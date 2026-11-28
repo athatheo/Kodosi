@@ -3,9 +3,9 @@ import KodosiDesign
 import SwiftUI
 
 enum SidebarIndent {
-    static let section: CGFloat = 6
-    static let computer: CGFloat = 10
-    static let folder: CGFloat = 14
+    static let section: CGFloat = 8
+    static let computer: CGFloat = 8
+    static let folder: CGFloat = 8
 }
 
 struct SidebarNavRow: View {
@@ -150,11 +150,15 @@ struct SidebarFolderHeader: View {
                     Image(systemName: "folder.fill")
                         .font(scaled: 10, weight: .medium).foregroundStyle(theme.colors.inkFaint).frame(width: 13)
                     Text(group.name)
-                        .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted).lineLimit(1).layoutPriority(1)
-                    FoldTriangle(collapsed: collapsed, sessions: group.sessions)
+                        .appTextStyle(.caption).foregroundStyle(hovered ? theme.colors.inkMuted : theme.colors.inkFaint)
+                        .lineLimit(1).layoutPriority(1)
+                    FoldTriangle(collapsed: collapsed)
                     Spacer(minLength: 4)
+                    if collapsed {
+                        TerminalFoldMarks(sessions: group.sessions)
+                    }
                 }
-                .padding(.leading, SidebarIndent.folder).frame(height: 24).contentShape(Rectangle())
+                .padding(.leading, SidebarIndent.folder).padding(.trailing, 4).frame(height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(group.directory ?? group.name)
             .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
@@ -173,33 +177,32 @@ struct SidebarFolderHeader: View {
                     Button("Close terminals", role: .destructive) { choosingOffline = true }
                 }
             }
-            if group.away {
+            if group.away, hovered || choosingOffline {
                 IconButton(title: "Close terminals", symbol: "xmark",
                            identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).close", size: 20, destructive: true)
                 {
                     choosingOffline = true
                 }
-                .opacity(hovered || choosingOffline ? 1 : 0)
             }
             if group.canStartTerminal, let directory = group.directory {
-                if branches {
+                if branches, hovered || branching {
                     IconButton(title: "New terminal on a new branch", symbol: "arrow.triangle.branch",
                                identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).branch", size: 20, open: branching)
                     {
                         branching = true
                     }
-                    .opacity(hovered || branching ? 1 : 0)
                     .kodosiPopover(isPresented: $branching, arrowEdge: .trailing) { NewBranchPopover(directory: directory) }
                 }
-                IconButton(title: newTitle, symbol: "plus",
-                           identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).new", size: 20)
-                {
-                    deps.openTerminal(in: directory, computer: group.computerId, like: group.newestAgentTerminal?.id)
+                if hovered {
+                    IconButton(title: newTitle, symbol: "plus",
+                               identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).new", size: 20)
+                    {
+                        deps.openTerminal(in: directory, computer: group.computerId, like: group.newestAgentTerminal?.id)
+                    }
                 }
-                .opacity(hovered ? 1 : 0)
             }
         }
-        .padding(.top, underCaption ? 0 : 6)
+        .padding(.top, underCaption ? 1 : 8)
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: hovered)
@@ -214,7 +217,7 @@ struct SidebarPinnedHeader: View {
         HStack(spacing: 6) {
             Image(systemName: "pin.fill").font(scaled: 9, weight: .semibold)
                 .foregroundStyle(theme.colors.inkFaint).frame(width: 13)
-            Text("Pinned").appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
+            Text("Pinned").appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
             Spacer(minLength: 0)
         }
         .padding(.leading, SidebarIndent.computer).frame(height: 24).padding(.top, 6)
@@ -225,26 +228,31 @@ struct SidebarPinnedHeader: View {
 
 struct SidebarComputerHeader: View {
     @Environment(\.theme) private var theme
+    @State private var hovered = false
     let group: SessionComputerGroup
     let collapsed: Bool
+    var first = false
     let toggle: () -> Void
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 5) {
-                ComputerCaption(title: group.title, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away)
-                FoldTriangle(
-                    collapsed: collapsed,
-                    count: collapsed ? group.folders.reduce(0) { $0 + $1.sessions.count } : 0,
-                    sign: collapsed ? group.folders.lazy.flatMap(\.sessions).first(where: \.needsUser)?.sign(unseen: false) : nil,
-                )
-                Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                ComputerCaption(title: group.title, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away,
+                                size: 14, style: .footnote)
+                    .fontWeight(.semibold)
+                FoldTriangle(collapsed: collapsed)
+                Spacer(minLength: 4)
+                if collapsed {
+                    TerminalFoldMarks(sessions: group.folders.flatMap(\.sessions))
+                }
             }
-            .foregroundStyle(theme.colors.inkFaint)
-            .padding(.leading, SidebarIndent.computer).frame(height: 20).contentShape(Rectangle())
+            .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
+            .padding(.leading, SidebarIndent.computer).padding(.trailing, 4).frame(height: 26).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.top, 10)
+        .padding(.top, first ? 0 : 16)
+        .onHover { hovered = $0 }
+        .animation(theme.motion.hover, value: hovered)
         .help(help)
         .accessibilityLabel(Text(help)).accessibilityAddTraits(.isHeader)
         .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
@@ -255,44 +263,6 @@ struct SidebarComputerHeader: View {
         guard let computer = group.computer else { return group.title }
         let place = group.owner.map { String(localized: "\($0.name)'s \(computer)") } ?? computer
         return group.away ? String(localized: "\(place) is offline") : place
-    }
-}
-
-struct FoldTriangle: View {
-    @Environment(\.theme) private var theme
-    let collapsed: Bool
-    let count: Int
-    var unread = false
-    var sign: StatusSign.Form?
-
-    init(collapsed: Bool, count: Int, unread: Bool = false, sign: StatusSign.Form? = nil) {
-        self.collapsed = collapsed
-        self.count = count
-        self.unread = unread
-        self.sign = sign
-    }
-
-    init(collapsed: Bool, sessions: [RuntimeSession]) {
-        self.collapsed = collapsed
-        count = collapsed ? sessions.count : 0
-        sign = collapsed ? sessions.first(where: \.needsUser)?.sign(unseen: false) : nil
-    }
-
-    var body: some View {
-        Image(systemName: "arrowtriangle.right.fill").font(scaled: 7, weight: .bold)
-            .rotationEffect(.degrees(collapsed ? 0 : 90))
-            .foregroundStyle(theme.colors.inkFaint).frame(width: 9, height: 9)
-            .accessibilityHidden(true)
-        if collapsed {
-            if count > 0 {
-                Text(count, format: .number).appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
-            }
-            if unread {
-                NewDot().transition(AnyTransition.pop)
-            } else if let sign {
-                StatusSign(form: sign, size: 10).transition(AnyTransition.pop)
-            }
-        }
     }
 }
 

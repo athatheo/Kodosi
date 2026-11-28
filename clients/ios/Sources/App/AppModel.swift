@@ -44,7 +44,7 @@ final class AppModel {
     @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private let network = NetworkWatch()
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
         let commands = CommandSink()
         let inbox = RuntimeEventInbox()
         self.commands = commands
@@ -53,7 +53,7 @@ final class AppModel {
         self.runtime = runtime
         account = AccountStore(commands: commands, browser: "app")
         power = PowerStore(commands: commands)
-        terminals = TerminalStore(commands: commands, notices: notices, runtime: runtime)
+        terminals = TerminalStore(commands: commands, notices: notices, runtime: runtime, defaults: defaults)
         projects = ProjectStore(commands: commands)
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)

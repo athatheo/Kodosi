@@ -37,8 +37,11 @@ struct SidebarView: View {
                 SidebarRail(selection: selection, pill: pill).frame(width: Metrics.sidebarRailWidth).leaving(theme)
             } else {
                 VStack(spacing: 0) {
-                    HStack {
+                    HStack(spacing: 2) {
                         Color.clear.frame(maxWidth: .infinity).titleBarGap()
+                        IconButton(title: "Go to…", symbol: "magnifyingglass", identifier: "sidebar.palette") {
+                            workbench.showsPalette = true
+                        }
                         IconButton(title: "Hide sidebar", symbol: "sidebar.left", identifier: "sidebar.toggle") {
                             workbench.sidebarCollapsed.toggle()
                         }
@@ -89,24 +92,12 @@ struct SidebarView: View {
             }
             KodosiWordmark(size: 16, blinks: false)
             Spacer(minLength: 8)
-            HStack(spacing: 2) {
-                if deps.workbench.dosiOpen, !deps.dosi.items.isEmpty {
-                    DosiNewChatButton().transition(Self.back(theme))
-                }
-                let single = deps.workbench.focusedSessionId != nil
-                IconButton(title: single ? "Grid view" : "Single view", symbol: single ? "square.grid.2x2" : "square",
-                           identifier: "sidebar.layout")
-                {
-                    deps.workbench.toggleSingleView()
-                }
-                .disabled(deps.workbench.stagedSessionIds.isEmpty)
-                IconButton(title: "Go to…", symbol: "magnifyingglass", identifier: "sidebar.palette") {
-                    deps.workbench.showsPalette = true
-                }
+            if deps.workbench.dosiOpen, !deps.dosi.items.isEmpty {
+                DosiNewChatButton().transition(Self.back(theme))
             }
         }
         .frame(height: 30)
-        .padding(.leading, deps.workbench.dosiOpen ? 10 : 16).padding(.trailing, 8).padding(.top, 4)
+        .padding(.leading, deps.workbench.dosiOpen ? 10 : 14).padding(.trailing, 8).padding(.top, 4)
         .arrive(delay: 0.15, rise: 0)
     }
 
@@ -120,9 +111,13 @@ struct SidebarView: View {
 
     private var expanded: some View {
         VStack(spacing: 0) {
-            NewTerminalButton().padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 6)
+            HStack(spacing: 8) {
+                NewTerminalButton()
+                StageLayoutSwitch()
+            }
+            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     projects
                     terminals
                 }
@@ -154,8 +149,8 @@ struct SidebarView: View {
                     }
                 } : nil,
             ) {
-                if foldable {
-                    FoldTriangle(collapsed: collapsed, count: deps.projects.entries.count, unread: unread, sign: waitingSign)
+                if collapsed {
+                    FoldMarks(items: deps.projects.entries, unread: unread, sign: waitingSign) { ProjectSigil(key: $0.id, size: 13) }
                 }
             } accessory: {
                 IconButton(title: "New project", symbol: "plus", identifier: "projects.create", size: 22) {
@@ -207,12 +202,16 @@ struct SidebarView: View {
     }
 
     private var terminals: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            SidebarSectionHeader(title: "Terminals", identifier: "sidebar.terminals") {
-                deps.workbench.section = .sessions
+        let listed = deps.listedSessions
+        let pinned = deps.workbench.pinnedSessionIds.compactMap { id in listed.first { $0.id == id } }
+        let computers = SessionComputerGroup.groups(listed, pinned: Set(deps.workbench.pinnedSessionIds))
+        let titled = computers.contains { $0.computer != nil }
+        return VStack(alignment: .leading, spacing: 2) {
+            if !titled {
+                SidebarSectionHeader(title: "Terminals", identifier: "sidebar.terminals") {
+                    deps.workbench.section = .sessions
+                }
             }
-            let listed = deps.listedSessions
-            let pinned = deps.workbench.pinnedSessionIds.compactMap { id in listed.first { $0.id == id } }
             if !pinned.isEmpty {
                 SidebarPinnedHeader()
                 ForEach(pinned) { session in
@@ -220,12 +219,10 @@ struct SidebarView: View {
                         .transition(AnyTransition.rise)
                 }
             }
-            let computers = SessionComputerGroup.groups(listed, pinned: Set(deps.workbench.pinnedSessionIds))
-            let titled = computers.contains { $0.computer != nil }
             ForEach(computers) { computer in
                 let collapsed = titled && collapsedComputers.contains(computer.id)
                 if titled {
-                    SidebarComputerHeader(group: computer, collapsed: collapsed) {
+                    SidebarComputerHeader(group: computer, collapsed: collapsed, first: computer.id == computers.first?.id && pinned.isEmpty) {
                         withAnimation(theme.motion.spring) {
                             collapsedComputers.formSymmetricDifference([computer.id])
                         }
@@ -343,11 +340,14 @@ struct SidebarSectionHeader<Trail: View, Accessory: View>: View {
     }
 
     private var label: some View {
-        HStack(spacing: 5) {
-            Text(title).appTextStyle(.caption)
-                .foregroundStyle(open != nil && hovered ? theme.colors.ink : theme.colors.inkFaint)
+        HStack(spacing: 6) {
+            Text(title).appTextStyle(.footnote).fontWeight(.semibold)
+                .foregroundStyle(open != nil && hovered ? theme.colors.ink : theme.colors.inkMuted)
+            if let collapsed {
+                FoldTriangle(collapsed: collapsed)
+            }
+            Spacer(minLength: 4)
             trail()
-            Spacer(minLength: 0)
         }
         .padding(.leading, SidebarIndent.section).frame(height: 26).contentShape(Rectangle())
     }
@@ -378,9 +378,9 @@ struct NewTerminalButton: View {
 
     var body: some View {
         Button { deps.openLauncher() } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 Image(systemName: "plus").font(scaled: 12, weight: .bold)
-                Text("New terminal")
+                Text("New")
                 Spacer(minLength: 0)
                 Text(verbatim: deps.settings.shortcuts.keys(for: .newTerminal).first?.label ?? "")
                     .appTextStyle(.caption).opacity(0.6)
@@ -390,6 +390,26 @@ struct NewTerminalButton: View {
         .buttonStyle(.kodosi(.primary))
         .fold(FoldPart.newTerminal)
         .accessibilityIdentifier("sidebar.newSession")
+    }
+}
+
+struct StageLayoutSwitch: View {
+    @Environment(AppDependencies.self) private var deps
+
+    private var layout: Binding<WorkbenchState.StageLayout> {
+        Binding {
+            deps.workbench.stageLayout
+        } set: { mode in
+            deps.workbench.section = .sessions
+            deps.workbench.setStageLayout(mode)
+        }
+    }
+
+    var body: some View {
+        SegmentedPill(selection: layout, options: [
+            SegmentOption(value: .single, title: String(localized: "Single view"), symbol: "square"),
+            SegmentOption(value: .grid, title: String(localized: "Grid view"), symbol: "square.grid.2x2"),
+        ], symbolic: true, radius: Radius.md, segmentPadding: 10, identifier: "sidebar.layout")
     }
 }
 

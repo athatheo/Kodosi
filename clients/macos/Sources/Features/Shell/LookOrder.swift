@@ -20,9 +20,12 @@ extension WorkbenchState {
     /// In single-terminal view, evicts the least-recently-viewed hidden terminal from a full stage
     /// (without closing it) so another terminal can always be opened.
     func makingRoom(for id: String) -> String? {
-        guard focusedSessionId != nil, !stagedSessionIds.contains(id), stagedSessionIds.count >= Self.maximumStagedSessions else {
+        guard stageLayout == .single || focusedSessionId != nil,
+              !stagedSessionIds.contains(id), stagedSessionIds.count >= Self.maximumStagedSessions
+        else {
             return nil
         }
-        return looks.oldest(of: stagedSessionIds.filter { $0 != focusedSessionId })
+        let active = focusedSessionId ?? selectedSessionId
+        return looks.oldest(of: stagedSessionIds.filter { $0 != active })
     }
 }

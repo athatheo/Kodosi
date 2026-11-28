@@ -146,7 +146,7 @@ Item {
         property bool interactive: true
         property bool foldable: false
         property bool folded: false
-        property int count: 0
+        property var projects: []
         property bool unread: false
         property var waitingSession: null
 
@@ -170,23 +170,26 @@ Item {
             objectName: header.identifier
             Accessible.id: objectName
             contentItem: RowLayout {
-                spacing: 5
+                spacing: 6
                 PlainLabel {
-                    Layout.leftMargin: 10
+                    Layout.leftMargin: 8
                     text: header.title
-                    color: titleButton.enabled && titleButton.hovered ? KodosiTheme.ink : KodosiTheme.inkFaint
-                    font.pixelSize: KodosiTheme.fontCaption
+                    color: titleButton.enabled && titleButton.hovered ? KodosiTheme.ink : KodosiTheme.inkMuted
+                    font.pixelSize: KodosiTheme.fontFootnote
                     font.weight: Font.DemiBold
                     verticalAlignment: Text.AlignVCenter
                 }
                 FoldTriangle {
                     visible: header.foldable
                     folded: header.folded
-                    count: header.count
+                }
+                Item { Layout.fillWidth: true }
+                FoldMarks {
+                    visible: header.folded
+                    projects: header.projects
                     unread: header.unread
                     waitingSession: header.waitingSession
                 }
-                Item { Layout.fillWidth: true }
             }
             onClicked: header.clicked()
 
@@ -210,42 +213,97 @@ Item {
         }
     }
 
-    component FoldTriangle: RowLayout {
+    component FoldTriangle: KIcon {
         id: fold
 
         property bool folded: false
+
+        implicitWidth: KodosiTheme.scaled(8)
+        implicitHeight: KodosiTheme.scaled(8)
+        name: "disclosure"
+        filled: true
+        strokeWidth: 1.4
+        color: KodosiTheme.inkFaint
+        rotation: fold.folded ? 0 : 90
+
+        Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
+    }
+
+    component FoldMarks: RowLayout {
+        id: marks
+
         property var sessions: []
-        property int count: (sessions || []).length
+        property var projects: []
         property bool unread: false
         property var waitingSession: null
+        readonly property var list: sessions || []
+        readonly property var keys: projects || []
+        readonly property int count: list.length + keys.length
+        readonly property var urgentSession: waitingSession || list.find(entry => entry.asks) || null
+        readonly property var unseenSession: urgentSession ? null : (list.find(entry => Models.Sessions.attention.indexOf(entry.id) >= 0) || null)
 
         spacing: 5
 
-        KIcon {
-            Layout.preferredWidth: KodosiTheme.scaled(8)
-            Layout.preferredHeight: KodosiTheme.scaled(8)
-            name: "disclosure"
-            filled: true
-            strokeWidth: 1.4
-            color: KodosiTheme.inkFaint
-            rotation: fold.folded ? 0 : 90
+        Row {
+            spacing: -4
 
-            Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
+            Repeater {
+                model: Math.min(marks.list.length, 3)
+
+                Rectangle {
+                    required property int index
+                    readonly property var session: marks.list[index] || ({})
+                    readonly property bool connected: session.connectionState === "local" || session.connectionState === "connected"
+                    readonly property bool awake: connected && Models.DesktopState.stagedSessionIds.indexOf(session.id || "") >= 0
+                    readonly property color tint: Identity.accountTint(Models.DesktopSettings.agentOf(session.program || ""),
+                        session.programAccount !== undefined ? session.programAccount : -1)
+
+                    width: 13
+                    height: 13
+                    radius: 4
+                    color: awake ? tint : KodosiTheme.mix(KodosiTheme.raised, tint, 0.25)
+                    border.width: 1.5
+                    border.color: KodosiTheme.ground
+                }
+            }
+            Repeater {
+                model: Math.min(marks.keys.length, 3)
+
+                Item {
+                    id: projectMark
+
+                    required property int index
+
+                    width: 13
+                    height: 13
+
+                    ProjectSigil {
+                        key: marks.keys[projectMark.index] || ""
+                        size: 13
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 4
+                        color: "transparent"
+                        border.width: 1.5
+                        border.color: KodosiTheme.ground
+                    }
+                }
+            }
         }
         RollingText {
-            visible: fold.folded && fold.count > 0
-            text: String(fold.count)
+            visible: marks.count > 3
+            text: "+" + String(marks.count - 3)
             color: KodosiTheme.inkFaint
             font.pixelSize: KodosiTheme.fontCaption
         }
         NewDot {
-            visible: fold.folded && fold.unread
+            visible: marks.unread
         }
         StatusSign {
-            size: 11
-            session: fold.folded && !fold.unread
-                ? (fold.waitingSession || (fold.sessions || []).find(entry => entry.asks) || null)
-                : null
+            size: 10
+            session: marks.unread ? null : (marks.urgentSession || marks.unseenSession)
+            unseen: marks.urgentSession === null && marks.unseenSession !== null
         }
     }
 
@@ -302,9 +360,9 @@ Item {
                 scale: pressed ? 0.95 : 1
                 objectName: "rail.newTerminal"
                 Accessible.id: objectName
-                Accessible.name: qsTr("New terminal")
+                Accessible.name: qsTr("New")
                 ToolTip.visible: hovered
-                ToolTip.text: Models.Shortcuts.hints.newTerminal ? qsTr("New terminal (%1)").arg(Models.Shortcuts.hints.newTerminal) : qsTr("New terminal")
+                ToolTip.text: Models.Shortcuts.hints.newTerminal ? qsTr("New (%1)").arg(Models.Shortcuts.hints.newTerminal) : qsTr("New")
                 ToolTip.delay: Tip.delay
                 background: Bezel {
                     radius: KodosiTheme.radiusMd
@@ -559,22 +617,6 @@ Item {
                 visible: root.dosi && !Models.Dosi.empty
             }
             KIconButton {
-                readonly property bool single: Models.DesktopState.stageLayoutMode === Models.DesktopState.Focus
-
-                glyph: single ? "grid" : "single"
-                enabled: Models.DesktopState.stagedSessionIds.length > 0
-                objectName: "sidebar.layout"
-                Accessible.id: objectName
-                Accessible.name: single ? qsTr("Grid view") : qsTr("Single view")
-                ToolTip.visible: hovered
-                ToolTip.text: Accessible.name
-                ToolTip.delay: Tip.delay
-                onClicked: {
-                    Models.DesktopState.activeView = Models.DesktopState.Sessions
-                    Models.DesktopState.toggleFocusForSelectedSession()
-                }
-            }
-            KIconButton {
                 glyph: "search"
                 objectName: "sidebar.palette"
                 Accessible.id: objectName
@@ -592,54 +634,73 @@ Item {
                 onClicked: Models.DesktopState.sidebarOpen = false
             }
         }
-        Item {
+        RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 12
             Layout.rightMargin: 12
             Layout.topMargin: root.titleBar ? 10 : 14
-            Layout.bottomMargin: 10
-            implicitHeight: 34
+            Layout.bottomMargin: 6
+            spacing: 8
             visible: !root.dosi
 
-            Bezel {
-                anchors.fill: parent
-                fill: newTerminal.hovered ? KodosiTheme.accentHover : KodosiTheme.accent
-                pressed: newTerminal.pressed
-                opacity: newSpot.hidden ? 0 : 1
+            Item {
+                Layout.fillWidth: true
+                implicitHeight: 34
 
-                FoldSpot {
-                    id: newSpot
+                Bezel {
                     anchors.fill: parent
-                    key: "new"
-                    place: "row"
-                    fill: KodosiTheme.accent
-                    radius: KodosiTheme.radiusMd
-                }
-            }
-            AbstractButton {
-                id: newTerminal
-                anchors.fill: parent
-                objectName: "sidebar.sessions.new"
-                Accessible.id: objectName
-                Accessible.name: qsTr("New terminal")
-                activeFocusOnTab: true
-                hoverEnabled: true
-                scale: pressed ? 0.98 : 1
-                contentItem: RowLayout {
-                    id: newTerminalRow
-                    spacing: 8
+                    fill: newTerminal.hovered ? KodosiTheme.accentHover : KodosiTheme.accent
+                    pressed: newTerminal.pressed
                     opacity: newSpot.hidden ? 0 : 1
-                    KIcon { Layout.leftMargin: 14; Layout.preferredWidth: KodosiTheme.scaled(13); Layout.preferredHeight: KodosiTheme.scaled(13); name: "plus"; color: KodosiTheme.accentInk; strokeWidth: 2.6 }
-                    PlainLabel { id: newTerminalTitle; Layout.fillWidth: true; text: qsTr("New terminal"); color: KodosiTheme.accentInk; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                    PlainLabel {
-                        Layout.rightMargin: 12
-                        visible: 14 + KodosiTheme.scaled(13) + 2 * newTerminalRow.spacing + newTerminalTitle.implicitWidth + implicitWidth + 12 <= newTerminalRow.width
-                        text: Models.Shortcuts.hints.newTerminal
-                        color: KodosiTheme.alpha(KodosiTheme.accentInk, 0.6)
-                        font.pixelSize: KodosiTheme.fontCaption
+
+                    FoldSpot {
+                        id: newSpot
+                        anchors.fill: parent
+                        key: "new"
+                        place: "row"
+                        fill: KodosiTheme.accent
+                        radius: KodosiTheme.radiusMd
                     }
                 }
-                onClicked: root.newTerminalRequested()
+                AbstractButton {
+                    id: newTerminal
+                    anchors.fill: parent
+                    objectName: "sidebar.sessions.new"
+                    Accessible.id: objectName
+                    Accessible.name: qsTr("New")
+                    activeFocusOnTab: true
+                    hoverEnabled: true
+                    scale: pressed ? 0.98 : 1
+                    contentItem: RowLayout {
+                        id: newTerminalRow
+                        spacing: 7
+                        opacity: newSpot.hidden ? 0 : 1
+                        KIcon { Layout.leftMargin: 12; Layout.preferredWidth: KodosiTheme.scaled(13); Layout.preferredHeight: KodosiTheme.scaled(13); name: "plus"; color: KodosiTheme.accentInk; strokeWidth: 2.6 }
+                        PlainLabel { id: newTerminalTitle; Layout.fillWidth: true; text: qsTr("New"); color: KodosiTheme.accentInk; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        PlainLabel {
+                            Layout.rightMargin: 10
+                            visible: 12 + KodosiTheme.scaled(13) + 2 * newTerminalRow.spacing + newTerminalTitle.implicitWidth + implicitWidth + 10 <= newTerminalRow.width
+                            text: Models.Shortcuts.hints.newTerminal
+                            color: KodosiTheme.alpha(KodosiTheme.accentInk, 0.6)
+                            font.pixelSize: KodosiTheme.fontCaption
+                        }
+                    }
+                    onClicked: root.newTerminalRequested()
+                }
+            }
+            SegmentedPill {
+                symbolic: true
+                radius: KodosiTheme.radiusMd
+                identifier: "sidebar.layout"
+                currentValue: Models.DesktopState.stageLayoutMode === Models.DesktopState.Focus ? "single" : "grid"
+                options: [
+                    { value: "single", icon: "single", label: qsTr("Single view") },
+                    { value: "grid", icon: "grid", label: qsTr("Grid view") }
+                ]
+                onActivated: value => {
+                    Models.DesktopState.activeView = Models.DesktopState.Sessions
+                    Models.DesktopState.setStageLayoutMode(value === "single" ? Models.DesktopState.Focus : Models.DesktopState.Grid)
+                }
             }
         }
         DosiPanel {
@@ -700,7 +761,7 @@ Item {
                     interactive: root.projectsFoldable
                     foldable: root.projectsFoldable
                     folded: root.projectsFolded
-                    count: root.projects.length
+                    projects: root.projects.map(entry => entry.id)
                     unread: root.projectsUnread
                     waitingSession: root.projectsWaitingSession
                     onClicked: Models.DesktopState.projectsCollapsed = !Models.DesktopState.projectsCollapsed
@@ -923,6 +984,7 @@ Item {
                 }
                 Item { width: 1; height: 14 }
                 SectionHeader {
+                    visible: !root.titled
                     title: qsTr("Terminals")
                     identifier: "sidebar.terminals"
                     onClicked: Models.DesktopState.activeView = Models.DesktopState.Sessions
@@ -937,6 +999,7 @@ Item {
                         readonly property var group: root.groups[index] || ({})
                         readonly property bool folded: group.folder === true && root.collapsedFolders[group.key] === true
                         readonly property bool computerFolded: root.titled && !group.pinned && root.collapsedComputers[group.computer] === true
+                        readonly property bool firstComputer: index === 0 || (index === 1 && root.groups.length > 0 && root.groups[0].pinned === true)
 
                         width: content.width
                         spacing: 2
@@ -948,7 +1011,7 @@ Item {
                             readonly property var sessions: folder.computerFolded ? root.computerSessions(folder.group.computer) : []
 
                             width: parent.width
-                            height: 30
+                            height: folder.firstComputer ? 26 : 42
                             padding: 0
                             visible: root.titled && folder.group.computerStart === true && !folder.group.pinned
                             hoverEnabled: true
@@ -962,22 +1025,23 @@ Item {
                             contentItem: Item {}
                             RowLayout {
                                 anchors.left: parent.left
-                                anchors.leftMargin: 10
+                                anchors.leftMargin: 8
                                 anchors.right: parent.right
+                                anchors.rightMargin: 4
                                 anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 3
-                                spacing: 5
+                                anchors.bottomMargin: 4
+                                spacing: 6
 
                                 PersonAvatar {
                                     visible: !!folder.group.owner
                                     name: folder.group.owner || ""
                                     key: folder.group.ownerUserId || ""
-                                    size: 13
+                                    size: 14
                                 }
                                 KIcon {
                                     visible: !folder.group.owner
-                                    Layout.preferredWidth: KodosiTheme.scaled(12)
-                                    Layout.preferredHeight: KodosiTheme.scaled(12)
+                                    Layout.preferredWidth: KodosiTheme.scaled(13)
+                                    Layout.preferredHeight: KodosiTheme.scaled(13)
                                     name: "laptop"
                                     color: KodosiTheme.inkFaint
                                 }
@@ -985,9 +1049,9 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.maximumWidth: Math.ceil(implicitWidth)
                                     text: folder.group.computerTitle || ""
-                                    color: computerHeader.hovered ? KodosiTheme.inkMuted : KodosiTheme.inkFaint
-                                    font.pixelSize: KodosiTheme.fontCaption
-                                    font.weight: Font.Medium
+                                    color: computerHeader.hovered ? KodosiTheme.ink : KodosiTheme.inkMuted
+                                    font.pixelSize: KodosiTheme.fontFootnote
+                                    font.weight: Font.DemiBold
                                     elide: Text.ElideRight
                                 }
                                 KIcon {
@@ -999,10 +1063,18 @@ Item {
                                 }
                                 FoldTriangle {
                                     folded: folder.computerFolded
-                                    sessions: computerHeader.sessions
                                 }
                                 Item { Layout.fillWidth: true }
+                                FoldMarks {
+                                    visible: folder.computerFolded
+                                    sessions: computerHeader.sessions
+                                }
                             }
+                        }
+                        Item {
+                            width: 1
+                            height: 6
+                            visible: folder.group.folder === true && !folder.computerFolded && !folder.group.pinned && !(root.titled && folder.group.computerStart === true) && folder.index > 0
                         }
                         AbstractButton {
                             id: folderHeader
@@ -1016,7 +1088,7 @@ Item {
                             contentItem: RowLayout {
                                 spacing: 6
                                 KIcon {
-                                    Layout.leftMargin: 10
+                                    Layout.leftMargin: 8
                                     Layout.preferredWidth: KodosiTheme.scaled(12)
                                     Layout.preferredHeight: KodosiTheme.scaled(12)
                                     name: folder.group.pinned ? "pin" : "folder"
@@ -1035,9 +1107,13 @@ Item {
                                 }
                                 FoldTriangle {
                                     folded: folder.folded
-                                    sessions: folder.group.sessions || []
                                 }
                                 Item { Layout.fillWidth: true }
+                                FoldMarks {
+                                    visible: folder.folded
+                                    Layout.rightMargin: 2
+                                    sessions: folder.group.sessions || []
+                                }
                                 KIconButton {
                                     id: branchButton
                                     size: 20

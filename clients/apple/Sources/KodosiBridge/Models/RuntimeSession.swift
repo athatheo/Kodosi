@@ -62,13 +62,13 @@ public enum TerminalLook: String, Decodable, Sendable {
 }
 
 /// The two faces of a terminal: its screen, and its chat.
-public enum TerminalFace: String, Decodable, Hashable, Sendable {
+public enum TerminalFace: String, Codable, Hashable, Sendable {
     case terminal, chat
 }
 
 /// The face that a person picked for a terminal. It holds until the terminal's agent reports another
 /// face, so a terminal whose agent goes to the chat or waits for its sign-in shows its own face.
-public struct FacePick: Equatable, Sendable {
+public struct FacePick: Codable, Equatable, Sendable {
     public let face: TerminalFace
     public let over: TerminalFace?
 

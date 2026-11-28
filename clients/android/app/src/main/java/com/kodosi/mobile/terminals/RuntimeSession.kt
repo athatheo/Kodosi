@@ -173,7 +173,8 @@ enum class TerminalFace {
 
 // Local user override of a terminal's face; it holds until the agent reports a face other than
 // [over] (e.g. drops automatically if the agent switches back to terminal for auth).
-data class FacePick(val face: TerminalFace, val over: TerminalFace?)
+@Serializable
+data class FacePick(val face: TerminalFace, val over: TerminalFace? = null)
 
 @Serializable
 enum class TerminalLook {

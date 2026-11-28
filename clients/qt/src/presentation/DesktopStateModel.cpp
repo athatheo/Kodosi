@@ -4,6 +4,9 @@
 #include "presentation/SessionCatalogModel.hpp"
 #include <QEvent>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QScreen>
 #include <QWindow>
 #include <algorithm>
@@ -19,6 +22,9 @@ DesktopStateModel::DesktopStateModel(std::unique_ptr<QSettings> settings, QObjec
     m_dosiOpen = m_settings->value(QStringLiteral("window/dosi"), false).toBool();
     m_listWidth = std::clamp(m_settings->value(QStringLiteral("window/sidebarWidth"), 252.0).toDouble(), 220.0, 380.0);
     m_dosiWidth = std::clamp(m_settings->value(QStringLiteral("window/dosiWidth"), 420.0).toDouble(), 340.0, 640.0);
+    const auto layout = m_settings->value(QStringLiteral("window/stageLayout"), QStringLiteral("focus")).toString();
+    m_preferredMode = layout == QStringLiteral("grid") ? Grid : Focus;
+    m_mode = m_preferredMode;
     m_windowSave.setSingleShot(true);
     m_windowSave.setInterval(500);
     connect(&m_windowSave, &QTimer::timeout, this, &DesktopStateModel::saveWindow);
@@ -136,9 +142,12 @@ bool DesktopStateModel::stageSession(const QString& id, bool revealStage)
         saveStage();
     }
     remember(id);
+    m_restoredSelected.clear();
+    m_standIn.clear();
     if (m_selected != id) {
         m_selected = id;
         emit selectedSessionIdChanged();
+        saveStage();
     }
     if (m_mode == Focus)
         followCanvas(id);
@@ -173,11 +182,15 @@ void DesktopStateModel::openCanvas(const QString& id, const QString& section)
 }
 void DesktopStateModel::hideCanvas()
 {
-    if (m_canvas.isEmpty() && !m_canvasWide)
-        return;
+    const bool hadCanvas = !m_canvas.isEmpty() || m_canvasWide;
     m_canvas.clear();
     m_canvasWide = false;
-    emit canvasChanged();
+    if (hadCanvas)
+        emit canvasChanged();
+    if (m_preferredMode == Grid && m_mode != Grid) {
+        m_mode = Grid;
+        emit stageLayoutModeChanged();
+    }
 }
 void DesktopStateModel::closeCanvas()
 {
@@ -235,39 +248,51 @@ bool DesktopStateModel::unstageSession(const QString& id)
 {
     if (!m_staged.removeOne(id))
         return false;
+    if (m_restoredSelected == id)
+        m_restoredSelected.clear();
     m_looked.removeAll(id);
     m_canvasesLeftOpen.remove(id);
     if (m_canvas == id)
         hideCanvas();
     m_computers.remove(id);
     emit stagedSessionIdsChanged();
-    saveStage();
     if (m_selected == id) {
         m_selected = m_staged.isEmpty() ? QString {} : m_staged.first();
         emit selectedSessionIdChanged();
     }
     if (m_staged.isEmpty())
-        exitFocusMode();
+        hideCanvas();
+    saveStage();
     return true;
 }
-void DesktopStateModel::exitFocusMode()
+void DesktopStateModel::setStageLayoutMode(StageLayoutMode mode)
 {
-    hideCanvas();
-    if (m_mode != Grid) {
-        m_mode = Grid;
+    m_preferredMode = mode;
+    m_settings->setValue(
+        QStringLiteral("window/stageLayout"), mode == Grid ? QStringLiteral("grid") : QStringLiteral("focus"));
+    if (mode == Grid) {
+        closeCanvas();
+        if (m_mode != Grid) {
+            m_mode = Grid;
+            emit stageLayoutModeChanged();
+        }
+        return;
+    }
+    if (m_selected.isEmpty() && !m_staged.isEmpty()) {
+        m_selected = m_staged.first();
+        emit selectedSessionIdChanged();
+        saveStage();
+    }
+    if (m_mode != Focus) {
+        m_mode = Focus;
         emit stageLayoutModeChanged();
     }
+    if (!m_selected.isEmpty())
+        followCanvas(m_selected);
 }
 void DesktopStateModel::toggleFocusForSelectedSession()
 {
-    if (m_mode == Focus) {
-        closeCanvas();
-        exitFocusMode();
-    } else if (!m_selected.isEmpty()) {
-        m_mode = Focus;
-        emit stageLayoutModeChanged();
-        followCanvas(m_selected);
-    }
+    setStageLayoutMode(m_mode == Focus ? Grid : Focus);
 }
 void DesktopStateModel::setModalVisible(QObject* modal, bool visible)
 {
@@ -310,15 +335,60 @@ void DesktopStateModel::dismissNote(const QString& id, const QString& note)
 QVariantMap DesktopStateModel::faces() const
 {
     QVariantMap faces;
-    for (const auto& [id, pick] : m_faces.asKeyValueRange())
-        faces.insert(id, pick.face);
+    for (const auto& pick : m_faces)
+        faces.insert(pick.id, pick.face);
     return faces;
 }
 void DesktopStateModel::pickFace(const QString& id, const QString& face)
 {
     const auto session = m_sessions ? m_sessions->session(id) : std::nullopt;
-    m_faces.insert(id, { .face = face, .over = session ? session->face : QString {}, .listed = session.has_value() });
+    auto picks = m_faces;
+    picks.removeIf([&id](const FacePick& pick) { return pick.id == id; });
+    picks.append({ .id = id,
+        .face = face,
+        .over = session ? session->face : QString {},
+        .computer = session ? Computer { session->ownerUserId, session->hostDeviceId } : Computer {} });
+    picks.remove(0, std::max<qsizetype>(0, picks.size() - 64));
+    keepFaces(std::move(picks));
+}
+void DesktopStateModel::keepFaces(QList<FacePick> picks)
+{
+    if (picks == m_faces)
+        return;
+    m_faces = std::move(picks);
     emit facesChanged();
+    if (m_stageKey.isEmpty())
+        return;
+    QJsonArray entries;
+    for (const auto& pick : std::as_const(m_faces)) {
+        entries.append(QJsonObject { { QStringLiteral("id"), pick.id },
+            { QStringLiteral("face"), pick.face },
+            { QStringLiteral("over"), pick.over },
+            { QStringLiteral("owner"), pick.computer.owner },
+            { QStringLiteral("host"), pick.computer.host } });
+    }
+    m_settings->setValue(QStringLiteral("faces/") + m_stageKey.mid(QStringLiteral("stage/").size()),
+        QJsonDocument(entries).toJson(QJsonDocument::Compact));
+}
+// The pick of a terminal that the list does not have stays, because its computer can be away.
+void DesktopStateModel::followFaces()
+{
+    QList<FacePick> kept;
+    for (auto pick : std::as_const(m_faces)) {
+        auto session = m_sessions->session(pick.id);
+        if (!session) {
+            if (const auto next = m_sessions->restartedAs(pick.id, pick.computer.owner, pick.computer.host))
+                session = m_sessions->session(*next);
+        }
+        if (session) {
+            if (!session->face.isEmpty() && session->face != pick.over)
+                continue;
+            pick.id = session->id;
+            pick.computer = { session->ownerUserId, session->hostDeviceId };
+        }
+        kept.append(pick);
+    }
+    keepFaces(std::move(kept));
 }
 void DesktopStateModel::switchAccount(const QString& userId)
 {
@@ -329,19 +399,23 @@ void DesktopStateModel::switchAccount(const QString& userId)
     m_canvasWide = false;
     m_awaitedCanvas.clear();
     m_canvasesLeftOpen.clear();
-    m_mode = Grid;
+    const bool modeChanged = m_mode != m_preferredMode;
+    m_mode = m_preferredMode;
     emit canvasChanged();
     emit stagedSessionIdsChanged();
     emit selectedSessionIdChanged();
-    emit stageLayoutModeChanged();
-    m_stageKey = QStringLiteral("stage/")
-        + (userId.isEmpty() ? QStringLiteral("local")
-                            : QString::fromLatin1(userId.toUtf8().toBase64(
-                                  QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)));
+    if (modeChanged)
+        emit stageLayoutModeChanged();
+    const auto suffix = userId.isEmpty() ? QStringLiteral("local")
+                                         : QString::fromLatin1(userId.toUtf8().toBase64(
+                                               QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    m_stageKey = QStringLiteral("stage/") + suffix;
     m_restoring = m_settings->value(m_stageKey).toStringList();
+    m_restoredSelected = m_settings->value(QStringLiteral("selected/") + suffix).toString();
+    m_selectedWritten = m_restoredSelected;
     m_savedStage = m_restoring;
     m_stageWritten = m_restoring;
-    m_pins = m_settings->value(QStringLiteral("pins/") + m_stageKey.mid(QStringLiteral("stage/").size())).toStringList();
+    m_pins = m_settings->value(QStringLiteral("pins/") + suffix).toStringList();
     m_pinComputers.clear();
     emit pinnedSessionIdsChanged();
     m_computers.clear();
@@ -352,6 +426,14 @@ void DesktopStateModel::switchAccount(const QString& userId)
     m_dismissedNotes.clear();
     emit dismissedNotesChanged();
     m_faces.clear();
+    const auto saved = QJsonDocument::fromJson(m_settings->value(QStringLiteral("faces/") + suffix).toByteArray()).array();
+    for (const auto& entry : saved) {
+        const auto object = entry.toObject();
+        m_faces.append({ .id = object.value(QStringLiteral("id")).toString(),
+            .face = object.value(QStringLiteral("face")).toString(),
+            .over = object.value(QStringLiteral("over")).toString(),
+            .computer = { object.value(QStringLiteral("owner")).toString(), object.value(QStringLiteral("host")).toString() } });
+    }
     emit facesChanged();
 }
 void DesktopStateModel::noteClosing(const QString& id)
@@ -368,10 +450,19 @@ void DesktopStateModel::saveStage()
             kept.append(id);
     }
     kept = kept.mid(0, 64);
-    if (kept == m_stageWritten)
-        return;
-    m_stageWritten = kept;
-    m_settings->setValue(m_stageKey, kept);
+    if (kept != m_stageWritten) {
+        m_stageWritten = kept;
+        m_settings->setValue(m_stageKey, kept);
+    }
+    const auto selected = m_restoredSelected.isEmpty() ? m_selected : m_restoredSelected;
+    if (selected != m_selectedWritten) {
+        m_selectedWritten = selected;
+        const auto selectedKey = QStringLiteral("selected/") + m_stageKey.mid(QStringLiteral("stage/").size());
+        if (selected.isEmpty())
+            m_settings->remove(selectedKey);
+        else
+            m_settings->setValue(selectedKey, selected);
+    }
 }
 void DesktopStateModel::togglePin(const QString& id)
 {
@@ -480,22 +571,12 @@ void DesktopStateModel::reconcile()
     }
     if (notesChanged)
         emit dismissedNotesChanged();
-    auto picksChanged = false;
-    for (auto pick = m_faces.begin(); pick != m_faces.end();) {
-        const auto session = m_sessions->session(pick.key());
-        if (session ? !session->face.isEmpty() && session->face != pick->over : pick->listed) {
-            pick = m_faces.erase(pick);
-            picksChanged = true;
-            continue;
-        }
-        pick->listed = session.has_value();
-        ++pick;
-    }
-    if (picksChanged)
-        emit facesChanged();
+    followFaces();
     reconcileCanvas();
     followPins();
     const auto followed = follow();
+    if (!m_restoredSelected.isEmpty())
+        m_restoredSelected = m_sessions->afterLocalRestart(m_restoredSelected);
     const auto rank = [this](const QString& id) {
         const auto found = std::ranges::find_if(
             m_savedStage, [&](const QString& saved) { return m_sessions->afterLocalRestart(saved) == id; });
@@ -516,12 +597,18 @@ void DesktopStateModel::reconcile()
             restored.append(id);
         }
     }
-    if (!restored.isEmpty()) {
+    if (!restored.isEmpty())
         emit stagedSessionIdsChanged();
-        if (m_selected.isEmpty()) {
-            m_selected = m_staged.first();
+    if (!m_restoredSelected.isEmpty() && m_staged.contains(m_restoredSelected)) {
+        if (m_selected != m_restoredSelected) {
+            m_selected = m_restoredSelected;
             emit selectedSessionIdChanged();
         }
+        m_restoredSelected.clear();
+        m_standIn.clear();
+    } else if (!restored.isEmpty() && m_selected.isEmpty()) {
+        m_selected = m_staged.first();
+        emit selectedSessionIdChanged();
     }
     if (!followed.isEmpty() || !restored.isEmpty())
         emit this->restored(followed + restored);
@@ -552,20 +639,18 @@ void DesktopStateModel::depart(const QString& id, qsizetype place)
         return;
     }
     const bool selected = m_selected == id;
-    const bool focused = m_mode == Focus && selected;
-    m_departures.append({ id, m_computers.take(id), place, selected, focused });
+    m_departures.append({ id, m_computers.take(id), place, selected });
     if (m_departures.size() > 64)
         m_departures.removeFirst();
     m_staged.removeAt(place);
-    if (m_canvas == id)
+    if (selected || m_canvas == id || m_staged.isEmpty())
         hideCanvas();
     emit stagedSessionIdsChanged();
     if (selected) {
-        m_selected.clear();
+        m_selected = m_mode == Focus && !m_staged.isEmpty() ? m_staged.first() : QString {};
+        m_standIn = m_selected;
         emit selectedSessionIdChanged();
     }
-    if (focused || m_staged.isEmpty())
-        exitFocusMode();
 }
 QStringList DesktopStateModel::follow()
 {
@@ -585,13 +670,10 @@ QStringList DesktopStateModel::follow()
         m_staged.insert(std::min(departure.place, m_staged.size()), *next);
         remember(*next);
         emit stagedSessionIdsChanged();
-        if (departure.selected && m_selected.isEmpty()) {
+        if (departure.selected && (m_selected.isEmpty() || m_selected == m_standIn)) {
             m_selected = *next;
+            m_standIn.clear();
             emit selectedSessionIdChanged();
-        }
-        if (departure.focused && m_mode == Grid && m_selected == *next) {
-            m_mode = Focus;
-            emit stageLayoutModeChanged();
         }
         followed.append(*next);
     }

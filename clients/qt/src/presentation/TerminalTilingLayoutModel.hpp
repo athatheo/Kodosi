@@ -133,7 +133,7 @@ private:
     int m_layoutRowCount = 0;
     int m_layoutColumnCount = 0;
     DesktopStateModel::StageLayoutMode m_layoutMode =
-        DesktopStateModel::StageLayoutMode::Grid;
+        DesktopStateModel::StageLayoutMode::Focus;
 
     void rebuild();
     [[nodiscard]] QVector<QStringList> rowsFor(int columns) const;

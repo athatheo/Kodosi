@@ -10,6 +10,7 @@ import com.kodosi.mobile.runtime.fields
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -22,7 +23,14 @@ data class TerminalsState(
 
 data class OpenResult(val failure: String?)
 
-class TerminalStore(private val commands: CommandSink) {
+@Serializable
+private data class SavedFace(val id: String, val pick: FacePick, val owner: String? = null, val host: String? = null)
+
+class TerminalStore(
+    private val commands: CommandSink,
+    private val loadFaces: () -> String? = { null },
+    private val saveFaces: (String) -> Unit = {}
+) {
     val state: StateFlow<TerminalsState>
         field = MutableStateFlow(TerminalsState())
 
@@ -34,6 +42,11 @@ class TerminalStore(private val commands: CommandSink) {
     private val opening = HashMap<String, Any>()
     private var listing: String? = null
     private var watching: String? = null
+    private var savedFaces = emptyList<SavedFace>()
+
+    init {
+        restoreFaces()
+    }
 
     fun session(id: String): RuntimeSession? = state.value.sessions.firstOrNull { it.id == id }
 
@@ -45,10 +58,24 @@ class TerminalStore(private val commands: CommandSink) {
     fun reset() {
         state.value = TerminalsState()
         openResults.value = emptyMap()
-        faces.value = emptyMap()
         opening.clear()
         listing = null
         watching = null
+        restoreFaces()
+    }
+
+    private fun restoreFaces() {
+        savedFaces = loadFaces()?.let {
+            runCatching { RuntimeJson.decodeFromString(ListSerializer(SavedFace.serializer()), it) }.getOrNull()
+        }.orEmpty()
+        faces.value = savedFaces.associate { it.id to it.pick }
+    }
+
+    private fun keepFaces(kept: List<SavedFace>) {
+        if (kept == savedFaces) return
+        savedFaces = kept
+        faces.value = kept.associate { it.id to it.pick }
+        saveFaces(RuntimeJson.encodeToString(ListSerializer(SavedFace.serializer()), kept))
     }
 
     fun receive(event: RuntimeEvent) {
@@ -102,7 +129,9 @@ class TerminalStore(private val commands: CommandSink) {
     }
 
     fun pick(face: TerminalFace, sessionId: String, own: TerminalFace?) {
-        faces.update { it + (sessionId to FacePick(face, own)) }
+        val current = session(sessionId)
+        val picked = SavedFace(sessionId, FacePick(face, own), current?.ownerUserId, current?.hostDeviceId)
+        keepFaces((savedFaces.filter { it.id != sessionId } + picked).takeLast(64))
     }
 
     fun disconnect(sessionId: String) {
@@ -129,9 +158,22 @@ class TerminalStore(private val commands: CommandSink) {
             throw InvalidEvent("a terminal list repeats a terminal")
         }
         state.update { it.copy(sessions = received, loaded = true) }
-        faces.update { picks ->
-            picks.filter { (id, pick) -> received.firstOrNull { it.id == id }?.keeps(pick) == true }
-        }
+        followFaces(received)
+    }
+
+    // The pick of a terminal that the list does not have stays, because its computer can be away.
+    private fun followFaces(received: List<RuntimeSession>) {
+        keepFaces(
+            savedFaces.mapNotNull { saved ->
+                val session = received.firstOrNull { it.id == saved.id }
+                    ?: received.firstOrNull {
+                        it.restoredFrom == saved.id && it.ownerUserId == saved.owner && it.hostDeviceId == saved.host
+                    }
+                    ?: return@mapNotNull saved
+                saved.copy(id = session.id, owner = session.ownerUserId, host = session.hostDeviceId)
+                    .takeIf { session.keeps(saved.pick) }
+            }
+        )
     }
 
     private fun settleList(event: RuntimeEvent) {

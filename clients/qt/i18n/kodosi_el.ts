@@ -4139,12 +4139,12 @@
         <translation>Εμφάνιση πλαϊνής στήλης</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>Νέο τερματικό</translation>
+        <source>New</source>
+        <translation>Νέο</translation>
     </message>
     <message>
-        <source>New terminal (%1)</source>
-        <translation>Νέο τερματικό (%1)</translation>
+        <source>New (%1)</source>
+        <translation>Νέο (%1)</translation>
     </message>
     <message>
         <source>Back to terminals and projects</source>

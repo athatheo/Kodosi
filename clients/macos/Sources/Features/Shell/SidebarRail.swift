@@ -22,7 +22,7 @@ struct SidebarRail: View {
             }
             .buttonStyle(PressScaleStyle())
             .fold(FoldPart.newTerminal)
-            .tip("New terminal").accessibilityLabel(Text("New terminal")).accessibilityIdentifier("sidebar.newSession")
+            .tip("New").accessibilityLabel(Text("New")).accessibilityIdentifier("sidebar.newSession")
             ScrollView {
                 VStack(spacing: 6) {
                     ForEach(deps.projects.entries) { project in
