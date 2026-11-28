@@ -99,14 +99,6 @@ def main() -> None:
                 continue
             if current_commit and entry.name != current_commit:
                 reclaimed += prune_path(entry, "old agent-browser commit", arguments.dry_run)
-            elif (entry / "target").is_dir():
-                reclaimed += prune_path(entry / "target", "agent-browser Cargo intermediates", arguments.dry_run)
-
-    legacy_runtime_lib = ROOT / "runtime/target/runtime-library"
-    if legacy_runtime_lib.is_dir():
-        for cargo in sorted(legacy_runtime_lib.glob("*/*/cargo")):
-            if cargo.is_dir():
-                reclaimed += prune_path(cargo, "legacy isolated runtime Cargo target dir", arguments.dry_run)
 
     verb = "Reclaimable" if arguments.dry_run else "Reclaimed"
     print(f"{verb}: {format_size(reclaimed)}")

@@ -135,8 +135,8 @@ workspace = true
 debug = "line-tables-only"
 split-debuginfo = "off"
 
+# Release builds check the app locally; shipped builds use dist.
 [profile.release]
-lto = "thin"
 opt-level = 3
 overflow-checks = true
 panic = "unwind"

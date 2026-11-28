@@ -48,16 +48,9 @@ documents-build:
 
 # Collect the licenses of the viewer runtime's dependencies.
 notices-build:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    out="{{ justfile_directory() }}/app/build/rust-notices"
-    manifest="$out/rust-dependency-licenses.json"
-    if [[ -f "$manifest" && "$manifest" -nt "{{ root }}/runtime/Cargo.lock" && "$manifest" -nt "{{ root }}/clients/qt/packaging/licenses/rust-license-overrides.json" ]]; then
-        exit 0
-    fi
     python3 "{{ root }}/clients/qt/scripts/release/generate-rust-license-inventory.py" \
         --manifest "{{ root }}/runtime/Cargo.toml" --target aarch64-linux-android \
-        --no-default-features --output-dir "$out"
+        --no-default-features --output-dir "{{ justfile_directory() }}/app/build/rust-notices"
 
 # Install and launch the Debug app on the connected adb device or emulator.
 run: build
@@ -85,6 +78,5 @@ device-test: device-test-build
     ./gradlew --quiet connectedDebugAndroidTest
 
 # Lint and test the app, build it, then check its translations.
-check: runtime-build documents-build notices-build
-    ./gradlew --quiet assembleDebug ktlintCheck lintDebug testDebugUnitTest
+check: build lint test
     python3 "{{ root }}/scripts/check-translations.py"

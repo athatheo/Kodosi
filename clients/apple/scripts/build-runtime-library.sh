@@ -12,16 +12,11 @@ kodosi_apple_platform "$1"
 repository=$(kodosi_repository_root)
 case "$2" in
     Debug) profile=dev ;;
-    Release)
+    Release | WorkingTreeValidation)
+        profile=release
         if [[ ${ACTION:-} == install ]]; then
             profile=dist
-        else
-            profile=release
         fi
-        export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"
-        ;;
-    WorkingTreeValidation)
-        profile=release
         export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"
         ;;
     *)

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Helpers shared across build scripts for linked Git worktrees, locking, and fast copies."""
+"""Share build caches between linked Git worktrees: the main checkout, a lock, and fast copies.
+
+`worktree.py lock <lock-file> <command>` runs a command under the lock for shell scripts."""
 
 # Xcode runs scripts importing this module with its own Python 3.9.
 from __future__ import annotations
@@ -82,3 +84,14 @@ def clone_or_copy(source: Path, destination: Path) -> None:
     finally:
         if temporary.exists():
             temporary.unlink()
+
+
+def main() -> None:
+    if len(sys.argv) < 4 or sys.argv[1] != "lock":
+        raise SystemExit("usage: worktree.py lock <lock-file> <command> [argument ...]")
+    with file_lock(Path(sys.argv[2])):
+        sys.exit(subprocess.run(sys.argv[3:], check=False).returncode)
+
+
+if __name__ == "__main__":
+    main()

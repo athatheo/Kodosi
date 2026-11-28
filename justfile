@@ -134,8 +134,8 @@ conpty-install:
 # Run Rust tests for both the full and viewer builds.
 [group('rust')]
 rust-test: conpty-install
-    cargo test --manifest-path runtime/Cargo.toml --locked --workspace --lib --tests --bin protocol-gen
-    cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --tests --bin protocol-gen
+    cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests
+    cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --tests
 
 # Generate protocol/desktop-runtime.json from Rust definitions (verified by tests).
 [group('protocol')]
@@ -381,7 +381,7 @@ sign-in-check: bun-install translations-check
 release-test:
     python3 -m unittest scripts/tests/test_update_site.py scripts/tests/test_engine_feed.py
 
-# Remove orphaned Xcode DerivedData from deleted worktrees and stale local tool build caches.
+# Remove the Xcode builds of deleted worktrees and the tools of old pins (--dry-run lists them).
 [group('tools')]
 prune-caches *args:
     python3 scripts/prune-caches.py {{ args }}
