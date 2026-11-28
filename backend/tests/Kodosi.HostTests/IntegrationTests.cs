@@ -198,7 +198,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         Assert.False(await AwayAsync());
 
         await SendAsync(socket, new { type = "presence", state = "busy" });
-        await Assert.ThrowsAnyAsync<Exception>(() => JsonAsync(socket));
+        await EndsAsync(socket);
     }
 
     [Fact]

@@ -77,9 +77,9 @@ private func canonicalTemporaryTestDirectory(_ name: String) throws -> URL {
     for candidate in [
         "",
         "relative",
-        "/tmp/../tmp/kodosi",
+        "/private/var/tmp/../tmp/kodosi",
         "/",
-        "/tmp/$(BUILD_ROOT)",
+        "/private/var/tmp/$(BUILD_ROOT)",
         FileManager.default.homeDirectoryForCurrentUser.path,
     ] {
         #expect(throws: (any Error).self) {

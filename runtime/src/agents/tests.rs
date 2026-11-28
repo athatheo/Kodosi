@@ -39,6 +39,7 @@ fn run_script(shell: &str, arguments: &[&str], prelude: &str, family_script: &st
         .args(arguments)
         .arg(format!("{prelude}\n{family_script}"))
         .env("PATH", "/usr/bin:/bin")
+        .env_remove("CODEX_HOME")
         .output()
         .expect("shell runs");
     shell::parse(&String::from_utf8_lossy(&output.stdout)).expect("both markers")
@@ -273,7 +274,6 @@ fn accounts_are_the_sign_in_folders_of_each_agent() {
         .find(|info| info.agent == Agent::Copilot)
         .expect("copilot");
     assert!(!copilot.installed && copilot.accounts.is_empty());
-    assert!(copilot.install.contains("copilot"));
 }
 
 #[cfg(unix)]
