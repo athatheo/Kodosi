@@ -16,6 +16,10 @@ dependencies local to the repository:
   The recipes and app builds install it into `.tools/bun/` when they need it.
 - The sign-in Keycloak extension builds with Maven inside Docker, caching downloads in
   `.tools/maven/`.
+- Linked Git worktrees share pinned tool downloads in the main checkout's `.tools/` folders and
+  keep Xcode `DerivedData` under `clients/{macos,ios}/build/DerivedData` so removing a worktree
+  reclaims its build artifacts. Run `just prune-caches` (`--dry-run` to inspect) to clean orphaned
+  `DerivedData` and stale tool caches.
 - Native client prerequisites live in the [macOS](../clients/macos/README.md),
   [Linux and Windows](../clients/qt/README.md), [iOS](../clients/ios/README.md), and
   [Android](../clients/android/README.md) READMEs. On Windows, run `just` recipes in Git Bash.
@@ -56,6 +60,7 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just android-build`, `just android-check` | Build or fully check the Android app |
 | `just sign-in-check` | Lint and build the sign-in theme, and build and test its Keycloak extension (requires Docker) |
 | `just translations-check` | Verify every user-facing string is translated across all languages |
+| `just prune-caches` | Remove orphaned Xcode `DerivedData` from deleted worktrees and stale local caches |
 
 Run `gitleaks git` manually to scan Git history for leaked secrets (reviewed false positives live
 in [.gitleaksignore](../.gitleaksignore)). Release packaging recipes live in each client's own

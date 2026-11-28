@@ -6,6 +6,7 @@ Non-Debug builds also bundle Rust runtime crate licenses (one file per crate on 
 from __future__ import annotations
 
 import argparse
+import filecmp
 import json
 import os
 import shutil
@@ -124,18 +125,34 @@ def install(platform: str, configuration: str, resources: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="kodosi-rust-notices-") as rust:
         if configuration != "Debug":
             files.update(rust_notices(platform, Path(rust)))
-        with tempfile.TemporaryDirectory(prefix=".notices-", dir=resources) as temporary:
-            staging = Path(temporary)
-            for name, source in files.items():
-                (staging / name).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, staging / name)
-                shutil.copymode(source, staging / name)
-            for entry in sorted(staging.iterdir()):
-                destination = resources / entry.name
-                if destination.is_dir() and not destination.is_symlink():
-                    shutil.rmtree(destination)
-                os.replace(entry, destination)
-    print(f"[*] Installed {len(files)} notice files for {platform} in {resources}")
+        expected = {resources / name for name in files}
+        managed_dirs = {
+            resources / Path(name).parts[0]
+            for name in files
+            if len(Path(name).parts) > 1
+        }
+        updated = 0
+        for name, source in files.items():
+            destination = resources / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if not destination.is_file() or not filecmp.cmp(source, destination, shallow=False):
+                shutil.copyfile(source, destination)
+                shutil.copymode(source, destination)
+                updated += 1
+        for directory in managed_dirs:
+            if not directory.is_dir():
+                continue
+            for folder, folders, names in os.walk(directory, topdown=False):
+                folder_path = Path(folder)
+                for file_name in names:
+                    path = folder_path / file_name
+                    if path not in expected:
+                        path.unlink()
+                for dir_name in folders:
+                    dir_path = folder_path / dir_name
+                    if dir_path.is_dir() and not any(dir_path.iterdir()):
+                        dir_path.rmdir()
+    print(f"[*] Installed {len(files)} notice files ({updated} updated) for {platform} in {resources}")
 
 
 def main() -> None:

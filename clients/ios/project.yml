@@ -47,6 +47,9 @@ settingGroups:
     SWIFT_EMIT_LOC_STRINGS: YES
     CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED: YES
     ENABLE_USER_SCRIPT_SANDBOXING: NO
+    COMPILATION_CACHE_ENABLE_CACHING: YES
+    SWIFT_ENABLE_PREFIX_MAPPING: YES
+    CLANG_ENABLE_PREFIX_MAPPING: YES
 
 targets:
   KodosiMobile:
@@ -72,8 +75,6 @@ targets:
           - -framework CoreFoundation
           - -liconv
           - -lc++
-        LD_GENERATE_MAP_FILE: YES
-        LD_MAP_FILE_PATH: $(DERIVED_FILE_DIR)/Kodosi-$(CONFIGURATION).linkmap
         ENABLE_DEBUG_DYLIB: NO
     sources:
       - path: Sources
@@ -93,6 +94,7 @@ targets:
       - name: Verify Final Ghostty Image
         basedOnDependencyAnalysis: false
         script: |
+          if [[ "$CONFIGURATION" == Debug ]]; then exit 0; fi
           "$PROJECT_DIR/../apple/scripts/verify-final-ghostty-image.sh" "$PLATFORM_NAME" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" "$LD_MAP_FILE_PATH"
     dependencies:
       - target: KodosiNotifications

@@ -9,10 +9,11 @@ from __future__ import annotations
 import argparse
 import filecmp
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from worktree import clone_or_copy
 
 
 def archive_name(target: str) -> str:
@@ -23,11 +24,17 @@ def program_name(target: str) -> str:
     return "kodosi.exe" if target.endswith("-windows-msvc") else "kodosi"
 
 
-def build(manifest: Path, output: Path, profile: str, target: str, default_features: bool, program: bool) -> Path:
+def build(
+    manifest: Path,
+    output: Path,
+    profile: str,
+    target: str,
+    default_features: bool,
+    program: bool,
+    cargo_target_dir: Path | None,
+) -> Path:
     bundle = output.resolve() / target / profile
-    # cl.exe hits the 259-character path limit if Cargo nests target/profile under bundle, so
-    # Windows builds share a shallower Cargo target directory.
-    cargo = output.resolve() / "cargo" if target.endswith("-windows-msvc") else bundle / "cargo"
+    cargo = cargo_target_dir.resolve() if cargo_target_dir else output.resolve() / "cargo"
     command = ["cargo", "build", "--locked", "--manifest-path", str(manifest),
         "--target-dir", str(cargo), "--target", target, "--profile", profile,
         "-p", "kodosi-ffi-c", "--message-format=json-render-diagnostics"]
@@ -68,7 +75,7 @@ def build(manifest: Path, output: Path, profile: str, target: str, default_featu
     for source, destination in copies:
         destination.parent.mkdir(parents=True, exist_ok=True)
         if not destination.exists() or not filecmp.cmp(source, destination, shallow=False):
-            shutil.copy(source, destination)
+            clone_or_copy(source, destination)
     return bundle
 
 
@@ -76,13 +83,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--cargo-target-dir", type=Path)
     parser.add_argument("--profile", required=True)
     parser.add_argument("--target", required=True)
     parser.add_argument("--no-default-features", action="store_true")
     parser.add_argument("--program", action="store_true")
     arguments = parser.parse_args()
     print(build(arguments.manifest.resolve(), arguments.output_dir, arguments.profile,
-        arguments.target, not arguments.no_default_features, arguments.program))
+        arguments.target, not arguments.no_default_features, arguments.program,
+        arguments.cargo_target_dir))
 
 
 if __name__ == "__main__":

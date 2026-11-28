@@ -290,10 +290,15 @@ qt_add_executable(kodosi-qt
 )
 
 qt_add_library(kodosi-ui STATIC)
+set(KODOSI_QML_CACHEGEN_OPTION "")
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(KODOSI_QML_CACHEGEN_OPTION NO_CACHEGEN)
+endif()
 qt_add_qml_module(kodosi-ui
     URI Kodosi
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Kodosi"
     VERSION 1.0
+    ${KODOSI_QML_CACHEGEN_OPTION}
     DEPENDENCIES
         Kodosi.Models
         QtWebChannel

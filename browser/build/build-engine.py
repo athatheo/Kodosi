@@ -25,9 +25,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from worktree import shared_root
+
 ENGINE = ROOT / "browser/engine"
-TOOLS = ROOT / ".tools/browser-engine"
-CEF_CACHE = ROOT / ".tools/cef"
+SHARED = shared_root(ROOT)
+TOOLS = SHARED / ".tools/browser-engine"
+CEF_CACHE = SHARED / ".tools/cef"
 # The CEF wrapper builds with Ninja and CMake, from these releases on the Python package index.
 BUILD_TOOLS = ("ninja==1.13.2", "cmake==4.4.5")
 APP_ID = "com.kodosi.browser"

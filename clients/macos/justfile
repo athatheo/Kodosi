@@ -1,11 +1,15 @@
-ghostty_dir := env('KODOSI_GHOSTTY_DIR', justfile_directory() + "/../../terminal/ghostty")
+git_dir := `git rev-parse --path-format=absolute --git-dir 2>/dev/null || printf '%s/.git' "$(cd ../.. && pwd)"`
+git_common_dir := `git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || printf '%s/.git' "$(cd ../.. && pwd)"`
+main_checkout := parent_directory(git_common_dir)
+derived_data := if git_dir != git_common_dir { "-derivedDataPath build/DerivedData COMPILATION_CACHE_CAS_PATH=" + home_directory() + "/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" } else { "" }
 version := trim(`cat ../../VERSION`)
-tools_dir := justfile_directory() + "/../apple/.tools"
-swiftlint := tools_dir + "/swiftlint/swiftlint"
-swiftformat := tools_dir + "/swiftformat/swiftformat"
-xcodegen := tools_dir + "/xcodegen/bin/xcodegen"
-
-export KODOSI_GHOSTTY_DIR := ghostty_dir
+tools_dir := main_checkout + "/clients/apple/.tools"
+swiftlint_version := trim(`sed -n 's/^SWIFTLINT_VERSION=//p' ../apple/Tools.env`)
+swiftformat_version := trim(`sed -n 's/^SWIFTFORMAT_VERSION=//p' ../apple/Tools.env`)
+xcodegen_version := trim(`sed -n 's/^XCODEGEN_VERSION=//p' ../apple/Tools.env`)
+swiftlint := tools_dir + "/swiftlint-" + swiftlint_version + "/swiftlint"
+swiftformat := tools_dir + "/swiftformat-" + swiftformat_version + "/swiftformat"
+xcodegen := tools_dir + "/xcodegen-" + xcodegen_version + "/bin/xcodegen"
 
 [private]
 default: check
@@ -16,7 +20,8 @@ tools-install:
 
 # Generate the Xcode project from project.yml.
 xcode-gen: tools-install
-    KODOSI_VERSION="{{ version }}" KODOSI_MACOS_DEPLOYMENT_TARGET="$(cat Config/macOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet
+    mkdir -p build
+    KODOSI_VERSION="{{ version }}" KODOSI_MACOS_DEPLOYMENT_TARGET="$(cat Config/macOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet --use-cache --cache-path build/xcodegen.cache
 
 # Test the shared Swift package in clients/apple.
 apple-test:
@@ -38,15 +43,18 @@ test: xcode-gen apple-test
         -scheme KodosiDesktop \
         -configuration Debug \
         -destination 'platform=macOS' \
+        {{ derived_data }} \
         test
 
-# Test the shared Swift package, then build the Debug Mac app.
-build: xcode-gen apple-test
+# Build the Debug Mac app.
+build: xcode-gen
     xcodebuild -project KodosiDesktop.xcodeproj \
         -scheme KodosiDesktop \
         -configuration Debug \
         -destination 'platform=macOS' \
+        {{ derived_data }} \
         build
+    @if [ -d build/DerivedData/Build/Products/Debug/Kodosi.app ]; then echo "Built app: $PWD/build/DerivedData/Build/Products/Debug/Kodosi.app"; fi
 
 # Build the Release Mac app. Commit all changes first.
 release-build: xcode-gen apple-test
@@ -54,6 +62,7 @@ release-build: xcode-gen apple-test
         -scheme KodosiDesktop \
         -configuration Release \
         -destination 'generic/platform=macOS' \
+        {{ derived_data }} \
         build
 
 # Build a local validation archive from the working tree (not for distribution).
@@ -66,6 +75,7 @@ working-tree-build: xcode-gen
         -configuration WorkingTreeValidation \
         -archivePath build/working-tree/KodosiDesktop.xcarchive \
         -destination 'generic/platform=macOS' \
+        {{ derived_data }} \
         archive
 
 # Verify that Swift packages and Ghostty match the app deployment targets.
@@ -78,11 +88,13 @@ check: lint deployment-targets-check xcode-gen apple-test
         -scheme KodosiDesktop \
         -configuration Debug \
         -destination 'platform=macOS' \
+        {{ derived_data }} \
         test
     xcodebuild -project KodosiDesktop.xcodeproj \
         -scheme KodosiDesktop \
         -configuration Release \
         -destination 'generic/platform=macOS' \
+        {{ derived_data }} \
         build
     python3 ../apple/scripts/sync-string-catalogs.py --check
     python3 ../../scripts/check-translations.py

@@ -79,13 +79,36 @@ CMAKE_SHA256=$(lock_value tools cmake sha256 "$TOOL_HOST")
 NINJA_SHA256=$(lock_value tools ninja sha256 "$TOOL_HOST")
 WEBENGINE_SHA256=$(lock_value frameworks qtwebengine sha256 "$TOOL_HOST")
 CMAKE_URL="https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${CMAKE_ARCHIVE}"
-CMAKE_ROOT="$PWD/.tools/cmake"
+
+common_git_dir=$(git -C "$PWD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+shared_tools="$PWD/.tools"
+if [ -n "$common_git_dir" ] && [ "$(basename "$common_git_dir")" = ".git" ] && [ -d "$(dirname "$common_git_dir")" ]; then
+    shared_tools="$(dirname "$common_git_dir")/clients/qt/.tools"
+fi
+mkdir -p "$shared_tools"
+if [ "$shared_tools" != "$PWD/.tools" ] && [ ! -e "$PWD/.tools" ]; then
+    if [ "$HOST" = windows ]; then
+        cmd //c mklink //J "$(cygpath -w "$PWD/.tools")" "$(cygpath -w "$shared_tools")" >/dev/null
+    else
+        ln -s "$shared_tools" "$PWD/.tools"
+    fi
+fi
+
+CMAKE_ROOT="$shared_tools/cmake"
 NINJA_URL="https://github.com/ninja-build/ninja/releases/download/v${NINJA_VERSION}/${NINJA_ARCHIVE}"
-NINJA_ROOT="$PWD/.tools/ninja"
+NINJA_ROOT="$shared_tools/ninja"
 WEBENGINE_URL="$(lock_value frameworks qtwebengine source)$(lock_value frameworks qtwebengine archives "$TOOL_HOST")"
-QT_ROOT="$PWD/.tools/Qt/$QT_DIR"
-AQT_ROOT="$PWD/.tools/aqt-${AQTINSTALL_COMMIT:0:12}"
-DOWNLOAD_ROOT="$PWD/.tools/downloads"
+QT_ROOT="$shared_tools/Qt/$QT_DIR"
+AQT_ROOT="$shared_tools/aqt-${AQTINSTALL_COMMIT:0:12}"
+DOWNLOAD_ROOT="$shared_tools/downloads"
+
+acquire_lock() {
+    local lock="$shared_tools/.install.lock"
+    while ! mkdir "$lock" 2>/dev/null; do
+        sleep 0.5
+    done
+    trap 'rmdir "$shared_tools/.install.lock" 2>/dev/null || true' EXIT
+}
 
 mkdir -p "$DOWNLOAD_ROOT"
 
@@ -132,9 +155,13 @@ cmake_ready() {
         [ "$("$1/bin/cmake$EXE" --version | awk 'NR == 1 { print $3 }' | tr -d '\r')" = "$CMAKE_VERSION" ]
 }
 
+if ! cmake_ready "$CMAKE_ROOT" || ! ninja_ready "$NINJA_ROOT" || ! qt_ready "$QT_ROOT"; then
+    acquire_lock
+fi
+
 if ! cmake_ready "$CMAKE_ROOT"; then
     archive=$(download "$CMAKE_ARCHIVE" "$CMAKE_URL" "$CMAKE_SHA256")
-    stage="$PWD/.tools/cmake.stage.$$"
+    stage="$shared_tools/cmake.stage.$$"
     rm -rf "$stage"
     mkdir -p "$stage"
     unpack "$archive" "$stage" 1
@@ -153,7 +180,7 @@ ninja_ready() {
 
 if ! ninja_ready "$NINJA_ROOT"; then
     archive=$(download "ninja-${NINJA_VERSION}-${NINJA_ARCHIVE#ninja-}" "$NINJA_URL" "$NINJA_SHA256")
-    stage="$PWD/.tools/ninja.stage.$$"
+    stage="$shared_tools/ninja.stage.$$"
     rm -rf "$stage"
     mkdir -p "$stage"
     unpack "$archive" "$stage" 0
@@ -203,7 +230,7 @@ if ! qt_ready "$QT_ROOT"; then
             "aqtinstall @ git+https://github.com/miurahr/aqtinstall@${AQTINSTALL_COMMIT}"
     fi
 
-    stage="$PWD/.tools/Qt.stage.$$"
+    stage="$shared_tools/Qt.stage.$$"
     rm -rf "$stage"
     "$aqt" install-qt "$QT_HOST" desktop "$QT_VERSION" "$QT_ARCH" -m "${QT_MODULES[@]}" --outputdir "$stage"
     staged_qt="$stage/$QT_VERSION/$QT_DIR"

@@ -45,7 +45,7 @@ def main() -> None:
     if not arguments.debug:
         command.append("--release")
     # Run from ROOT so rustup picks up the pinned toolchain in rust-toolchain.toml.
-    environment = {**os.environ, "CARGO_INCREMENTAL": "0"}
+    environment = os.environ.copy()
     if mac:
         minimum = (ROOT / "clients/macos/Config/macOSDeploymentTarget").read_text(encoding="utf-8").strip()
         environment["MACOSX_DEPLOYMENT_TARGET"] = minimum
@@ -62,9 +62,6 @@ def main() -> None:
         return
 
     app = arguments.output_dir.resolve() / f"{APP}.app"
-    shutil.rmtree(app, ignore_errors=True)
-    (app / "Contents/MacOS").mkdir(parents=True)
-    shutil.copy2(built, app / "Contents/MacOS" / EXECUTABLE)
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     info = {
         "CFBundleDisplayName": APP,
@@ -79,11 +76,26 @@ def main() -> None:
         "LSUIElement": True,
     }
     if arguments.icon:
-        (app / "Contents/Resources").mkdir()
-        shutil.copy2(arguments.icon, app / "Contents/Resources" / arguments.icon.name)
         info["CFBundleIconFile"] = arguments.icon.stem
-    with (app / "Contents/Info.plist").open("wb") as file:
-        plistlib.dump(info, file)
+    plist_bytes = plistlib.dumps(info)
+    executable = app / "Contents/MacOS" / EXECUTABLE
+    plist_path = app / "Contents/Info.plist"
+    icon_target = (app / "Contents/Resources" / arguments.icon.name) if arguments.icon else None
+    unchanged = (
+        executable.is_file()
+        and filecmp.cmp(built, executable, shallow=False)
+        and plist_path.is_file()
+        and plist_path.read_bytes() == plist_bytes
+        and (icon_target is None or (icon_target.is_file() and filecmp.cmp(arguments.icon, icon_target, shallow=False)))
+    )
+    if not unchanged:
+        shutil.rmtree(app, ignore_errors=True)
+        (app / "Contents/MacOS").mkdir(parents=True)
+        shutil.copy2(built, executable)
+        if arguments.icon and icon_target is not None:
+            icon_target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(arguments.icon, icon_target)
+        plist_path.write_bytes(plist_bytes)
     write_notices(arguments.target, arguments.notices)
     print(app)
 

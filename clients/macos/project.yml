@@ -52,6 +52,9 @@ settingGroups:
     DEVELOPMENT_LANGUAGE: en
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     SWIFT_EMIT_LOC_STRINGS: YES
+    COMPILATION_CACHE_ENABLE_CACHING: YES
+    SWIFT_ENABLE_PREFIX_MAPPING: YES
+    CLANG_ENABLE_PREFIX_MAPPING: YES
 
 targets:
   KodosiDesktop:
@@ -78,8 +81,6 @@ targets:
           - -framework Security
           - -framework SystemConfiguration
           - -lresolv
-        LD_GENERATE_MAP_FILE: YES
-        LD_MAP_FILE_PATH: $(DERIVED_FILE_DIR)/KodosiDesktop-$(CONFIGURATION).linkmap
         ENABLE_DEBUG_DYLIB: NO
     sources:
       - path: Sources
@@ -129,6 +130,7 @@ targets:
       - name: Verify Final Ghostty Image
         basedOnDependencyAnalysis: false
         script: |
+          if [[ "$CONFIGURATION" == Debug ]]; then exit 0; fi
           "$PROJECT_DIR/../apple/scripts/verify-final-ghostty-image.sh" "$PLATFORM_NAME" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" "$LD_MAP_FILE_PATH"
 
   KodosiDesktopTests:

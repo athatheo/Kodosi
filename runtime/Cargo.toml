@@ -136,12 +136,16 @@ debug = "line-tables-only"
 split-debuginfo = "off"
 
 [profile.release]
-codegen-units = 1
-lto = "fat"
+lto = "thin"
 opt-level = 3
 overflow-checks = true
 panic = "unwind"
 strip = "symbols"
+
+[profile.dist]
+inherits = "release"
+codegen-units = 1
+lto = "fat"
 
 [profile.dev.package."*"]
 debug = false

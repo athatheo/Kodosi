@@ -6,8 +6,22 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck disable=SC1091
 source Tools.env
 
-TOOLS="$PWD/.tools"
+common_git_dir=$(git -C "$PWD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+if [[ -n $common_git_dir && $(basename "$common_git_dir") == .git && -d $(dirname "$common_git_dir") ]]; then
+    TOOLS="$(dirname "$common_git_dir")/clients/apple/.tools"
+else
+    TOOLS="$PWD/.tools"
+fi
 DOWNLOADS="$TOOLS/downloads"
+
+acquire_lock() {
+    mkdir -p "$TOOLS"
+    local lock="$TOOLS/.install.lock"
+    while ! mkdir "$lock" 2>/dev/null; do
+        sleep 0.2
+    done
+    trap 'rmdir "$TOOLS/.install.lock" 2>/dev/null || true' EXIT
+}
 
 download() {
     local url=$1 sha256=$2 archive temporary
@@ -28,7 +42,14 @@ download() {
 
 install_tool() {
     local name=$1 version=$2 url=$3 sha256=$4 program=$5 asks=$6 root archive stage content
-    root="$TOOLS/$name"
+    root="$TOOLS/$name-$version"
+    if [[ -x $root/$program ]] && [[ $("$root/$program" "$asks") == *"$version" ]]; then
+        return 0
+    fi
+    if [[ -z ${LOCK_HELD:-} ]]; then
+        acquire_lock
+        LOCK_HELD=1
+    fi
     if [[ ! -x $root/$program ]] || [[ $("$root/$program" "$asks") != *"$version" ]]; then
         echo "[*] installing $name $version in $TOOLS" >&2
         archive=$(download "$url" "$sha256")
