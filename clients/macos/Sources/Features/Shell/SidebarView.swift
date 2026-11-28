@@ -5,7 +5,6 @@ import SwiftUI
 enum SidebarSelection: Hashable {
     case project(String)
     case terminal(String)
-    case projects
     case people
     case settings
     case none
@@ -25,7 +24,7 @@ struct SidebarView: View {
         let workbench = deps.workbench
         switch workbench.section {
         case .sessions: return workbench.selectedSessionId.map(SidebarSelection.terminal) ?? .none
-        case .projects: return workbench.selectedProjectId.map(SidebarSelection.project) ?? .projects
+        case .projects: return workbench.selectedProjectId.map(SidebarSelection.project) ?? .none
         case .people: return .people
         case .settings: return .settings
         }
@@ -78,6 +77,7 @@ struct SidebarView: View {
         .animation(theme.motion.soft, value: workbench.sidebarCollapsed)
         .animation(theme.motion.snappy, value: selection)
         .animation(theme.motion.spring, value: deps.listedSessions.map(\.id))
+        .animation(theme.motion.spring, value: deps.projects.invitations.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.entries.map(\.id))
         .animation(theme.motion.spring, value: deps.listedSessions.map(\.attention))
     }
@@ -139,9 +139,24 @@ struct SidebarView: View {
     }
 
     private var projects: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            SidebarSectionHeader(title: "Projects") {
-                deps.showProjects()
+        let foldable = !deps.account.isReady || !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
+        let collapsed = foldable && deps.workbench.projectsCollapsed
+        let unread = collapsed && (!deps.projects.invitations.isEmpty || deps.projects.entries.contains(where: \.unread))
+        let waitingSign: StatusSign.Form? = collapsed && !unread
+            ? deps.sessions.first { $0.projectId != nil && $0.status != .closing && $0.needsUser }?.sign(unseen: false)
+            : nil
+        return VStack(alignment: .leading, spacing: 2) {
+            SidebarSectionHeader(
+                title: "Projects", identifier: "sidebar.projects", collapsed: foldable ? collapsed : nil,
+                open: foldable ? {
+                    withAnimation(theme.motion.spring) {
+                        deps.workbench.projectsCollapsed.toggle()
+                    }
+                } : nil,
+            ) {
+                if foldable {
+                    FoldTriangle(collapsed: collapsed, count: deps.projects.entries.count, unread: unread, sign: waitingSign)
+                }
             } accessory: {
                 IconButton(title: "New project", symbol: "plus", identifier: "projects.create", size: 22) {
                     if deps.account.isReady {
@@ -151,38 +166,49 @@ struct SidebarView: View {
                     }
                 }
             }
-            if !deps.account.isReady {
-                Button { deps.beginSignIn() } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: "person.2.wave.2").font(scaled: 12, weight: .semibold).frame(width: 22)
-                        Text(deps.account.userId == nil
-                            ? String(localized: "Sign in to work together") : String(localized: "Trust this Mac to work together"))
-                            .appTextStyle(.footnote)
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(theme.colors.inkMuted)
-                    .padding(.horizontal, 8).frame(height: 32).hoverRow()
+            .animation(theme.motion.snappy, value: unread)
+            .animation(theme.motion.snappy, value: waitingSign)
+            .background(alignment: .leading) {
+                if collapsed {
+                    projectFoldMarks(deps.projects.entries)
                 }
-                .buttonStyle(.plain).accessibilityIdentifier("sidebar.signIn.hint")
             }
-            ForEach(deps.projects.invitations) { invitation in
-                SidebarInvitationRow(invitation: invitation).transition(AnyTransition.rise)
-            }
-            ForEach(deps.projects.entries) { project in
-                SidebarProjectRow(project: project, selected: selection == .project(project.id), pill: pill)
+            if !collapsed {
+                if !deps.account.isReady {
+                    Button { deps.beginSignIn() } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "person.2.wave.2").font(scaled: 12, weight: .semibold).frame(width: 22)
+                            Text(deps.account.userId == nil
+                                ? String(localized: "Sign in to work together") : String(localized: "Trust this Mac to work together"))
+                                .appTextStyle(.footnote)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(theme.colors.inkMuted)
+                        .padding(.horizontal, 8).frame(height: 32).hoverRow()
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier("sidebar.signIn.hint")
                     .transition(AnyTransition.rise)
-            }
-            if deps.projects.listTruncated {
-                Text("More projects exist. Use Go to… to find them.").appTextStyle(.caption)
-                    .foregroundStyle(theme.colors.inkFaint).padding(.horizontal, 10).padding(.top, 2)
-                    .accessibilityLabel(Text("Some projects are not shown"))
+                }
+                ForEach(deps.projects.invitations) { invitation in
+                    SidebarInvitationRow(invitation: invitation).transition(AnyTransition.rise)
+                }
+                ForEach(deps.projects.entries) { project in
+                    SidebarProjectRow(project: project, selected: selection == .project(project.id), pill: pill)
+                        .transition(AnyTransition.rise)
+                }
+                if deps.projects.listTruncated {
+                    Text("More projects exist. Use Go to… to find them.").appTextStyle(.caption)
+                        .foregroundStyle(theme.colors.inkFaint).padding(.horizontal, 10).padding(.top, 2)
+                        .accessibilityLabel(Text("Some projects are not shown"))
+                        .transition(AnyTransition.rise)
+                }
             }
         }
     }
 
     private var terminals: some View {
         VStack(alignment: .leading, spacing: 2) {
-            SidebarSectionHeader(title: "Terminals") {
+            SidebarSectionHeader(title: "Terminals", identifier: "sidebar.terminals") {
                 deps.workbench.section = .sessions
             }
             let listed = deps.listedSessions
@@ -246,6 +272,16 @@ struct SidebarView: View {
         }
     }
 
+    private func projectFoldMarks(_ projects: [ProjectEntry]) -> some View {
+        ZStack {
+            ForEach(projects) { project in
+                Color.clear.frame(width: 22, height: 22).fold(.project(project.id), at: .row, tucked: true)
+            }
+        }
+        .frame(width: 13)
+        .padding(.leading, SidebarIndent.section)
+    }
+
     private func foldMarks(_ sessions: [RuntimeSession], at indent: CGFloat) -> some View {
         ZStack {
             ForEach(sessions) { session in
@@ -273,6 +309,53 @@ struct SidebarView: View {
             .padding(.top, 6)
         }
         .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 10)
+    }
+}
+
+struct SidebarSectionHeader<Trail: View, Accessory: View>: View {
+    @Environment(\.theme) private var theme
+    @State private var hovered = false
+    let title: LocalizedStringKey
+    let identifier: String
+    var collapsed: Bool?
+    let open: (() -> Void)?
+    @ContentBuilder let trail: () -> Trail
+    @ContentBuilder let accessory: () -> Accessory
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let open {
+                Button(action: open) { label }
+                    .buttonStyle(.plain)
+                    .onHover { hovered = $0 }
+                    .onDisappear { hovered = false }
+                    .animation(theme.motion.hover, value: hovered)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityValue(collapsed.map { Text($0 ? "Collapsed" : "Expanded") } ?? Text(verbatim: ""))
+                    .accessibilityIdentifier(identifier)
+            } else {
+                label
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier(identifier)
+            }
+            accessory()
+        }
+    }
+
+    private var label: some View {
+        HStack(spacing: 5) {
+            Text(title).appTextStyle(.caption)
+                .foregroundStyle(open != nil && hovered ? theme.colors.ink : theme.colors.inkFaint)
+            trail()
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, SidebarIndent.section).frame(height: 26).contentShape(Rectangle())
+    }
+}
+
+extension SidebarSectionHeader where Trail == EmptyView, Accessory == EmptyView {
+    init(title: LocalizedStringKey, identifier: String, open: @escaping () -> Void) {
+        self.init(title: title, identifier: identifier, open: open, trail: { EmptyView() }, accessory: { EmptyView() })
     }
 }
 

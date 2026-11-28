@@ -133,7 +133,16 @@ struct DosiReceipt: View {
     @State private var open = false
 
     private var openable: Bool {
-        tool.target.map { [.terminal, .project, .projects, .terminals, .url].contains($0.kind) } ?? false
+        switch tool.target?.kind {
+        case .terminal, .project, .terminals, .url:
+            true
+        #if os(iOS)
+            case .projects:
+                true
+        #endif
+        default:
+            false
+        }
     }
 
     var body: some View {

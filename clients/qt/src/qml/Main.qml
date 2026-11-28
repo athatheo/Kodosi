@@ -88,7 +88,6 @@ ApplicationWindow {
         window.settingsView().section = 4;
     }
     function openNewProject(): void {
-        Models.DesktopState.activeView = Models.DesktopState.Projects;
         window.projectsView().openCreate();
     }
     function openTerminalBeside(direction: string): void {

@@ -15,6 +15,7 @@ DesktopStateModel::DesktopStateModel(std::unique_ptr<QSettings> settings, QObjec
     , m_settings(std::move(settings))
 {
     m_sidebarOpen = m_settings->value(QStringLiteral("window/sidebar"), true).toBool();
+    m_projectsCollapsed = m_settings->value(QStringLiteral("window/projectsCollapsed"), false).toBool();
     m_dosiOpen = m_settings->value(QStringLiteral("window/dosi"), false).toBool();
     m_listWidth = std::clamp(m_settings->value(QStringLiteral("window/sidebarWidth"), 252.0).toDouble(), 220.0, 380.0);
     m_dosiWidth = std::clamp(m_settings->value(QStringLiteral("window/dosiWidth"), 420.0).toDouble(), 340.0, 640.0);
@@ -47,6 +48,14 @@ void DesktopStateModel::setSidebarOpen(bool value)
     m_settings->setValue(QStringLiteral("window/sidebar"), value);
     emit sidebarOpenChanged();
     emit sidebarWidthChanged();
+}
+void DesktopStateModel::setProjectsCollapsed(bool value)
+{
+    if (m_projectsCollapsed == value)
+        return;
+    m_projectsCollapsed = value;
+    m_settings->setValue(QStringLiteral("window/projectsCollapsed"), value);
+    emit projectsCollapsedChanged();
 }
 void DesktopStateModel::setDosiOpen(bool value)
 {

@@ -335,11 +335,14 @@ void Workspace::receiveResult(const QString& type, const QJsonObject& event)
         m_projects.act({ { QStringLiteral("type"), QStringLiteral("read") } });
     }
     if (pending.operation == QStringLiteral("project.create")) {
+        m_desktop.setActiveView(DesktopStateModel::Projects);
         m_projects.open(id);
         emit m_projects.created(id);
     }
-    if (pending.operation == QStringLiteral("project.invitation.accept") && !pending.projectId.isEmpty())
+    if (pending.operation == QStringLiteral("project.invitation.accept") && !pending.projectId.isEmpty()) {
+        m_desktop.setActiveView(DesktopStateModel::Projects);
         m_projects.open(pending.projectId);
+    }
     if ((pending.operation == QStringLiteral("project.delete") || pending.operation == QStringLiteral("project.leave"))
         && pending.projectId == m_projects.m_selectedId) {
         m_projects.open({});
@@ -410,6 +413,8 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
         m_devices.m_enrolled = !user.isEmpty() && event.value(QStringLiteral("enrolled")).toBool(true);
         if (m_devices.m_enrolled)
             m_devices.m_notice.clear();
+        else if (!m_projects.selectedProjectId().isEmpty())
+            m_projects.open({});
         emit m_account.accountChanged();
         emit m_account.loginChanged();
         emit m_devices.changed();
@@ -492,6 +497,8 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
         m_devices.m_enrolled = event.value(QStringLiteral("localDeviceEnrolled")).toBool();
         m_devices.m_notice = m_devices.m_enrolled ? QString {} : event.value(QStringLiteral("notice")).toString();
         m_devices.m_pendingReset = event.value(QStringLiteral("reset")).toObject().toVariantMap();
+        if (!m_devices.m_enrolled && !m_projects.selectedProjectId().isEmpty())
+            m_projects.open({});
         emit m_devices.changed();
         return;
     }

@@ -54,7 +54,7 @@ extension AppDependencies {
         case "auth": try receiveAuth(event)
         case "sessions": try receiveSessions(event)
         case "friends": try receiveFriends(event)
-        case "devices": try account.receiveDevices(event)
+        case "devices": try receiveDevices(event)
         case "connection": try account.receiveConnection(event)
         case "power": try power.receive(event)
         case "project", "projects": try receiveProject(event)
@@ -62,6 +62,17 @@ extension AppDependencies {
         case "sharing": try approvals.receive(event)
         case "term", "session", "document": receiveTerminal(event)
         default: break
+        }
+    }
+
+    private func receiveDevices(_ event: RuntimeEvent) throws {
+        try account.receiveDevices(event)
+        clearUnavailableProject()
+    }
+
+    private func clearUnavailableProject() {
+        if !account.isReady, workbench.selectedProjectId != nil {
+            workbench.selectedProjectId = nil
         }
     }
 
@@ -201,6 +212,7 @@ extension AppDependencies {
         switch event.type {
         case "auth.ready":
             askRestore()
+            clearUnavailableProject()
             if !account.localDeviceEnrolled, stage.isPending {
                 signInPresented = true
             }
@@ -268,7 +280,6 @@ extension AppDependencies {
         case "project.show":
             guard let id = event.string("projectId") else { return }
             showWindow()
-            workbench.section = .projects
             openProject(id: id)
         case "projects.snapshot":
             try projects.receive(event)

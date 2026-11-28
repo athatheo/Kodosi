@@ -29,7 +29,7 @@ struct SidebarRail: View {
                         railItem(selected: selection == .project(project.id), help: project.name,
                                  identifier: "projects.project.\(AccessibilityIdentifier.token(project.id))")
                         {
-                            deps.workbench.section = .projects; deps.openProject(project)
+                            deps.openProject(project)
                         } content: {
                             ProjectSigil(key: project.id, size: 26)
                                 .fold(.project(project.id), at: .rail)

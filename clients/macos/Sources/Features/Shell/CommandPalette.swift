@@ -157,7 +157,7 @@ struct CommandPalette: View {
             Item(id: "project.\(project.id)", group: String(localized: "Projects"), title: project.name,
                  icon: .project(project.id))
             {
-                deps.workbench.section = .projects; deps.openProject(project)
+                deps.openProject(project)
             }
         }
     }

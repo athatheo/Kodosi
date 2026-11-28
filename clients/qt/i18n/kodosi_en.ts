@@ -221,30 +221,6 @@
     </message>
 </context>
 <context>
-    <name>ProjectsView</name>
-    <message numerus="yes">
-        <source>%n projects</source>
-        <translation>
-            <numerusform>%n project</numerusform>
-            <numerusform>%n projects</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n shared terminals</source>
-        <translation>
-            <numerusform>%n shared terminal</numerusform>
-            <numerusform>%n shared terminals</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n terminals</source>
-        <translation>
-            <numerusform>%n terminal</numerusform>
-            <numerusform>%n terminals</numerusform>
-        </translation>
-    </message>
-</context>
-<context>
     <name>QuitDialog</name>
     <message numerus="yes">
         <source>%n terminals on this computer stop. They start again when Kodosi opens.</source>

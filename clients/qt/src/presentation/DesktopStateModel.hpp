@@ -20,6 +20,7 @@ class DesktopStateModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(ActiveView activeView READ activeView WRITE setActiveView NOTIFY activeViewChanged FINAL)
     Q_PROPERTY(bool sidebarOpen READ sidebarOpen WRITE setSidebarOpen NOTIFY sidebarOpenChanged FINAL)
+    Q_PROPERTY(bool projectsCollapsed READ projectsCollapsed WRITE setProjectsCollapsed NOTIFY projectsCollapsedChanged FINAL)
     Q_PROPERTY(bool dosiOpen READ dosiOpen WRITE setDosiOpen NOTIFY dosiOpenChanged FINAL)
     Q_PROPERTY(bool dosiOn READ dosiOn NOTIFY dosiOnChanged FINAL)
     Q_PROPERTY(qreal sidebarWidth READ sidebarWidth NOTIFY sidebarWidthChanged FINAL)
@@ -49,6 +50,7 @@ public:
     ~DesktopStateModel() override;
     ActiveView activeView() const { return m_activeView; }
     bool sidebarOpen() const { return m_sidebarOpen; }
+    bool projectsCollapsed() const { return m_projectsCollapsed; }
     bool dosiOpen() const { return m_dosiOpen; }
     bool dosiOn() const { return m_dosiOn; }
     qreal sidebarWidth() const;
@@ -69,6 +71,7 @@ public:
     QString lastError() const { return m_error; }
     void setActiveView(ActiveView value);
     void setSidebarOpen(bool value);
+    void setProjectsCollapsed(bool value);
     void setDosiOpen(bool value);
     void setDosiOn(bool value);
     Q_INVOKABLE void openDosi();
@@ -112,6 +115,7 @@ signals:
     void watchingChanged();
     void activeViewChanged();
     void sidebarOpenChanged();
+    void projectsCollapsedChanged();
     void dosiOpenChanged();
     void dosiOnChanged();
     void sidebarWidthChanged();
@@ -184,6 +188,7 @@ private:
     QVariantMap m_launcherRemoteFolders;
     ActiveView m_activeView = Sessions;
     bool m_sidebarOpen = true;
+    bool m_projectsCollapsed = false;
     bool m_dosiOpen = false;
     bool m_dosiOn = true;
     qreal m_listWidth = 252;

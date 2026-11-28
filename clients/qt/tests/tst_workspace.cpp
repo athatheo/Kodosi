@@ -525,6 +525,50 @@ private slots:
         QCOMPARE(f.workspace.projects().presentation().value(QStringLiteral("terminal")).toString(), test::id(1));
         QCOMPARE(f.desktop.stagedSessionIds(), QStringList { test::id(1) });
     }
+    void closingProjectReturnsToSessionsAndProjectsFoldPersists()
+    {
+        QTemporaryDir dir;
+        {
+            Fixture first(dir.path());
+            QVERIFY(!first.desktop.projectsCollapsed());
+            first.desktop.setProjectsCollapsed(true);
+            QVERIFY(first.desktop.projectsCollapsed());
+        }
+        Fixture reopened(dir.path());
+        QVERIFY(reopened.desktop.projectsCollapsed());
+        reopened.workspace.apply(accountEvent(test::id(50), 1), 1);
+        reopened.desktop.setActiveView(kodosi::DesktopStateModel::Projects);
+        reopened.workspace.projects().open(test::id(10));
+        QCOMPARE(reopened.desktop.activeView(), kodosi::DesktopStateModel::Projects);
+        reopened.workspace.projects().open({});
+        QCOMPARE(reopened.desktop.activeView(), kodosi::DesktopStateModel::Sessions);
+        reopened.workspace.projects().open(test::id(10));
+        reopened.desktop.setActiveView(kodosi::DesktopStateModel::Settings);
+        reopened.workspace.projects().open({});
+        QCOMPARE(reopened.desktop.activeView(), kodosi::DesktopStateModel::Settings);
+        // Creating a project switches to Projects; losing device enrollment returns to Sessions.
+        reopened.desktop.setActiveView(kodosi::DesktopStateModel::Sessions);
+        reopened.workspace.projects().create(QStringLiteral("Launch"));
+        const auto createId = reopened.commands.values.last().value(QStringLiteral("requestId")).toString();
+        reopened.workspace.apply({ { QStringLiteral("type"), QStringLiteral("project.result") },
+            { QStringLiteral("requestId"), createId },
+            { QStringLiteral("operation"), QStringLiteral("project.create") } }, 1);
+        QCOMPARE(reopened.desktop.activeView(), kodosi::DesktopStateModel::Projects);
+        QCOMPARE(reopened.workspace.projects().selectedProjectId(), createId);
+        reopened.workspace.apply({ { QStringLiteral("type"), QStringLiteral("devices.list") },
+            { QStringLiteral("devices"), QJsonArray {} },
+            { QStringLiteral("selfDeviceId"), QStringLiteral("dev-1") },
+            { QStringLiteral("localDeviceEnrolled"), false } }, 1);
+        QVERIFY(reopened.workspace.projects().selectedProjectId().isEmpty());
+        QCOMPARE(reopened.desktop.activeView(), kodosi::DesktopStateModel::Sessions);
+        reopened.desktop.setActiveView(kodosi::DesktopStateModel::Projects);
+        reopened.workspace.projects().open(test::id(10));
+        reopened.workspace.apply({ { QStringLiteral("type"), QStringLiteral("auth.ready") },
+            { QStringLiteral("userId"), test::id(50) },
+            { QStringLiteral("enrolled"), false } }, 1);
+        QVERIFY(reopened.workspace.projects().selectedProjectId().isEmpty());
+        QCOMPARE(reopened.desktop.activeView(), kodosi::DesktopStateModel::Sessions);
+    }
 };
 QTEST_MAIN(WorkspaceTest)
 #include "tst_workspace.moc"
