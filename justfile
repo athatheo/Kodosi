@@ -278,10 +278,11 @@ ios-check: ios-rust-lint
 ios-rust-targets-install:
     rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
-# Lint the viewer runtime for iOS devices and the iOS simulator.
+# Lint the viewer runtime for iOS devices and the iOS simulator. Xcode passes its own environment to
+# the build scripts of the runtime it builds, so the lint keeps its own target folder.
 [group('ios')]
 ios-rust-lint:
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
+    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --target-dir runtime/target/ios-lint -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
 
 # Install the Rust target for Android devices and cargo-ndk in .tools/rust.
 [group('android')]
