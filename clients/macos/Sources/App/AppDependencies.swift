@@ -422,6 +422,7 @@ final class AppDependencies {
 
     func openProject(id: String) {
         workbench.selectedProjectId = id
+        workbench.section = .projects
     }
 
     func perform(_ type: String, _ fields: [String: JSONValue] = [:]) {

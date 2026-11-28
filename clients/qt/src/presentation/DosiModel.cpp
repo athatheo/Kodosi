@@ -365,9 +365,6 @@ void DosiModel::open(const QString& place, const QString& value)
             desktop.setActiveView(DesktopStateModel::Projects);
             m_workspace.m_projects.open(id);
         }
-    } else if (place == QStringLiteral("projects")) {
-        desktop.setActiveView(DesktopStateModel::Projects);
-        m_workspace.m_projects.open({});
     } else if (place == QStringLiteral("terminals")) {
         desktop.setActiveView(DesktopStateModel::Sessions);
     }
@@ -550,7 +547,7 @@ QVariantMap DosiModel::present(const QVariantMap& tool, const QString& itemId) c
     const auto targetValue = target.value(QStringLiteral("value")).toString();
     const auto action = tool.value(QStringLiteral("action")).toString();
     const auto progress = tool.value(QStringLiteral("status")).toString();
-    static const QStringList openable { QStringLiteral("terminal"), QStringLiteral("project"), QStringLiteral("projects"),
+    static const QStringList openable { QStringLiteral("terminal"), QStringLiteral("project"),
         QStringLiteral("terminals"), QStringLiteral("url") };
     QVariantMap shown { { QStringLiteral("item"), itemId }, { QStringLiteral("action"), action },
         { QStringLiteral("status"), progress }, { QStringLiteral("running"), progress == QStringLiteral("running") },

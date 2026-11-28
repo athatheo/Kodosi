@@ -8,37 +8,6 @@ enum SidebarIndent {
     static let folder: CGFloat = 14
 }
 
-struct SidebarSectionHeader<Accessory: View>: View {
-    @Environment(\.theme) private var theme
-    @State private var hovered = false
-    let title: LocalizedStringKey
-    let open: () -> Void
-    @ContentBuilder let accessory: () -> Accessory
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Button(action: open) {
-                HStack {
-                    Text(title).appTextStyle(.caption)
-                        .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkFaint)
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, SidebarIndent.section).frame(height: 26).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            accessory()
-        }
-        .onHover { hovered = $0 }
-        .animation(theme.motion.hover, value: hovered)
-    }
-}
-
-extension SidebarSectionHeader where Accessory == EmptyView {
-    init(title: LocalizedStringKey, open: @escaping () -> Void) {
-        self.init(title: title, open: open) { EmptyView() }
-    }
-}
-
 struct SidebarNavRow: View {
     @Environment(\.theme) private var theme
     let title: LocalizedStringKey
@@ -88,7 +57,7 @@ struct SidebarProjectRow: View {
     }
 
     var body: some View {
-        Button { deps.workbench.section = .projects; deps.openProject(project) } label: {
+        Button { deps.openProject(project) } label: {
             HStack(spacing: 9) {
                 ProjectSigil(key: project.id, size: 22).fold(.project(project.id), at: .row)
                 Text(project.name).appTextStyle(.body).fontWeight(selected || project.unread ? .medium : .regular)
@@ -264,7 +233,11 @@ struct SidebarComputerHeader: View {
         Button(action: toggle) {
             HStack(spacing: 5) {
                 ComputerCaption(title: group.title, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away)
-                FoldTriangle(collapsed: collapsed, sessions: group.folders.flatMap(\.sessions))
+                FoldTriangle(
+                    collapsed: collapsed,
+                    count: collapsed ? group.folders.reduce(0) { $0 + $1.sessions.count } : 0,
+                    sign: collapsed ? group.folders.lazy.flatMap(\.sessions).first(where: \.needsUser)?.sign(unseen: false) : nil,
+                )
                 Spacer(minLength: 0)
             }
             .foregroundStyle(theme.colors.inkFaint)
@@ -288,7 +261,22 @@ struct SidebarComputerHeader: View {
 struct FoldTriangle: View {
     @Environment(\.theme) private var theme
     let collapsed: Bool
-    let sessions: [RuntimeSession]
+    let count: Int
+    var unread = false
+    var sign: StatusSign.Form?
+
+    init(collapsed: Bool, count: Int, unread: Bool = false, sign: StatusSign.Form? = nil) {
+        self.collapsed = collapsed
+        self.count = count
+        self.unread = unread
+        self.sign = sign
+    }
+
+    init(collapsed: Bool, sessions: [RuntimeSession]) {
+        self.collapsed = collapsed
+        count = collapsed ? sessions.count : 0
+        sign = collapsed ? sessions.first(where: \.needsUser)?.sign(unseen: false) : nil
+    }
 
     var body: some View {
         Image(systemName: "arrowtriangle.right.fill").font(scaled: 7, weight: .bold)
@@ -296,8 +284,12 @@ struct FoldTriangle: View {
             .foregroundStyle(theme.colors.inkFaint).frame(width: 9, height: 9)
             .accessibilityHidden(true)
         if collapsed {
-            Text(sessions.count, format: .number).appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
-            if let sign = sessions.first(where: \.needsUser)?.sign(unseen: false) {
+            if count > 0 {
+                Text(count, format: .number).appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+            }
+            if unread {
+                NewDot().transition(AnyTransition.pop)
+            } else if let sign {
                 StatusSign(form: sign, size: 10).transition(AnyTransition.pop)
             }
         }

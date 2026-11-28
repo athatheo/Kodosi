@@ -109,6 +109,8 @@ void ProjectsModel::open(const QString& id)
             ++it;
     }
     m_workspace.notifyBusy();
+    if (id.isEmpty() && m_workspace.m_desktop.activeView() == DesktopStateModel::Projects)
+        m_workspace.m_desktop.setActiveView(DesktopStateModel::Sessions);
     if (!id.isEmpty()) {
         m_workspace.sendTracked(Workspace::PendingDomain::Project, QStringLiteral("project.open"),
             { { QStringLiteral("projectId"), id } }, {}, id);
@@ -359,6 +361,8 @@ void ProjectsModel::reset()
     m_selectedId.clear(); m_content.clear(); m_contents.clear(); m_presentations.clear(); m_issueRepository.clear(); m_issues.clear(); m_issuesByRepository.clear(); m_repositoryChoices.clear(); emit contentChanged(); emit presentationChanged(); emit repositoryChoicesChanged();
     m_seen.clear();
     m_catalogTruncated = false;
+    if (m_workspace.m_desktop.activeView() == DesktopStateModel::Projects)
+        m_workspace.m_desktop.setActiveView(DesktopStateModel::Sessions);
     emit catalogChanged();
     emit selectionChanged();
 }

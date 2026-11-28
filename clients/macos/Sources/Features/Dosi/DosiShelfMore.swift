@@ -174,7 +174,6 @@ struct DosiMoreProjects: View {
                             NewDot()
                         }
                     } action: {
-                        deps.workbench.section = .projects
                         deps.openProject(project)
                     }
                     .arrive(delay: Double(min(index, 10)) * 0.025, rise: 6)

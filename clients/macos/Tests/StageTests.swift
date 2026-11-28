@@ -14,9 +14,11 @@ private func onMini(_ id: String, restoredFrom: String? = nil, owner: String = "
     first.switchAccount("owner")
     first.showSession(session.id)
     first.sidebarCollapsed = true
+    first.projectsCollapsed = true
     #expect(first.stagedSessionIds == [session.id])
     let restored = WorkbenchState(defaults: defaults)
     #expect(restored.sidebarCollapsed)
+    #expect(restored.projectsCollapsed)
     restored.switchAccount("owner")
     #expect(restored.reconcile([]).isEmpty)
     let restarted = WorkbenchState(defaults: defaults)
@@ -87,4 +89,31 @@ private func onMini(_ id: String, restoredFrom: String? = nil, owner: String = "
     #expect(workbench.stagedSessionIds.isEmpty)
     let again = try onMini(ids[5], restoredFrom: ended.id)
     #expect(workbench.reconcile([elsewhere, someone, reopened, again]) == [again.id])
+}
+
+@Test func `closing the open project returns from projects to sessions`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "CloseProject"))
+    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    defer { app.shutdownProcess() }
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    app.openProject(id: "project-1")
+    #expect(app.workbench.section == .projects)
+    #expect(app.workbench.selectedProjectId == "project-1")
+    app.workbench.selectedProjectId = nil
+    #expect(app.workbench.section == .sessions)
+    app.openProject(id: "project-1")
+    app.workbench.section = .settings
+    app.workbench.selectedProjectId = nil
+    #expect(app.workbench.section == .settings)
+    app.openProject(id: "project-1")
+    try app.receive(runtimeEvent("devices.list", fields: [
+        "devices": .array([]), "selfDeviceId": .string("dev-1"), "localDeviceEnrolled": .bool(false),
+    ]))
+    #expect(app.workbench.selectedProjectId == nil)
+    #expect(app.workbench.section == .sessions)
+    app.openProject(id: "project-1")
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner"), "enrolled": .bool(false)]))
+    #expect(app.workbench.selectedProjectId == nil)
+    #expect(app.workbench.section == .sessions)
 }

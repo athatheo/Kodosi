@@ -38,8 +38,16 @@ Item {
     readonly property var projects: Models.Projects.projects
     readonly property var invitations: Models.Projects.invitations
     readonly property bool accountReady: Models.Account.signedIn && Models.Devices.localDeviceEnrolled
+    readonly property bool projectsFoldable: !accountReady || projects.length > 0 || invitations.length > 0
+    readonly property bool projectsFolded: projectsFoldable && Models.DesktopState.projectsCollapsed
+    readonly property bool projectsUnread: projectsFolded && (invitations.length > 0 || Models.Projects.unreadProjects.length > 0)
+    readonly property var projectsWaitingSession: projectsFolded && !projectsUnread
+        ? Models.Sessions.sessions.find(session => !!session.projectId && session.status !== "closing" && session.asks === true) || null
+        : null
     readonly property var approvalSign: ({ sign: "hand", asks: true, signLabel: qsTr("Needs your approval") })
     readonly property var projectWork: {
+        if (projectsFolded)
+            return ({})
         const work = {}
         for (const session of Models.Sessions.sessions) {
             if (!session.projectId)
@@ -53,7 +61,7 @@ Item {
     readonly property string selection: {
         switch (Models.DesktopState.activeView) {
         case Models.DesktopState.Sessions: return Models.DesktopState.selectedSessionId.length > 0 ? "terminal:" + Models.DesktopState.selectedSessionId : ""
-        case Models.DesktopState.Projects: return Models.Projects.selectedProjectId.length > 0 ? "project:" + Models.Projects.selectedProjectId : "projects"
+        case Models.DesktopState.Projects: return Models.Projects.selectedProjectId.length > 0 ? "project:" + Models.Projects.selectedProjectId : ""
         case Models.DesktopState.People: return "people"
         default: return "settings"
         }
@@ -88,10 +96,6 @@ Item {
         Models.DesktopState.activeView = Models.DesktopState.Settings
         if (!Models.Account.signedIn)
             Models.Account.login()
-    }
-    function showProjects(): void {
-        Models.DesktopState.activeView = Models.DesktopState.Projects
-        Models.Projects.open("")
     }
     function openProject(id: string): void {
         Models.DesktopState.activeView = Models.DesktopState.Projects
@@ -129,6 +133,7 @@ Item {
     onPillTargetChanged: Qt.callLater(syncPill)
     onGroupsChanged: Qt.callLater(syncPill)
     onProjectsChanged: Qt.callLater(syncPill)
+    onProjectsFoldedChanged: Qt.callLater(syncPill)
     onInvitationsChanged: Qt.callLater(syncPill)
     onCollapsedChanged: Qt.callLater(syncPill)
 
@@ -138,6 +143,12 @@ Item {
         property string title: ""
         property string addName: ""
         property string identifier: ""
+        property bool interactive: true
+        property bool foldable: false
+        property bool folded: false
+        property int count: 0
+        property bool unread: false
+        property var waitingSession: null
 
         signal clicked
         signal addClicked
@@ -151,19 +162,35 @@ Item {
             anchors.right: add.visible ? add.left : parent.right
             anchors.rightMargin: 4
             height: parent.height
-            hoverEnabled: true
+            enabled: header.interactive
+            activeFocusOnTab: header.interactive
+            hoverEnabled: header.interactive
             Accessible.name: header.title
+            Accessible.description: header.foldable ? (header.folded ? qsTr("Collapsed") : qsTr("Expanded")) : ""
             objectName: header.identifier
             Accessible.id: objectName
-            contentItem: PlainLabel {
-                leftPadding: 10
-                text: header.title
-                color: titleButton.hovered ? KodosiTheme.ink : KodosiTheme.inkFaint
-                font.pixelSize: KodosiTheme.fontCaption
-                font.weight: Font.DemiBold
-                verticalAlignment: Text.AlignVCenter
+            contentItem: RowLayout {
+                spacing: 5
+                PlainLabel {
+                    Layout.leftMargin: 10
+                    text: header.title
+                    color: titleButton.enabled && titleButton.hovered ? KodosiTheme.ink : KodosiTheme.inkFaint
+                    font.pixelSize: KodosiTheme.fontCaption
+                    font.weight: Font.DemiBold
+                    verticalAlignment: Text.AlignVCenter
+                }
+                FoldTriangle {
+                    visible: header.foldable
+                    folded: header.folded
+                    count: header.count
+                    unread: header.unread
+                    waitingSession: header.waitingSession
+                }
+                Item { Layout.fillWidth: true }
             }
             onClicked: header.clicked()
+
+            KFocusIndicator { active: titleButton.visualFocus }
         }
         KIconButton {
             id: add
@@ -188,6 +215,9 @@ Item {
 
         property bool folded: false
         property var sessions: []
+        property int count: (sessions || []).length
+        property bool unread: false
+        property var waitingSession: null
 
         spacing: 5
 
@@ -203,14 +233,19 @@ Item {
             Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
         }
         RollingText {
-            visible: fold.folded
-            text: String(fold.sessions.length)
+            visible: fold.folded && fold.count > 0
+            text: String(fold.count)
             color: KodosiTheme.inkFaint
             font.pixelSize: KodosiTheme.fontCaption
         }
+        NewDot {
+            visible: fold.folded && fold.unread
+        }
         StatusSign {
             size: 11
-            session: fold.folded ? fold.sessions.find(entry => entry.asks) || null : null
+            session: fold.folded && !fold.unread
+                ? (fold.waitingSession || (fold.sessions || []).find(entry => entry.asks) || null)
+                : null
         }
     }
 
@@ -662,14 +697,38 @@ Item {
                     title: qsTr("Projects")
                     addName: qsTr("New project")
                     identifier: "sidebar.projects"
-                    onClicked: root.showProjects()
+                    interactive: root.projectsFoldable
+                    foldable: root.projectsFoldable
+                    folded: root.projectsFolded
+                    count: root.projects.length
+                    unread: root.projectsUnread
+                    waitingSession: root.projectsWaitingSession
+                    onClicked: Models.DesktopState.projectsCollapsed = !Models.DesktopState.projectsCollapsed
                     onAddClicked: root.accountReady ? root.newProjectRequested() : root.signIn()
+
+                    Repeater {
+                        model: root.projectsFolded ? root.projects.length : 0
+
+                        FoldSpot {
+                            required property int index
+                            readonly property var entry: root.projects[index] || ({})
+
+                            x: 10
+                            y: 3
+                            width: 22
+                            height: 22
+                            key: "project:" + (entry.id || "")
+                            place: "row"
+                            sigil: entry.id || ""
+                            tucked: true
+                        }
+                    }
                 }
                 AbstractButton {
                     id: signInHint
                     width: parent.width
                     height: Math.max(32, hint.implicitHeight + 12)
-                    visible: !root.accountReady
+                    visible: !root.projectsFolded && !root.accountReady
                     hoverEnabled: true
                     objectName: "sidebar.signIn.hint"
                     Accessible.id: objectName
@@ -700,7 +759,7 @@ Item {
                     onClicked: root.signIn()
                 }
                 Repeater {
-                    model: root.invitations.length
+                    model: root.projectsFolded ? 0 : root.invitations.length
 
                     Item {
                         id: invitation
@@ -758,10 +817,7 @@ Item {
                                     text: qsTr("Join")
                                     objectName: "sidebar.invitation.accept." + invitation.entry.id
                                     Accessible.id: objectName
-                                    onClicked: {
-                                        Models.DesktopState.activeView = Models.DesktopState.Projects
-                                        Models.Projects.acceptInvitation(invitation.entry.id)
-                                    }
+                                    onClicked: Models.Projects.acceptInvitation(invitation.entry.id)
                                 }
                                 KButton {
                                     compact: true
@@ -776,7 +832,7 @@ Item {
                     }
                 }
                 Repeater {
-                    model: root.projects.length
+                    model: root.projectsFolded ? 0 : root.projects.length
 
                     AbstractButton {
                         id: project
@@ -859,7 +915,7 @@ Item {
                 PlainLabel {
                     width: parent.width
                     leftPadding: 10
-                    visible: Models.Projects.catalogTruncated
+                    visible: !root.projectsFolded && Models.Projects.catalogTruncated
                     text: qsTr("More projects exist. Use Go to… to find them.")
                     color: KodosiTheme.inkFaint
                     font.pixelSize: KodosiTheme.fontCaption

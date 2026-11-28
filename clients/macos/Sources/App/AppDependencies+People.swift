@@ -92,11 +92,6 @@ extension AppDependencies {
             }
         }
     }
-
-    func showProjects() {
-        workbench.selectedProjectId = nil
-        workbench.section = .projects
-    }
 }
 
 extension AppDependencies {
@@ -104,7 +99,6 @@ extension AppDependencies {
         projects.run { [weak self] in
             try await self?.projects.respond(to: invitation, accept: accept)
             if accept {
-                self?.workbench.section = .projects
                 self?.openProject(id: invitation.projectId)
             }
         }

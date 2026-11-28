@@ -113,18 +113,15 @@ extension AppDependencies {
             }
         case .project:
             if let project = project(named: target.value) {
-                workbench.section = .projects
                 openProject(project)
             }
-        case .projects:
-            showProjects()
         case .terminals:
             workbench.section = .sessions
         case .url:
             if let url = URL(string: target.value), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                 openExternalURL(url)
             }
-        case .agent, .file, .query, .command, .tool:
+        case .projects, .agent, .file, .query, .command, .tool:
             break
         }
     }

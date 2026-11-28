@@ -242,7 +242,7 @@ private struct DosiProjectChip: View {
     }
 
     var body: some View {
-        Button { deps.workbench.section = .projects; deps.openProject(project) } label: {
+        Button { deps.openProject(project) } label: {
             DosiChip(
                 name: project.name, width: width, selected: selected, shown: true,
                 mark: ProjectSigil(key: project.id, size: 20).fold(.project(project.id), at: .slot),

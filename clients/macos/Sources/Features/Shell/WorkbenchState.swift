@@ -60,7 +60,14 @@ final class WorkbenchState {
     var launcher: LauncherRequest?
     var launcherDraft = LauncherDraft()
     var launcherFocus = 0
-    var selectedProjectId: String?
+    var selectedProjectId: String? {
+        didSet {
+            if selectedProjectId == nil, section == .projects {
+                section = .sessions
+            }
+        }
+    }
+
     var dismissedDeviceRequests: Set<String> = []
     var dismissedReset: String?
     /// The terminals where the person dismissed the note that their agent, started by hand,
@@ -76,6 +83,14 @@ final class WorkbenchState {
             defaults.set(sidebarCollapsed, forKey: "sidebar.collapsed")
             if sidebarCollapsed != oldValue {
                 fold()
+            }
+        }
+    }
+
+    var projectsCollapsed = false {
+        didSet {
+            if projectsCollapsed != oldValue {
+                defaults.set(projectsCollapsed, forKey: "sidebar.projects.collapsed")
             }
         }
     }
@@ -129,6 +144,7 @@ final class WorkbenchState {
         self.defaults = defaults
         self.canvas = canvas
         sidebarCollapsed = defaults.bool(forKey: "sidebar.collapsed")
+        projectsCollapsed = defaults.bool(forKey: "sidebar.projects.collapsed")
         dosiOpen = defaults.bool(forKey: "dosi.open")
         if let width = defaults.object(forKey: "sidebar.width") as? Double {
             sidebarWidth = CGFloat(width).clamped(to: Self.sidebarWidths)
@@ -158,24 +174,6 @@ final class WorkbenchState {
         } else {
             sidebarWidth = width.clamped(to: Self.sidebarWidths)
             defaults.set(Double(sidebarWidth), forKey: "sidebar.width")
-        }
-    }
-
-    func openDosi() {
-        guard dosiOn else { return }
-        sidebarCollapsed = false
-        dosiOpen = true
-    }
-
-    func closeDosi() {
-        dosiOpen = false
-    }
-
-    func toggleDosi() {
-        if dosiOpen, !sidebarCollapsed {
-            dosiOpen = false
-        } else {
-            openDosi()
         }
     }
 
@@ -499,6 +497,24 @@ extension WorkbenchState {
 }
 
 extension WorkbenchState {
+    func openDosi() {
+        guard dosiOn else { return }
+        sidebarCollapsed = false
+        dosiOpen = true
+    }
+
+    func closeDosi() {
+        dosiOpen = false
+    }
+
+    func toggleDosi() {
+        if dosiOpen, !sidebarCollapsed {
+            dosiOpen = false
+        } else {
+            openDosi()
+        }
+    }
+
     func showDosiSettings() {
         settingsSection = .dosi
         section = .settings
