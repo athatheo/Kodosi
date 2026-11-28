@@ -19,9 +19,12 @@ def directory_bytes(path: Path) -> int:
     for entry in path.rglob("*"):
         if entry.is_file() and not entry.is_symlink():
             try:
-                total += entry.stat().st_size
+                status = entry.stat()
             except OSError:
-                pass
+                continue
+            # Xcode's compilation cache keeps sparse files, so count the blocks that a file holds.
+            blocks = getattr(status, "st_blocks", None)
+            total += status.st_size if blocks is None else blocks * 512
     return total
 
 
@@ -43,6 +46,28 @@ def pinned_agent_browser_commit(root: Path) -> str | None:
         if key.strip() == "commit":
             return value.strip()
     return None
+
+
+def pinned_apple_tools(root: Path) -> set[str]:
+    pins = root / "clients/apple/Tools.env"
+    if not pins.is_file():
+        return set()
+    tools = set()
+    for line in pins.read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition("=")
+        if key.endswith("_VERSION"):
+            tools.add(f"{key.removesuffix('_VERSION').lower()}-{value.strip()}")
+    return tools
+
+
+def prune_others(folder: Path, kept: set[str], reason: str, dry_run: bool) -> int:
+    if not folder.is_dir():
+        return 0
+    return sum(
+        prune_path(entry, reason, dry_run)
+        for entry in sorted(folder.iterdir())
+        if entry.is_dir() and not entry.name.startswith(".") and entry.name not in kept
+    )
 
 
 def prune_path(path: Path, reason: str, dry_run: bool) -> int:
@@ -91,14 +116,16 @@ def main() -> None:
                 else:
                     print(f"Keeping {shared_dir} ({format_size(directory_bytes(shared_dir))}) — pass --include-xcode-caches to clear")
 
-    agent_browser = main_root / ".tools/agent-browser"
     current_commit = pinned_agent_browser_commit(main_root)
-    if agent_browser.is_dir():
-        for entry in sorted(agent_browser.iterdir()):
-            if not entry.is_dir() or entry.name.startswith("."):
-                continue
-            if current_commit and entry.name != current_commit:
-                reclaimed += prune_path(entry, "old agent-browser commit", arguments.dry_run)
+    if current_commit:
+        reclaimed += prune_others(main_root / ".tools/agent-browser", {current_commit}, "old agent-browser commit", arguments.dry_run)
+    bun_version = (main_root / ".bun-version").read_text(encoding="utf-8").strip()
+    reclaimed += prune_others(main_root / ".tools/bun", {bun_version}, "old Bun version", arguments.dry_run)
+    apple_tools = pinned_apple_tools(main_root)
+    if apple_tools:
+        reclaimed += prune_others(
+            main_root / "clients/apple/.tools", apple_tools | {"downloads"}, "old Apple tool version", arguments.dry_run
+        )
 
     verb = "Reclaimable" if arguments.dry_run else "Reclaimed"
     print(f"{verb}: {format_size(reclaimed)}")
