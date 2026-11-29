@@ -50,6 +50,10 @@ Mac is on your clipboard too, and pasting there brings your clipboard along.
 While the iPhone or iPad runs hot, the shared browser and the screen show a softer picture, and a
 sharp one again once it cools down.
 
+### My notes
+My notes opens from Settings: as a sheet on an iPhone, and on an iPad as a page over the dimmed
+app, where an Apple Pencil draws wherever the page is empty.
+
 ### Remote Dosi
 Dosi runs on your computers. You pick which of your computers to message, and that machine's Dosi
 handles the turn.

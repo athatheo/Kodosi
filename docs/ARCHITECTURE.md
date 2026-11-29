@@ -417,6 +417,28 @@ its stream says nothing for a while, the runtime tells the app, which rests on t
 until the next frame or until the stream says again that nothing changed. So a picture whose stream
 went silent never looks live, and a still screen never rests.
 
+## My notes
+
+[notes/](../notes/) is an independent library with zero Kodosi imports: a Rust crate that keeps
+one person's notebook and a web view that edits it. The notebook is split into units (the list of
+pages, each page, and each week of days) so that devices exchange only what changed. Every device
+keeps the whole notebook on disk, so notes open at once, and what a person writes while the
+connection is down syncs when it returns.
+
+The runtime syncs the units through the backend rather than through a host computer, so a phone
+syncs notes while every computer is off. Each person has one hidden notes project that only they
+belong to. A unit is an encrypted, signed item in that project, replaced under the same
+compare-and-swap as project tasks. A device that loses that race merges and tries again: text
+merges line by line against the last version both devices saw, a task's checkmark merges
+separately from its wording, and when both devices rewrote the same lines the result keeps both
+versions instead of picking one. Drawings merge stroke by stroke.
+
+The view is a single static page inside a locked-down webview with no network access, hosted by
+every app. Its messages go through the app to the runtime, which answers from the local notebook.
+A view sends one edit of a page at a time and names the revision it edited, so the notebook can
+merge an edit that crossed a change from another device. When the notebook opens on a new day,
+unfinished tasks from earlier days move to that day.
+
 ## Localization
 
 Each component localizes its own strings. Client apps bundle their own UI translations, while the

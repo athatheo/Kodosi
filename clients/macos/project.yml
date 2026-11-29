@@ -124,10 +124,10 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           "$PROJECT_DIR/scripts/build/install-agent-browser.sh" "$CONFIGURATION" "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-      - name: Install document views
+      - name: Install views
         basedOnDependencyAnalysis: false
         script: |
-          "$PROJECT_DIR/scripts/build/install-document-views.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          "$PROJECT_DIR/scripts/build/install-views.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
       - name: Install Kodosi Screen
         basedOnDependencyAnalysis: false
         script: |

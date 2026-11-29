@@ -105,6 +105,30 @@ Werkzeuge wie Claude Code (mit `/theme` auf Auto) automatisch anpassen. Wenn du 
 bevorzugst, während Kodosi selbst im hellen Modus läuft, aktiviere **Terminals dunkel lassen**
 unter **Einstellungen › Terminal**.
 
+### Meine Notizen
+
+Wenn du angemeldet bist, öffnest du mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto
+dein eigenes Notizbuch über dem Fenster. Auf iPhone, iPad und Android ist es die erste Zeile in den
+**Einstellungen**. Deine Notizen gehören nur dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf
+deinen Geräten synchron, und niemand, mit dem du ein Terminal oder ein Projekt teilst, kann sie
+sehen.
+
+- **Tage** hat für jeden Tag eine Seite. Schreib in die erste Zeile, wofür der Tag da ist, und
+  darunter deine Aufgaben; mit der Wochenleiste unten wechselst du zwischen den Tagen. Offene
+  Aufgaben wandern auf den heutigen Tag, wenn du deine Notizen das nächste Mal öffnest.
+- Beginne eine Zeile mit `[]` und einem Leerzeichen, um daraus eine Aufgabe zu machen, oder klicke
+  auf das blasse Kästchen neben einer Zeile. Klicke auf das Kästchen einer Aufgabe oder drücke
+  ⌘Return (Strg+Eingabe unter Linux und Windows), um sie abzuhaken.
+- Die Reiter am Rand sind deine eigenen Seiten. Klicke auf **+**, um eine Seite mit dem Namen eines
+  deiner Projekte, eine leere Seite oder **Prompts** hinzuzufügen. Eine Seite, die leer und ohne
+  Namen bleibt, verschwindet von selbst, und der Papierkorb neben dem Namen einer Seite entfernt
+  sie.
+- Auf einer **Prompts**-Seite schreibst du einen Namen und darunter den Prompt, mit einer Leerzeile
+  zwischen den Prompts. Klicke auf die Kopieren-Taste neben einem Namen oder drücke ⌘C (Strg+C),
+  wenn nichts ausgewählt ist, um den Prompt zu kopieren. Das Notizbuch schließt sich, damit du ihn
+  direkt ins Terminal einfügen kannst.
+- Auf dem iPad und auf Android-Tablets schreibst du mit einem Stift in den leeren Teil einer Seite.
+
 ### Schließen, Beenden und macOS-Berechtigungen
 
 Jedes Terminal ist eine echte Shell auf seinem Host-Computer. **Minimieren** blendet ein Terminal

@@ -12,10 +12,10 @@ Popup {
     property int elevation: 2
     property color fill: KodosiTheme.lifted
     property bool instant: false
+    property bool covers: visible && modal
 
-    Component.onCompleted: Models.DesktopState.setModalVisible(root, visible && modal)
-    onVisibleChanged: Models.DesktopState.setModalVisible(root, visible && modal)
-    onModalChanged: Models.DesktopState.setModalVisible(root, visible && modal)
+    Component.onCompleted: Models.DesktopState.setModalVisible(root, covers)
+    onCoversChanged: Models.DesktopState.setModalVisible(root, covers)
     Component.onDestruction: Models.DesktopState.setModalVisible(root, false)
 
     readonly property Connections dismissal: Connections {

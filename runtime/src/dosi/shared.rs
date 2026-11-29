@@ -5,13 +5,12 @@ use uuid::Uuid;
 #[cfg(feature = "host")]
 use super::SharedInstructions;
 use super::{DosiBody, DosiRecord, conversation::clip};
+use crate::network::Backoff;
 
 const MAX_PENDING: usize = 512;
 const TEXT_BYTES: usize = 24 * 1024;
 const REASONING_BYTES: usize = 8 * 1024;
 const TOOL_BYTES: usize = 4 * 1024;
-const FIRST_DELAY: Duration = Duration::from_secs(2);
-const LONGEST_DELAY: Duration = Duration::from_mins(1);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reading {
@@ -50,7 +49,7 @@ pub(super) struct Shared {
     saving: bool,
     #[cfg(feature = "host")]
     unsaved: Option<SharedInstructions>,
-    delay: Duration,
+    backoff: Backoff,
 }
 
 impl Shared {
@@ -67,7 +66,7 @@ impl Shared {
             saving: false,
             #[cfg(feature = "host")]
             unsaved: None,
-            delay: FIRST_DELAY,
+            backoff: Backoff::new(),
         }
     }
 
@@ -95,7 +94,7 @@ impl Shared {
 
     pub(super) fn written(&mut self, sequence: u64) -> Written {
         self.writing = false;
-        self.delay = FIRST_DELAY;
+        self.backoff.worked();
         let record = self.pending.pop_front();
         let follows = self.synced.is_some_and(|synced| synced + 1 == sequence);
         if follows {
@@ -143,7 +142,7 @@ impl Shared {
     pub(super) fn synced_to(&mut self, sequence: u64) -> bool {
         let again = self.reading == Reading::Again;
         self.reading = Reading::Idle;
-        self.delay = FIRST_DELAY;
+        self.backoff.worked();
         self.synced = Some(self.synced.unwrap_or_default().max(sequence));
         again
     }
@@ -207,9 +206,7 @@ impl Shared {
     }
 
     pub(super) fn backoff(&mut self) -> Duration {
-        let delay = self.delay;
-        self.delay = (self.delay * 2).min(LONGEST_DELAY);
-        crate::network::stagger(delay)
+        self.backoff.wait()
     }
 }
 

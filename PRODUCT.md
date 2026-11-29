@@ -47,6 +47,11 @@ owner's devices ever see the screen, even in a terminal shared with friends. A c
 not let Kodosi control it never passes for a plain video: every device says so beside the picture,
 with where the person at the computer allows control.
 
+### My notes
+Everyone has a notebook of their own: a page for each day with what the day is for and its tasks,
+pages they name themselves, and pages of prompts ready to copy into a terminal. It opens as a
+single page over the app, syncs across the person's devices, and is never shared with anyone.
+
 ### Dosi
 Dosi is your meta-agent for managing other agents. It sees all your terminals, agents, and
 projects, acts on them via the `kodosi` CLI, and asks you to pick from clear choices when a
@@ -128,7 +133,8 @@ providers of linked repositories remain the source of truth for their issues, an
 never leave the user's machine.
 
 ### End-to-end encryption
-Client devices encrypt terminal traffic and project data, and private keys never leave devices.
+Client devices encrypt terminal traffic, project data, and notes, and private keys never leave
+devices.
 The backend connects peers and relays ciphertext; two devices belonging to the same user connect
 directly whenever they can reach each other. The server runs no commands and only sees each
 terminal's agent type and reported state. New devices can't access anything until an existing

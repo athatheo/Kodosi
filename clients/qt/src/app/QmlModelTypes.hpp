@@ -17,6 +17,7 @@
 #include "presentation/DevicesModel.hpp"
 #include "presentation/DosiModel.hpp"
 #include "presentation/KeyedListModel.hpp"
+#include "presentation/Notes.hpp"
 #include "presentation/ProjectsModel.hpp"
 #include "presentation/PeopleModel.hpp"
 #include "presentation/ProviderFilesModel.hpp"
@@ -217,6 +218,14 @@ struct CanvasDocumentsForeign {
     QML_UNCREATABLE("Kodosi provides it.")
 };
 
+struct NotesForeign {
+    Q_GADGET
+    QML_FOREIGN(kodosi::Notes)
+    QML_NAMED_ELEMENT(Notes)
+    QML_SINGLETON
+    QML_UNCREATABLE("Kodosi provides it.")
+};
+
 struct TerminalChatsForeign {
     Q_GADGET
     QML_FOREIGN(kodosi::TerminalChats)
@@ -293,6 +302,6 @@ template <typename Foreign> void provide(QQmlEngine& engine, QObject& instance)
 void provideModels(QQmlEngine&, Workspace&, ConversationHistoryModel&, ProviderFilesModel&,
     AgentLauncherModel&, AppearanceModel&, DesktopSettings&,
     DesktopStateModel&, SessionCatalogModel&, TerminalTilingLayoutModel&, DesktopFileIntegration&,
-    ApplicationLifecycleModel&, TerminalSurfaceController&, DesktopTray&, CanvasModel&, CanvasDocuments&,
+    ApplicationLifecycleModel&, TerminalSurfaceController&, DesktopTray&, CanvasModel&, CanvasDocuments&, Notes&,
     CanvasWeb&, ShortcutsModel&, TerminalChats&, ChatProse&);
 }

@@ -147,6 +147,9 @@ Kodosi, en otra app de escritorio o inactivo) para que las notificaciones llegue
 dispositivo activo. No ve cómo se reactivan tus ordenadores: sus direcciones de red y sus ajustes de
 reactivación solo viajan entre tus propios dispositivos, cifrados de extremo a extremo.
 
+Tus notas se guardan igual que el contenido de los proyectos: tus dispositivos las cifran y las
+firman, y el servidor solo conserva el texto cifrado. Al eliminar tu cuenta, también se eliminan.
+
 Las notificaciones push móviles viajan a través de APNs de Apple o FCM de Google. Esos proveedores
 ven los ID de los terminales que están esperando, han terminado o han fallado junto con su tipo de
 agente y su estado, nunca los nombres ni el contenido de los terminales.

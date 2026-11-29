@@ -135,11 +135,15 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
     set(agent_browser_notices --notices "${KODOSI_AGENT_BROWSER_DIR}/notices")
 endif()
 set(KODOSI_DOCUMENT_VIEWS "${PROJECT_BINARY_DIR}/generated/DocumentViews")
-add_custom_target(kodosi-document-views-build ALL
+set(KODOSI_NOTES_VIEWS "${PROJECT_BINARY_DIR}/generated/NotesViews")
+add_custom_target(kodosi-views-build ALL
     COMMAND
-        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/build-document-views.py"
+        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/build-views.py" documents
         --output-dir "${KODOSI_DOCUMENT_VIEWS}"
-    COMMENT "Building the document views"
+    COMMAND
+        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/build-views.py" notes
+        --output-dir "${KODOSI_NOTES_VIEWS}"
+    COMMENT "Building the document views and the notes view"
     VERBATIM
 )
 add_custom_target(kodosi-agent-browser-build ALL

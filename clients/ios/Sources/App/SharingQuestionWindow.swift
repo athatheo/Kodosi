@@ -111,7 +111,7 @@ private struct SharingQuestionLayer: View {
     var body: some View {
         ZStack {
             if let approval = approvals.current {
-                theme.colors.shadow.opacity(theme.isDark ? 0.55 : 0.22)
+                theme.dim
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
                     .transition(.opacity)

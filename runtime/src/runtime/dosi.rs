@@ -1,6 +1,7 @@
 #[cfg(feature = "host")]
 use bytes::Bytes;
 use serde_json::{Value, json};
+#[cfg(feature = "host")]
 use uuid::Uuid;
 
 #[cfg(feature = "host")]
@@ -16,13 +17,7 @@ use crate::{
 
 fn failure(error: &network::Error) -> Failure {
     Failure {
-        retry: !matches!(
-            error,
-            network::Error::Backend {
-                status: 400 | 413,
-                ..
-            }
-        ),
+        retry: !error.never_taken(),
         message: error.to_string(),
     }
 }
@@ -137,13 +132,7 @@ impl Runtime {
     }
 
     pub(super) fn dosi_account(&mut self) {
-        let account = self
-            .network
-            .identity()
-            .filter(|identity| identity.enrolled)
-            .and_then(|identity| {
-                Some((Uuid::parse_str(&identity.user_id).ok()?, identity.device_id))
-            });
+        let account = self.approved_account();
         let mut out = Output::default();
         #[cfg(feature = "host")]
         self.dosi.share(account, network::host_label, &mut out);

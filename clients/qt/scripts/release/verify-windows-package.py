@@ -40,6 +40,7 @@ REQUIRED_FILES = (
     "doc/agent-browser/LICENSE",
     "DocumentViews/index.html",
     "DocumentViews/licenses.md",
+    "NotesViews/index.html",
     "conpty.dll",
     "OpenConsole.exe",
     "qt.conf",

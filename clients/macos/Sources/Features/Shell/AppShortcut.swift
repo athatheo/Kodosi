@@ -84,7 +84,7 @@ struct KeyChord: Codable, Hashable {
 enum AppShortcut: String, CaseIterable, Identifiable {
     case newTerminal, sameAgent, quickTerminal, resume, close, minimize, zoom, details
     case previousTerminal, nextTerminal, leftTerminal, rightTerminal, upTerminal, downTerminal, numberedTerminal
-    case goTo, sidebar, dosi, stopDosi, settings, fullScreen
+    case goTo, sidebar, dosi, stopDosi, notes, settings, fullScreen
 
     var id: String {
         rawValue
@@ -111,6 +111,7 @@ enum AppShortcut: String, CaseIterable, Identifiable {
         case .sidebar: String(localized: "Show or Hide Sidebar")
         case .dosi: String(localized: "Dosi")
         case .stopDosi: String(localized: "Stop Dosi")
+        case .notes: String(localized: "My notes")
         case .settings: String(localized: "Settings")
         case .fullScreen: String(localized: "Full Screen")
         }
@@ -137,6 +138,7 @@ enum AppShortcut: String, CaseIterable, Identifiable {
         case .sidebar: [KeyChord("b")]
         case .dosi: [KeyChord("j")]
         case .stopDosi: [KeyChord(".")]
+        case .notes: [KeyChord("p")]
         case .settings: [KeyChord(",")]
         case .fullScreen: [KeyChord("f", [.control, .command]), KeyChord("↩")]
         }

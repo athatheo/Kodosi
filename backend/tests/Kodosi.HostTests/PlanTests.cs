@@ -35,11 +35,11 @@ public sealed class PlanTests(PostgresFixture postgres)
         await store.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    private static async Task<Guid> KeyedProjectAsync(TestStore store, TestUser owner, bool dosi = false)
+    private static async Task<Guid> KeyedProjectAsync(TestStore store, TestUser owner, bool dosi = false, bool notes = false)
     {
         var ct = TestContext.Current.CancellationToken;
         var project = Guid.CreateVersion7();
-        await store.Projects.CreateAsync(owner.User.Id, new(project, "Workspace", dosi), ct);
+        await store.Projects.CreateAsync(owner.User.Id, new(project, "Workspace", dosi, notes), ct);
         var state = JsonSerializer.SerializeToUtf8Bytes(new {
             roomId = project, ownerUserId = owner.User.Id, authorId = owner.User.Id, deviceId = owner.Device.Id,
             version = 1, epoch = 1, createdAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), previousHash = "",
@@ -147,6 +147,32 @@ public sealed class PlanTests(PostgresFixture postgres)
         var kept = await store.Db.ProjectItems.Where(x => x.ProjectId == project).Select(x => x.Id).ToListAsync(ct);
         Assert.DoesNotContain(records[0], kept);
         Assert.Contains(records[^1], kept);
+    }
+
+    [Fact]
+    public async Task TheNotesProjectHoldsOnlyTasksAndRefusesTheOneThatFillsItsOwnSpace()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var alice = await store.UserAsync("alice");
+        var project = await KeyedProjectAsync(store, alice, notes: true);
+        Task WriteAsync(Guid id, string kind) => store.Projects.PutContentAsync(project, id, alice.User.Id, Item(alice, project, id, kind), ct);
+        foreach (var kind in new[] { "message", "repository" })
+        {
+            var refusal = await Assert.ThrowsAsync<ApiException>(() => WriteAsync(Guid.CreateVersion7(), kind));
+            Assert.Equal((400, "Messages and repositories do not go into your notes."), (refusal.Status, refusal.Message));
+        }
+        Guid[] kept = [Guid.CreateVersion7(), Guid.CreateVersion7()];
+        await WriteAsync(kept[0], "task");
+        var stored = await store.Db.Projects.SingleAsync(x => x.Id == project, ct);
+        stored.ContentBytes = ProjectService.NotesProjectBytes - stored.ContentBytes;
+        await store.Db.SaveChangesAsync(ct);
+        await WriteAsync(kept[1], "task");
+        await RefusedAsync("This project is full, because its tasks and repositories use all of its space. Make a new project to continue.",
+            () => WriteAsync(Guid.CreateVersion7(), "task"));
+        store.Db.ChangeTracker.Clear();
+        Assert.Equal(kept, await store.Db.ProjectItems.Where(x => x.ProjectId == project).OrderBy(x => x.Sequence).Select(x => x.Id).ToListAsync(ct));
+        Assert.False((await store.Db.Projects.SingleAsync(x => x.Id == project, ct)).HistoryTrimmed);
     }
 
     [Fact]

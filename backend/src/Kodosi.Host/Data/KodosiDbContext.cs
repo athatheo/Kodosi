@@ -156,6 +156,7 @@ public sealed class KodosiDbContext(DbContextOptions<KodosiDbContext> options) :
             e.ToTable("projects"); e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(128);
             e.HasIndex(x => new { x.Dosi, x.OwnerUserId }).IsUnique().HasFilter("\"Dosi\"");
+            e.HasIndex(x => new { x.Notes, x.OwnerUserId }).IsUnique().HasFilter("\"Notes\"");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<ProjectMember>(e =>

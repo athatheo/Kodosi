@@ -16,4 +16,6 @@ navigation:
   what talking does, a stop key with a copper square in the place of the mic, and Send in its own
   place, whose ring fills during the pause that sends. Words that did not go out yet wait above it
   as your message.
+- My notes is paper in `lifted`: a sheet on iPhone, and on iPad a page with index tabs over the
+  dimmed app.
 - Desktop-only controls are omitted rather than shown disabled.

@@ -40,6 +40,7 @@ pub mod links;
 pub mod local_host;
 mod names;
 pub mod network;
+mod notes;
 pub mod projects;
 pub mod protocol;
 pub mod provider;

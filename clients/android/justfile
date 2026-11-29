@@ -30,21 +30,23 @@ rust-lint:
         clippy --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib -- -D warnings
 
 # Build the Debug app.
-build: runtime-build documents-build notices-build
+build: runtime-build views-build notices-build
     ./gradlew --quiet assembleDebug
 
 # Build the release APK (signed if signing env vars are set).
-release-build: (runtime-build "dist") documents-build notices-build
+release-build: (runtime-build "dist") views-build notices-build
     ./gradlew --quiet assembleRelease
 
 # Build the release Android App Bundle (signed if signing env vars are set).
-bundle-build: (runtime-build "dist") documents-build notices-build
+bundle-build: (runtime-build "dist") views-build notices-build
     ./gradlew --quiet bundleRelease
 
 [private]
-documents-build:
-    python3 "{{ root }}/scripts/build-document-views.py" \
+views-build:
+    python3 "{{ root }}/scripts/build-views.py" documents \
         --output-dir "{{ justfile_directory() }}/app/build/document-views"
+    python3 "{{ root }}/scripts/build-views.py" notes \
+        --output-dir "{{ justfile_directory() }}/app/build/notes-views"
 
 # Collect the licenses of the viewer runtime's dependencies.
 notices-build:
@@ -58,7 +60,7 @@ run: build
     "$ANDROID_HOME/platform-tools/adb" shell am start -n com.kodosi.mobile.debug/com.kodosi.mobile.MainActivity
 
 # Check the Kotlin style and run Android lint.
-lint: documents-build notices-build
+lint: views-build notices-build
     ./gradlew --quiet ktlintCheck lintDebug
 
 # Format the Kotlin sources.
@@ -66,7 +68,7 @@ format:
     ./gradlew --quiet ktlintFormat
 
 # Run the unit tests.
-test: documents-build notices-build
+test: views-build notices-build
     ./gradlew --quiet testDebugUnitTest
 
 # Build the native boundary tests.

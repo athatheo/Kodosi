@@ -67,6 +67,8 @@ qt_add_library(kodosi-application STATIC
     presentation/DosiWords.hpp
     presentation/KeyedListModel.cpp
     presentation/KeyedListModel.hpp
+    presentation/Notes.cpp
+    presentation/Notes.hpp
     presentation/ProjectsModel.cpp
     presentation/ProjectsModel.hpp
     presentation/PeopleModel.cpp
@@ -439,6 +441,8 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/Wordmark.qml
         qml/Shell/AboutDialog.qml
         qml/Shell/CommandPalette.qml
+        qml/Shell/NotesPage.qml
+        qml/Shell/NotesSheet.qml
         qml/Shell/QuitDialog.qml
         qml/Shell/SharingApprovalDialog.qml
         qml/Shell/Sidebar.qml
@@ -587,11 +591,13 @@ add_custom_target(kodosi-qt-host-program ALL
         "$<TARGET_FILE_DIR:kodosi-qt>/${KODOSI_AGENT_BROWSER_NAME}"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${KODOSI_DOCUMENT_VIEWS}"
         "$<TARGET_FILE_DIR:kodosi-qt>/DocumentViews"
-    COMMENT "Placing the kodosi program, Kodosi Screen, agent-browser and the document views next to the app"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${KODOSI_NOTES_VIEWS}"
+        "$<TARGET_FILE_DIR:kodosi-qt>/NotesViews"
+    COMMENT "Placing the kodosi program, Kodosi Screen, agent-browser and the views next to the app"
     VERBATIM
 )
 add_dependencies(kodosi-qt-host-program kodosi-qt kodosi-runtime-library-build kodosi-screen-helper-build
-    kodosi-agent-browser-build kodosi-document-views-build)
+    kodosi-agent-browser-build kodosi-views-build)
 
 kodosi_install(kodosi-qt)
 

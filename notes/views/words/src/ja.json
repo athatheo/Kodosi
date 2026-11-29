@@ -1,0 +1,23 @@
+{
+  "An empty page": "空白のページ",
+  "Copied": "コピーしました",
+  "Copy": "コピー",
+  "Copy {name}": "{name}をコピー",
+  "Could not copy": "コピーできませんでした",
+  "Days": "日々",
+  "Drawing": "手書き",
+  "Make this line a task": "この行をタスクにする",
+  "Name": "名前",
+  "New page": "新しいページ",
+  "New prompt": "新しいプロンプト",
+  "Page removed": "ページを削除しました",
+  "Prompts": "プロンプト",
+  "Remove page": "ページを削除",
+  "The week after": "次の週",
+  "The week before": "前の週",
+  "This page is full.": "このページはいっぱいです。",
+  "Undo": "元に戻す",
+  "What is this day for?": "この日は何のための日ですか？",
+  "What is today for?": "今日は何のための日ですか？",
+  "Your notes open when Kodosi has connected.": "Kodosi が接続されるとノートが開きます。"
+}

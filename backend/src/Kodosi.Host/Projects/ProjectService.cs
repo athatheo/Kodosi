@@ -48,9 +48,10 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
     public async Task<object> ListAsync(Guid userId, CancellationToken ct)
     {
         var joined = ProjectMembership.ProjectsOf(db, userId);
-        var listed = await db.Projects.AsNoTracking().Where(x => joined.Contains(x.Id) && !x.Dosi)
+        var listed = await db.Projects.AsNoTracking().Where(x => joined.Contains(x.Id) && !x.Dosi && !x.Notes)
             .OrderBy(x => x.Name).ThenBy(x => x.Id).Take(Limits.MaxVisibleProjects + 1).Select(x => new { x.Id, x.Name, x.OwnerUserId }).ToListAsync(ct);
         var dosi = await db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId && x.Dosi).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+        var notes = await db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId && x.Notes).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
         var invitations = await (from i in db.ProjectInvitations.AsNoTracking()
                                  join project in db.Projects on i.ProjectId equals project.Id
                                  join u in db.Users on i.InviterUserId equals u.Id
@@ -63,7 +64,8 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
             invitations = invitations.Take(Limits.MaxPendingProjectInvitations).ToArray(),
             projectsTruncated = listed.Count > Limits.MaxVisibleProjects,
             invitationsTruncated = invitations.Count > Limits.MaxPendingProjectInvitations,
-            dosi
+            dosi,
+            notes
         };
     }
 
@@ -80,10 +82,12 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
     {
         Limits.Id(body.Id, "Project ID");
         var name = Limits.Text(body.Name, "Project name", 128);
+        if (body.Dosi && body.Notes) throw ApiException.Invalid("A project is Dosi's conversation or your notes, not both.");
         var existing = await db.Projects.SingleOrDefaultAsync(x => x.Id == body.Id, ct);
         if (existing is not null)
         {
-            if (existing.OwnerUserId != userId || existing.Name != name || existing.Dosi != body.Dosi) throw ApiException.Conflict("This project ID is already in use.");
+            if (existing.OwnerUserId != userId || existing.Name != name || existing.Dosi != body.Dosi || existing.Notes != body.Notes)
+                throw ApiException.Conflict("This project ID is already in use.");
             return;
         }
         if (body.Dosi)
@@ -91,21 +95,27 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
             if (await db.Projects.AnyAsync(x => x.OwnerUserId == userId && x.Dosi, ct))
                 throw ApiException.Conflict("Dosi already has a conversation.");
         }
+        else if (body.Notes)
+        {
+            if (await db.Projects.AnyAsync(x => x.OwnerUserId == userId && x.Notes, ct))
+                throw ApiException.Conflict("Your notes already exist.");
+        }
         else
         {
-            var owned = await db.Projects.CountAsync(x => x.OwnerUserId == userId && !x.Dosi, ct);
+            var owned = await db.Projects.CountAsync(x => x.OwnerUserId == userId && !x.Dosi && !x.Notes, ct);
             var mostProjects = (await plans.LimitsAsync(db, userId, ct)).OwnedProjects;
             if (owned >= mostProjects)
                 throw ApiException.OverLimit("projects", mostProjects, $"You own {Limits.Count(owned, "project", "projects")}, the most that you can own. Delete a project to make a new one.");
             await RequireProjectCapacityAsync(userId, ct);
         }
-        db.Projects.Add(new Project { Id = body.Id, Name = name, OwnerUserId = userId, Dosi = body.Dosi });
+        db.Projects.Add(new Project { Id = body.Id, Name = name, OwnerUserId = userId, Dosi = body.Dosi, Notes = body.Notes });
         await db.SaveChangesAsync(ct); connections.Notify([userId], "projects", body.Id);
     }
 
     private static void RequireProject(Project project)
     {
         if (project.Dosi) throw ApiException.Forbidden("Dosi's conversation belongs to you alone.");
+        if (project.Notes) throw ApiException.Forbidden("Your notes belong to you alone.");
     }
 
     public async Task RenameAsync(Guid id, Guid userId, string name, CancellationToken ct)
@@ -217,12 +227,14 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
     {
         if (await db.Projects.AnyAsync(x => x.Id == id && x.Dosi, ct))
             throw ApiException.Invalid("Terminals do not go into Dosi's conversation.");
+        if (await db.Projects.AnyAsync(x => x.Id == id && x.Notes, ct))
+            throw ApiException.Invalid("Terminals do not go into your notes.");
     }
 
     private async Task RequireProjectCapacityAsync(Guid userId, CancellationToken ct)
     {
         var projects = ProjectMembership.ProjectsOf(db, userId);
-        if (await db.Projects.CountAsync(x => projects.Contains(x.Id) && !x.Dosi, ct) >= Limits.MaxVisibleProjects)
+        if (await db.Projects.CountAsync(x => projects.Contains(x.Id) && !x.Dosi && !x.Notes, ct) >= Limits.MaxVisibleProjects)
             throw ApiException.Conflict("Leave a project before you join or make another.");
     }
 
@@ -231,7 +243,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
     private static ApiException TooManyPeople(int most) =>
         ApiException.OverLimit("projectPeople", most, $"This project can have at most {Limits.Count(most, "person", "people")}, with its open invitations.");
 
-    public sealed record CreateProject(Guid Id, string Name, bool Dosi = false);
+    public sealed record CreateProject(Guid Id, string Name, bool Dosi = false, bool Notes = false);
     public sealed record RenameProject(string Name);
     public sealed record Invite(Guid Id, Guid UserId, ProjectKeyWrite? Keys = null);
 }

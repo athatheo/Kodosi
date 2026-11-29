@@ -3073,6 +3073,13 @@
     </message>
 </context>
 <context>
+    <name>NotesSheet</name>
+    <message>
+        <source>My notes</source>
+        <translation>Mes notes</translation>
+    </message>
+</context>
+<context>
     <name>NoticePill</name>
     <message>
         <source>Dismiss</source>
@@ -4336,6 +4343,10 @@
     <message>
         <source>Settings and more</source>
         <translation>Réglages et plus</translation>
+    </message>
+    <message>
+        <source>My notes</source>
+        <translation>Mes notes</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5677,6 +5688,10 @@
     <message>
         <source>Stop Dosi</source>
         <translation>Arrêter Dosi</translation>
+    </message>
+    <message>
+        <source>My notes</source>
+        <translation>Mes notes</translation>
     </message>
     <message>
         <source>Settings</source>

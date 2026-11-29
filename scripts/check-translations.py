@@ -41,9 +41,9 @@ def runtime_texts() -> set[str]:
     return texts
 
 
-def view_texts() -> set[str]:
+def view_texts(library: str) -> set[str]:
     texts = set()
-    for path in ROOT.glob("documents/views/*/src/*.ts"):
+    for path in ROOT.glob(f"{library}/views/*/src/*.ts"):
         for match in re.finditer(r'\bsay\(\s*("(?:[^"\\]|\\.)*")', path.read_text(encoding="utf-8")):
             texts.add(json.loads(match.group(1)))
     return texts
@@ -225,9 +225,10 @@ def main() -> int:
     english = runtime_texts()
     for language in LANGUAGES:
         compare_table(ROOT / f"runtime/texts/{language}.json", english)
-    english = view_texts()
-    for language in LANGUAGES:
-        compare_table(ROOT / f"documents/views/words/src/{language}.json", english)
+    for library in ("documents", "notes"):
+        english = view_texts(library)
+        for language in LANGUAGES:
+            compare_table(ROOT / f"{library}/views/words/src/{language}.json", english)
     for path in sorted(
         [
             *ROOT.glob("clients/apple/Sources/*/Resources/*.xcstrings"),

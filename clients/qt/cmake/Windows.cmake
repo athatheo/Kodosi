@@ -126,6 +126,7 @@ file(INSTALL ${chromium_locales} DESTINATION \"\${CMAKE_INSTALL_PREFIX}/\${QT_DE
     if(CMAKE_BUILD_TYPE STREQUAL "Release")
         install(PROGRAMS "${KODOSI_RUNTIME_CLI}" "${KODOSI_AGENT_BROWSER}" DESTINATION .)
         install(DIRECTORY "${KODOSI_DOCUMENT_VIEWS}/" DESTINATION DocumentViews)
+        install(DIRECTORY "${KODOSI_NOTES_VIEWS}/" DESTINATION NotesViews)
         install(DIRECTORY "${KODOSI_AGENT_BROWSER_DIR}/notices/" DESTINATION doc/agent-browser)
     endif()
 endfunction()

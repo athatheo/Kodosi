@@ -407,6 +407,7 @@
 "You sent that message already.": "Ya has enviado ese mensaje.",
 "You started this host with `kodosi host`. Stop it from its terminal.": "Has iniciado este host con `kodosi host`. Detenlo desde su terminal.",
 "You tried too many user names. You can try another one in 30 minutes.": "Probaste demasiados nombres de usuario. Puedes probar otro en 30 minutos.",
+"Your notes already exist.": "Tus notas ya existen.",
 "Your other devices cannot do this on this computer.": "Tus otros dispositivos no pueden hacer esto en este ordenador.",
 "Your provider account is unavailable.": "Tu cuenta del proveedor no está disponible.",
 "Your provider account or token does not have access to these issues. Check its issue permissions.": "Tu cuenta o token del proveedor no tiene acceso a estas issues. Revisa sus permisos de issues.",

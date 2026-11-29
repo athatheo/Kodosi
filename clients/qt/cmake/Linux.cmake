@@ -164,6 +164,7 @@ file(REMOVE \${locales})
             DESTINATION lib/kodosi/bin
         )
         install(DIRECTORY "${KODOSI_DOCUMENT_VIEWS}/" DESTINATION lib/kodosi/bin/DocumentViews)
+        install(DIRECTORY "${KODOSI_NOTES_VIEWS}/" DESTINATION lib/kodosi/bin/NotesViews)
         install(
             DIRECTORY "${KODOSI_AGENT_BROWSER_DIR}/notices/"
             DESTINATION share/doc/kodosi/agent-browser

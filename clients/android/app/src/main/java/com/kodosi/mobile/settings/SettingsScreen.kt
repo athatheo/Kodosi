@@ -81,7 +81,13 @@ import com.kodosi.mobile.ui.raised
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(model: AppModel, friends: () -> Unit, licenses: () -> Unit, computer: (String) -> Unit) {
+fun SettingsScreen(
+    model: AppModel,
+    notes: () -> Unit,
+    friends: () -> Unit,
+    licenses: () -> Unit,
+    computer: (String) -> Unit
+) {
     val account by model.account.state.collectAsStateWithLifecycle()
     val people by model.people.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
@@ -154,6 +160,13 @@ fun SettingsScreen(model: AppModel, friends: () -> Unit, licenses: () -> Unit, c
             }
             item {
                 ListGroup {
+                    ListButton(notes) {
+                        ListLine(stringResource(R.string.my_notes), leading = {
+                            IconTile(AppSymbol.PENCIL, TileTint.orange)
+                        }) {
+                            AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint)
+                        }
+                    }
                     ListButton(friends) {
                         ListLine(stringResource(R.string.friends), leading = {
                             IconTile(AppSymbol.FRIENDS, TileTint.blue)

@@ -407,6 +407,7 @@
 "You sent that message already.": "你已经发送过这条消息。",
 "You started this host with `kodosi host`. Stop it from its terminal.": "此主机是用 `kodosi host` 启动的。请在它的终端中停止它。",
 "You tried too many user names. You can try another one in 30 minutes.": "你尝试的用户名过多。30 分钟后可以再试一个。",
+"Your notes already exist.": "你的笔记已存在。",
 "Your other devices cannot do this on this computer.": "你的其他设备无法在这台电脑上执行此操作。",
 "Your provider account is unavailable.": "你的提供商账号不可用。",
 "Your provider account or token does not have access to these issues. Check its issue permissions.": "你的提供商账号或令牌无权访问这些 Issue。请检查它的 Issue 权限。",

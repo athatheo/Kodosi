@@ -169,6 +169,13 @@ public extension AppTheme.Colors {
 }
 
 public extension AppTheme {
+    /// Lies over the app while a sheet, a question or the page of My notes is in front of it.
+    var dim: Color {
+        colors.shadow.opacity(isDark ? 0.55 : 0.22)
+    }
+}
+
+public extension AppTheme {
     struct Motion: Sendable {
         public let reduced: Bool
 

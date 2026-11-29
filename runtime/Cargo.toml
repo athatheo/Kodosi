@@ -92,6 +92,7 @@ flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs", 
 futures-util = { workspace = true }
 noq = { version = "1.5.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 noq-proto = { version = "1.5.0", default-features = false }
+notes = { path = "../notes/crates/notes" }
 percent-encoding = "2.3.2"
 qrcodegen = "1.8.0"
 reqwest = { workspace = true }

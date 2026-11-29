@@ -30,12 +30,13 @@ struct AppShell: View {
                     .padding([.top, .trailing, .bottom], Metrics.frameInset)
                     .background(alignment: .top) { Color.clear.frame(height: Metrics.frameInset).titleBarGap() }
             }
-            .accessibilityHidden(sheet != nil)
+            .accessibilityHidden(covered)
             .overlay(alignment: .top) { notice }
-            .disabled(sheet != nil)
+            .disabled(covered)
             if workbench.showsPalette {
                 CommandPalette()
             }
+            NotesLayer(yields: sheet != nil || workbench.showsPalette)
             ZStack {
                 if let sheet, sheet != .launcher {
                     sheetLayer(sheet).transition(.opacity)
@@ -51,7 +52,7 @@ struct AppShell: View {
         .kodosiPopoverLayer()
         .overlay {
             if workbench.questionShown {
-                theme.colors.shadow.opacity(theme.isDark ? 0.55 : 0.22)
+                theme.dim
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
                     .transition(.opacity)
@@ -81,7 +82,11 @@ struct AppShell: View {
     }
 
     private var terminalsInteractive: Bool {
-        sheet == nil && !deps.workbench.showsPalette && deps.workbench.sharingSessionId == nil
+        !covered && !deps.workbench.showsPalette && deps.workbench.sharingSessionId == nil
+    }
+
+    private var covered: Bool {
+        sheet != nil || deps.notes.raised
     }
 
     private enum Sheet: Equatable {

@@ -1,5 +1,6 @@
 import AppKit
 import KodosiBridge
+import KodosiDesign
 
 extension AppDependencies {
     /// Intercepts app shortcuts via a local event monitor before the terminal surface receives
@@ -18,7 +19,7 @@ extension AppDependencies {
         }
         guard let chord = KeyChord(event: event), chord.canBeShortcut, let (action, number) = settings.shortcuts.match(chord),
               event.window === MainWindowLocator.mainWindow(), canPerform(action),
-              chord.key != "↩" || !(event.window?.firstResponder is NSText)
+              chord.key != "↩" || !(event.window?.firstResponder is NSText || notes.raised)
         else { return false }
         DispatchQueue.main.async { self.perform(action, number: number) }
         return true
@@ -34,11 +35,15 @@ extension AppDependencies {
         case .close: workbench.stageTakesKeys
         case .dosi: workbench.dosiOn
         case .stopDosi: dosi.busy && workbench.dosiOpen
+        case .notes: account.isReady && (notes.raised || workbench.stageTakesKeys)
         default: true
         }
     }
 
     func perform(_ action: AppShortcut, number: Int? = nil) {
+        if action != .notes, action != .fullScreen {
+            notes.lower()
+        }
         switch action {
         case .newTerminal: openLauncher()
         case .sameAgent: openQuickTerminal(like: selectedAgentTerminal)
@@ -49,10 +54,19 @@ extension AppDependencies {
         case .sidebar: workbench.sidebarCollapsed.toggle()
         case .dosi: toggleDosi()
         case .stopDosi: dosi.stop()
+        case .notes: toggleNotes()
         case .settings: workbench.section = .settings
         case .fullScreen: MainWindowLocator.mainWindow()?.toggleFullScreen(nil)
         case .minimize, .zoom, .details: performOnSelected(action)
         default: move(action, number: number)
+        }
+    }
+
+    private func toggleNotes() {
+        if notes.raised {
+            notes.lower()
+        } else {
+            notes.raise(.desk)
         }
     }
 

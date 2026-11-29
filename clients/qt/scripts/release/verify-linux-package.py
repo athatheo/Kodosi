@@ -466,6 +466,7 @@ def check_files(root: Path, qt_version: str, webengine_version: str) -> None:
         f"{PRIVATE}/bin/qt.conf",
         f"{PRIVATE}/bin/DocumentViews/index.html",
         f"{PRIVATE}/bin/DocumentViews/licenses.md",
+        f"{PRIVATE}/bin/NotesViews/index.html",
         f"{DOC}/agent-browser/LICENSE",
         DESKTOP,
         METAINFO,

@@ -75,6 +75,7 @@ Item {
         case "return": return "M19 6 V11 Q19 14 16 14 H5.5 M9.5 10 L5.5 14 L9.5 18"
         case "arrow-right": return "M5 12 H19 M13 6 L19 12 L13 18"
         case "turn-down-right": return "M6 4 V10 Q6 15 11 15 H19 M15 11 L19 15 L15 19"
+        case "notes": return "M5 3.5 H16.5 V20.5 H5 Z M16.5 7 H20 V11 H16.5 M16.5 13.5 H20 V17.5 H16.5 M8.5 8.5 H13 M8.5 12 H13"
         case "pencil": return "M4 20 L5 15.5 L16 4.5 L19.5 8 L8.5 19 Z M14 6.5 L17.5 10"
         case "play": return "M8 5 L19 12 L8 19 Z"
         case "link": return "M10 14 A4 4 0 0 0 15.7 14.3 L19 11 A4 4 0 0 0 13.3 5.3 L12 6.6 M14 10 A4 4 0 0 0 8.3 9.7 L5 13 A4 4 0 0 0 10.7 18.7 L12 17.4"

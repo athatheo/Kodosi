@@ -1075,7 +1075,7 @@ impl BackendClient {
             .http
             .device(Method::GET, "api/projects", &credentials, None)
             .await?;
-        self.learn_dosi(&credentials, &mut projects).await;
+        self.learn_hidden(&credentials, &mut projects).await;
         projects["type"] = json!("projects.snapshot");
         Ok(projects)
     }
@@ -1630,7 +1630,9 @@ mod friends;
 pub(crate) use friends::shareable;
 mod notifications;
 mod projects;
-pub(crate) use projects::ProjectMember;
+#[cfg(test)]
+pub(crate) use projects::NotesServer;
+pub(crate) use projects::{NoteWrite, NotesPage, ProjectMember};
 mod push;
 mod recovery;
 mod terminal_close;

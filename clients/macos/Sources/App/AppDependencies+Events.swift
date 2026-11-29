@@ -31,6 +31,7 @@ extension AppDependencies {
             dosi.reset()
             projects.reset(userId: event.accountUserId); projectWorkspaces.removeAll()
             approvals.reset()
+            notes.release()
             freshTerminals.removeAll(); reportedVisible = nil
             activationTasks.values.forEach { $0.cancel() }; activationTasks.removeAll()
             accountKnown = true
@@ -60,6 +61,7 @@ extension AppDependencies {
         case "project", "projects": try receiveProject(event)
         case "dosi": try receiveDosi(event)
         case "sharing": try approvals.receive(event)
+        case "notes": notes.receive(event)
         case "term", "session", "document": receiveTerminal(event)
         default: break
         }
@@ -67,13 +69,15 @@ extension AppDependencies {
 
     private func receiveDevices(_ event: RuntimeEvent) throws {
         try account.receiveDevices(event)
-        clearUnavailableProject()
+        leaveWhatNeedsAccount()
     }
 
-    private func clearUnavailableProject() {
-        if !account.isReady, workbench.selectedProjectId != nil {
+    private func leaveWhatNeedsAccount() {
+        guard !account.isReady else { return }
+        if workbench.selectedProjectId != nil {
             workbench.selectedProjectId = nil
         }
+        notes.release()
     }
 
     private func receiveDosi(_ event: RuntimeEvent) throws {
@@ -149,6 +153,7 @@ extension AppDependencies {
         workbench.sharingSessionId = nil
         workbench.reporting = nil
         workbench.blocking = nil
+        notes.lower()
         workbench.section = .sessions
         notified = (terminal, .now + .seconds(30))
         showNotifiedTerminal()
@@ -212,7 +217,7 @@ extension AppDependencies {
         switch event.type {
         case "auth.ready":
             askRestore()
-            clearUnavailableProject()
+            leaveWhatNeedsAccount()
             if !account.localDeviceEnrolled, stage.isPending {
                 signInPresented = true
             }
@@ -221,6 +226,7 @@ extension AppDependencies {
             consumeDeepLink()
         case "auth.required":
             askRestore()
+            notes.release()
             commandSink.perform("session.list")
         case "auth.restoring":
             askRestore()

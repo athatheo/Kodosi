@@ -15,6 +15,9 @@
 #include <QtWebEngineCore/QWebEngineUrlSchemeHandler>
 #include <QtWebEngineQuick/QQuickWebEngineDownloadRequest>
 
+#include <algorithm>
+#include <array>
+
 #ifdef Q_OS_LINUX
 #include <cerrno>
 #include <cstring>
@@ -67,8 +70,13 @@ bool sandboxed()
 }
 #endif
 
-const auto documentScheme = QByteArrayLiteral("kodosi-document");
-const auto documentPolicy = QByteArrayLiteral(
+struct Bundle {
+    QByteArray scheme;
+    QString folder;
+};
+const std::array bundles { Bundle { QByteArrayLiteral("kodosi-document"), QStringLiteral("DocumentViews") },
+    Bundle { QByteArrayLiteral("kodosi-notes"), QStringLiteral("NotesViews") } };
+const auto viewPolicy = QByteArrayLiteral(
     "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'");
 const auto scheme = QByteArrayLiteral("kodosi-canvas");
@@ -107,19 +115,22 @@ private:
 
 class ViewHandler final : public QWebEngineUrlSchemeHandler {
 public:
-    using QWebEngineUrlSchemeHandler::QWebEngineUrlSchemeHandler;
+    ViewHandler(const QString& folder, QObject* parent)
+        : QWebEngineUrlSchemeHandler(parent)
+        , m_root(QCoreApplication::applicationDirPath() + u'/' + folder)
+    {
+    }
 
     void requestStarted(QWebEngineUrlRequestJob* job) override
     {
-        const QDir root(QCoreApplication::applicationDirPath() + QStringLiteral("/DocumentViews"));
-        const auto path = QDir::cleanPath(root.filePath(job->requestUrl().path().mid(1)));
+        const auto path = QDir::cleanPath(m_root.filePath(job->requestUrl().path().mid(1)));
         auto* file = new QFile(path, job);
-        if (job->requestMethod() != QByteArrayLiteral("GET") || !path.startsWith(root.path() + u'/')
+        if (job->requestMethod() != QByteArrayLiteral("GET") || !path.startsWith(m_root.path() + u'/')
             || !file->open(QIODevice::ReadOnly)) {
             job->fail(QWebEngineUrlRequestJob::UrlNotFound);
             return;
         }
-        job->setAdditionalResponseHeaders({ { QByteArrayLiteral("Content-Security-Policy"), documentPolicy } });
+        job->setAdditionalResponseHeaders({ { QByteArrayLiteral("Content-Security-Policy"), viewPolicy } });
         job->reply(typeOf(path), file);
     }
 
@@ -138,6 +149,8 @@ private:
         };
         return types.value(QFileInfo(path).suffix(), QByteArrayLiteral("application/octet-stream"));
     }
+
+    QDir m_root;
 };
 
 class RequestGuard final : public QWebEngineUrlRequestInterceptor {
@@ -147,7 +160,8 @@ public:
     void interceptRequest(QWebEngineUrlRequestInfo& info) override
     {
         const auto place = info.requestUrl().scheme().toLatin1();
-        info.block(place != scheme && place != documentScheme && place != "data" && place != "blob" && place != "about"
+        const bool bundled = std::ranges::find(bundles, place, &Bundle::scheme) != bundles.end();
+        info.block(place != scheme && !bundled && place != "data" && place != "blob" && place != "about"
             && place != "chrome" && place != "chrome-extension" && place != "qrc");
     }
 };
@@ -173,21 +187,24 @@ void CanvasWeb::registerScheme()
     page.setSyntax(QWebEngineUrlScheme::Syntax::Host);
     page.setFlags(QWebEngineUrlScheme::SecureScheme);
     QWebEngineUrlScheme::registerScheme(page);
-    QWebEngineUrlScheme views(documentScheme);
-    views.setSyntax(QWebEngineUrlScheme::Syntax::Host);
-    views.setFlags(QWebEngineUrlScheme::SecureScheme | QWebEngineUrlScheme::CorsEnabled
-        | QWebEngineUrlScheme::FetchApiAllowed);
-    QWebEngineUrlScheme::registerScheme(views);
+    for (const auto& bundle : bundles) {
+        QWebEngineUrlScheme view(bundle.scheme);
+        view.setSyntax(QWebEngineUrlScheme::Syntax::Host);
+        view.setFlags(QWebEngineUrlScheme::SecureScheme | QWebEngineUrlScheme::CorsEnabled
+            | QWebEngineUrlScheme::FetchApiAllowed);
+        QWebEngineUrlScheme::registerScheme(view);
+    }
 }
 
-QQuickWebEngineProfile* CanvasWeb::documentProfile()
+QQuickWebEngineProfile* CanvasWeb::viewProfile()
 {
-    if (m_documentProfile)
-        return m_documentProfile;
-    m_documentProfile = QQuickWebEngineProfile::defaultProfile();
-    m_documentProfile->installUrlSchemeHandler(documentScheme, new ViewHandler(m_documentProfile));
-    guard(m_documentProfile);
-    return m_documentProfile;
+    if (m_viewProfile)
+        return m_viewProfile;
+    m_viewProfile = QQuickWebEngineProfile::defaultProfile();
+    for (const auto& bundle : bundles)
+        m_viewProfile->installUrlSchemeHandler(bundle.scheme, new ViewHandler(bundle.folder, m_viewProfile));
+    guard(m_viewProfile);
+    return m_viewProfile;
 }
 
 QQuickWebEngineProfile* CanvasWeb::pageProfile(QObject* view)

@@ -17,6 +17,7 @@ public sealed partial class ProjectService
     private const int KeyHistoryPageStates = 256;
 
     public const long DosiProjectBytes = 4 * 1024 * 1024;
+    public const long NotesProjectBytes = 32 * 1024 * 1024;
     public const int ProjectPublicKeyLength = 1184 + 32;
 
     internal const int MaxProjectRecipients = (Limits.MaxDevicesPerUser + 1) * (Limits.MaxProjectMembers + 1);
@@ -207,6 +208,7 @@ public sealed partial class ProjectService
             throw ApiException.Invalid("Invalid encrypted project content.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var project = await RequireMemberForUpdateAsync(id, userId, ct);
+        if (project.Notes && kind != "task") throw ApiException.Invalid("Messages and repositories do not go into your notes.");
         var existing = await db.ProjectItems.SingleOrDefaultAsync(x => x.ProjectId == id && x.Id == itemId, ct);
         if (existing is not null && existing.Body.AsSpan().SequenceEqual(body) && existing.Signature.AsSpan().SequenceEqual(signature)) return ItemDto(existing);
         if (project.KeyVersion == 0 || keyVersion != project.KeyVersion) throw ApiException.Conflict("Project keys changed; refresh before posting.");
@@ -220,7 +222,8 @@ public sealed partial class ProjectService
             throw ApiException.Conflict("The project has reached its item limit.");
         project.ContentBytes += (long)body.Length + signature.Length - (existing is null ? 0 : (long)existing.Body.Length + existing.Signature.Length);
         var planned = (await plans.LimitsAsync(db, project.OwnerUserId, ct)).ProjectBytes;
-        if ((project.Dosi ? Math.Min(planned ?? DosiProjectBytes, DosiProjectBytes) : planned) is { } most && project.ContentBytes > most)
+        long? own = project.Dosi ? DosiProjectBytes : project.Notes ? NotesProjectBytes : null;
+        if ((own is { } space ? Math.Min(planned ?? space, space) : planned) is { } most && project.ContentBytes > most)
             await TrimHistoryAsync(project, most, ct);
         project.ContentSequence = checked(project.ContentSequence + 1);
         var item = existing ?? new ProjectItem { ProjectId = id, Id = itemId, Position = project.ContentSequence, CreatedAt = clock.GetUtcNow() };

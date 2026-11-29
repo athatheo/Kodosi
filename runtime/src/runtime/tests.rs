@@ -546,6 +546,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             .0,
             #[cfg(not(feature = "host"))]
             dosi: crate::dosi::Viewer::load(&config.data_root).0,
+            notes: crate::notes::Notebook::load(&config.data_root),
             #[cfg(feature = "host")]
             launcher,
             #[cfg(feature = "host")]
@@ -6829,4 +6830,150 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     for local in runtime.local.values() {
         drop(local.terminal.close().await);
     }
+}
+
+fn notes_frames(events: &mut broadcast::Receiver<Event>) -> Vec<Value> {
+    std::iter::from_fn(|| events.try_recv().ok())
+        .filter_map(|event| match event.event {
+            crate::EventBody::NotesFrame { frame } => serde_json::from_str(&frame).ok(),
+            _ => None,
+        })
+        .collect()
+}
+
+async fn next_notes_frame(events: &mut broadcast::Receiver<Event>) -> Value {
+    loop {
+        if let crate::EventBody::NotesFrame { frame } = events.recv().await.unwrap().event {
+            return serde_json::from_str(&frame).unwrap();
+        }
+    }
+}
+
+fn notes_send(message: &Value) -> Command {
+    Command::NotesSend {
+        request_id: Uuid::now_v7().to_string(),
+        frame: message.to_string(),
+    }
+}
+
+#[tokio::test]
+async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_in() {
+    let (mut runtime, _root) = registry_fixture();
+    let mut events = runtime.events.subscribe();
+    let client = Uuid::now_v7();
+    let send = |runtime: &mut Runtime, message: &Value| {
+        let send = as_client(runtime, notes_send(message));
+        runtime.command(&send, client, CancellationToken::new(), Origin::App);
+    };
+    let sign_in = |runtime: &mut Runtime, user: Uuid| {
+        runtime.network.assume_identity(crate::network::Identity {
+            user_id: user.to_string(),
+            device_id: "this-device".to_owned(),
+            display_name: "You".to_owned(),
+            enrolled: true,
+        });
+        runtime.synchronize_account().unwrap();
+    };
+    let open = json!({"type": "open", "view": "view", "today": "2026-11-28"});
+    let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "base": 1,
+        "text": "Finish the total"});
+    send(&mut runtime, &open);
+    assert_eq!(notes_frames(&mut events), Vec::<Value>::new());
+
+    let (ana, ben) = (Uuid::now_v7(), Uuid::now_v7());
+    sign_in(&mut runtime, ana);
+    send(&mut runtime, &open);
+    assert_eq!(notes_frames(&mut events)[0]["leaves"], json!([]));
+    send(&mut runtime, &write);
+    assert_eq!(
+        notes_frames(&mut events)
+            .iter()
+            .map(|answer| answer["type"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["saved", "leaf"]
+    );
+
+    runtime.network_event(BackendEvent {
+        generation: runtime.network.generation(),
+        user_id: Some(ana.to_string()),
+        event: json!({"type": "projects.snapshot", "invitations": [],
+            "projects": [{"id": Uuid::now_v7(), "name": "Launch", "ownerUserId": ana}]}),
+    });
+    assert_eq!(
+        notes_frames(&mut events),
+        [json!({"type": "suggestions", "names": ["Launch"]})]
+    );
+
+    sign_in(&mut runtime, ben);
+    send(&mut runtime, &open);
+    assert_eq!(notes_frames(&mut events)[0]["leaves"], json!([]));
+    sign_in(&mut runtime, ana);
+    send(&mut runtime, &open);
+    assert_eq!(
+        notes_frames(&mut events)[0]["leaves"][0]["body"]["text"],
+        "Finish the total"
+    );
+}
+
+#[tokio::test]
+async fn a_device_tells_its_views_what_another_device_wrote_in_the_notes() {
+    let server = crate::network::NotesServer::start().await;
+    let (mut runtime, root) = registry_fixture();
+    let (_storage, network) = server.device().await;
+    runtime.network = network.clone();
+    let changes = changes_of(&mut runtime);
+    let mut events = runtime.events.subscribe();
+    let (requests, looping) = start_loop(runtime, changes).await;
+    let (reply, snapshot) = oneshot::channel();
+    requests.send(Request::Snapshot(reply)).await.unwrap();
+    let scope = snapshot.await.unwrap().unwrap().remove(0);
+    let open = json!({"type": "open", "view": "view", "today": "2026-11-28"});
+    let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "base": 1,
+        "text": "Finish the total"});
+    requests
+        .send(Request::Command {
+            envelope: CommandEnvelope {
+                account_user_id: scope.account_user_id,
+                account_epoch: scope.account_epoch,
+                computer: None,
+                command: notes_send(&open),
+            },
+            consumer: Uuid::now_v7(),
+            lifetime: CancellationToken::new(),
+            origin: Origin::App,
+        })
+        .await
+        .unwrap();
+    let heard = root
+        .path()
+        .join(format!("core/notes/{}.heard.json", server.user()));
+    let told = timeout(Duration::from_secs(20), async {
+        assert_eq!(next_notes_frame(&mut events).await["leaves"], json!([]));
+        while !heard.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let (other_root, other_network) = server.device().await;
+        let mut other =
+            crate::notes::Notebook::load(&kodosi_os::fs::canonicalize(other_root.path()).unwrap());
+        other.account(Some(server.user()), &other_network);
+        other.frame(&open.to_string());
+        other.frame(&write.to_string());
+        other.hurry();
+        while server.versions() != [1] {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        network.emit_for(
+            network.generation(),
+            Some(server.user().to_string()),
+            json!({"type": "network.notes", "sequence": 1}),
+        );
+        next_notes_frame(&mut events).await
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        (told["type"].as_str(), told["body"]["text"].as_str()),
+        (Some("leaf"), Some("Finish the total"))
+    );
+    looping.abort();
 }

@@ -22,7 +22,9 @@ pub use backend_client::BackendClient;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub(crate) use backend_client::device_label;
 pub(crate) use backend_client::host_label;
-pub(crate) use backend_client::{DELETION_LIFE, ProjectMember, SIGN_IN_LIFE, SignIn, shareable};
+pub(crate) use backend_client::{
+    DELETION_LIFE, NoteWrite, NotesPage, ProjectMember, SIGN_IN_LIFE, SignIn, shareable,
+};
 #[cfg(feature = "host")]
 pub(crate) use terminal_connections::Answering;
 
@@ -181,6 +183,17 @@ impl Error {
                 | Self::Busy
         ) || matches!(self, Self::Backend { status, .. } if *status == 429 || *status >= 500)
     }
+
+    /// The server will not accept this content on a retry either.
+    pub(crate) const fn never_taken(&self) -> bool {
+        matches!(
+            self,
+            Self::Backend {
+                status: 400 | 413,
+                ..
+            }
+        )
+    }
 }
 
 pub(crate) fn invalid(reason: impl Into<String>) -> Error {
@@ -205,6 +218,31 @@ pub(crate) fn stagger(delay: Duration) -> Duration {
         return delay;
     }
     delay.mul_f64(0.5 + f64::from(u32::from_le_bytes(random)) / f64::from(u32::MAX) / 2.0)
+}
+
+/// The retry delay for what a device is holding for the server: it grows after each failed
+/// attempt.
+pub(crate) struct Backoff {
+    delay: Duration,
+}
+
+impl Backoff {
+    const FIRST: Duration = Duration::from_secs(2);
+    const LONGEST: Duration = Duration::from_mins(1);
+
+    pub(crate) const fn new() -> Self {
+        Self { delay: Self::FIRST }
+    }
+
+    pub(crate) fn wait(&mut self) -> Duration {
+        let delay = self.delay;
+        self.delay = (self.delay * 2).min(Self::LONGEST);
+        stagger(delay)
+    }
+
+    pub(crate) const fn worked(&mut self) {
+        self.delay = Self::FIRST;
+    }
 }
 
 const SHORTEST_SLEEP: Duration = Duration::from_secs(5);
@@ -653,6 +691,8 @@ pub type PublicationOutput = broadcast::Receiver<PublishedFrame>;
 /// Unseen waiting state of a hosted terminal, published to the owner's devices.
 pub type PublishedMark = tokio::sync::watch::Receiver<Option<crate::terminal::Waiting>>;
 
+#[cfg(test)]
+pub(crate) use backend_client::NotesServer;
 #[cfg(test)]
 pub(crate) use http::current_versions;
 #[cfg(test)]

@@ -17,7 +17,7 @@ struct SheetLayer<Content: View>: View {
         let risen = risen || !rises
         GeometryReader { proxy in
             ZStack {
-                theme.colors.shadow.opacity(theme.isDark ? 0.55 : 0.22)
+                theme.dim
                     .contentShape(Rectangle())
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)

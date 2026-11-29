@@ -64,6 +64,15 @@ private struct SidebarMenuList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if deps.account.isReady {
+                PanelMenuRow(Text("My notes"), icon: .symbol("note.text"), identifier: "sidebar.notes") {
+                    deps.notes.raise(.desk)
+                } trailing: {
+                    Text(verbatim: deps.settings.shortcuts.keys(for: .notes).first?.label ?? "")
+                        .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+                }
+                .closesFlyout($usage)
+            }
             PanelMenuRow(Text("Settings"), icon: .symbol("gearshape"), identifier: "header.settings") {
                 deps.workbench.section = .settings
             } trailing: {

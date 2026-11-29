@@ -58,19 +58,7 @@ struct CanvasDocumentView: View {
     }
 
     private var look: [String: String] {
-        let colors = [
-            "surface": theme.colors.surface, "surface-behind": theme.colors.well, "raised": theme.colors.raised,
-            "lifted": theme.colors.lifted, "well": theme.colors.well, "ink": theme.colors.ink,
-            "ink-soft": theme.colors.inkMuted, "ink-faint": theme.colors.inkFaint, "line": theme.colors.hairline,
-            "accent": theme.colors.accentStrong,
-        ]
-        var look = colors.mapValues { color in
-            let color = color.resolve(in: environment)
-            let parts = [color.red, color.green, color.blue].map { Int(($0 * 255).rounded()) }
-            return String(format: "#%02X%02X%02X", parts[0], parts[1], parts[2])
-        }
-        look["scheme"] = theme.isDark ? "dark" : "light"
-        return look
+        theme.look(in: environment)
     }
 }
 
@@ -150,14 +138,12 @@ final class CanvasDocumentPage {
     @ObservationIgnored private let link: DocumentLink
     @ObservationIgnored private let messages = PageMessages()
     @ObservationIgnored private let scripts: WKUserContentController
+    @ObservationIgnored private let pause = ReloadPause()
     @ObservationIgnored private let view: CanvasItem.View
     @ObservationIgnored private var look: [String: String]
     @ObservationIgnored private var preferences: [String: Bool]
     @ObservationIgnored private var inbound: AsyncStream<Inbound>.Continuation?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
-    @ObservationIgnored private var watched = false
-    @ObservationIgnored private var seenAgain = false
-    @ObservationIgnored private var waking: AsyncStream<Void>.Continuation?
     private(set) var shown = false
 
     init(link: DocumentLink, view: CanvasItem.View, look: [String: String], preferences: [String: Bool]) {
@@ -167,7 +153,7 @@ final class CanvasDocumentPage {
         self.preferences = preferences
         var configuration = WebPage.Configuration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.urlSchemeHandlers[URLScheme(Self.scheme)!] = ViewBundleHandler()
+        configuration.urlSchemeHandlers[URLScheme(Self.scheme)!] = ViewBundleHandler(folder: "DocumentViews", policy: Self.policy)
         configuration.upgradeKnownHostsToHTTPS = false
         scripts = configuration.userContentController
         scripts.add(messages, contentWorld: .page, name: "document")
@@ -224,15 +210,8 @@ final class CanvasDocumentPage {
     }
 
     func watch(_ watched: Bool) {
-        let again = watched && !self.watched
-        self.watched = watched
-        if again {
-            seenAgain = true
-            waking?.finish()
-        }
+        pause.watch(watched)
     }
-
-    private static let longestRest = Duration.seconds(60)
 
     /// Reloads and reconnects if the OS terminates the WebKit process (common on iOS).
     private func stayOpen() async {
@@ -257,7 +236,7 @@ final class CanvasDocumentPage {
             } catch {
                 shown = false
                 failures += 1
-                await rest(after: failures)
+                await pause.wait(after: failures)
                 continue
             }
             do {
@@ -271,33 +250,9 @@ final class CanvasDocumentPage {
             } catch {}
             shown = false
             link.close()
-            failures = opened.duration(to: .now) < Self.longestRest ? failures + 1 : 1
-            await rest(after: failures)
+            failures = opened.duration(to: .now) < ReloadPause.longest ? failures + 1 : 1
+            await pause.wait(after: failures)
         }
-    }
-
-    private func rest(after failures: Int) async {
-        if !seenAgain {
-            await sleep(atMost: min(Self.longestRest, .seconds(1 << min(failures - 1, 6))))
-        }
-        while !watched, !Task.isCancelled {
-            await sleep(atMost: nil)
-        }
-        seenAgain = false
-    }
-
-    private func sleep(atMost pause: Duration?) async {
-        let (wakes, waking) = AsyncStream.makeStream(of: Void.self)
-        self.waking = waking
-        let alarm = pause.map { pause in
-            Task {
-                try? await Task.sleep(for: pause)
-                waking.finish()
-            }
-        }
-        for await _ in wakes {}
-        alarm?.cancel()
-        self.waking = nil
     }
 
     /// Consumed sequentially from one `AsyncStream` so pipe frames and lifecycle events reach JS
@@ -330,36 +285,6 @@ private final class PageMessages: NSObject, WKScriptMessageHandler {
             ready()
         } else if let text = message.body as? String, let data = Data(base64Encoded: text) {
             frame(data)
-        }
-    }
-}
-
-/// Serves bundled viewer assets only, with no network access.
-struct ViewBundleHandler: URLSchemeHandler {
-    private static let types = [
-        "html": "text/html; charset=utf-8", "js": "text/javascript", "mjs": "text/javascript", "css": "text/css",
-        "wasm": "application/wasm", "json": "application/json", "svg": "image/svg+xml", "woff2": "font/woff2",
-    ]
-
-    func reply(for request: URLRequest) -> AsyncThrowingStream<URLSchemeTaskResult, any Error> {
-        AsyncThrowingStream { continuation in
-            guard let url = request.url, let root = Bundle.main.url(forResource: "DocumentViews", withExtension: nil) else {
-                continuation.finish(throwing: URLError(.resourceUnavailable))
-                return
-            }
-            let file = root.appending(path: String(url.path().dropFirst())).standardizedFileURL
-            guard file.path().hasPrefix(root.standardizedFileURL.path()), let content = try? Data(contentsOf: file),
-                  let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
-                      "Content-Type": Self.types[file.pathExtension] ?? "application/octet-stream",
-                      "Content-Security-Policy": CanvasDocumentPage.policy,
-                  ])
-            else {
-                continuation.finish(throwing: URLError(.fileDoesNotExist))
-                return
-            }
-            continuation.yield(.response(response))
-            continuation.yield(.data(content))
-            continuation.finish()
         }
     }
 }

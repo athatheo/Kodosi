@@ -603,7 +603,9 @@ impl FakeProject {
             Payload::Message { .. } | Payload::DeletedMessage { .. } | Payload::Dosi { .. } => {
                 "message"
             }
-            Payload::Task { .. } | Payload::DosiInstructions { .. } => "task",
+            Payload::Task { .. } | Payload::DosiInstructions { .. } | Payload::Note { .. } => {
+                "task"
+            }
             Payload::Repository { .. } => "repository",
         };
         let mut content = project_crypto::Content {
@@ -1232,6 +1234,23 @@ fn a_snapshot_has_the_newest_hundred_messages_and_every_message_not_shown_yet() 
     assert_eq!(content.messages.len(), KEPT_MESSAGES);
 }
 
+#[tokio::test]
+async fn a_project_shows_no_note_as_a_task() {
+    let (_root, network, credentials, fake) = fake_project().await;
+    let project = fake.project;
+    let note = Payload::Note {
+        unit: "pages".to_owned(),
+        data: String::new(),
+    };
+    fake.add(Uuid::now_v7(), 1, &note);
+    network
+        .sync_project(&credentials, project, None)
+        .await
+        .unwrap();
+    let shown = network.show_project(&credentials, project).await.unwrap();
+    assert_eq!(shown.tasks, Vec::new());
+}
+
 #[cfg(feature = "host")]
 #[tokio::test]
 async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
@@ -1240,7 +1259,7 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
     let project = fake.project;
     {
         let mut cache = network.inner.projects.lock().await;
-        cache.dosi = Some(project);
+        cache.hidden.insert(Hidden::Dosi, project);
         if let Some(cached) = cache.projects.get_mut(&project) {
             cached.members_checked = Some(tokio::time::Instant::now());
         }
@@ -1280,8 +1299,11 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
     assert!(network.dosi_read(4).await.unwrap().reset);
 
     let mut listed = json!({"dosi": Uuid::now_v7()});
-    network.learn_dosi(&credentials, &mut listed).await;
-    assert_eq!(network.inner.projects.lock().await.dosi, Some(project));
+    network.learn_hidden(&credentials, &mut listed).await;
+    assert_eq!(
+        network.inner.projects.lock().await.hidden[&Hidden::Dosi],
+        project
+    );
 }
 
 #[tokio::test]
@@ -1298,7 +1320,7 @@ async fn dosi_uses_no_project_that_someone_else_can_read() {
     let second = state_signed(&shared, &fake.keys, Some(&first));
     {
         let mut cache = network.inner.projects.lock().await;
-        cache.dosi = Some(project);
+        cache.hidden.insert(Hidden::Dosi, project);
         if let Some(cached) = cache.projects.get_mut(&project) {
             cached.members_checked = Some(tokio::time::Instant::now());
             cached.states.insert(2, second);
@@ -1318,7 +1340,10 @@ async fn dosi_uses_no_project_that_someone_else_can_read() {
         Err(Error::Invalid { .. })
     ));
     assert_eq!(fake.items.lock().unwrap().len(), 1);
-    assert_eq!(network.pinned_dosi(&credentials).unwrap(), None);
+    assert_eq!(
+        network.pinned_hidden(&credentials, Hidden::Dosi).unwrap(),
+        None
+    );
 }
 
 #[tokio::test]

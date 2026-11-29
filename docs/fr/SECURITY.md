@@ -152,6 +152,9 @@ notifications uniquement vers un appareil actif. Il ne voit pas comment vos ordi
 réveillent : leurs adresses réseau et leurs réglages de réveil ne circulent qu'entre vos propres
 appareils, chiffrés de bout en bout.
 
+Vos notes sont stockées comme le contenu des projets : vos appareils les chiffrent et les signent,
+et le backend ne conserve que le texte chiffré. La suppression de votre compte les supprime aussi.
+
 Les notifications push mobiles transitent par APNs d'Apple ou FCM de Google. Ces fournisseurs
 voient les identifiants des terminaux en attente, terminés ou en échec, ainsi que leur type d'agent
 et leur état, jamais le nom ni le contenu des terminaux.

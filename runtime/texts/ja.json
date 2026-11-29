@@ -407,6 +407,7 @@
 "You sent that message already.": "そのメッセージはすでに送信しました。",
 "You started this host with `kodosi host`. Stop it from its terminal.": "このホストは `kodosi host` で起動されています。そのターミナルから停止してください。",
 "You tried too many user names. You can try another one in 30 minutes.": "試したユーザー名が多すぎます。30 分後に別のユーザー名を 1 つ試せます。",
+"Your notes already exist.": "メモはすでにあります。",
 "Your other devices cannot do this on this computer.": "ほかのデバイスからは、このコンピュータでこの操作を行えません。",
 "Your provider account is unavailable.": "プロバイダーのアカウントを利用できません。",
 "Your provider account or token does not have access to these issues. Check its issue permissions.": "プロバイダーのアカウントまたはトークンに、これらの Issue へのアクセス権がありません。Issue の権限を確認してください。",

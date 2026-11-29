@@ -93,6 +93,7 @@
     <string name="friends">친구</string>
     <string name="settings">설정</string>
     <string name="dosi">Dosi</string>
+    <string name="my_notes">내 노트</string>
     <string name="new_terminal">새 터미널</string>
     <string name="new_project">새 프로젝트</string>
     <string name="new_task">새 작업</string>

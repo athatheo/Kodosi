@@ -11,6 +11,7 @@ import com.kodosi.mobile.canvas.DocumentPages
 import com.kodosi.mobile.canvas.StreamingWifi
 import com.kodosi.mobile.canvas.VideoPipes
 import com.kodosi.mobile.dosi.DosiStore
+import com.kodosi.mobile.notes.NotesPages
 import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.notifications.MessagingService
 import com.kodosi.mobile.notifications.PushRegistration
@@ -104,6 +105,7 @@ class AppModel(
         power = application.getSystemService(PowerManager::class.java)
     )
     internal val documents = DocumentPages(application, canvas, scope, ::notify)
+    internal val notes = NotesPages(application, commands, scope)
     val lock = AppLock(preferences)
     val phase: StateFlow<Phase>
         field = MutableStateFlow<Phase>(Phase.Launching)
@@ -278,6 +280,7 @@ class AppModel(
         commands.abandonPending()
         canvas.renewPipes()
         video.renewPipes()
+        notes.renewAfterLoss()
         // The runtime asks its open questions again after the resync, without those that ended meanwhile.
         sharing.reset()
         commands.send("app.resync")
@@ -305,6 +308,7 @@ class AppModel(
         sharing.reset()
         dosi.reset()
         documents.reset()
+        notes.reset()
         canvas.reset()
         video.reset()
     }
@@ -375,6 +379,8 @@ class AppModel(
                 canvas.receive(event)
                 video.receive(event)
             }
+
+            "notes" -> notes.receive(event)
         }
     }
 

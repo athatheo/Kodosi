@@ -230,6 +230,7 @@ ApplicationWindow {
                         window.settingsView().section = 2
                 }
                 onAboutRequested: window.aboutDialog().open()
+                onNotesRequested: notes.toggle()
             }
             Item {
                 Layout.fillHeight: true
@@ -471,6 +472,9 @@ ApplicationWindow {
     }
     StartupOverlay {}
     SharingApprovalDialog {}
+    NotesSheet {
+        id: notes
+    }
     Shortcut {
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.newTerminal
@@ -563,6 +567,12 @@ ApplicationWindow {
         sequences: Models.Shortcuts.keys.stopDosi
 
         onActivated: Models.Dosi.stop()
+    }
+    Shortcut {
+        enabled: !window.modalOpen && !notes.visible && notes.offered
+        sequences: Models.Shortcuts.keys.notes
+
+        onActivated: notes.toggle()
     }
     Shortcut {
         enabled: !window.modalOpen

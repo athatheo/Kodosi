@@ -22,6 +22,7 @@ final class AppDependencies {
     let projects: ProjectStore
     let approvals: SharingApprovals
     let documentPages = CanvasDocumentPages()
+    let notes: MyNotes
     var sessions: [RuntimeSession] = []
     var inviteRequested: ContinuousClock.Instant?
     var inviteCopies = 0
@@ -117,6 +118,7 @@ final class AppDependencies {
         dosi = DosiStore(commands: commands)
         projects = ProjectStore(commands: commands)
         approvals = SharingApprovals(commands: commands)
+        notes = MyNotes(commands: commands)
         launcher = LauncherState(commands: commands)
         let focus = TerminalProcessFocusCoordinator(commands: commands)
         terminalFocus = focus
@@ -250,6 +252,7 @@ final class AppDependencies {
         }
         typeAhead.drop()
         approvals.reset()
+        notes.release()
         commandSink.cancelPending()
         commandSink.transport = nil
         otherLaunchers.removeAll()
@@ -263,6 +266,7 @@ final class AppDependencies {
     private func catchUp() {
         commandSink.abandonPending()
         canvas.renewPipes()
+        notes.renewAfterLoss()
         approvals.reset()
         commandSink.send("app.resync")
     }

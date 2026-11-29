@@ -213,6 +213,12 @@ pub(crate) enum Payload {
     DosiInstructions {
         text: Option<String>,
     },
+    /// One unit of the person's notebook as stored in their notes project. `data` is the unit's
+    /// bytes, base64-encoded.
+    Note {
+        unit: String,
+        data: String,
+    },
 }
 
 impl Action {

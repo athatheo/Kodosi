@@ -1,0 +1,398 @@
+// The My notes page: which leaf is showing, and how the tabs, header, week row, and margin act on it.
+
+import type { Kind, PageEntry, ToNotes, ToView } from "@notes/contract";
+import { say } from "@notes/words";
+import { Book } from "./book";
+import { dayOf, mondayOf } from "./dates";
+import { button, make } from "./dom";
+import { Editor } from "./editor";
+import { Head } from "./head";
+import { blocks, parse, print } from "./lines";
+import { Margin } from "./margin";
+import { DAYS, Tabs } from "./tabs";
+import { Week } from "./week";
+
+export interface Host {
+  /** Dismisses the page. */
+  close(): void;
+  copy(text: string): Promise<void>;
+}
+
+const SAID_FOR = 2000;
+const ACTS_FOR = 7000;
+const COPIED_FOR = 1200;
+const LOWERS_AFTER = 320;
+/** The notebook answers at once, so a longer wait means the account is not ready, as before the first connection. */
+const LATE_AFTER = 2500;
+const TURN: KeyframeAnimationOptions = { duration: 180, easing: "cubic-bezier(.23, 1, .32, 1)" };
+
+export class Sheet {
+  private readonly book: Book;
+  private readonly editor: Editor;
+  private readonly margin: Margin;
+  private readonly tabs: Tabs;
+  private readonly week: Week;
+  private readonly desk = make("div", "desk");
+  private readonly scroll = make("div", "scroll");
+  private readonly head: Head;
+  private readonly said = make("p", "said");
+  private readonly fine = matchMedia("(pointer: fine)");
+  private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
+  private readonly copied = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+  private tab = DAYS;
+  private today = dayOf(new Date());
+  private day = this.today;
+  private shown = "";
+  private written = false;
+  private over: Element | null = null;
+  private hovered: number | undefined;
+  private wantsFocus = false;
+  private silence: ReturnType<typeof setTimeout> | undefined;
+  private lowering: ReturnType<typeof setTimeout> | undefined;
+  private waiting: ReturnType<typeof setTimeout> | undefined;
+
+  private readonly host: Host;
+
+  constructor(host: Host, post: (message: ToNotes) => void) {
+    this.host = host;
+    this.book = new Book(post, {
+      listed: () => this.listed(),
+      changed: (leaf) => this.changed(leaf),
+      arrived: (monday) => {
+        if (this.tab === DAYS && mondayOf(this.day) === monday) this.showLeaf();
+      },
+      full: () => this.tell(say("This page is full.")),
+    });
+    this.editor = new Editor({
+      changed: (drew) => this.wrote(drew),
+      copied: (line) => void this.copy(this.thing(line)),
+    });
+    this.margin = new Margin(this.editor, {
+      toggled: (line) => this.editor.toggle(line),
+      copied: (text, key) => void this.copy(text, key),
+    });
+    this.tabs = new Tabs({
+      picked: (tab) => this.select(tab, this.fine.matches),
+      added: (name, kind) => this.add(name, kind),
+    });
+    this.week = new Week({ picked: (day) => this.go(day) });
+    this.head = new Head({
+      renamed: (name) => this.rename(name),
+      named: () => this.editor.focusEnd(),
+      removed: () => this.remove(),
+    });
+    this.build();
+    this.draw();
+  }
+
+  take(message: ToView): void {
+    this.book.take(message);
+  }
+
+  /** Call each time the page becomes visible. It opens on today. */
+  show(): void {
+    clearTimeout(this.lowering);
+    this.today = dayOf(new Date());
+    this.day = this.today;
+    this.book.open(this.today);
+    this.desk.inert = false;
+    document.documentElement.dataset.shown = "";
+    this.wantsFocus = this.fine.matches;
+    this.draw();
+    clearTimeout(this.waiting);
+    this.waiting = setTimeout(() => {
+      if (!this.book.ready)
+        this.said.replaceChildren(say("Your notes open when Kodosi has connected."));
+    }, LATE_AFTER);
+  }
+
+  hide(): void {
+    clearTimeout(this.waiting);
+    if (this.sweep(this.tab)) this.tab = DAYS;
+    this.book.close();
+    this.desk.inert = true;
+    delete document.documentElement.dataset.shown;
+  }
+
+  private build(): void {
+    const paper = make("main", "paper");
+    const column = make("div", "column");
+    this.said.setAttribute("role", "status");
+    this.week.root.setAttribute("aria-label", say("Days"));
+    column.append(this.editor.root, this.editor.rest, this.margin.root);
+    this.scroll.append(this.head.root, column);
+    paper.append(this.scroll, this.week.root, this.said);
+    this.desk.append(this.tabs.root, paper);
+    this.desk.inert = true;
+    document.body.append(this.desk, this.tabs.menu);
+    column.addEventListener("pointermove", (event) => this.point(event));
+    column.addEventListener("pointerleave", () => this.hover(null));
+    document.addEventListener("selectionchange", () => this.offer());
+    document.addEventListener("keydown", (event) => {
+      // Escape also cancels an IME composition, and Safari reports that only through the legacy key code.
+      if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
+      if (this.tabs.menu.matches(":popover-open")) return;
+      event.preventDefault();
+      this.host.close();
+    });
+    // In the desk frame the app shows around the sheet, so a press there dismisses the page.
+    document.addEventListener("pointerdown", (event) => {
+      const outside =
+        event.target === this.desk ||
+        event.target === document.body ||
+        event.target === document.documentElement;
+      if (outside && document.documentElement.dataset.frame === "desk") this.host.close();
+    });
+    new ResizeObserver(() => this.dress()).observe(this.editor.root);
+  }
+
+  private leaf(): string {
+    return this.tab === DAYS ? `day:${this.day}` : `page:${this.tab}`;
+  }
+
+  private page(): PageEntry | undefined {
+    return this.book.pages.find((page) => page.id === this.tab);
+  }
+
+  private kind(): Kind | typeof DAYS {
+    return this.tab === DAYS ? DAYS : (this.page()?.kind ?? "notes");
+  }
+
+  private draw(): void {
+    this.tabs.draw(this.book.pages, this.tab, this.book.suggestions);
+    this.drawHead();
+    this.showLeaf();
+  }
+
+  private listed(): void {
+    if (this.said.textContent === say("Your notes open when Kodosi has connected."))
+      this.said.replaceChildren();
+    if (this.tab !== DAYS && !this.page()) this.tab = DAYS;
+    if (this.tab === DAYS) this.book.week(mondayOf(this.day));
+    this.draw();
+  }
+
+  private changed(leaf: string): void {
+    if (leaf === this.leaf()) this.showLeaf();
+    else if (leaf.startsWith("day:")) this.drawWeek();
+  }
+
+  private showLeaf(): void {
+    const leaf = this.leaf();
+    const body = this.book.body(leaf);
+    const kind = this.kind();
+    const here = this.book.has(leaf);
+    const { root } = this.editor;
+    const hints = {
+      days: this.day === this.today ? say("What is today for?") : say("What is this day for?"),
+      copy: say("New prompt"),
+      notes: "",
+    };
+    root.dataset.kind = kind;
+    root.style.setProperty("--hint", JSON.stringify(hints[kind]));
+    this.editor.label = this.tab === DAYS ? say("Days") : this.page()?.name || say("New page");
+    this.editor.writable = here;
+    this.editor.tasks = kind !== "copy";
+    this.editor.show(
+      { lines: parse(body.text, this.editor.tasks), inks: body.ink },
+      leaf === this.shown,
+    );
+    if (leaf !== this.shown) {
+      this.scroll.scrollTop = 0;
+      if (
+        this.shown &&
+        !this.still.matches &&
+        document.documentElement.dataset.motion !== "reduce"
+      ) {
+        this.scroll.animate(
+          [
+            { opacity: 0, translate: "0 4px" },
+            { opacity: 1, translate: "0 0" },
+          ],
+          TURN,
+        );
+      }
+    }
+    this.shown = leaf;
+    this.written = body.text.trim() !== "";
+    this.dress();
+    this.drawWeek();
+    if (here && this.wantsFocus) this.focus();
+  }
+
+  private focus(): void {
+    this.wantsFocus = false;
+    if (!this.head.focusEmptyName()) this.editor.focusEnd();
+  }
+
+  private wrote(drew: boolean): void {
+    const text = print(this.editor.lines);
+    this.book.edited(this.leaf(), text, this.editor.inks, drew);
+    this.dress();
+    const written = text.trim() !== "";
+    if (written !== this.written) {
+      this.written = written;
+      this.drawWeek();
+    }
+  }
+
+  private select(tab: string, focus: boolean): void {
+    if (tab === this.tab) {
+      if (tab === DAYS) this.go(this.today);
+      return;
+    }
+    const left = this.tab;
+    this.book.flush(this.leaf());
+    this.tab = tab;
+    this.day = this.today;
+    this.book.week(mondayOf(this.day));
+    this.sweep(left);
+    this.wantsFocus = focus;
+    this.draw();
+  }
+
+  private add(name: string, kind: Kind): void {
+    const { pages } = this.book;
+    const id = crypto.randomUUID();
+    const at =
+      kind === "copy" ? pages.length : pages.findLastIndex((page) => page.kind !== "copy") + 1;
+    if (this.book.list(pages.toSpliced(at, 0, { id, name, kind }))) this.select(id, true);
+  }
+
+  /** Removes a page that still has no name and no content when the person leaves it. */
+  private sweep(tab: string): boolean {
+    const page = this.book.pages.find((other) => other.id === tab);
+    const body = this.book.body(`page:${tab}`);
+    if (!page || page.name.trim() || body.text.trim()) return false;
+    return this.book.list(this.book.pages.filter((other) => other.id !== tab));
+  }
+
+  private go(day: string): void {
+    if (day === this.day) return;
+    this.book.flush(this.leaf());
+    this.day = day;
+    this.book.week(mondayOf(day));
+    this.wantsFocus = this.fine.matches;
+    this.drawHead();
+    this.showLeaf();
+  }
+
+  private drawHead(): void {
+    if (this.tab === DAYS) this.head.date(this.day);
+    else this.head.page(this.tab, this.page()?.name ?? "");
+  }
+
+  private rename(name: string): void {
+    this.book.list(
+      this.book.pages.map((page) => (page.id === this.tab ? { ...page, name } : page)),
+    );
+    this.tabs.draw(this.book.pages, this.tab, this.book.suggestions);
+  }
+
+  /** Removes the page immediately and offers an undo, instead of asking for confirmation every time. */
+  private remove(): void {
+    const page = this.page();
+    if (!page) return;
+    const at = this.book.pages.indexOf(page);
+    const body = this.book.body(`page:${page.id}`);
+    if (!this.book.list(this.book.pages.filter((other) => other !== page))) return;
+    this.tab = DAYS;
+    this.draw();
+    this.tell(say("Page removed"), {
+      label: say("Undo"),
+      run: () => {
+        // The notebook has already dropped the removed page's content, so undo restores it as a new page.
+        const id = crypto.randomUUID();
+        if (!this.book.list(this.book.pages.toSpliced(at, 0, { ...page, id }))) return;
+        this.book.edited(`page:${id}`, body.text, body.ink, true);
+        this.select(id, false);
+      },
+    });
+  }
+
+  private drawWeek(): void {
+    this.week.root.hidden = this.tab !== DAYS;
+    if (this.tab !== DAYS) return;
+    this.week.draw(this.day, this.today, (day) => {
+      const body = this.book.body(`day:${day}`);
+      if (!body.text.trim()) return undefined;
+      return parse(body.text).find((line) => line.kind !== "ink" && line.text.trim())?.text ?? "";
+    });
+  }
+
+  private dress(): void {
+    this.margin.draw(this.kind() === "copy");
+    this.offer();
+  }
+
+  /** Offers to make a task of the plain line under the pointer, or else the one with the caret. */
+  private offer(): void {
+    const kind = this.kind();
+    const at = this.hovered ?? this.editor.current();
+    const line = at === undefined ? undefined : this.editor.lines[at];
+    const fits =
+      kind !== "copy" &&
+      this.editor.writable &&
+      line?.kind === "text" &&
+      line.text.trim() !== "" &&
+      !(kind === DAYS && at === 0);
+    this.margin.offer(fits ? at : undefined);
+  }
+
+  private point(event: PointerEvent): void {
+    if (event.pointerType !== "mouse" || !(event.target instanceof Element)) return;
+    if (event.target.closest(".gutter")) return;
+    this.hover(event.target.closest(".ln"));
+  }
+
+  private hover(line: Element | null): void {
+    if (line === this.over) return;
+    this.over = line;
+    const at = line ? this.editor.lineOf(line) : -1;
+    this.hovered = at >= 0 ? at : undefined;
+    this.offer();
+  }
+
+  /** What copying from a line yields: the whole block on a copy page, the line elsewhere. */
+  private thing(line: number): string {
+    if (this.kind() !== "copy") return this.editor.wordsOf(line);
+    return blocks(this.editor.lines).findLast((block) => block.name <= line)?.text ?? "";
+  }
+
+  /** Copies, then dismisses the page so the person's next keypress lands where the text is going. */
+  private async copy(text: string, key?: HTMLElement): Promise<void> {
+    if (!text.trim()) return;
+    try {
+      await this.host.copy(text);
+    } catch {
+      this.tell(say("Could not copy"));
+      return;
+    }
+    this.tell(say("Copied"));
+    if (key) {
+      key.dataset.copied = "";
+      clearTimeout(this.copied.get(key));
+      this.copied.set(
+        key,
+        setTimeout(() => delete key.dataset.copied, COPIED_FOR),
+      );
+    }
+    clearTimeout(this.lowering);
+    this.lowering = setTimeout(() => this.host.close(), LOWERS_AFTER);
+  }
+
+  /** Shows a short status message, optionally with one action. */
+  private tell(words: string, action?: { label: string; run(): void }): void {
+    clearTimeout(this.silence);
+    this.said.replaceChildren(words);
+    if (action) {
+      const key = button("act", action.label);
+      key.addEventListener("click", () => {
+        this.said.replaceChildren();
+        action.run();
+      });
+      this.said.append(key);
+    }
+    this.silence = setTimeout(() => this.said.replaceChildren(), action ? ACTS_FOR : SAID_FOR);
+  }
+}

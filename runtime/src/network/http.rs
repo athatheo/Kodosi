@@ -521,6 +521,7 @@ fn backend_refusals() -> Vec<Text> {
         text!("You cannot leave your own terminal."),
         text!("You have too many terminals."),
         text!("You tried too many user names. You can try another one in 30 minutes."),
+        text!("Your notes already exist."),
     ]
 }
 

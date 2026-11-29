@@ -130,6 +130,10 @@ Messages, tasks, and repository links are encrypted by the author's device under
 key, authenticated with associated data binding the project and item ID, and signed. Deleting a
 message writes a new empty version from the author; any device that sees the deletion retains it.
 
+A person's notes are content of a project that only they belong to: one item for the list of
+pages, one per page, and one per week of days. Each item's ID is a hash of the project ID and the
+unit's name, so two devices that create the same unit while apart write the same item.
+
 ### Terminal status
 Each terminal's agent type and reported state are sent to the backend unencrypted, accepted only
 from that terminal's host. Terminal titles and contents remain encrypted.
@@ -169,3 +173,5 @@ from that terminal's host. Terminal titles and contents remain encrypted.
     it resets it to an empty list, subject to limitation 14.
 16. Deleting a message does not erase it from devices that already synced it, and anyone with an
     archived copy of the old ciphertext can still decrypt it with the project keys.
+17. The IDs of note items are derived without a secret, so the backend can test which weeks a
+    person has notes for. It cannot do the same for pages, whose names include a random ID.
