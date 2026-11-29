@@ -280,6 +280,21 @@ public sealed class DeviceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ADeviceThatTheListOfItsAccountDoesNotNameIsRefused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("owner");
+        var unlisted = new DeviceFixture(owner.User.Id, "unlisted-device");
+        store.Db.Devices.Add(new Device { Id = unlisted.DeviceId, UserId = owner.User.Id, SignerDeviceId = owner.Device.Id, SigningPublicKey = unlisted.SigningKey,
+            Certificate = [1], CertificateSignature = [1], IssuedAtMs = owner.Device.IssuedAtMs });
+        await store.Db.SaveChangesAsync(ct);
+
+        Assert.Equal(owner.Device.Id, (await store.Devices.RequireDeviceAsync(owner.User.Id, owner.Device.Id, ct)).Id);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ApiException>(() => store.Devices.RequireDeviceAsync(owner.User.Id, unlisted.DeviceId, ct))).Status);
+    }
+
+    [Fact]
     public async Task ExpiredOwnListCanOnlyBeUsedToRenewNotToControlSessions()
     {
         await using var store = await TestStore.CreateAsync(postgres); var owner = await store.UserAsync("owner");
