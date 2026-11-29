@@ -40,7 +40,8 @@ def main() -> None:
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, check=True, capture_output=True
     ).stdout.split(b"\0")
-    names = [name for name in listed if name and (ROOT / name.decode()).is_file()]
+    paths = ((name, ROOT / name.decode()) for name in listed if name)
+    names = [name for name, path in paths if path.is_symlink() or path.is_file()]
     remote = shlex.quote(folder)
     # The worktrees of a checkout share the folder, so one copies and checks at a time.
     with file_lock(shared_root(ROOT) / ".tools" / f"{recipe}.elsewhere.lock"):
