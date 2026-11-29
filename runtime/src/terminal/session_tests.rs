@@ -1245,7 +1245,7 @@ async fn metadata_notifications_follow_changes_not_idle_time() {
 #[tokio::test]
 async fn input_completion_waits_for_the_entire_pty_write() {
     let (session, _changes, root) = shell(
-        "stty raw -echo; while [ ! -f ready ]; do sleep 0.01; done; printf READY; sleep 0.2; dd bs=1 count=65536 of=received 2>/dev/null; exec /bin/cat",
+        "stty raw -echo; while [ ! -f ready ]; do sleep 0.01; done; printf READY; while [ ! -f read ]; do sleep 0.01; done; head -c 65536 > received; exec /bin/cat",
     )
     .await;
     let mut subscription = session.subscribe().await.unwrap();
@@ -1259,6 +1259,7 @@ async fn input_completion_waits_for_the_entire_pty_write() {
             .await
             .is_err()
     );
+    std::fs::write(root.path().join("read"), b"").unwrap();
     completion.await.unwrap();
     drop(subscription);
     tokio::time::timeout(Duration::from_secs(3), async {
@@ -1276,7 +1277,7 @@ async fn input_completion_waits_for_the_entire_pty_write() {
 #[tokio::test]
 async fn input_stays_whole_and_in_order_when_its_caller_stops_waiting() {
     let (session, _changes, root) = shell(
-        "stty raw -echo; while [ ! -f ready ]; do sleep 0.01; done; printf READY; sleep 0.3; dd bs=1 count=65540 of=received 2>/dev/null; exec /bin/cat",
+        "stty raw -echo; while [ ! -f ready ]; do sleep 0.01; done; printf READY; while [ ! -f read ]; do sleep 0.01; done; head -c 65540 > received; exec /bin/cat",
     )
     .await;
     let mut subscription = session.subscribe().await.unwrap();
@@ -1289,6 +1290,7 @@ async fn input_stays_whole_and_in_order_when_its_caller_stops_waiting() {
             .await
             .is_err()
     );
+    std::fs::write(root.path().join("read"), b"").unwrap();
     session
         .write_input(subscription.connection_id, Bytes::from_static(b"tail"))
         .await

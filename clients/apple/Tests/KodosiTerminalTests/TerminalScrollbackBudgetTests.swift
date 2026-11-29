@@ -37,6 +37,8 @@
             while ContinuousClock.now < busy {}
             return true
         }
+        // A busy computer slows each beat, so the rate with output counts against the rate without it.
+        let quiet = await beatsEachSecond(for: .milliseconds(200))
         let output = Task.detached {
             let end = ContinuousClock.now + .milliseconds(500)
             while ContinuousClock.now < end {
@@ -44,17 +46,23 @@
                 try? await Task.sleep(for: .milliseconds(1))
             }
         }
-        var beats = 0
-        let end = ContinuousClock.now + .milliseconds(500)
-        while ContinuousClock.now < end {
-            beats += 1
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        let busy = await beatsEachSecond(for: .milliseconds(500))
         await output.value
         relay.unregister(token)
 
-        #expect(beats >= 20)
+        #expect(busy >= quiet / 2)
         #expect(refreshes.count <= 15)
+    }
+
+    @MainActor
+    private func beatsEachSecond(for time: Duration) async -> Double {
+        var beats = 0.0
+        let start = ContinuousClock.now
+        while ContinuousClock.now - start < time {
+            beats += 1
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return beats / ((ContinuousClock.now - start) / .seconds(1))
     }
 
     @MainActor
