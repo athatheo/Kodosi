@@ -38,6 +38,7 @@ import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
+import com.kodosi.mobile.ui.ButtonSize
 import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.IconTile
@@ -123,7 +124,7 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
                     }
                     if (power?.busy != null) {
                         Text(
-                            stringResource(if (power.waking) R.string.waking else R.string.testing_wake),
+                            stringResource(if (power.waking) R.string.waking else R.string.checking_wake),
                             style = KodosiType.footnote,
                             color = colors.inkMuted
                         )
@@ -143,12 +144,7 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
                 item {
                     ListGroup(
                         title = stringResource(R.string.stay_awake),
-                        footer = when {
-                            !online -> stringResource(R.string.change_while_online)
-                            power.keepAwake == "always" -> stringResource(R.string.computer_awake_always, device.label)
-                            power.keepAwake == "never" -> stringResource(R.string.computer_awake_never, device.label)
-                            else -> stringResource(R.string.computer_awake_agents, device.label)
-                        }
+                        footer = stringResource(R.string.stay_awake_battery).takeIf { power.keepAwake == "always" }
                     ) {
                         awakeChoices.forEach { choice ->
                             val chosen = power.keepAwake == choice.value
@@ -172,23 +168,24 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
                     }
                 }
             }
-            val tests = online && power?.busy == null && power?.canTest == true
-            if (power?.note != null || tests) {
+            power?.shownWake?.let { wakes ->
                 item {
                     ListGroup {
-                        power?.note?.let { note ->
-                            ListLine(note, leading = { IconTile(AppSymbol.CLOCK, TileTint.teal) }) {
-                                when (power.wakes) {
-                                    "tested" -> StatusSign(StatusForm.DONE, 14.dp)
-                                    "blocked" -> StatusSign(StatusForm.FAILED, 14.dp)
-                                }
+                        ListLine(
+                            stringResource(R.string.wake_from_sleep),
+                            subtitle = power.note.takeIf { wakes == "blocked" },
+                            leading = { IconTile(AppSymbol.CLOCK, TileTint.teal) }
+                        ) {
+                            when (wakes) {
+                                "tested" -> StatusSign(StatusForm.DONE, 14.dp)
+                                "blocked" -> StatusSign(StatusForm.FAILED, 14.dp)
                             }
-                        }
-                        if (tests) {
-                            ListButton({ testing = true }) {
-                                ListLine(
-                                    stringResource(R.string.test_wake),
-                                    leading = { IconTile(AppSymbol.CHECK, TileTint.green) }
+                            if (power.canTest) {
+                                KodosiButton(
+                                    stringResource(R.string.check_wake),
+                                    { testing = true },
+                                    kind = ButtonKind.SECONDARY,
+                                    size = ButtonSize.SMALL
                                 )
                             }
                         }
@@ -235,9 +232,9 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
     }
     if (testing) {
         ConfirmDialog(
-            stringResource(R.string.test_wake_title, device.label),
-            stringResource(R.string.test_wake_message),
-            stringResource(R.string.test_wake_action),
+            stringResource(R.string.check_wake_title, device.label),
+            stringResource(R.string.check_wake_message),
+            stringResource(R.string.check_wake),
             { testing = false },
             {
                 testing = false

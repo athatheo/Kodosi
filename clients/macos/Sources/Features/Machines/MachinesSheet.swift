@@ -68,7 +68,7 @@ struct MachinesSheet: View {
             }
             .padding(.bottom, 22)
             // The pages of the computers differ in height; the sheet keeps one height for most of them.
-            .frame(minHeight: listed ? 300 : nil, alignment: .top)
+            .frame(minHeight: listed ? 220 : nil, alignment: .top)
         }
         .frame(idealWidth: listed ? 760 : 520, maxWidth: listed ? 760 : 520)
         .animation(theme.motion.spring, value: machines)
@@ -163,29 +163,28 @@ private struct MachinePage: View {
             if let problem = machine.power?.problem {
                 ErrorNote(message: problem).transition(AnyTransition.rise)
             }
-            if let keepAwake {
-                ListGroup(footer: settles ? awakeFooter(keepAwake) : "You can change this while it is online.") {
-                    ListRow(String(localized: "Stay awake"), symbol: "sun.max", tint: TileTint.orange) {
-                        SegmentedPill(selection: Binding(get: { keepAwake }, set: keep), options: [
-                            SegmentOption(value: KeepAwake.agents, title: String(localized: "While agents work")),
-                            SegmentOption(value: KeepAwake.always, title: String(localized: "Always")),
-                            SegmentOption(value: KeepAwake.never, title: String(localized: "Never")),
-                        ], compact: true, identifier: "panel.machines.keepAwake")
-                            .disabled(!settles)
-                    }
-                }
-            }
             let agents = machine.online ? launcher.installed : []
-            if machine.power?.note != nil || !agents.isEmpty {
+            let wakes = machine.power?.shownWake
+            if keepAwake != nil || wakes != nil || !agents.isEmpty {
                 ListGroup {
-                    if let note = machine.power?.note {
-                        WakeLine(note: note, wakes: machine.power?.wakes) {
-                            if machine.power?.canTest == true {
-                                Button("Test wake…") { confirmingTest = true }
-                                    .buttonStyle(.kodosi(.secondary, size: .small))
-                                    .accessibilityIdentifier("panel.machines.testWake")
-                            }
+                    if let keepAwake {
+                        ListRow(String(localized: "Stay awake"),
+                                subtitle: keepAwake == .always ? String(localized: "On battery, only while agents work.") : nil,
+                                symbol: "sun.max", tint: TileTint.orange)
+                        {
+                            SegmentedPill(selection: Binding(get: { keepAwake }, set: keep), options: [
+                                SegmentOption(value: KeepAwake.agents, title: String(localized: "While agents work")),
+                                SegmentOption(value: KeepAwake.always, title: String(localized: "Always")),
+                                SegmentOption(value: KeepAwake.never, title: String(localized: "Never")),
+                            ], compact: true, identifier: "panel.machines.keepAwake")
+                                .fixedSize()
+                                .disabled(!settles)
                         }
+                        .wholeSubtitle()
+                    }
+                    if let wakes {
+                        WakeRow(wakes: wakes, note: machine.power?.note, check: machine.power?.canTest == true ? { confirmingTest = true } : nil)
+                            .accessibilityIdentifier("panel.machines.wakes")
                     }
                     if !agents.isEmpty {
                         ListRow(String(localized: "Agents"), symbol: "sparkle", tint: TileTint.blue) {
@@ -220,15 +219,15 @@ private struct MachinePage: View {
             Text(verbatim: [String(localized: "Its terminals pause until it wakes."), machine.power?.sleepWarning].compactMap(\.self)
                 .joined(separator: "\n\n"))
         }
-        .confirmationDialog("Test the wake of \(machine.name)?", isPresented: $confirmingTest, titleVisibility: .visible) {
-            Button("Test") {
+        .confirmationDialog("Check that \(machine.name) wakes from sleep?", isPresented: $confirmingTest, titleVisibility: .visible) {
+            Button("Check") {
                 if let device = machine.device {
                     deps.power.testWake(device)
                 }
             }
             .accessibilityIdentifier("panel.machines.confirmTestWake")
         } message: {
-            Text("Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.")
+            Text("Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.")
         }
     }
 
@@ -259,7 +258,7 @@ private struct MachinePage: View {
         if let busy = machine.power?.busy {
             HStack(spacing: 8) {
                 BreathingDot(color: theme.colors.glowOrange)
-                Text(busy == .waking ? "Waking…" : "Testing…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                Text(busy == .waking ? "Waking…" : "Checking…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
             }
             .accessibilityIdentifier("panel.machines.busy")
         } else if machine.power?.canWake == true {
@@ -269,23 +268,6 @@ private struct MachinePage: View {
         } else if machine.online, !machine.own, machine.device != nil {
             Button("Sleep…") { confirmingSleep = true }
                 .accessibilityIdentifier("panel.machines.sleep")
-        }
-    }
-
-    private func awakeFooter(_ choice: KeepAwake) -> LocalizedStringKey {
-        if machine.own {
-            return switch choice {
-            case .agents:
-                "This Mac does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake."
-            case .always: "This Mac does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work."
-            case .never: "This Mac can go to sleep while an agent works. The agent then pauses until the Mac wakes."
-            }
-        }
-        return switch choice {
-        case .agents:
-            "\(machine.name) does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake."
-        case .always: "\(machine.name) does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work."
-        case .never: "\(machine.name) can go to sleep while an agent works. The agent then pauses until it wakes."
         }
     }
 

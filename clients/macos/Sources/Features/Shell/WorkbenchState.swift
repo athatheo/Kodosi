@@ -223,11 +223,6 @@ final class WorkbenchState {
         standIn = nil
     }
 
-    func resume(_ provider: Provider) {
-        historyProvider = provider
-        showsHistory = true
-    }
-
     func showMachines(_ computer: String? = nil) {
         shownMachine = computer
         showsMachines = true

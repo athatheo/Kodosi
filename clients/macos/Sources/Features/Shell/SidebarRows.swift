@@ -234,32 +234,21 @@ struct SidebarComputerHeader: View {
     let toggle: () -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
-            Button(action: toggle) {
-                HStack(spacing: 6) {
-                    ComputerCaption(title: group.title, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away,
-                                    size: 14, style: .footnote)
-                        .fontWeight(.semibold)
-                    FoldTriangle(collapsed: collapsed)
-                    Spacer(minLength: 4)
-                    if collapsed {
-                        TerminalFoldMarks(sessions: group.folders.flatMap(\.sessions))
-                    }
+        Button(action: toggle) {
+            HStack(spacing: 6) {
+                ComputerCaption(title: group.title, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away,
+                                size: 14, style: .footnote)
+                    .fontWeight(.semibold)
+                FoldTriangle(collapsed: collapsed)
+                Spacer(minLength: 4)
+                if collapsed {
+                    TerminalFoldMarks(sessions: group.folders.flatMap(\.sessions))
                 }
-                .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
-                .padding(.leading, SidebarIndent.header).frame(height: 26).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            if group.owner == nil, hovered {
-                IconButton(title: "My machines", symbol: "slider.horizontal.3",
-                           identifier: "sidebar.computer.\(AccessibilityIdentifier.token(group.id)).machine", size: 22)
-                {
-                    deps.workbench.showMachines(group.computerId)
-                }
-                .transition(.opacity)
-            }
+            .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
+            .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 26).contentShape(Rectangle())
         }
-        .padding(.trailing, 4)
+        .buttonStyle(.plain)
         .padding(.top, first ? 0 : 16)
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: hovered)
@@ -267,6 +256,11 @@ struct SidebarComputerHeader: View {
         .accessibilityLabel(Text(help)).accessibilityAddTraits(.isHeader)
         .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
         .accessibilityIdentifier("sidebar.computer.\(AccessibilityIdentifier.token(group.id))")
+        .contextMenu {
+            if group.owner == nil {
+                Button("Machine settings") { deps.workbench.showMachines(group.computerId) }
+            }
+        }
     }
 
     private var help: String {

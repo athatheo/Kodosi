@@ -2913,12 +2913,12 @@
         <translation>关闭</translation>
     </message>
     <message>
-        <source>Testing…</source>
-        <translation>正在测试…</translation>
-    </message>
-    <message>
         <source>Waking…</source>
         <translation>正在唤醒…</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>正在检查…</translation>
     </message>
     <message>
         <source>Wake</source>
@@ -2929,36 +2929,32 @@
         <translation>睡眠…</translation>
     </message>
     <message>
-        <source>You can change this while it is online.</source>
-        <translation>它在线时你可以更改此设置。</translation>
+        <source>Wake from sleep</source>
+        <translation>从睡眠中唤醒</translation>
     </message>
     <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Kodosi 运行时，这台电脑不会自行进入睡眠。使用电池时，仅在 Agent 工作时保持唤醒。</translation>
+        <source>Check…</source>
+        <translation>检查…</translation>
     </message>
     <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>Agent 工作时，这台电脑仍可能进入睡眠。Agent 会暂停，直到电脑被唤醒。</translation>
+        <source>Check that %1 wakes from sleep?</source>
+        <translation>要检查 %1 能否从睡眠中唤醒吗？</translation>
     </message>
     <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>Agent 工作时及之后几分钟内，这台电脑不会自行进入睡眠。等待你回复的 Agent 不会让它保持唤醒。</translation>
+        <source>Check</source>
+        <translation>检查</translation>
     </message>
     <message>
-        <source>%1 does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Kodosi 运行时，%1 不会自行进入睡眠。使用电池时，仅在 Agent 工作时保持唤醒。</translation>
-    </message>
-    <message>
-        <source>%1 can go to sleep while an agent works. The agent then pauses until it wakes.</source>
-        <translation>Agent 工作时，%1 仍可能进入睡眠。Agent 会暂停，直到它被唤醒。</translation>
-    </message>
-    <message>
-        <source>%1 does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>Agent 工作时及之后几分钟内，%1 不会自行进入睡眠。等待你回复的 Agent 不会让它保持唤醒。</translation>
+        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
+        <translation>Kodosi 会让它进入睡眠，然后再唤醒它。如果它没有被唤醒，请手动唤醒它。</translation>
     </message>
     <message>
         <source>Stay awake</source>
         <translation>保持唤醒</translation>
+    </message>
+    <message>
+        <source>On battery, only while agents work.</source>
+        <translation>使用电池时，仅在 Agent 工作时保持唤醒。</translation>
     </message>
     <message>
         <source>While agents work</source>
@@ -2971,10 +2967,6 @@
     <message>
         <source>Never</source>
         <translation>永不</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>测试唤醒…</translation>
     </message>
     <message>
         <source>Agents</source>
@@ -2991,18 +2983,6 @@
     <message>
         <source>Its terminals pause until it wakes.</source>
         <translation>在它被唤醒之前，它的终端会暂停。</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>要测试唤醒 %1 吗？</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>测试</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi 会让它进入睡眠，然后再唤醒它。它的终端会暂停约一分钟。如果它没有被唤醒，请手动唤醒它。</translation>
     </message>
 </context>
 <context>
@@ -4227,10 +4207,6 @@
         <translation>已展开</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>我的电脑</translation>
-    </message>
-    <message>
         <source>%1 on %2</source>
         <translation>%2 上的 %1</translation>
     </message>
@@ -4293,6 +4269,10 @@
     <message>
         <source>Account</source>
         <translation>账号</translation>
+    </message>
+    <message>
+        <source>Machine settings</source>
+        <translation>电脑设置</translation>
     </message>
     <message>
         <source>Open</source>
@@ -4362,8 +4342,8 @@
         <translation>好友</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <translation>继续</translation>
+        <source>Resume a conversation</source>
+        <translation>继续对话</translation>
     </message>
     <message>
         <source>About Kodosi</source>

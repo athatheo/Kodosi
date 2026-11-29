@@ -2935,12 +2935,12 @@
         <translation>Fermer</translation>
     </message>
     <message>
-        <source>Testing…</source>
-        <translation>Test…</translation>
-    </message>
-    <message>
         <source>Waking…</source>
         <translation>Réveil…</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Vérification…</translation>
     </message>
     <message>
         <source>Wake</source>
@@ -2951,36 +2951,32 @@
         <translation>Mettre en veille…</translation>
     </message>
     <message>
-        <source>You can change this while it is online.</source>
-        <translation>Vous pouvez le modifier pendant qu&apos;il est en ligne.</translation>
+        <source>Wake from sleep</source>
+        <translation>Réveil depuis la veille</translation>
     </message>
     <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Cet ordinateur ne se met pas en veille de lui-même tant que Kodosi fonctionne. Sur batterie, il ne reste éveillé que pendant le travail des agents.</translation>
+        <source>Check…</source>
+        <translation>Vérifier…</translation>
     </message>
     <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>Cet ordinateur peut se mettre en veille pendant qu&apos;un agent travaille. L&apos;agent est alors en pause jusqu&apos;au réveil de l&apos;ordinateur.</translation>
+        <source>Check that %1 wakes from sleep?</source>
+        <translation>Vérifier que %1 se réveille&#xa0;?</translation>
     </message>
     <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>Cet ordinateur ne se met pas en veille de lui-même pendant qu&apos;un agent travaille, ni pendant quelques minutes après. Un agent qui vous attend ne le garde pas éveillé.</translation>
+        <source>Check</source>
+        <translation>Vérifier</translation>
     </message>
     <message>
-        <source>%1 does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>%1 ne se met pas en veille de lui-même tant que Kodosi fonctionne. Sur batterie, il ne reste éveillé que pendant le travail des agents.</translation>
-    </message>
-    <message>
-        <source>%1 can go to sleep while an agent works. The agent then pauses until it wakes.</source>
-        <translation>%1 peut se mettre en veille pendant qu&apos;un agent travaille. L&apos;agent est alors en pause jusqu&apos;à son réveil.</translation>
-    </message>
-    <message>
-        <source>%1 does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>%1 ne se met pas en veille de lui-même pendant qu&apos;un agent travaille, ni pendant quelques minutes après. Un agent qui vous attend ne le garde pas éveillé.</translation>
+        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
+        <translation>Kodosi le met en veille puis le réveille. S&apos;il ne se réveille pas, réveillez-le à la main.</translation>
     </message>
     <message>
         <source>Stay awake</source>
         <translation>Rester éveillé</translation>
+    </message>
+    <message>
+        <source>On battery, only while agents work.</source>
+        <translation>Sur batterie, seulement pendant le travail des agents.</translation>
     </message>
     <message>
         <source>While agents work</source>
@@ -2993,10 +2989,6 @@
     <message>
         <source>Never</source>
         <translation>Jamais</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>Tester le réveil…</translation>
     </message>
     <message>
         <source>Agents</source>
@@ -3013,18 +3005,6 @@
     <message>
         <source>Its terminals pause until it wakes.</source>
         <translation>Ses terminaux sont en pause jusqu&apos;à son réveil.</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>Tester le réveil de %1&#xa0;?</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>Tester</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi le met en veille puis le réveille. Ses terminaux sont en pause pendant environ une minute. S&apos;il ne se réveille pas, réveillez-le à la main.</translation>
     </message>
 </context>
 <context>
@@ -4256,10 +4236,6 @@
         <translation>Déplié</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>Mes machines</translation>
-    </message>
-    <message>
         <source>%1 on %2</source>
         <translation>%1 sur %2</translation>
     </message>
@@ -4322,6 +4298,10 @@
     <message>
         <source>Account</source>
         <translation>Compte</translation>
+    </message>
+    <message>
+        <source>Machine settings</source>
+        <translation>Réglages de la machine</translation>
     </message>
     <message>
         <source>Open</source>
@@ -4391,8 +4371,8 @@
         <translation>Amis</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <translation>Reprendre</translation>
+        <source>Resume a conversation</source>
+        <translation>Reprendre une conversation</translation>
     </message>
     <message>
         <source>About Kodosi</source>

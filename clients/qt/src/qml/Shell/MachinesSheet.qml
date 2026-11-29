@@ -18,6 +18,8 @@ KPopover {
     readonly property bool own: machine.own === true
     readonly property bool settles: machine.online === true && !power.busy
     readonly property string keepAwake: own ? Models.Devices.keepAwake : power.keepAwake || ""
+    // The state of the wake when there is something to show for it: a result, or a test to start.
+    readonly property string wake: power.wakes === "untested" && power.canTest !== true ? "" : power.wakes || ""
     readonly property var launcher: own ? Models.Launcher : Models.Launcher.of(machine.deviceId || "")
     readonly property var agents: machine.online === true ? launcher.agents.filter(agent => agent.installed === true) : []
     readonly property string asked: opened && machine.online === true ? "asked " + (machine.deviceId || "") : ""
@@ -72,7 +74,7 @@ KPopover {
             Layout.fillWidth: true
             Layout.bottomMargin: 22
             // The pages of the computers differ in height; the sheet keeps one height for most of them.
-            Layout.minimumHeight: root.listed ? 300 : 0
+            Layout.minimumHeight: root.listed ? 210 : 0
             spacing: 0
 
             Well {
@@ -209,7 +211,7 @@ KPopover {
                     }
                     PlainLabel {
                         visible: !!root.power.busy
-                        text: root.power.busy === "testing" ? qsTr("Testing…") : qsTr("Waking…")
+                        text: root.power.busy === "testing" ? qsTr("Checking…") : qsTr("Waking…")
                         color: KodosiTheme.inkMuted
                         font.pixelSize: KodosiTheme.fontFootnote
                         objectName: "panel.machines.busy"
@@ -246,23 +248,15 @@ KPopover {
                 }
                 ListGroup {
                     Layout.fillWidth: true
-                    visible: root.keepAwake.length > 0
-                    footer: !root.settles ? qsTr("You can change this while it is online.")
-                        : root.own ? (root.keepAwake === "always"
-                            ? qsTr("This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.")
-                            : root.keepAwake === "never"
-                            ? qsTr("This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.")
-                            : qsTr("This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake."))
-                        : (root.keepAwake === "always"
-                            ? qsTr("%1 does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.")
-                            : root.keepAwake === "never"
-                            ? qsTr("%1 can go to sleep while an agent works. The agent then pauses until it wakes.")
-                            : qsTr("%1 does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.")).arg(root.machine.label || "")
+                    visible: root.keepAwake.length > 0 || root.wake.length > 0 || root.agents.length > 0
 
                     ListRow {
+                        visible: root.keepAwake.length > 0
                         iconName: "sun"
                         tint: "#d98a5f"
                         title: qsTr("Stay awake")
+                        subtitle: root.keepAwake === "always" ? qsTr("On battery, only while agents work.") : ""
+                        wholeSubtitle: true
 
                         SegmentedPill {
                             compact: true
@@ -282,27 +276,24 @@ KPopover {
                             }
                         }
                     }
-                }
-                ListGroup {
-                    Layout.fillWidth: true
-                    visible: (root.power.note || "").length > 0 || root.agents.length > 0
-
                     ListRow {
-                        visible: title.length > 0
+                        visible: root.wake.length > 0
                         iconName: "alarm"
                         tint: "#4f9bb0"
-                        title: root.power.note || ""
-                        wholeTitle: true
+                        title: qsTr("Wake from sleep")
+                        subtitle: root.wake === "blocked" ? root.power.note || "" : ""
+                        wholeSubtitle: true
+                        objectName: "panel.machines.wakes"
 
                         StatusSign {
-                            session: root.power.wakes === "tested" ? ({ sign: "done", asks: true })
-                                : root.power.wakes === "blocked" ? ({ sign: "failed", asks: true }) : null
+                            session: root.wake === "tested" ? ({ sign: "done", asks: true })
+                                : root.wake === "blocked" ? ({ sign: "failed", asks: true }) : null
                         }
                         KButton {
                             Accessible.id: objectName
                             compact: true
                             objectName: "panel.machines.testWake"
-                            text: qsTr("Test wake…")
+                            text: qsTr("Check…")
                             visible: root.power.canTest === true
 
                             onClicked: testWake.open()
@@ -357,15 +348,15 @@ KPopover {
         id: testWake
 
         standardButtons: Dialog.Ok | Dialog.Cancel
-        title: qsTr("Test the wake of %1?").arg(root.machine.label || "")
-        onOpened: standardButton(Dialog.Ok).text = qsTr("Test")
+        title: qsTr("Check that %1 wakes from sleep?").arg(root.machine.label || "")
+        onOpened: standardButton(Dialog.Ok).text = qsTr("Check")
 
         onAccepted: Models.Devices.testWake(root.machine.deviceId)
 
         PlainLabel {
             width: 340
             color: KodosiTheme.inkMuted
-            text: qsTr("Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.")
+            text: qsTr("Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.")
             wrapMode: Text.WordWrap
         }
     }

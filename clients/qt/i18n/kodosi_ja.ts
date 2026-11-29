@@ -2913,12 +2913,12 @@
         <translation>閉じる</translation>
     </message>
     <message>
-        <source>Testing…</source>
-        <translation>テスト中…</translation>
-    </message>
-    <message>
         <source>Waking…</source>
         <translation>スリープ解除中…</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>確認中…</translation>
     </message>
     <message>
         <source>Wake</source>
@@ -2929,36 +2929,32 @@
         <translation>スリープ…</translation>
     </message>
     <message>
-        <source>You can change this while it is online.</source>
-        <translation>オンラインのときに変更できます。</translation>
+        <source>Wake from sleep</source>
+        <translation>スリープからの復帰</translation>
     </message>
     <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Kodosi の実行中は、このコンピュータが自動でスリープすることはありません。バッテリー駆動中は、エージェントの作業中だけスリープしません。</translation>
+        <source>Check…</source>
+        <translation>確認…</translation>
     </message>
     <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>エージェントの作業中でも、このコンピュータはスリープすることがあります。その場合、スリープが解除されるまでエージェントは一時停止します。</translation>
+        <source>Check that %1 wakes from sleep?</source>
+        <translation>%1 がスリープから復帰するか確認しますか？</translation>
     </message>
     <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>エージェントの作業中とその後の数分間は、このコンピュータが自動でスリープすることはありません。返答を待っているエージェントは、スリープを防ぎません。</translation>
+        <source>Check</source>
+        <translation>確認</translation>
     </message>
     <message>
-        <source>%1 does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Kodosi の実行中は、%1 が自動でスリープすることはありません。バッテリー駆動中は、エージェントの作業中だけスリープしません。</translation>
-    </message>
-    <message>
-        <source>%1 can go to sleep while an agent works. The agent then pauses until it wakes.</source>
-        <translation>エージェントの作業中でも、%1 はスリープすることがあります。その場合、スリープが解除されるまでエージェントは一時停止します。</translation>
-    </message>
-    <message>
-        <source>%1 does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>エージェントの作業中とその後の数分間は、%1 が自動でスリープすることはありません。返答を待っているエージェントは、スリープを防ぎません。</translation>
+        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
+        <translation>Kodosi がスリープさせてから、もう一度復帰させます。復帰しない場合は、手動で復帰させてください。</translation>
     </message>
     <message>
         <source>Stay awake</source>
         <translation>スリープ防止</translation>
+    </message>
+    <message>
+        <source>On battery, only while agents work.</source>
+        <translation>バッテリー駆動中は、エージェントの作業中のみです。</translation>
     </message>
     <message>
         <source>While agents work</source>
@@ -2971,10 +2967,6 @@
     <message>
         <source>Never</source>
         <translation>なし</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>スリープ解除をテスト…</translation>
     </message>
     <message>
         <source>Agents</source>
@@ -2991,18 +2983,6 @@
     <message>
         <source>Its terminals pause until it wakes.</source>
         <translation>スリープが解除されるまで、そのターミナルは一時停止します。</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>%1 のスリープ解除をテストしますか？</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>テスト</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi がスリープさせてから、もう一度復帰させます。そのターミナルは 1 分ほど一時停止します。復帰しない場合は、手動で復帰させてください。</translation>
     </message>
 </context>
 <context>
@@ -4227,10 +4207,6 @@
         <translation>展開</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>マイマシン</translation>
-    </message>
-    <message>
         <source>%1 on %2</source>
         <translation>%2 の %1</translation>
     </message>
@@ -4293,6 +4269,10 @@
     <message>
         <source>Account</source>
         <translation>アカウント</translation>
+    </message>
+    <message>
+        <source>Machine settings</source>
+        <translation>マシンの設定</translation>
     </message>
     <message>
         <source>Open</source>
@@ -4362,8 +4342,8 @@
         <translation>フレンド</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <translation>再開</translation>
+        <source>Resume a conversation</source>
+        <translation>会話を再開</translation>
     </message>
     <message>
         <source>About Kodosi</source>

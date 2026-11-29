@@ -47,7 +47,6 @@ struct ComputerDetailView: View {
         let online = account.computers.contains(device)
         let launcher = model.launcher(for: deviceId)
         let agents = online ? launcher.installed : []
-        let tests = online && power?.busy == nil && power?.canTest == true
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 hero(device, online: online)
@@ -55,7 +54,7 @@ struct ComputerDetailView: View {
                     ErrorNote(message: problem).transition(AnyTransition.rise)
                 }
                 if let power {
-                    ListGroup(title: "Stay awake", footer: online ? footer(power.keepAwake, name: device.title) : "You can change this while it is online.") {
+                    ListGroup(title: "Stay awake", footer: power.keepAwake == .always ? "On battery, only while agents work." : nil) {
                         ForEach(KeepAwake.allCases, id: \.self) { choice in
                             Button {
                                 if choice != power.keepAwake {
@@ -76,24 +75,18 @@ struct ComputerDetailView: View {
                         }
                     }
                 }
-                if power?.note != nil || tests {
+                if let wakes = power?.shownWake {
                     ListGroup {
-                        if let note = power?.note {
-                            WakeLine(note: note, wakes: power?.wakes).accessibilityIdentifier("computer.wakes")
-                        }
-                        if tests {
-                            Button { confirmingTest = true } label: {
-                                ListRow(String(localized: "Test wake…"), symbol: "checkmark.circle", tint: TileTint.green)
-                            }
-                            .buttonStyle(ListRowButtonStyle())
-                            .accessibilityIdentifier("computer.testWake")
-                            .confirmationDialog(Text("Test the wake of \(device.title)?"), isPresented: $confirmingTest, titleVisibility: .visible) {
-                                Button("Test") { model.power.testWake(device) }
+                        WakeRow(wakes: wakes, note: power?.note, check: power?.canTest == true ? { confirmingTest = true } : nil)
+                            .accessibilityIdentifier("computer.wakes")
+                            .confirmationDialog(Text("Check that \(device.title) wakes from sleep?"), isPresented: $confirmingTest,
+                                                titleVisibility: .visible)
+                            {
+                                Button("Check") { model.power.testWake(device) }
                                     .accessibilityIdentifier("computer.confirmTestWake")
                             } message: {
-                                Text("Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.")
+                                Text("Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.")
                             }
-                        }
                     }
                 }
                 if !agents.isEmpty {
@@ -148,7 +141,7 @@ struct ComputerDetailView: View {
                     .accessibilityIdentifier("computer.status")
             }
             if let busy = power?.busy {
-                Text(busy == .waking ? "Waking…" : "Testing…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                Text(busy == .waking ? "Waking…" : "Checking…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                     .accessibilityIdentifier("computer.busy")
             } else if power?.canWake == true {
                 Button("Wake") { model.power.wake(deviceId) }
@@ -171,17 +164,6 @@ struct ComputerDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
-    }
-
-    private func footer(_ choice: KeepAwake, name: String) -> LocalizedStringKey {
-        switch choice {
-        case .agents:
-            "\(name) does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake."
-        case .always:
-            "\(name) does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work."
-        case .never:
-            "\(name) can go to sleep while an agent works. The agent then pauses until it wakes."
-        }
     }
 
     private func title(_ choice: KeepAwake) -> String {

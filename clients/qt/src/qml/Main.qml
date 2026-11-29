@@ -222,7 +222,7 @@ ApplicationWindow {
                 onDetailsRequested: sessionId => window.sessionDetails().openSession(sessionId)
                 onShareRequested: sessionId => window.shareSheet().openSession(sessionId)
                 onNewTerminalRequested: window.openLauncher("")
-                onResumeRequested: provider => window.historyView().openModal(provider)
+                onResumeRequested: window.historyView().openModal()
                 onPaletteRequested: window.commandPalette().open()
                 onNewProjectRequested: window.openNewProject()
                 onDosiSettingsRequested: window.showDosiSettings()
@@ -261,7 +261,7 @@ ApplicationWindow {
                         sourceComponent: TerminalStage {
                             interactionEnabled: !window.modalOpen
                             onInspectSessionRequested: id => window.sessionDetails().openSession(id)
-                            onResumeRequested: window.historyView().openModal("")
+                            onResumeRequested: window.historyView().openModal()
                             onShareSessionRequested: id => window.shareSheet().openSession(id)
                         }
                     }
@@ -457,7 +457,7 @@ ApplicationWindow {
         id: launcherLoader
         active: false
         sourceComponent: LauncherSheet {
-            onResumeRequested: window.historyView().openModal("")
+            onResumeRequested: window.historyView().openModal()
         }
     }
     Timer {
@@ -472,7 +472,7 @@ ApplicationWindow {
         sourceComponent: CommandPalette {
             onNewTerminalRequested: window.openLauncher("")
             onNewProjectRequested: window.openNewProject()
-            onResumeRequested: window.historyView().openModal("")
+            onResumeRequested: window.historyView().openModal()
         }
     }
     Loader {
@@ -515,7 +515,7 @@ ApplicationWindow {
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.resume
 
-        onActivated: window.historyView().openModal("")
+        onActivated: window.historyView().openModal()
     }
     Shortcut {
         enabled: !window.modalOpen

@@ -9,7 +9,6 @@ Item {
     property string subtitle: ""
     // A subtitle that the person must read to the end, such as the one thing to do.
     property bool wholeSubtitle: false
-    property bool wholeTitle: false
     property string iconName: ""
     property color tint: KodosiTheme.accent
     property alias leading: leadingSlot.data
@@ -55,8 +54,7 @@ Item {
                 Layout.fillWidth: true
                 text: root.title
                 font.weight: Font.Medium
-                elide: root.wholeTitle ? Text.ElideNone : Text.ElideRight
-                wrapMode: root.wholeTitle ? Text.WordWrap : Text.NoWrap
+                elide: Text.ElideRight
             }
             PlainLabel {
                 Layout.fillWidth: true

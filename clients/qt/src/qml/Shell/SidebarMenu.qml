@@ -16,7 +16,7 @@ AbstractButton {
     signal aboutRequested
     signal notesRequested
     signal machinesRequested
-    signal resumeRequested(string provider)
+    signal resumeRequested
     signal startRequested
 
     function start(agent: string, account: string): void {
@@ -117,27 +117,11 @@ AbstractButton {
         UsageMenu {
             onStartRequested: (agent, account) => root.start(agent, account)
         }
-        MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline } }
-        PlainLabel {
-            leftPadding: 10
-            topPadding: 4
-            bottomPadding: 2
-            text: qsTr("Resume")
-            color: KodosiTheme.inkFaint
-            font.pixelSize: KodosiTheme.fontCaption
-            font.weight: Font.Medium
-        }
         KMenuItem {
-            text: Models.DesktopSettings.agentLabel("claude")
-            agent: "claude"
-            objectName: "sidebar.resume.claude"
-            onTriggered: root.resumeRequested("claude")
-        }
-        KMenuItem {
-            text: Models.DesktopSettings.agentLabel("copilot")
-            agent: "copilot"
-            objectName: "sidebar.resume.copilot"
-            onTriggered: root.resumeRequested("copilot")
+            text: qsTr("Resume a conversation")
+            iconName: "history"
+            objectName: "sidebar.resume"
+            onTriggered: root.resumeRequested()
         }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline } }
         KMenuItem {

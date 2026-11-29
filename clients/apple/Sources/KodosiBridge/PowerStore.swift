@@ -57,6 +57,11 @@ public struct ComputerPower: Decodable, Equatable, Sendable {
         canWake || busy == .waking
     }
 
+    /// The state of the wake when there is something to show for it: a result, or a test to start.
+    public var shownWake: Wakes? {
+        wakes.flatMap { $0 == .untested && !canTest ? nil : $0 }
+    }
+
     /// What the computer is and that it sleeps or is offline, as the few words under its name.
     public func kind(online: Bool) -> String {
         let state: String? = online ? nil

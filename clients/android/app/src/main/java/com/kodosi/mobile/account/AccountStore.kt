@@ -38,6 +38,9 @@ data class ComputerPower(
 
     /** The computer is offline, and a wake can reach it now or is on its way. */
     val asleep: Boolean get() = canWake || waking
+
+    /** The state of the wake when there is something to show for it: a result, or a test to start. */
+    val shownWake: String? get() = wakes?.takeUnless { it == "untested" && !canTest }
 }
 
 @Serializable

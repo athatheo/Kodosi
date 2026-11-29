@@ -2913,12 +2913,12 @@
         <translation>닫기</translation>
     </message>
     <message>
-        <source>Testing…</source>
-        <translation>테스트 중…</translation>
-    </message>
-    <message>
         <source>Waking…</source>
         <translation>깨우는 중…</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>확인 중…</translation>
     </message>
     <message>
         <source>Wake</source>
@@ -2929,36 +2929,32 @@
         <translation>잠자기…</translation>
     </message>
     <message>
-        <source>You can change this while it is online.</source>
-        <translation>온라인일 때 변경할 수 있어요.</translation>
+        <source>Wake from sleep</source>
+        <translation>잠자기에서 깨우기</translation>
     </message>
     <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Kodosi가 실행되는 동안에는 이 컴퓨터가 스스로 잠자기로 전환되지 않아요. 배터리로 작동할 때는 에이전트가 작업하는 동안에만 깨어 있어요.</translation>
+        <source>Check…</source>
+        <translation>확인…</translation>
     </message>
     <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>에이전트가 작업하는 동안에도 이 컴퓨터가 잠자기로 전환될 수 있어요. 그러면 컴퓨터가 깨어날 때까지 에이전트가 일시 정지돼요.</translation>
+        <source>Check that %1 wakes from sleep?</source>
+        <translation>%1이(가) 잠자기에서 깨어나는지 확인할까요?</translation>
     </message>
     <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>에이전트가 작업하는 동안과 그 후 몇 분 동안에는 이 컴퓨터가 스스로 잠자기로 전환되지 않아요. 응답을 기다리는 에이전트는 컴퓨터를 깨어 있게 하지 않아요.</translation>
+        <source>Check</source>
+        <translation>확인</translation>
     </message>
     <message>
-        <source>%1 does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Kodosi가 실행되는 동안에는 %1이(가) 스스로 잠자기로 전환되지 않아요. 배터리로 작동할 때는 에이전트가 작업하는 동안에만 깨어 있어요.</translation>
-    </message>
-    <message>
-        <source>%1 can go to sleep while an agent works. The agent then pauses until it wakes.</source>
-        <translation>에이전트가 작업하는 동안에도 %1이(가) 잠자기로 전환될 수 있어요. 그러면 깨어날 때까지 에이전트가 일시 정지돼요.</translation>
-    </message>
-    <message>
-        <source>%1 does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>에이전트가 작업하는 동안과 그 후 몇 분 동안에는 %1이(가) 스스로 잠자기로 전환되지 않아요. 응답을 기다리는 에이전트는 컴퓨터를 깨어 있게 하지 않아요.</translation>
+        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
+        <translation>Kodosi가 잠자기로 전환한 뒤 다시 깨워요. 깨어나지 않으면 직접 깨워 주세요.</translation>
     </message>
     <message>
         <source>Stay awake</source>
         <translation>깨어 있기</translation>
+    </message>
+    <message>
+        <source>On battery, only while agents work.</source>
+        <translation>배터리로 작동할 때는 에이전트가 작업하는 동안에만 깨어 있어요.</translation>
     </message>
     <message>
         <source>While agents work</source>
@@ -2971,10 +2967,6 @@
     <message>
         <source>Never</source>
         <translation>안 함</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>깨우기 테스트…</translation>
     </message>
     <message>
         <source>Agents</source>
@@ -2991,18 +2983,6 @@
     <message>
         <source>Its terminals pause until it wakes.</source>
         <translation>깨어날 때까지 그 컴퓨터의 터미널이 일시 정지돼요.</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>%1 깨우기를 테스트할까요?</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>테스트</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi가 잠자기로 전환한 뒤 다시 깨워요. 그 컴퓨터의 터미널이 1분 정도 일시 정지돼요. 깨어나지 않으면 직접 깨워 주세요.</translation>
     </message>
 </context>
 <context>
@@ -4227,10 +4207,6 @@
         <translation>펼침</translation>
     </message>
     <message>
-        <source>My machines</source>
-        <translation>내 컴퓨터</translation>
-    </message>
-    <message>
         <source>%1 on %2</source>
         <translation>%2의 %1</translation>
     </message>
@@ -4293,6 +4269,10 @@
     <message>
         <source>Account</source>
         <translation>계정</translation>
+    </message>
+    <message>
+        <source>Machine settings</source>
+        <translation>컴퓨터 설정</translation>
     </message>
     <message>
         <source>Open</source>
@@ -4362,8 +4342,8 @@
         <translation>친구</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <translation>이어가기</translation>
+        <source>Resume a conversation</source>
+        <translation>대화 이어가기</translation>
     </message>
     <message>
         <source>About Kodosi</source>

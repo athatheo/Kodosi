@@ -85,7 +85,7 @@ Item {
     signal newTerminalRequested
     signal detailsRequested(string sessionId)
     signal shareRequested(string sessionId)
-    signal resumeRequested(string provider)
+    signal resumeRequested
     signal paletteRequested
     signal newProjectRequested
     signal dosiSettingsRequested
@@ -554,7 +554,7 @@ Item {
                 onAboutRequested: root.aboutRequested()
                 onNotesRequested: root.notesRequested()
                 onMachinesRequested: root.machinesRequested("")
-                onResumeRequested: provider => root.resumeRequested(provider)
+                onResumeRequested: root.resumeRequested()
                 onStartRequested: root.newTerminalRequested()
             }
         }
@@ -1025,6 +1025,12 @@ Item {
                                 ? qsTr("%1 is offline").arg(folder.group.computerTitle || "") : folder.group.computerTitle || ""
                             Accessible.description: folder.computerFolded ? qsTr("Collapsed") : qsTr("Expanded")
                             onClicked: root.collapsedComputers = root.toggled(root.collapsedComputers, folder.group.computer)
+                            T.ContextMenu.onRequested: position => {
+                                if (folder.group.owner)
+                                    return
+                                machineMenu.computer = folder.group.computerId || ""
+                                machineMenu.popupFor(computerHeader, position)
+                            }
 
                             contentItem: Item {}
                             RowLayout {
@@ -1072,16 +1078,6 @@ Item {
                                 FoldMarks {
                                     visible: folder.computerFolded
                                     sessions: computerHeader.sessions
-                                }
-                                KIconButton {
-                                    Accessible.id: objectName
-                                    Accessible.name: qsTr("My machines")
-                                    glyph: "sliders"
-                                    objectName: computerHeader.objectName + ".machine"
-                                    size: 22
-                                    visible: !folder.group.owner && (computerHeader.hovered || hovered)
-
-                                    onClicked: root.machinesRequested(folder.group.computerId || "")
                                 }
                             }
                         }
@@ -1530,7 +1526,7 @@ Item {
                     onAboutRequested: root.aboutRequested()
                     onNotesRequested: root.notesRequested()
                     onMachinesRequested: root.machinesRequested("")
-                    onResumeRequested: provider => root.resumeRequested(provider)
+                    onResumeRequested: root.resumeRequested()
                     onStartRequested: root.newTerminalRequested()
                 }
             }
@@ -1561,6 +1557,13 @@ Item {
     DosiFold {
         anchors.fill: parent
         z: 10
+    }
+    KMenu {
+        id: machineMenu
+
+        property string computer: ""
+
+        KMenuItem { text: qsTr("Machine settings"); iconName: "sliders"; onTriggered: root.machinesRequested(machineMenu.computer) }
     }
     KMenu {
         id: terminalMenu
