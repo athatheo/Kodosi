@@ -26,6 +26,7 @@ mod instance;
 #[cfg_attr(not(feature = "host"), path = "viewer_link.rs")]
 mod link;
 mod links;
+mod prose;
 mod screen;
 mod subscriptions;
 mod terminal_bridge;

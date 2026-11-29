@@ -42,6 +42,7 @@ mod names;
 pub mod network;
 mod notes;
 pub mod projects;
+pub mod prose;
 pub mod protocol;
 pub mod provider;
 mod runtime;

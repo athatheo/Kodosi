@@ -229,6 +229,15 @@ int64_t kodosi_link_decision(const uint8_t *link,
                              uintptr_t capacity)
 ;
 
+
+int64_t kodosi_prose(const uint8_t *text,
+                     uintptr_t text_length,
+                     const uint8_t *folder,
+                     uintptr_t folder_length,
+                     uint8_t *out,
+                     uintptr_t capacity)
+;
+
  int64_t kodosi_screen_vouch(uint8_t *out, uintptr_t capacity) ;
 
 
