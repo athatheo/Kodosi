@@ -132,8 +132,8 @@ public extension ButtonStyle where Self == KodosiButtonStyle {
     }
 }
 
-/// A key of the bar of facts under a chat's message field. The bar draws one face for all of its
-/// keys, and a key lights up under the pointer, under a press and while what it opens shows.
+/// A key among the facts in a chat's composer: quiet words on the composer's own face, which rise
+/// as a key under the pointer, under a press and while what the key opens shows.
 public struct FactKeyStyle: ButtonStyle {
     @Environment(\.theme) private var theme
     @State private var hovered = false
@@ -143,8 +143,15 @@ public struct FactKeyStyle: ButtonStyle {
         let lit = hovered || configuration.isPressed || open
         configuration.label
             .factKey()
-            .background(theme.buttonFace(lit: lit))
-            .contentShape(Rectangle())
+            .foregroundStyle(lit ? theme.colors.ink : theme.colors.inkMuted)
+            .background {
+                if lit {
+                    BezelBackground(shape: Capsule(), fill: theme.buttonFace(lit: true), bezel: .quiet)
+                        .environment(\.bezelPressed, configuration.isPressed)
+                        .transition(.opacity)
+                }
+            }
+            .touchTarget(Capsule())
             .onHover { hovered = $0 }
             .animation(theme.motion.hover, value: lit)
     }
@@ -157,19 +164,10 @@ public extension ButtonStyle where Self == FactKeyStyle {
 }
 
 public extension View {
-    /// The room of a key in the bar of facts, also for a fact that opens nothing.
+    /// The room of a fact in a chat's composer, as high as the composer's round keys, also for a
+    /// fact that opens nothing.
     func factKey() -> some View {
-        modifier(FactKeyRoom())
-    }
-}
-
-private struct FactKeyRoom: ViewModifier {
-    @Environment(\.theme) private var theme
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, KodosiButtonStyle.Size.small.padding - 2)
-            .frame(minHeight: theme.scaled(KodosiButtonStyle.Size.small.height))
+        padding(.horizontal, 10).frame(minHeight: 30)
     }
 }
 
@@ -335,5 +333,29 @@ private struct HoverRow: ViewModifier {
 public extension View {
     func hoverRow(radius: CGFloat = Radius.md, selected: Bool = false) -> some View {
         modifier(HoverRow(radius: radius, selected: selected))
+    }
+
+    /// The face of a menu's row that is `lit`, by the pointer or by what the row opens: the row
+    /// rises as a key.
+    func menuRowFace(lit: Bool, radius: CGFloat = Radius.sm) -> some View {
+        modifier(MenuRowFace(lit: lit, radius: radius))
+    }
+}
+
+private struct MenuRowFace: ViewModifier {
+    @Environment(\.theme) private var theme
+    let lit: Bool
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background {
+                if lit {
+                    BezelBackground(shape: shape, fill: theme.buttonFace(lit: true), bezel: .quiet).transition(.opacity)
+                }
+            }
+            .contentShape(shape)
+            .animation(theme.motion.hover, value: lit)
     }
 }

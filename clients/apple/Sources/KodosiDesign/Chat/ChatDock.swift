@@ -1,12 +1,10 @@
 import KodosiBridge
 import SwiftUI
 
-/// The size of the keys after the composer's text.
-private let composerKeySize: CGFloat = 30
-
 /// What sits below the conversation: the agent's task list, the subagents working for it, queued
-/// messages, the agent's question, the composer, and the session facts. A person can also talk in
-/// place of the composer; `names` are the words that talking should spell right.
+/// messages, the agent's question, and the composer, which holds the facts of the session beside
+/// its keys. A person can also talk in place of the composer; `names` are the words that talking
+/// should spell right.
 struct ChatDock<ModelKey: View>: View {
     @Environment(\.theme) private var theme
     @Bindable var chat: TerminalChat
@@ -23,9 +21,6 @@ struct ChatDock<ModelKey: View>: View {
     @State private var modelOpen = false
     @State private var usageOpen = false
     @State private var settingsOpen = false
-    /// The field's height while it is empty, so with one line: the keys line up with the middle of the
-    /// last line.
-    @State private var oneLine: CGFloat = 0
     @State private var talk = ChatTalk()
     @State private var canTalk = ChatTalk.available ?? false
     @State private var mentioning = ProjectMentionCompletion()
@@ -94,7 +89,7 @@ struct ChatDock<ModelKey: View>: View {
                 let suggestions = suggestions
                 let mentions = mentions
                 if !suggestions.isEmpty {
-                    ChatCommandList(commands: suggestions, picked: min(picked, suggestions.count - 1), choose: choose)
+                    ChatCommandList(commands: suggestions, picked: $picked, choose: choose)
                         .transition(AnyTransition.rise)
                 } else if !mentions.isEmpty {
                     ProjectMentionSuggestions(
@@ -104,10 +99,6 @@ struct ChatDock<ModelKey: View>: View {
                     .transition(AnyTransition.rise)
                 }
                 ChatTalkArea(talk: talk, chat: chat, stop: stopTalking, edit: edit, send: send) { composer }
-                ChatFactsRow(facts: chat.facts, modelKey: modelKey, modelOpen: $modelOpen, usageOpen: $usageOpen,
-                             settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
-                             settingsOpen: $settingsOpen)
-                    .padding(.horizontal, 6)
             }
         }
         .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
@@ -144,79 +135,80 @@ struct ChatDock<ModelKey: View>: View {
         #endif
     }
 
+    /// One object: the pictures of the next message, its words, and a row of keys under them, with
+    /// the facts of the session at the start and what sends the message at the end.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !chat.pictures.isEmpty {
                 ChatDraftPictures(chat: chat).transition(AnyTransition.rise)
             }
             field
+            keys
         }
         .composerField(focused: focused.wrappedValue)
     }
 
     private var field: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            TextField(placeholder, text: $chat.draft, selection: $selection, axis: .vertical)
-                .textFieldStyle(.plain)
-                .tint(theme.colors.accent)
-                .lineLimit(1 ... 8)
-            #if os(macOS)
-                .appTextStyle(.callout)
-            #else
-                .appTextStyle(.body)
-            #endif
-                .foregroundStyle(theme.colors.ink)
-                .focused(focused)
-                .padding(.leading, 10).padding(.vertical, 7)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    if chat.draft.isEmpty {
-                        oneLine = height
+        TextField(placeholder, text: $chat.draft, selection: $selection, axis: .vertical)
+            .textFieldStyle(.plain)
+            .tint(theme.colors.accent)
+            .lineLimit(1 ... 8)
+        #if os(macOS)
+            .appTextStyle(.callout)
+        #else
+            .appTextStyle(.body)
+        #endif
+            .foregroundStyle(theme.colors.ink)
+            .focused(focused)
+            .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 4)
+            .disabled(!chat.canWrite)
+            .onKeyPress(.return, phases: .down) { press in
+                if press.modifiers.isDisjoint(with: [.shift, .option]) {
+                    if !complete() {
+                        send()
                     }
-                }
-                .disabled(!chat.canWrite)
-                .onKeyPress(.return, phases: .down) { press in
-                    if press.modifiers.isDisjoint(with: [.shift, .option]) {
-                        if !complete() {
-                            send()
-                        }
-                    } else {
-                        breakLine()
-                    }
-                    return .handled
-                }
-                .onKeyPress(.tab) { complete() ? .handled : .ignored }
-                .onKeyPress(.upArrow) { move(-1) }
-                .onKeyPress(.downArrow) { move(1) }
-                .onKeyPress(.escape) {
-                    _ = mentioning.dismiss(in: chat.draft, focused: focused.wrappedValue)
-                    return .handled
-                }
-                .accessibilityIdentifier("chat.input")
-            #if os(macOS)
-                .modifier(ChatPicturePaste(chat: chat, focused: focused.wrappedValue))
-            #endif
-            HStack(spacing: 6) {
-                #if os(iOS)
-                    ChatPictureKey(chat: chat)
-                #endif
-                if canTalk {
-                    TalkKey(enabled: chat.canWrite, action: startTalking)
-                        .transition(AnyTransition.pop)
-                }
-                if stops {
-                    StopKey { chat.stop() }
-                        .tip(Text("Stop", bundle: .module))
-                        .accessibilityIdentifier("chat.stop")
-                        .transition(AnyTransition.pop)
                 } else {
-                    SendKey(enabled: chat.unsent && chat.canWrite, action: send)
-                        .tip(Text("Send", bundle: .module))
-                        .accessibilityLabel(Text("Send", bundle: .module))
-                        .accessibilityIdentifier("chat.send")
-                        .transition(AnyTransition.pop)
+                    breakLine()
                 }
+                return .handled
             }
-            .padding(.bottom, max(0, (oneLine - composerKeySize) / 2))
+            .onKeyPress(.tab) { complete() ? .handled : .ignored }
+            .onKeyPress(.upArrow) { move(-1) }
+            .onKeyPress(.downArrow) { move(1) }
+            .onKeyPress(.escape) {
+                _ = mentioning.dismiss(in: chat.draft, focused: focused.wrappedValue)
+                return .handled
+            }
+            .accessibilityIdentifier("chat.input")
+        #if os(macOS)
+            .modifier(ChatPicturePaste(chat: chat, focused: focused.wrappedValue))
+        #endif
+    }
+
+    private var keys: some View {
+        HStack(spacing: 6) {
+            ChatFactKeys(facts: chat.facts, modelKey: modelKey, modelOpen: $modelOpen, usageOpen: $usageOpen,
+                         settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
+                         settingsOpen: $settingsOpen)
+            #if os(iOS)
+                ChatPictureKey(chat: chat)
+            #endif
+            if canTalk {
+                TalkKey(enabled: chat.canWrite, action: startTalking)
+                    .transition(AnyTransition.pop)
+            }
+            if stops {
+                StopKey { chat.stop() }
+                    .tip(Text("Stop", bundle: .module))
+                    .accessibilityIdentifier("chat.stop")
+                    .transition(AnyTransition.pop)
+            } else {
+                SendKey(enabled: chat.unsent && chat.canWrite, action: send)
+                    .tip(Text("Send", bundle: .module))
+                    .accessibilityLabel(Text("Send", bundle: .module))
+                    .accessibilityIdentifier("chat.send")
+                    .transition(AnyTransition.pop)
+            }
         }
     }
 
@@ -479,71 +471,68 @@ private struct ChatHelperLine: View {
     }
 }
 
-private struct ChatFactsRow<ModelKey: View>: View {
+/// How much of the facts shows in the room that they have.
+enum ChatFactsForm {
+    /// Each fact with its words.
+    case whole
+    /// The numbers without their words, and the mode as its sign.
+    case short
+    /// As short, with a long name of the model cut.
+    case tight
+    /// The meters without their numbers, and of the model's name what fits.
+    case least
+}
+
+/// The facts of the session at the start of the composer's keys: the model with its effort and
+/// mode, the use of the context and of the plan, the agent's own settings and the commands that
+/// run in the background. They are quiet words on the composer's face, and a fact that opens
+/// something is a key.
+private struct ChatFactKeys<ModelKey: View>: View {
     @Environment(\.theme) private var theme
     let facts: ChatFacts
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
     @Binding var modelOpen: Bool
     @Binding var usageOpen: Bool
-    /// The chat whose agent has its own settings, which the row's key opens.
+    /// The chat whose agent has its own settings, which a key opens.
     let settings: TerminalChat?
     @Binding var settingsOpen: Bool
 
     var body: some View {
-        // One line: the keys with their words, then their short form, and then the model's name
-        // gives way, so that the use of the agent always shows.
         ViewThatFits(in: .horizontal) {
-            bar(full: true).fixedSize()
-            bar(full: false).fixedSize()
-            bar(full: false)
+            keys(.whole).fixedSize()
+            keys(.short).fixedSize()
+            keys(.tight).fixedSize()
+            keys(.least)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .lineLimit(1)
         .monospacedDigit()
     }
 
-    /// The facts as one bar of keys with thin lines between them, so that they read as one thing.
-    private func bar(full: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: KodosiButtonStyle.Size.small.radius, style: .continuous)
-        let keys = keys(full: full)
-        return HStack(spacing: 0) {
-            ForEach(keys.indices, id: \.self) { index in
-                if index > 0 {
-                    Rectangle().fill(theme.colors.hairline).frame(width: 0.5).padding(.vertical, 6)
-                        .accessibilityHidden(true)
-                }
-                keys[index]
+    private func keys(_ form: ChatFactsForm) -> some View {
+        HStack(spacing: 0) {
+            model(form)
+            if facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 {
+                ChatUsageKey(facts: facts, open: $usageOpen, form: form).fixedSize().layoutPriority(1)
+            }
+            if let settings {
+                ChatSettingsKey(chat: settings, open: $settingsOpen).fixedSize().layoutPriority(1)
+            }
+            if facts.background > 0 {
+                background.fixedSize().layoutPriority(1)
             }
         }
-        .lineLimit(1)
-        .fixedSize(horizontal: false, vertical: true)
-        .clipShape(shape)
-        .background { BezelBackground(shape: shape, fill: theme.buttonFace(), bezel: .quiet) }
     }
 
-    private func keys(full: Bool) -> [AnyView] {
-        var keys: [AnyView] = []
-        if facts.model != nil || facts.mode != nil {
-            keys.append(AnyView(model(full: full)))
-        }
-        if facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 {
-            keys.append(AnyView(ChatUsageKey(facts: facts, open: $usageOpen, named: full).fixedSize().layoutPriority(1)))
-        }
-        if let settings {
-            keys.append(AnyView(ChatSettingsKey(chat: settings, open: $settingsOpen).fixedSize().layoutPriority(1)))
-        }
-        if facts.background > 0 {
-            keys.append(AnyView(background.fixedSize().layoutPriority(1)))
-        }
-        return keys
-    }
-
-    @ContentBuilder private func model(full: Bool) -> some View {
+    @ContentBuilder private func model(_ form: ChatFactsForm) -> some View {
         if let model = facts.model {
             modelKey(model, facts.effort, $modelOpen)
                 .environment(\.chatMode, facts.mode)
-                .environment(\.chatFactsShort, !full)
+                .environment(\.chatFactsForm, form)
                 .environment(\.chatModelOpen, modelOpen)
         } else if let mode = facts.mode {
-            ChatModeLabel(mode: mode, named: full)
+            ChatModeLabel(mode: mode, named: form == .whole)
+                .appTextStyle(.footnote).fontWeight(.medium)
                 .foregroundStyle(theme.colors.inkMuted)
                 .factKey()
         }
@@ -552,7 +541,7 @@ private struct ChatFactsRow<ModelKey: View>: View {
     private var background: some View {
         Label { Text(verbatim: "\(facts.background)") } icon: { Image(systemName: "arrow.triangle.2.circlepath") }
             .labelStyle(.titleAndIcon)
-            .appTextStyle(.callout)
+            .appTextStyle(.footnote).fontWeight(.medium)
             .foregroundStyle(theme.colors.inkMuted)
             .factKey()
             .tip(Text("\(facts.background) commands run in the background", bundle: .module))
@@ -568,12 +557,11 @@ struct ChatModeLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: Self.symbol(mode)).font(mac: 12, ios: .subheadline, weight: .semibold)
+            Image(systemName: Self.symbol(mode)).font(mac: 11, ios: .footnote, weight: .semibold)
             if named {
                 Text(verbatim: ChatWords.mode(mode))
             }
         }
-        .appTextStyle(.callout)
         .help(Text(verbatim: ChatWords.mode(mode)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: ChatWords.mode(mode)))
@@ -594,37 +582,41 @@ struct ChatModeLabel: View {
 extension EnvironmentValues {
     /// The permission mode that the model key of a chat shows with the model.
     @Entry var chatMode: ChatMode?
-    /// The facts row has room only for the short form of its keys.
-    @Entry var chatFactsShort = false
+    /// How much of the facts the composer has room for.
+    @Entry var chatFactsForm = ChatFactsForm.whole
     /// The menu of the model key is open.
     @Entry var chatModelOpen = false
 }
 
-/// The context and the nearest limit of the agent's plan, which open all that the agent reports
-/// of its use.
+/// The context and the nearest limit of the agent's plan as two meters, which open all that the
+/// agent reports of its use.
 private struct ChatUsageKey: View {
     @Environment(\.theme) private var theme
     let facts: ChatFacts
     @Binding var open: Bool
-    var named = true
+    let form: ChatFactsForm
+
+    #if os(iOS)
+        private static let ring: CGFloat = 14
+    #else
+        private static let ring: CGFloat = 12
+    #endif
 
     var body: some View {
         Button { open.toggle() } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: form == .least ? 5 : 8) {
                 if let context = facts.context {
-                    ContextMeter(context: context, named: named)
+                    let percent = Int((context.used * 100).rounded())
+                    meter(used: percent, level: context.level) {
+                        form == .whole ? Text("\(percent)% context", bundle: .module) : Text(verbatim: "\(percent)%")
+                    }
+                    .animation(theme.motion.snappy, value: percent)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Context: \(percent)% used", bundle: .module))
                 }
                 if let limit = UsageLimit.nearest(of: facts.limits) {
-                    HStack(spacing: 4) {
-                        UsageRing(used: limit.used, level: limit.level, lineWidth: 2).frame(width: 14, height: 14)
-                        Group {
-                            if named {
-                                Text("\(limit.window) \(limit.used)%", bundle: .module)
-                            } else {
-                                Text(verbatim: "\(limit.used)%")
-                            }
-                        }
-                        .foregroundStyle(limit.level == .normal ? theme.colors.ink : limit.level.color(theme.colors))
+                    meter(used: limit.used, level: limit.level) {
+                        form == .whole ? Text("\(limit.window) \(limit.used)%", bundle: .module) : Text(verbatim: "\(limit.used)%")
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: limit.spoken))
@@ -632,32 +624,14 @@ private struct ChatUsageKey: View {
                 if facts.context == nil, facts.limits.isEmpty, let cost = facts.cost {
                     Text(verbatim: ChatWords.cost(cost))
                 }
-                Image(systemName: "chevron.down")
-                    .font(scaled: 8, weight: .bold)
-                    .foregroundStyle(open ? theme.colors.accentStrong : theme.colors.inkFaint)
-                    .rotationEffect(.degrees(open ? 180 : 0))
-                    .accessibilityHidden(true)
             }
-            .appTextStyle(.callout)
+            .appTextStyle(.footnote)
             .fontWeight(.medium)
         }
         .buttonStyle(.factKey(open: open))
-        .animation(theme.motion.snappy, value: open)
         #if os(iOS)
-            .sheet(isPresented: $open) {
-                NavigationStack {
-                    ChatUsage(facts: facts)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(20)
-                        .navigationTitle(Text("Usage", bundle: .module))
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button { open = false } label: { Text("Done", bundle: .module) }
-                            }
-                        }
-                }
-                .presentationDetents([.medium])
+            .factSheet(Text("Usage", bundle: .module), isPresented: $open, detents: [.medium], identifier: "chat.usage") {
+                ChatUsage(facts: facts).padding(20)
             }
         #else
             .kodosiPopover(isPresented: $open, arrowEdge: .top, alignment: .leading) {
@@ -668,42 +642,29 @@ private struct ChatUsageKey: View {
             .accessibilityLabel(Text("Usage", bundle: .module))
             .accessibilityIdentifier("chat.usage.key")
     }
+
+    /// A ring that fills with the use and, while there is room, its number, which takes the color
+    /// of a level that is near or reached.
+    private func meter(used: Int, level: UsageLevel, words: () -> Text) -> some View {
+        HStack(spacing: 4) {
+            UsageRing(used: used, level: level, lineWidth: 2).frame(width: Self.ring, height: Self.ring)
+            if form != .least {
+                words().foregroundStyle(level == .normal ? AnyShapeStyle(.primary) : AnyShapeStyle(level.color(theme.colors)))
+            }
+        }
+    }
 }
 
-struct ContextMeter: View {
-    @Environment(\.theme) private var theme
-    let context: ChatContext
-    var named = false
-
-    static func level(_ context: ChatContext) -> UsageLevel {
-        context.used > 0.85 ? .reached : context.used >= 0.65 ? .near : .normal
-    }
-
-    var body: some View {
-        let percent = Int((context.used * 100).rounded())
-        let level = Self.level(context)
-        HStack(spacing: 4) {
-            UsageRing(used: percent, level: level, lineWidth: 2)
-                .frame(width: 14, height: 14)
-            Group {
-                if named {
-                    Text("\(percent)% context", bundle: .module)
-                } else {
-                    Text(verbatim: "\(percent)%")
-                }
-            }
-            .foregroundStyle(level == .normal ? theme.colors.ink : level.color(theme.colors))
-        }
-        .animation(theme.motion.snappy, value: percent)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Context: \(percent)% used", bundle: .module))
+extension ChatContext {
+    var level: UsageLevel {
+        used > 0.85 ? .reached : used >= 0.65 ? .near : .normal
     }
 }
 
 public struct ChatModelFace: View {
     @Environment(\.theme) private var theme
     @Environment(\.chatMode) private var mode
-    @Environment(\.chatFactsShort) private var short
+    @Environment(\.chatFactsForm) private var form
     @Environment(\.chatModelOpen) private var open
     let models: AgentModels?
     let model: String
@@ -725,18 +686,18 @@ public struct ChatModelFace: View {
     public var body: some View {
         let levels = models?.efforts(for: model) ?? []
         HStack(spacing: 6) {
-            Text(verbatim: title).lineLimit(1)
+            Text(verbatim: title).lineLimit(1).frame(maxWidth: form == .tight ? 96 : nil)
             if let effort {
                 if let level = levels.firstIndex(where: { $0.id == effort }) {
                     EffortBars(level: level, count: levels.count, height: 10, width: 2)
                         .help(Text(verbatim: levels[level].label))
-                } else {
+                } else if form != .least {
                     Text(verbatim: effort)
                 }
             }
             if let mode {
                 Text(verbatim: "·").foregroundStyle(theme.colors.inkFaint).accessibilityHidden(true)
-                ChatModeLabel(mode: mode, named: !short)
+                ChatModeLabel(mode: mode, named: form == .whole)
             }
             if opens {
                 Image(systemName: "chevron.down").font(scaled: 8, weight: .bold)
@@ -745,7 +706,7 @@ public struct ChatModelFace: View {
                     .accessibilityHidden(true)
             }
         }
-        .appTextStyle(.callout)
+        .appTextStyle(.footnote)
         .fontWeight(.medium)
     }
 

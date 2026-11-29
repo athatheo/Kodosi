@@ -231,20 +231,13 @@ private struct ProseCode: View {
     @Environment(\.theme) private var theme
     let language: String
     let text: String
-    @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(verbatim: language).appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkFaint).lineLimit(1)
                 Spacer(minLength: 0)
-                IconButton(
-                    title: copied ? "Copied" : "Copy", bundle: .module, symbol: copied ? "checkmark" : "doc.on.doc",
-                    identifier: "chat.code.copy", size: 22, active: copied,
-                ) {
-                    Pasteboard.copy(text)
-                    copied = true
-                }
+                CopyKey(text: text, identifier: "chat.code.copy", size: 22)
             }
             .padding(.leading, 10).padding(.trailing, 4).controlHeight(28, holdsWords: false)
             Rectangle().fill(theme.colors.hairline.opacity(theme.isDark ? 0.35 : 0.45)).frame(height: 0.5)
@@ -257,12 +250,6 @@ private struct ProseCode: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .well(Radius.md)
-        .task(id: copied) {
-            guard copied else { return }
-            try? await Task.sleep(for: .seconds(2))
-            copied = false
-        }
-        .animation(theme.motion.hover, value: copied)
     }
 }
 

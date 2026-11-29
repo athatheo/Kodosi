@@ -144,7 +144,7 @@ struct ChatThread: View {
     private func showsNow(_ rows: [ChatRow]) -> Bool {
         guard chat.working, chat.asks.isEmpty else { return false }
         switch rows.last?.kind {
-        case let .answer(_, live), let .plan(_, live): return !live
+        case let .answer(_, live, _), let .plan(_, live, _): return !live
         default: return true
         }
     }
@@ -253,22 +253,33 @@ struct ChatRowView: View {
                 PersonBubble(text: said.text, targets: targets, pictures: said.pictures.count, copies: true)
                     .padding(.top, 18)
             }
-        case let .answer(text, live):
-            AgentProse(text: text, live: live).frame(maxWidth: .infinity, alignment: .leading)
-                .copiesMessage(live ? nil : text, at: .bottom).padding(.top, 6)
-        case let .plan(text, live):
+        case let .answer(text, live, end):
+            VStack(alignment: .leading, spacing: 2) {
+                AgentProse(text: text, live: live).frame(maxWidth: .infinity, alignment: .leading)
+                    .copiesMessage(live ? nil : text)
+                if let end {
+                    ChatTurnFoot(end: end, words: text)
+                }
+            }
+            .animation(theme.motion.fade, value: end)
+            .padding(.top, 6)
+        case let .plan(text, live, end):
             VStack(alignment: .leading, spacing: 6) {
                 Label { Text(verbatim: ChatWords.mode(.plan)) } icon: { Image(systemName: ChatWords.symbol(.plan)) }
                     .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
                 AgentProse(text: text, live: live).padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .raised(Radius.lg, fill: theme.colors.raised)
+                    .copiesMessage(live ? nil : text)
+                if let end {
+                    ChatTurnFoot(end: end, words: text)
+                }
             }
-            .copiesMessage(live ? nil : text, at: .bottom)
+            .animation(theme.motion.fade, value: end)
             .padding(.top, 8)
         case let .work(items):
             ChatWork(items: items, hold: hold).padding(.top, 4)
-        case let .end(end, ms):
-            ChatTurnEnd(end: end, ms: ms).padding(.top, 8)
+        case let .end(end):
+            ChatTurnFoot(end: end).padding(.top, 8)
         case let .note(note):
             ChatNoteView(note: note).padding(.top, 10)
         }
@@ -329,25 +340,31 @@ struct ChatNowLine: View {
     }
 }
 
-struct ChatTurnEnd: View {
+/// What closes a turn under its last words: the keys that copy the words or read them aloud, how
+/// the turn ended when it did not just end, and how long it took when that was long.
+struct ChatTurnFoot: View {
     @Environment(\.theme) private var theme
-    let end: TurnEnd
-    let ms: UInt64
+    let end: ChatRow.End
+    /// The last words of the turn, which the keys take.
+    var words: String?
 
     var body: some View {
         HStack(spacing: 8) {
-            switch end {
+            if let words {
+                MessageKeys(text: words)
+            }
+            switch end.how {
             case .stopped: tag(Text("Stopped", bundle: .module))
             case .failed: tag(Text("Failed", bundle: .module))
             case .refused: tag(Text("Refused", bundle: .module))
             case .done: EmptyView()
             }
-            if ms >= ChatRow.longTurn {
-                Text("worked for \(ChatWords.duration(ms))", bundle: .module)
+            if end.ms >= ChatRow.longTurn {
+                Text("worked for \(ChatWords.duration(end.ms))", bundle: .module)
                     .appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
             }
         }
-        .accessibilityElement(children: .combine)
+        .transition(.opacity)
     }
 
     private func tag(_ text: Text) -> some View {

@@ -270,11 +270,7 @@ private struct FlyoutRow<Accessory: View>: View {
                     .foregroundStyle(lit ? theme.colors.inkMuted : theme.colors.inkFaint)
             }
             .padding(.horizontal, 8).frame(height: 30)
-            .background {
-                RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
-                    .fill(lit ? theme.colors.raised.mix(with: theme.colors.ink, by: 0.06) : .clear)
-            }
-            .contentShape(Rectangle())
+            .menuRowFace(lit: lit)
         }
         .buttonStyle(.plain)
         .onHover { inside in
@@ -283,7 +279,6 @@ private struct FlyoutRow<Accessory: View>: View {
                 open = true
             }
         }
-        .animation(theme.motion.hover, value: lit)
         .animation(theme.motion.snappy, value: waits)
         .accessibilityLabel(title)
         .accessibilityValue(Text(verbatim: value))

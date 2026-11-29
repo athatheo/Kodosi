@@ -103,6 +103,7 @@ public struct ProjectMentionSuggestions: View {
     #endif
 
     @Environment(\.theme) private var theme
+    @Namespace private var pill
     let suggestions: [ProjectMention]
     let highlighted: ProjectMention?
     let identifier: String
@@ -133,6 +134,7 @@ public struct ProjectMentionSuggestions: View {
         }
         .padding(5)
         .raised(Radius.lg, fill: theme.colors.lifted, elevation: .lifted)
+        .animation(theme.motion.snappy, value: highlighted?.id)
         .transition(.scale(scale: 0.96, anchor: .bottomLeading).combined(with: .opacity))
     }
 
@@ -153,8 +155,11 @@ public struct ProjectMentionSuggestions: View {
         }
         .padding(.horizontal, Self.inset)
         .frame(minHeight: Self.height)
-        .background(highlighted ? theme.colors.lifted.mix(with: theme.colors.ink, by: 0.06) : .clear,
-                    in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+        .background {
+            if highlighted {
+                SelectionPill(namespace: pill, radius: Radius.sm)
+            }
+        }
         .contentShape(Rectangle())
     }
 }

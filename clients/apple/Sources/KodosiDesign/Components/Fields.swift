@@ -116,6 +116,7 @@ public struct KodosiStepper: View {
 
 public struct MenuRow: View {
     @Environment(\.theme) private var theme
+    @State private var hovered = false
     public let title: String
     public var symbol: String?
     public var detail: String?
@@ -148,7 +149,8 @@ public struct MenuRow: View {
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 32)
-        .hoverRow(radius: Radius.sm)
+        .menuRowFace(lit: hovered)
+        .onHover { hovered = $0 }
     }
 }
 

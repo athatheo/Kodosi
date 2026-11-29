@@ -52,15 +52,10 @@ struct PanelMenuRow<Trailing: View>: View {
                 trailing()
             }
             .padding(.horizontal, 8).frame(height: 30)
-            .background {
-                RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
-                    .fill(lit ? theme.colors.raised.mix(with: theme.colors.ink, by: 0.06) : .clear)
-            }
-            .contentShape(Rectangle())
+            .menuRowFace(lit: lit)
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .animation(theme.motion.hover, value: hovered)
         .accessibilityIdentifier(identifier)
     }
 
