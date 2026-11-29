@@ -1540,12 +1540,17 @@ const fn changes_access(command: &Command) -> bool {
     )
 }
 
-/// A device that joins the account gets every terminal, so a command that approves one asks.
+/// A device that joins the account gets every terminal, so a command that approves one asks. It
+/// never runs without the question, also when the device of its code was not read.
 fn device_gate(code: &str, facts: &Facts) -> Result<Gate> {
     let device = match &facts.device {
         Some(Ok(label)) => shown(label),
         Some(Err(why)) => return Err(Error::Text(why.clone())),
-        None => return Ok(Gate::Open),
+        None => {
+            return Err(Error::Invalid(
+                "the device of the code was not read".to_owned(),
+            ));
+        }
     };
     let message = typed_code(code).map_or_else(
         || text!("It gets full control of your terminals. Approve it only if it is yours."),

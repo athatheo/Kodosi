@@ -4204,13 +4204,30 @@ async fn a_device_joins_the_account_only_with_the_owners_ok_in_the_app() {
         Some("No device has this code.".to_owned()),
         "a code that approves nothing asks nothing"
     );
+    let none = sharing::Facts::default();
+    assert!(
+        runtime.gate(&approve, Origin::Command, &none).is_err(),
+        "an approval never runs without the question, also when its device was not read"
+    );
+    let mut events = runtime.events.subscribe();
+    let (agent, agent_life) = joined(&mut runtime, Origin::Command);
+    runtime.command(
+        &as_client(&runtime, approve.clone()),
+        agent,
+        agent_life,
+        Origin::Command,
+    );
+    assert_eq!(
+        (runtime.jobs.len(), heard_by(&mut events).len()),
+        (1, 0),
+        "the runtime reads the device of the code before it asks"
+    );
     let offer = Command::OfferDevice {
         request_id: Uuid::now_v7().to_string(),
     };
     let key = Command::CreateRecoveryKey {
         request_id: Uuid::now_v7().to_string(),
     };
-    let none = sharing::Facts::default();
     assert_eq!(
         question(&runtime, &none, &offer),
         Some(asks([
