@@ -496,7 +496,11 @@ impl Protection {
             return 0;
         }
         let ratio = (2.0 * self.loss).clamp(LEAST_PARITY, MOST_PARITY);
-        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "shard counts are small")]
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "shard counts are small"
+        )]
         let parity = (originals as f64 * ratio).ceil() as usize;
         parity.clamp(1, MOST_SHARDS)
     }
@@ -1061,7 +1065,11 @@ impl Target {
 
     /// The bitrate for the encoder when the path carries `carried` bits a second.
     pub fn bitrate(&self, carried: u64) -> u64 {
-        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "bitrates are finite and positive")]
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "bitrates are finite and positive"
+        )]
         let bitrate =
             (carried as f64 / (1.2 + self.rate_adjust_factor + self.frame_size_dev)) as u64;
         bitrate
