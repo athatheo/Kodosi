@@ -104,6 +104,7 @@ data class ProjectsState(
     val projects: List<Project> = emptyList(),
     val invitations: List<ProjectInvitation> = emptyList(),
     val loaded: Boolean = false,
+    val listsRead: Int = 0,
     val truncated: Boolean = false,
     val snapshots: Map<String, ProjectSnapshot> = emptyMap(),
     val details: Map<String, ProjectDetail> = emptyMap(),

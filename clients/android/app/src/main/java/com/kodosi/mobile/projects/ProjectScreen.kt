@@ -74,6 +74,7 @@ import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.DockItem
 import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.ErrorNote
+import com.kodosi.mobile.ui.Glyph
 import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -114,8 +115,8 @@ fun ProjectScreen(
     var beforeInfo by rememberSaveable(projectId) { mutableIntStateOf(0) }
     var failure by remember(projectId) { mutableStateOf<String?>(null) }
     var loading by remember(projectId) { mutableStateOf(true) }
+    LaunchedEffect(projectId, projects.listsRead) { model.runAction { model.projects.open(projectId) } }
     LaunchedEffect(projectId) {
-        launch { model.runAction { model.projects.open(projectId) } }
         try {
             model.projects.read(projectId)
         } catch (cancelled: CancellationException) {
@@ -556,14 +557,6 @@ private fun ProjectTerminals(model: AppModel, projectId: String, terminal: (Stri
     var failure by remember { mutableStateOf<String?>(null) }
     val sessions = terminals.sessions.filter { it.projectId == projectId }
     val friendOnly = projects.details[projectId]?.members.orEmpty().filter { it.friendOnlyTerminals > 0 }
-    val friends = people.friends.map { it.userId }
-    var friendsRead by remember { mutableStateOf(friends) }
-    LaunchedEffect(friends) {
-        if (friends != friendsRead) {
-            friendsRead = friends
-            model.runAction { model.projects.open(projectId) }
-        }
-    }
     fun befriend(member: ProjectMember) {
         failure = null
         scope.launch {
@@ -657,19 +650,24 @@ private fun ProjectTerminals(model: AppModel, projectId: String, terminal: (Stri
 
 @Composable
 private fun FriendOnlyNote(name: String, asked: Boolean, add: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val colors = KodosiTheme.colors
+    Row(
+        modifier
+            .clip(RoundedCornerShape(Radius.md))
+            .background(colors.raised)
+            .padding(start = 14.dp, end = if (asked) 14.dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Glyph(R.drawable.ic_person, colors.inkMuted, 16.dp)
         Text(
             stringResource(R.string.friend_only_terminals, name),
-            Modifier.weight(1f),
+            Modifier.weight(1f).padding(vertical = 12.dp),
             style = KodosiType.footnote,
-            color = KodosiTheme.colors.ink
+            color = colors.ink
         )
         if (asked) {
-            Text(
-                stringResource(R.string.request_sent),
-                style = KodosiType.footnote,
-                color = KodosiTheme.colors.inkMuted
-            )
+            Text(stringResource(R.string.request_sent), style = KodosiType.footnote, color = colors.inkMuted)
         } else {
             KodosiTextButton(onClick = add) { Text(stringResource(R.string.add_friend)) }
         }
