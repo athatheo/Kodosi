@@ -45,6 +45,8 @@ pub mod projects;
 pub mod protocol;
 pub mod provider;
 mod runtime;
+#[cfg(feature = "host")]
+pub mod stage;
 pub mod terminal;
 pub mod video;
 mod wake;
