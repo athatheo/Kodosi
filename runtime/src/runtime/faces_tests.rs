@@ -78,6 +78,41 @@ async fn a_pick_follows_its_terminal_to_the_restart_on_the_same_computer_of_the_
 }
 
 #[tokio::test]
+async fn a_pick_follows_a_terminal_that_this_device_restored_before_the_service_names_its_computer()
+{
+    let root = tempfile::tempdir().unwrap();
+    let mut faces = faces(&root);
+    faces.pick(
+        ANA,
+        "old",
+        Chat,
+        Some(&terminal("old", json!({"kind": "local"}))),
+    );
+    let restored = terminal(
+        "new",
+        json!({"kind": "local", "restoredFrom": "old", "hostDeviceId": null}),
+    );
+    faces.follow(ANA, std::slice::from_ref(&restored));
+    assert_eq!(faces.shown(ANA, &restored), Chat);
+}
+
+#[tokio::test]
+async fn a_pick_that_moves_to_a_terminal_with_a_newer_pick_gives_way_to_it() {
+    let root = tempfile::tempdir().unwrap();
+    let mut faces = faces(&root);
+    let old = terminal("old", json!({"face": "terminal"}));
+    let restart = terminal("new", json!({"restoredFrom": "old"}));
+    faces.pick(ANA, "old", Chat, Some(&old));
+    faces.pick(ANA, "new", Terminal, Some(&restart));
+    faces.follow(ANA, &[old, restart.clone()]);
+    faces.follow(ANA, std::slice::from_ref(&restart));
+    assert_eq!(faces.shown(ANA, &restart), Terminal);
+    let at_sign_in = terminal("new", json!({"face": "terminal", "restoredFrom": "old"}));
+    faces.follow(ANA, std::slice::from_ref(&at_sign_in));
+    assert_eq!(faces.shown(ANA, &at_sign_in), Terminal);
+}
+
+#[tokio::test]
 async fn the_pick_of_a_terminal_that_is_away_stays_and_the_oldest_picks_go_first() {
     let root = tempfile::tempdir().unwrap();
     let mut faces = faces(&root);

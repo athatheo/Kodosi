@@ -889,8 +889,13 @@ async fn an_app_that_fell_behind_gets_the_whole_state_again_also_after_an_accoun
 async fn an_app_that_picks_a_face_gets_the_list_with_it_before_the_answer() {
     let (mut runtime, _root) = registry_fixture();
     let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
-    runtime.replace_remotes(vec![remote.clone()]);
     let mut events = runtime.events.subscribe();
+    runtime.replace_remotes(vec![remote.clone()]);
+    assert_eq!(
+        events.try_recv().unwrap().event.kind(),
+        "sessions.snapshot",
+        "the pick comes inside the pace of this list"
+    );
     let pick = CommandEnvelope {
         account_user_id: runtime.scope.user.clone(),
         account_epoch: runtime.scope.epoch,

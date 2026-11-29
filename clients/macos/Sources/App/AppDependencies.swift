@@ -402,7 +402,6 @@ final class AppDependencies {
         try await commandSink.mutate(operation, session: target, current: session(target.id), fields: fields)
     }
 
-    /// The person picks the face that this Mac shows of a terminal.
     func pickFace(_ face: TerminalFace, for id: String) {
         commandSink.perform("session.face", ["sessionId": .string(id), "face": .string(face.rawValue)])
     }

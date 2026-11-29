@@ -80,7 +80,6 @@ final class TerminalStore {
         return sessions.restart(of: session.id, owner: owner, host: host)
     }
 
-    /// The person picks the face that this device shows of a terminal.
     func pick(_ face: TerminalFace, of id: String) {
         commands.perform("session.face", ["sessionId": .string(id), "face": .string(face.rawValue)])
     }

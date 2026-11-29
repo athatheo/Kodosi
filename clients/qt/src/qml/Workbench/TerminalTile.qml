@@ -43,8 +43,6 @@ Item {
     property bool connectingLong: false
     property string terminalOperationError: ""
     property string joinedUser: ""
-    // The picked face shows when the runtime answers, and the keys go to it then.
-    property bool focusesNextFace: false
 
     signal inspectSessionRequested(string sessionId)
     signal shareSessionRequested(string sessionId)
@@ -67,10 +65,23 @@ Item {
     }
     function pickFace(face: string): void {
         select();
-        focusesNextFace = face !== shownFace;
-        Models.SessionActions.pickFace(sessionId, face);
-        if (!focusesNextFace)
+        if (face === shownFace)
             forceTerminalFocus();
+        else
+            Models.SessionActions.pickFace(sessionId, face);
+    }
+    // No other control has the keys: they are in this tile, or the view that had them just went away.
+    function keysAreFree(): bool {
+        const focused = Window.activeFocusItem;
+        for (let item = focused; item; item = item.parent) {
+            if (item === root)
+                return true;
+        }
+        for (let item = root; item; item = item.parent) {
+            if (item === focused)
+                return true;
+        }
+        return !focused;
     }
     function refreshSession(): void {
         const before = viewers;
@@ -99,10 +110,10 @@ Item {
         forceTerminalFocus();
     }
 
-    onChattingChanged: {
-        if (focusesNextFace)
+    // The runtime answers a pick with the face to show, and an agent can change its face by itself.
+    onShownFaceChanged: {
+        if (active && keysAreFree())
             Qt.callLater(forceTerminalFocus);
-        focusesNextFace = false;
     }
 
     Accessible.id: objectName

@@ -98,7 +98,6 @@ class TerminalStore(private val commands: CommandSink) {
         return result
     }
 
-    /** The person picks the face that this device shows of a terminal. */
     fun pick(face: TerminalFace, sessionId: String) {
         commands.perform(
             "session.face",

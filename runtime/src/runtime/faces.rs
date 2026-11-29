@@ -1,9 +1,15 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use serde::{Deserialize, Serialize};
 
 use super::saver::Saver;
-use crate::{protocol::SessionEntry, terminal::TerminalFace};
+use crate::{
+    protocol::{SessionEntry, SessionKind},
+    terminal::TerminalFace,
+};
 
 const MOST_BYTES: usize = 1024 * 1024;
 const MOST_PICKS: usize = 64;
@@ -28,10 +34,12 @@ impl Pick {
         entry.id == self.id
     }
 
+    /// This device knows the terminals that it restored itself. For another computer's terminal,
+    /// the owner and the computer must be those of the pick, so nobody else's terminal takes it.
     fn continued_by(&self, entry: &SessionEntry) -> bool {
         entry.restored_from.as_deref() == Some(&self.id)
-            && entry.owner_user_id == self.owner
-            && entry.host_device_id == self.host
+            && (entry.kind == SessionKind::Local
+                || entry.owner_user_id == self.owner && entry.host_device_id == self.host)
     }
 }
 
@@ -81,10 +89,14 @@ impl Faces {
     /// pick that its terminal's agent replaced. The pick of a terminal that the list does not have
     /// stays, because its computer can be away.
     pub(super) fn follow(&mut self, user: Option<&str>, entries: &[SessionEntry]) {
-        let Some(picks) = self.accounts.get_mut(&account(user)) else {
+        let Some(picks) = self
+            .accounts
+            .get_mut(&account(user))
+            .filter(|picks| !picks.is_empty())
+        else {
             return;
         };
-        let followed = picks
+        let mut followed = picks
             .iter()
             .filter_map(|pick| {
                 let Some(entry) = entries
@@ -102,6 +114,11 @@ impl Faces {
                 })
             })
             .collect::<Vec<_>>();
+        // A pick that moved to a terminal with a newer pick of its own gives way to that one.
+        let mut newest = BTreeSet::new();
+        followed.reverse();
+        followed.retain(|pick| newest.insert(pick.id.clone()));
+        followed.reverse();
         if followed != *picks {
             *picks = followed;
             self.save();
