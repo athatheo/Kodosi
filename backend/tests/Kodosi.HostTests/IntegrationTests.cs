@@ -350,7 +350,8 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         await CallAsync(owner, HttpMethod.Post, "/api/sessions", new { id, incarnationId = incarnation, name = "Shell", hostDeviceId = owner.Fixture.DeviceId, hostName = "Host", projectId = (Guid?)null });
         Assert.Empty((await CallAsync(friend, HttpMethod.Get, "/api/sessions")).EnumerateArray());
         Assert.Equal(project, (await CallAsync(friend, HttpMethod.Get, $"/api/projects/{project}")).GetProperty("project").GetProperty("id").GetGuid());
-        await Assert.ThrowsAnyAsync<Exception>(() => app.ConnectAsync(owner with { Session = friend.Session }));
+        var otherSession = await Assert.ThrowsAnyAsync<Exception>(() => app.ConnectAsync(owner with { Session = friend.Session }));
+        Assert.False(otherSession is OperationCanceledException, "The server gave no answer.");
         using var host = await app.ConnectAsync(owner);
         using var viewer = await app.ConnectAsync(friend);
         async Task<JsonElement> NextAsync(WebSocket socket, string type)

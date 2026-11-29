@@ -167,7 +167,7 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
     public static async Task EndsAsync(WebSocket socket)
     {
         var error = await Assert.ThrowsAnyAsync<Exception>(() => FrameAsync(socket));
-        Assert.False(error is OperationCanceledException, "The socket stayed open.");
+        Assert.True(error is InvalidOperationException or WebSocketException or IOException, $"The socket did not end: {error.GetType().Name}");
     }
     public override async ValueTask DisposeAsync() { await base.DisposeAsync(); key.Dispose(); }
 }

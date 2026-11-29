@@ -197,10 +197,10 @@ private final class Copied {
 }
 
 @MainActor
-private func eventually(_ done: () -> Bool) async {
+private func eventually(_ done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
     let deadline = ContinuousClock.now + .seconds(2)
     while !done(), ContinuousClock.now < deadline {
         try? await Task.sleep(for: .milliseconds(5))
     }
-    #expect(done())
+    #expect(done(), sourceLocation: sourceLocation)
 }
