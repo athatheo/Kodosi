@@ -303,7 +303,7 @@ final class AppDependencies {
 
     @discardableResult
     func activateSession(_ id: String, inProject projectId: String? = nil) -> Bool {
-        guard stageHasRoom(for: id) else {
+        guard workbench.hasRoom(for: id) else {
             errorMessage = String(localized: "Six terminals are open. Minimize one to open another.")
             return false
         }
@@ -312,8 +312,7 @@ final class AppDependencies {
                 errorMessage = String(localized: "This terminal is not available. Check that its computer is on.")
                 return false
             }
-            makeRoom(for: id)
-            workbench.showSession(id, inProject: projectId)
+            stage(id, inProject: projectId)
             if let projectId {
                 projectWorkspace(projectId).selectedTerminal = id
             }
@@ -328,8 +327,13 @@ final class AppDependencies {
     }
 
     func dismissSession(_ id: String) {
-        activationTasks.removeValue(forKey: id)?.cancel()
         workbench.dismissSession(id)
+        release(id)
+    }
+
+    /// Lets go of what the app holds for a terminal that left the stage.
+    func release(_ id: String) {
+        activationTasks.removeValue(forKey: id)?.cancel()
         terminalFocus.releaseSession(sessionId: id)
         terminalManager.releaseSession(for: id)
         if session(id)?.kind == .remote {
@@ -465,8 +469,7 @@ extension AppDependencies {
                 _ = try await commandSink.request("session.openRemote", ["sessionId": .string(id)])
                 guard !Task.isCancelled, accountEpoch == epoch, session(id) != nil else { return }
                 if asked, workbench.section == section, workbench.selectedProjectId == selectedProject {
-                    makeRoom(for: id)
-                    workbench.showSession(id, inProject: projectId)
+                    stage(id, inProject: projectId)
                 }
                 guard workbench.stagedSessionIds.contains(id) else {
                     commandSink.perform("session.disconnect", ["sessionId": .string(id)])
