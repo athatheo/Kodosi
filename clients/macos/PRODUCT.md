@@ -15,6 +15,11 @@ a time or all open terminals as a grid, and the app remembers which. A keyboard 
 over the window and lowers it again. When the page goes down, the keyboard is back where it was, so
 a prompt that you copied from the page pastes into your terminal with the next key.
 
+**My machines**, in the sidebar's menu and on each of your computers in the sidebar, is the one
+place for a computer of yours: what it is, when it stays awake, if it wakes from sleep, and the
+agents on it. A computer has one power key there for its state: Wake while it sleeps, Sleep while it
+is awake. Settings lists your devices only to add and remove them.
+
 ## Starting and controlling terminals
 
 The launcher represents the terminal about to open: choose the host computer, folder, agent
