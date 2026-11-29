@@ -34,9 +34,6 @@ Si un agente aún no está instalado, el lanzador muestra su comando de instalac
 - Haz clic en el botón `+` junto a una carpeta de la barra lateral para iniciar otro terminal con
   el agente que ya se ejecuta en esa carpeta, con la misma cuenta y los mismos ajustes (o una shell
   normal si no hay ninguno en marcha ahí).
-- En un terminal inactivo situado en el prompt de la shell, haz clic en el botón de acciones (dos
-  controles deslizantes) de la cabecera para iniciar cualquier agente instalado con tus últimos
-  ajustes.
 
 ### Atajos de teclado
 

@@ -34,9 +34,6 @@ Si un agent n'est pas encore installé, le lanceur affiche sa commande d'install
 - Cliquez sur le bouton `+` à côté d'un dossier dans la barre latérale pour lancer un autre
   terminal avec l'agent qui tourne déjà dans ce dossier, en reprenant le même compte et les mêmes
   réglages (ou un shell simple si aucun agent n'y tourne).
-- Dans un terminal inactif au niveau d'une invite de commande, cliquez sur le bouton d'actions
-  (deux curseurs) dans l'en-tête pour lancer n'importe quel agent installé avec vos derniers
-  réglages utilisés.
 
 ### Raccourcis clavier
 

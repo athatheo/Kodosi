@@ -55,7 +55,6 @@ public:
     Q_INVOKABLE bool continueTask(const QString& sessionId);
     // Shows what the terminal's branch folder changed on its canvas.
     Q_INVOKABLE bool showChanges(const QString& sessionId);
-    Q_INVOKABLE bool startAgent(const QString& sessionId, const QString& agent);
     Q_INVOKABLE bool changeAgent(const QString& sessionId, const QVariantMap& change);
     Q_INVOKABLE bool input(const QString& sessionId, const QString& text);
     Q_INVOKABLE bool pastePicture(const QString& sessionId, const QString& path);

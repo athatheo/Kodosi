@@ -4470,10 +4470,6 @@
 <context>
     <name>TerminalActions</name>
     <message>
-        <source>Start an agent</source>
-        <translation>Avvia un agente</translation>
-    </message>
-    <message>
         <source>Model</source>
         <translation>Modello</translation>
     </message>

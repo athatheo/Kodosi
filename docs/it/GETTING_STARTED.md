@@ -33,8 +33,6 @@ Se un agente non è ancora installato, il launcher mostra il relativo comando di
 - Fai clic sul pulsante `+` accanto a una cartella nella barra laterale per avviare un altro
   terminale con l'agente già in esecuzione in quella cartella, con lo stesso account e le stesse
   impostazioni (o una shell semplice se non ce n'è nessuno).
-- In un terminale fermo al prompt della shell, fai clic sul pulsante delle azioni (due cursori)
-  nell'intestazione per avviare qualsiasi agente installato con le ultime impostazioni usate.
 
 ### Scorciatoie da tastiera
 

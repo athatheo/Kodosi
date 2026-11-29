@@ -34,9 +34,6 @@ Ist ein Agent noch nicht installiert, zeigt der Launcher den passenden Installat
 - Klicke in der Seitenleiste auf den `+`-Button neben einem Ordner, um ein weiteres Terminal mit
   dem Agent zu starten, der dort bereits läuft, mit demselben Konto und denselben Einstellungen
   (oder eine normale Shell, falls dort keiner läuft).
-- Klicke in einem freien Terminal am Shell-Prompt auf den Aktionen-Button (zwei Regler) in der
-  Kopfzeile, um einen beliebigen installierten Agent mit deinen zuletzt genutzten Einstellungen zu
-  starten.
 
 ### Tastaturkurzbefehle
 

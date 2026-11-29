@@ -4441,10 +4441,6 @@
 <context>
     <name>TerminalActions</name>
     <message>
-        <source>Start an agent</source>
-        <translation>에이전트 시작</translation>
-    </message>
-    <message>
         <source>Model</source>
         <translation>모델</translation>
     </message>
