@@ -30,10 +30,10 @@ internal sealed class DeviceFixture
         var signer = new MLDsaSigner(MLDsaParameters.ml_dsa_65, deterministic: false);
         signer.Init(true, pair.Private); signer.BlockUpdate(body); return signer.GenerateSignature();
     }
-    public byte[] CertificateBody(string signer, long issued, long expires = 0)
+    public byte[] CertificateBody(string signer, long issued, long expires = 0, string? device = null)
     {
         using var stream = new MemoryStream();
-        foreach (var value in new[] { UserId.ToString("D"), DeviceId, "Test device", signer }) Text(stream, value);
+        foreach (var value in new[] { UserId.ToString("D"), device ?? DeviceId, "Test device", signer }) Text(stream, value);
         Bytes(stream, SigningKey); U64(stream, (ulong)issued); U64(stream, (ulong)expires); return stream.ToArray();
     }
     public static byte[] ListBody(Guid user, long generation, IReadOnlyList<(string Device, string Signer)> entries, string signer, long issued, long expires = 0)
