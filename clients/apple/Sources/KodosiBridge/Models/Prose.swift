@@ -28,12 +28,17 @@ public struct ProseBlock: Equatable, Sendable {
     public let mark: Mark?
 
     /// `folder` is the folder of the agent's terminal, from which a path in the words names a file.
-    public static func blocks(of text: String, folder: String? = nil) -> [ProseBlock] {
+    /// `shown` are the paths of the files that the terminal's canvas shows: the name of one of them
+    /// in the words leads to it.
+    public static func blocks(of text: String, folder: String? = nil, shown: [String] = []) -> [ProseBlock] {
         let text = Array(text.utf8)
         let folder = Array((folder ?? "").utf8)
+        let shown = Array(shown.joined(separator: "\n").utf8)
         var blocks = [UInt8](repeating: 0, count: max(4096, text.count * 4))
         func read() -> Int {
-            Int(kodosi_prose(text, UInt(text.count), folder, UInt(folder.count), &blocks, UInt(blocks.count)))
+            Int(kodosi_prose(
+                text, UInt(text.count), folder, UInt(folder.count), shown, UInt(shown.count), &blocks, UInt(blocks.count),
+            ))
         }
         var length = read()
         if length > blocks.count {

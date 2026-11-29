@@ -8,6 +8,7 @@ FocusScope {
 
     signal focused
     signal terminalRequested
+    signal canvasItemRequested(string key)
     signal linkQuestionRequested(url link, string target)
     signal linkRefused(string target, string reason)
 
@@ -19,6 +20,7 @@ FocusScope {
     readonly property Models.TerminalChat chat: Models.Chats.chat(sessionId)
     readonly property string agent: Models.DesktopSettings.agentLabel(session.program || "")
     readonly property string writer: chat.facts.agent || session.program || ""
+    readonly property var shownFiles: ((session.canvas || {}).items || []).map(item => item.key)
 
     function focusComposer(): void {
         dock.focusComposer()
@@ -34,8 +36,11 @@ FocusScope {
     }
     function open(link: string): void {
         const terminal = Mentions.terminal(link)
+        const shown = terminal.length > 0 ? "" : Models.Canvas.shownAt(root.sessionId, link)
         if (terminal.length > 0)
             Models.SessionActions.activate(terminal)
+        else if (shown.length > 0)
+            root.canvasItemRequested(shown)
         else
             root.chat.follow(link, root.otherComputer)
     }
@@ -51,8 +56,15 @@ FocusScope {
         if (activeFocus)
             focused()
     }
-    onChatChanged: follow()
-    Component.onCompleted: follow()
+    onChatChanged: {
+        follow()
+        chat.showFiles(shownFiles)
+    }
+    onShownFilesChanged: chat.showFiles(shownFiles)
+    Component.onCompleted: {
+        follow()
+        chat.showFiles(shownFiles)
+    }
     Component.onDestruction: {
         if (watched)
             watched.unwatch()

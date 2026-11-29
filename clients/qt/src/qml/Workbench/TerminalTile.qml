@@ -600,6 +600,10 @@ Item {
 
                     onFocused: root.select()
                     onTerminalRequested: root.pickFace("terminal")
+                    onCanvasItemRequested: key => {
+                        Models.Canvas.reveal(root.sessionId, key)
+                        root.canvasRequested("")
+                    }
                     onLinkQuestionRequested: (link, target) => linkReview.ask(link, target)
                     onLinkRefused: (target, reason) => linkReview.refuse(target, reason)
                 }

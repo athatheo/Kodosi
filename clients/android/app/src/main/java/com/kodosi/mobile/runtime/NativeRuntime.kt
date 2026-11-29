@@ -69,8 +69,11 @@ internal object NativeRuntime {
     /** The runtime's decision on a link, as JSON. [computer] is empty for a link of this device. */
     @JvmStatic external fun linkDecision(link: ByteArray, computer: ByteArray): ByteArray?
 
-    /** The blocks of an agent's words, as JSON. [folder] is empty when the terminal's folder is not known. */
-    @JvmStatic external fun prose(text: ByteArray, folder: ByteArray): ByteArray?
+    /**
+     * The blocks of an agent's words, as JSON. [folder] is empty when the terminal's folder is not known, and
+     * [shown] holds the paths of the files that the terminal's canvas shows, one in each line.
+     */
+    @JvmStatic external fun prose(text: ByteArray, folder: ByteArray, shown: ByteArray): ByteArray?
 
     @JvmStatic
     external fun terminalConnect(handle: Long, sessionId: String, subscriptionId: String, generation: Long): Int

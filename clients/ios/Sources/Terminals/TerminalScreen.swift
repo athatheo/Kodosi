@@ -350,7 +350,8 @@ private struct TerminalScreenContent: View {
             ZStack {
                 if chatting, session.isConnected {
                     TerminalChatView(chat: model.terminals.canvas.chat(session.id), agent: session.agent, me: model.terminals.userId,
-                                     otherComputer: session.otherComputer,
+                                     otherComputer: session.otherComputer, canvas: session.canvas,
+                                     openCanvas: { openCanvas(at: $0, in: session) },
                                      names: [session.name, session.projectName, session.folderName].compactMap(\.self),
                                      keys: chatKeys, openTerminal: open,
                                      goOn: session.offersContinue ? { model.terminals.continueTask(session) } : nil)

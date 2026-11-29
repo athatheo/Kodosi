@@ -154,10 +154,16 @@ internal data class ProseBlock(
     }
 
     companion object {
-        /** [folder] is the folder of the agent's terminal, from which a path in the words names a file. */
-        fun of(text: String, folder: String?): List<ProseBlock> {
-            val json = NativeRuntime.prose(text.encodeToByteArray(), (folder ?: "").encodeToByteArray())
-                ?: return emptyList()
+        /**
+         * [folder] is the folder of the agent's terminal, from which a path in the words names a file. [shown] are
+         * the paths of the files that the terminal's canvas shows: the name of one of them in the words leads to it.
+         */
+        fun of(text: String, folder: String?, shown: List<String> = emptyList()): List<ProseBlock> {
+            val json = NativeRuntime.prose(
+                text.encodeToByteArray(),
+                (folder ?: "").encodeToByteArray(),
+                shown.joinToString("\n").encodeToByteArray()
+            ) ?: return emptyList()
             return try {
                 RuntimeJson.decodeFromString<List<ProseBlock>>(json.decodeToString())
             } catch (_: SerializationException) {
@@ -185,10 +191,14 @@ internal val List<ProseRun>.plain: String get() = joinToString("") { it.text }
 /** The folder of the terminal, from which a path in an agent's prose names a file. */
 internal val LocalProseFolder = staticCompositionLocalOf<String?> { null }
 
+/** The paths of the files that the terminal's canvas shows, whose names in an agent's prose lead to them. */
+internal val LocalProseShown = staticCompositionLocalOf<List<String>> { emptyList() }
+
 @Composable
 internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifier) {
     val folder = LocalProseFolder.current
-    val blocks = remember(text, folder) { ProseBlock.of(text, folder) }
+    val shown = LocalProseShown.current
+    val blocks = remember(text, folder, shown) { ProseBlock.of(text, folder, shown) }
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
             ProseRow(block, blocks.getOrNull(index - 1), live && index == blocks.lastIndex)

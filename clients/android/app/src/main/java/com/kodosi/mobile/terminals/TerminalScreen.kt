@@ -255,7 +255,7 @@ fun TerminalScreen(
             }
         }
         if (chatShown && session != null) {
-            TerminalChatView(model, session, terminal, Modifier.weight(1f).fillMaxWidth())
+            TerminalChatView(model, session, terminal, canvas, Modifier.weight(1f).fillMaxWidth())
         } else {
             Box(
                 Modifier

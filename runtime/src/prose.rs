@@ -99,9 +99,20 @@ pub struct Run {
 /// Reads the words of an agent, also while the agent still writes them.
 ///
 /// `folder` is the folder of the agent's terminal, from which a path in the words names a file.
-pub fn blocks(text: &str, folder: Option<&str>) -> Vec<Block> {
+/// `shown` are the paths of the files that the terminal's canvas shows: the name of one of them in
+/// the words leads to it.
+pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
     let mut reader = Reader {
-        folder,
+        place: Place {
+            folder,
+            shown: shown
+                .iter()
+                .filter_map(|path| {
+                    let name = path.rsplit(['/', '\\']).next()?;
+                    has_extension(name).then_some((name, *path))
+                })
+                .collect(),
+        },
         ..Reader::default()
     };
     for event in Parser::new_ext(text, MARKDOWN) {
@@ -110,9 +121,18 @@ pub fn blocks(text: &str, folder: Option<&str>) -> Vec<Block> {
     reader.blocks
 }
 
+/// What the reader knows of the agent's terminal.
+#[derive(Default)]
+struct Place<'a> {
+    folder: Option<&'a str>,
+    /// The name and the path of each file that the canvas shows. A name without the extension of
+    /// a file is no sign of a file, so it is not here.
+    shown: Vec<(&'a str, &'a str)>,
+}
+
 #[derive(Default)]
 struct Reader<'a> {
-    folder: Option<&'a str>,
+    place: Place<'a>,
     blocks: Vec<Block>,
     quote: usize,
     lists: Vec<List>,
@@ -362,10 +382,10 @@ impl Reader<'_> {
 
     /// The words since the last block, with the addresses and paths in them found.
     fn said(&mut self) -> Vec<Run> {
-        let folder = self.folder;
+        let place = &self.place;
         std::mem::take(&mut self.runs)
             .into_iter()
-            .flat_map(|run| found(run, folder))
+            .flat_map(|run| found(run, place))
             .collect()
     }
 
@@ -407,7 +427,7 @@ impl Reader<'_> {
             return Target::Words;
         }
         let path = percent_decode_str(path).decode_utf8_lossy();
-        file(&path, self.folder, true).map_or(Target::Words, Target::File)
+        file(&path, self.place.folder, true).map_or(Target::Words, Target::File)
     }
 }
 
@@ -430,8 +450,8 @@ impl Run {
     }
 }
 
-/// Splits the words of a run at each web address and each path of a file that they hold.
-fn found(mut run: Run, folder: Option<&str>) -> Vec<Run> {
+/// Splits the words of a run at each web address and each file that they name.
+fn found(mut run: Run, place: &Place<'_>) -> Vec<Run> {
     if run.link.is_some() || run.file.is_some() {
         return vec![run];
     }
@@ -442,7 +462,7 @@ fn found(mut run: Run, folder: Option<&str>) -> Vec<Run> {
     };
     let mut runs = Vec::new();
     let mut from = 0;
-    for (range, target) in targets(&text, run.code, folder) {
+    for (range, target) in targets(&text, run.code, place) {
         if range.start > from {
             runs.push(part(from..range.start));
         }
@@ -461,7 +481,7 @@ fn found(mut run: Run, folder: Option<&str>) -> Vec<Run> {
     runs
 }
 
-fn targets(text: &str, code: bool, folder: Option<&str>) -> Vec<(Range<usize>, Target)> {
+fn targets(text: &str, code: bool, place: &Place<'_>) -> Vec<(Range<usize>, Target)> {
     let mut targets = Vec::new();
     let mut before: Option<char> = None;
     let mut at = 0;
@@ -472,13 +492,20 @@ fn targets(text: &str, code: bool, folder: Option<&str>) -> Vec<(Range<usize>, T
             let length = starts.then(|| address(rest)).flatten()?;
             Some((length, Target::Web(rest[..length].to_owned())))
         };
+        let starts = !before.is_some_and(|before| is_name(before) || "/:@".contains(before));
         let named = || {
-            let starts = !before.is_some_and(|before| is_name(before) || "/:@".contains(before));
             let length = starts.then(|| path(rest)).flatten()?;
-            let target = file(without_line(&rest[..length]), folder, false)?;
+            let target = file(without_line(&rest[..length]), place.folder, false)?;
             Some((length, Target::File(target)))
         };
-        let length = match web().or_else(named) {
+        let shown = || {
+            let (name, path) = place
+                .shown
+                .iter()
+                .find(|(name, _)| starts && rest.strip_prefix(name).is_some_and(ends_name))?;
+            Some((name.len(), Target::File((*path).to_owned())))
+        };
+        let length = match web().or_else(named).or_else(shown) {
             Some((length, target)) => {
                 targets.push((at..at + length, target));
                 length
@@ -513,6 +540,17 @@ fn address(text: &str) -> Option<usize> {
 
 fn is_name(sign: char) -> bool {
     sign.is_alphanumeric() || "_.-".contains(sign)
+}
+
+/// A name ends where the words after it are no part of a longer name. A dot that ends a sentence
+/// is no part of a name.
+fn ends_name(after: &str) -> bool {
+    let mut signs = after.chars();
+    match signs.next() {
+        None => true,
+        Some('.') => !signs.next().is_some_and(char::is_alphanumeric),
+        Some(sign) => !is_name(sign) && sign != '/',
+    }
 }
 
 /// The length of the path that the words start with, as Ghostty finds one: names with slashes
@@ -612,7 +650,7 @@ mod tests {
     use super::*;
 
     fn read(text: &str) -> Value {
-        serde_json::to_value(blocks(text, Some("/work"))).unwrap_or_default()
+        serde_json::to_value(blocks(text, Some("/work"), &[])).unwrap_or_default()
     }
 
     fn words(text: &str) -> Value {
@@ -751,6 +789,24 @@ mod tests {
     }
 
     #[test]
+    fn the_name_of_a_file_on_the_canvas_leads_to_that_file() {
+        let shown = ["/tmp/out/report.html", "/work/notes", "/work/docs/plan.md"];
+        let read = |text: &str| {
+            serde_json::to_value(blocks(text, None, &shown)).unwrap_or_default()[0]["runs"].take()
+        };
+        assert_eq!(
+            read("See report.html. Then `plan.md`, not plan.md.bak, my-report.html or notes."),
+            json!([
+                { "text": "See " },
+                { "text": "report.html", "file": "/tmp/out/report.html" },
+                { "text": ". Then " },
+                { "text": "plan.md", "code": true, "file": "/work/docs/plan.md" },
+                { "text": ", not plan.md.bak, my-report.html or notes." },
+            ])
+        );
+    }
+
+    #[test]
     fn words_that_only_look_like_a_link_stay_words() {
         for text in [
             "and/or 3/4 v1.2/v1.3 km/h",
@@ -770,7 +826,7 @@ mod tests {
             json!([{ "text": "run" }])
         );
         assert_eq!(
-            serde_json::to_value(blocks("see src/main.rs", None)).unwrap_or_default(),
+            serde_json::to_value(blocks("see src/main.rs", None, &[])).unwrap_or_default(),
             json!([words("see src/main.rs")])
         );
     }

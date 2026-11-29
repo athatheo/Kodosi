@@ -1,5 +1,6 @@
 package com.kodosi.mobile.canvas
 
+import java.net.URI
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -20,6 +21,17 @@ data class Canvas(
         items.maxOfOrNull { it.changed }?.let { put("files", it) }
         browser?.let { put("browser", it.changed) }
         if (screen != null) put("screen", 0L)
+    }
+
+    /**
+     * The key of what the canvas shows of a link: the file at the link's path, or the browser while
+     * one of its tabs is at the link's address.
+     */
+    fun shownAt(link: String): String? {
+        val file = runCatching { URI(link) }.getOrNull()?.takeIf { it.scheme == "file" }
+        if (file != null) return items.firstOrNull { it.key == file.path }?.key
+        val address = link.removeSuffix("/")
+        return "browser".takeIf { browser?.tabs.orEmpty().any { it.url.removeSuffix("/") == address } }
     }
 
     fun shownFile(chosen: String?): CanvasItem? =

@@ -4,6 +4,9 @@ import SwiftUI
 extension EnvironmentValues {
     /// The folder of the terminal, from which a path in an agent's prose names a file.
     @Entry var proseFolder: String?
+    /// The paths of the files that the terminal's canvas shows, whose names in an agent's prose
+    /// lead to them.
+    @Entry var proseShown: [String] = []
     /// A long press on the message opens its own menu, so its texts do not take the long press.
     @Entry var messageMenu = false
 }

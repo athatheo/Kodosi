@@ -14,8 +14,10 @@ public:
     using QObject::QObject;
 
     // The blocks that the runtime reads from an agent's words, with their words as rich text. A
-    // path in the words names a file from `folder`, the folder of the agent's terminal.
-    Q_INVOKABLE [[nodiscard]] static QVariantList blocks(const QString& text, const QString& folder = {});
+    // path in the words names a file from `folder`, the folder of the agent's terminal, and the
+    // name of a file in `shown`, the paths of the files on the terminal's canvas, leads to it.
+    Q_INVOKABLE [[nodiscard]] static QVariantList blocks(const QString& text, const QString& folder = {},
+        const QStringList& shown = {});
     // A person's Markdown, where only https:// addresses become links.
     Q_INVOKABLE [[nodiscard]] static QString text(const QString& text);
 };

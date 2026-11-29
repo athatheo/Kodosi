@@ -234,6 +234,8 @@ int64_t kodosi_prose(const uint8_t *text,
                      uintptr_t text_length,
                      const uint8_t *folder,
                      uintptr_t folder_length,
+                     const uint8_t *shown,
+                     uintptr_t shown_length,
                      uint8_t *out,
                      uintptr_t capacity)
 ;

@@ -4,11 +4,12 @@ import SwiftUI
 struct AgentProse: View {
     @Environment(\.theme) private var theme
     @Environment(\.proseFolder) private var folder
+    @Environment(\.proseShown) private var shown
     let text: String
     let live: Bool
 
     var body: some View {
-        let blocks = ProseBlock.blocks(of: text, folder: folder)
+        let blocks = ProseBlock.blocks(of: text, folder: folder, shown: shown)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(blocks.indices, id: \.self) { index in
                 ProseRow(

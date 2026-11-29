@@ -178,7 +178,8 @@ struct SessionTileView: View {
                 if chatting {
                     let chat = deps.canvas.chat(session.id)
                     TerminalChatView(chat: chat, agent: session.agent, me: deps.account.userId,
-                                     otherComputer: session.otherComputer,
+                                     otherComputer: session.otherComputer, canvas: session.canvas,
+                                     openCanvas: { deps.openCanvas($0, of: session) },
                                      names: [session.name, session.projectName, session.folderName].compactMap(\.self),
                                      keys: chatKeys, openTerminal: openTerminal)
                     {

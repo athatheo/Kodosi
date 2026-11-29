@@ -842,9 +842,19 @@ QVariantList TerminalChat::blocks(const QString& id, const QString& text)
 {
     const auto folder = kodosi::text(m_chat->facts, "folder");
     auto& kept = m_prose[id];
-    if (kept.text != text || kept.folder != folder || kept.blocks.isEmpty())
-        kept = Prose { .text = text, .folder = folder, .blocks = ChatProse::blocks(text, folder) };
+    if (kept.text != text || kept.folder != folder || kept.shown != m_shownFiles || kept.blocks.isEmpty())
+        kept = Prose { .text = text, .folder = folder, .shown = m_shownFiles,
+            .blocks = ChatProse::blocks(text, folder, m_shownFiles) };
     return kept.blocks;
+}
+
+void TerminalChat::showFiles(const QStringList& paths)
+{
+    if (m_shownFiles == paths)
+        return;
+    m_shownFiles = paths;
+    if (m_chat)
+        shape();
 }
 
 QString TerminalChat::nowWords() const

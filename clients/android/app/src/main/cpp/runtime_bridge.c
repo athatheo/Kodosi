@@ -358,26 +358,31 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_log(JNIEnv *
     return result;
 }
 
-typedef int64_t (*json_call)(const uint8_t *, uintptr_t, const uint8_t *, uintptr_t, uint8_t *, uintptr_t);
+#define MOST_JSON_INPUTS 3
 
-static jbyteArray call_json(JNIEnv *env, json_call call, jbyteArray first, jbyteArray second) {
-    jsize first_length = (*env)->GetArrayLength(env, first);
-    jsize second_length = (*env)->GetArrayLength(env, second);
-    jbyte *first_bytes = (*env)->GetByteArrayElements(env, first, NULL);
-    jbyte *second_bytes = (*env)->GetByteArrayElements(env, second, NULL);
+typedef int64_t (*json_call)(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity);
+
+// Gives the inputs to a runtime function that writes JSON, with a larger buffer when the first one is too small.
+static jbyteArray call_json(JNIEnv *env, json_call call, const jbyteArray *arrays, int count) {
+    jbyte *inputs[MOST_JSON_INPUTS] = {NULL};
+    jsize lengths[MOST_JSON_INPUTS] = {0};
+    bool held = true;
+    for (int at = 0; at < count; at++) {
+        lengths[at] = (*env)->GetArrayLength(env, arrays[at]);
+        inputs[at] = (*env)->GetByteArrayElements(env, arrays[at], NULL);
+        held = held && inputs[at] != NULL;
+    }
     jbyteArray result = NULL;
-    if (first_bytes != NULL && second_bytes != NULL) {
+    if (held) {
         uint8_t start[4096];
         uint8_t *json = start;
         int64_t capacity = (int64_t)sizeof start;
-        int64_t length = call((const uint8_t *)first_bytes, (uintptr_t)first_length, (const uint8_t *)second_bytes,
-                              (uintptr_t)second_length, json, (uintptr_t)capacity);
+        int64_t length = call((const jbyte *const *)inputs, lengths, json, (uintptr_t)capacity);
         if (length > capacity && length <= INT32_MAX) {
             json = malloc((size_t)length);
             capacity = json == NULL ? 0 : length;
             if (json != NULL) {
-                length = call((const uint8_t *)first_bytes, (uintptr_t)first_length, (const uint8_t *)second_bytes,
-                              (uintptr_t)second_length, json, (uintptr_t)capacity);
+                length = call((const jbyte *const *)inputs, lengths, json, (uintptr_t)capacity);
             }
         }
         if (json != NULL && length >= 0 && length <= capacity) {
@@ -387,26 +392,38 @@ static jbyteArray call_json(JNIEnv *env, json_call call, jbyteArray first, jbyte
             free(json);
         }
     }
-    if (first_bytes != NULL) {
-        (*env)->ReleaseByteArrayElements(env, first, first_bytes, JNI_ABORT);
-    }
-    if (second_bytes != NULL) {
-        (*env)->ReleaseByteArrayElements(env, second, second_bytes, JNI_ABORT);
+    for (int at = 0; at < count; at++) {
+        if (inputs[at] != NULL) {
+            (*env)->ReleaseByteArrayElements(env, arrays[at], inputs[at], JNI_ABORT);
+        }
     }
     return result;
+}
+
+static int64_t link_decision(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
+    return kodosi_link_decision((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
+                                (uintptr_t)lengths[1], out, capacity);
+}
+
+static int64_t prose(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
+    return kodosi_prose((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
+                        (uintptr_t)lengths[1], (const uint8_t *)inputs[2], (uintptr_t)lengths[2], out, capacity);
 }
 
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_linkDecision(JNIEnv *env, jclass type,
                                                                                        jbyteArray link,
                                                                                        jbyteArray computer) {
     (void)type;
-    return call_json(env, kodosi_link_decision, link, computer);
+    const jbyteArray arrays[] = {link, computer};
+    return call_json(env, link_decision, arrays, 2);
 }
 
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(JNIEnv *env, jclass type,
-                                                                                jbyteArray text, jbyteArray folder) {
+                                                                                jbyteArray text, jbyteArray folder,
+                                                                                jbyteArray shown) {
     (void)type;
-    return call_json(env, kodosi_prose, text, folder);
+    const jbyteArray arrays[] = {text, folder, shown};
+    return call_json(env, prose, arrays, 3);
 }
 
 typedef int32_t (*terminal_call)(void *, const char *, const char *, uint64_t);
