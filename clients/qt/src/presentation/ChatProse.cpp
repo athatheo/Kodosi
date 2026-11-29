@@ -1,14 +1,17 @@
 #include "presentation/ChatProse.hpp"
 
-#include <QDir>
-#include <QRegularExpression>
+#include <kodosi_runtime.h>
+
+#include <QByteArray>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStringList>
+#include <QStringView>
 #include <QUrl>
 #include <QVariantMap>
 
 #include <algorithm>
-
-#include <optional>
-#include <utility>
 
 namespace kodosi {
 namespace {
@@ -31,6 +34,11 @@ QString escaped(QStringView text)
     return out;
 }
 
+QString preWrapped(const QString& html)
+{
+    return QStringLiteral("<span style=\"white-space:pre-wrap\">") + html + QStringLiteral("</span>");
+}
+
 bool web(QStringView address)
 {
     return address.startsWith(u"https://", Qt::CaseInsensitive);
@@ -41,40 +49,10 @@ bool punctuation(QChar character)
     return character.isPunct() || character.isSymbol();
 }
 
-// Matches file paths the way Ghostty finds them: slash-separated names with an optional `:line`
-// or `:line:column` suffix.
-const QRegularExpression& filePath()
-{
-    static const QRegularExpression path(QStringLiteral(R"((?<![\w/.:@-])(?:~/|\.{1,2}/|/)?(?:[\w.-]+/)+[\w.-]+(?::\d+){0,2})"));
-    return path;
-}
-
-// A path that does not start at a folder (`/`, `~/`, `./` or `../`) must end in a file extension,
-// so words like "and/or" and fractions like 3/4 stay plain text.
-QString fileAddress(QStringView found, const QString& folder)
-{
-    static const QRegularExpression line(QStringLiteral(R"((?::\d+){1,2}$)"));
-    static const QRegularExpression extension(QStringLiteral(R"(\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$)"));
-    auto path = found.toString();
-    path.remove(line);
-    const bool rooted = path.startsWith(u'/') || path.startsWith(u"~/") || path.startsWith(u"./") || path.startsWith(u"../");
-    if (!rooted && !extension.match(path.section(u'/', -1)).hasMatch())
-        return {};
-    if (path.startsWith(u"~/"))
-        return path;
-    if (!path.startsWith(u'/')) {
-        if (folder.isEmpty())
-            return {};
-        path = folder + u'/' + path;
-    }
-    return QUrl::fromLocalFile(QDir::cleanPath(path)).toString(QUrl::FullyEncoded);
-}
-
 class Inline {
 public:
-    explicit Inline(QStringView text, std::optional<QString> folder = std::nullopt)
+    explicit Inline(QStringView text)
         : m_text(text)
-        , m_folder(std::move(folder))
     {
     }
 
@@ -92,8 +70,6 @@ public:
             } else if (character == u'[' && link(at, to, out)) {
                 continue;
             } else if (address(at, to, out)) {
-                continue;
-            } else if (path(at, to, out)) {
                 continue;
             } else if (emphasis(at, to, out)) {
                 continue;
@@ -122,38 +98,8 @@ private:
         auto inner = m_text.sliced(at + run, close - at - run);
         if (inner.size() > 1 && inner.startsWith(u' ') && inner.endsWith(u' '))
             inner = inner.sliced(1, inner.size() - 2);
-        out += QStringLiteral("<code>") + (m_folder ? Inline(inner, m_folder).paths() : escaped(inner)) + QStringLiteral("</code>");
+        out += QStringLiteral("<code>") + escaped(inner) + QStringLiteral("</code>");
         return close + run;
-    }
-
-    QString paths() const
-    {
-        QString out;
-        qsizetype at = 0;
-        while (at < m_text.size()) {
-            if (!path(at, m_text.size(), out)) {
-                out += escaped(m_text.sliced(at, 1));
-                ++at;
-            }
-        }
-        return out;
-    }
-
-    bool path(qsizetype& at, qsizetype to, QString& out) const
-    {
-        if (!m_folder)
-            return false;
-        const auto found = filePath().matchView(m_text, at, QRegularExpression::NormalMatch,
-            QRegularExpression::AnchorAtOffsetMatchOption);
-        if (!found.hasMatch() || found.capturedEnd() > to)
-            return false;
-        const auto target = fileAddress(found.capturedView(), *m_folder);
-        if (target.isEmpty())
-            return false;
-        out += QStringLiteral("<a href=\"") + escaped(target) + QStringLiteral("\">") + escaped(found.capturedView())
-            + QStringLiteral("</a>");
-        at = found.capturedEnd();
-        return true;
     }
 
     bool link(qsizetype& at, qsizetype to, QString& out) const
@@ -225,192 +171,119 @@ private:
     }
 
     QStringView m_text;
-    std::optional<QString> m_folder;
 };
 
-QString marked(QStringView text, const std::optional<QString>& folder)
+QJsonArray runtimeBlocks(const QString& text, const QString& folder)
 {
-    QStringList out;
-    for (const auto line : text.split(u'\n'))
-        out.append(Inline(line, folder).html(0, line.size()));
-    return QStringLiteral("<span style=\"white-space:pre-wrap\">") + out.join(u'\n') + QStringLiteral("</span>");
-}
-
-std::optional<QStringView> heading(QStringView line)
-{
-    qsizetype marks = 0;
-    while (marks < line.size() && line[marks] == u'#')
-        ++marks;
-    if (marks < 1 || marks > 6 || marks >= line.size() || line[marks] != u' ')
-        return std::nullopt;
-    return line.sliced(marks + 1);
-}
-
-QString bulleted(QStringView line)
-{
-    qsizetype indent = 0;
-    while (indent < line.size() && line[indent] == u' ')
-        ++indent;
-    const auto rest = line.sliced(indent);
-    if (!rest.startsWith(u"- ") && !rest.startsWith(u"* ") && !rest.startsWith(u"+ "))
-        return line.toString();
-    return line.first(indent).toString() + QStringLiteral("• ") + rest.sliced(2).toString();
-}
-
-std::optional<QStringList> sides(const QStringList& row)
-{
-    if (row.isEmpty())
-        return std::nullopt;
-    QStringList sides;
-    for (const auto& cell : row) {
-        if (!cell.contains(u'-') || std::ranges::any_of(cell, [](QChar c) { return c != u'-' && c != u':' && c != u' '; }))
-            return std::nullopt;
-        const bool left = cell.startsWith(u':');
-        const bool right = cell.endsWith(u':');
-        sides.append(left && right ? QStringLiteral("center") : right ? QStringLiteral("right") : QStringLiteral("left"));
-    }
-    return sides;
-}
-
-QVariantMap table(const QStringList& lines)
-{
-    QList<QStringList> rows;
-    for (const auto& line : lines)
-        rows.append(ChatProse::cells(line));
-    QStringList header;
-    QStringList aligned;
-    if (rows.size() > 1) {
-        if (const auto found = sides(rows.at(1))) {
-            header = rows.takeFirst();
-            rows.removeFirst();
-            aligned = *found;
-        }
-    }
-    qsizetype columns = header.size();
-    for (const auto& row : rows)
-        columns = std::max(columns, row.size());
-    const auto shaped = [columns](const QStringList& row) {
-        QVariantList cells;
-        for (qsizetype column = 0; column < columns; ++column)
-            cells.append(column < row.size() ? ChatProse::html(row.at(column)) : QString {});
-        return cells;
+    const auto words = text.toUtf8();
+    const auto place = folder.toUtf8();
+    QByteArray blocks(std::max<qsizetype>(4096, words.size() * 4), Qt::Uninitialized);
+    const auto readInto = [&] {
+        return kodosi_prose(
+            reinterpret_cast<const uint8_t*>(words.constData()), static_cast<uintptr_t>(words.size()),
+            reinterpret_cast<const uint8_t*>(place.constData()), static_cast<uintptr_t>(place.size()),
+            reinterpret_cast<uint8_t*>(blocks.data()), static_cast<uintptr_t>(blocks.size()));
     };
-    QVariantList shapedRows;
-    for (const auto& row : rows)
-        shapedRows.append(QVariant(shaped(row)));
-    QVariantList shapedSides;
-    for (qsizetype column = 0; column < columns; ++column)
-        shapedSides.append(column < aligned.size() ? aligned.at(column) : QStringLiteral("left"));
-    return { { QStringLiteral("kind"), QStringLiteral("table") },
-        { QStringLiteral("header"), header.isEmpty() ? QVariantList {} : shaped(header) },
-        { QStringLiteral("rows"), shapedRows }, { QStringLiteral("sides"), shapedSides },
-        { QStringLiteral("columns"), columns } };
+    auto length = readInto();
+    if (length > blocks.size()) {
+        blocks.resize(static_cast<qsizetype>(length));
+        length = readInto();
+    }
+    if (length < 0 || length > blocks.size())
+        return {};
+    return QJsonDocument::fromJson(blocks.first(static_cast<qsizetype>(length))).array();
+}
+
+// The link opener takes a path in the home folder as it is, and any other path as a file URL.
+QString fileAddress(const QString& path)
+{
+    if (path.startsWith(u"~/"))
+        return path;
+    return QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
+}
+
+QString richText(const QJsonArray& runs)
+{
+    const auto tagged = [](const QString& words, const QString& tag) {
+        return u'<' + tag + u'>' + words + QStringLiteral("</") + tag + u'>';
+    };
+    QString out;
+    for (const auto& value : runs) {
+        const auto run = value.toObject();
+        auto words = escaped(run.value(QStringLiteral("text")).toString());
+        if (run.value(QStringLiteral("code")).toBool())
+            words = tagged(words, QStringLiteral("code"));
+        if (run.value(QStringLiteral("struck")).toBool())
+            words = tagged(words, QStringLiteral("s"));
+        if (run.value(QStringLiteral("emphasis")).toBool())
+            words = tagged(words, QStringLiteral("i"));
+        if (run.value(QStringLiteral("strong")).toBool())
+            words = tagged(words, QStringLiteral("b"));
+        const auto link = run.value(QStringLiteral("link")).toString();
+        const auto file = run.value(QStringLiteral("file")).toString();
+        const auto target = !link.isEmpty() ? link : file.isEmpty() ? QString {} : fileAddress(file);
+        if (!target.isEmpty())
+            words = QStringLiteral("<a href=\"") + escaped(target) + QStringLiteral("\">") + words + QStringLiteral("</a>");
+        out += words;
+    }
+    return preWrapped(out);
+}
+
+QVariantMap shaped(const QJsonObject& block)
+{
+    const auto kind = block.value(QStringLiteral("kind")).toString();
+    QVariantList lists;
+    const auto levels = block.value(QStringLiteral("lists")).toArray();
+    for (const auto& list : levels)
+        lists.append(list.toInt());
+    QVariantMap shaped { { QStringLiteral("kind"), kind }, { QStringLiteral("lists"), lists },
+        { QStringLiteral("quote"), block.value(QStringLiteral("quote")).toInt() },
+        { QStringLiteral("mark"), block.value(QStringLiteral("mark")).toString() } };
+    if (block.contains(QStringLiteral("number")))
+        shaped.insert(QStringLiteral("number"), block.value(QStringLiteral("number")).toInteger());
+    if (kind == QStringLiteral("code")) {
+        shaped.insert(QStringLiteral("language"), block.value(QStringLiteral("language")).toString());
+        shaped.insert(QStringLiteral("text"), block.value(QStringLiteral("text")).toString());
+    } else if (kind == QStringLiteral("table")) {
+        const auto cells = [](const QJsonArray& row) {
+            QVariantList cells;
+            for (const auto& cell : row)
+                cells.append(richText(cell.toArray()));
+            return cells;
+        };
+        QVariantList rows;
+        const auto lines = block.value(QStringLiteral("rows")).toArray();
+        for (const auto& row : lines)
+            rows.append(QVariant(cells(row.toArray())));
+        shaped.insert(QStringLiteral("sides"), block.value(QStringLiteral("sides")).toArray().toVariantList());
+        shaped.insert(QStringLiteral("header"), cells(block.value(QStringLiteral("header")).toArray()));
+        shaped.insert(QStringLiteral("rows"), rows);
+    } else if (kind != QStringLiteral("rule")) {
+        shaped.insert(QStringLiteral("level"), block.value(QStringLiteral("level")).toInt());
+        shaped.insert(QStringLiteral("html"), richText(block.value(QStringLiteral("runs")).toArray()));
+    }
+    return shaped;
 }
 }
 
-QString ChatProse::html(QStringView text)
+QVariantList ChatProse::blocks(const QString& text, const QString& folder)
 {
-    return Inline(text).html(0, text.size());
+    QVariantList blocks;
+    const auto read = runtimeBlocks(text, folder);
+    for (const auto& block : read) {
+        auto shown = shaped(block.toObject());
+        shown.insert(QStringLiteral("key"), QString::number(blocks.size()));
+        blocks.append(shown);
+    }
+    return blocks;
 }
 
 QString ChatProse::text(const QString& text)
 {
-    return marked(text, std::nullopt);
-}
-
-QStringList ChatProse::cells(QStringView line)
-{
-    QStringList cells;
-    QString cell;
-    bool escape = false;
-    for (const auto character : line) {
-        if (escape) {
-            if (character != u'|')
-                cell += u'\\';
-            cell += character;
-            escape = false;
-        } else if (character == u'\\') {
-            escape = true;
-        } else if (character == u'|') {
-            cells.append(cell);
-            cell.clear();
-        } else {
-            cell += character;
-        }
-    }
-    if (escape)
-        cell += u'\\';
-    cells.append(cell);
-    for (auto& each : cells)
-        each = each.trimmed();
-    if (!cells.isEmpty() && cells.first().isEmpty())
-        cells.removeFirst();
-    if (!cells.isEmpty() && cells.last().isEmpty())
-        cells.removeLast();
-    return cells;
-}
-
-QVariantList ChatProse::blocks(const QString& source, const QString& folder)
-{
-    const QStringView text(source);
-    QVariantList blocks;
-    QStringList lines;
-    QStringList rows;
-    std::optional<QStringList> code;
-    const auto flush = [&] {
-        if (!rows.isEmpty()) {
-            blocks.append(table(rows));
-            rows.clear();
-        }
-        auto joined = lines.join(u'\n');
-        qsizetype start = 0;
-        while (start < joined.size() && joined[start] == u'\n')
-            ++start;
-        auto end = joined.size();
-        while (end > start && joined[end - 1] == u'\n')
-            --end;
-        joined = joined.sliced(start, end - start);
-        if (!joined.isEmpty())
-            blocks.append(QVariantMap { { QStringLiteral("kind"), QStringLiteral("lines") }, { QStringLiteral("html"), marked(joined, folder) } });
-        lines.clear();
-    };
-    for (const auto line : text.split(u'\n')) {
-        qsizetype indent = 0;
-        while (indent < line.size() && line[indent] == u' ')
-            ++indent;
-        const auto trimmed = line.sliced(indent);
-        if (trimmed.startsWith(u"```") || trimmed.startsWith(u"~~~")) {
-            if (code) {
-                blocks.append(QVariantMap { { QStringLiteral("kind"), QStringLiteral("code") }, { QStringLiteral("text"), code->join(u'\n') } });
-                code.reset();
-            } else {
-                flush();
-                code = QStringList {};
-            }
-        } else if (code) {
-            code->append(line.toString());
-        } else if (trimmed.startsWith(u'|')) {
-            if (rows.isEmpty())
-                flush();
-            rows.append(line.toString());
-        } else if (const auto title = heading(trimmed)) {
-            flush();
-            blocks.append(QVariantMap { { QStringLiteral("kind"), QStringLiteral("heading") }, { QStringLiteral("html"), ChatProse::html(*title) } });
-        } else {
-            if (!rows.isEmpty())
-                flush();
-            lines.append(bulleted(line));
-        }
-    }
-    if (code)
-        blocks.append(QVariantMap { { QStringLiteral("kind"), QStringLiteral("code") }, { QStringLiteral("text"), code->join(u'\n') } });
-    flush();
-    for (qsizetype place = 0; place < blocks.size(); ++place) {
-        auto block = blocks.at(place).toMap();
-        block.insert(QStringLiteral("key"), QString::number(place));
-        blocks[place] = block;
-    }
-    return blocks;
+    QStringList out;
+    for (const auto line : QStringView(text).split(u'\n'))
+        out.append(Inline(line).html(0, line.size()));
+    return preWrapped(out.join(u'\n'));
 }
 
 }
