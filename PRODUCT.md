@@ -36,7 +36,9 @@ gets full control.
 
 ### Projects
 A project groups a chat, tasks, linked repositories, and terminals from multiple computers. You
-can use a project solo and invite friends whenever you want.
+can use a project solo and invite friends whenever you want. A terminal in a project goes to the
+members who are friends of its owner, and a member who is not one sees whose terminals wait for a
+friendship.
 
 ### Canvas
 Every terminal has a canvas beside it where the agent can display files and use a shared browser.

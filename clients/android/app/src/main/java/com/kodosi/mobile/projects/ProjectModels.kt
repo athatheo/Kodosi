@@ -14,7 +14,8 @@ data class ProjectMember(
     val userId: String,
     val handle: String,
     val displayName: String,
-    val isOwner: Boolean = false
+    val isOwner: Boolean = false,
+    val friendOnlyTerminals: Int = 0
 ) {
     val name: String get() = displayName.ifBlank { handle }
     val person: Person get() = Person(userId, handle, displayName)
@@ -103,6 +104,7 @@ data class ProjectsState(
     val projects: List<Project> = emptyList(),
     val invitations: List<ProjectInvitation> = emptyList(),
     val loaded: Boolean = false,
+    val listsRead: Int = 0,
     val truncated: Boolean = false,
     val snapshots: Map<String, ProjectSnapshot> = emptyMap(),
     val details: Map<String, ProjectDetail> = emptyMap(),

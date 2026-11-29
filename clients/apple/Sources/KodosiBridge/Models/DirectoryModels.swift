@@ -171,6 +171,7 @@ public struct ProjectMemberEntry: Decodable, Equatable, Identifiable, Sendable {
     public let handle: String
     public let displayName: String
     public let isOwner: Bool
+    public let friendOnlyTerminals: Int
     public var id: String {
         userId
     }

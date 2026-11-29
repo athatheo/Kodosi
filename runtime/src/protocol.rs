@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 122;
+pub const VERSION: u32 = 123;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// A notes view sends one page or one day per frame.
@@ -2190,6 +2190,10 @@ pub struct ProjectMemberEntry {
     pub handle: String,
     pub display_name: String,
     pub is_owner: bool,
+    /// How many terminals of this member in the project the person cannot use, because a
+    /// project terminal reaches only the friends of its owner.
+    #[serde(default)]
+    pub friend_only_terminals: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]

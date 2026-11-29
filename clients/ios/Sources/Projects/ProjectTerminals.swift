@@ -14,7 +14,19 @@ struct ProjectTerminals: View {
     var body: some View {
         let sessions = model.terminals.sessions.filter { $0.projectId == projectId }
         let mine = model.terminals.sessions.filter { $0.isOwner && $0.projectId != projectId && $0.status != .closing }
-        Group {
+        let friendOnly = model.projects.friendOnly(in: projectId)
+        VStack(spacing: 0) {
+            if !friendOnly.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(friendOnly) { member in
+                        FriendOnlyNote(name: member.personName, asked: model.people.outgoing.contains { $0.userId == member.userId }) {
+                            befriend(member)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.top, 12)
+                .frame(maxWidth: 760)
+            }
             if sessions.isEmpty {
                 EmptyState(
                     title: "No terminals here yet",
@@ -137,6 +149,23 @@ struct ProjectTerminals: View {
         .menuStyle(.button)
         .disabled(moving != nil)
         .accessibilityIdentifier("projects.terminals.add")
+    }
+
+    private func befriend(_ member: ProjectMemberEntry) {
+        let people = model.people
+        if let request = people.incoming.first(where: { $0.userId == member.userId }) {
+            people.accept(request)
+            return
+        }
+        let notices = model.notices
+        Task {
+            do {
+                try await people.add(member.handle)
+            } catch RuntimeError.refused {
+            } catch {
+                notices.show(error)
+            }
+        }
     }
 
     private func move(_ session: RuntimeSession, to project: String?) {

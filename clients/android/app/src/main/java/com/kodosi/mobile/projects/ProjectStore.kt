@@ -43,6 +43,7 @@ class ProjectStore(private val commands: CommandSink) {
                         projects = projects,
                         invitations = event.value("invitations"),
                         loaded = true,
+                        listsRead = it.listsRead + 1,
                         truncated = truncated || event.bool("invitationsTruncated") == true,
                         snapshots = if (truncated) it.snapshots else it.snapshots.filterKeys(present::contains),
                         details = if (truncated) it.details else it.details.filterKeys(present::contains),

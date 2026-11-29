@@ -13,6 +13,7 @@ Item {
     readonly property var project: Models.Projects.selectedProject
     readonly property var content: Models.Projects.content
     readonly property var members: Models.Projects.members
+    readonly property var friendOnly: members.filter(member => (member.friendOnlyTerminals || 0) > 0)
     readonly property var sessionIds: Models.Projects.sessionIds
     readonly property int section: presentation.section || 0
     readonly property bool conversation: presentation.conversation !== false
@@ -409,6 +410,63 @@ Item {
                     ColumnLayout {
                         spacing: 0
 
+                        Repeater {
+                            model: root.friendOnly
+                            delegate: Rectangle {
+                                id: friendOnlyNote
+
+                                required property var modelData
+                                readonly property bool asked: Models.People.outgoing.some(request => request.userId === modelData.userId)
+
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: 560
+                                Layout.leftMargin: 8
+                                Layout.rightMargin: 8
+                                Layout.bottomMargin: 8
+                                implicitHeight: friendOnlyRow.implicitHeight + 12
+                                radius: KodosiTheme.radiusMd
+                                color: KodosiTheme.raised
+                                objectName: "project.friendOnly." + modelData.userId
+                                Accessible.id: objectName
+
+                                RowLayout {
+                                    id: friendOnlyRow
+
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: friendOnlyNote.asked ? 12 : 6
+                                    spacing: 10
+
+                                    KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "people"; color: KodosiTheme.inkMuted }
+                                    PlainLabel {
+                                        Layout.fillWidth: true
+                                        text: qsTr("%1 shares terminals here with friends only.").arg(friendOnlyNote.modelData.displayName || friendOnlyNote.modelData.handle)
+                                        font.pixelSize: KodosiTheme.fontFootnote
+                                        wrapMode: Text.Wrap
+                                    }
+                                    PlainLabel {
+                                        visible: friendOnlyNote.asked
+                                        text: qsTr("Request sent")
+                                        color: KodosiTheme.inkMuted
+                                        font.pixelSize: KodosiTheme.fontFootnote
+                                    }
+                                    KButton {
+                                        visible: !friendOnlyNote.asked
+                                        compact: true
+                                        variant: KButton.Tinted
+                                        text: qsTr("Add friend")
+                                        objectName: "project.friendOnly.add." + friendOnlyNote.modelData.userId
+                                        Accessible.id: objectName
+                                        onClicked: {
+                                            if (Models.People.incoming.some(request => request.userId === friendOnlyNote.modelData.userId))
+                                                Models.People.accept(friendOnlyNote.modelData.handle);
+                                            else
+                                                Models.People.request(friendOnlyNote.modelData.handle);
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.leftMargin: 8

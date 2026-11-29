@@ -43,6 +43,87 @@ public sealed class ProjectTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task OnlyTheOwnerChangesAProjectAndItsPeopleAndOnlyAFriendOfTheOwnerJoins()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("owner"); var member = await store.UserAsync("member"); var other = await store.UserAsync("other");
+        var late = await store.UserAsync("late"); var stranger = await store.UserAsync("stranger");
+        async Task BefriendAsync(TestUser one, TestUser two)
+        {
+            await store.Friends.MutateAsync(one.User.Id, two.User.Handle, "send", ct);
+            await store.Friends.MutateAsync(two.User.Id, one.User.Handle, "accept", ct);
+        }
+        foreach (var friend in new[] { member, other, late }) await BefriendAsync(owner, friend);
+        await BefriendAsync(member, stranger);
+        var project = Guid.CreateVersion7();
+        await store.Projects.CreateAsync(owner.User.Id, new(project, "Launch"), ct);
+        async Task<Guid> InviteAsync(TestUser inviter, TestUser person)
+        {
+            var invitation = Guid.CreateVersion7();
+            await store.Projects.InviteAsync(project, inviter.User.Id, new(invitation, person.User.Id), ct);
+            return invitation;
+        }
+        await store.Projects.ResolveInvitationAsync(await InviteAsync(owner, member), member.User.Id, true, ct);
+        await store.Projects.ResolveInvitationAsync(await InviteAsync(owner, other), other.User.Id, true, ct);
+        var pending = await InviteAsync(owner, late);
+        async Task<int> RefusalAsync(Func<Task> change) => (await Assert.ThrowsAsync<ApiException>(change)).Status;
+
+        Assert.Equal(403, await RefusalAsync(() => store.Projects.RenameAsync(project, member.User.Id, "Mine", ct)));
+        Assert.Equal(403, await RefusalAsync(() => store.Projects.DeleteAsync(project, member.User.Id, ct)));
+        Assert.Equal(403, await RefusalAsync(() => InviteAsync(member, stranger)));
+        Assert.Equal(403, await RefusalAsync(() => store.Projects.RemoveMemberAsync(project, member.User.Id, other.User.Id, ct)));
+        Assert.Equal(403, await RefusalAsync(() => InviteAsync(owner, stranger)));
+        await store.Friends.MutateAsync(late.User.Id, "owner", "remove", ct);
+        Assert.Equal(403, await RefusalAsync(() => store.Projects.ResolveInvitationAsync(pending, late.User.Id, true, ct)));
+
+        store.Db.ChangeTracker.Clear();
+        var opened = JsonSerializer.SerializeToElement(await store.Projects.OpenAsync(project, owner.User.Id, ct), TestJson.Options);
+        Assert.Equal("Launch", opened.GetProperty("project").GetProperty("name").GetString());
+        Assert.Equal(["member", "other", "owner"], opened.GetProperty("members").EnumerateArray().Select(x => x.GetProperty("handle").GetString()));
+    }
+
+    [Fact]
+    public async Task AMemberWhoIsNotAFriendOfATerminalsOwnerLearnsOnlyWhoseTerminalsWaitForAFriendship()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var ana = await store.UserAsync("ana"); var ben = await store.UserAsync("ben"); var cara = await store.UserAsync("cara");
+        async Task BefriendAsync(TestUser one, TestUser two)
+        {
+            await store.Friends.MutateAsync(one.User.Id, two.User.Handle, "send", ct);
+            await store.Friends.MutateAsync(two.User.Id, one.User.Handle, "accept", ct);
+        }
+        await BefriendAsync(ana, ben); await BefriendAsync(ana, cara);
+        var project = Guid.CreateVersion7();
+        await store.Projects.CreateAsync(ana.User.Id, new(project, "Launch"), ct);
+        foreach (var member in new[] { ben, cara })
+        {
+            var invitation = Guid.CreateVersion7();
+            await store.Projects.InviteAsync(project, ana.User.Id, new(invitation, member.User.Id), ct);
+            await store.Projects.ResolveInvitationAsync(invitation, member.User.Id, true, ct);
+        }
+        foreach (var name in new[] { "Build", "Deploy" })
+            await store.Sessions.CreateAsync(ben.User.Id, ben.Approved, new(Guid.CreateVersion7(), Guid.CreateVersion7(), name, ben.Device.Id, "Host", project), ct);
+        async Task<string> FriendOnlyAsync(TestUser person) =>
+            JsonSerializer.SerializeToElement(await store.Projects.OpenAsync(project, person.User.Id, ct), TestJson.Options).GetProperty("friendOnly").GetRawText();
+
+        Assert.Equal($$"""[{"userId":"{{ben.User.Id}}","terminals":2}]""", await FriendOnlyAsync(cara));
+        Assert.Equal("[]", await FriendOnlyAsync(ana));
+        Assert.Equal("[]", await FriendOnlyAsync(ben));
+        Assert.Empty(await store.Sessions.ListAsync(cara.User.Id, cara.Device.Id, ct));
+
+        var socket = new EventSocket();
+        await using var events = new DeviceConnection(socket, cara.User.Id, cara.Device.Id, store.Connections.Relays, TimeProvider.System);
+        store.Connections.Register(events);
+        await BefriendAsync(cara, ben);
+        Assert.Equal("[]", await FriendOnlyAsync(cara));
+        Assert.Equal(2, (await store.Sessions.ListAsync(cara.User.Id, cara.Device.Id, ct)).Count);
+        Assert.Equal(["friends", "friends", "sessions", "projects"],
+            new[] { await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync() });
+    }
+
+    [Fact]
     public async Task DosiHasOneHiddenProjectThatOnlyItsOwnerUses()
     {
         var ct = TestContext.Current.CancellationToken;

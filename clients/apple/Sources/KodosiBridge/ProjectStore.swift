@@ -91,6 +91,11 @@ public final class ProjectStore {
         details.values.lazy.flatMap(\.members).first { $0.userId == userId }
     }
 
+    /// The members whose terminals in the project this person gets only as their friend.
+    public func friendOnly(in projectId: String) -> [ProjectMemberEntry] {
+        (details[projectId]?.members ?? []).filter { $0.friendOnlyTerminals > 0 }
+    }
+
     /// Excludes the current user (and their agents, which share `authorId`) so you cannot block
     /// or report yourself.
     public func otherAuthor(of message: ProjectMessage, in projectId: String) -> ProjectMemberEntry? {

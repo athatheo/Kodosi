@@ -519,6 +519,48 @@ async fn input_is_confirmed_in_order_and_input_out_of_order_ends_the_channel() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn input_that_is_more_than_two_heartbeats_old_ends_the_channel_and_is_not_typed() {
+    let mut terminal = terminal(400_000).await;
+    terminal.keyframe().await;
+    while terminal.heartbeat < 4 {
+        let (frame, size) = terminal.viewer.receive().await.unwrap().unwrap();
+        if frame.carries_output() {
+            terminal.received += size as u64;
+        }
+        if let Frame::Heartbeat { number, .. } = frame {
+            terminal.heartbeat = number;
+        }
+        terminal.acknowledge().await;
+    }
+    terminal
+        .viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: terminal.heartbeat - LATE_HEARTBEATS,
+            bytes: Bytes::from_static(b"a"),
+        })
+        .await
+        .unwrap();
+    assert!(matches!(
+        terminal.next().await,
+        Frame::InputAck { offset: 1 }
+    ));
+    assert_eq!(terminal.input.recv().await.unwrap(), b"a");
+
+    terminal
+        .viewer
+        .send(&Frame::Input {
+            offset: 1,
+            heartbeat: terminal.heartbeat - LATE_HEARTBEATS - 1,
+            bytes: Bytes::from_static(b"b"),
+        })
+        .await
+        .unwrap();
+    assert!(terminal.served.await.unwrap().is_err());
+    assert!(terminal.input.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_view_stays_while_it_answers_and_ends_once_it_falls_silent() {
     let mut terminal = terminal(100).await;
     terminal.keyframe().await;
@@ -651,44 +693,106 @@ async fn a_picture_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_
     assert!(terminal.pictures.try_recv().is_err());
 }
 
-#[tokio::test]
-async fn a_viewer_whose_device_the_host_cannot_check_is_asked_to_try_again() {
-    let storage = tempfile::tempdir().unwrap();
-    let network = BackendClient::new(crate::network::BackendConfig {
-        api_url: "http://127.0.0.1:9/".parse().unwrap(),
-        issuer: "http://127.0.0.1:9".into(),
+/// A server that opens a device session for whoever asks and answers each other request with the
+/// status and body that `answer` gives for its first line.
+async fn server(answer: impl Fn(&str) -> (u16, String) + Send + 'static) -> String {
+    use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let mut reader = tokio::io::BufReader::new(stream);
+            let (mut first, mut length) = (String::new(), 0);
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length: ") {
+                    length = value.trim().parse().unwrap();
+                }
+                if first.is_empty() {
+                    first = line;
+                }
+            }
+            drop(reader.read_exact(&mut vec![0; length]).await);
+            let (status, body) = if first.starts_with("GET /health/ready") {
+                (200, crate::network::current_versions().to_string())
+            } else if first.starts_with("POST /api/me/devices/challenge") {
+                let challenge = json!({"challengeId":Uuid::now_v7(),"challengeBytes":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="});
+                (200, challenge.to_string())
+            } else if first.starts_with("POST /api/me/device-sessions") {
+                (200, json!({"session":"session"}).to_string())
+            } else {
+                answer(first.trim_end())
+            };
+            let reply = format!(
+                "HTTP/1.1 {status} Answer\r\ncontent-type: application/json\r\netag: \"answer\"\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            drop(reader.get_mut().write_all(reply.as_bytes()).await);
+        }
+    });
+    address
+}
+
+fn client(address: &str, storage: &std::path::Path) -> BackendClient {
+    BackendClient::new(crate::network::BackendConfig {
+        api_url: format!("{address}/").parse().unwrap(),
+        issuer: address.to_owned(),
         client_id: "test".into(),
         scopes: vec![],
-        data_root: storage.path().to_owned(),
+        data_root: storage.to_owned(),
         secret_service: "test".into(),
         isolated: true,
     })
-    .unwrap();
+    .unwrap()
+}
+
+/// What the server says of a terminal of `owner` on `device`, with the people that it lists.
+fn published(owner: &str, device: &str, project: Option<Uuid>, listed: &[&str]) -> Value {
+    json!({
+        "id":Uuid::now_v7(),"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":owner,"ownerName":"Owner",
+        "hostDeviceId":device,"hostName":"Laptop","projectId":project,"projectName":project.map(|_| "Team"),
+        "sharedWith":listed,"authorizationRevision":1,"hostOnline":true,
+        "projectSequence":u64::from(project.is_some()),"hidden":false
+    })
+}
+
+/// The host's side of a published terminal, with the people that the owner chose on this computer.
+fn publication(published: &Value, chosen: &[&str]) -> (Publication, mpsc::Receiver<HostRequest>) {
+    let dto: SessionDto = serde_json::from_value(published.clone()).unwrap();
+    let info = LocalPublication {
+        session_id: dto.id,
+        incarnation_id: dto.incarnation_id,
+        name: "Terminal".into(),
+        project_id: dto.project_id,
+        project_sequence: dto.project_sequence,
+        shared_with: chosen.iter().map(|&user| user.to_owned()).collect(),
+        restored_from: None,
+    };
+    let (requests, host) = mpsc::channel(1);
+    let (_frames, output) = broadcast::channel(1);
+    (
+        Publication::new(info, requests, output, watch::channel(None).1, dto),
+        host,
+    )
+}
+
+#[tokio::test]
+async fn a_viewer_whose_device_the_host_cannot_check_is_asked_to_try_again() {
+    let storage = tempfile::tempdir().unwrap();
+    let network = client("http://127.0.0.1:9", storage.path());
     network.assume_identity(crate::network::Identity {
         user_id: "owner".into(),
         device_id: "laptop".into(),
         display_name: "Owner".into(),
         enrolled: true,
     });
-    let (session, incarnation) = (Uuid::now_v7(), Uuid::now_v7());
-    let dto: SessionDto = serde_json::from_value(json!({
-        "id":session,"incarnationId":incarnation,"name":"Terminal","ownerUserId":"owner","ownerName":"Owner",
-        "hostDeviceId":"laptop","hostName":"Laptop","projectId":null,"projectName":null,"sharedWith":["friend"],
-        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false
-    }))
-    .unwrap();
-    let info = LocalPublication {
-        session_id: session,
-        incarnation_id: incarnation,
-        name: "Terminal".into(),
-        project_id: None,
-        project_sequence: 0,
-        shared_with: ["friend".to_owned()].into(),
-        restored_from: None,
-    };
-    let (requests, _host) = mpsc::channel(1);
-    let (_frames, output) = broadcast::channel(1);
-    let publication = Publication::new(info, requests, output, watch::channel(None).1, dto);
+    let (publication, _host) = publication(
+        &published("owner", "laptop", None, &["friend"]),
+        &["friend"],
+    );
     let credentials = network.credentials().unwrap();
     credentials.cancel.cancel();
     let refused = admit(
@@ -704,19 +808,280 @@ async fn a_viewer_whose_device_the_host_cannot_check_is_asked_to_try_again() {
     assert_eq!(refused.code, "busy");
 }
 
+/// The owner of a terminal on an approved laptop, with the client of that laptop. The client knows
+/// the identity of the owner and of each other person in `known`.
+fn owner_on_a_laptop(
+    address: &str,
+    storage: &std::path::Path,
+    known: &[&crate::identity::pins::IdentityBundle],
+) -> (BackendClient, Credentials, DeviceKeys, String) {
+    let network = client(address, storage);
+    let (laptop, bundle) = crate::projects::crypto_tests::person();
+    let owner = bundle.user_id.clone();
+    network.assume_identity(crate::network::Identity {
+        user_id: owner.clone(),
+        device_id: laptop.device_id.clone(),
+        display_name: "Owner".into(),
+        enrolled: true,
+    });
+    let credentials = network.credentials().unwrap();
+    for bundle in std::iter::once(&bundle).chain(known.iter().copied()) {
+        let identity =
+            crate::identity::pins::Pins::without_time(bundle, &bundle.root().unwrap()).unwrap();
+        network.keep_identity(&credentials, &bundle.user_id, &identity, "kept".to_owned());
+    }
+    (network, credentials, laptop, owner)
+}
+
 #[tokio::test]
-async fn a_project_member_enters_a_project_terminal_only_as_a_friend_that_the_owner_signed() {
+async fn only_a_device_with_the_key_that_the_identity_of_its_person_names_enters_a_terminal() {
+    let address = server(|_| (304, String::new())).await;
     let storage = tempfile::tempdir().unwrap();
-    let network = BackendClient::new(crate::network::BackendConfig {
-        api_url: "http://127.0.0.1:9/".parse().unwrap(),
-        issuer: "http://127.0.0.1:9".into(),
-        client_id: "test".into(),
-        scopes: vec![],
-        data_root: storage.path().to_owned(),
-        secret_service: "test".into(),
-        isolated: true,
+    let (network, credentials, laptop, owner) = owner_on_a_laptop(&address, storage.path(), &[]);
+    let (publication, _host) = publication(&published(&owner, &laptop.device_id, None, &[]), &[]);
+    let viewers = Viewers::default();
+    let enters = async |device: &str, key: &[u8]| {
+        admit(
+            &network,
+            &publication,
+            &credentials,
+            (&owner, device),
+            key,
+            &viewers,
+        )
+        .await
+        .map_err(|refused| refused.code)
+    };
+
+    assert_eq!(
+        enters(&laptop.device_id, laptop.signing_public()).await,
+        Ok(())
+    );
+    let stranger = DeviceKeys::generate().unwrap();
+    assert_eq!(
+        enters(&laptop.device_id, stranger.signing_public()).await,
+        Err("access".to_owned()),
+        "a device that shows another key than its certificate is refused"
+    );
+    assert_eq!(
+        enters(&stranger.device_id, laptop.signing_public()).await,
+        Err("access".to_owned()),
+        "a device that the identity does not list is refused"
+    );
+}
+
+#[tokio::test]
+async fn the_host_serves_a_terminal_only_while_the_server_names_this_computer_this_owner_and_this_run()
+ {
+    let storage = tempfile::tempdir().unwrap();
+    let said = Arc::new(std::sync::Mutex::new(String::new()));
+    let given = Arc::clone(&said);
+    let address = server(move |_| (200, given.lock().unwrap().clone())).await;
+    let (network, credentials, laptop, owner) = owner_on_a_laptop(&address, storage.path(), &[]);
+    let terminal = published(&owner, &laptop.device_id, None, &[]);
+    let (publication, _host) = publication(&terminal, &[]);
+
+    *said.lock().unwrap() = terminal.to_string();
+    current_publication(&network, &publication, &credentials)
+        .await
+        .unwrap();
+    for (field, another) in [
+        ("incarnationId", json!(Uuid::now_v7())),
+        ("hostDeviceId", json!("another computer")),
+        ("ownerUserId", json!("another person")),
+    ] {
+        let mut changed = terminal.clone();
+        changed[field] = another;
+        *said.lock().unwrap() = changed.to_string();
+        assert!(
+            matches!(
+                current_publication(&network, &publication, &credentials).await,
+                Err(Error::Stale)
+            ),
+            "{field}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_review_cuts_each_view_that_lost_its_access_and_keeps_the_views_while_no_answer_comes()
+{
+    let (_, another_account) = crate::projects::crypto_tests::person();
+    let storage = tempfile::tempdir().unwrap();
+    let answers = Arc::new(std::sync::Mutex::new([
+        (200, String::new()),
+        (304, String::new()),
+    ]));
+    let given = Arc::clone(&answers);
+    let address = server(move |request| {
+        let terminal = request.starts_with("GET /api/sessions/");
+        given.lock().unwrap()[usize::from(!terminal)].clone()
     })
-    .unwrap();
+    .await;
+    let (network, credentials, laptop, owner) = owner_on_a_laptop(&address, storage.path(), &[]);
+    let terminal = published(&owner, &laptop.device_id, None, &["friend"]);
+    let answer = |terminal: (u16, String), identity: (u16, String)| {
+        *answers.lock().unwrap() = [terminal, identity];
+    };
+    let (publication, _host) = publication(&terminal, &[]);
+    let viewers = Viewers::default();
+    let view = |user: &str, device: &str, key: &[u8]| {
+        let cancel = CancellationToken::new();
+        viewers.lock().unwrap().insert(
+            Uuid::now_v7(),
+            Admitted {
+                user: user.to_owned(),
+                device: device.to_owned(),
+                key: key.to_vec(),
+                cancel: cancel.clone(),
+            },
+        );
+        cancel
+    };
+    let stranger = DeviceKeys::generate().unwrap();
+    let own = view(&owner, &laptop.device_id, laptop.signing_public());
+    let another_key = view(&owner, &laptop.device_id, stranger.signing_public());
+    let removed_device = view(&owner, &stranger.device_id, stranger.signing_public());
+    let not_chosen = view("friend", "phone", &[1; 32]);
+
+    answer((200, terminal.to_string()), (304, String::new()));
+    review(&network, &publication, &credentials, &viewers)
+        .await
+        .unwrap();
+    assert!(!own.is_cancelled());
+    assert!(
+        another_key.is_cancelled(),
+        "a view whose device now has another key ends"
+    );
+    assert!(
+        removed_device.is_cancelled(),
+        "a view of a device that left the identity ends"
+    );
+    assert!(
+        not_chosen.is_cancelled(),
+        "a view of a person whom only the server lists ends"
+    );
+
+    for silent in [
+        ((503, String::new()), (304, String::new())),
+        ((200, terminal.to_string()), (503, String::new())),
+    ] {
+        answer(silent.0, silent.1);
+        review(&network, &publication, &credentials, &viewers)
+            .await
+            .unwrap();
+        assert!(
+            !own.is_cancelled(),
+            "a check that got no answer ends no view"
+        );
+    }
+
+    answer(
+        (200, terminal.to_string()),
+        (200, serde_json::to_string(&another_account).unwrap()),
+    );
+    review(&network, &publication, &credentials, &viewers)
+        .await
+        .unwrap();
+    assert!(
+        own.is_cancelled(),
+        "a view ends when the server gives an identity that does not hold"
+    );
+
+    answer((404, String::new()), (304, String::new()));
+    assert!(
+        review(&network, &publication, &credentials, &viewers)
+            .await
+            .is_err(),
+        "a terminal that the server refuses ends the review"
+    );
+}
+
+#[tokio::test]
+async fn a_terminal_closes_only_on_a_request_that_a_device_of_a_person_with_access_signed() {
+    use crate::network::{crypto, wire::CloseRequest};
+    use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+    let (phone, outsider) = crate::projects::crypto_tests::person();
+    let storage = tempfile::tempdir().unwrap();
+    let friend_identity = Arc::new(std::sync::Mutex::new(503));
+    let removed = Arc::new(AtomicU64::new(0));
+    let (status, deleted) = (Arc::clone(&friend_identity), Arc::clone(&removed));
+    let address = server(move |request| {
+        if request.starts_with("DELETE /api/sessions/") && request.contains("/close-request?") {
+            deleted.fetch_add(1, Ordering::Relaxed);
+            return (200, "{}".to_owned());
+        }
+        (*status.lock().unwrap(), String::new())
+    })
+    .await;
+    let (network, credentials, laptop, owner) =
+        owner_on_a_laptop(&address, storage.path(), &[&outsider]);
+    let (publication, mut host) = publication(
+        &published(&owner, &laptop.device_id, None, &["friend"]),
+        &["friend"],
+    );
+    let dto = publication.dto.read().await.clone();
+    let asked = async |user: &str, device: &str, signer: &DeviceKeys| {
+        let preimage = crypto::terminal_close_preimage(
+            &dto.owner_user_id,
+            dto.id,
+            dto.incarnation_id,
+            user,
+            device,
+        )
+        .unwrap();
+        publication.dto.write().await.close_request = Some(CloseRequest {
+            user_id: user.to_owned(),
+            device_id: device.to_owned(),
+            signature: BASE64.encode(crypto::sign(signer.signing_key(), &preimage).unwrap()),
+        });
+        close_when_asked(&network, &publication, &credentials)
+            .await
+            .unwrap();
+    };
+
+    asked("friend", "phone", &phone).await;
+    assert_eq!(
+        removed.load(Ordering::Relaxed),
+        0,
+        "a request stays while the identity of its person got no answer"
+    );
+    *friend_identity.lock().unwrap() = 304;
+    asked("friend", "phone", &phone).await;
+    assert_eq!(
+        removed.load(Ordering::Relaxed),
+        1,
+        "a request of a person whose identity the host cannot have is removed"
+    );
+    asked(&outsider.user_id, &phone.device_id, &phone).await;
+    assert_eq!(
+        removed.load(Ordering::Relaxed),
+        2,
+        "a request of a person without access is removed, although their own device signed it"
+    );
+    asked(&owner, &laptop.device_id, &phone).await;
+    assert_eq!(
+        removed.load(Ordering::Relaxed),
+        3,
+        "a request that another key signed than the key of its device is removed"
+    );
+    assert!(host.try_recv().is_err());
+
+    asked(&owner, &laptop.device_id, &laptop).await;
+    assert!(matches!(
+        host.try_recv(),
+        Ok(HostRequest::Control {
+            control: TerminalControl::Close,
+            ..
+        })
+    ));
+    assert_eq!(removed.load(Ordering::Relaxed), 3);
+}
+
+#[tokio::test]
+async fn a_person_enters_only_by_the_choice_of_the_owner_and_never_by_the_list_of_the_server() {
+    let storage = tempfile::tempdir().unwrap();
+    let network = client("http://127.0.0.1:9", storage.path());
     network.assume_identity(crate::network::Identity {
         user_id: "owner".into(),
         device_id: "laptop".into(),
@@ -724,31 +1089,21 @@ async fn a_project_member_enters_a_project_terminal_only_as_a_friend_that_the_ow
         enrolled: true,
     });
     network.sign_friends(&["friend"]).await;
-    let (session, incarnation, project) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
-    let dto: SessionDto = serde_json::from_value(json!({
-        "id":session,"incarnationId":incarnation,"name":"Terminal","ownerUserId":"owner","ownerName":"Owner",
-        "hostDeviceId":"laptop","hostName":"Laptop","projectId":project,"projectName":"Team",
-        "sharedWith":["friend","listed"],"authorizationRevision":1,"hostOnline":true,
-        "projectSequence":1,"hidden":false
-    }))
-    .unwrap();
-    let info = LocalPublication {
-        session_id: session,
-        incarnation_id: incarnation,
-        name: "Terminal".into(),
-        project_id: Some(project),
-        project_sequence: 1,
-        shared_with: BTreeSet::new(),
-        restored_from: None,
-    };
-    let (requests, _host) = mpsc::channel(1);
-    let (_frames, output) = broadcast::channel(1);
-    let publication = Publication::new(info, requests, output, watch::channel(None).1, dto);
     let credentials = network.credentials().unwrap();
-    assert!(allowed(&network, &publication, &credentials, "friend").await);
+    let project = Uuid::now_v7();
+    let (in_project, _host) = publication(
+        &published("owner", "laptop", Some(project), &["friend", "listed"]),
+        &[],
+    );
+    assert!(allowed(&network, &in_project, &credentials, "friend").await);
     assert!(
-        !allowed(&network, &publication, &credentials, "listed").await,
+        !allowed(&network, &in_project, &credentials, "listed").await,
         "a member whom only the server counts as a friend stays out"
+    );
+    let (alone, _host) = publication(&published("owner", "laptop", None, &["friend"]), &[]);
+    assert!(
+        !allowed(&network, &alone, &credentials, "friend").await,
+        "outside a project a friend whom only the server lists stays out"
     );
 }
 

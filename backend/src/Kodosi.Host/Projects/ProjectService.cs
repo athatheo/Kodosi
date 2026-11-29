@@ -75,8 +75,16 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         var people = ProjectMembership.PeopleOf(db, id);
         var members = await db.Users.AsNoTracking().Where(u => people.Contains(u.Id))
             .OrderBy(u => u.Handle).Select(u => new { userId = u.Id, u.Handle, u.DisplayName, isOwner = u.Id == project.OwnerUserId }).ToListAsync(ct);
-        return new { project = new { project.Id, project.Name, project.OwnerUserId }, members };
+        return new { project = new { project.Id, project.Name, project.OwnerUserId }, members, friendOnly = await FriendOnlyAsync(id, userId, ct) };
     }
+
+    // A terminal in a project reaches only the friends of its owner. A member who is not one learns
+    // whose terminals wait for a friendship and how many, and nothing else of them.
+    private async Task<object> FriendOnlyAsync(Guid id, Guid userId, CancellationToken ct) =>
+        await TerminalsOf(id).AsNoTracking()
+            .Where(x => x.OwnerUserId != userId && !db.Friendships.Any(f => f.Accepted
+                && ((f.FirstUserId == x.OwnerUserId && f.SecondUserId == userId) || (f.FirstUserId == userId && f.SecondUserId == x.OwnerUserId))))
+            .GroupBy(x => x.OwnerUserId).Select(group => new { userId = group.Key, terminals = group.Count() }).ToListAsync(ct);
 
     public async Task CreateAsync(Guid userId, CreateProject body, CancellationToken ct)
     {

@@ -3358,6 +3358,18 @@
         <translation>프로젝트 나가기…</translation>
     </message>
     <message>
+        <source>%1 shares terminals here with friends only.</source>
+        <translation>%1 님은 여기의 터미널을 친구와만 공유합니다.</translation>
+    </message>
+    <message>
+        <source>Request sent</source>
+        <translation>요청을 보냈습니다</translation>
+    </message>
+    <message>
+        <source>Add friend</source>
+        <translation>친구 추가</translation>
+    </message>
+    <message>
         <source>Terminal</source>
         <translation>터미널</translation>
     </message>

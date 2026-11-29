@@ -389,6 +389,8 @@
     <string name="shared_by_in">Μοιράστηκε από %1$s στο έργο %2$s</string>
     <string name="add_my_terminal">Προσθήκη ενός από τα τερματικά μου</string>
     <string name="project_terminals_caption">Μοιραστείτε ένα από τα τερματικά σας σε αυτό το έργο. Οι φίλοι σας στο έργο αποκτούν πλήρη έλεγχο.</string>
+    <string name="friend_only_terminals">Τα τερματικά του χρήστη %1$s εδώ είναι μόνο για φίλους.</string>
+    <string name="request_sent">Το αίτημα στάλθηκε</string>
     <string name="in_project">Στο έργο %1$s</string>
     <string name="close_terminal">Κλείσιμο τερματικού</string>
     <string name="close_terminal_message">Αυτό τερματίζει το τερματικό και τα προγράμματά του για όλους.</string>

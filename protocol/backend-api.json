@@ -1,5 +1,5 @@
 {
-  "apiContractVersion": 37,
+  "apiContractVersion": 38,
   "oldestApiContractVersion": 35,
   "authContractVersion": 1,
   "compatibility": {
@@ -52,7 +52,8 @@
     "administration": "owner; membership updates require the hosting device",
     "friendshipGrantsSessions": false,
     "projectMembershipGrantsSessions": true,
-    "projects": "the current members of the project to which the terminal was shared who are accepted friends of its owner, including later members; the end of the friendship ends the access"
+    "projects": "the current members of the project to which the terminal was shared who are accepted friends of its owner, including later members; the end of the friendship ends the access",
+    "friendOnly": "GET /api/projects/{id} gives as friendOnly the userId of each other member whose running terminals in the project the caller cannot use because the two are not friends, with the count of those terminals as terminals and nothing else of them"
   },
   "sessionPublication": {
     "identity": [

@@ -15360,6 +15360,10 @@
                     "displayName": {
                       "type": "string"
                     },
+                    "friendOnlyTerminals": {
+                      "format": "u32",
+                      "type": "integer"
+                    },
                     "handle": {
                       "type": "string"
                     },
@@ -15374,7 +15378,8 @@
                     "userId",
                     "handle",
                     "displayName",
-                    "isOwner"
+                    "isOwner",
+                    "friendOnlyTerminals"
                   ],
                   "type": "object"
                 },
@@ -20363,7 +20368,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 122,
+  "protocolVersion": 123,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,
