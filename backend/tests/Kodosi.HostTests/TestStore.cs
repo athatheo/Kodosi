@@ -33,7 +33,9 @@ internal sealed class TestStore : IAsyncDisposable
             .UseNpgsql(Db.Database.GetConnectionString()).AddInterceptors(interceptors).Options)) { Plans = Plans };
     public async Task AssertWaitsForALockAsync(Task work)
     {
-        var ct = TestContext.Current.CancellationToken;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        var ct = limit.Token;
         while (!work.IsCompleted && !await Db.Database
                    .SqlQuery<bool>($"SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') AS \"Value\"")
                    .SingleAsync(ct))
