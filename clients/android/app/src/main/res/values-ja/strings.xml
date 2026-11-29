@@ -229,6 +229,8 @@
     <string name="computer_awake_always">Kodosi の実行中は、%1$s が自動でスリープすることはありません。バッテリー駆動中は、エージェントの作業中だけスリープしません。</string>
     <string name="computer_awake_never">エージェントの作業中でも、%1$s はスリープすることがあります。その場合、スリープが解除されるまでエージェントは一時停止します。</string>
     <string name="change_while_online">オンラインのときに変更できます。</string>
+    <string name="computer_asleep">スリープ中</string>
+    <string name="computer_agents">エージェント</string>
     <string name="wake_computer">スリープ解除</string>
     <string name="waking">スリープ解除中…</string>
     <string name="wake_named">%1$s のスリープを解除</string>

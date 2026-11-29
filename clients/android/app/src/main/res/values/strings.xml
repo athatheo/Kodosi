@@ -237,6 +237,8 @@
     <string name="computer_awake_always">%1$s does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</string>
     <string name="computer_awake_never">%1$s can go to sleep while an agent works. The agent then pauses until it wakes.</string>
     <string name="change_while_online">You can change this while it is online.</string>
+    <string name="computer_asleep">Asleep</string>
+    <string name="computer_agents">Agents</string>
     <string name="wake_computer">Wake</string>
     <string name="waking">Waking…</string>
     <string name="wake_named">Wake %1$s</string>

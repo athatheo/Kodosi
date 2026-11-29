@@ -229,6 +229,8 @@
     <string name="computer_awake_always">Kodosi가 실행되는 동안에는 %1$s이(가) 스스로 잠자기로 전환되지 않아요. 배터리로 작동할 때는 에이전트가 작업하는 동안에만 깨어 있어요.</string>
     <string name="computer_awake_never">에이전트가 작업하는 동안에도 %1$s이(가) 잠자기로 전환될 수 있어요. 그러면 깨어날 때까지 에이전트가 일시 정지돼요.</string>
     <string name="change_while_online">온라인일 때 변경할 수 있어요.</string>
+    <string name="computer_asleep">잠자기 중</string>
+    <string name="computer_agents">에이전트</string>
     <string name="wake_computer">깨우기</string>
     <string name="waking">깨우는 중…</string>
     <string name="wake_named">%1$s 깨우기</string>

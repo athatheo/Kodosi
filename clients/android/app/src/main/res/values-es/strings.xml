@@ -229,6 +229,8 @@
     <string name="computer_awake_always">%1$s no se suspende por sí solo mientras Kodosi está en marcha. Con batería, solo se mantiene despierto mientras trabajan los agentes.</string>
     <string name="computer_awake_never">%1$s puede suspenderse mientras un agente trabaja. El agente queda en pausa hasta que se reactive.</string>
     <string name="change_while_online">Puedes cambiarlo mientras esté en línea.</string>
+    <string name="computer_asleep">Suspendido</string>
+    <string name="computer_agents">Agentes</string>
     <string name="wake_computer">Reactivar</string>
     <string name="waking">Reactivando…</string>
     <string name="wake_named">Reactivar %1$s</string>

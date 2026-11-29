@@ -229,6 +229,8 @@
     <string name="computer_awake_always">Ο υπολογιστής %1$s δεν μπαίνει μόνος του σε ύπνο όσο τρέχει το Kodosi. Με μπαταρία, μένει ξύπνιος μόνο όσο δουλεύουν agents.</string>
     <string name="computer_awake_never">Ο υπολογιστής %1$s μπορεί να μπει σε ύπνο όσο δουλεύει ένας agent. Ο agent τότε σταματά προσωρινά μέχρι να ξυπνήσει ο υπολογιστής.</string>
     <string name="change_while_online">Μπορείτε να το αλλάξετε όσο είναι συνδεδεμένος.</string>
+    <string name="computer_asleep">Σε ύπνο</string>
+    <string name="computer_agents">Agents</string>
     <string name="wake_computer">Αφύπνιση</string>
     <string name="waking">Αφύπνιση…</string>
     <string name="wake_named">Αφύπνιση %1$s</string>

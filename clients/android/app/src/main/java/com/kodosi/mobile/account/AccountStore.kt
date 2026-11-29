@@ -24,6 +24,8 @@ data class DeviceRequest(val deviceLabel: String)
 @Serializable
 data class ComputerPower(
     val deviceId: String,
+    val system: String? = null,
+    val wakes: String? = null,
     val note: String? = null,
     val problem: String? = null,
     val sleepWarning: String? = null,
@@ -33,6 +35,9 @@ data class ComputerPower(
     val keepAwake: String = "agents"
 ) {
     val waking: Boolean get() = busy == "waking"
+
+    /** The computer is offline, and a wake can reach it now or is on its way. */
+    val asleep: Boolean get() = canWake || waking
 }
 
 @Serializable

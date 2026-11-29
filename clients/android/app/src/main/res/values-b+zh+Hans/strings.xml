@@ -229,6 +229,8 @@
     <string name="computer_awake_always">Kodosi 运行时，%1$s 不会自行进入睡眠。使用电池时，仅在 Agent 工作时保持唤醒。</string>
     <string name="computer_awake_never">Agent 工作时，%1$s 仍可能进入睡眠。Agent 会暂停，直到它被唤醒。</string>
     <string name="change_while_online">它在线时你可以更改此设置。</string>
+    <string name="computer_asleep">睡眠中</string>
+    <string name="computer_agents">Agent</string>
     <string name="wake_computer">唤醒</string>
     <string name="waking">正在唤醒…</string>
     <string name="wake_named">唤醒 %1$s</string>

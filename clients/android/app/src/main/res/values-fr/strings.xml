@@ -229,6 +229,8 @@
     <string name="computer_awake_always">%1$s ne se met pas en veille de lui-même tant que Kodosi fonctionne. Sur batterie, il ne reste éveillé que pendant le travail des agents.</string>
     <string name="computer_awake_never">%1$s peut se mettre en veille pendant qu\'un agent travaille. L\'agent est alors en pause jusqu\'à son réveil.</string>
     <string name="change_while_online">Vous pouvez le modifier pendant qu\'il est en ligne.</string>
+    <string name="computer_asleep">En veille</string>
+    <string name="computer_agents">Agents</string>
     <string name="wake_computer">Réveiller</string>
     <string name="waking">Réveil…</string>
     <string name="wake_named">Réveiller %1$s</string>
