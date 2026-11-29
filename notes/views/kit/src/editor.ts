@@ -356,7 +356,7 @@ export class Editor {
   }
 
   /** Moves the caret to a position in a text line, or the focus to a drawing. */
-  private put(place: Place): void {
+  private put(place: Place, reveal = true): void {
     const element = this.elements[place.line];
     if (!element) return;
     const selection = getSelection();
@@ -374,7 +374,14 @@ export class Editor {
       selection?.removeAllRanges();
       selection?.addRange(range);
     }
-    element.scrollIntoView({ block: "nearest" });
+    if (reveal) element.scrollIntoView({ block: "nearest" });
+  }
+
+  /** The caret, while a run of text has the focus. */
+  private typing(): Place | undefined {
+    const active = document.activeElement;
+    const run = active?.parentElement === this.root && active.classList.contains("text");
+    return run ? this.selected()?.to : undefined;
   }
 
   private now(): Moment {
@@ -729,8 +736,11 @@ export class Editor {
   private begin(): number {
     const id = crypto.randomUUID().slice(0, 8);
     const lines = [...this.page.lines, { kind: "ink", text: id } as const];
+    // The run that keeps the focus is filled again, which leaves the caret at its start.
+    const caret = this.typing();
     this.page = { lines, inks: { ...this.page.inks, [id]: { height: NEW_DRAWING, strokes: [] } } };
     this.render();
+    if (caret) this.put(caret, false);
     return lines.length - 1;
   }
 
@@ -743,8 +753,10 @@ export class Editor {
       this.lineAt(line)?.replaceChildren(picture(ink));
     } else {
       const lines = this.page.lines.toSpliced(line, 1);
+      const caret = this.typing();
       this.page = { lines: lines.length ? lines : [BLANK], inks: this.page.inks };
       this.render();
+      if (caret) this.put({ line: caret.line - (caret.line > line ? 1 : 0), at: caret.at }, false);
     }
     if (alike(this.page, before.page)) return;
     this.remember(before);
