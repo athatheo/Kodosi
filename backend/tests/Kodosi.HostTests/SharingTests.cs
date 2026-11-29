@@ -213,6 +213,43 @@ public sealed class SharingTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ATerminalOfAProjectIsSharedAndLeftOnlyThroughItsProjectAndAnOwnerNeitherLeavesNorSharesWithThemself()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
+        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct); await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        var project = new Project { Id = Guid.CreateVersion7(), Name = "Project", OwnerUserId = owner.User.Id };
+        store.Db.Projects.Add(project);
+        store.Db.ProjectMembers.Add(new ProjectMember { ProjectId = project.Id, UserId = friend.User.Id });
+        await store.Db.SaveChangesAsync(ct);
+        async Task<(Guid Id, Guid Incarnation, long Revision)> TerminalAsync(Guid? inProject)
+        {
+            var (id, incarnation) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+            var made = await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", inProject), ct);
+            return (id, incarnation, made.AuthorizationRevision);
+        }
+        async Task<int> RefusalAsync(Func<Task> change)
+        {
+            var status = (await Assert.ThrowsAsync<ApiException>(change)).Status;
+            store.Db.ChangeTracker.Clear();
+            return status;
+        }
+        var own = await TerminalAsync(null);
+        var shared = await TerminalAsync(project.Id);
+
+        Assert.Equal(400, await RefusalAsync(() => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
+            new(own.Id, own.Incarnation, "Terminal", owner.Device.Id, "Host", null, RestoredFrom: own.Id), ct)));
+        Assert.Equal(400, await RefusalAsync(() => store.Sessions.ShareAsync(own.Id, owner.User.Id, owner.Device.Id, new(own.Incarnation, own.Revision, [owner.User.Id]), ct)));
+        Assert.Equal(400, await RefusalAsync(() => store.Sessions.LeaveAsync(own.Id, owner.User.Id, new(own.Incarnation, own.Revision), ct)));
+        Assert.Equal(409, await RefusalAsync(() => store.Sessions.ShareAsync(shared.Id, owner.User.Id, owner.Device.Id, new(shared.Incarnation, shared.Revision, [friend.User.Id]), ct)));
+        Assert.Equal(409, await RefusalAsync(() => store.Sessions.LeaveAsync(shared.Id, friend.User.Id, new(shared.Incarnation, shared.Revision), ct)));
+        Assert.Empty(await store.Db.SessionMembers.AsNoTracking().ToListAsync(ct));
+        Assert.Equal([own.Id, shared.Id], (await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, ct)).Select(x => x.Id).Order());
+        Assert.Equal([shared.Id], (await store.Sessions.ListAsync(friend.User.Id, friend.Device.Id, ct)).Select(x => x.Id));
+    }
+
+    [Fact]
     public async Task RevocationIsCurrentStateAndOldGrantCannotResurrectIt()
     {
         await using var store = await TestStore.CreateAsync(postgres);
