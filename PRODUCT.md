@@ -113,7 +113,7 @@ does: into the running turn where the interface takes it there, else into the ag
 for its next turn, and otherwise it waits in Kodosi's queue. Stopping a turn never drops a message
 that the agent hasn't read. Agents that don't report chat events simply use the normal
 terminal view. Each terminal opens in whichever view its agent works in, across all devices, and
-each app remembers the view that a person picks for it.
+each device remembers the view that a person picks for it.
 
 ### People and agents are equals in a project
 Both humans and agents read and write the same project chat and tasks, and decide what to pick up
