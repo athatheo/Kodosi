@@ -7,6 +7,7 @@ using Kodosi.Admission;
 using Kodosi.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
@@ -120,7 +121,11 @@ public sealed class IntegrationTests(PostgresFixture postgres)
     {
         var ct = TestContext.Current.CancellationToken;
         var connection = await postgres.CreateDatabaseAsync(ct);
-        await using var app = new BackendApplication(connection);
+        var clock = new ManualClock();
+        await using var app = new BackendApplication(connection, services =>
+        {
+            services.RemoveAll<TimeProvider>(); services.AddSingleton<TimeProvider>(clock);
+        });
         using var owner = await app.EnrollAsync("owner");
         using var member = await app.EnrollAsync("member");
         using var outsider = await app.EnrollAsync("outsider");
@@ -153,6 +158,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, online.GetProperty("status").ValueKind);
 
         var status = new { program = "claude", state = "blocked", kind = "permission", attention = true };
+        clock.Advance(Kodosi.TerminalConnections.TerminalPresence.Spacing);
         await SendAsync(host, new { type = "status", sessionId = id, incarnationId = incarnation, status });
         var heard = (await TerminalAsync(viewer)).GetProperty("status");
         Assert.Equal("permission", heard.GetProperty("kind").GetString());
@@ -162,6 +168,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         Assert.False(listed.TryGetProperty("attention", out _));
         Assert.True((await CallAsync(owner, HttpMethod.Get, $"/api/sessions/{id}")).GetProperty("status").GetProperty("attention").GetBoolean());
 
+        clock.Advance(Kodosi.TerminalConnections.TerminalPresence.Spacing);
         await host.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, ct);
         var offline = await TerminalAsync(viewer);
         Assert.False(offline.GetProperty("online").GetBoolean());
@@ -177,7 +184,11 @@ public sealed class IntegrationTests(PostgresFixture postgres)
     public async Task ADeviceTellsWhereItsPersonIsWithinItsLimitAndAnUnknownPlaceEndsItsConnection()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(ct));
+        var clock = new ManualClock();
+        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(ct), services =>
+        {
+            services.RemoveAll<TimeProvider>(); services.AddSingleton<TimeProvider>(clock);
+        });
         using var owner = await app.EnrollAsync("owner");
         var directory = app.Services.GetRequiredService<Kodosi.TerminalConnections.ConnectionDirectory>();
         using var socket = await app.ConnectAsync(owner);
@@ -192,8 +203,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         await SendAsync(socket, new { type = "presence", state = "away" });
         await SendAsync(socket, new { type = "presence", state = "kodosi" });
         Assert.True(await AwayAsync());
-        // Refills 1 report/sec; wait 1.5s so timer jitter cannot wake before a token is available.
-        await Task.Delay(TimeSpan.FromSeconds(1.5), ct);
+        clock.Advance(TimeSpan.FromSeconds(1));
         await SendAsync(socket, new { type = "presence", state = "kodosi" });
         Assert.False(await AwayAsync());
 
@@ -204,12 +214,12 @@ public sealed class IntegrationTests(PostgresFixture postgres)
     [Fact]
     public async Task BaselineHasOnlyCurrentStateAndRefusesAnUnknownDatabase()
     {
-        var connection = await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
+        var connection = await postgres.CreateEmptyDatabaseAsync(TestContext.Current.CancellationToken);
         await using var db = PostgresFixture.Context(connection);
         await DatabaseSetup.MigrateAsync(db, TestContext.Current.CancellationToken);
         Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync(TestContext.Current.CancellationToken));
         await DatabaseSetup.MigrateAsync(db, TestContext.Current.CancellationToken);
-        var oldConnection = await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
+        var oldConnection = await postgres.CreateEmptyDatabaseAsync(TestContext.Current.CancellationToken);
         await using var old = PostgresFixture.Context(oldConnection);
         await old.Database.ExecuteSqlRawAsync("CREATE TABLE legacy_marker (id integer); INSERT INTO legacy_marker VALUES (17)", TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<InvalidOperationException>(() => DatabaseSetup.MigrateAsync(old, TestContext.Current.CancellationToken));

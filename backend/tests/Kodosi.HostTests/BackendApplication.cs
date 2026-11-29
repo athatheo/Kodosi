@@ -23,7 +23,7 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
     : WebApplicationFactory<Program>
 {
     public const string Issuer = "https://auth.kodosi.com/realms/kodosi";
-    private readonly RSA key = RSA.Create(2048);
+    private static readonly RSA Key = RSA.Create(2048);
     protected override void ConfigureWebApplicationBuilder(IHostApplicationBuilder builder) =>
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -36,20 +36,13 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
         builder.ConfigureTestServices(services => services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
         {
             var config = new OpenIdConnectConfiguration { Issuer = Issuer };
-            config.SigningKeys.Add(new RsaSecurityKey(key));
+            config.SigningKeys.Add(new RsaSecurityKey(Key));
             options.ConfigurationManager = new Microsoft.IdentityModel.Protocols.StaticConfigurationManager<OpenIdConnectConfiguration>(config);
         }));
         if (configure is not null) builder.ConfigureTestServices(configure);
     }
 
-    protected override IHost CreateHost(IHostBuilder builder)
-    {
-        using (var db = PostgresFixture.Context(connection))
-            Kodosi.Data.DatabaseSetup.MigrateAsync(db, CancellationToken.None).GetAwaiter().GetResult();
-        return base.CreateHost(builder);
-    }
-
-    public string Token(string subject, string audience = "kodosi-app", DateTimeOffset? authenticatedAt = null, TimeSpan? lifetime = null)
+    public string Token(string subject, string audience = "kodosi-app", DateTimeOffset? authenticatedAt = null, DateTimeOffset? expires = null)
     {
         Dictionary<string, object> claims = new() { ["sub"] = subject, ["preferred_username"] = subject };
         if (authenticatedAt is { } at) claims["auth_time"] = at.ToUnixTimeSeconds();
@@ -59,8 +52,8 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
             Audience = audience,
             Claims = claims,
             NotBefore = DateTime.UtcNow.AddMinutes(-1),
-            Expires = DateTime.UtcNow.Add(lifetime ?? TimeSpan.FromMinutes(10)),
-            SigningCredentials = new SigningCredentials(new RsaSecurityKey(key), SecurityAlgorithms.RsaSha256),
+            Expires = expires?.UtcDateTime ?? DateTime.UtcNow.AddMinutes(10),
+            SigningCredentials = new SigningCredentials(new RsaSecurityKey(Key), SecurityAlgorithms.RsaSha256),
         });
     }
 
@@ -169,7 +162,6 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
         var error = await Assert.ThrowsAnyAsync<Exception>(() => FrameAsync(socket));
         Assert.True(error is InvalidOperationException or WebSocketException or IOException, $"The socket did not end: {error.GetType().Name}");
     }
-    public override async ValueTask DisposeAsync() { await base.DisposeAsync(); key.Dispose(); }
 }
 
 internal static class TestJson
