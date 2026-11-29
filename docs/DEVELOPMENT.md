@@ -41,6 +41,7 @@ Run from the repository root (`just --list` shows every available recipe):
 
 | Command | Purpose |
 | --- | --- |
+| `just check` | Run the checks that cover the files your branch changed |
 | `just rust-cli-build` | Build the dev `kodosi` CLI |
 | `just agent-browser-build` | Build the pinned `agent-browser` binary next to the dev CLI |
 | `just documents-check` | Build, lint, and test document views and Rust crates |
@@ -53,11 +54,12 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just rust-check` | Run all Rust formatting, Clippy, dependency, Ghostty, and test checks |
 | `just backend-check` | Verify the .NET SDK pin, build, and run backend tests (DB tests require Docker) |
 | `just check-all` | Run Rust, documents, browser, stream, screen, backend, and translation checks |
-| `just mac-build`, `just mac-check` | Build or fully check the macOS app |
+| `just mac-build`, `just mac-check` | Build or check the macOS app |
+| `just mac-release-build`, `just ios-device-build` | Build the Release macOS app or the Release iOS app for devices, as a release does |
 | `just linux-build`, `just linux-check` | Build or fully check the Linux app |
 | `just windows-check` | Build and check the Windows app (run on Windows) |
 | `just windows-rust-lint` | Cross-lint the Windows Rust runtime in Docker from any host |
-| `just ios-build`, `just ios-check` | Build or fully check the iOS app |
+| `just ios-build`, `just ios-check` | Build or check the iOS app |
 | `just android-build`, `just android-check` | Build or fully check the Android app |
 | `just sign-in-check` | Lint and build the sign-in theme, and build and test its Keycloak extension (requires Docker) |
 | `just translations-check` | Verify every user-facing string is translated across all languages |
@@ -69,30 +71,32 @@ in [.gitleaksignore](../.gitleaksignore)). Release packaging recipes live in eac
 
 ## Before a pull request
 
-Run the checks covering everything you touched:
+Run `just check`. It runs the checks that cover the files your branch changed, one after another;
+`just check --list` only names them. The checks that pull requests repeat take their files from the
+workflows in `.github/workflows/`, and the app checks, which run only on a developer's computer,
+take theirs from `scripts/check.py`.
 
-| Area changed | Command |
-| --- | --- |
-| Runtime, protocol contract, or Rust dependency | `just rust-check` |
-| Live documents, shared browser, video streams, or screens | `just documents-check`, `just documents-app-check`, `just browser-check`, `just stream-check`, `just screen-check` |
-| Backend | `just backend-check` |
-| Sign-in theme or extension | `just sign-in-check` |
-| Any user-facing string | `just translations-check` |
-| Platform-gated (`cfg`) Rust runtime code | `just windows-rust-lint` (requires Docker) |
-| macOS, iOS, or shared Apple code | `just mac-check`, `just ios-check` |
-| Linux / Windows Qt app | `just linux-check` (Linux) or `just windows-check` (Windows) |
-| Android app | `just android-check` |
-| Update-site or engine-feed release scripts | `just release-test` |
+Each check waits for its turn: one check runs at a time in the worktrees of a checkout, because
+checks that run together slow each other and fail tests that have time limits.
 
-Pull request CI only re-runs the first five rows for fast feedback and does not build client apps.
-Nightly builds on `main` build the Linux app, Windows app, and Windows package. If you edited
-Linux/Windows client code without access to that OS (or platform-specific Rust code without
-Docker), trigger the `Linux app` or `Windows app` workflow manually against your branch and wait
-for it to pass:
+`just check` leaves three cases to you:
 
-```sh
-gh workflow run "Linux app" --ref <branch>
-```
+- A change of what a release builds and packs (Xcode project settings, build phases and their
+  scripts, bundled tools, notices, or code inside `#if DEBUG`): run `just mac-release-build` and
+  `just ios-device-build`.
+- Linux or Windows app code on a computer with another system: `just check` names the check that
+  it cannot run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and
+  wait for it to pass:
+
+  ```sh
+  gh workflow run "Linux app" --ref <branch>
+  ```
+
+- Platform-gated (`cfg`) Rust runtime code: `just check` adds `just windows-rust-lint`, which
+  needs Docker.
+
+Pull request CI repeats only the checks of its workflows and does not build client apps. Nightly
+builds on `main` build the Linux app, Windows app, and Windows package.
 
 ## Run the backend
 

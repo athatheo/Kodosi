@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Share build caches between linked Git worktrees: the main checkout, a lock, and fast copies.
 
-`worktree.py root` prints the main checkout for justfiles and shell scripts, and
-`worktree.py lock <lock-file> <command>` runs a command under the lock."""
+`worktree.py root` prints the main checkout for justfiles and shell scripts,
+`worktree.py lock <lock-file> <command>` runs a command under the lock, and
+`worktree.py turn <command>` runs a check when no other check of these worktrees runs."""
 
 # Xcode runs scripts importing this module with its own Python 3.9.
 from __future__ import annotations
@@ -13,8 +14,11 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import IO
+
+TURN = "KODOSI_CHECK_TURN"
 
 
 def shared_root(root: Path) -> Path:
@@ -35,34 +39,60 @@ def shared_root(root: Path) -> Path:
     return resolved
 
 
-@contextlib.contextmanager
-def file_lock(path: Path) -> Iterator[None]:
-    """Serialize shared cache writes across parallel worktrees."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as handle:
+def _locked(handle: IO[bytes]) -> bool:
+    try:
         if sys.platform == "win32":
             import msvcrt
 
-            while True:
-                handle.seek(0)
-                try:
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                    break
-                except OSError:
-                    time.sleep(0.2)
-            try:
-                yield
-            finally:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
 
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+@contextlib.contextmanager
+def file_lock(path: Path, waiting: Callable[[], None] | None = None) -> Iterator[None]:
+    """Serialize work across parallel worktrees. `waiting` runs once if another process has the lock."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as handle:
+        while not _locked(handle):
+            if waiting:
+                waiting()
+                waiting = None
+            time.sleep(0.2)
+        try:
+            yield
+        finally:
+            if sys.platform == "win32":
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def take_turn(command: list[str]) -> int:
+    """Run a check alone: checks that run together slow each other and fail tests that have time limits."""
+    if os.environ.get(TURN):
+        return subprocess.run(command, check=False).returncode
+    tools = shared_root(Path(__file__).resolve().parents[1]) / ".tools"
+    holder = tools / "check.turn.holder"
+
+    def waiting() -> None:
+        running = holder.read_text(encoding="utf-8").strip() if holder.is_file() else "another check"
+        print(f"[*] Waiting for a turn. Running now: {running}", file=sys.stderr, flush=True)
+
+    with file_lock(tools / "check.turn", waiting):
+        holder.write_text(f"{' '.join(command)} in {Path.cwd()} (process {os.getpid()})\n", encoding="utf-8")
+        return subprocess.run(command, env={**os.environ, TURN: "1"}, check=False).returncode
 
 
 def clone_or_copy(source: Path, destination: Path) -> None:
@@ -91,8 +121,10 @@ def main() -> None:
     if sys.argv[1:] == ["root"]:
         print(shared_root(Path(__file__).resolve().parents[1]).as_posix())
         return
+    if len(sys.argv) > 2 and sys.argv[1] == "turn":
+        sys.exit(take_turn(sys.argv[2:]))
     if len(sys.argv) < 4 or sys.argv[1] != "lock":
-        raise SystemExit("usage: worktree.py root | lock <lock-file> <command> [argument ...]")
+        raise SystemExit("usage: worktree.py root | turn <command> [argument ...] | lock <lock-file> <command> [argument ...]")
     with file_lock(Path(sys.argv[2])):
         sys.exit(subprocess.run(sys.argv[3:], check=False).returncode)
 
