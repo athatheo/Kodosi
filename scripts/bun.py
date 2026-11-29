@@ -4,16 +4,17 @@
 # Xcode runs this with its own Python 3.9.
 import hashlib
 import platform
-import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
+from worktree import file_lock, shared_root
+
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = (ROOT / ".bun-version").read_text("utf-8").strip()
-TOOLS = ROOT / ".tools" / "bun"
+TOOLS = shared_root(ROOT) / ".tools" / "bun"
 RELEASE = f"https://github.com/oven-sh/bun/releases/download/bun-v{VERSION}"
 SYSTEMS = {"darwin": "darwin", "linux": "linux", "win32": "windows"}
 
@@ -21,7 +22,9 @@ SYSTEMS = {"darwin": "darwin", "linux": "linux", "win32": "windows"}
 def bun() -> Path:
     program = TOOLS / VERSION / ("bun.exe" if sys.platform == "win32" else "bun")
     if not program.is_file():
-        install(program)
+        with file_lock(TOOLS / ".lock"):
+            if not program.is_file():
+                install(program)
     return program
 
 
@@ -40,9 +43,6 @@ def install(program: Path) -> None:
             sys.exit(f"The download of Bun {VERSION} differs from its release.")
         with zipfile.ZipFile(archive) as files:
             data = files.read(f"{name}/{program.name}")
-    for other in TOOLS.glob("*"):
-        if other.name != VERSION:
-            shutil.rmtree(other, ignore_errors=True)
     program.parent.mkdir(parents=True, exist_ok=True)
     part = program.with_name(f"{program.name}.part")
     part.write_bytes(data)

@@ -135,13 +135,17 @@ workspace = true
 debug = "line-tables-only"
 split-debuginfo = "off"
 
+# Release builds check the app locally; shipped builds use dist.
 [profile.release]
-codegen-units = 1
-lto = "fat"
 opt-level = 3
 overflow-checks = true
 panic = "unwind"
 strip = "symbols"
+
+[profile.dist]
+inherits = "release"
+codegen-units = 1
+lto = "fat"
 
 [profile.dev.package."*"]
 debug = false

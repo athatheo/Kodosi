@@ -17,20 +17,29 @@ APPS = {
 }
 
 
-def intermediates(folder: str, project: str, scheme: str) -> Path | None:
+def intermediates(folder: str, project: str, scheme: str) -> list[Path]:
     if not (CLIENTS / folder / project / "project.pbxproj").exists():
-        return None
-    command = ["xcodebuild", "-project", project, "-scheme", scheme, "-showBuildSettings", "-json"]
-    output = subprocess.run(command, cwd=CLIENTS / folder, capture_output=True, text=True, check=True)
-    root = Path(json.loads(output.stdout)[0]["buildSettings"]["OBJROOT"])
-    return root if root.is_dir() else None
+        return []
+    roots: list[Path] = []
+    local_derived = CLIENTS / folder / "build/DerivedData"
+    candidates = [[]]
+    if local_derived.is_dir():
+        candidates.insert(0, ["-derivedDataPath", str(local_derived)])
+    for extra in candidates:
+        command = ["xcodebuild", "-project", project, "-scheme", scheme, "-showBuildSettings", "-json", *extra]
+        output = subprocess.run(command, cwd=CLIENTS / folder, capture_output=True, text=True, check=True)
+        root = Path(json.loads(output.stdout)[0]["buildSettings"]["OBJROOT"])
+        if root.is_dir() and root not in roots:
+            roots.append(root)
+    return roots
 
 
-def newest_texts(root: Path, project: str, target: str) -> list[Path]:
+def newest_texts(roots: list[Path], project: str, target: str) -> list[Path]:
     """The extracted texts of the newest build of a target, so that an old configuration does not
     bring back texts that the code no longer has."""
     builds = [
         build
+        for root in roots
         for build in root.glob(f"{project}.build/*/{target}*.build")
         if build.name in (f"{target}.build", f"{target}-t.build")
     ]
@@ -42,17 +51,17 @@ def main() -> int:
     remove_gone = "--remove-gone" in sys.argv[1:]
     check = "--check" in sys.argv[1:]
     roots = {folder: intermediates(folder, *app) for folder, app in APPS.items()}
-    if remove_gone and None in roots.values():
+    if remove_gone and not all(roots.values()):
         print("Build both apps before --remove-gone.", file=sys.stderr)
         return 1
     catalogs: dict[Path, list[Path]] = {}
-    for folder, root in roots.items():
-        if root is None:
+    for folder, folder_roots in roots.items():
+        if not folder_roots:
             continue
         catalog = CLIENTS / folder / "Resources/Localizable.xcstrings"
-        catalogs.setdefault(catalog, []).extend(newest_texts(root, APPS[folder][1], APPS[folder][1]))
+        catalogs.setdefault(catalog, []).extend(newest_texts(folder_roots, APPS[folder][1], APPS[folder][1]))
         for module in (CLIENTS / "apple/Sources").glob("*/Resources/Localizable.xcstrings"):
-            texts = newest_texts(root, "KodosiApple", module.parent.parent.name)
+            texts = newest_texts(folder_roots, "KodosiApple", module.parent.parent.name)
             catalogs.setdefault(module, []).extend(texts)
     if not catalogs:
         print("Build the Mac or the iPhone app first.", file=sys.stderr)

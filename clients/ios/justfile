@@ -1,9 +1,14 @@
+main_checkout := `python3 ../../scripts/worktree.py root`
+derived_data := if main_checkout != `cd ../.. && pwd -P` { "-derivedDataPath build/DerivedData COMPILATION_CACHE_CAS_PATH=" + home_directory() + "/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" } else { "" }
 simulator := env('KODOSI_IOS_SIMULATOR', 'Kodosi iPhone 17 Pro')
 build_number := env('KODOSI_BUILD', '1')
-tools_dir := justfile_directory() + "/../apple/.tools"
-swiftlint := tools_dir + "/swiftlint/swiftlint"
-swiftformat := tools_dir + "/swiftformat/swiftformat"
-xcodegen := tools_dir + "/xcodegen/bin/xcodegen"
+tools_dir := main_checkout + "/clients/apple/.tools"
+swiftlint_version := trim(`sed -n 's/^SWIFTLINT_VERSION=//p' ../apple/Tools.env`)
+swiftformat_version := trim(`sed -n 's/^SWIFTFORMAT_VERSION=//p' ../apple/Tools.env`)
+xcodegen_version := trim(`sed -n 's/^XCODEGEN_VERSION=//p' ../apple/Tools.env`)
+swiftlint := tools_dir + "/swiftlint-" + swiftlint_version + "/swiftlint"
+swiftformat := tools_dir + "/swiftformat-" + swiftformat_version + "/swiftformat"
+xcodegen := tools_dir + "/xcodegen-" + xcodegen_version + "/bin/xcodegen"
 
 [private]
 default: build
@@ -14,7 +19,8 @@ tools-install:
 
 # Generate the Xcode project from project.yml.
 xcode-gen: tools-install
-    KODOSI_VERSION="$(cat ../../VERSION)" KODOSI_BUILD="{{ build_number }}" KODOSI_IOS_DEPLOYMENT_TARGET="$(cat ../apple/Config/iOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet
+    mkdir -p build
+    KODOSI_VERSION="$(cat ../../VERSION)" KODOSI_BUILD="{{ build_number }}" KODOSI_IOS_DEPLOYMENT_TARGET="$(cat ../apple/Config/iOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet --use-cache --cache-path build/xcodegen.cache
 
 # Lint Swift sources for the iOS app and notification extension.
 lint: tools-install
@@ -35,6 +41,7 @@ build: xcode-gen
         -scheme KodosiMobile \
         -configuration Debug \
         -destination 'generic/platform=iOS Simulator' \
+        {{ derived_data }} \
         build
 
 # Run unit tests on KODOSI_IOS_SIMULATOR (creating the simulator if missing).
@@ -46,6 +53,7 @@ test: xcode-gen
         -scheme KodosiMobile \
         -configuration Debug \
         -destination "id=$id" \
+        {{ derived_data }} \
         test
 
 # Build the Release app for iOS devices.
@@ -55,6 +63,7 @@ device-build: xcode-gen
         -configuration Release \
         -destination 'generic/platform=iOS' \
         -allowProvisioningUpdates \
+        {{ derived_data }} \
         build
 
 # Lint, test, build the iOS app for devices, and check translations.

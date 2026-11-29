@@ -1,6 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-cargo_tools_root := justfile_directory() + "/.tools/rust"
+main_checkout := `python3 scripts/worktree.py root`
+cargo_tools_root := main_checkout + "/.tools/rust"
 cargo_tools_bin := cargo_tools_root + "/bin"
 cargo_deny_version := "0.22.0"
 cargo_machete_version := "0.10.1"
@@ -9,10 +10,9 @@ ghostty_dir := env('KODOSI_GHOSTTY_DIR', justfile_directory() + "/terminal/ghost
 test_lints := "-D warnings -A clippy::unwrap_used -A clippy::expect_used"
 
 path_separator := if os_family() == "windows" { ";" } else { ":" }
-bun_bin := justfile_directory() + "/.tools/bun/" + trim(read(".bun-version"))
+bun_bin := main_checkout + "/.tools/bun/" + trim(read(".bun-version"))
 
-export PATH := bun_bin + path_separator + justfile_directory() + "/backend/.tools/dotnet" + path_separator + cargo_tools_bin + path_separator + env('PATH')
-export KODOSI_GHOSTTY_DIR := ghostty_dir
+export PATH := bun_bin + path_separator + main_checkout + "/backend/.tools/dotnet" + path_separator + cargo_tools_bin + path_separator + env('PATH')
 export KODOSI_CONPTY_DIR := env('KODOSI_CONPTY_DIR', justfile_directory() + "/runtime/target/debug")
 
 [private]
@@ -30,8 +30,8 @@ bun-install:
     @python3 scripts/bun.py > /dev/null
 
 [private]
-rust-tool-check tool:
-    @test -x "{{ cargo_tools_bin }}/{{ tool }}" || { printf '%s\n' 'Run just rust-tools-install first.' >&2; exit 1; }
+rust-tool-check tool version:
+    @"{{ cargo_tools_bin }}/{{ tool }}" --version 2>/dev/null | grep -qF "{{ version }}" || { printf '%s\n' 'Run just rust-tools-install first.' >&2; exit 1; }
 
 # Check Ghostty pins, digests, and notices without building.
 [group('ghostty')]
@@ -79,19 +79,17 @@ rust-format-check:
 # Lint both the full and viewer Rust workspace builds with Clippy.
 [group('rust')]
 rust-lint:
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins --examples -- -D warnings
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --tests -- {{ test_lints }}
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --bins -- -D warnings
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --tests -- {{ test_lints }}
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --all-targets -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --all-targets -- -D warnings
 
 # Check Rust dependency licenses and sources with cargo-deny.
 [group('rust')]
-rust-deny-check: (rust-tool-check "cargo-deny")
+rust-deny-check: (rust-tool-check "cargo-deny" cargo_deny_version)
     cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph bans licenses sources
 
 # Check app and Kodosi Browser Rust dependencies for security advisories with cargo-deny.
 [group('rust')]
-rust-advisories-check: (rust-tool-check "cargo-deny")
+rust-advisories-check: (rust-tool-check "cargo-deny" cargo_deny_version)
     cargo deny --manifest-path browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
     cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
 
@@ -106,7 +104,7 @@ bun-advisories-check: bun-install
 
 # Find unused Rust dependencies with cargo-machete.
 [group('rust')]
-rust-machete-check: (rust-tool-check "cargo-machete")
+rust-machete-check: (rust-tool-check "cargo-machete" cargo_machete_version)
     cargo machete --skip-target-dir runtime
 
 # Check that all Linux and Windows runtime Rust dependencies have license text.
@@ -136,8 +134,8 @@ conpty-install:
 # Run Rust tests for both the full and viewer builds.
 [group('rust')]
 rust-test: conpty-install
-    CARGO_INCREMENTAL=0 cargo test --manifest-path runtime/Cargo.toml --locked --workspace --all-targets
-    CARGO_INCREMENTAL=0 cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --all-targets
+    cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests
+    cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --tests
 
 # Generate protocol/desktop-runtime.json from Rust definitions (verified by tests).
 [group('protocol')]
@@ -153,7 +151,7 @@ rust-check: ghostty-check rust-format-check rust-lint rust-dependency-check rust
 documents-check: bun-install
     cd documents/views && bun ci && bun run build && bun run format:check && bun run test
     cargo fmt --manifest-path documents/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
     cd documents && cargo test --locked --workspace
 
 # Build the views, then lint the documents app, which has its own workspace and Cargo.lock.
@@ -161,7 +159,7 @@ documents-check: bun-install
 documents-app-check: bun-install
     cd documents/views && bun ci && bun run build
     cargo fmt --manifest-path documents/app/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path documents/app/Cargo.toml --locked --all-targets -- {{ test_lints }}
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path documents/app/Cargo.toml --locked --all-targets -- {{ test_lints }}
 
 # Run the documents app with one window per file; pass a file twice to simulate two users.
 [group('rust')]
@@ -175,8 +173,8 @@ documents-app-run *files: bun-install
 [group('rust')]
 browser-check:
     cargo fmt --manifest-path browser/crate/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path browser/crate/Cargo.toml --locked --all-targets -- {{ test_lints }}
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --all-targets -- {{ test_lints }}
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path browser/crate/Cargo.toml --locked --all-targets -- {{ test_lints }}
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --all-targets -- {{ test_lints }}
     cargo test --manifest-path browser/crate/Cargo.toml --locked
     python3 browser/build/build-engine.py --check
 
@@ -184,14 +182,14 @@ browser-check:
 [group('rust')]
 stream-check:
     cargo fmt --manifest-path stream/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path stream/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path stream/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
     cargo test --manifest-path stream/Cargo.toml --locked --workspace
 
 # Lint and test the screen crates: the host side of screen sharing and the "Kodosi Screen" helper.
 [group('rust')]
 screen-check:
     cargo fmt --manifest-path screen/Cargo.toml --all -- --check
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path screen/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path screen/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
     cargo test --manifest-path screen/Cargo.toml --locked --workspace
 
 # Install the backend packages in locked mode.
@@ -255,7 +253,7 @@ translations-check:
 apple-strings-sync:
     python3 clients/apple/scripts/sync-string-catalogs.py
 
-# Generate the Xcode project, test the shared Swift package and build the Debug Mac app.
+# Generate the Xcode project and build the Debug Mac app.
 [group('mac')]
 mac-build:
     just --justfile clients/macos/justfile build
@@ -280,10 +278,11 @@ ios-check: ios-rust-lint
 ios-rust-targets-install:
     rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
-# Lint the viewer runtime for iOS devices and the iOS simulator.
+# Lint the viewer runtime for iOS devices and the iOS simulator. Xcode passes its own environment to
+# the build scripts of the runtime it builds, so the lint keeps its own target folder.
 [group('ios')]
 ios-rust-lint:
-    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
+    CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --target-dir runtime/target/ios-lint -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings
 
 # Install the Rust target for Android devices and cargo-ndk in .tools/rust.
 [group('android')]
@@ -291,7 +290,7 @@ android-tools-install:
     rustup target add aarch64-linux-android
     cargo install --root "{{ cargo_tools_root }}" cargo-ndk --version {{ cargo_ndk_version }}
 
-# Build the viewer runtime for Android as a shared library, for the dev or release profile.
+# Build the viewer runtime for Android as a shared library, for the dev or dist profile.
 [group('android')]
 android-runtime-build profile="dev":
     just --justfile clients/android/justfile runtime-build {{ profile }}
@@ -382,3 +381,8 @@ sign-in-check: bun-install translations-check
 [group('release')]
 release-test:
     python3 -m unittest scripts/tests/test_update_site.py scripts/tests/test_engine_feed.py
+
+# Remove the Xcode builds of deleted worktrees and the tools of old pins (--dry-run lists them).
+[group('tools')]
+prune-caches *args:
+    python3 scripts/prune-caches.py {{ args }}

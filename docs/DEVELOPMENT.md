@@ -16,6 +16,11 @@ dependencies local to the repository:
   The recipes and app builds install it into `.tools/bun/` when they need it.
 - The sign-in Keycloak extension builds with Maven inside Docker, caching downloads in
   `.tools/maven/`.
+- Linked Git worktrees use the main checkout's pinned tools, while each worktree keeps its own
+  build output, so removing a worktree removes its builds. To share compiled Rust dependencies
+  between worktrees, set Cargo's `build.rustc-wrapper` to [sccache](https://github.com/mozilla/sccache)
+  in your user Cargo configuration. `just prune-caches --dry-run` lists what deleted worktrees and
+  old pins left behind.
 - Native client prerequisites live in the [macOS](../clients/macos/README.md),
   [Linux and Windows](../clients/qt/README.md), [iOS](../clients/ios/README.md), and
   [Android](../clients/android/README.md) READMEs. On Windows, run `just` recipes in Git Bash.
@@ -56,6 +61,7 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just android-build`, `just android-check` | Build or fully check the Android app |
 | `just sign-in-check` | Lint and build the sign-in theme, and build and test its Keycloak extension (requires Docker) |
 | `just translations-check` | Verify every user-facing string is translated across all languages |
+| `just prune-caches` | Remove the Xcode builds of deleted worktrees and the tools of old pins |
 
 Run `gitleaks git` manually to scan Git history for leaked secrets (reviewed false positives live
 in [.gitleaksignore](../.gitleaksignore)). Release packaging recipes live in each client's own

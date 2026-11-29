@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # shellcheck disable=SC1091
 source Tools.env
 
-TOOLS="$PWD/.tools"
+TOOLS="$(python3 ../../scripts/worktree.py root)/clients/apple/.tools"
 DOWNLOADS="$TOOLS/downloads"
 
 download() {
@@ -28,26 +29,33 @@ download() {
 
 install_tool() {
     local name=$1 version=$2 url=$3 sha256=$4 program=$5 asks=$6 root archive stage content
-    root="$TOOLS/$name"
-    if [[ ! -x $root/$program ]] || [[ $("$root/$program" "$asks") != *"$version" ]]; then
-        echo "[*] installing $name $version in $TOOLS" >&2
-        archive=$(download "$url" "$sha256")
-        stage="$root.stage.$$"
-        rm -rf "$stage"
-        unzip -q "$archive" -d "$stage"
-        content=$stage
-        if [[ -d $stage/$name ]]; then
-            content=$stage/$name
-        fi
-        if [[ $("$content/$program" "$asks") != *"$version" ]]; then
-            rm -rf "$stage"
-            echo "[!] $name from $url is not version $version." >&2
-            exit 1
-        fi
-        rm -rf "$root"
-        mv "$content" "$root"
-        rm -rf "$stage"
+    root="$TOOLS/$name-$version"
+    if [[ -x $root/$program ]] && [[ $("$root/$program" "$asks") == *"$version" ]]; then
+        return 0
     fi
+    # Linked worktrees share these tools, so installs take turns under a lock that ends with its
+    # process; the locked run checks every tool again.
+    if [[ -z ${KODOSI_APPLE_TOOLS_LOCKED:-} ]]; then
+        mkdir -p "$TOOLS"
+        KODOSI_APPLE_TOOLS_LOCKED=1 exec python3 ../../scripts/worktree.py lock "$TOOLS/.install.lock" "$script"
+    fi
+    echo "[*] installing $name $version in $TOOLS" >&2
+    archive=$(download "$url" "$sha256")
+    stage="$root.stage.$$"
+    rm -rf "$stage"
+    unzip -q "$archive" -d "$stage"
+    content=$stage
+    if [[ -d $stage/$name ]]; then
+        content=$stage/$name
+    fi
+    if [[ $("$content/$program" "$asks") != *"$version" ]]; then
+        rm -rf "$stage"
+        echo "[!] $name from $url is not version $version." >&2
+        exit 1
+    fi
+    rm -rf "$root"
+    mv "$content" "$root"
+    rm -rf "$stage"
 }
 
 install_tool swiftlint "$SWIFTLINT_VERSION" "$SWIFTLINT_URL" "$SWIFTLINT_SHA256" swiftlint version
