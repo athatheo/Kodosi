@@ -261,6 +261,12 @@ public sealed class SharingTests(PostgresFixture postgres)
             new(incarnation, shared.AuthorizationRevision, "Not allowed"), TestContext.Current.CancellationToken))).Status);
         Assert.Equal(404, (await Assert.ThrowsAsync<ApiException>(() => store.Sessions.AttachAsync(id, friend.User.Id, friend.Approved,
             new(incarnation, project, friend.ProjectChoice(id, incarnation, project, 3)), TestContext.Current.CancellationToken))).Status);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ApiException>(() => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
+            new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Elsewhere", second.DeviceId, "Second", null), TestContext.Current.CancellationToken))).Status);
+        foreach (var (person, device) in new[] { (owner.User.Id, second.DeviceId), (friend.User.Id, friend.Device.Id) })
+            Assert.Equal(403, (await Assert.ThrowsAsync<ApiException>(() =>
+                store.Sessions.EndAsync(id, person, device, incarnation, TestContext.Current.CancellationToken))).Status);
+        Assert.False((await store.Db.Sessions.AsNoTracking().SingleAsync(x => x.Id == id, TestContext.Current.CancellationToken)).Ended);
     }
 
     [Fact]
@@ -475,6 +481,32 @@ public sealed class SharingTests(PostgresFixture postgres)
             Assert.Equal(403, (await Assert.ThrowsAsync<ApiException>(() => share)).Status);
         }
         await AssertNoAccessAsync();
+    }
+
+    [Fact]
+    public async Task AnUnfriendClosesTheOpenViewOfTheFormerFriend()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
+        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct); await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
+        await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", null), ct);
+        await store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, 1, [friend.User.Id]), ct);
+        var viewerSocket = new EventSocket();
+        await using var host = new Kodosi.TerminalConnections.DeviceConnection(new EventSocket(), owner.User.Id, owner.Device.Id, store.Connections.Relays, TimeProvider.System, true);
+        await using var viewer = new Kodosi.TerminalConnections.DeviceConnection(viewerSocket, friend.User.Id, friend.Device.Id, store.Connections.Relays, TimeProvider.System);
+        store.Connections.Register(host); store.Connections.Register(viewer);
+        var terminal = await store.Db.Sessions.AsNoTracking().SingleAsync(x => x.Id == id, ct);
+        store.Connections.Host(host, terminal);
+        var view = Guid.CreateVersion7();
+        store.Connections.Open(viewer, view, terminal);
+
+        await store.Friends.MutateAsync(friend.User.Id, "owner", "remove", ct);
+        JsonElement closed;
+        do closed = await viewerSocket.NextAsync();
+        while (closed.GetProperty("type").GetString() != "closed");
+        Assert.Equal((view, 403), (closed.GetProperty("pipe").GetGuid(), closed.GetProperty("status").GetInt32()));
     }
 
     [Fact]
