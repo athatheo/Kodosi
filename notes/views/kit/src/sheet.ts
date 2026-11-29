@@ -144,6 +144,7 @@ export class Sheet {
       if (outside && document.documentElement.dataset.frame === "desk") this.host.close();
     });
     new ResizeObserver(() => this.dress()).observe(this.editor.root);
+    new ResizeObserver(() => this.editor.reveal()).observe(this.scroll);
   }
 
   private leaf(): string {

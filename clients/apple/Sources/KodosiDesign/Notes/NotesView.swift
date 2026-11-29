@@ -11,6 +11,7 @@ public struct NotesView: View {
     @Environment(\.self) private var environment
     #if os(iOS)
         @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 100
+        @State private var document = ScrollPosition(edge: .top)
     #endif
     let notes: MyNotes
     @State private var page: NotesPage?
@@ -32,6 +33,16 @@ public struct NotesView: View {
                     .background(NotesKeyboard(given: takesInput))
                 #endif
                     .allowsHitTesting(takesInput)
+                #if os(iOS)
+                    // The page keeps clear of the keyboard and scrolls inside itself. WebKit also moves the
+                    // whole page up to bring the caret above the keyboard, which hides the top of the page.
+                    .webViewScrollPosition($document)
+                    .webViewOnScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > -$0.contentInsets.top }) { _, moved in
+                        if moved {
+                            document.scrollTo(edge: .top)
+                        }
+                    }
+                #endif
             }
         }
         .onAppear {

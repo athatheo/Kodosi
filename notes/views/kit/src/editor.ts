@@ -187,6 +187,12 @@ export class Editor {
     if (last >= 0) this.put({ line: last, at: this.page.lines[last]?.text.length ?? 0 });
   }
 
+  /** Brings the line with the caret back into sight, as after a keyboard made the page shorter. */
+  reveal(): void {
+    const line = this.current();
+    if (line !== undefined) this.elements[line]?.scrollIntoView({ block: "nearest" });
+  }
+
   /** The line with the caret, or the focused drawing. */
   current(): number | undefined {
     const active = document.activeElement;
