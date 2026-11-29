@@ -24,6 +24,12 @@ appear immediately in the others. If a client falls behind the event stream, it 
 events and fetches a fresh full snapshot instead of stalling the UI. The host tracks terminal
 emulation state using Ghostty's VT library, and the apps render it with Ghostty.
 
+The desktop apps also call the runtime in their own process for the rules of the main stage: which
+terminals show, in which layout, which one the person works in, and which terminal takes the place
+of one that started again. The runtime decides each step from the stage that the app gives it, and
+the app keeps that stage, draws it, and saves it, so the Mac app and the Linux and Windows app
+follow one set of rules.
+
 Mobile apps (iOS and Android) embed the viewer build of the Rust runtime, which doesn't host
 terminals. They notify the runtime on foreground, background, and network transitions. Shortly
 after going to the background, the runtime closes all sockets and timers so the app uses no

@@ -26,13 +26,13 @@ func runtimeReady(epoch: UInt64 = 1, userId: String? = "owner") throws -> Runtim
 }
 
 func runtimeSession(_ id: String = "01992e43-53db-7040-8e02-f6ebf4149b28", kind: String = "remote",
-                    connection: String = "offline", status: String = "running", owner: Bool = true,
-                    restoredFrom: String? = nil, ownerUserId: String? = nil, hostDeviceId: String? = nil) throws -> RuntimeSession
+                    connection: String = "offline", restoredFrom: String? = nil, ownerUserId: String? = nil,
+                    hostDeviceId: String? = nil) throws -> RuntimeSession
 {
     var fields: [String: JSONValue] = [
         "id": .string(id), "incarnationId": .string("01992e43-53db-7040-8e02-f6ebf4149b29"),
         "kind": .string(kind), "name": .string("Terminal"), "workingDir": .string("/remote/project"),
-        "isOwner": .bool(owner), "status": .string(status), "attention": .bool(false), "hidden": .bool(false), "working": .bool(false),
+        "isOwner": .bool(true), "status": .string("running"), "attention": .bool(false), "hidden": .bool(false), "working": .bool(false),
         "connectionState": .string(connection),
         "sharedWith": .array([]), "shownFace": .string("terminal"),
     ]

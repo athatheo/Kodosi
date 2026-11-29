@@ -74,6 +74,9 @@ public sealed class ProjectTests(PostgresFixture postgres)
         Assert.Equal(403, await RefusalAsync(() => InviteAsync(member, stranger)));
         Assert.Equal(403, await RefusalAsync(() => store.Projects.RemoveMemberAsync(project, member.User.Id, other.User.Id, ct)));
         Assert.Equal(403, await RefusalAsync(() => InviteAsync(owner, stranger)));
+        Assert.Equal(400, await RefusalAsync(() => store.Projects.RemoveMemberAsync(project, owner.User.Id, owner.User.Id, ct)));
+        Assert.Equal(409, await RefusalAsync(() => store.Projects.CreateAsync(member.User.Id, new(project, "Launch"), ct)));
+        Assert.Equal(409, await RefusalAsync(() => store.Projects.CreateAsync(owner.User.Id, new(project, "Another name"), ct)));
         await store.Friends.MutateAsync(late.User.Id, "owner", "remove", ct);
         Assert.Equal(403, await RefusalAsync(() => store.Projects.ResolveInvitationAsync(pending, late.User.Id, true, ct)));
 

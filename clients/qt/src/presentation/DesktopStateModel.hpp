@@ -4,7 +4,8 @@
 #include <QRect>
 #include <QSettings>
 #include <QHash>
-#include <QSet>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QSize>
 #include <QStringList>
 #include <QTimer>
@@ -84,7 +85,8 @@ public:
     Q_INVOKABLE bool selectSession(const QString& id);
     bool stageSession(const QString& id, bool revealStage = true);
     bool unstageSession(const QString& id);
-    QString makingRoom(const QString& id) const;
+    // The terminal is on the stage, a place is free, or a terminal out of sight can make room.
+    bool hasRoom(const QString& id) const;
     Q_INVOKABLE void toggleFocusForSelectedSession();
     Q_INVOKABLE void setStageLayoutMode(StageLayoutMode mode);
     // The person uses the terminal on the stage, so a terminal that comes back later does not take its place.
@@ -100,6 +102,7 @@ public:
     Q_INVOKABLE void dismissNote(const QString& id, const QString& note);
     void switchAccount(const QString& userId);
     void noteClosing(const QString& id);
+    void cancelClosing(const QString& id);
     QString launcherPrompt() const { return m_launcherPrompt; }
     QString launcherFolder() const { return m_launcherFolder; }
     QVariantMap launcherRemoteFolders() const { return m_launcherRemoteFolders; }
@@ -127,22 +130,12 @@ signals:
     void dismissedNotesChanged();
     void launcherDraftChanged();
     void restored(const QStringList& sessionIds);
+    void madeRoom(const QString& sessionId);
 
 protected:
     bool eventFilter(QObject*, QEvent*) override;
 
 private:
-    struct Computer {
-        QString owner;
-        QString host;
-        bool operator==(const Computer&) const = default;
-    };
-    struct Departure {
-        QString id;
-        Computer computer;
-        qsizetype place = 0;
-        bool selected = false;
-    };
     std::unique_ptr<QSettings> m_settings;
     QPointer<SessionCatalogModel> m_sessions;
     QPointer<CanvasModel> m_canvasModel;
@@ -152,26 +145,17 @@ private:
     bool m_windowMaximized = false;
     bool m_windowUnsaved = false;
     QHash<QObject*, QMetaObject::Connection> m_modals;
+    // The stage as the rules of the runtime keep it between two steps.
+    QJsonObject m_stage;
+    QJsonObject m_saved;
+    QString m_account;
+    bool m_kept = false;
     QString m_selected;
-    QStringList m_looked;
     QStringList m_staged;
     QStringList m_pins;
     QString m_canvas;
     bool m_canvasWide = false;
     qreal m_canvasWidth = 0;
-    QString m_awaitedCanvas;
-    QSet<QString> m_canvasesLeftOpen;
-    QHash<QString, Computer> m_pinComputers;
-    QString m_stageKey;
-    QStringList m_restoring;
-    QString m_restoredSelected;
-    QString m_standIn;
-    QStringList m_savedStage;
-    QStringList m_stageWritten;
-    QString m_selectedWritten;
-    QHash<QString, Computer> m_computers;
-    QList<Departure> m_departures;
-    QSet<QString> m_closing;
     QStringList m_notedOutside;
     QVariantMap m_dismissedNotes;
     QString m_error;
@@ -185,18 +169,14 @@ private:
     bool m_dosiOn = true;
     qreal m_listWidth = 252;
     qreal m_dosiWidth = 420;
-    StageLayoutMode m_preferredMode = Focus;
     StageLayoutMode m_mode = Focus;
     bool showsSomething(const QString& id) const;
-    void followCanvas(const QString& id);
-    void reconcileCanvas();
+    QJsonObject showing(const QString& id) const;
+    QJsonObject origin(const QString& id) const;
+    QJsonArray step(const QJsonObject& action);
+    void show(const QJsonObject& next);
+    void save(const QJsonObject& saved);
     void reconcile();
-    void remember(const QString& id);
-    void depart(const QString& id, qsizetype place);
-    QStringList follow();
-    void saveStage();
-    void followPins();
-    void savePins();
     void saveWindow();
 };
 }

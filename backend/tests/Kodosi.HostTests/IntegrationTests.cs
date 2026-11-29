@@ -47,6 +47,54 @@ public sealed class IntegrationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task EachFriendRouteDoesWhatItsPathNames()
+    {
+        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken));
+        using var ana = await app.EnrollAsync("ana"); using var ben = await app.EnrollAsync("ben");
+        static async Task<string?[]> HandlesAsync(ApiDevice actor, string path, string? list = null)
+        {
+            var answer = await CallAsync(actor, HttpMethod.Get, path);
+            return [.. (list is null ? answer : answer.GetProperty(list)).EnumerateArray().Select(x => x.GetProperty("handle").GetString())];
+        }
+        Task AskAsync(ApiDevice from, string to) => CallAsync(from, HttpMethod.Post, "/api/friends/requests", new { username = to });
+
+        await AskAsync(ana, "ben");
+        Assert.Equal(["ana"], await HandlesAsync(ben, "/api/friends/requests", "incoming"));
+        Assert.Equal(["ben"], await HandlesAsync(ana, "/api/friends/requests", "outgoing"));
+        await CallAsync(ben, HttpMethod.Post, "/api/friends/requests/ana/reject");
+        Assert.Empty(await HandlesAsync(ana, "/api/friends/requests", "outgoing"));
+        Assert.Empty(await HandlesAsync(ana, "/api/friends"));
+
+        await AskAsync(ana, "ben");
+        await CallAsync(ana, HttpMethod.Post, "/api/friends/requests/ben/cancel");
+        Assert.Empty(await HandlesAsync(ben, "/api/friends/requests", "incoming"));
+        Assert.Empty(await HandlesAsync(ben, "/api/friends"));
+
+        await AskAsync(ana, "ben");
+        await CallAsync(ben, HttpMethod.Post, "/api/friends/requests/ana/accept");
+        Assert.Equal(["ben"], await HandlesAsync(ana, "/api/friends"));
+        await CallAsync(ana, HttpMethod.Delete, "/api/friends/ben");
+        Assert.Empty(await HandlesAsync(ben, "/api/friends"));
+        Assert.Empty(await HandlesAsync(ana, "/api/friends/blocked"));
+
+        await CallAsync(ana, HttpMethod.Put, "/api/friends/blocked/ben");
+        Assert.Equal(["ben"], await HandlesAsync(ana, "/api/friends/blocked"));
+        using (var request = await SignedAsync(ben, HttpMethod.Post, "/api/friends/requests", new { username = "ana" }))
+        using (var refused = await ben.Client.SendAsync(request, TestContext.Current.CancellationToken))
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        await CallAsync(ana, HttpMethod.Delete, "/api/friends/blocked/ben");
+        Assert.Empty(await HandlesAsync(ana, "/api/friends/blocked"));
+        await AskAsync(ben, "ana");
+        Assert.Equal(["ben"], await HandlesAsync(ana, "/api/friends/requests", "incoming"));
+
+        var signature = Convert.ToBase64String(new byte[Kodosi.Security.IdentityWireFormat.MlDsa65SignatureLength]);
+        await CallAsync(ana, HttpMethod.Put, "/api/me/friend-list", new { expectedRevision = 0, revision = 1, body = Convert.ToBase64String([7]), signature });
+        var stored = await CallAsync(ana, HttpMethod.Get, "/api/me/friend-list");
+        Assert.Equal(1, stored.GetProperty("revision").GetInt64());
+        Assert.Equal(Convert.ToBase64String([7]), Assert.Single(stored.GetProperty("lists").EnumerateArray()).GetProperty("body").GetString());
+    }
+
+    [Fact]
     public async Task StartingFreshNeedsARecentSignInAndWaitsADay()
     {
         var ct = TestContext.Current.CancellationToken;

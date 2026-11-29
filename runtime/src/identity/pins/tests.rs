@@ -575,6 +575,74 @@ fn a_list_or_certificate_dated_ahead_of_the_clock_or_before_its_signer_is_refuse
 }
 
 #[test]
+fn a_certificate_is_refused_from_its_end_and_so_is_one_that_its_signer_signed_after_the_signer_s_end()
+ {
+    let fixture = Fixture::new();
+    let (user, a) = (&fixture.user, &fixture.a);
+    let trusted_at = |bundle: &IdentityBundle, now| {
+        Pins::historical(bundle, &bundle.root().unwrap(), now, None).is_ok()
+    };
+    let first_until = |end| {
+        certificate(
+            build_self_cert(user, &a.device_id, "a", a.signing_key(), 1000, Some(end)).unwrap(),
+        )
+    };
+
+    let ends = IdentityBundle {
+        devices: vec![first_until(5_000)],
+        ..fixture.bundle.clone()
+    };
+    assert!(trusted_at(&ends, 4_999));
+    assert!(!trusted_at(&ends, 5_000));
+
+    let signed_while_valid = IdentityBundle {
+        devices: vec![first_until(1_101), fixture.cert_b.clone()],
+        ..fixture.with_both()
+    };
+    let signed_after_the_end = IdentityBundle {
+        devices: vec![first_until(1_100), fixture.cert_b.clone()],
+        ..fixture.with_both()
+    };
+    assert!(trusted_at(&signed_while_valid, 1_050));
+    assert!(!trusted_at(&signed_after_the_end, 1_050));
+}
+
+#[test]
+fn a_newer_device_list_is_refused_unless_it_was_issued_after_the_list_that_this_device_holds() {
+    let fixture = Fixture::new();
+    let (user, a) = (&fixture.user, &fixture.a);
+    let mut pins = fixture.pins();
+    pins.verify(
+        &fixture.bundle,
+        Anchor::Root(&fixture.bundle.root().unwrap()),
+        2000,
+    )
+    .unwrap();
+    let issued_with_the_first = build_replacement_list(
+        user,
+        1,
+        &fixture.initial.list().entries,
+        fixture.both.list().entries,
+        &a.device_id,
+        a.signing_key(),
+        1000,
+        Some(20_000),
+    )
+    .unwrap();
+    let not_later = IdentityBundle {
+        device_list: list(&issued_with_the_first),
+        ..fixture.with_both()
+    };
+    assert!(pins.verify(&not_later, Anchor::Pinned, 2000).is_err());
+    assert_eq!(
+        pins.verify(&fixture.with_both(), Anchor::Pinned, 2000)
+            .unwrap()
+            .generation,
+        2
+    );
+}
+
+#[test]
 fn trust_that_this_device_cannot_read_is_an_error_and_not_empty_trust() {
     let folder = tempfile::tempdir().unwrap();
     assert!(Pins::load(folder.path().to_owned()).is_err());
