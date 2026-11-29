@@ -27,6 +27,7 @@ SessionActionsModel::SessionActionsModel(Workspace& workspace, SessionCatalogMod
     connect(&sessions, &SessionCatalogModel::sessionsHidden, this, [this](const QStringList& ids) {
         for (const auto& id : ids) minimize(id);
     });
+    connect(&desktop, &DesktopStateModel::madeRoom, this, &SessionActionsModel::release);
     connect(&desktop, &DesktopStateModel::restored, this, [this](const QStringList& ids) {
         for (const auto& id : ids) {
             const auto session = m_sessions.session(id);
@@ -90,6 +91,12 @@ bool SessionActionsModel::activateSession(const QString& id, bool inProject)
             m_workspace.setError(tr("The terminal link is invalid."));
             return false;
         }
+        if (!m_desktop.hasRoom(id)) {
+            m_workspace.setError(tr("Six terminals are open. Minimize one to open another."));
+            if (m_activeLink && m_activeLink->sessionId == id)
+                m_activeLink.reset();
+            return false;
+        }
         m_activeLink = DeepLinkDestination { .sessionId = id };
         if (openRemote(id))
             return true;
@@ -102,16 +109,8 @@ bool SessionActionsModel::activateSession(const QString& id, bool inProject)
             session && !session->message.isEmpty() ? session->message : tr("This terminal is no longer available."));
         return false;
     }
-    QString leaving;
-    if (!m_desktop.stagedSessionIds().contains(id) && m_desktop.stagedSessionIds().size() >= 6) {
-        leaving = m_desktop.makingRoom(id);
-        if (leaving.isEmpty())
-            return m_desktop.stageSession(id, !inProject);
-    }
-    if (session->kind == QStringLiteral("remote") && !opening(id) && !openRemote(id, true))
+    if (m_desktop.hasRoom(id) && session->kind == QStringLiteral("remote") && !opening(id) && !openRemote(id, true))
         return false;
-    if (!leaving.isEmpty())
-        minimize(leaving);
     if (!m_desktop.stageSession(id, !inProject))
         return false;
     emit activated(id);
@@ -198,6 +197,12 @@ bool SessionActionsModel::minimize(const QString& id)
 {
     if (!m_desktop.unstageSession(id))
         return false;
+    release(id);
+    return true;
+}
+
+void SessionActionsModel::release(const QString& id)
+{
     if (m_activeLink && m_activeLink->sessionId == id)
         m_activeLink.reset();
     for (auto it = m_workspace.m_pending.begin(); it != m_workspace.m_pending.end();) {
@@ -208,7 +213,6 @@ bool SessionActionsModel::minimize(const QString& id)
     }
     m_workspace.notifyBusy();
     dropRemote(id);
-    return true;
 }
 
 void SessionActionsModel::dropRemote(const QString& id)
@@ -292,7 +296,7 @@ bool SessionActionsModel::openQuick(const QString& like)
 {
     if (m_typeAhead.holding())
         return false;
-    if (m_desktop.stagedSessionIds().size() >= 6 && m_desktop.stageLayoutMode() != DesktopStateModel::Focus) {
+    if (!m_desktop.hasRoom(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
         m_workspace.setError(tr("Six terminals are open. Minimize one to open another."));
         return false;
     }

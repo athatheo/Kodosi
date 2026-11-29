@@ -114,9 +114,8 @@ public:
     [[nodiscard]] bool containsSession(const QString& id) const;
     Q_INVOKABLE [[nodiscard]] QVariantMap presentationForSession(const QString& id) const;
     [[nodiscard]] std::optional<Session> session(const QString& id) const;
+    [[nodiscard]] const QVector<Session>& all() const { return m_sessions; }
     [[nodiscard]] static QString computerOf(const Session& session);
-    [[nodiscard]] QString afterLocalRestart(const QString& id) const;
-    [[nodiscard]] std::optional<QString> restartedAs(const QString& id, const QString& owner, const QString& host) const;
     [[nodiscard]] std::optional<QString> ownRestart(const QString& id) const;
     [[nodiscard]] std::optional<PresentationSession> presentationSession(const QString& id) const;
     [[nodiscard]] std::optional<QString> incarnationForSession(const QString& id) const;
