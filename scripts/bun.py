@@ -4,7 +4,6 @@
 # Xcode runs this with its own Python 3.9.
 import hashlib
 import platform
-import shutil
 import subprocess
 import sys
 import tempfile
