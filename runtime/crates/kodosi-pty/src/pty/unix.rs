@@ -869,6 +869,32 @@ mod tests {
     }
 
     #[test]
+    fn a_write_that_the_terminal_splits_is_read_whole() {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let write = "dd if=/dev/zero bs=1800 count=1 2>/dev/null; exec /bin/cat";
+                let (mut pty, mut reader) = KodosiPty::spawn_program(
+                    Path::new("/bin/sh"),
+                    &["-c".to_owned(), write.to_owned()],
+                    None,
+                    24,
+                    80,
+                    &[],
+                    None,
+                )
+                .unwrap();
+                let mut buffer = [0; 4096];
+                let first = reader.read(&mut buffer).await.unwrap();
+                let wait = Duration::from_secs(5);
+                assert_eq!(reader.read_rest(&mut buffer, first, wait, wait).await, 1800);
+                end_by_force(&mut pty, &mut reader).await;
+            });
+    }
+
+    #[test]
     fn other_programs_of_the_host_do_not_inherit_a_terminal() {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()

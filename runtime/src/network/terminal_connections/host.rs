@@ -1164,11 +1164,14 @@ impl<'a, T: Transport> Stream<'a, T> {
                     return None;
                 }
                 self.output_at = tokio::time::Instant::now();
-                self.waiting_bytes += bytes.len();
-                self.waiting.push_back(Waiting::Output { sequence, bytes });
+                // Only the output that already waits counts: one write of a program can be larger
+                // than the window, and if it never went out, the window could never grow past it.
                 if self.waiting_bytes > self.window() {
                     self.behind();
+                    return None;
                 }
+                self.waiting_bytes += bytes.len();
+                self.waiting.push_back(Waiting::Output { sequence, bytes });
             }
             Ok(PublishedFrame::Resize {
                 rows,

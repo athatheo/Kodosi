@@ -251,6 +251,23 @@ async fn a_view_starts_with_the_current_screen_and_then_gets_output_in_order() {
 }
 
 #[tokio::test]
+async fn a_write_larger_than_the_window_of_a_far_view_reaches_it_as_output() {
+    let mut terminal = terminal(100).await;
+    terminal.delay = Duration::from_millis(100);
+    let (next_sequence, _) = terminal.keyframe().await;
+    let write = noise(40 * 1024);
+    terminal.write(&write);
+    let Frame::Output {
+        first_sequence,
+        chunks,
+    } = terminal.next().await
+    else {
+        panic!("output");
+    };
+    assert_eq!((first_sequence, chunks.concat()), (next_sequence, write));
+}
+
+#[tokio::test]
 async fn terminal_output_goes_before_the_frames_of_a_document() {
     let mut terminal = terminal(100).await;
     terminal.keyframe().await;
