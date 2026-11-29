@@ -17,6 +17,10 @@ struct AgentProse: View {
                     live: live && index == blocks.count - 1,
                 )
             }
+            // A table or code that the agent still writes has no words for the cursor to follow.
+            if live, let last = blocks.last, !last.holdsCursor {
+                CursorBlock(width: 6, height: 14, blink: .typing).padding(.top, 8).transition(.opacity)
+            }
         }
         .animation(theme.motion.fade, value: live)
     }
@@ -95,6 +99,13 @@ private enum ProseSpace {
 }
 
 private extension ProseBlock {
+    var holdsCursor: Bool {
+        if case .text = body {
+            return true
+        }
+        return false
+    }
+
     /// A list of numbers that follows a list of bullets is another list.
     func continues(_ before: ProseBlock) -> Bool {
         guard let list = lists.first, let listBefore = before.lists.first else { return false }
