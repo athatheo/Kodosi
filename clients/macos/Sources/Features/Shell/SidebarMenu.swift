@@ -73,6 +73,10 @@ private struct SidebarMenuList: View {
                 }
                 .closesFlyout($usage)
             }
+            PanelMenuRow(Text("My machines"), icon: .symbol("desktopcomputer"), identifier: "sidebar.machines") {
+                deps.workbench.showMachines()
+            }
+            .closesFlyout($usage)
             PanelMenuRow(Text("Settings"), icon: .symbol("gearshape"), identifier: "header.settings") {
                 deps.workbench.section = .settings
             } trailing: {

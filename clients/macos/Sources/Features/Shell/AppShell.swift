@@ -90,7 +90,7 @@ struct AppShell: View {
     }
 
     private enum Sheet: Equatable {
-        case signIn, recoveryKey, deviceOffer, report(ReportTarget), details(String), newProject, history, launcher
+        case signIn, recoveryKey, deviceOffer, report(ReportTarget), details(String), newProject, history, machines, launcher
     }
 
     private var sheet: Sheet? {
@@ -115,6 +115,9 @@ struct AppShell: View {
         }
         if workbench.showsHistory {
             return .history
+        }
+        if workbench.showsMachines {
+            return .machines
         }
         return workbench.launcher == nil ? nil : .launcher
     }
@@ -141,6 +144,8 @@ struct AppShell: View {
             SheetLayer(close: { workbench.showsNewProject = false }, content: { NewProjectSheet() })
         case .history:
             SheetLayer(close: { workbench.showsHistory = false }, content: { HistoryView() })
+        case .machines:
+            SheetLayer(close: { workbench.showsMachines = false }, content: { MachinesSheet() })
         case .launcher:
             SheetLayer(close: { workbench.launcher = nil }, rises: false, content: {
                 AgentLauncher(

@@ -225,6 +225,7 @@ struct SidebarPinnedHeader: View {
 }
 
 struct SidebarComputerHeader: View {
+    @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @State private var hovered = false
     let group: SessionComputerGroup
@@ -233,21 +234,32 @@ struct SidebarComputerHeader: View {
     let toggle: () -> Void
 
     var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 6) {
-                ComputerCaption(title: group.title, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away,
-                                size: 14, style: .footnote)
-                    .fontWeight(.semibold)
-                FoldTriangle(collapsed: collapsed)
-                Spacer(minLength: 4)
-                if collapsed {
-                    TerminalFoldMarks(sessions: group.folders.flatMap(\.sessions))
+        HStack(spacing: 2) {
+            Button(action: toggle) {
+                HStack(spacing: 6) {
+                    ComputerCaption(title: group.title, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away,
+                                    size: 14, style: .footnote)
+                        .fontWeight(.semibold)
+                    FoldTriangle(collapsed: collapsed)
+                    Spacer(minLength: 4)
+                    if collapsed {
+                        TerminalFoldMarks(sessions: group.folders.flatMap(\.sessions))
+                    }
                 }
+                .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
+                .padding(.leading, SidebarIndent.header).frame(height: 26).contentShape(Rectangle())
             }
-            .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
-            .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 26).contentShape(Rectangle())
+            .buttonStyle(.plain)
+            if group.owner == nil, hovered {
+                IconButton(title: "My machines", symbol: "slider.horizontal.3",
+                           identifier: "sidebar.computer.\(AccessibilityIdentifier.token(group.id)).machine", size: 22)
+                {
+                    deps.workbench.showMachines(group.computerId)
+                }
+                .transition(.opacity)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.trailing, 4)
         .padding(.top, first ? 0 : 16)
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: hovered)

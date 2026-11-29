@@ -56,6 +56,9 @@ final class WorkbenchState {
     var sharingSessionId: String?
     var showsHistory = false
     var historyProvider: Provider = .claude
+    var showsMachines = false
+    /// The computer that the sheet of the person's computers shows. `nil` is this Mac.
+    var shownMachine: String?
     var showsPalette = false
     var showsNewProject = false
     var blocking: BlockTarget?
@@ -225,6 +228,11 @@ final class WorkbenchState {
         showsHistory = true
     }
 
+    func showMachines(_ computer: String? = nil) {
+        shownMachine = computer
+        showsMachines = true
+    }
+
     func showAccount(focusingCode: Bool = false) {
         settingsSection = .devices
         section = .settings
@@ -345,6 +353,7 @@ final class WorkbenchState {
         sharingSessionId = nil
         selectedProjectId = nil
         showsHistory = false
+        showsMachines = false
         showsPalette = false
         showsNewProject = false
         reporting = nil
