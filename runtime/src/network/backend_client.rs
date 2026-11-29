@@ -884,7 +884,7 @@ impl BackendClient {
                     )
                     .await?;
                 events.push(json!({"type":"project.result","requestId":args["requestId"],"operation":operation,
-                    "projectId":id,"project":value["project"],"members":value["members"]}));
+                    "projectId":id,"project":value["project"],"members":members_with_friend_only(&value)}));
             }
             "project.create"
             | "project.rename"
@@ -1616,6 +1616,23 @@ fn sign_in_language(args: &Value) -> crate::text::Language {
 
 fn session_result(operation: &str, args: &Value) -> Value {
     json!({"type":"session.result","requestId":args["requestId"],"sessionId":args["sessionId"],"operation":operation})
+}
+
+/// The members of a project, each with the count of its terminals there that the person cannot
+/// use because the two are not friends.
+fn members_with_friend_only(detail: &Value) -> Value {
+    let mut members = detail["members"].clone();
+    for member in members.as_array_mut().into_iter().flatten() {
+        let terminals = detail["friendOnly"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|entry| entry["userId"] == member["userId"])
+            .and_then(|entry| entry["terminals"].as_u64())
+            .unwrap_or(0);
+        member["friendOnlyTerminals"] = json!(terminals);
+    }
+    members
 }
 
 mod account;

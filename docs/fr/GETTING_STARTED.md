@@ -447,9 +447,11 @@ prêt.
 
 <p align="center"><img src="../media/project.webp" width="900" alt="Un projet réunissant un terminal partagé et une conversation entre personnes et agents."></p>
 
-- Chaque membre peut utiliser les terminaux partagés et partager les siens. Les personnes qui
-  rejoignent le projet plus tard voient immédiatement ses terminaux et l'intégralité de l'historique
-  du chat. Les fichiers restent sur l'ordinateur hôte de chaque terminal.
+- Un terminal d'un projet est accessible aux membres qui sont amis avec son propriétaire, et chaque
+  membre peut partager les siens. Si quelqu'un y partage des terminaux et que vous n'êtes pas encore
+  amis, le projet l'indique et propose de l'ajouter. Les personnes qui rejoignent le projet plus
+  tard voient immédiatement l'intégralité de l'historique du chat et les terminaux de leurs amis.
+  Les fichiers restent sur l'ordinateur hôte de chaque terminal.
 - Créez des tâches disponibles pour tous, prenez-les en charge, libérez-les, clôturez-les avec une
   note de synthèse ou rouvrez-les.
 - Liez des dépôts GitHub ou Gitea pour synchroniser les issues avec les tâches : modifier une tâche

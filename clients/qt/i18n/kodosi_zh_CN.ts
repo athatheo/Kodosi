@@ -3347,6 +3347,18 @@
         <translation>离开项目…</translation>
     </message>
     <message>
+        <source>%1 shares terminals here with friends only.</source>
+        <translation>%1 在这里只与好友共享终端。</translation>
+    </message>
+    <message>
+        <source>Request sent</source>
+        <translation>已发送请求</translation>
+    </message>
+    <message>
+        <source>Add friend</source>
+        <translation>添加好友</translation>
+    </message>
+    <message>
         <source>Terminal</source>
         <translation>终端</translation>
     </message>

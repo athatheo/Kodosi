@@ -84,6 +84,46 @@ public sealed class ProjectTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task AMemberWhoIsNotAFriendOfATerminalsOwnerLearnsOnlyWhoseTerminalsWaitForAFriendship()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var ana = await store.UserAsync("ana"); var ben = await store.UserAsync("ben"); var cara = await store.UserAsync("cara");
+        async Task BefriendAsync(TestUser one, TestUser two)
+        {
+            await store.Friends.MutateAsync(one.User.Id, two.User.Handle, "send", ct);
+            await store.Friends.MutateAsync(two.User.Id, one.User.Handle, "accept", ct);
+        }
+        await BefriendAsync(ana, ben); await BefriendAsync(ana, cara);
+        var project = Guid.CreateVersion7();
+        await store.Projects.CreateAsync(ana.User.Id, new(project, "Launch"), ct);
+        foreach (var member in new[] { ben, cara })
+        {
+            var invitation = Guid.CreateVersion7();
+            await store.Projects.InviteAsync(project, ana.User.Id, new(invitation, member.User.Id), ct);
+            await store.Projects.ResolveInvitationAsync(invitation, member.User.Id, true, ct);
+        }
+        foreach (var name in new[] { "Build", "Deploy" })
+            await store.Sessions.CreateAsync(ben.User.Id, ben.Approved, new(Guid.CreateVersion7(), Guid.CreateVersion7(), name, ben.Device.Id, "Host", project), ct);
+        async Task<string> FriendOnlyAsync(TestUser person) =>
+            JsonSerializer.SerializeToElement(await store.Projects.OpenAsync(project, person.User.Id, ct), TestJson.Options).GetProperty("friendOnly").GetRawText();
+
+        Assert.Equal($$"""[{"userId":"{{ben.User.Id}}","terminals":2}]""", await FriendOnlyAsync(cara));
+        Assert.Equal("[]", await FriendOnlyAsync(ana));
+        Assert.Equal("[]", await FriendOnlyAsync(ben));
+        Assert.Empty(await store.Sessions.ListAsync(cara.User.Id, cara.Device.Id, ct));
+
+        var socket = new EventSocket();
+        await using var events = new DeviceConnection(socket, cara.User.Id, cara.Device.Id, store.Connections.Relays, TimeProvider.System);
+        store.Connections.Register(events);
+        await BefriendAsync(cara, ben);
+        Assert.Equal("[]", await FriendOnlyAsync(cara));
+        Assert.Equal(2, (await store.Sessions.ListAsync(cara.User.Id, cara.Device.Id, ct)).Count);
+        Assert.Equal(["friends", "friends", "sessions", "projects"],
+            new[] { await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync() });
+    }
+
+    [Fact]
     public async Task DosiHasOneHiddenProjectThatOnlyItsOwnerUses()
     {
         var ct = TestContext.Current.CancellationToken;
