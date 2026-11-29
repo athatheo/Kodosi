@@ -42,23 +42,22 @@ def source_digest() -> str:
 
 
 def ensure_built(digest: str) -> Path:
+    """Give the cached bundle of these sources, built now if no worktree built it before. Call under the lock."""
     cached = CACHE / digest
     if (cached / "index.html").is_file():
+        # The newest use keeps a bundle, so a worktree that builds often does not lose its own.
+        os.utime(cached)
         return cached
-    with file_lock(CACHE / ".lock"):
-        if (cached / "index.html").is_file():
-            return cached
-        program = bun()
-        subprocess.run([program, "ci"], cwd=VIEWS, check=True)
-        subprocess.run([program, "run", "build"], cwd=VIEWS, check=True)
-        CACHE.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=".stage-", dir=CACHE))
-        try:
-            shutil.copytree(BUILT, staging / "dist")
-            os.replace(staging / "dist", cached)
-        finally:
-            shutil.rmtree(staging, ignore_errors=True)
-        prune_cache(digest)
+    program = bun()
+    subprocess.run([program, "ci"], cwd=VIEWS, check=True)
+    subprocess.run([program, "run", "build"], cwd=VIEWS, check=True)
+    staging = Path(tempfile.mkdtemp(prefix=".stage-", dir=CACHE))
+    try:
+        shutil.copytree(BUILT, staging / "dist")
+        os.replace(staging / "dist", cached)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    prune_cache(digest)
     return cached
 
 
@@ -101,8 +100,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
     arguments = parser.parse_args()
-    cached = ensure_built(source_digest())
-    sync_tree(cached, arguments.output_dir)
+    digest = source_digest()
+    with file_lock(CACHE / ".lock"):
+        sync_tree(ensure_built(digest), arguments.output_dir)
 
 
 if __name__ == "__main__":

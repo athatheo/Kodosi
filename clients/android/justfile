@@ -1,7 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 root := justfile_directory() + "/../.."
-main_checkout := parent_directory(`git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || printf '%s/.git' "$(cd ../.. && pwd)"`)
+main_checkout := `python3 ../../scripts/worktree.py root`
 android_home := env('ANDROID_HOME', if os() == "macos" { home_directory() + "/Library/Android/sdk" } else { root + "/.tools/android/sdk" })
 ndk_version := `sed -n 's/^ndk = "\(.*\)"$/\1/p' gradle/libs.versions.toml`
 min_sdk := `sed -n 's/^minSdk = "\(.*\)"$/\1/p' gradle/libs.versions.toml`
@@ -18,7 +18,7 @@ default: build
 
 # Build the viewer runtime for Android as a shared library in app/build/runtime/<profile>.
 runtime-build profile="dev":
-    cd "{{ root }}/runtime" && CARGO_INCREMENTAL=0 {{ if profile != "dev" { 'CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"' } else { "" } }} \
+    cd "{{ root }}/runtime" && CARGO_INCREMENTAL=0 {{ if profile == "dist" { 'CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"' } else if profile == "dev" { "" } else { error("Use the dev or the dist profile.") } }} \
         cargo ndk --target arm64-v8a --platform {{ min_sdk }} \
         --output-dir "{{ justfile_directory() }}/app/build/runtime/{{ if profile == "dist" { "release" } else { profile } }}" \
         {{ runtime_rustc }} --profile {{ profile }} -- -C link-arg=-Wl,-soname,libkodosi_ffi_c.so

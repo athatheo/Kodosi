@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import plistlib
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -37,6 +38,15 @@ def format_size(size: int) -> str:
     return f"{size} B"
 
 
+def checkouts(root: Path) -> list[Path]:
+    """The main checkout and its linked worktrees: each can pin other versions."""
+    listed = subprocess.run(
+        ["git", "-C", str(root), "worktree", "list", "--porcelain"], check=False, capture_output=True, text=True
+    ).stdout
+    paths = [Path(line.removeprefix("worktree ")) for line in listed.splitlines() if line.startswith("worktree ")]
+    return [path for path in paths if path.is_dir()] or [root]
+
+
 def pinned_agent_browser_commit(root: Path) -> str | None:
     lock = root / "AgentBrowser.lock"
     if not lock.is_file():
@@ -66,7 +76,7 @@ def prune_others(folder: Path, kept: set[str], reason: str, dry_run: bool) -> in
     return sum(
         prune_path(entry, reason, dry_run)
         for entry in sorted(folder.iterdir())
-        if entry.is_dir() and not entry.name.startswith(".") and entry.name not in kept
+        if entry.is_dir() and not entry.name.startswith(".") and ".stage." not in entry.name and entry.name not in kept
     )
 
 
@@ -105,7 +115,8 @@ def main() -> None:
                     workspace = plistlib.loads(plist.read_bytes()).get("WorkspacePath")
                 except (OSError, plistlib.InvalidFileException):
                     continue
-                if isinstance(workspace, str) and not Path(workspace).exists():
+                # The project file is generated, so the folder that holds it tells if the checkout exists.
+                if isinstance(workspace, str) and not Path(workspace).parent.exists():
                     reclaimed += prune_path(entry, f"workspace gone ({workspace})", arguments.dry_run)
             for shared_name in ("ModuleCache.noindex", "CompilationCache.noindex"):
                 shared_dir = derived_data / shared_name
@@ -116,12 +127,18 @@ def main() -> None:
                 else:
                     print(f"Keeping {shared_dir} ({format_size(directory_bytes(shared_dir))}) — pass --include-xcode-caches to clear")
 
-    current_commit = pinned_agent_browser_commit(main_root)
-    if current_commit:
-        reclaimed += prune_others(main_root / ".tools/agent-browser", {current_commit}, "old agent-browser commit", arguments.dry_run)
-    bun_version = (main_root / ".bun-version").read_text(encoding="utf-8").strip()
-    reclaimed += prune_others(main_root / ".tools/bun", {bun_version}, "old Bun version", arguments.dry_run)
-    apple_tools = pinned_apple_tools(main_root)
+    pinning = checkouts(main_root)
+    commits = {commit for commit in map(pinned_agent_browser_commit, pinning) if commit}
+    if commits:
+        reclaimed += prune_others(main_root / ".tools/agent-browser", commits, "old agent-browser commit", arguments.dry_run)
+    bun_versions = {
+        (checkout / ".bun-version").read_text(encoding="utf-8").strip()
+        for checkout in pinning
+        if (checkout / ".bun-version").is_file()
+    }
+    if bun_versions:
+        reclaimed += prune_others(main_root / ".tools/bun", bun_versions, "old Bun version", arguments.dry_run)
+    apple_tools = set().union(*map(pinned_apple_tools, pinning))
     if apple_tools:
         reclaimed += prune_others(
             main_root / "clients/apple/.tools", apple_tools | {"downloads"}, "old Apple tool version", arguments.dry_run

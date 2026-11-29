@@ -7,12 +7,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck disable=SC1091
 source Tools.env
 
-common_git_dir=$(git -C "$PWD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
-if [[ -n $common_git_dir && $(basename "$common_git_dir") == .git && -d $(dirname "$common_git_dir") ]]; then
-    TOOLS="$(dirname "$common_git_dir")/clients/apple/.tools"
-else
-    TOOLS="$PWD/.tools"
-fi
+TOOLS="$(python3 ../../scripts/worktree.py root)/clients/apple/.tools"
 DOWNLOADS="$TOOLS/downloads"
 
 download() {

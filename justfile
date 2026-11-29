@@ -1,6 +1,6 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-main_checkout := parent_directory(`git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || printf '%s/.git' "$PWD"`)
+main_checkout := `python3 scripts/worktree.py root`
 cargo_tools_root := main_checkout + "/.tools/rust"
 cargo_tools_bin := cargo_tools_root + "/bin"
 cargo_deny_version := "0.22.0"
@@ -30,8 +30,8 @@ bun-install:
     @python3 scripts/bun.py > /dev/null
 
 [private]
-rust-tool-check tool:
-    @test -x "{{ cargo_tools_bin }}/{{ tool }}" || { printf '%s\n' 'Run just rust-tools-install first.' >&2; exit 1; }
+rust-tool-check tool version:
+    @"{{ cargo_tools_bin }}/{{ tool }}" --version 2>/dev/null | grep -qF "{{ version }}" || { printf '%s\n' 'Run just rust-tools-install first.' >&2; exit 1; }
 
 # Check Ghostty pins, digests, and notices without building.
 [group('ghostty')]
@@ -84,12 +84,12 @@ rust-lint:
 
 # Check Rust dependency licenses and sources with cargo-deny.
 [group('rust')]
-rust-deny-check: (rust-tool-check "cargo-deny")
+rust-deny-check: (rust-tool-check "cargo-deny" cargo_deny_version)
     cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph bans licenses sources
 
 # Check app and Kodosi Browser Rust dependencies for security advisories with cargo-deny.
 [group('rust')]
-rust-advisories-check: (rust-tool-check "cargo-deny")
+rust-advisories-check: (rust-tool-check "cargo-deny" cargo_deny_version)
     cargo deny --manifest-path browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
     cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
 
@@ -104,7 +104,7 @@ bun-advisories-check: bun-install
 
 # Find unused Rust dependencies with cargo-machete.
 [group('rust')]
-rust-machete-check: (rust-tool-check "cargo-machete")
+rust-machete-check: (rust-tool-check "cargo-machete" cargo_machete_version)
     cargo machete --skip-target-dir runtime
 
 # Check that all Linux and Windows runtime Rust dependencies have license text.
@@ -290,7 +290,7 @@ android-tools-install:
     rustup target add aarch64-linux-android
     cargo install --root "{{ cargo_tools_root }}" cargo-ndk --version {{ cargo_ndk_version }}
 
-# Build the viewer runtime for Android as a shared library, for the dev or release profile.
+# Build the viewer runtime for Android as a shared library, for the dev or dist profile.
 [group('android')]
 android-runtime-build profile="dev":
     just --justfile clients/android/justfile runtime-build {{ profile }}

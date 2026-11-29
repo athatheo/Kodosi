@@ -1,7 +1,5 @@
-git_dir := `git rev-parse --path-format=absolute --git-dir 2>/dev/null || printf '%s/.git' "$(cd ../.. && pwd)"`
-git_common_dir := `git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || printf '%s/.git' "$(cd ../.. && pwd)"`
-main_checkout := parent_directory(git_common_dir)
-derived_data := if git_dir != git_common_dir { "-derivedDataPath build/DerivedData COMPILATION_CACHE_CAS_PATH=" + home_directory() + "/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" } else { "" }
+main_checkout := `python3 ../../scripts/worktree.py root`
+derived_data := if main_checkout != `cd ../.. && pwd -P` { "-derivedDataPath build/DerivedData COMPILATION_CACHE_CAS_PATH=" + home_directory() + "/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" } else { "" }
 version := trim(`cat ../../VERSION`)
 tools_dir := main_checkout + "/clients/apple/.tools"
 swiftlint_version := trim(`sed -n 's/^SWIFTLINT_VERSION=//p' ../apple/Tools.env`)
