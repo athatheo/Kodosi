@@ -7,7 +7,8 @@ extension AppDependencies {
     func startShortcuts() {
         guard shortcutMonitor == nil else { return }
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            self?.handleKey(event) == true ? nil : event
+            self?.workbench.keepShown()
+            return self?.handleKey(event) == true ? nil : event
         }
     }
 

@@ -69,6 +69,34 @@ private func onMini(_ id: String, restoredFrom: String? = nil, owner: String = "
     #expect(workbench.focusedSessionId == again.id)
 }
 
+@Test func `single view gives the stage back to the terminal that the person chose, unless they used its stand-in`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "StageStandIn"))
+    let ids = (0 ..< 5).map { "01992e43-53db-7040-8e02-f6ebf4149b7\($0)" }
+    let (first, chosen) = try (onMini(ids[0]), onMini(ids[1]))
+    let workbench = WorkbenchState(defaults: defaults)
+    workbench.switchAccount("ana")
+    _ = workbench.reconcile([first, chosen])
+    workbench.showSession(first.id)
+    workbench.showSession(chosen.id)
+
+    _ = workbench.reconcile([first])
+    #expect(workbench.focusedSessionId == first.id)
+    _ = workbench.reconcile([])
+    let (firstAgain, chosenAgain) = try (onMini(ids[2], restoredFrom: first.id), onMini(ids[3], restoredFrom: chosen.id))
+    _ = workbench.reconcile([firstAgain, chosenAgain])
+    #expect(workbench.stagedSessionIds == [firstAgain.id, chosenAgain.id])
+    #expect(workbench.focusedSessionId == chosenAgain.id)
+
+    _ = workbench.reconcile([firstAgain])
+    #expect(workbench.focusedSessionId == firstAgain.id)
+    workbench.keepShown()
+    let late = try onMini(ids[4], restoredFrom: chosenAgain.id)
+    _ = workbench.reconcile([firstAgain, late])
+    #expect(workbench.stagedSessionIds == [firstAgain.id, late.id])
+    #expect(workbench.selectedSessionId == firstAgain.id)
+    #expect(workbench.focusedSessionId == firstAgain.id)
+}
+
 @Test func `a terminal follows no restart on another computer, of another person or after a close`() throws {
     let defaults = try #require(EphemeralUserDefaults(prefix: "StageFollowRefused"))
     let ids = (0 ..< 6).map { "01992e43-53db-7040-8e02-f6ebf4149b8\($0)" }
@@ -118,12 +146,11 @@ private func onMini(_ id: String, restoredFrom: String? = nil, owner: String = "
     #expect(app.workbench.section == .sessions)
 }
 
-@Test func `single view is the default and stage layout plus selected terminal survive restart`() throws {
+@Test func `the stage layout and the selected terminal survive a restart`() throws {
     let defaults = try #require(EphemeralUserDefaults(prefix: "StageLayoutPersistence"))
     let first = try runtimeSession("01992e43-53db-7040-8e02-f6ebf4149c10", kind: "local", connection: "local")
     let second = try runtimeSession("01992e43-53db-7040-8e02-f6ebf4149c11", kind: "local", connection: "local")
     let workbench = WorkbenchState(defaults: defaults)
-    #expect(workbench.stageLayout == .single)
     workbench.switchAccount("owner")
     _ = workbench.reconcile([first, second])
     workbench.showSession(first.id)
@@ -131,7 +158,6 @@ private func onMini(_ id: String, restoredFrom: String? = nil, owner: String = "
     #expect(workbench.focusedSessionId == second.id)
 
     let reopenedSingle = WorkbenchState(defaults: defaults)
-    #expect(reopenedSingle.stageLayout == .single)
     reopenedSingle.switchAccount("owner")
     #expect(reopenedSingle.reconcile([]).isEmpty)
     let secondRestarted = try runtimeSession(

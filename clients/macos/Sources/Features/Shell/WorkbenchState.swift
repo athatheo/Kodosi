@@ -208,14 +208,28 @@ final class WorkbenchState {
 
     func selectSession(_ id: String) {
         pick(id)
+        if stageLayout == .single, stagedSessionIds.contains(id) {
+            focusedSessionId = id
+            followCanvas(to: id)
+        }
         save()
     }
 
     private func pick(_ id: String) {
+        choose(id)
+        picks += 1
+    }
+
+    private func choose(_ id: String) {
+        selectedSessionId = id
+        keepShown()
+    }
+
+    /// The person uses the terminal on the stage, so a terminal that comes back later does not take its place.
+    func keepShown() {
+        guard selectedSessionId != nil else { return }
         restoredSelected = nil
         standIn = nil
-        selectedSessionId = id
-        picks += 1
     }
 
     func pickFace(_ face: TerminalFace, for id: String, over own: TerminalFace?) {
@@ -423,9 +437,10 @@ final class WorkbenchState {
 
     private func select(afterRestoring restored: Bool) {
         if let target = restoredSelected, stagedSessionIds.contains(target) {
-            pick(target)
+            choose(target)
             if stageLayout == .single {
                 focusedSessionId = target
+                followCanvas(to: target)
             }
         } else if selectedSessionId == nil, restored {
             selectedSessionId = stagedSessionIds.first
@@ -446,7 +461,7 @@ final class WorkbenchState {
         if closing.remove(session.id) == nil {
             departures.append(Departure(
                 id: session.id, owner: session.ownerUserId, host: session.hostDeviceId, place: place,
-                selected: selectedSessionId == session.id,
+                selected: selectedSessionId == session.id && standIn != session.id,
             ))
             departures = Array(departures.suffix(64))
             if selectedSessionId == session.id {
@@ -468,6 +483,7 @@ final class WorkbenchState {
                 selectedSessionId = next.id
                 if stageLayout == .single {
                     focusedSessionId = next.id
+                    followCanvas(to: next.id)
                 }
             }
             followed.append(next.id)
@@ -541,7 +557,7 @@ extension WorkbenchState {
     }
 
     func showCanvas(_ id: String) {
-        pick(id)
+        choose(id)
         focusedSessionId = id
         canvasesLeftOpen.remove(id)
         if known[id].map(canvas.showsSomething) == true {

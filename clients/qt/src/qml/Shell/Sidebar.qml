@@ -999,7 +999,7 @@ Item {
                         readonly property var group: root.groups[index] || ({})
                         readonly property bool folded: group.folder === true && root.collapsedFolders[group.key] === true
                         readonly property bool computerFolded: root.titled && !group.pinned && root.collapsedComputers[group.computer] === true
-                        readonly property bool firstComputer: index === 0 || (index === 1 && root.groups.length > 0 && root.groups[0].pinned === true)
+                        readonly property bool firstComputer: index === 0
 
                         width: content.width
                         spacing: 2

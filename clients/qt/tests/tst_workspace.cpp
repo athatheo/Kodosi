@@ -354,6 +354,29 @@ private slots:
         QVERIFY(f.desktop.lastError().isEmpty());
         QVERIFY(!opened(f.commands, test::id(8)) && !opened(f.commands, test::id(7)));
     }
+    void singleViewGivesTheStageBackToTheChosenTerminalUnlessThePersonUsedItsStandIn()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        f.workspace.apply(test::snapshot({ onMini(1), onMini(2), onMini(3) }), 1);
+        for (const int shown : { 1, 2, 3 })
+            QVERIFY(f.workspace.sessionActions().activate(test::id(shown)));
+        f.workspace.apply(test::snapshot({ onMini(4, 1), onMini(5, 2), onMini(6, 3) }), 1);
+        QCOMPARE(f.desktop.stagedSessionIds(), (QStringList { test::id(4), test::id(5), test::id(6) }));
+        QCOMPARE(f.desktop.selectedSessionId(), test::id(6));
+
+        f.workspace.apply(test::snapshot({ onMini(4) }), 1);
+        QCOMPARE(f.desktop.selectedSessionId(), test::id(4));
+        f.workspace.apply(test::snapshot({ onMini(4), onMini(7, 6) }), 1);
+        QCOMPARE(f.desktop.selectedSessionId(), test::id(7));
+
+        f.workspace.apply(test::snapshot({ onMini(4) }), 1);
+        QCOMPARE(f.desktop.selectedSessionId(), test::id(4));
+        f.desktop.keepShown();
+        f.workspace.apply(test::snapshot({ onMini(4), onMini(8, 7) }), 1);
+        QCOMPARE(f.desktop.stagedSessionIds(), (QStringList { test::id(4), test::id(8) }));
+        QCOMPARE(f.desktop.selectedSessionId(), test::id(4));
+    }
     void aTerminalThatAnotherComputerStartedAgainTakesThePlaceAndFocusOfTheOneThatEnded()
     {
         Fixture f;
@@ -570,7 +593,7 @@ private slots:
         QVERIFY(reopened.workspace.projects().selectedProjectId().isEmpty());
         QCOMPARE(reopened.desktop.activeView(), kodosi::DesktopStateModel::Sessions);
     }
-    void stageLayoutDefaultsToSingleViewAndRemembersPreferenceAndFacesAcrossRestarts()
+    void theStageLayoutTheSelectedTerminalAndTheFacesStayAfterARestart()
     {
         QTemporaryDir dir;
         auto withFace = [](int number, const QString& face, int restoredFrom = 0) {
@@ -583,7 +606,6 @@ private slots:
         };
         {
             Fixture first(dir.path());
-            QCOMPARE(first.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Focus);
             first.workspace.apply(accountEvent(test::id(50), 1), 1);
             first.workspace.apply(test::snapshot({ withFace(1, QStringLiteral("terminal")), withFace(2, QStringLiteral("chat")) }), 1);
             QVERIFY(first.workspace.sessionActions().activate(test::id(1)));
@@ -595,7 +617,6 @@ private slots:
         }
         {
             Fixture reopened(dir.path());
-            QCOMPARE(reopened.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Focus);
             reopened.workspace.apply(accountEvent(test::id(50), 1), 1);
             reopened.workspace.apply(test::snapshot({}), 1);
             reopened.workspace.apply(

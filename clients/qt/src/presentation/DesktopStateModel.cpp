@@ -610,6 +610,11 @@ void DesktopStateModel::reconcile()
         m_selected = m_staged.first();
         emit selectedSessionIdChanged();
     }
+    if (m_mode == Focus && !m_staged.isEmpty() && !m_staged.contains(m_selected)) {
+        m_selected = m_staged.first();
+        m_standIn = m_selected;
+        emit selectedSessionIdChanged();
+    }
     if (!followed.isEmpty() || !restored.isEmpty())
         emit this->restored(followed + restored);
     saveStage();
@@ -638,17 +643,16 @@ void DesktopStateModel::depart(const QString& id, qsizetype place)
         unstageSession(id);
         return;
     }
-    const bool selected = m_selected == id;
-    m_departures.append({ id, m_computers.take(id), place, selected });
+    const bool shown = m_selected == id;
+    m_departures.append({ id, m_computers.take(id), place, shown && m_standIn != id });
     if (m_departures.size() > 64)
         m_departures.removeFirst();
     m_staged.removeAt(place);
-    if (selected || m_canvas == id || m_staged.isEmpty())
+    if (shown || m_canvas == id || m_staged.isEmpty())
         hideCanvas();
     emit stagedSessionIdsChanged();
-    if (selected) {
-        m_selected = m_mode == Focus && !m_staged.isEmpty() ? m_staged.first() : QString {};
-        m_standIn = m_selected;
+    if (shown) {
+        m_selected.clear();
         emit selectedSessionIdChanged();
     }
 }
@@ -749,9 +753,18 @@ void DesktopStateModel::saveWindow()
         emit lastErrorChanged();
     }
 }
+void DesktopStateModel::keepShown()
+{
+    if (m_selected.isEmpty())
+        return;
+    m_standIn.clear();
+    m_restoredSelected.clear();
+}
 bool DesktopStateModel::eventFilter(QObject* object, QEvent* event)
 {
     const auto type = event->type();
+    if (object == m_window && type == QEvent::KeyPress)
+        keepShown();
     if (object == m_window
         && (type == QEvent::Move || type == QEvent::Resize || type == QEvent::WindowStateChange
             || type == QEvent::Close)) {

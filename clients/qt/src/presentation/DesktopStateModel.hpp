@@ -88,6 +88,8 @@ public:
     QString makingRoom(const QString& id) const;
     Q_INVOKABLE void toggleFocusForSelectedSession();
     Q_INVOKABLE void setStageLayoutMode(StageLayoutMode mode);
+    // The person uses the terminal on the stage, so a terminal that comes back later does not take its place.
+    void keepShown();
     bool modalOpen() const { return !m_modals.isEmpty(); }
     bool watching() const;
     Q_INVOKABLE void setModalVisible(QObject* modal, bool visible);
