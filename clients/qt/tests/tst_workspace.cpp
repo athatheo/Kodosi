@@ -433,6 +433,26 @@ private slots:
         f.workspace.apply(test::snapshot({ onMini(2, 1) }), 1);
         QCOMPARE(f.desktop.stagedSessionIds(), QStringList { test::id(2) });
     }
+    void aTerminalWithoutAccessOrThatClosesKeepsItsTileButOpensNoMore()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        f.workspace.apply(test::snapshot({ onMini(1), onMini(2), onMini(3) }), 1);
+        QVERIFY(f.workspace.sessionActions().activate(test::id(1)));
+        QVERIFY(f.workspace.sessionActions().activate(test::id(2)));
+        const auto with = [](QJsonObject entry, const QString& field, const QString& value) {
+            entry.insert(field, value);
+            return entry;
+        };
+        f.workspace.apply(test::snapshot({ with(onMini(1), QStringLiteral("connectionState"), QStringLiteral("blocked")),
+                              with(onMini(2), QStringLiteral("status"), QStringLiteral("closing")),
+                              with(onMini(3), QStringLiteral("connectionState"), QStringLiteral("blocked")) }),
+            1);
+        QCOMPARE(f.desktop.stagedSessionIds(), (QStringList { test::id(1), test::id(2) }));
+        QVERIFY(!f.desktop.stageSession(test::id(3), true));
+        QVERIFY(!f.desktop.stageSession(test::id(2), true));
+        QCOMPARE(f.desktop.stagedSessionIds(), (QStringList { test::id(1), test::id(2) }));
+    }
     void aTerminalThatMakesRoomInTheSingleViewIsDisconnected()
     {
         Fixture f;

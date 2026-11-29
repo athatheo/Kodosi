@@ -83,7 +83,8 @@ public:
     struct PresentationSession {
         QString id;
         QString kind;
-        bool canRetainPresentation = false;
+        bool canAttach = false;
+        bool canOpen = false;
         bool isRemoteConnectable = false;
         bool canControl = false;
         bool canType = false;

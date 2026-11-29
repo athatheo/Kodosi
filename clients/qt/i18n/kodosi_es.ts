@@ -4927,6 +4927,18 @@
         <source>Continue</source>
         <translation>Continuar</translation>
     </message>
+    <message>
+        <source>Closing</source>
+        <translation>Cerrando</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>Sin acceso</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>Abrir dispositivos</translation>
+    </message>
 </context>
 <context>
     <name>UndoAction</name>

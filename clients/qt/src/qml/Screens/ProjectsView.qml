@@ -14,6 +14,7 @@ Item {
     signal inspectSessionRequested(string sessionId)
     signal shareSessionRequested(string sessionId)
     signal newTerminalRequested(string projectId)
+    signal devicesRequested()
 
     function openCreate(): void {
         create.open();
@@ -28,6 +29,7 @@ Item {
         onInspectSessionRequested: id => root.inspectSessionRequested(id)
         onShareSessionRequested: id => root.shareSessionRequested(id)
         onNewTerminalRequested: projectId => root.newTerminalRequested(projectId)
+        onDevicesRequested: root.devicesRequested()
     }
     KPopover {
         id: create

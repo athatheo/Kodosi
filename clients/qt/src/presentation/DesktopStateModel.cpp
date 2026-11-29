@@ -166,7 +166,7 @@ bool DesktopStateModel::stageSession(const QString& id, bool revealStage)
     if (!m_sessions)
         return false;
     const auto session = m_sessions->presentationSession(id);
-    if (!session || !session->canRetainPresentation)
+    if (!session || !session->canOpen)
         return false;
     const auto effects = step(showing(id));
     if (!m_staged.contains(id)) {
@@ -453,12 +453,6 @@ void DesktopStateModel::reconcile()
     auto arrived = named(step({ { QStringLiteral("type"), QStringLiteral("sessions") },
                              { QStringLiteral("sessions"), listed } }),
         QLatin1StringView("arrived"));
-    // This app has no tile for a terminal that its owner blocked or that closes, so it leaves the stage.
-    for (const auto& id : QStringList(m_staged)) {
-        const auto session = m_sessions->presentationSession(id);
-        if (!session || !session->canRetainPresentation)
-            unstageSession(id);
-    }
     if (m_notedOutside.removeIf([this](const QString& id) { return !m_sessions->containsSession(id); }) > 0)
         emit notedOutsideChanged();
     if (m_dismissedNotes.removeIf([this](QVariantMap::iterator note) { return !m_sessions->containsSession(note.key()); }) > 0)
