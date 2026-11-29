@@ -91,10 +91,10 @@ struct SessionTileHeader: View {
 
     private var face: Binding<TerminalFace> {
         Binding {
-            session.shownFace(deps.workbench.faces[session.id])
+            session.shownFace
         } set: { face in
             select()
-            deps.workbench.pickFace(face, for: session.id, over: session.face)
+            deps.pickFace(face, for: session.id)
         }
     }
 

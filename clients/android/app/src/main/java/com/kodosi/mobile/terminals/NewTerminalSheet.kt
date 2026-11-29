@@ -340,7 +340,7 @@ fun NewTerminalSheet(model: AppModel, request: NewTerminalRequest, dismiss: () -
                                             prompt.text.toString(),
                                             request.project
                                         )?.let { id ->
-                                            if (inChat) model.terminals.pick(TerminalFace.CHAT, id, null)
+                                            if (inChat) model.terminals.pick(TerminalFace.CHAT, id)
                                             model.preferences.launched(launcher.computer, folder)
                                             dismiss()
                                             started(id)

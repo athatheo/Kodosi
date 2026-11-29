@@ -34,7 +34,7 @@ func runtimeSession(_ id: String = "01992e43-53db-7040-8e02-f6ebf4149b28", kind:
         "kind": .string(kind), "name": .string("Terminal"), "workingDir": .string("/remote/project"),
         "isOwner": .bool(owner), "status": .string(status), "attention": .bool(false), "hidden": .bool(false), "working": .bool(false),
         "connectionState": .string(connection),
-        "sharedWith": .array([]),
+        "sharedWith": .array([]), "shownFace": .string("terminal"),
     ]
     fields["restoredFrom"] = restoredFrom.map(JSONValue.string)
     fields["ownerUserId"] = ownerUserId.map(JSONValue.string)

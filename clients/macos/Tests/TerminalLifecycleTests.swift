@@ -19,7 +19,7 @@ import Testing
             "id": .string("01992e43-53db-7040-8e02-f6ebf4149b28"), "incarnationId": .string("01992e43-53db-7040-8e02-f6ebf4149b29"),
             "kind": .string("local"), "name": .string("Amber Wren"), "activity": .string(activity), "isOwner": .bool(true),
             "status": .string("running"), "attention": .bool(false), "hidden": .bool(false), "working": .bool(false),
-            "connectionState": .string("local"), "sharedWith": .array([]),
+            "connectionState": .string("local"), "sharedWith": .array([]), "shownFace": .string("terminal"),
         ])])]))
     }
     try snapshot(activity: "Draft the release notes")

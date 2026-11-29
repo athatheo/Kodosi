@@ -37,7 +37,6 @@ class DesktopStateModel final : public QObject {
     // not see Kodosi.
     Q_PROPERTY(QStringList notedOutside READ notedOutside NOTIFY notedOutsideChanged FINAL)
     Q_PROPERTY(QVariantMap dismissedNotes READ dismissedNotes NOTIFY dismissedNotesChanged FINAL)
-    Q_PROPERTY(QVariantMap faces READ faces NOTIFY facesChanged FINAL)
     Q_PROPERTY(QString launcherPrompt READ launcherPrompt WRITE setLauncherPrompt NOTIFY launcherDraftChanged FINAL)
     Q_PROPERTY(QString launcherFolder READ launcherFolder WRITE setLauncherFolder NOTIFY launcherDraftChanged FINAL)
     Q_PROPERTY(QVariantMap launcherRemoteFolders READ launcherRemoteFolders NOTIFY launcherDraftChanged FINAL)
@@ -99,12 +98,6 @@ public:
     Q_INVOKABLE void noteOutside(const QString& id);
     QVariantMap dismissedNotes() const { return m_dismissedNotes; }
     Q_INVOKABLE void dismissNote(const QString& id, const QString& note);
-    // The face of a terminal that the person picked: its screen or its chat.
-    QVariantMap faces() const;
-    // A pick holds until the terminal's agent reports another face, so a terminal whose agent goes
-    // to the chat or waits for its sign-in shows its own face. A pick for a terminal that is not
-    // listed yet, as one that the launcher starts in its chat, waits for it.
-    Q_INVOKABLE void pickFace(const QString& id, const QString& face);
     void switchAccount(const QString& userId);
     void noteClosing(const QString& id);
     QString launcherPrompt() const { return m_launcherPrompt; }
@@ -132,7 +125,6 @@ signals:
     void dialogsDismissed();
     void notedOutsideChanged();
     void dismissedNotesChanged();
-    void facesChanged();
     void launcherDraftChanged();
     void restored(const QStringList& sessionIds);
 
@@ -182,14 +174,6 @@ private:
     QSet<QString> m_closing;
     QStringList m_notedOutside;
     QVariantMap m_dismissedNotes;
-    struct FacePick {
-        QString id;
-        QString face;
-        QString over;
-        Computer computer;
-        bool operator==(const FacePick&) const = default;
-    };
-    QList<FacePick> m_faces;
     QString m_error;
     QString m_launcherPrompt;
     QString m_launcherFolder;
@@ -206,8 +190,6 @@ private:
     bool showsSomething(const QString& id) const;
     void followCanvas(const QString& id);
     void reconcileCanvas();
-    void followFaces();
-    void keepFaces(QList<FacePick> picks);
     void reconcile();
     void remember(const QString& id);
     void depart(const QString& id, qsizetype place);

@@ -61,6 +61,8 @@ public:
         QString look;
         // Where the agent that reports to the terminal's chat works, while one does.
         QString face;
+        // The face that this computer shows: the person's pick while it holds, else where the agent works.
+        QString shownFace;
         // The helpers of the terminal's agent that work now.
         int helpers = 0;
         bool stalled = false;

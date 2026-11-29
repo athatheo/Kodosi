@@ -368,7 +368,8 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
         { QStringLiteral("projectName"), s->projectName }, { QStringLiteral("status"), s->status }, { QStringLiteral("message"), s->message },
         { QStringLiteral("connectionState"), s->connectionState }, { QStringLiteral("stalled"), !local && s->stalled },
         { QStringLiteral("direct"), !local && s->direct }, { QStringLiteral("look"), s->look },
-        { QStringLiteral("face"), s->face }, { QStringLiteral("helpers"), s->helpers },
+        { QStringLiteral("face"), s->face }, { QStringLiteral("shownFace"), s->shownFace },
+        { QStringLiteral("helpers"), s->helpers },
         { QStringLiteral("offersContinue"), s->stopped && p.canType && !s->working },
         { QStringLiteral("added"), s->added }, { QStringLiteral("removed"), s->removed },
         { QStringLiteral("isOwner"), s->isOwner }, { QStringLiteral("hostDeviceId"), local ? QString {} : s->hostDeviceId },
@@ -480,6 +481,10 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
     if (!face.isUndefined() && !face.isNull() && face != QJsonValue(QStringLiteral("terminal")) && face != QJsonValue(QStringLiteral("chat")))
         return std::nullopt;
     s.face = face.toString();
+    const auto shownFace = o.value(QStringLiteral("shownFace"));
+    if (!shownFace.isUndefined() && shownFace != QJsonValue(QStringLiteral("terminal")) && shownFace != QJsonValue(QStringLiteral("chat")))
+        return std::nullopt;
+    s.shownFace = shownFace.toString(QStringLiteral("terminal"));
     const auto helpers = o.value(QStringLiteral("helpers"));
     if (!helpers.isUndefined() && !helpers.isNull()) {
         const auto count = helpers.toInt(-1);

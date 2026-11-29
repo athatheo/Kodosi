@@ -37,7 +37,7 @@ Item {
     readonly property bool lostComputer: remoteConnected && away && !unreachable
     readonly property bool waitsForConnection: remoteConnected && (session.status === "reconnecting" || session.stalled === true)
     readonly property string notice: remoteConnected && !away && session.status !== "reconnecting" ? session.message || "" : ""
-    readonly property string shownFace: Models.DesktopState.faces[sessionId] || session.face || "terminal"
+    readonly property string shownFace: session.shownFace || "terminal"
     readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
     property string terminalError: ""
     property bool connectingLong: false
@@ -65,8 +65,23 @@ Item {
     }
     function pickFace(face: string): void {
         select();
-        Models.DesktopState.pickFace(sessionId, face);
-        Qt.callLater(forceTerminalFocus);
+        if (face === shownFace)
+            forceTerminalFocus();
+        else
+            Models.SessionActions.pickFace(sessionId, face);
+    }
+    // No other control has the keys: they are in this tile, or the view that had them just went away.
+    function keysAreFree(): bool {
+        const focused = Window.activeFocusItem;
+        for (let item = focused; item; item = item.parent) {
+            if (item === root)
+                return true;
+        }
+        for (let item = root; item; item = item.parent) {
+            if (item === focused)
+                return true;
+        }
+        return !focused;
     }
     function refreshSession(): void {
         const before = viewers;
@@ -93,6 +108,12 @@ Item {
     function endRename(): void {
         renaming = false;
         forceTerminalFocus();
+    }
+
+    // The runtime answers a pick with the face to show, and an agent can change its face by itself.
+    onShownFaceChanged: {
+        if (active && keysAreFree())
+            Qt.callLater(forceTerminalFocus);
     }
 
     Accessible.id: objectName

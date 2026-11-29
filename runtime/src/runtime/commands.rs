@@ -286,6 +286,22 @@ impl Runtime {
                 self.see_project(project_id, *position)?;
                 self.result(command);
             }
+            Command::PickFace {
+                session_id, face, ..
+            } => {
+                let entry = self
+                    .entries()
+                    .into_iter()
+                    .find(|entry| entry.id == *session_id);
+                self.faces.pick(
+                    self.scope.user.as_deref(),
+                    session_id,
+                    *face,
+                    entry.as_ref(),
+                );
+                self.publish_catalog();
+                self.result(command);
+            }
             Command::CloseSession { .. } | Command::InterruptSession { .. } => {
                 self.end_session(command)?;
             }
@@ -2061,6 +2077,7 @@ impl Runtime {
                     context: None,
                     canvas: None,
                     face: None,
+                    shown_face: crate::terminal::TerminalFace::Terminal,
                     helpers: 0,
                     look: self.look.now(),
                     id: id.to_string(),

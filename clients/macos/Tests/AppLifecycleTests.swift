@@ -55,7 +55,7 @@ import Testing
         "id": .string(id), "incarnationId": .string("01992e43-53db-7040-8e02-f6ebf4149b29"),
         "kind": .string("remote"), "name": .string("Remote terminal"), "isOwner": .bool(true),
         "status": .string("running"), "attention": .bool(false), "hidden": .bool(false), "working": .bool(false),
-        "connectionState": .string("connected"), "sharedWith": .array([]),
+        "connectionState": .string("connected"), "sharedWith": .array([]), "shownFace": .string("terminal"),
     ])])]))
     try app.receive(runtimeEvent("session.result", fields: [
         "requestId": #require(open["requestId"]), "operation": .string("session.openRemote"), "sessionId": .string(id),

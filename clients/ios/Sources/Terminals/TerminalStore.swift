@@ -15,7 +15,6 @@ final class TerminalStore {
     @ObservationIgnored private(set) var fresh = false
     @ObservationIgnored private var listing: String?
     private(set) var revision = 0
-    private(set) var faces: [String: FacePick] = [:]
     var watchingSessionId: String? {
         didSet {
             guard watchingSessionId != oldValue else { return }
@@ -30,21 +29,10 @@ final class TerminalStore {
     @ObservationIgnored let documentPages = CanvasDocumentPages()
     @ObservationIgnored let focus: TerminalProcessFocusCoordinator
     @ObservationIgnored let live: TerminalSessionManager
-    @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var facePicks = FacePicks() {
-        didSet {
-            guard facePicks != oldValue else { return }
-            faces = facePicks.values
-            if let facesKey {
-                defaults.set(facePicks.saved, forKey: facesKey)
-            }
-        }
-    }
 
-    init(commands: CommandSink, notices: NoticeCenter, runtime: RuntimeHandle, defaults: UserDefaults = .standard) {
+    init(commands: CommandSink, notices: NoticeCenter, runtime: RuntimeHandle) {
         self.commands = commands
         self.notices = notices
-        self.defaults = defaults
         canvas = CanvasStore(commands: commands, videoPipes: runtime.videoPipes)
         let focus = TerminalProcessFocusCoordinator(commands: commands)
         self.focus = focus
@@ -62,10 +50,6 @@ final class TerminalStore {
         TerminalCatalog.needsYou(sessions)
     }
 
-    private var facesKey: String? {
-        userId.map { "faces." + Data($0.utf8).base64EncodedString() }
-    }
-
     func reset(userId: String?) {
         releaseLive()
         self.userId = userId
@@ -76,7 +60,6 @@ final class TerminalStore {
         fresh = false
         listing = nil
         watchingSessionId = nil
-        facePicks = FacePicks(saved: facesKey.flatMap { defaults.data(forKey: $0) })
     }
 
     func stale() {
@@ -97,14 +80,8 @@ final class TerminalStore {
         return sessions.restart(of: session.id, owner: owner, host: host)
     }
 
-    func face(of session: RuntimeSession) -> TerminalFace {
-        session.shownFace(faces[session.id])
-    }
-
-    func pick(_ face: TerminalFace, of id: String, over own: TerminalFace?) {
-        var picks = facePicks
-        picks.pick(face, for: id, over: own, session: session(id))
-        facePicks = picks
+    func pick(_ face: TerminalFace, of id: String) {
+        commands.perform("session.face", ["sessionId": .string(id), "face": .string(face.rawValue)])
     }
 
     func sign(of session: RuntimeSession) -> StatusSign.Form? {
@@ -147,9 +124,6 @@ final class TerminalStore {
         let ids = Set(received.map(\.id))
         sessions = received
         canvas.observe(received)
-        var picks = facePicks
-        picks.follow(received)
-        facePicks = picks
         loaded = true
         for value in received {
             if let old = before[value.id], old.incarnationId != value.incarnationId {

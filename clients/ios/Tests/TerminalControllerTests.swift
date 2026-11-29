@@ -100,7 +100,7 @@ func terminalEntry(
     var entry: [String: Any] = [
         "id": id, "incarnationId": "\(id)-1", "kind": "remote", "program": "claude",
         "programStatus": ["state": state], "working": state == "working", "name": id, "isOwner": owner, "status": "running",
-        "attention": false, "hidden": false, "connectionState": "connected", "sharedWith": [], "hostName": host, "hostDeviceId": "device-\(host)",
+        "attention": false, "hidden": false, "connectionState": "connected", "sharedWith": [], "shownFace": "terminal", "hostName": host, "hostDeviceId": "device-\(host)",
         "ownerUserId": owner ? "user-1" : "user-2", "ownerName": owner ? "Me" : "Maria",
     ]
     if ["blocked", "done", "error"].contains(state) {
