@@ -1932,6 +1932,12 @@ async fn complete_next_job(runtime: &mut Runtime) {
     runtime.complete(job);
 }
 
+async fn complete_next_job_for_an_account_that_left(runtime: &mut Runtime) {
+    let mut job = runtime.jobs.join_next().await.unwrap().unwrap();
+    job.scope.epoch += 1;
+    runtime.complete(job);
+}
+
 fn host_notice(runtime: &mut Runtime, remote: &RemoteSession, online: bool) {
     let generation = runtime.network.generation();
     runtime.network_event(BackendEvent {
@@ -4408,6 +4414,35 @@ async fn requests_that_change_who_has_access_decide_one_after_another() {
     assert_eq!(question.1["operation"], "friends.request.accept");
 }
 
+#[tokio::test]
+async fn a_request_of_an_account_that_left_while_this_device_read_for_its_question_asks_nothing() {
+    let Sharing {
+        mut runtime,
+        ana,
+        ben,
+        terminal,
+        mut events,
+        ..
+    } = sharing_fixture();
+    let (_app, _app_life) = joined(&mut runtime, Origin::App);
+    let (agent, agent_life) = joined(&mut runtime, Origin::Command);
+    runtime.command(
+        &as_client(&runtime, share(&terminal, &[&ana, &ben])),
+        agent,
+        agent_life,
+        Origin::Command,
+    );
+    complete_next_job_for_an_account_that_left(&mut runtime).await;
+    assert_eq!(
+        heard_by(&mut events)
+            .iter()
+            .map(|(to, event)| (*to, event["type"].as_str()))
+            .collect::<Vec<_>>(),
+        [(Some(agent), Some("session.error"))]
+    );
+    assert!(runtime.approvals.is_empty());
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_request_whose_wait_runs_out_ends_while_the_question_before_it_stays_open() {
     let Sharing {
@@ -4917,6 +4952,24 @@ async fn a_sign_in_of_the_kodosi_command_asks_before_another_account_takes_the_t
     );
 
     let (app, app_life) = joined(&mut runtime, Origin::App);
+    let (sign_in, mut refused) = signing("intruder");
+    runtime.sign_in_asked(sign_in);
+    let asked = heard_by(&mut events);
+    runtime.command(
+        &as_client(&runtime, allow(&asked[0].1, false)),
+        app,
+        app_life.clone(),
+        Origin::App,
+    );
+    assert_eq!(
+        refused
+            .try_recv()
+            .map(|answer| answer.map_err(|error| error.text().to_string())),
+        Ok(Err("You did not allow this in Kodosi.".to_owned())),
+        "the owner's no ends the sign-in"
+    );
+    heard_by(&mut events);
+
     let (sign_in, mut answer) = signing("intruder");
     runtime.sign_in_asked(sign_in);
     let asked = heard_by(&mut events);
