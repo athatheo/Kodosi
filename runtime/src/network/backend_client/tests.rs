@@ -314,7 +314,6 @@ async fn missing_publication_discards_pending_grants_before_reconciliation() {
     assert!(!publication.cancel.is_cancelled());
 }
 
-#[cfg(feature = "host")]
 #[test]
 fn a_project_member_carries_the_count_of_its_terminals_that_wait_for_a_friendship() {
     let detail = json!({
@@ -335,6 +334,7 @@ fn a_project_member_carries_the_count_of_its_terminals_that_wait_for_a_friendshi
     );
 }
 
+#[cfg(feature = "host")]
 #[test]
 fn the_people_of_a_project_never_become_the_host_s_own_choice() {
     let (id, incarnation, project) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
