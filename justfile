@@ -376,7 +376,15 @@ linux-build:
 
 # Lint and test the Linux app and check its dependency pins and license evidence.
 [group('linux')]
+[linux]
 linux-check: (turn "--justfile clients/qt/justfile check")
+
+# Run linux-check on the Linux computer that `git config kodosi.linux-check` names.
+[group('linux')]
+[macos]
+[windows]
+linux-check:
+    @python3 scripts/remote-check.py linux-check
 
 # Sync new Linux and Windows app strings into the translation files.
 [group('linux')]
