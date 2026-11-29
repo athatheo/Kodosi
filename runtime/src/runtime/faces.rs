@@ -71,7 +71,7 @@ impl Faces {
         face: TerminalFace,
         entry: Option<&SessionEntry>,
     ) {
-        let picks = self.accounts.entry(account(user)).or_default();
+        let picks = self.accounts.entry(account(user).to_owned()).or_default();
         picks.retain(|pick| pick.id != id);
         picks.push(Pick {
             id: id.to_owned(),
@@ -91,7 +91,7 @@ impl Faces {
     pub(super) fn follow(&mut self, user: Option<&str>, entries: &[SessionEntry]) {
         let Some(picks) = self
             .accounts
-            .get_mut(&account(user))
+            .get_mut(account(user))
             .filter(|picks| !picks.is_empty())
         else {
             return;
@@ -128,7 +128,7 @@ impl Faces {
     /// The person's pick while it holds, else where the terminal's agent works.
     pub(super) fn shown(&self, user: Option<&str>, entry: &SessionEntry) -> TerminalFace {
         self.accounts
-            .get(&account(user))
+            .get(account(user))
             .and_then(|picks| picks.iter().rev().find(|pick| pick.of(entry)))
             .map(|pick| pick.face)
             .or(entry.face)
@@ -148,8 +148,8 @@ impl Faces {
 }
 
 /// A computer keeps the picks of its terminals also while nobody is signed in.
-fn account(user: Option<&str>) -> String {
-    user.unwrap_or_default().to_owned()
+fn account(user: Option<&str>) -> &str {
+    user.unwrap_or_default()
 }
 
 #[cfg(test)]

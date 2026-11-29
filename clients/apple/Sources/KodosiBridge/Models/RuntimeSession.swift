@@ -62,7 +62,7 @@ public enum TerminalLook: String, Decodable, Sendable {
 }
 
 /// The two faces of a terminal: its screen, and its chat.
-public enum TerminalFace: String, Codable, Hashable, Sendable {
+public enum TerminalFace: String, Decodable, Hashable, Sendable {
     case terminal, chat
 }
 

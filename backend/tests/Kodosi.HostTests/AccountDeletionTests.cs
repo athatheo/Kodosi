@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -53,10 +52,7 @@ public sealed class AccountDeletionTests(PostgresFixture postgres)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualClock();
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(ct), services =>
-        {
-            services.RemoveAll<TimeProvider>(); services.AddSingleton<TimeProvider>(clock);
-        });
+        await using var app = BackendApplication.WithClock(await postgres.CreateDatabaseAsync(ct), clock);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using (var scope = scopes.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<AccountService>().ForgetAsync(BackendApplication.Issuer, "gone", clock.GetUtcNow(), ct);

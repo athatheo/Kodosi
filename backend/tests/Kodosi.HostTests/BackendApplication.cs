@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -24,6 +25,13 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
 {
     public const string Issuer = "https://auth.kodosi.com/realms/kodosi";
     private static readonly RSA Key = RSA.Create(2048);
+
+    public static BackendApplication WithClock(string connection, TimeProvider clock) =>
+        new(connection, services =>
+        {
+            services.RemoveAll<TimeProvider>(); services.AddSingleton(clock);
+        });
+
     protected override void ConfigureWebApplicationBuilder(IHostApplicationBuilder builder) =>
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {

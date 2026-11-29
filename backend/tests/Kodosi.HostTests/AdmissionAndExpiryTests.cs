@@ -4,7 +4,6 @@ using Kodosi.Admission;
 using Kodosi.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using static Kodosi.HostTests.BackendApplication;
@@ -45,10 +44,7 @@ public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
     public async Task OfflineTerminalsKeepTheirRecordAndSharingAndOnlyEndedOnesAreRemoved()
     {
         var clock = new ManualClock();
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken), services =>
-        {
-            services.RemoveAll<TimeProvider>(); services.AddSingleton<TimeProvider>(clock);
-        });
+        await using var app = BackendApplication.WithClock(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken), clock);
         using var owner = await app.EnrollAsync("owner");
         using var friend = await app.EnrollAsync("friend");
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
@@ -103,10 +99,7 @@ public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
     public async Task SocketEndsWithItsTokenUnlessTheDeviceRenewsItWithANewerOne()
     {
         var clock = new ManualClock();
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken), services =>
-        {
-            services.RemoveAll<TimeProvider>(); services.AddSingleton<TimeProvider>(clock);
-        });
+        await using var app = BackendApplication.WithClock(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken), clock);
         using var renewing = await app.EnrollAsync("renewing");
         using var silent = await app.EnrollAsync("silent");
         var brief = TimeSpan.FromSeconds(5);
