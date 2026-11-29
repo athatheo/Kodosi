@@ -54,9 +54,6 @@ import com.kodosi.mobile.terminals.shortUsageWindow
 import com.kodosi.mobile.terminals.usageWindow
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
-import com.kodosi.mobile.ui.ButtonKind
-import com.kodosi.mobile.ui.ButtonSize
-import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType

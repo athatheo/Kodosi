@@ -35,10 +35,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -716,7 +714,9 @@ private fun FactsBar(
                 )
             }
         } else if (mode != null) {
-            add { Tipped(ChatWords.mode(mode)) { FactKey(null, open = false) { ChatModeLabel(mode, named, FactWords) } } }
+            add {
+                Tipped(ChatWords.mode(mode)) { FactKey(null, open = false) { ChatModeLabel(mode, named, FactWords) } }
+            }
         }
         if (facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0) {
             add { ChatUsageKey(facts, named, menus?.usage == true, menus?.setUsage ?: {}, menus != null) }
@@ -724,7 +724,13 @@ private fun FactsBar(
         if (openSettings != null) {
             add {
                 val words = stringResource(R.string.settings)
-                FactKey({ if (menus != null) openSettings() }, open = false, Modifier.semantics { contentDescription = words }) {
+                FactKey({
+                    if (menus !=
+                        null
+                    ) {
+                        openSettings()
+                    }
+                }, open = false, Modifier.semantics { contentDescription = words }) {
                     AppIcon(AppSymbol.SETTINGS, Modifier.size(15.dp), tint = colors.inkMuted)
                 }
             }
