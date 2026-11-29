@@ -214,3 +214,62 @@ struct FoldFlights: View {
         }
     }
 }
+
+struct FoldTriangle: View {
+    @Environment(\.theme) private var theme
+    let collapsed: Bool
+
+    var body: some View {
+        Image(systemName: "arrowtriangle.right.fill").font(scaled: 7, weight: .bold)
+            .rotationEffect(.degrees(collapsed ? 0 : 90))
+            .foregroundStyle(theme.colors.inkFaint).frame(width: 9, height: 9)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The marks that a folded row shows in place of the rows that it hides.
+struct FoldMarks<Item: Identifiable, Mark: View>: View {
+    @Environment(\.theme) private var theme
+    let items: [Item]
+    var unread = false
+    var sign: StatusSign.Form?
+    @ContentBuilder let mark: (Item) -> Mark
+
+    var body: some View {
+        HStack(spacing: 5) {
+            HStack(spacing: -4) {
+                ForEach(items.prefix(3)) { item in
+                    let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    mark(item).frame(width: 13, height: 13).clipShape(shape)
+                        .overlay { shape.stroke(theme.colors.ground, lineWidth: 1.5) }
+                }
+            }
+            if items.count > 3 {
+                Text(verbatim: "+\(items.count - 3)")
+                    .appTextStyle(.caption).monospacedDigit()
+                    .foregroundStyle(theme.colors.inkFaint)
+            }
+            if unread {
+                NewDot().transition(AnyTransition.pop)
+            } else if let sign {
+                StatusSign(form: sign, size: 10).transition(AnyTransition.pop)
+            }
+        }
+        .transition(.opacity)
+    }
+}
+
+struct TerminalFoldMarks: View {
+    @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
+    let sessions: [RuntimeSession]
+
+    var body: some View {
+        let sign = sessions.first(where: \.needsUser)?.sign(unseen: false) ?? sessions.lazy.compactMap { deps.sign(of: $0) }.first
+        FoldMarks(items: sessions, sign: sign) { session in
+            let tint = session.agent.tint(account: session.programAccount)
+            let awake = session.isConnected && deps.workbench.stagedSessionIds.contains(session.id)
+            awake ? tint : theme.colors.raised.mix(with: tint, by: 0.25)
+        }
+    }
+}

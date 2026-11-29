@@ -182,7 +182,7 @@ struct SessionTileView: View {
                                      names: [session.name, session.projectName, session.folderName].compactMap(\.self),
                                      keys: chatKeys, openTerminal: openTerminal)
                     {
-                        deps.workbench.faces[session.id] = FacePick(.terminal, over: session.face)
+                        deps.workbench.pickFace(.terminal, for: session.id, over: session.face)
                     } modelKey: { name, effort, open in
                         ChatModelKey(session: session, name: name, effort: effort, open: open)
                     }

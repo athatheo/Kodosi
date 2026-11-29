@@ -14,6 +14,7 @@ Item {
     property bool compact: false
     property bool dock: false
     property bool symbolic: false
+    property real radius: height / 2
     property Look look: KodosiTheme.look
     property string identifier: "segment"
     readonly property int currentIndex: {
@@ -33,7 +34,7 @@ Item {
 
     Well {
         anchors.fill: parent
-        radius: height / 2
+        radius: root.radius
         look: root.look
     }
     Raised {
@@ -43,7 +44,7 @@ Item {
         y: 3
         width: root.currentItem ? root.currentItem.width : 0
         height: root.height - 6
-        radius: height / 2
+        radius: Math.max(0, root.radius - 3)
 
         Behavior on x { NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutBack; easing.overshoot: KodosiTheme.overshoot } }
         Behavior on width { enabled: !root.dock; NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -130,7 +131,7 @@ Item {
                     }
                 }
                 background: Rectangle {
-                    radius: height / 2
+                    radius: Math.max(0, root.radius - 3)
                     color: "transparent"
                     border.width: option.visualFocus ? 1.5 : 0
                     border.color: root.look.accentStrong

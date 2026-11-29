@@ -94,7 +94,7 @@ struct SessionTileHeader: View {
             session.shownFace(deps.workbench.faces[session.id])
         } set: { face in
             select()
-            deps.workbench.faces[session.id] = FacePick(face, over: session.face)
+            deps.workbench.pickFace(face, for: session.id, over: session.face)
         }
     }
 

@@ -43,15 +43,19 @@ public struct SegmentedPill<Value: Hashable>: View {
     public var compact = false
     /// Shows only each option's symbol, moving its title to a tooltip and accessibility label.
     public var symbolic = false
+    public var radius: CGFloat?
+    public var segmentPadding: CGFloat?
     public var identifier = "segment"
 
     public init(selection: Binding<Value>, options: [SegmentOption<Value>], compact: Bool = false, symbolic: Bool = false,
-                identifier: String = "segment")
+                radius: CGFloat? = nil, segmentPadding: CGFloat? = nil, identifier: String = "segment")
     {
         _selection = selection
         self.options = options
         self.compact = compact
         self.symbolic = symbolic
+        self.radius = radius
+        self.segmentPadding = segmentPadding
         self.identifier = identifier
     }
 
@@ -68,6 +72,10 @@ public struct SegmentedPill<Value: Hashable>: View {
             VStack(spacing: 2) { segments }
                 .padding(3)
                 .well(Radius.xl)
+        } else if let radius {
+            HStack(spacing: 2) { segments }
+                .padding(3)
+                .well(radius)
         } else {
             HStack(spacing: 2) { segments }
                 .padding(3)
@@ -78,6 +86,7 @@ public struct SegmentedPill<Value: Hashable>: View {
     private var segments: some View {
         ForEach(options) { option in
             let selected = option.value == selection
+            let horizontalPadding = segmentPadding ?? (compact ? Segment.compactPadding : Segment.padding)
             Button {
                 withAnimation(theme.motion.snappy) { selection = option.value }
             } label: {
@@ -103,7 +112,7 @@ public struct SegmentedPill<Value: Hashable>: View {
                 .appTextStyle(compact ? .footnote : .subhead)
                 .fontWeight(.medium)
                 .foregroundStyle(selected ? theme.colors.ink : theme.colors.inkMuted)
-                .padding(.horizontal, compact ? Segment.compactPadding : Segment.padding)
+                .padding(.horizontal, horizontalPadding)
                 .controlHeight(compact ? Segment.compactHeight : Segment.height, holdsWords: !symbolic)
                 .frame(maxWidth: stacked ? .infinity : nil)
                 .background {
@@ -111,12 +120,24 @@ public struct SegmentedPill<Value: Hashable>: View {
                         thumbFace.matchedGeometryEffect(id: "thumb", in: thumb)
                     }
                 }
-                .touchTarget(Capsule())
+                .modifier(SegmentTarget(radius: stacked ? Radius.xl - 3 : radius.map { max(0, $0 - 3) }))
             }
             .buttonStyle(.plain)
             .modifier(SymbolTip(title: symbolic ? option.title : nil))
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("\(identifier).\(String(describing: option.value))")
+        }
+    }
+
+    private struct SegmentTarget: ViewModifier {
+        let radius: CGFloat?
+
+        func body(content: Content) -> some View {
+            if let radius {
+                content.touchTarget(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            } else {
+                content.touchTarget(Capsule())
+            }
         }
     }
 
@@ -136,6 +157,8 @@ public struct SegmentedPill<Value: Hashable>: View {
     private var thumbFace: some View {
         if stacked {
             RaisedBackground(shape: RoundedRectangle(cornerRadius: Radius.xl - 3, style: .continuous), fill: theme.colors.raised, elevation: .resting)
+        } else if let radius {
+            RaisedBackground(shape: RoundedRectangle(cornerRadius: max(0, radius - 3), style: .continuous), fill: theme.colors.raised, elevation: .resting)
         } else {
             RaisedBackground(shape: Capsule(), fill: theme.colors.raised, elevation: .resting)
         }

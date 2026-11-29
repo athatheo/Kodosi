@@ -10,7 +10,7 @@ extension AppDependencies {
               let scale = MainWindowLocator.mainWindow()?.backingScaleFactor,
               let cell = terminalCell(scale: scale),
               let grid = Self.startGrid(
-                  room: room, tiles: workbench.focusedSessionId == nil ? workbench.stagedSessionIds.count + 1 : 1,
+                  room: room, tiles: workbench.stageLayout == .grid && workbench.focusedSessionId == nil ? workbench.stagedSessionIds.count + 1 : 1,
                   scale: scale, cell: cell, style: KodosiTerminalStyle.make(settings: settings.terminalSettings, look: terminalLook),
               )
         else { return nil }

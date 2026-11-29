@@ -97,6 +97,51 @@ struct AppModelTests {
         #expect(sent.all("app.presence").compactMap { $0["state"] as? String } == ["kodosi", "away", "away", "kodosi"])
     }
 
+    @Test func `chat and terminal face choices survive restart and follow remote restarts`() throws {
+        let suite = "KodosiMobileTests.Faces.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        func remote(_ id: String, face: String?, restoredFrom: String? = nil) -> [String: Any] {
+            var entry = session(id: id)
+            entry["ownerUserId"] = "user-1"
+            entry["hostDeviceId"] = "mini"
+            if let face {
+                entry["face"] = face
+            }
+            if let restoredFrom {
+                entry["restoredFrom"] = restoredFrom
+            }
+            return entry
+        }
+
+        func send(_ model: AppModel, _ type: String, _ fields: [String: Any] = [:]) throws {
+            var payload = fields
+            payload["type"] = type
+            payload["accountUserId"] = "user-1"
+            payload["accountEpoch"] = UInt64(1)
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            try model.receive(JSONDecoder().decode(RuntimeEvent.self, from: data))
+        }
+
+        let first = AppModel(defaults: defaults)
+        try send(first, "auth.ready", ["userId": "user-1", "enrolled": true])
+        try send(first, "sessions.snapshot", ["sessions": [remote("s1", face: "terminal"), remote("s2", face: "chat")]])
+        first.terminals.pick(.chat, of: "s1", over: .terminal)
+        first.terminals.pick(.terminal, of: "s2", over: .chat)
+
+        let reopened = AppModel(defaults: defaults)
+        try send(reopened, "auth.ready", ["userId": "user-1", "enrolled": true])
+        try send(reopened, "sessions.snapshot", ["sessions": []])
+        try send(reopened, "sessions.snapshot", [
+            "sessions": [remote("s1-next", face: "terminal", restoredFrom: "s1"), remote("s2-next", face: "chat", restoredFrom: "s2")],
+        ])
+        let s1 = try #require(reopened.terminals.session("s1-next"))
+        let s2 = try #require(reopened.terminals.session("s2-next"))
+        #expect(reopened.terminals.face(of: s1) == .chat)
+        #expect(reopened.terminals.face(of: s2) == .terminal)
+    }
+
     private func session(id: String) -> [String: Any] {
         [
             "id": id, "incarnationId": "\(id)-1", "kind": "remote", "program": "claude",

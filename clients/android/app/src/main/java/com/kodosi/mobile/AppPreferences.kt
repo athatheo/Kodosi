@@ -77,9 +77,16 @@ class AppPreferences(context: Context) {
             putString("launch/account", user)
             remove("browser/history")
             remove("canvas/closed")
+            remove("faces")
         }
         browserHistory.value = emptyList()
         state.value = state.value.copy(closedCanvas = emptySet())
+    }
+
+    fun facesJson(): String? = saved.getString("faces", null)
+
+    fun saveFacesJson(json: String) {
+        saved.edit { putString("faces", json) }
     }
 
     fun canvasPart(session: String, part: String, open: Boolean, changed: Long = 0) {

@@ -69,7 +69,7 @@ class AppModel(
     val words = AndroidWords(application)
     val commands = CommandSink(words)
     val account = AccountStore(commands, words) { AppLanguage.tag(application) }
-    val terminals = TerminalStore(commands)
+    val terminals = TerminalStore(commands, preferences::facesJson, preferences::saveFacesJson)
     val push = PushRegistration(
         commands,
         scope,

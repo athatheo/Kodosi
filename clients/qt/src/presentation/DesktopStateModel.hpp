@@ -87,6 +87,9 @@ public:
     bool unstageSession(const QString& id);
     QString makingRoom(const QString& id) const;
     Q_INVOKABLE void toggleFocusForSelectedSession();
+    Q_INVOKABLE void setStageLayoutMode(StageLayoutMode mode);
+    // The person uses the terminal on the stage, so a terminal that comes back later does not take its place.
+    void keepShown();
     bool modalOpen() const { return !m_modals.isEmpty(); }
     bool watching() const;
     Q_INVOKABLE void setModalVisible(QObject* modal, bool visible);
@@ -140,13 +143,13 @@ private:
     struct Computer {
         QString owner;
         QString host;
+        bool operator==(const Computer&) const = default;
     };
     struct Departure {
         QString id;
         Computer computer;
         qsizetype place = 0;
         bool selected = false;
-        bool focused = false;
     };
     std::unique_ptr<QSettings> m_settings;
     QPointer<SessionCatalogModel> m_sessions;
@@ -169,19 +172,24 @@ private:
     QHash<QString, Computer> m_pinComputers;
     QString m_stageKey;
     QStringList m_restoring;
+    QString m_restoredSelected;
+    QString m_standIn;
     QStringList m_savedStage;
     QStringList m_stageWritten;
+    QString m_selectedWritten;
     QHash<QString, Computer> m_computers;
     QList<Departure> m_departures;
     QSet<QString> m_closing;
     QStringList m_notedOutside;
     QVariantMap m_dismissedNotes;
     struct FacePick {
+        QString id;
         QString face;
         QString over;
-        bool listed = false;
+        Computer computer;
+        bool operator==(const FacePick&) const = default;
     };
-    QHash<QString, FacePick> m_faces;
+    QList<FacePick> m_faces;
     QString m_error;
     QString m_launcherPrompt;
     QString m_launcherFolder;
@@ -193,11 +201,13 @@ private:
     bool m_dosiOn = true;
     qreal m_listWidth = 252;
     qreal m_dosiWidth = 420;
-    StageLayoutMode m_mode = Grid;
-    void exitFocusMode();
+    StageLayoutMode m_preferredMode = Focus;
+    StageLayoutMode m_mode = Focus;
     bool showsSomething(const QString& id) const;
     void followCanvas(const QString& id);
     void reconcileCanvas();
+    void followFaces();
+    void keepFaces(QList<FacePick> picks);
     void reconcile();
     void remember(const QString& id);
     void depart(const QString& id, qsizetype place);

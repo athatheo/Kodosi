@@ -16,7 +16,7 @@ friends, and use projects.
 
 ## 2. Start an agent
 
-Press ⌘N (or click **New terminal**) to open the launcher. Pick an agent and a folder, optionally
+Press ⌘N (or click **New**) to open the launcher. Pick an agent and a folder, optionally
 choose an account, model, and effort level, enter an initial prompt, and press Return. Kodosi
 types the launch command into a new shell.
 

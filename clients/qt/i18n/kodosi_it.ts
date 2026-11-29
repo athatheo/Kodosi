@@ -4139,12 +4139,12 @@
         <translation>Mostra barra laterale</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>Nuovo terminale</translation>
+        <source>New</source>
+        <translation>Nuovo</translation>
     </message>
     <message>
-        <source>New terminal (%1)</source>
-        <translation>Nuovo terminale (%1)</translation>
+        <source>New (%1)</source>
+        <translation>Nuovo (%1)</translation>
     </message>
     <message>
         <source>Back to terminals and projects</source>

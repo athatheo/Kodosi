@@ -4110,12 +4110,12 @@
         <translation>サイドバーを表示</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>新しいターミナル</translation>
+        <source>New</source>
+        <translation>新規</translation>
     </message>
     <message>
-        <source>New terminal (%1)</source>
-        <translation>新しいターミナル（%1）</translation>
+        <source>New (%1)</source>
+        <translation>新規 (%1)</translation>
     </message>
     <message>
         <source>Back to terminals and projects</source>

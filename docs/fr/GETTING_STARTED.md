@@ -17,7 +17,7 @@ ordinateurs, ajouter des amis et utiliser les projets.
 
 ## 2. Lancer un agent
 
-Appuyez sur ⌘N (ou cliquez sur **Nouveau terminal**) pour ouvrir le lanceur. Choisissez un agent et
+Appuyez sur ⌘N (ou cliquez sur **Nouveau**) pour ouvrir le lanceur. Choisissez un agent et
 un dossier, sélectionnez si besoin un compte, un modèle et un niveau d'effort, saisissez un premier
 prompt, puis appuyez sur Retour. Kodosi saisit la commande de lancement dans un nouveau shell.
 

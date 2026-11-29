@@ -22,7 +22,9 @@ extension AppDependencies {
         }
         guard !typeAhead.isHolding else { return }
         workbench.launcher = nil
-        guard workbench.stagedSessionIds.count < WorkbenchState.maximumStagedSessions || workbench.focusedSessionId != nil else {
+        guard workbench.stagedSessionIds.count < WorkbenchState.maximumStagedSessions
+            || workbench.stageLayout == .single || workbench.focusedSessionId != nil
+        else {
             errorMessage = String(localized: "Six terminals are open. Minimize one to open another.")
             return
         }

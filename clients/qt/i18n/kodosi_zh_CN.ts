@@ -4110,12 +4110,12 @@
         <translation>显示侧边栏</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>新建终端</translation>
+        <source>New</source>
+        <translation>新建</translation>
     </message>
     <message>
-        <source>New terminal (%1)</source>
-        <translation>新建终端（%1）</translation>
+        <source>New (%1)</source>
+        <translation>新建 (%1)</translation>
     </message>
     <message>
         <source>Back to terminals and projects</source>

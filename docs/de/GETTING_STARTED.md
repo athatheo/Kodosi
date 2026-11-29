@@ -17,7 +17,7 @@ verbinden, Freunde hinzuzufügen und Projekte zu nutzen.
 
 ## 2. Einen Agent starten
 
-Drücke ⌘N (oder klicke auf **Neues Terminal**), um den Launcher zu öffnen. Wähle einen Agent und
+Drücke ⌘N (oder klicke auf **Neu**), um den Launcher zu öffnen. Wähle einen Agent und
 einen Ordner, bei Bedarf zusätzlich ein Konto, ein Modell und den Denkaufwand, gib einen ersten
 Prompt ein und drücke die Eingabetaste. Kodosi tippt den Startbefehl in eine neue Shell.
 

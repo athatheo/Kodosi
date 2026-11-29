@@ -4139,12 +4139,12 @@
         <translation>Seitenleiste einblenden</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>Neues Terminal</translation>
+        <source>New</source>
+        <translation>Neu</translation>
     </message>
     <message>
-        <source>New terminal (%1)</source>
-        <translation>Neues Terminal (%1)</translation>
+        <source>New (%1)</source>
+        <translation>Neu (%1)</translation>
     </message>
     <message>
         <source>Back to terminals and projects</source>

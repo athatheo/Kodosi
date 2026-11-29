@@ -87,13 +87,16 @@ import Testing
     app.sessions = try ids.map { try runtimeSession($0) }
     ids.forEach { app.workbench.showSession($0) }
     app.reportVisible()
-    #expect(reports.last?["sessionIds"] == .array(ids.map(JSONValue.string)))
+    #expect(reports.last?["sessionIds"] == .array([.string(ids[1])]))
     #expect(reports.last?["watching"] == .bool(false))
     app.workbench.toggleFocus(ids[1])
     app.isFront = { true }
     app.reportVisible()
-    #expect(reports.last?["sessionIds"] == .array([.string(ids[1])]))
+    #expect(reports.last?["sessionIds"] == .array(ids.map(JSONValue.string)))
     #expect(reports.last?["watching"] == .bool(true))
+    app.workbench.toggleFocus(ids[0])
+    app.reportVisible()
+    #expect(reports.last?["sessionIds"] == .array([.string(ids[0])]))
     onScreen = false
     app.reportVisible()
     #expect(reports.last?["sessionIds"] == .array([]))

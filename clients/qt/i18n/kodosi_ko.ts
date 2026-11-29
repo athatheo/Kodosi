@@ -4110,12 +4110,12 @@
         <translation>사이드바 보기</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>새 터미널</translation>
+        <source>New</source>
+        <translation>새로 만들기</translation>
     </message>
     <message>
-        <source>New terminal (%1)</source>
-        <translation>새 터미널(%1)</translation>
+        <source>New (%1)</source>
+        <translation>새로 만들기 (%1)</translation>
     </message>
     <message>
         <source>Back to terminals and projects</source>

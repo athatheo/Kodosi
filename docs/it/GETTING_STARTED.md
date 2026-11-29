@@ -16,7 +16,7 @@ aggiungere amici e usare i progetti.
 
 ## 2. Avvia un agente
 
-Premi ⌘N (o fai clic su **Nuovo terminale**) per aprire il launcher. Scegli un agente e una
+Premi ⌘N (o fai clic su **Nuovo**) per aprire il launcher. Scegli un agente e una
 cartella, imposta se vuoi un account, un modello e un livello di ragionamento, inserisci un prompt
 iniziale e premi Invio. Kodosi digita il comando di avvio in una nuova shell.
 
