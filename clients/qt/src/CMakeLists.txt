@@ -442,6 +442,7 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/Wordmark.qml
         qml/Shell/AboutDialog.qml
         qml/Shell/CommandPalette.qml
+        qml/Shell/MachinesSheet.qml
         qml/Shell/NotesPage.qml
         qml/Shell/NotesSheet.qml
         qml/Shell/QuitDialog.qml

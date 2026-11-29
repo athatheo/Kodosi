@@ -1506,60 +1506,12 @@
         <translation>내 기기</translation>
     </message>
     <message>
-        <source>Always awake</source>
-        <translation>항상 깨어 있음</translation>
-    </message>
-    <message>
-        <source>Can sleep while agents work</source>
-        <translation>에이전트 작업 중에도 잠자기 가능</translation>
-    </message>
-    <message>
         <source>Approves a new device when you have no other device</source>
         <translation>다른 기기가 없을 때 새 기기를 승인해요</translation>
     </message>
     <message>
         <source>This computer</source>
         <translation>이 컴퓨터</translation>
-    </message>
-    <message>
-        <source>Testing…</source>
-        <translation>테스트 중…</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>깨우는 중…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>깨우기</translation>
-    </message>
-    <message>
-        <source>Options for %1</source>
-        <translation>%1 옵션</translation>
-    </message>
-    <message>
-        <source>Stay awake</source>
-        <translation>깨어 있기</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>에이전트 작업 중</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>항상</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>안 함</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>깨우기 테스트…</translation>
-    </message>
-    <message>
-        <source>Sleep…</source>
-        <translation>잠자기…</translation>
     </message>
     <message>
         <source>Remove…</source>
@@ -1712,30 +1664,6 @@
     <message>
         <source>Your other devices lose access until you approve them again from this computer. Friends must trust you again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
         <translation>다른 기기는 이 컴퓨터에서 다시 승인할 때까지 접근할 수 없어요. 친구가 나를 다시 신뢰해야 하고, 프로젝트도 다시 만들어야 해요. 계정에 기기가 있으면 이 컴퓨터는 하루를 기다려야 해요. 다른 기기나 복구 키가 있다면 취소하고 그것을 사용하세요. 친구와 프로젝트를 그대로 유지할 수 있어요.</translation>
-    </message>
-    <message>
-        <source>Put %1 to sleep?</source>
-        <translation>%1을(를) 잠자기로 전환할까요?</translation>
-    </message>
-    <message>
-        <source>Sleep</source>
-        <translation>잠자기</translation>
-    </message>
-    <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>깨어날 때까지 그 컴퓨터의 터미널이 일시 정지돼요.</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>%1 깨우기를 테스트할까요?</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>테스트</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi가 잠자기로 전환한 뒤 다시 깨워요. 그 컴퓨터의 터미널이 1분 정도 일시 정지돼요. 깨어나지 않으면 직접 깨워 주세요.</translation>
     </message>
     <message>
         <source>Remove %1?</source>
@@ -2696,34 +2624,6 @@
         <translation>Kodosi는 다시 시작할 때 업데이트를 설치해요.</translation>
     </message>
     <message>
-        <source>Stay awake</source>
-        <translation>깨어 있기</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Kodosi가 실행되는 동안에는 이 컴퓨터가 스스로 잠자기로 전환되지 않아요. 배터리로 작동할 때는 에이전트가 작업하는 동안에만 깨어 있어요.</translation>
-    </message>
-    <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>에이전트가 작업하는 동안에도 이 컴퓨터가 잠자기로 전환될 수 있어요. 그러면 컴퓨터가 깨어날 때까지 에이전트가 일시 정지돼요.</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>에이전트가 작업하는 동안과 그 후 몇 분 동안에는 이 컴퓨터가 스스로 잠자기로 전환되지 않아요. 응답을 기다리는 에이전트는 컴퓨터를 깨어 있게 하지 않아요.</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>에이전트 작업 중</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>항상</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>안 함</translation>
-    </message>
-    <message>
         <source>Notifications</source>
         <translation>알림</translation>
     </message>
@@ -3000,6 +2900,109 @@
     <message>
         <source>Open</source>
         <translation>열기</translation>
+    </message>
+</context>
+<context>
+    <name>MachinesSheet</name>
+    <message>
+        <source>My machines</source>
+        <translation>내 컴퓨터</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Testing…</source>
+        <translation>테스트 중…</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>깨우는 중…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>깨우기</translation>
+    </message>
+    <message>
+        <source>Sleep…</source>
+        <translation>잠자기…</translation>
+    </message>
+    <message>
+        <source>You can change this while it is online.</source>
+        <translation>온라인일 때 변경할 수 있어요.</translation>
+    </message>
+    <message>
+        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
+        <translation>Kodosi가 실행되는 동안에는 이 컴퓨터가 스스로 잠자기로 전환되지 않아요. 배터리로 작동할 때는 에이전트가 작업하는 동안에만 깨어 있어요.</translation>
+    </message>
+    <message>
+        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
+        <translation>에이전트가 작업하는 동안에도 이 컴퓨터가 잠자기로 전환될 수 있어요. 그러면 컴퓨터가 깨어날 때까지 에이전트가 일시 정지돼요.</translation>
+    </message>
+    <message>
+        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
+        <translation>에이전트가 작업하는 동안과 그 후 몇 분 동안에는 이 컴퓨터가 스스로 잠자기로 전환되지 않아요. 응답을 기다리는 에이전트는 컴퓨터를 깨어 있게 하지 않아요.</translation>
+    </message>
+    <message>
+        <source>%1 does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
+        <translation>Kodosi가 실행되는 동안에는 %1이(가) 스스로 잠자기로 전환되지 않아요. 배터리로 작동할 때는 에이전트가 작업하는 동안에만 깨어 있어요.</translation>
+    </message>
+    <message>
+        <source>%1 can go to sleep while an agent works. The agent then pauses until it wakes.</source>
+        <translation>에이전트가 작업하는 동안에도 %1이(가) 잠자기로 전환될 수 있어요. 그러면 깨어날 때까지 에이전트가 일시 정지돼요.</translation>
+    </message>
+    <message>
+        <source>%1 does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
+        <translation>에이전트가 작업하는 동안과 그 후 몇 분 동안에는 %1이(가) 스스로 잠자기로 전환되지 않아요. 응답을 기다리는 에이전트는 컴퓨터를 깨어 있게 하지 않아요.</translation>
+    </message>
+    <message>
+        <source>Stay awake</source>
+        <translation>깨어 있기</translation>
+    </message>
+    <message>
+        <source>While agents work</source>
+        <translation>에이전트 작업 중</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>항상</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>안 함</translation>
+    </message>
+    <message>
+        <source>Test wake…</source>
+        <translation>깨우기 테스트…</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>에이전트</translation>
+    </message>
+    <message>
+        <source>Put %1 to sleep?</source>
+        <translation>%1을(를) 잠자기로 전환할까요?</translation>
+    </message>
+    <message>
+        <source>Sleep</source>
+        <translation>잠자기</translation>
+    </message>
+    <message>
+        <source>Its terminals pause until it wakes.</source>
+        <translation>깨어날 때까지 그 컴퓨터의 터미널이 일시 정지돼요.</translation>
+    </message>
+    <message>
+        <source>Test the wake of %1?</source>
+        <translation>%1 깨우기를 테스트할까요?</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>테스트</translation>
+    </message>
+    <message>
+        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
+        <translation>Kodosi가 잠자기로 전환한 뒤 다시 깨워요. 그 컴퓨터의 터미널이 1분 정도 일시 정지돼요. 깨어나지 않으면 직접 깨워 주세요.</translation>
     </message>
 </context>
 <context>
@@ -4224,6 +4227,10 @@
         <translation>펼침</translation>
     </message>
     <message>
+        <source>My machines</source>
+        <translation>내 컴퓨터</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%2의 %1</translation>
     </message>
@@ -4341,6 +4348,10 @@
     <message>
         <source>My notes</source>
         <translation>내 노트</translation>
+    </message>
+    <message>
+        <source>My machines</source>
+        <translation>내 컴퓨터</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5364,6 +5375,21 @@
     <message>
         <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
         <translation>터미널은 계속 실행돼요. 시스템 트레이에서 Kodosi를 열거나 종료하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::DevicesModel</name>
+    <message>
+        <source>This computer</source>
+        <translation>이 컴퓨터</translation>
+    </message>
+    <message>
+        <source>Asleep</source>
+        <translation>잠자기 중</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>오프라인</translation>
     </message>
 </context>
 <context>

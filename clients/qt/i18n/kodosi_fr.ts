@@ -1525,60 +1525,12 @@
         <translation>Vos appareils</translation>
     </message>
     <message>
-        <source>Always awake</source>
-        <translation>Toujours éveillé</translation>
-    </message>
-    <message>
-        <source>Can sleep while agents work</source>
-        <translation>Peut se mettre en veille pendant le travail des agents</translation>
-    </message>
-    <message>
         <source>Approves a new device when you have no other device</source>
         <translation>Approuve un nouvel appareil quand vous n&apos;en avez pas d&apos;autre</translation>
     </message>
     <message>
         <source>This computer</source>
         <translation>Cet ordinateur</translation>
-    </message>
-    <message>
-        <source>Testing…</source>
-        <translation>Test…</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>Réveil…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>Réveiller</translation>
-    </message>
-    <message>
-        <source>Options for %1</source>
-        <translation>Options de %1</translation>
-    </message>
-    <message>
-        <source>Stay awake</source>
-        <translation>Rester éveillé</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>Pendant le travail des agents</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>Toujours</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>Jamais</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>Tester le réveil…</translation>
-    </message>
-    <message>
-        <source>Sleep…</source>
-        <translation>Mettre en veille…</translation>
     </message>
     <message>
         <source>Remove…</source>
@@ -1731,30 +1683,6 @@
     <message>
         <source>Your other devices lose access until you approve them again from this computer. Friends must trust you again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
         <translation>Vos autres appareils perdent l&apos;accès jusqu&apos;à ce que vous les approuviez à nouveau depuis cet ordinateur. Vos amis doivent vous refaire confiance, et vous recréez vos projets. Si votre compte a des appareils, cet ordinateur attend un jour. Si vous avez un autre appareil ou une clé de récupération, annulez et utilisez-le&#xa0;: vous gardez vos amis et vos projets.</translation>
-    </message>
-    <message>
-        <source>Put %1 to sleep?</source>
-        <translation>Mettre %1 en veille&#xa0;?</translation>
-    </message>
-    <message>
-        <source>Sleep</source>
-        <translation>Mettre en veille</translation>
-    </message>
-    <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>Ses terminaux sont en pause jusqu&apos;à son réveil.</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>Tester le réveil de %1&#xa0;?</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>Tester</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi le met en veille puis le réveille. Ses terminaux sont en pause pendant environ une minute. S&apos;il ne se réveille pas, réveillez-le à la main.</translation>
     </message>
     <message>
         <source>Remove %1?</source>
@@ -2717,34 +2645,6 @@
         <translation>Kodosi installe les mises à jour quand vous le redémarrez.</translation>
     </message>
     <message>
-        <source>Stay awake</source>
-        <translation>Rester éveillé</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Cet ordinateur ne se met pas en veille de lui-même tant que Kodosi fonctionne. Sur batterie, il ne reste éveillé que pendant le travail des agents.</translation>
-    </message>
-    <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>Cet ordinateur peut se mettre en veille pendant qu&apos;un agent travaille. L&apos;agent est alors en pause jusqu&apos;au réveil de l&apos;ordinateur.</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>Cet ordinateur ne se met pas en veille de lui-même pendant qu&apos;un agent travaille, ni pendant quelques minutes après. Un agent qui vous attend ne le garde pas éveillé.</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>Pendant le travail des agents</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>Toujours</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>Jamais</translation>
-    </message>
-    <message>
         <source>Notifications</source>
         <translation>Notifications</translation>
     </message>
@@ -3022,6 +2922,109 @@
     <message>
         <source>Open</source>
         <translation>Ouvrir</translation>
+    </message>
+</context>
+<context>
+    <name>MachinesSheet</name>
+    <message>
+        <source>My machines</source>
+        <translation>Mes machines</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Testing…</source>
+        <translation>Test…</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>Réveil…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>Réveiller</translation>
+    </message>
+    <message>
+        <source>Sleep…</source>
+        <translation>Mettre en veille…</translation>
+    </message>
+    <message>
+        <source>You can change this while it is online.</source>
+        <translation>Vous pouvez le modifier pendant qu&apos;il est en ligne.</translation>
+    </message>
+    <message>
+        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
+        <translation>Cet ordinateur ne se met pas en veille de lui-même tant que Kodosi fonctionne. Sur batterie, il ne reste éveillé que pendant le travail des agents.</translation>
+    </message>
+    <message>
+        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
+        <translation>Cet ordinateur peut se mettre en veille pendant qu&apos;un agent travaille. L&apos;agent est alors en pause jusqu&apos;au réveil de l&apos;ordinateur.</translation>
+    </message>
+    <message>
+        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
+        <translation>Cet ordinateur ne se met pas en veille de lui-même pendant qu&apos;un agent travaille, ni pendant quelques minutes après. Un agent qui vous attend ne le garde pas éveillé.</translation>
+    </message>
+    <message>
+        <source>%1 does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
+        <translation>%1 ne se met pas en veille de lui-même tant que Kodosi fonctionne. Sur batterie, il ne reste éveillé que pendant le travail des agents.</translation>
+    </message>
+    <message>
+        <source>%1 can go to sleep while an agent works. The agent then pauses until it wakes.</source>
+        <translation>%1 peut se mettre en veille pendant qu&apos;un agent travaille. L&apos;agent est alors en pause jusqu&apos;à son réveil.</translation>
+    </message>
+    <message>
+        <source>%1 does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
+        <translation>%1 ne se met pas en veille de lui-même pendant qu&apos;un agent travaille, ni pendant quelques minutes après. Un agent qui vous attend ne le garde pas éveillé.</translation>
+    </message>
+    <message>
+        <source>Stay awake</source>
+        <translation>Rester éveillé</translation>
+    </message>
+    <message>
+        <source>While agents work</source>
+        <translation>Pendant le travail des agents</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Toujours</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Jamais</translation>
+    </message>
+    <message>
+        <source>Test wake…</source>
+        <translation>Tester le réveil…</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agents</translation>
+    </message>
+    <message>
+        <source>Put %1 to sleep?</source>
+        <translation>Mettre %1 en veille&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Sleep</source>
+        <translation>Mettre en veille</translation>
+    </message>
+    <message>
+        <source>Its terminals pause until it wakes.</source>
+        <translation>Ses terminaux sont en pause jusqu&apos;à son réveil.</translation>
+    </message>
+    <message>
+        <source>Test the wake of %1?</source>
+        <translation>Tester le réveil de %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Tester</translation>
+    </message>
+    <message>
+        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
+        <translation>Kodosi le met en veille puis le réveille. Ses terminaux sont en pause pendant environ une minute. S&apos;il ne se réveille pas, réveillez-le à la main.</translation>
     </message>
 </context>
 <context>
@@ -4253,6 +4256,10 @@
         <translation>Déplié</translation>
     </message>
     <message>
+        <source>My machines</source>
+        <translation>Mes machines</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%1 sur %2</translation>
     </message>
@@ -4370,6 +4377,10 @@
     <message>
         <source>My notes</source>
         <translation>Mes notes</translation>
+    </message>
+    <message>
+        <source>My machines</source>
+        <translation>Mes machines</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5403,6 +5414,21 @@
     <message>
         <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
         <translation>Vos terminaux continuent de fonctionner. Ouvrez ou quittez Kodosi depuis la zone de notification.</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::DevicesModel</name>
+    <message>
+        <source>This computer</source>
+        <translation>Cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Asleep</source>
+        <translation>En veille</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Hors ligne</translation>
     </message>
 </context>
 <context>

@@ -1525,60 +1525,12 @@
         <translation>Οι συσκευές σας</translation>
     </message>
     <message>
-        <source>Always awake</source>
-        <translation>Πάντα ξύπνιος</translation>
-    </message>
-    <message>
-        <source>Can sleep while agents work</source>
-        <translation>Μπορεί να μπει σε ύπνο όσο δουλεύουν οι agents</translation>
-    </message>
-    <message>
         <source>Approves a new device when you have no other device</source>
         <translation>Εγκρίνει μια νέα συσκευή όταν δεν έχετε άλλη</translation>
     </message>
     <message>
         <source>This computer</source>
         <translation>Αυτός ο υπολογιστής</translation>
-    </message>
-    <message>
-        <source>Testing…</source>
-        <translation>Δοκιμή…</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>Αφύπνιση…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>Αφύπνιση</translation>
-    </message>
-    <message>
-        <source>Options for %1</source>
-        <translation>Επιλογές για %1</translation>
-    </message>
-    <message>
-        <source>Stay awake</source>
-        <translation>Αποτροπή ύπνου</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>Όσο δουλεύουν οι agents</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>Πάντα</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>Ποτέ</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>Δοκιμή αφύπνισης…</translation>
-    </message>
-    <message>
-        <source>Sleep…</source>
-        <translation>Ύπνος…</translation>
     </message>
     <message>
         <source>Remove…</source>
@@ -1731,30 +1683,6 @@
     <message>
         <source>Your other devices lose access until you approve them again from this computer. Friends must trust you again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
         <translation>Οι άλλες συσκευές σας χάνουν την πρόσβαση μέχρι να τις εγκρίνετε ξανά από αυτόν τον υπολογιστή. Οι φίλοι πρέπει να σας εμπιστευτούν ξανά και δημιουργείτε ξανά τα έργα σας. Αν ο λογαριασμός σας έχει συσκευές, αυτός ο υπολογιστής περιμένει μία ημέρα. Αν έχετε άλλη συσκευή ή κλειδί ανάκτησης, ακυρώστε και χρησιμοποιήστε τα: κρατάτε τους φίλους και τα έργα σας.</translation>
-    </message>
-    <message>
-        <source>Put %1 to sleep?</source>
-        <translation>Να τεθεί ο υπολογιστής %1 σε ύπνο;</translation>
-    </message>
-    <message>
-        <source>Sleep</source>
-        <translation>Ύπνος</translation>
-    </message>
-    <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>Τα τερματικά του σταματούν προσωρινά μέχρι να ξυπνήσει.</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>Δοκιμή αφύπνισης του υπολογιστή %1;</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>Δοκιμή</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Το Kodosi τον θέτει σε ύπνο και τον ξυπνά ξανά. Τα τερματικά του σταματούν προσωρινά για περίπου ένα λεπτό. Αν δεν ξυπνήσει, ξυπνήστε τον με το χέρι.</translation>
     </message>
     <message>
         <source>Remove %1?</source>
@@ -2717,34 +2645,6 @@
         <translation>Το Kodosi εγκαθιστά τις ενημερώσεις όταν το επανεκκινείτε.</translation>
     </message>
     <message>
-        <source>Stay awake</source>
-        <translation>Αποτροπή ύπνου</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Αυτός ο υπολογιστής δεν μπαίνει μόνος του σε ύπνο όσο τρέχει το Kodosi. Με μπαταρία, μένει ξύπνιος μόνο όσο δουλεύουν agents.</translation>
-    </message>
-    <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>Αυτός ο υπολογιστής μπορεί να μπει σε ύπνο όσο δουλεύει ένας agent. Ο agent τότε σταματά προσωρινά μέχρι να ξυπνήσει ο υπολογιστής.</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>Αυτός ο υπολογιστής δεν μπαίνει μόνος του σε ύπνο όσο δουλεύει ένας agent, ούτε για λίγα λεπτά μετά. Ένας agent που σας περιμένει δεν τον κρατά ξύπνιο.</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>Όσο δουλεύουν οι agents</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>Πάντα</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>Ποτέ</translation>
-    </message>
-    <message>
         <source>Notifications</source>
         <translation>Ειδοποιήσεις</translation>
     </message>
@@ -3022,6 +2922,109 @@
     <message>
         <source>Open</source>
         <translation>Άνοιγμα</translation>
+    </message>
+</context>
+<context>
+    <name>MachinesSheet</name>
+    <message>
+        <source>My machines</source>
+        <translation>Οι υπολογιστές μου</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+    <message>
+        <source>Testing…</source>
+        <translation>Δοκιμή…</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>Αφύπνιση…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>Αφύπνιση</translation>
+    </message>
+    <message>
+        <source>Sleep…</source>
+        <translation>Ύπνος…</translation>
+    </message>
+    <message>
+        <source>You can change this while it is online.</source>
+        <translation>Μπορείτε να το αλλάξετε όσο είναι συνδεδεμένος.</translation>
+    </message>
+    <message>
+        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
+        <translation>Αυτός ο υπολογιστής δεν μπαίνει μόνος του σε ύπνο όσο τρέχει το Kodosi. Με μπαταρία, μένει ξύπνιος μόνο όσο δουλεύουν agents.</translation>
+    </message>
+    <message>
+        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
+        <translation>Αυτός ο υπολογιστής μπορεί να μπει σε ύπνο όσο δουλεύει ένας agent. Ο agent τότε σταματά προσωρινά μέχρι να ξυπνήσει ο υπολογιστής.</translation>
+    </message>
+    <message>
+        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
+        <translation>Αυτός ο υπολογιστής δεν μπαίνει μόνος του σε ύπνο όσο δουλεύει ένας agent, ούτε για λίγα λεπτά μετά. Ένας agent που σας περιμένει δεν τον κρατά ξύπνιο.</translation>
+    </message>
+    <message>
+        <source>%1 does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
+        <translation>Ο υπολογιστής %1 δεν μπαίνει μόνος του σε ύπνο όσο τρέχει το Kodosi. Με μπαταρία, μένει ξύπνιος μόνο όσο δουλεύουν agents.</translation>
+    </message>
+    <message>
+        <source>%1 can go to sleep while an agent works. The agent then pauses until it wakes.</source>
+        <translation>Ο υπολογιστής %1 μπορεί να μπει σε ύπνο όσο δουλεύει ένας agent. Ο agent τότε σταματά προσωρινά μέχρι να ξυπνήσει ο υπολογιστής.</translation>
+    </message>
+    <message>
+        <source>%1 does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
+        <translation>Ο υπολογιστής %1 δεν μπαίνει μόνος του σε ύπνο όσο δουλεύει ένας agent, ούτε για λίγα λεπτά μετά. Ένας agent που σας περιμένει δεν τον κρατά ξύπνιο.</translation>
+    </message>
+    <message>
+        <source>Stay awake</source>
+        <translation>Αποτροπή ύπνου</translation>
+    </message>
+    <message>
+        <source>While agents work</source>
+        <translation>Όσο δουλεύουν οι agents</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Πάντα</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Ποτέ</translation>
+    </message>
+    <message>
+        <source>Test wake…</source>
+        <translation>Δοκιμή αφύπνισης…</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agents</translation>
+    </message>
+    <message>
+        <source>Put %1 to sleep?</source>
+        <translation>Να τεθεί ο υπολογιστής %1 σε ύπνο;</translation>
+    </message>
+    <message>
+        <source>Sleep</source>
+        <translation>Ύπνος</translation>
+    </message>
+    <message>
+        <source>Its terminals pause until it wakes.</source>
+        <translation>Τα τερματικά του σταματούν προσωρινά μέχρι να ξυπνήσει.</translation>
+    </message>
+    <message>
+        <source>Test the wake of %1?</source>
+        <translation>Δοκιμή αφύπνισης του υπολογιστή %1;</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Δοκιμή</translation>
+    </message>
+    <message>
+        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
+        <translation>Το Kodosi τον θέτει σε ύπνο και τον ξυπνά ξανά. Τα τερματικά του σταματούν προσωρινά για περίπου ένα λεπτό. Αν δεν ξυπνήσει, ξυπνήστε τον με το χέρι.</translation>
     </message>
 </context>
 <context>
@@ -4253,6 +4256,10 @@
         <translation>Ανεπτυγμένο</translation>
     </message>
     <message>
+        <source>My machines</source>
+        <translation>Οι υπολογιστές μου</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%1 στο %2</translation>
     </message>
@@ -4370,6 +4377,10 @@
     <message>
         <source>My notes</source>
         <translation>Οι σημειώσεις μου</translation>
+    </message>
+    <message>
+        <source>My machines</source>
+        <translation>Οι υπολογιστές μου</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5403,6 +5414,21 @@
     <message>
         <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
         <translation>Τα τερματικά σας συνεχίζουν να τρέχουν. Ανοίξτε ή κλείστε το Kodosi από το system tray.</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::DevicesModel</name>
+    <message>
+        <source>This computer</source>
+        <translation>Αυτός ο υπολογιστής</translation>
+    </message>
+    <message>
+        <source>Asleep</source>
+        <translation>Σε ύπνο</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Εκτός σύνδεσης</translation>
     </message>
 </context>
 <context>

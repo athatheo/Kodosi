@@ -18,6 +18,13 @@ namespace {
                 < 0;
         });
     }
+
+    // Offline, and a wake can reach the computer now or is on its way.
+    bool sleeps(const QVariantMap& power)
+    {
+        return power.value(QStringLiteral("canWake")).toBool()
+            || power.value(QStringLiteral("busy")).toString() == QLatin1String("waking");
+    }
 }
 
 DevicesModel::DevicesModel(Workspace& workspace)
@@ -171,13 +178,52 @@ QVariantList DevicesModel::asleep() const
     QVariantList asleep;
     for (const auto& device : m_devices) {
         const auto entry = device.toMap();
-        const auto power = m_power.value(entry.value(QStringLiteral("deviceId")).toString()).toMap();
-        if (power.value(QStringLiteral("canWake")).toBool()
-            || power.value(QStringLiteral("busy")).toString() == QLatin1String("waking"))
+        if (sleeps(m_power.value(entry.value(QStringLiteral("deviceId")).toString()).toMap()))
             asleep.append(entry);
     }
     sortByLabel(asleep);
     return asleep;
+}
+
+QVariantList DevicesModel::machines() const
+{
+    QVariantList own;
+    QVariantList others;
+    for (const auto& device : m_devices) {
+        auto entry = device.toMap();
+        const auto id = entry.value(QStringLiteral("deviceId")).toString();
+        const auto power = m_power.value(id).toMap();
+        const bool self = id == m_selfDeviceId;
+        const bool online = self || m_hosts.contains(id);
+        if (entry.value(QStringLiteral("recoveryKey")).toBool() || (!online && power.isEmpty()))
+            continue;
+        const bool asleep = !online && sleeps(power);
+        QStringList kind;
+        if (self) {
+            kind.append(tr("This computer"));
+        } else {
+            const auto system = power.value(QStringLiteral("system")).toString();
+            if (system == QLatin1String("mac"))
+                kind.append(QStringLiteral("Mac"));
+            else if (system == QLatin1String("windows"))
+                kind.append(QStringLiteral("Windows"));
+            else if (system == QLatin1String("linux"))
+                kind.append(QStringLiteral("Linux"));
+            if (!online)
+                kind.append(asleep ? tr("Asleep") : tr("Offline"));
+        }
+        entry.insert(QStringLiteral("own"), self);
+        entry.insert(QStringLiteral("online"), online);
+        entry.insert(QStringLiteral("asleep"), asleep);
+        entry.insert(QStringLiteral("kind"), kind.join(QStringLiteral(" · ")));
+        entry.insert(QStringLiteral("power"), power);
+        (self ? own : others).append(entry);
+    }
+    sortByLabel(others);
+    if (own.isEmpty())
+        own.append(QVariantMap { { QStringLiteral("deviceId"), QString {} }, { QStringLiteral("label"), tr("This computer") },
+            { QStringLiteral("own"), true }, { QStringLiteral("online"), true } });
+    return own + others;
 }
 
 void DevicesModel::makeRecoveryKey()

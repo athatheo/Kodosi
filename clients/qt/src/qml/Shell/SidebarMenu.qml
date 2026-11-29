@@ -15,6 +15,7 @@ AbstractButton {
 
     signal aboutRequested
     signal notesRequested
+    signal machinesRequested
     signal resumeRequested(string provider)
     signal startRequested
 
@@ -92,6 +93,12 @@ AbstractButton {
             hint: Models.Shortcuts.hints.notes
             objectName: "sidebar.notes"
             onTriggered: root.notesRequested()
+        }
+        KMenuItem {
+            text: qsTr("My machines")
+            iconName: "display"
+            objectName: "sidebar.machines"
+            onTriggered: root.machinesRequested()
         }
         KMenuItem {
             text: qsTr("Settings")

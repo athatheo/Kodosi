@@ -59,6 +59,10 @@ ApplicationWindow {
         historyLoader.active = true;
         return historyLoader.item as HistoryView;
     }
+    function machinesSheet(): MachinesSheet {
+        machinesLoader.active = true;
+        return machinesLoader.item as MachinesSheet;
+    }
     function launcherSheet(): LauncherSheet {
         launcherLoader.active = true;
         return launcherLoader.item as LauncherSheet;
@@ -231,6 +235,7 @@ ApplicationWindow {
                 }
                 onAboutRequested: window.aboutDialog().open()
                 onNotesRequested: notes.toggle()
+                onMachinesRequested: computer => window.machinesSheet().openAt(computer)
             }
             Item {
                 Layout.fillHeight: true
@@ -442,6 +447,11 @@ ApplicationWindow {
         id: historyLoader
         active: false
         sourceComponent: HistoryView {}
+    }
+    Loader {
+        id: machinesLoader
+        active: false
+        sourceComponent: MachinesSheet {}
     }
     Loader {
         id: launcherLoader

@@ -92,6 +92,7 @@ Item {
     signal accountSettingsRequested
     signal aboutRequested
     signal notesRequested
+    signal machinesRequested(string computer)
 
     function signIn(): void {
         Models.DesktopState.activeView = Models.DesktopState.Settings
@@ -552,6 +553,7 @@ Item {
                 selected: root.selection === "people" || root.selection === "settings"
                 onAboutRequested: root.aboutRequested()
                 onNotesRequested: root.notesRequested()
+                onMachinesRequested: root.machinesRequested("")
                 onResumeRequested: provider => root.resumeRequested(provider)
                 onStartRequested: root.newTerminalRequested()
             }
@@ -1071,6 +1073,16 @@ Item {
                                     visible: folder.computerFolded
                                     sessions: computerHeader.sessions
                                 }
+                                KIconButton {
+                                    Accessible.id: objectName
+                                    Accessible.name: qsTr("My machines")
+                                    glyph: "sliders"
+                                    objectName: computerHeader.objectName + ".machine"
+                                    size: 22
+                                    visible: !folder.group.owner && (computerHeader.hovered || hovered)
+
+                                    onClicked: root.machinesRequested(folder.group.computerId || "")
+                                }
                             }
                         }
                         Item {
@@ -1517,6 +1529,7 @@ Item {
                     selected: root.selection === "people" || root.selection === "settings"
                     onAboutRequested: root.aboutRequested()
                     onNotesRequested: root.notesRequested()
+                    onMachinesRequested: root.machinesRequested("")
                     onResumeRequested: provider => root.resumeRequested(provider)
                     onStartRequested: root.newTerminalRequested()
                 }

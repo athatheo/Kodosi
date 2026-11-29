@@ -1506,60 +1506,12 @@
         <translation>お使いのデバイス</translation>
     </message>
     <message>
-        <source>Always awake</source>
-        <translation>常にスリープしない</translation>
-    </message>
-    <message>
-        <source>Can sleep while agents work</source>
-        <translation>エージェントの作業中もスリープ可能</translation>
-    </message>
-    <message>
         <source>Approves a new device when you have no other device</source>
         <translation>ほかのデバイスがないときに新しいデバイスを承認します</translation>
     </message>
     <message>
         <source>This computer</source>
         <translation>このコンピュータ</translation>
-    </message>
-    <message>
-        <source>Testing…</source>
-        <translation>テスト中…</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>スリープ解除中…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>スリープ解除</translation>
-    </message>
-    <message>
-        <source>Options for %1</source>
-        <translation>%1 のオプション</translation>
-    </message>
-    <message>
-        <source>Stay awake</source>
-        <translation>スリープ防止</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>エージェントの作業中</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>常に</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>なし</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>スリープ解除をテスト…</translation>
-    </message>
-    <message>
-        <source>Sleep…</source>
-        <translation>スリープ…</translation>
     </message>
     <message>
         <source>Remove…</source>
@@ -1712,30 +1664,6 @@
     <message>
         <source>Your other devices lose access until you approve them again from this computer. Friends must trust you again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
         <translation>ほかのデバイスは、このコンピュータから再び承認するまでアクセスできなくなります。フレンドには再び信頼してもらう必要があり、プロジェクトも作り直しになります。アカウントにデバイスがある場合、このコンピュータは1日待ちます。ほかのデバイスやリカバリーキーがある場合は、キャンセルしてそれを使ってください。フレンドとプロジェクトをそのまま残せます。</translation>
-    </message>
-    <message>
-        <source>Put %1 to sleep?</source>
-        <translation>%1 をスリープさせますか？</translation>
-    </message>
-    <message>
-        <source>Sleep</source>
-        <translation>スリープ</translation>
-    </message>
-    <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>スリープが解除されるまで、そのターミナルは一時停止します。</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>%1 のスリープ解除をテストしますか？</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>テスト</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi がスリープさせてから、もう一度復帰させます。そのターミナルは 1 分ほど一時停止します。復帰しない場合は、手動で復帰させてください。</translation>
     </message>
     <message>
         <source>Remove %1?</source>
@@ -2696,34 +2624,6 @@
         <translation>Kodosi は、再起動したときにアップデートをインストールします。</translation>
     </message>
     <message>
-        <source>Stay awake</source>
-        <translation>スリープ防止</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Kodosi の実行中は、このコンピュータが自動でスリープすることはありません。バッテリー駆動中は、エージェントの作業中だけスリープしません。</translation>
-    </message>
-    <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>エージェントの作業中でも、このコンピュータはスリープすることがあります。その場合、スリープが解除されるまでエージェントは一時停止します。</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>エージェントの作業中とその後の数分間は、このコンピュータが自動でスリープすることはありません。返答を待っているエージェントは、スリープを防ぎません。</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>エージェントの作業中</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>常に</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>なし</translation>
-    </message>
-    <message>
         <source>Notifications</source>
         <translation>通知</translation>
     </message>
@@ -3000,6 +2900,109 @@
     <message>
         <source>Open</source>
         <translation>開く</translation>
+    </message>
+</context>
+<context>
+    <name>MachinesSheet</name>
+    <message>
+        <source>My machines</source>
+        <translation>マイマシン</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Testing…</source>
+        <translation>テスト中…</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>スリープ解除中…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>スリープ解除</translation>
+    </message>
+    <message>
+        <source>Sleep…</source>
+        <translation>スリープ…</translation>
+    </message>
+    <message>
+        <source>You can change this while it is online.</source>
+        <translation>オンラインのときに変更できます。</translation>
+    </message>
+    <message>
+        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
+        <translation>Kodosi の実行中は、このコンピュータが自動でスリープすることはありません。バッテリー駆動中は、エージェントの作業中だけスリープしません。</translation>
+    </message>
+    <message>
+        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
+        <translation>エージェントの作業中でも、このコンピュータはスリープすることがあります。その場合、スリープが解除されるまでエージェントは一時停止します。</translation>
+    </message>
+    <message>
+        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
+        <translation>エージェントの作業中とその後の数分間は、このコンピュータが自動でスリープすることはありません。返答を待っているエージェントは、スリープを防ぎません。</translation>
+    </message>
+    <message>
+        <source>%1 does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
+        <translation>Kodosi の実行中は、%1 が自動でスリープすることはありません。バッテリー駆動中は、エージェントの作業中だけスリープしません。</translation>
+    </message>
+    <message>
+        <source>%1 can go to sleep while an agent works. The agent then pauses until it wakes.</source>
+        <translation>エージェントの作業中でも、%1 はスリープすることがあります。その場合、スリープが解除されるまでエージェントは一時停止します。</translation>
+    </message>
+    <message>
+        <source>%1 does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
+        <translation>エージェントの作業中とその後の数分間は、%1 が自動でスリープすることはありません。返答を待っているエージェントは、スリープを防ぎません。</translation>
+    </message>
+    <message>
+        <source>Stay awake</source>
+        <translation>スリープ防止</translation>
+    </message>
+    <message>
+        <source>While agents work</source>
+        <translation>エージェントの作業中</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>常に</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>なし</translation>
+    </message>
+    <message>
+        <source>Test wake…</source>
+        <translation>スリープ解除をテスト…</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>エージェント</translation>
+    </message>
+    <message>
+        <source>Put %1 to sleep?</source>
+        <translation>%1 をスリープさせますか？</translation>
+    </message>
+    <message>
+        <source>Sleep</source>
+        <translation>スリープ</translation>
+    </message>
+    <message>
+        <source>Its terminals pause until it wakes.</source>
+        <translation>スリープが解除されるまで、そのターミナルは一時停止します。</translation>
+    </message>
+    <message>
+        <source>Test the wake of %1?</source>
+        <translation>%1 のスリープ解除をテストしますか？</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>テスト</translation>
+    </message>
+    <message>
+        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
+        <translation>Kodosi がスリープさせてから、もう一度復帰させます。そのターミナルは 1 分ほど一時停止します。復帰しない場合は、手動で復帰させてください。</translation>
     </message>
 </context>
 <context>
@@ -4224,6 +4227,10 @@
         <translation>展開</translation>
     </message>
     <message>
+        <source>My machines</source>
+        <translation>マイマシン</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%2 の %1</translation>
     </message>
@@ -4341,6 +4348,10 @@
     <message>
         <source>My notes</source>
         <translation>マイノート</translation>
+    </message>
+    <message>
+        <source>My machines</source>
+        <translation>マイマシン</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5364,6 +5375,21 @@
     <message>
         <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
         <translation>ターミナルは実行を続けます。システムトレイから Kodosi を開いたり終了したりできます。</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::DevicesModel</name>
+    <message>
+        <source>This computer</source>
+        <translation>このコンピュータ</translation>
+    </message>
+    <message>
+        <source>Asleep</source>
+        <translation>スリープ中</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>オフライン</translation>
     </message>
 </context>
 <context>
