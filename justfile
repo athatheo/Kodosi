@@ -389,7 +389,10 @@ windows-check: (turn "--justfile clients/qt/justfile windows-check")
 
 # Lint the runtime for both Windows targets in Docker on any host.
 [group('windows')]
-windows-rust-lint:
+windows-rust-lint: (turn "windows-rust-lint-steps")
+
+[private]
+windows-rust-lint-steps:
     docker build --quiet --build-arg "RUST_VERSION=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" \
         --tag kodosi-windows-cross --file scripts/windows-cross.Dockerfile scripts >/dev/null
     for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do \
