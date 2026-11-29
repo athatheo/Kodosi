@@ -58,18 +58,66 @@ private extension TerminalAppearance.TextSize {
     }
 }
 
-/// Which of the app's places stands beside Terminals in the bar of a narrow screen.
+/// The keys of a narrow screen's bar, as a picture of the bar: each key after Terminals opens the choices for it.
 struct BarSection: View {
-    @AppStorage(BarCompanion.storageKey) private var companion = BarCompanion.dosi
+    @Environment(\.theme) private var theme
+    @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
 
     var body: some View {
-        ListGroup {
-            ListRow(String(localized: "Next to Sessions"), symbol: "dock.rectangle", tint: TileTint.graphite) {
-                MenuPicker(title: "Next to Sessions", selection: $companion, values: BarCompanion.allCases, label: \.title,
-                           identifier: "settings.bar")
+        ListGroup(title: "Next to Sessions") {
+            HStack(spacing: 8) {
+                // Sessions always has the first key, so its picture is no control.
+                face(MainTab.terminals.symbol)
+                    .foregroundStyle(theme.colors.inkFaint)
+                    .accessibilityLabel(Text(verbatim: MainTab.terminals.title))
+                ForEach(layout.slots.indices, id: \.self) { slot in
+                    let place = layout.slots[slot]
+                    Menu {
+                        Picker(selection: Binding(get: { place }, set: { put($0, in: slot) })) {
+                            Label("None", systemImage: "minus").tag(BarPlace?.none)
+                            ForEach(BarPlace.allCases, id: \.self) { choice in
+                                Label(choice.title, systemImage: choice.symbol).tag(BarPlace?.some(choice))
+                            }
+                        } label: {
+                            Text("Next to Sessions")
+                        }
+                    } label: {
+                        face(place?.symbol ?? "plus")
+                    }
+                    .buttonStyle(.kodosi(place == nil ? .ghost : .secondary))
+                    .accessibilityLabel(Text("Next to Sessions"))
+                    .accessibilityValue(Text(verbatim: place?.title ?? String(localized: "None")))
+                    .accessibilityIdentifier("settings.bar.\(slot)")
+                }
+                Menu {
+                    Picker(selection: $layout.endsWithSettings) {
+                        Label("More", systemImage: "ellipsis").tag(false)
+                        Label(MainTab.settings.title, systemImage: MainTab.settings.symbol).tag(true)
+                    } label: {
+                        Text("Next to Sessions")
+                    }
+                } label: {
+                    face(layout.endsWithSettings ? MainTab.settings.symbol : "ellipsis")
+                }
+                .buttonStyle(.kodosi(.secondary))
+                .accessibilityLabel(Text("Next to Sessions"))
+                .accessibilityValue(Text(verbatim: layout.endsWithSettings ? MainTab.settings.title : String(localized: "More")))
+                .accessibilityIdentifier("settings.bar.last")
             }
+            .menuStyle(.button)
+            .padding(.horizontal, 12).padding(.vertical, 10)
         }
-        .sensoryFeedback(.selection, trigger: companion)
+        .sensoryFeedback(.selection, trigger: layout)
+    }
+
+    private func put(_ place: BarPlace?, in slot: Int) {
+        var next = layout
+        next.put(place, in: slot)
+        layout = next
+    }
+
+    private func face(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(scaled: 17, weight: .medium).frame(maxWidth: .infinity, minHeight: 24)
     }
 }
 
