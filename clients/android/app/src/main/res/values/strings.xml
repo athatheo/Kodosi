@@ -394,6 +394,8 @@
     <string name="shared_by_in">Shared by %1$s in %2$s</string>
     <string name="add_my_terminal">Add one of my terminals</string>
     <string name="project_terminals_caption">Share one of your terminals with this project. Your friends in the project get full control.</string>
+    <string name="friend_only_terminals">%1$s shares terminals here with friends only.</string>
+    <string name="request_sent">Request sent</string>
     <string name="in_project">In project %1$s</string>
     <string name="close_terminal">Close terminal</string>
     <string name="close_terminal_message">This ends the terminal and its programs for everyone.</string>

@@ -14,7 +14,8 @@ data class ProjectMember(
     val userId: String,
     val handle: String,
     val displayName: String,
-    val isOwner: Boolean = false
+    val isOwner: Boolean = false,
+    val friendOnlyTerminals: Int = 0
 ) {
     val name: String get() = displayName.ifBlank { handle }
     val person: Person get() = Person(userId, handle, displayName)

@@ -94,7 +94,7 @@ internal object NativeRuntime {
 
 object Ffi {
     const val ABI_VERSION = 13
-    const val PROTOCOL_VERSION = 122
+    const val PROTOCOL_VERSION = 123
     const val OK = 0
     const val RUNTIME_STOPPED = 5
     const val BUSY = 6

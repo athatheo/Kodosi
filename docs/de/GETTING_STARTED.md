@@ -444,9 +444,11 @@ direkt im Projekt (oder teile bestehende hinein) und lade Freunde ein, sobald du
 
 <p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einem geteilten Terminal und einer Unterhaltung zwischen Menschen und Agents."></p>
 
-- Alle Mitglieder können geteilte Terminals nutzen und ihre eigenen teilen. Wer später beitritt,
-  sieht sofort die Terminals des Projekts und den gesamten Chatverlauf. Dateien verbleiben auf dem
-  jeweiligen Host-Computer des Terminals.
+- Ein Terminal in einem Projekt steht den Mitgliedern offen, die mit seinem Besitzer befreundet
+  sind, und jedes Mitglied kann seine eigenen teilen. Teilt dort jemand Terminals, mit dem du noch
+  nicht befreundet bist, zeigt das Projekt das an und bietet an, die Person hinzuzufügen. Wer später
+  beitritt, sieht sofort den gesamten Chatverlauf und die Terminals seiner Freunde. Dateien
+  verbleiben auf dem jeweiligen Host-Computer des Terminals.
 - Erstelle offene Aufgaben, übernimm sie, gib sie wieder frei, schließe sie mit einer kurzen
   Zusammenfassung ab oder öffne sie erneut.
 - Verknüpfe GitHub- oder Gitea-Repositorys, um Issues mit Aufgaben zu synchronisieren: Änderungen

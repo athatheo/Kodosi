@@ -154,6 +154,7 @@ public sealed class FriendService(KodosiDbContext db, ConnectionDirectory connec
         if (shared.Count == 0) return;
         await TerminalAccess.RevokeAsync(db, connections, shared, ct);
         connections.Notify([userId, other.Id], "sessions");
+        connections.Notify([userId, other.Id], "projects");
     }
 
     public async Task<object> BlockedAsync(Guid user, CancellationToken ct) =>

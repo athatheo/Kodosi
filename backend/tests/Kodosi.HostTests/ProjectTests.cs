@@ -113,9 +113,14 @@ public sealed class ProjectTests(PostgresFixture postgres)
         Assert.Equal("[]", await FriendOnlyAsync(ben));
         Assert.Empty(await store.Sessions.ListAsync(cara.User.Id, cara.Device.Id, ct));
 
+        var socket = new EventSocket();
+        await using var events = new DeviceConnection(socket, cara.User.Id, cara.Device.Id, store.Connections.Relays, TimeProvider.System);
+        store.Connections.Register(events);
         await BefriendAsync(cara, ben);
         Assert.Equal("[]", await FriendOnlyAsync(cara));
         Assert.Equal(2, (await store.Sessions.ListAsync(cara.User.Id, cara.Device.Id, ct)).Count);
+        Assert.Equal(["friends", "friends", "sessions", "projects"],
+            new[] { await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync(), await socket.NextSurfaceAsync() });
     }
 
     [Fact]

@@ -391,6 +391,8 @@
     <string name="shared_by_in">Partagé par %1$s dans %2$s</string>
     <string name="add_my_terminal">Ajouter l\'un de mes terminaux</string>
     <string name="project_terminals_caption">Partagez l\'un de vos terminaux avec ce projet. Vos amis dans le projet en auront le contrôle total.</string>
+    <string name="friend_only_terminals">%1$s partage des terminaux ici avec ses amis uniquement.</string>
+    <string name="request_sent">Demande envoyée</string>
     <string name="in_project">Dans le projet %1$s</string>
     <string name="close_terminal">Fermer le terminal</string>
     <string name="close_terminal_message">Cela ferme le terminal et ses programmes pour tout le monde.</string>

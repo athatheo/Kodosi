@@ -381,6 +381,8 @@
     <string name="shared_by_in">%1$s さんが %2$s で共有</string>
     <string name="add_my_terminal">自分のターミナルを追加</string>
     <string name="project_terminals_caption">ターミナルをこのプロジェクトと共有しましょう。プロジェクトにいるフレンドがフル操作できます。</string>
+    <string name="friend_only_terminals">%1$s さんはここのターミナルをフレンドとだけ共有しています。</string>
+    <string name="request_sent">リクエストを送信しました</string>
     <string name="in_project">プロジェクト「%1$s」内</string>
     <string name="close_terminal">ターミナルを閉じる</string>
     <string name="close_terminal_message">全員に対してターミナルとそのプログラムを終了します。</string>

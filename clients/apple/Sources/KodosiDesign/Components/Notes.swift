@@ -114,6 +114,41 @@ public struct ErrorNote: View {
     }
 }
 
+/// Names a project member whose terminals wait for a friendship, with the step that gets them.
+public struct FriendOnlyNote: View {
+    @Environment(\.theme) private var theme
+    public let name: String
+    public let asked: Bool
+    public let add: () -> Void
+
+    public init(name: String, asked: Bool, add: @escaping () -> Void) {
+        self.name = name
+        self.asked = asked
+        self.add = add
+    }
+
+    public var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.2").font(scaled: 12, weight: .medium).foregroundStyle(theme.colors.inkMuted)
+                .accessibilityHidden(true)
+            Text("\(name) shares terminals here with friends only.", bundle: .module)
+                .appTextStyle(.footnote).foregroundStyle(theme.colors.ink).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if asked {
+                Text("Request sent", bundle: .module).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+            } else {
+                Button(action: add) { Text("Add friend", bundle: .module) }
+                    .buttonStyle(.kodosi(.secondary, size: .small))
+                    .accessibilityIdentifier("project.friendOnly.add")
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, asked ? 12 : 8).padding(.vertical, 7)
+        .background(theme.colors.raised, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("project.friendOnly")
+    }
+}
+
 public struct NoticePill: View {
     public enum Sign: Equatable {
         case caution
