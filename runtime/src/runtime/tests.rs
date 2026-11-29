@@ -4917,6 +4917,24 @@ async fn a_sign_in_of_the_kodosi_command_asks_before_another_account_takes_the_t
     );
 
     let (app, app_life) = joined(&mut runtime, Origin::App);
+    let (sign_in, mut refused) = signing("intruder");
+    runtime.sign_in_asked(sign_in);
+    let asked = heard_by(&mut events);
+    runtime.command(
+        &as_client(&runtime, allow(&asked[0].1, false)),
+        app,
+        app_life.clone(),
+        Origin::App,
+    );
+    assert_eq!(
+        refused
+            .try_recv()
+            .map(|answer| answer.map_err(|error| error.text().to_string())),
+        Ok(Err("You did not allow this in Kodosi.".to_owned())),
+        "the owner's no ends the sign-in"
+    );
+    heard_by(&mut events);
+
     let (sign_in, mut answer) = signing("intruder");
     runtime.sign_in_asked(sign_in);
     let asked = heard_by(&mut events);
