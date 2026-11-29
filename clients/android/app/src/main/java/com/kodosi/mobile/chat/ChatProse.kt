@@ -1,7 +1,5 @@
 package com.kodosi.mobile.chat
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -23,9 +21,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -39,7 +35,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -60,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.NativeRuntime
 import com.kodosi.mobile.runtime.RuntimeJson
-import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.InlineMarkdown
@@ -71,7 +65,6 @@ import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.appendRun
 import java.net.URI
-import kotlinx.coroutines.delay
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -380,14 +373,6 @@ private fun fileLink(path: String): String? = when {
 @Composable
 private fun ProseCode(language: String, text: String, modifier: Modifier) {
     val colors = KodosiTheme.colors
-    val context = LocalContext.current
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(COPIED_SHOWS)
-            copied = false
-        }
-    }
     CodeWell(modifier.fillMaxWidth(), padding = PaddingValues()) {
         Column {
             Row(
@@ -402,16 +387,7 @@ private fun ProseCode(language: String, text: String, modifier: Modifier) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                ActionIcon(
-                    if (copied) AppSymbol.CHECK else AppSymbol.COPY,
-                    if (copied) R.string.copied else R.string.copy,
-                    {
-                        context.getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("", text))
-                        copied = true
-                    },
-                    face = 24.dp
-                )
+                CopyKey(text, 24.dp)
             }
             Box(Modifier.fillMaxWidth().height(Hairline).background(colors.hairline))
             Text(
@@ -537,4 +513,3 @@ private val CellLinePadding = 6.dp
 private val WidestColumn = 420.dp
 private val NarrowestColumn = 96.dp
 private val ScrolledColumn = 240.dp
-private const val COPIED_SHOWS = 2000L

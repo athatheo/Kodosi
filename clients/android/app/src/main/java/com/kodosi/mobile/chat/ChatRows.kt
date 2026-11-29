@@ -14,16 +14,24 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
             val pictures: List<ChatPicture>
         ) : Kind
 
-        data class Answer(val text: String, val live: Boolean) : Kind
+        /** [end] is on the last words of a turn that ended: its keys and its end show under them. */
+        data class Answer(val text: String, val live: Boolean, val end: End? = null) : Kind
 
-        data class Plan(val text: String, val live: Boolean) : Kind
+        data class Plan(val text: String, val live: Boolean, val end: End? = null) : Kind
 
         /** A turn's calls between two of the agent's messages, as far as they have come. */
         data class Work(val items: List<ChatItem>) : Kind
 
-        data class End(val end: TurnEnd, val ms: Long) : Kind
+        /** The end of a turn that left no words. */
+        data class Ended(val end: End) : Kind
 
         data class Note(val note: ChatNote) : Kind
+    }
+
+    /** How a turn ended and how long it took. */
+    data class End(val how: TurnEnd = TurnEnd.DONE, val ms: Long = 0) {
+        /** The turn stopped, failed or took long, which its row says in words. */
+        val says: Boolean get() = how != TurnEnd.DONE || ms >= LONG_TURN_MS
     }
 
     companion object {
@@ -31,13 +39,15 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
 
         fun rows(items: List<ChatItem>, live: Boolean): List<ChatRow> = buildList {
             val turn = mutableListOf<ChatItem>()
-            fun fold(ended: Boolean) {
-                if (turn.isEmpty()) return
+
+            /** [close] is the item that ended the turn, when one did. */
+            fun fold(ended: Boolean, close: ChatItem? = null, end: End = End()) {
                 val answer = when {
                     ended -> turn.indexOfLast { it.answers }.takeIf { it >= 0 }
-                    turn.last().answers -> turn.lastIndex
+                    turn.lastOrNull()?.answers == true -> turn.lastIndex
                     else -> null
                 }
+                var closed = false
                 val work = mutableListOf<ChatItem>()
                 fun endWork() {
                     val first = work.firstOrNull() ?: return
@@ -49,7 +59,10 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                     when {
                         index == answer -> {
                             endWork()
-                            answerRow(item, ended)?.let(::add)
+                            answerRow(item, end.takeIf { ended })?.let { row ->
+                                add(row)
+                                closed = ended
+                            }
                         }
 
                         body is ChatBody.Text -> {
@@ -62,6 +75,7 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                 }
                 endWork()
                 turn.clear()
+                if (close != null && !closed && end.says) add(ChatRow(close.id, close.at, Kind.Ended(end)))
             }
             for (item in items) {
                 when (val body = item.body) {
@@ -78,12 +92,7 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
 
                     is ChatBody.Text, is ChatBody.Tool -> turn += item
 
-                    is ChatBody.Turn -> {
-                        fold(ended = true)
-                        if (body.end != TurnEnd.DONE || body.ms >= LONG_TURN_MS) {
-                            add(ChatRow(item.id, item.at, Kind.End(body.end, body.ms)))
-                        }
-                    }
+                    is ChatBody.Turn -> fold(ended = true, close = item, end = End(body.end, body.ms))
 
                     is ChatBody.Note -> {
                         fold(ended = true)
@@ -94,15 +103,15 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
             fold(ended = !live)
         }
 
-        private fun answerRow(item: ChatItem, ended: Boolean): ChatRow? = when (val body = item.body) {
-            is ChatBody.Text -> ChatRow(item.id, item.at, Kind.Answer(body.text, body.live && !ended))
+        private fun answerRow(item: ChatItem, end: End?): ChatRow? = when (val body = item.body) {
+            is ChatBody.Text -> ChatRow(item.id, item.at, Kind.Answer(body.text, body.live && end == null, end))
 
             is ChatBody.Tool -> {
                 val plan = (body.tool.detail as? ChatToolDetail.Plan)?.text.orEmpty()
                 if (plan.isEmpty()) {
                     null
                 } else {
-                    ChatRow(item.id, item.at, Kind.Plan(plan, body.tool.state.isOpen && !ended))
+                    ChatRow(item.id, item.at, Kind.Plan(plan, body.tool.state.isOpen && end == null, end))
                 }
             }
 

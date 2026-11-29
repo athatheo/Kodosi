@@ -1,5 +1,7 @@
 package com.kodosi.mobile.chat
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -23,7 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -31,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -44,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.terminals.StatusForm
+import com.kodosi.mobile.ui.ActionIcon
+import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LocalPowerSaving
@@ -68,6 +76,30 @@ internal fun CodeWell(
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(modifier.well(KodosiTheme.colors, RoundedCornerShape(Radius.md)).padding(padding), content = content)
+}
+
+private const val COPIED_SHOWS = 2000L
+
+/** A key that copies words, and shows for a moment that it did. */
+@Composable
+internal fun CopyKey(text: String, face: Dp) {
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(COPIED_SHOWS)
+            copied = false
+        }
+    }
+    ActionIcon(
+        if (copied) AppSymbol.CHECK else AppSymbol.COPY,
+        if (copied) R.string.copied else R.string.copy,
+        {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text))
+            copied = true
+        },
+        face = face
+    )
 }
 
 @Composable

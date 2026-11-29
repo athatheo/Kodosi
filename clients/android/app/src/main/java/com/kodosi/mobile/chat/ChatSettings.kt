@@ -169,11 +169,23 @@ private fun SettingControl(setting: ChatSetting, set: (String) -> Unit) {
                 ) {
                     Text(setting.value, style = KodosiType.callout, maxLines = 1)
                     Spacer(Modifier.width(6.dp))
-                    AppIcon(AppSymbol.CHEVRON_DOWN, Modifier.size(10.dp), tint = KodosiTheme.colors.inkFaint)
+                    AppIcon(AppSymbol.CHEVRONS, Modifier.size(11.dp), tint = KodosiTheme.colors.inkFaint)
                 }
                 KodosiMenu(open, { open = false }) {
                     setting.options.forEach { option ->
-                        KodosiMenuItem(text = { Text(option) }, onClick = {
+                        KodosiMenuItem(text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(option, Modifier.weight(1f))
+                                if (option == setting.value) {
+                                    Spacer(Modifier.width(12.dp))
+                                    AppIcon(
+                                        AppSymbol.CHECK,
+                                        Modifier.size(13.dp),
+                                        tint = KodosiTheme.colors.accentStrong
+                                    )
+                                }
+                            }
+                        }, onClick = {
                             open = false
                             if (option != setting.value) set(option)
                         })

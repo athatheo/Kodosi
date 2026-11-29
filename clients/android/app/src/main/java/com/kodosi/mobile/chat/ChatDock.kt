@@ -13,15 +13,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -30,11 +27,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -102,7 +99,6 @@ import com.kodosi.mobile.ui.MessageComposer
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.Unfolding
-import com.kodosi.mobile.ui.bezel
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberWords
@@ -284,6 +280,7 @@ internal fun ChatDock(
                 TalkBubble(talk, draft.text.toString(), type)
                 AnimatedContent(
                     talk.on,
+                    Modifier.navigationBarsPadding(),
                     transitionSpec = {
                         fadeIn(fading) togetherWith fadeOut(fading) using SizeTransform(clip = false) { _, _ -> sizing }
                     },
@@ -316,7 +313,16 @@ internal fun ChatDock(
                                 keyboard?.hide()
                                 startTalk()
                             }.takeIf { talk.recognizes },
-                            pictures = pictures.composer(view.canWrite, picturesSend)
+                            pictures = pictures.composer(view.canWrite, picturesSend),
+                            facts = {
+                                ChatFactKeys(
+                                    view.facts,
+                                    models,
+                                    changesAgent,
+                                    FactsMenus(modelOpen, { modelOpen = it }, usageOpen, { usageOpen = it }, agentMenu),
+                                    if (offersSettings) ({ settingsOpen = true }) else null
+                                )
+                            }
                         )
                         if (typing) {
                             LaunchedEffect(Unit) {
@@ -327,13 +333,6 @@ internal fun ChatDock(
                         }
                     }
                 }
-                FactsRow(
-                    view.facts,
-                    models,
-                    changesAgent,
-                    FactsMenus(modelOpen, { modelOpen = it }, usageOpen, { usageOpen = it }, agentMenu),
-                    if (offersSettings) ({ settingsOpen = true }) else null
-                )
                 if (settingsOpen) ChatSettingsSheet(chat, view.settings) { settingsOpen = false }
             }
         }
@@ -651,112 +650,88 @@ private class FactsMenus(
     val agent: @Composable () -> Unit
 )
 
-private enum class FactsSlot { FULL, SHOWN }
-
-private val FactsEdge = 12.dp
-
 /**
- * The facts under the composer as one bar of keys: the model, the use of the agent, the agent's own
- * settings and its background commands. Without room for their words the keys take their short
- * form, which scrolls when it is still too wide. The keys open the rest.
+ * The facts of the session at the start of the composer's keys: the model, the use of the agent, the
+ * agent's own settings and its background commands, as quiet words on the composer's face. They
+ * show whole while there is room, then without their words, then with a long name of the model cut,
+ * and at last the meters without their numbers. The keys open the rest.
  */
 @Composable
-private fun FactsRow(
+private fun ChatFactKeys(
     facts: ChatFacts,
     models: KnownModels,
     changesAgent: Boolean,
     menus: FactsMenus,
     openSettings: (() -> Unit)?
 ) {
-    val scroll = rememberScrollState()
-    SubcomposeLayout(Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 36.dp)) { constraints ->
-        val room = constraints.maxWidth - 2 * FactsEdge.roundToPx()
-        val full = subcompose(FactsSlot.FULL) { FactsBar(facts, models, true, changesAgent, null, openSettings) }
-            .maxOfOrNull { it.measure(Constraints()).width } ?: 0
-        val shown = subcompose(FactsSlot.SHOWN) {
-            Box(Modifier.horizontalScroll(scroll).padding(horizontal = FactsEdge)) {
-                FactsBar(facts, models, full <= room, changesAgent, menus, openSettings)
-            }
-        }.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        val height = maxOf(constraints.minHeight, shown.maxOfOrNull { it.height } ?: 0)
-        layout(constraints.maxWidth, height) {
-            shown.forEach { it.placeRelative(0, (height - it.height) / 2) }
+    SubcomposeLayout { constraints ->
+        val form = listOf(FactsForm.WHOLE, FactsForm.SHORT, FactsForm.TIGHT).firstOrNull { form ->
+            val width = subcompose(form) { FactsLine(facts, models, form, changesAgent, null, openSettings) }
+                .maxOfOrNull { it.measure(Constraints()).width } ?: 0
+            width <= constraints.maxWidth
+        } ?: FactsForm.LEAST
+        val shown = subcompose(Unit) { FactsLine(facts, models, form, changesAgent, menus, openSettings) }
+            .map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        layout(constraints.maxWidth, shown.maxOfOrNull { it.height } ?: 0) {
+            shown.forEach { it.placeRelative(0, 0) }
         }
     }
 }
 
-/** The keys in one face with thin lines between them; without [menus] they only take their room. */
+/** The facts in one line in a [form]; without [menus] they only take their room. */
 @Composable
-private fun FactsBar(
+private fun FactsLine(
     facts: ChatFacts,
     models: KnownModels,
-    named: Boolean,
+    form: FactsForm,
     changesAgent: Boolean,
     menus: FactsMenus?,
     openSettings: (() -> Unit)?
 ) {
-    val colors = KodosiTheme.colors
     val model = facts.model
     val mode = facts.mode
-    val keys = buildList<@Composable () -> Unit> {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         if (model != null) {
-            add {
-                ChatModelKey(
-                    models.label(model),
-                    facts.effort,
-                    models.levels(model),
-                    mode,
-                    named,
-                    changesAgent,
-                    menus?.model == true,
-                    menus?.setModel ?: {},
-                    menus?.agent
-                )
-            }
+            ChatModelKey(
+                models.label(model),
+                facts.effort,
+                models.levels(model),
+                mode,
+                form,
+                changesAgent,
+                menus?.model == true,
+                menus?.setModel ?: {},
+                menus?.agent,
+                if (form == FactsForm.LEAST) Modifier.weight(1f, fill = false) else Modifier
+            )
         } else if (mode != null) {
-            add {
-                Tipped(ChatWords.mode(mode)) { FactKey(null, open = false) { ChatModeLabel(mode, named, FactWords) } }
+            Tipped(ChatWords.mode(mode)) {
+                FactKey(null, open = false) { ChatModeLabel(mode, form == FactsForm.WHOLE, FactWords) }
             }
         }
         if (facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0) {
-            add { ChatUsageKey(facts, named, menus?.usage == true, menus?.setUsage ?: {}, menus != null) }
+            ChatUsageKey(facts, form, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
         }
         if (openSettings != null) {
-            add {
-                val words = stringResource(R.string.settings)
-                FactKey({
-                    if (menus !=
-                        null
-                    ) {
-                        openSettings()
-                    }
-                }, open = false, Modifier.semantics { contentDescription = words }) {
-                    AppIcon(AppSymbol.SETTINGS, Modifier.size(15.dp), tint = colors.inkMuted)
+            val words = stringResource(R.string.settings)
+            FactKey({
+                if (menus !=
+                    null
+                ) {
+                    openSettings()
                 }
+            }, open = false, Modifier.semantics { contentDescription = words }) {
+                AppIcon(AppSymbol.SETTINGS, Modifier.size(14.dp), tint = LocalContentColor.current)
             }
         }
         if (facts.background > 0) {
-            add {
-                FactKey(null, open = false) {
-                    Count(
-                        AppSymbol.REFRESH,
-                        facts.background,
-                        pluralStringResource(R.plurals.chat_background_commands, facts.background, facts.background)
-                    )
-                }
+            FactKey(null, open = false) {
+                Count(
+                    AppSymbol.REFRESH,
+                    facts.background,
+                    pluralStringResource(R.plurals.chat_background_commands, facts.background, facts.background)
+                )
             }
-        }
-    }
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        Modifier.bezel(colors, shape, colors.lifted, quiet = true).clip(shape).height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        keys.forEachIndexed { place, key ->
-            if (place > 0) {
-                Box(Modifier.fillMaxHeight().padding(vertical = 8.dp).width(0.5.dp).background(colors.hairline))
-            }
-            key()
         }
     }
 }
@@ -769,7 +744,7 @@ private fun Count(symbol: AppSymbol, count: Int, words: String) {
             Modifier.clearAndSetSemantics { contentDescription = words },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AppIcon(symbol, Modifier.size(15.dp), tint = colors.inkMuted)
+            AppIcon(symbol, Modifier.size(14.dp), tint = colors.inkMuted)
             Spacer(Modifier.width(4.dp))
             Text("$count", style = FactWords, color = colors.inkMuted, maxLines = 1)
         }

@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,6 +78,7 @@ import com.kodosi.mobile.R
 import com.kodosi.mobile.terminals.AgentKind
 import com.kodosi.mobile.terminals.StatusForm
 import com.kodosi.mobile.terminals.agentLabel
+import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -373,36 +376,23 @@ private fun AgentRow(row: ChatRow, hold: () -> Unit) {
     when (val kind = row.kind) {
         is ChatRow.Kind.Work -> ChatWork(kind.items, hold)
 
-        is ChatRow.Kind.Answer -> Answer(kind.text, kind.live, hold)
+        is ChatRow.Kind.Answer -> Column {
+            Answer(kind.text, kind.live, hold)
+            kind.end?.let { TurnFoot(it, kind.text) }
+        }
 
-        is ChatRow.Kind.Plan -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        is ChatRow.Kind.Plan -> Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(AppSymbol.TASKS, Modifier.size(11.dp), tint = colors.inkFaint)
                 Spacer(Modifier.width(5.dp))
                 Text(stringResource(R.string.chat_mode_plan), style = KodosiType.caption, color = colors.inkFaint)
             }
+            Spacer(Modifier.height(6.dp))
             Answer(kind.text, kind.live, hold)
+            kind.end?.let { TurnFoot(it, kind.text) }
         }
 
-        is ChatRow.Kind.End -> Row(verticalAlignment = Alignment.CenterVertically) {
-            val tag = when (kind.end) {
-                TurnEnd.STOPPED -> R.string.chat_stopped
-                TurnEnd.FAILED -> R.string.sign_failed
-                TurnEnd.REFUSED -> R.string.chat_refused
-                TurnEnd.DONE -> null
-            }
-            tag?.let {
-                Capsule(stringResource(it))
-                Spacer(Modifier.width(8.dp))
-            }
-            if (kind.ms >= ChatRow.LONG_TURN_MS) {
-                Text(
-                    stringResource(R.string.chat_worked_for, ChatWords.duration(kind.ms)),
-                    style = KodosiType.caption,
-                    color = colors.inkFaint
-                )
-            }
-        }
+        is ChatRow.Kind.Ended -> TurnFoot(kind.end, null)
 
         is ChatRow.Kind.Note -> when (val note = kind.note) {
             is ChatNote.Failed -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -447,6 +437,72 @@ private fun AgentRow(row: ChatRow, hold: () -> Unit) {
         }
 
         is ChatRow.Kind.Person -> Unit
+    }
+}
+
+/**
+ * What closes a turn under its last words: the keys that copy the [words] or read them aloud, how
+ * the turn ended when it did not just end, and how long it took when that was long.
+ */
+@Composable
+private fun TurnFoot(end: ChatRow.End, words: String?) {
+    val colors = KodosiTheme.colors
+    Row(
+        Modifier.heightIn(
+            min = if (words ==
+                null
+            ) {
+                0.dp
+            } else {
+                FootHeight
+            }
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (words != null) MessageKeys(words)
+        val tag = when (end.how) {
+            TurnEnd.STOPPED -> R.string.chat_stopped
+            TurnEnd.FAILED -> R.string.sign_failed
+            TurnEnd.REFUSED -> R.string.chat_refused
+            TurnEnd.DONE -> null
+        }
+        tag?.let {
+            Capsule(stringResource(it))
+            Spacer(Modifier.width(8.dp))
+        }
+        if (end.ms >= ChatRow.LONG_TURN_MS) {
+            Text(
+                stringResource(R.string.chat_worked_for, ChatWords.duration(end.ms)),
+                style = KodosiType.caption,
+                color = colors.inkFaint
+            )
+        }
+    }
+}
+
+private val FootHeight = 40.dp
+
+/** The sign of a key stands on the edge of the words in the bubble above it. */
+private val FootKeyInset = (-5).dp
+
+/** The keys under the last words of a turn: one copies the words, and one reads them aloud. */
+@Composable
+private fun MessageKeys(text: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val reads = MessageReader.reading == text
+    Row(
+        Modifier.height(FootHeight).offset(x = FootKeyInset),
+        horizontalArrangement = Arrangement.spacedBy((-10).dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CopyKey(text, 30.dp)
+        ActionIcon(
+            if (reads) AppSymbol.STOP else AppSymbol.SPEAKER,
+            if (reads) R.string.stop_reading else R.string.read_aloud,
+            { if (reads) MessageReader.stop() else scope.launch { MessageReader.read(context, text) } },
+            face = 30.dp
+        )
     }
 }
 
