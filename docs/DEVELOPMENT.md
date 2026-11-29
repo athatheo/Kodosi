@@ -74,15 +74,16 @@ in [.gitleaksignore](../.gitleaksignore)). Release packaging recipes live in eac
 Run `just check`. It runs the checks that cover the files your branch changed, one after another;
 `just check --list` only names them. The checks that pull requests repeat take their files from the
 workflows in `.github/workflows/`, and the app checks, which run only on a developer's computer,
-take theirs from `scripts/check.py`.
+take theirs from `scripts/check.py`. A change of platform-gated (`cfg`) Rust runtime code adds
+`just windows-rust-lint`, which needs Docker.
 
 Each check waits for its turn: one check runs at a time in the worktrees of a checkout, because
 checks that run together slow each other and fail tests that have time limits.
 
-`just check` leaves three cases to you:
+`just check` leaves two cases to you:
 
 - A change of what a release builds and packs (Xcode project settings, build phases and their
-  scripts, bundled tools, notices, or code inside `#if DEBUG`): run `just mac-release-build` and
+  scripts, bundled tools, notices, or code under `#if DEBUG`): run `just mac-release-build` and
   `just ios-device-build`.
 - Linux or Windows app code on a computer with another system: `just check` names the check that
   it cannot run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and
@@ -91,9 +92,6 @@ checks that run together slow each other and fail tests that have time limits.
   ```sh
   gh workflow run "Linux app" --ref <branch>
   ```
-
-- Platform-gated (`cfg`) Rust runtime code: `just check` adds `just windows-rust-lint`, which
-  needs Docker.
 
 Pull request CI repeats only the checks of its workflows and does not build client apps. Nightly
 builds on `main` build the Linux app, Windows app, and Windows package.

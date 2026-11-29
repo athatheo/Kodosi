@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 SYSTEM = platform.system()
-# Each workflow also starts on these, which says nothing about what a change of them needs.
-EVERY_WORKFLOW = ("justfile", ".github/workflows/")
+# Each check uses these, so a workflow that starts on them says nothing about what a change of them needs.
+EVERY_CHECK = ("justfile", "scripts/worktree.py", ".github/workflows/")
 
 # Recipe, the files it covers, and the system that can run it (None: each system).
 APP_CHECKS: list[tuple[str, list[str], str | None]] = [
@@ -75,7 +75,7 @@ def workflow_checks() -> list[tuple[str, list[str], str | None]]:
                     break
                 patterns.append(found.group(1))
             break
-        patterns = [pattern for pattern in patterns if not pattern.startswith(EVERY_WORKFLOW)]
+        patterns = [pattern for pattern in patterns if not pattern.startswith(EVERY_CHECK)]
         if recipes and patterns:
             checks.extend((name, patterns, None) for recipe in recipes for name in recipe.split())
     if not checks:
@@ -105,6 +105,9 @@ def main() -> None:
     arguments = parser.parse_args()
     names = changed_files()
     here, elsewhere = chosen(names)
+    shared = [name for name in names if name.startswith(EVERY_CHECK)]
+    if shared:
+        print(f"Each check uses {', '.join(shared)}. Also run the checks that your change there can break.")
     if not here and not elsewhere:
         print("No check covers the files that this branch changed.")
         return
