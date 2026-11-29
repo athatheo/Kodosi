@@ -1932,6 +1932,12 @@ async fn complete_next_job(runtime: &mut Runtime) {
     runtime.complete(job);
 }
 
+async fn complete_next_job_for_an_account_that_left(runtime: &mut Runtime) {
+    let mut job = runtime.jobs.join_next().await.unwrap().unwrap();
+    job.scope.epoch += 1;
+    runtime.complete(job);
+}
+
 fn host_notice(runtime: &mut Runtime, remote: &RemoteSession, online: bool) {
     let generation = runtime.network.generation();
     runtime.network_event(BackendEvent {
@@ -4426,9 +4432,7 @@ async fn a_request_of_an_account_that_left_while_this_device_read_for_its_questi
         agent_life,
         Origin::Command,
     );
-    let mut read = runtime.jobs.join_next().await.unwrap().unwrap();
-    read.scope.epoch += 1;
-    runtime.complete(read);
+    complete_next_job_for_an_account_that_left(&mut runtime).await;
     assert_eq!(
         heard_by(&mut events)
             .iter()
