@@ -173,6 +173,9 @@ fn late_members_read_the_full_history_and_departed_members_cannot_open_future_co
         open_previous(&departed, &second_key).unwrap().as_ref(),
         first_key.as_ref()
     );
+    let mut elsewhere = departed.clone();
+    elsewhere.project_id = Uuid::now_v7();
+    assert!(open_previous(&elsewhere, &second_key).is_err());
     message.epoch = 2;
     message.key_version = 3;
     message
@@ -294,6 +297,97 @@ fn project_of(
 }
 
 #[test]
+fn a_key_state_that_breaks_one_rule_of_the_project_history_is_refused() {
+    let alice = person();
+    let (bob_keys, bob) = person();
+    let (first, verified) = project_of(&alice, &bob);
+    let (project, owner) = (first.project_id, alice.1.user_id.clone());
+    let anchor = alice.1.root().unwrap();
+    let next = |change: &dyn Fn(&mut State)| {
+        let mut state = first.clone();
+        state.version = 2;
+        state.previous_hash.clone_from(&verified.hash);
+        change(&mut state);
+        state
+    };
+    let follows = |state: &State, project| {
+        verify_state(
+            &signed(state, &alice.0),
+            project,
+            &owner,
+            &anchor,
+            Some(&verified),
+        )
+        .is_ok()
+    };
+    assert!(follows(&next(&|_| {}), project));
+    assert!(
+        !follows(&next(&|_| {}), Uuid::now_v7()),
+        "a key state of another project is refused"
+    );
+    let mut renumbered = signed(&next(&|_| {}), &alice.0);
+    renumbered.version = 3;
+    assert!(
+        verify_state(&renumbered, project, &owner, &anchor, Some(&verified)).is_err(),
+        "a key state under another version than its author signed is refused"
+    );
+    let an_hour_ahead = crate::identity::now_ms() + 60 * 60_000;
+    let breaks: [(&str, &dyn Fn(&mut State)); 7] = [
+        ("names another owner", &|state| {
+            state.owner_user_id.clone_from(&bob.user_id);
+        }),
+        ("skips a version", &|state| state.version = 3),
+        ("is dated ahead of the clock", &|state| {
+            state.created_at_ms = an_hour_ahead;
+        }),
+        ("gives the key to no device", &|state| {
+            state.recipients.clear();
+        }),
+        ("follows another history", &|state| {
+            state.previous_hash = "other".to_owned();
+        }),
+        ("goes back an epoch", &|state| state.epoch = 0),
+        ("skips an epoch", &|state| state.epoch = 3),
+    ];
+    for (rule, change) in breaks {
+        assert!(
+            !follows(&next(change), project),
+            "a key state that {rule} is refused"
+        );
+    }
+
+    let starts = |author: &DeviceKeys, change: &dyn Fn(&mut State)| {
+        let mut state = first.clone();
+        change(&mut state);
+        verify_state(&signed(&state, author), project, &owner, &anchor, None).is_ok()
+    };
+    assert!(starts(&alice.0, &|_| {}));
+    assert!(
+        !starts(&bob_keys, &|state| {
+            state.author_id.clone_from(&bob.user_id);
+            state.device_id.clone_from(&bob_keys.device_id);
+        }),
+        "only the owner starts the keys of a project"
+    );
+    let key = secret().unwrap();
+    let starts_wrong: [(&str, &dyn Fn(&mut State)); 3] = [
+        ("at a later epoch", &|state| state.epoch = 2),
+        ("on a history", &|state| {
+            state.previous_hash = "other".to_owned();
+        }),
+        ("with an earlier key", &|state| {
+            state.previous_key = Some(seal_previous(project, 1, &key, &key).unwrap());
+        }),
+    ];
+    for (rule, change) in starts_wrong {
+        assert!(
+            !starts(&alice.0, change),
+            "the first key state does not start {rule}"
+        );
+    }
+}
+
+#[test]
 fn a_project_changes_while_the_device_list_of_an_absent_member_is_past_its_time() {
     let alice = person();
     let (_, bob) = person_with(Uuid::now_v7().to_string(), Some(3000));
@@ -370,7 +464,7 @@ fn only_the_owner_gives_a_member_a_new_identity_and_only_with_new_project_keys()
 }
 
 #[test]
-fn a_project_key_wrap_opens_only_with_both_parts_and_for_its_device() {
+fn a_project_key_wrap_opens_only_with_both_parts_and_for_its_project_and_device() {
     let (alice, identity) = person();
     let user = identity.user_id.clone();
     let key = secret().unwrap();
@@ -402,6 +496,24 @@ fn a_project_key_wrap_opens_only_with_both_parts_and_for_its_device() {
         unwrap(&current, &user, &alice).unwrap().as_ref(),
         key.as_ref()
     );
+    let (laptop, _) = person();
+    let for_laptop = wrap(
+        &current,
+        &user,
+        &laptop.device_id,
+        laptop.project_public(),
+        &key,
+    )
+    .unwrap();
+    current.recipients.push(for_laptop);
+    assert_eq!(
+        unwrap(&current, &user, &laptop).unwrap().as_ref(),
+        key.as_ref(),
+        "each device of a person opens the wrap that names it"
+    );
+    let mut elsewhere = current.clone();
+    elsewhere.project_id = Uuid::now_v7();
+    assert!(unwrap(&elsewhere, &user, &alice).is_err());
     let bytes = BASE64
         .decode(&current.recipients[0].kem_ciphertext)
         .unwrap();
