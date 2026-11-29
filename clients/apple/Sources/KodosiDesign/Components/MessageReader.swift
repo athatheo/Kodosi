@@ -1,5 +1,6 @@
 #if os(iOS)
     import AVFoundation
+    import KodosiBridge
     import NaturalLanguage
     import Observation
 
@@ -27,7 +28,7 @@
             }
             try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
             try? session.setActive(true)
-            let words = ProseBlock.spoken(text)
+            let words = ProseBlock.blocks(of: text).spoken
             let utterance = AVSpeechUtterance(string: words)
             if let language = NLLanguageRecognizer.dominantLanguage(for: words) {
                 utterance.voice = AVSpeechSynthesisVoice(language: language.rawValue)
