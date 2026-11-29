@@ -84,37 +84,21 @@ ColumnLayout {
                     width: parent.width
                     spacing: 10
 
-                    Column {
+                    PlainLabel {
                         Layout.fillWidth: true
-                        spacing: 2
-
-                        Row {
-                            spacing: 5
-
-                            PlainLabel {
-                                text: row.modelData.label
-                                color: root.look.ink
-                                font.pixelSize: KodosiTheme.fontBody
-                            }
-                            KIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: row.locked
-                                width: KodosiTheme.scaled(10)
-                                height: KodosiTheme.scaled(10)
-                                name: "lock"
-                                color: root.look.inkFaint
-                                Accessible.role: Accessible.StaticText
-                                Accessible.name: qsTr("Locked")
-                            }
-                        }
-                        PlainLabel {
-                            width: parent.width
-                            visible: row.modelData.description.length > 0
-                            text: row.modelData.description
-                            color: root.look.inkMuted
-                            font.pixelSize: KodosiTheme.fontFootnote
-                            wrapMode: Text.WordWrap
-                        }
+                        text: row.modelData.label
+                        color: root.look.ink
+                        font.pixelSize: KodosiTheme.fontBody
+                        wrapMode: Text.WordWrap
+                    }
+                    KIcon {
+                        visible: row.locked
+                        Layout.preferredWidth: KodosiTheme.scaled(10)
+                        Layout.preferredHeight: KodosiTheme.scaled(10)
+                        name: "lock"
+                        color: root.look.inkFaint
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: qsTr("Locked")
                     }
                     KSwitch {
                         visible: row.modelData.kind === "toggle"
@@ -149,6 +133,14 @@ ColumnLayout {
                                 root.chat.set(row.modelData.key, text)
                         }
                     }
+                }
+                PlainLabel {
+                    width: parent.width
+                    visible: row.modelData.description.length > 0
+                    text: row.modelData.description
+                    color: root.look.inkMuted
+                    font.pixelSize: KodosiTheme.fontFootnote
+                    wrapMode: Text.WordWrap
                 }
                 PlainLabel {
                     width: parent.width

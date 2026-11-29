@@ -13,6 +13,8 @@ Item {
     property int pictures: 0
     property Look look: KodosiTheme.look
     readonly property real widest: Math.max(0, width - 56 - 24)
+    // Where the bubble starts, for a key that stands in the free room before it.
+    readonly property real bubbleStart: bubble.x
 
     signal linkActivated(string link)
 

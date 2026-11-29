@@ -387,14 +387,6 @@
         <source>Not completed</source>
         <translation>Δεν ολοκληρώθηκε</translation>
     </message>
-    <message>
-        <source>Copy</source>
-        <translation>Αντιγραφή</translation>
-    </message>
-    <message>
-        <source>Copied</source>
-        <translation>Αντιγράφηκε</translation>
-    </message>
 </context>
 <context>
     <name>AgentSettings</name>

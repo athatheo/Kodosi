@@ -56,9 +56,20 @@ Item {
                     PlainLabel { text: suggestion.modelData.name; color: root.look.ink; font.weight: Font.Medium }
                     PlainLabel { Layout.fillWidth: true; text: suggestion.modelData.detail; color: root.look.inkFaint; font.pixelSize: KodosiTheme.fontCaption; elide: Text.ElideRight }
                 }
-                background: Rectangle {
-                    radius: KodosiTheme.radiusSm
-                    color: suggestion.current || suggestion.hovered ? KodosiTheme.mix(root.look.lifted, root.look.ink, 0.06) : "transparent"
+                background: Item {
+                    Bezel {
+                        anchors.fill: parent
+                        visible: suggestion.hovered && !suggestion.current
+                        radius: KodosiTheme.radiusSm
+                        quiet: true
+                        look: root.look
+                        fill: root.look.buttonFace(true)
+                    }
+                    SelectionPill {
+                        anchors.fill: parent
+                        visible: suggestion.current
+                        look: root.look
+                    }
                 }
                 onClicked: root.picked(modelData)
                 T.ContextMenu.onRequested: position => {

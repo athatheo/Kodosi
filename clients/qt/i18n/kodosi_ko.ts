@@ -387,14 +387,6 @@
         <source>Not completed</source>
         <translation>미완료</translation>
     </message>
-    <message>
-        <source>Copy</source>
-        <translation>복사</translation>
-    </message>
-    <message>
-        <source>Copied</source>
-        <translation>복사됨</translation>
-    </message>
 </context>
 <context>
     <name>AgentSettings</name>

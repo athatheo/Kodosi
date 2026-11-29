@@ -72,6 +72,55 @@ Item {
         target: root.chat
     }
 
+    // What closes a turn under its last words: the key that copies the words, how the turn ended
+    // when it did not just end, and how long it took when that was long.
+    component TurnFoot: Row {
+        id: foot
+
+        required property var line
+        // The turn left words, which the key takes.
+        property bool keys: false
+
+        // The sign of the key stands on the edge of the words above it.
+        leftPadding: keys ? -6 : 0
+        spacing: 8
+
+        CopyKey {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: foot.keys
+            message: foot.line.text || ""
+            terminalLook: root.look
+            objectName: "chat.message.copy." + foot.line.id
+        }
+        Raised {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: (foot.line.end || "done") !== "done"
+            width: endTag.implicitWidth + 18
+            height: KodosiTheme.scaled(20)
+            radius: height / 2
+            look: root.look
+            fill: root.look.raised
+
+            PlainLabel {
+                id: endTag
+
+                anchors.centerIn: parent
+                text: foot.line.end === "stopped" ? qsTr("Stopped") : foot.line.end === "failed" ? qsTr("Failed")
+                    : foot.line.end === "refused" ? qsTr("Refused") : ""
+                color: root.look.inkMuted
+                font.pixelSize: KodosiTheme.fontCaption
+                font.weight: Font.Medium
+            }
+        }
+        PlainLabel {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: text.length > 0
+            text: foot.line.worked || ""
+            color: root.look.inkFaint
+            font.pixelSize: KodosiTheme.fontCaption
+        }
+    }
+
     ListView {
         id: list
 
@@ -182,13 +231,15 @@ Item {
                     look: root.look
                     onLinkActivated: link => root.linkActivated(link)
 
+                    // The key stands in the free room before the bubble, so it never covers a word.
                     CopyKey {
-                        x: parent.width - width
-                        y: -10
+                        x: mine.bubbleStart - width - 6
+                        y: mine.height - height - 5
+                        size: 22
                         enabled: !entry.line.handoff && mine.text.length > 0
                         message: entry.line.text || ""
                         shown: hover.hovered
-                        look: root.look
+                        terminalLook: root.look
                         objectName: "chat.message.copy." + entry.line.id
                     }
                 }
@@ -267,15 +318,6 @@ Item {
                         y: other.wordsEnd + 8
                         count: entry.line.pictures || 0
                         look: root.look
-                    }
-                    CopyKey {
-                        x: parent.width - width
-                        y: -10
-                        enabled: !entry.line.handoff && other.text.length > 0
-                        message: other.text
-                        shown: hover.hovered
-                        look: root.look
-                        objectName: "chat.message.copy." + entry.line.id
                     }
                 }
             }
@@ -362,92 +404,75 @@ Item {
             Component {
                 id: answerView
 
-                Item {
-                    implicitHeight: prose.implicitHeight + 6
+                Column {
+                    topPadding: 6
+                    spacing: 2
 
                     AgentProse {
-                        id: prose
-
-                        y: 6
                         width: parent.width
                         blocks: entry.line.blocks || []
                         live: entry.line.live === true
                         look: root.look
                         onLinkActivated: link => root.linkActivated(link)
                     }
-                    CopyKey {
-                        x: parent.width - width
-                        y: prose.y + prose.height - height + 10
-                        enabled: entry.line.live !== true
-                        message: entry.line.text || ""
-                        shown: hover.hovered
-                        look: root.look
-                        objectName: "chat.message.copy." + entry.line.id
+                    TurnFoot {
+                        visible: entry.line.ends === true
+                        line: entry.line
+                        keys: true
                     }
                 }
             }
             Component {
                 id: planView
 
-                Item {
-                    implicitHeight: plan.implicitHeight
+                Column {
+                    topPadding: 8
+                    spacing: 6
 
-                    Column {
-                        id: plan
+                    Row {
+                        spacing: 5
 
-                        width: parent.width
-                        topPadding: 8
-                        spacing: 6
-
-                        Row {
-                            spacing: 5
-
-                            KIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: KodosiTheme.scaled(11)
-                                height: KodosiTheme.scaled(11)
-                                name: "tasks"
-                                strokeWidth: 2.2
-                                color: root.look.inkMuted
-                            }
-                            PlainLabel {
-                                text: qsTr("Plan")
-                                color: root.look.inkMuted
-                                font.pixelSize: KodosiTheme.fontCaption
-                                font.weight: Font.Medium
-                            }
+                        KIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: KodosiTheme.scaled(11)
+                            height: KodosiTheme.scaled(11)
+                            name: "tasks"
+                            strokeWidth: 2.2
+                            color: root.look.inkMuted
                         }
-                        Item {
-                            width: parent.width
-                            implicitHeight: planProse.implicitHeight + 24
-
-                            Raised {
-                                anchors.fill: parent
-                                radius: KodosiTheme.radiusLg
-                                look: root.look
-                                fill: root.look.raised
-                            }
-                            AgentProse {
-                                id: planProse
-
-                                x: 12
-                                y: 12
-                                width: parent.width - 24
-                                blocks: entry.line.blocks || []
-                                live: entry.line.live === true
-                                look: root.look
-                                onLinkActivated: link => root.linkActivated(link)
-                            }
+                        PlainLabel {
+                            text: qsTr("Plan")
+                            color: root.look.inkMuted
+                            font.pixelSize: KodosiTheme.fontCaption
+                            font.weight: Font.Medium
                         }
                     }
-                    CopyKey {
-                        x: parent.width - width
-                        y: plan.height - plan.bottomPadding - height + 10
-                        enabled: entry.line.live !== true
-                        message: entry.line.text || ""
-                        shown: hover.hovered
-                        look: root.look
-                        objectName: "chat.message.copy." + entry.line.id
+                    Item {
+                        width: parent.width
+                        implicitHeight: planProse.implicitHeight + 24
+
+                        Raised {
+                            anchors.fill: parent
+                            radius: KodosiTheme.radiusLg
+                            look: root.look
+                            fill: root.look.raised
+                        }
+                        AgentProse {
+                            id: planProse
+
+                            x: 12
+                            y: 12
+                            width: parent.width - 24
+                            blocks: entry.line.blocks || []
+                            live: entry.line.live === true
+                            look: root.look
+                            onLinkActivated: link => root.linkActivated(link)
+                        }
+                    }
+                    TurnFoot {
+                        visible: entry.line.ends === true
+                        line: entry.line
+                        keys: true
                     }
                 }
             }
@@ -466,37 +491,9 @@ Item {
             Component {
                 id: endView
 
-                Row {
+                TurnFoot {
                     topPadding: 8
-                    spacing: 8
-
-                    Raised {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: entry.line.end !== "done"
-                        width: endTag.implicitWidth + 18
-                        height: KodosiTheme.scaled(20)
-                        radius: height / 2
-                        look: root.look
-                        fill: root.look.raised
-
-                        PlainLabel {
-                            id: endTag
-
-                            anchors.centerIn: parent
-                            text: entry.line.end === "stopped" ? qsTr("Stopped") : entry.line.end === "failed" ? qsTr("Failed")
-                                : entry.line.end === "refused" ? qsTr("Refused") : ""
-                            color: root.look.inkMuted
-                            font.pixelSize: KodosiTheme.fontCaption
-                            font.weight: Font.Medium
-                        }
-                    }
-                    PlainLabel {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: text.length > 0
-                        text: entry.line.worked || ""
-                        color: root.look.inkFaint
-                        font.pixelSize: KodosiTheme.fontCaption
-                    }
+                    line: entry.line
                 }
             }
             Component {

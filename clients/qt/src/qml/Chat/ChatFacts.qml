@@ -48,8 +48,8 @@ Item {
         const room = short ? width - 1 : width
         form = model + use + (model > 0 && use > 0 ? grid.columnSpacing : 0) <= room ? "line" : "short"
     }
-    function levelInk(level: string): color {
-        return level === "reached" ? look.danger : level === "near" ? look.caution : look.ink
+    function levelInk(level: string, ink: color): color {
+        return level === "reached" ? look.danger : level === "near" ? look.caution : ink
     }
     function loadModels(): void {
         if (launcher && agent.length > 0 && models === null)
@@ -68,7 +68,7 @@ Item {
             settings.open()
     }
 
-    implicitHeight: Math.max(26, grid.implicitHeight)
+    implicitHeight: 30
     objectName: "chat.facts"
 
     Component.onCompleted: {
@@ -105,8 +105,8 @@ Item {
         HoverHandler { id: markHover }
         KIcon {
             anchors.verticalCenter: parent.verticalCenter
-            width: KodosiTheme.scaled(13)
-            height: KodosiTheme.scaled(13)
+            width: KodosiTheme.scaled(12)
+            height: KodosiTheme.scaled(12)
             name: mark.icon || "hand"
             strokeWidth: 2.2
             color: mark.ink
@@ -118,7 +118,7 @@ Item {
             visible: mark.named
             text: mark.word
             color: mark.ink
-            font.pixelSize: KodosiTheme.fontCallout
+            font.pixelSize: KodosiTheme.fontFootnote
             font.weight: Font.Medium
             Accessible.ignored: true
         }
@@ -146,7 +146,7 @@ Item {
             width: Math.min(implicitWidth, 160)
             text: face.name
             color: face.ink
-            font.pixelSize: KodosiTheme.fontCallout
+            font.pixelSize: KodosiTheme.fontFootnote
             font.weight: Font.Medium
             elide: Text.ElideMiddle
         }
@@ -167,7 +167,7 @@ Item {
             visible: face.level < 0 && face.effort.length > 0
             text: face.effort
             color: face.ink
-            font.pixelSize: KodosiTheme.fontCallout
+            font.pixelSize: KodosiTheme.fontFootnote
             font.weight: Font.Medium
         }
         PlainLabel {
@@ -175,7 +175,7 @@ Item {
             visible: face.modeWord.length > 0
             text: "·"
             color: face.look.inkFaint
-            font.pixelSize: KodosiTheme.fontCallout
+            font.pixelSize: KodosiTheme.fontFootnote
             font.weight: Font.Medium
             Accessible.ignored: true
         }
@@ -190,17 +190,44 @@ Item {
             ink: face.ink
         }
     }
-    // The thin line between two keys of the bar.
-    component KeyLine: Item {
-        width: 1
-        height: KodosiTheme.scaled(26)
-        Accessible.ignored: true
+    // A fact that opens something: quiet words on the composer's own face, which rise as a key
+    // under the pointer, under a press and while what the key opens shows.
+    component FactKey: AbstractButton {
+        id: key
 
-        Rectangle {
-            y: 6
-            width: 1
-            height: parent.height - 12
-            color: root.look.hairline
+        property bool open: false
+        property alias marks: marksRow.data
+        readonly property bool lit: hovered || down || open
+        readonly property color ink: lit ? root.look.ink : root.look.inkMuted
+
+        implicitWidth: marksRow.implicitWidth + 20
+        implicitHeight: 30
+        hoverEnabled: true
+        activeFocusOnTab: true
+        Accessible.role: Accessible.ButtonMenu
+        ToolTip.delay: Tip.delay
+
+        background: Bezel {
+            visible: key.lit
+            radius: height / 2
+            quiet: true
+            look: root.look
+            pressed: key.down
+            fill: root.look.buttonFace(true)
+        }
+        contentItem: Item {
+            Row {
+                id: marksRow
+
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+            }
+        }
+
+        KFocusIndicator {
+            active: key.visualFocus
+            color: root.look.accent
         }
     }
     component Fact: Item {
@@ -210,8 +237,8 @@ Item {
         property Look look: KodosiTheme.look
         default property alias marks: markRow.data
 
-        implicitWidth: markRow.implicitWidth + 18
-        implicitHeight: KodosiTheme.scaled(26)
+        implicitWidth: markRow.implicitWidth + 20
+        implicitHeight: 30
         Accessible.role: Accessible.StaticText
         Accessible.name: tip
         ToolTip.visible: hover.hovered
@@ -222,7 +249,7 @@ Item {
         Row {
             id: markRow
 
-            x: 9
+            x: 10
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
         }
@@ -269,8 +296,6 @@ Item {
         id: strip
 
         anchors.fill: parent
-        anchors.topMargin: -2
-        anchors.bottomMargin: -2
         contentWidth: grid.implicitWidth
         contentHeight: height
         flickableDirection: Flickable.HorizontalFlick
@@ -283,22 +308,9 @@ Item {
                 returnToBounds()
         }
 
-        // The facts are one bar of keys with thin lines between them, so that they read as one thing.
-        Bezel {
-            x: grid.x
-            y: grid.y
-            width: grid.implicitWidth
-            height: grid.implicitHeight
-            visible: width > 0
-            radius: KodosiTheme.radiusSm
-            quiet: true
-            look: root.look
-            fill: KodosiTheme.mix(root.look.lifted, root.look.ink, 0.07)
-        }
         Grid {
             id: grid
 
-            y: 2
             columns: 2
             columnSpacing: 0
             verticalItemAlignment: Grid.AlignVCenter
@@ -308,34 +320,44 @@ Item {
 
                 visible: root.model.length > 0 || root.modeWords.length > 0
 
-                PickerKey {
+                FactKey {
                     id: modelKey
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.model.length > 0 && actions.changesAgent
-                    look: root.look
-                    joined: true
                     open: actions.visible
-                    accessoryShown: true
                     objectName: "stage.tile." + root.sessionId + ".chat.model"
                     Accessible.name: qsTr("Model")
                     Accessible.description: [root.modelName, root.effortWords, root.modeWords].filter(part => part.length > 0).join(", ")
                     ToolTip.visible: hovered && !actions.visible
                     ToolTip.text: keyFace.barsHovered ? root.effortWords : keyFace.modeHovered && !root.named ? root.modeWords : qsTr("Model")
-                    ToolTip.delay: Tip.delay
-                    accessory: ModelFace {
-                        id: keyFace
+                    marks: [
+                        ModelFace {
+                            id: keyFace
 
-                        look: root.look
-                        ink: modelKey.open ? root.look.accentStrong : root.look.ink
-                        name: root.modelName
-                        level: root.level
-                        levels: root.levels.length
-                        effort: root.facts.effort || ""
-                        modeIcon: root.facts.modeIcon || ""
-                        modeWord: root.modeWords
-                        named: root.named
-                    }
+                            anchors.verticalCenter: parent.verticalCenter
+                            look: root.look
+                            ink: modelKey.ink
+                            name: root.modelName
+                            level: root.level
+                            levels: root.levels.length
+                            effort: root.facts.effort || ""
+                            modeIcon: root.facts.modeIcon || ""
+                            modeWord: root.modeWords
+                            named: root.named
+                        },
+                        KIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: KodosiTheme.scaled(9)
+                            height: KodosiTheme.scaled(9)
+                            name: "chevron-down"
+                            strokeWidth: 2.8
+                            color: modelKey.open ? root.look.accentStrong : root.look.inkFaint
+                            rotation: modelKey.open ? 180 : 0
+
+                            Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
+                        }
+                    ]
                     onClicked: root.openModel()
 
                     TerminalActions {
@@ -353,9 +375,9 @@ Item {
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.model.length > 0 && !actions.changesAgent
-                    height: KodosiTheme.scaled(26)
-                    leftPadding: 9
-                    rightPadding: 9
+                    height: 30
+                    leftPadding: 10
+                    rightPadding: 10
                     look: root.look
                     ink: root.look.inkMuted
                     name: root.modelName
@@ -373,9 +395,9 @@ Item {
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.model.length === 0 && root.modeWords.length > 0
-                    height: KodosiTheme.scaled(26)
-                    leftPadding: 9
-                    rightPadding: 9
+                    height: 30
+                    leftPadding: 10
+                    rightPadding: 10
                     icon: root.facts.modeIcon || ""
                     word: root.modeWords
                     named: root.named
@@ -391,25 +413,21 @@ Item {
                 visible: root.useShown || (root.facts.background ?? 0) > 0 || root.offersSettings
                 spacing: 0
 
-                KeyLine { visible: modelPart.visible && usageKey.visible }
-                PickerKey {
+                FactKey {
                     id: usageKey
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.useShown
-                    look: root.look
-                    joined: true
                     open: usage.visible
-                    accessoryShown: true
                     objectName: "chat.usage.key"
                     Accessible.name: qsTr("Usage")
                     Accessible.description: [root.context ? qsTr("Context: %1% used").arg(root.facts.context) : "",
                         root.limit ? root.limit.spoken || "" : "", root.facts.cost || ""].filter(part => part.length > 0).join(", ")
                     ToolTip.visible: hovered && !usage.visible
                     ToolTip.text: qsTr("Usage")
-                    ToolTip.delay: Tip.delay
-                    accessory: Row {
-                        spacing: 6
+                    marks: Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
 
                         Row {
                             anchors.verticalCenter: parent.verticalCenter
@@ -418,8 +436,8 @@ Item {
 
                             UsageRing {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 14
-                                height: 14
+                                width: 12
+                                height: 12
                                 lineWidth: 2
                                 look: root.look
                                 limit: ({ used: root.facts.context ?? 0, level: root.facts.contextLevel || "normal" })
@@ -430,8 +448,8 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: root.named
                                 text: qsTr("%1% context").arg(root.facts.context ?? 0)
-                                color: root.levelInk(root.facts.contextLevel || "")
-                                font.pixelSize: KodosiTheme.fontCallout
+                                color: root.levelInk(root.facts.contextLevel || "", usageKey.ink)
+                                font.pixelSize: KodosiTheme.fontFootnote
                                 font.weight: Font.Medium
                                 font.features: { "tnum": 1 }
                             }
@@ -441,8 +459,8 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !root.named
                                 text: qsTr("%1%").arg(root.facts.context ?? 0)
-                                color: root.levelInk(root.facts.contextLevel || "")
-                                font.pixelSize: KodosiTheme.fontCallout
+                                color: root.levelInk(root.facts.contextLevel || "", usageKey.ink)
+                                font.pixelSize: KodosiTheme.fontFootnote
                                 font.weight: Font.Medium
                                 font.features: { "tnum": 1 }
                             }
@@ -454,8 +472,8 @@ Item {
 
                             UsageRing {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 14
-                                height: 14
+                                width: 12
+                                height: 12
                                 lineWidth: 2
                                 look: root.look
                                 limit: root.limit
@@ -466,8 +484,8 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: root.named
                                 text: qsTr("%1 %2%").arg(root.limit ? root.limit.window : "").arg(root.limit ? root.limit.used : 0)
-                                color: root.levelInk(root.limit ? root.limit.level : "")
-                                font.pixelSize: KodosiTheme.fontCallout
+                                color: root.levelInk(root.limit ? root.limit.level : "", usageKey.ink)
+                                font.pixelSize: KodosiTheme.fontFootnote
                                 font.weight: Font.Medium
                                 font.features: { "tnum": 1 }
                             }
@@ -477,8 +495,8 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !root.named
                                 text: qsTr("%1%").arg(root.limit ? root.limit.used : 0)
-                                color: root.levelInk(root.limit ? root.limit.level : "")
-                                font.pixelSize: KodosiTheme.fontCallout
+                                color: root.levelInk(root.limit ? root.limit.level : "", usageKey.ink)
+                                font.pixelSize: KodosiTheme.fontFootnote
                                 font.weight: Font.Medium
                                 font.features: { "tnum": 1 }
                             }
@@ -487,8 +505,8 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: !root.context && root.limit === null
                             text: root.facts.cost || ""
-                            color: root.look.ink
-                            font.pixelSize: KodosiTheme.fontCallout
+                            color: usageKey.ink
+                            font.pixelSize: KodosiTheme.fontFootnote
                             font.weight: Font.Medium
                             font.features: { "tnum": 1 }
                         }
@@ -578,26 +596,23 @@ Item {
                         }
                     }
                 }
-                KeyLine { visible: settingsKey.visible && (modelPart.visible || usageKey.visible) }
-                PickerKey {
+                FactKey {
                     id: settingsKey
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.offersSettings
-                    look: root.look
-                    joined: true
                     open: settings.visible
                     objectName: "chat.settings.key"
                     Accessible.name: qsTr("Settings")
                     ToolTip.visible: hovered && !settings.visible
                     ToolTip.text: qsTr("Settings")
-                    ToolTip.delay: Tip.delay
-                    glyph: KIcon {
-                        width: KodosiTheme.scaled(14)
-                        height: KodosiTheme.scaled(14)
+                    marks: KIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: KodosiTheme.scaled(13)
+                        height: KodosiTheme.scaled(13)
                         name: "gear"
                         strokeWidth: 1.9
-                        color: settingsKey.open ? root.look.accentStrong : root.look.inkMuted
+                        color: settingsKey.ink
                     }
                     onClicked: {
                         if (settings.visible)
@@ -623,7 +638,6 @@ Item {
                         }
                     }
                 }
-                KeyLine { visible: backgroundFact.visible && (modelPart.visible || usageKey.visible || settingsKey.visible) }
                 Fact {
                     id: backgroundFact
 
@@ -634,8 +648,8 @@ Item {
 
                     KIcon {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: KodosiTheme.scaled(14)
-                        height: KodosiTheme.scaled(14)
+                        width: KodosiTheme.scaled(13)
+                        height: KodosiTheme.scaled(13)
                         name: "refresh"
                         strokeWidth: 2.2
                         color: root.look.inkMuted
@@ -644,7 +658,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: String(root.facts.background ?? 0)
                         color: root.look.inkMuted
-                        font.pixelSize: KodosiTheme.fontCallout
+                        font.pixelSize: KodosiTheme.fontFootnote
                     }
                 }
             }

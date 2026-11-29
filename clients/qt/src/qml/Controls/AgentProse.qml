@@ -229,8 +229,6 @@ Column {
                 Item {
                     id: codeBlock
 
-                    property bool copied: false
-
                     implicitHeight: bar.height + 1 + view.height
 
                     Well {
@@ -254,27 +252,15 @@ Column {
                             font.family: "monospace"
                             font.pixelSize: KodosiTheme.fontCaption
                         }
-                        KIconButton {
+                        CopyKey {
                             id: key
 
                             x: parent.width - width - 4
                             anchors.verticalCenter: parent.verticalCenter
-                            glyph: codeBlock.copied ? "check" : "copy"
                             size: KodosiTheme.scaled(22)
-                            active: codeBlock.copied
                             terminalLook: root.look
-                            // A click leaves the focus where it was, such as in the composer; Tab still reaches the key.
-                            focusPolicy: Qt.TabFocus
+                            message: block.modelData.text || ""
                             objectName: "chat.code.copy"
-                            Accessible.id: objectName
-                            Accessible.name: qsTr("Copy")
-                            Accessible.description: codeBlock.copied ? qsTr("Copied") : ""
-                            ToolTip.text: codeBlock.copied ? qsTr("Copied") : qsTr("Copy")
-                            onClicked: {
-                                Models.DesktopFiles.copyText(block.modelData.text || "")
-                                codeBlock.copied = true
-                                settle.restart()
-                            }
                         }
                     }
                     Rectangle {
@@ -313,12 +299,6 @@ Column {
                             selectionColor: root.look.accent
                             selectedTextColor: root.look.accentInk
                         }
-                    }
-                    Timer {
-                        id: settle
-
-                        interval: 2000
-                        onTriggered: codeBlock.copied = false
                     }
                 }
             }

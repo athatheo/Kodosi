@@ -12,7 +12,7 @@ KButton {
     signal picked(string value)
 
     compact: true
-    iconName: "chevron-down"
+    iconName: "chevrons"
     iconTrailing: true
     text: (values.find(entry => entry.value === current) || values[0] || { label: "" }).label
     Accessible.id: objectName
@@ -26,7 +26,7 @@ KButton {
             delegate: KMenuItem {
                 required property var modelData
                 text: modelData.label
-                iconName: modelData.value === picker.current ? "check" : ""
+                current: modelData.value === picker.current
                 onTriggered: picker.picked(modelData.value)
             }
             onObjectAdded: (index, object) => menu.insertItem(index, object)

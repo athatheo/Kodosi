@@ -151,6 +151,15 @@ QList<QJsonObject> toolsOf(const QList<QJsonObject>& items)
     return tools;
 }
 
+// How a turn ended and how long it took.
+struct TurnClose {
+    QString how = QStringLiteral("done");
+    qint64 ms = 0;
+
+    // The turn stopped, failed or took long, which its row says in words.
+    [[nodiscard]] bool says() const { return how != QStringLiteral("done") || ms >= longTurn; }
+};
+
 // The chat as a person reads it: what the agent writes during a turn shows as the agent's words, and
 // the steps between them fold into one row each.
 struct Row {
@@ -161,6 +170,8 @@ struct Row {
     QList<QJsonObject> work;
     QString text;
     bool live = false;
+    // On the last words of a turn that ended, and on the row of a turn that ended with no words.
+    std::optional<TurnClose> close;
 
     [[nodiscard]] bool agents() const
     {
@@ -172,28 +183,27 @@ struct Row {
     }
 };
 
-std::optional<Row> answerRow(const QJsonObject& item, bool ended)
+std::optional<Row> answerRow(const QJsonObject& item, const std::optional<TurnClose>& close)
 {
     const auto id = text(item, "id");
     const auto values = body(item);
     if (kindOf(item) == QStringLiteral("text"))
         return Row { .id = id, .kind = QStringLiteral("answer"), .at = at(item), .item = {}, .work = {},
-            .text = text(values, "text"), .live = values.value(QStringLiteral("live")).toBool() && !ended };
+            .text = text(values, "text"), .live = values.value(QStringLiteral("live")).toBool() && !close, .close = close };
     const auto tool = toolOf(item);
     const auto plan = text(tool.value(QStringLiteral("detail")).toObject(), "text");
     if (detailKind(tool) != QStringLiteral("plan") || plan.isEmpty())
         return std::nullopt;
     return Row { .id = id, .kind = QStringLiteral("plan"), .at = at(item), .item = {}, .work = {}, .text = plan,
-        .live = open(tool) && !ended };
+        .live = open(tool) && !close, .close = close };
 }
 
 QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
 {
     QList<Row> rows;
     QList<QJsonObject> turn;
-    const auto fold = [&](bool ended) {
-        if (turn.isEmpty())
-            return;
+    // `closing` is the item that ended the turn, when one did.
+    const auto fold = [&](bool ended, const QJsonObject* closing = nullptr, const TurnClose& close = {}) {
         std::optional<qsizetype> answer;
         if (ended) {
             for (auto index = turn.size() - 1; index >= 0; --index) {
@@ -202,52 +212,55 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
                     break;
                 }
             }
-        } else if (answers(turn.last())) {
+        } else if (!turn.isEmpty() && answers(turn.last())) {
             answer = turn.size() - 1;
         }
+        bool closed = false;
         QList<QJsonObject> work;
         const auto endWork = [&] {
             if (work.isEmpty())
                 return;
             rows.append(Row { .id = QStringLiteral("work.") + text(work.first(), "id"), .kind = QStringLiteral("work"),
-                .at = at(work.first()), .item = {}, .work = work, .text = {}, .live = false });
+                .at = at(work.first()), .item = {}, .work = work, .text = {}, .live = false, .close = {} });
             work.clear();
         };
         for (qsizetype index = 0; index < turn.size(); ++index) {
             const auto& item = turn.at(index);
             if (answer == index) {
                 endWork();
-                if (auto row = answerRow(item, ended))
+                if (auto row = answerRow(item, ended ? std::optional(close) : std::nullopt)) {
                     rows.append(*row);
+                    closed = ended;
+                }
             } else if (kindOf(item) == QStringLiteral("text")) {
                 endWork();
                 rows.append(Row { .id = text(item, "id"), .kind = QStringLiteral("answer"), .at = at(item), .item = {},
-                    .work = {}, .text = text(body(item), "text"), .live = false });
+                    .work = {}, .text = text(body(item), "text"), .live = false, .close = {} });
             } else {
                 work.append(item);
             }
         }
         endWork();
         turn.clear();
+        if (closing && !closed && close.says())
+            rows.append(Row { .id = text(*closing, "id"), .kind = QStringLiteral("end"), .at = at(*closing), .item = {},
+                .work = {}, .text = {}, .live = false, .close = close });
     };
     for (const auto& item : items) {
         const auto kind = kindOf(item);
         if (kind == QStringLiteral("person")) {
             fold(true);
-            rows.append(Row { .id = text(item, "id"), .kind = kind, .at = at(item), .item = item, .work = {}, .text = {}, .live = false });
+            rows.append(Row { .id = text(item, "id"), .kind = kind, .at = at(item), .item = item, .work = {}, .text = {},
+                .live = false, .close = {} });
         } else if (kind == QStringLiteral("text") || kind == QStringLiteral("tool")) {
             turn.append(item);
         } else if (kind == QStringLiteral("turn")) {
-            fold(true);
-            const auto end = text(body(item), "end");
-            const auto ms = static_cast<qint64>(body(item).value(QStringLiteral("ms")).toDouble());
-            if (end != QStringLiteral("done") || ms >= longTurn)
-                rows.append(Row { .id = text(item, "id"), .kind = QStringLiteral("end"), .at = at(item), .item = item,
-                    .work = {}, .text = end, .live = false });
+            fold(true, &item, TurnClose { .how = text(body(item), "end"),
+                .ms = static_cast<qint64>(body(item).value(QStringLiteral("ms")).toDouble()) });
         } else if (kind == QStringLiteral("note")) {
             fold(true);
             rows.append(Row { .id = text(item, "id"), .kind = kind, .at = at(item), .item = item, .work = {},
-                .text = text(body(item).value(QStringLiteral("note")).toObject(), "kind"), .live = false });
+                .text = text(body(item).value(QStringLiteral("note")).toObject(), "kind"), .live = false, .close = {} });
         }
     }
     fold(!lastTurnRuns);
@@ -332,6 +345,14 @@ QString answerKey(const QJsonObject& answer)
 QVariantMap mention(const QJsonObject& value)
 {
     return { { QStringLiteral("name"), text(value, "name") }, { QStringLiteral("agent"), text(value, "agent") } };
+}
+
+// How a turn closed, for the row under its last words.
+void insertClose(QVariantMap& line, const TurnClose& close)
+{
+    line.insert({ { QStringLiteral("end"), close.how },
+        { QStringLiteral("worked"),
+            close.ms >= longTurn ? TerminalChat::tr("worked for %1").arg(ChatWords::duration(close.ms)) : QString {} } });
 }
 
 void insertMentions(QVariantMap& shown, const QJsonObject& said)
@@ -1048,7 +1069,9 @@ void TerminalChat::shape()
         } else if (row.kind == QStringLiteral("answer") || row.kind == QStringLiteral("plan")) {
             kept.insert(row.id);
             line.insert({ { QStringLiteral("blocks"), blocks(row.id, row.text) }, { QStringLiteral("live"), row.live },
-                { QStringLiteral("text"), row.text } });
+                { QStringLiteral("text"), row.text }, { QStringLiteral("ends"), row.close.has_value() } });
+            if (row.close)
+                insertClose(line, *row.close);
         } else if (row.kind == QStringLiteral("work")) {
             const auto tools = toolsOf(row.work);
             QList<QJsonObject> ended;
@@ -1071,10 +1094,8 @@ void TerminalChat::shape()
                 { QStringLiteral("setbacks"), ChatWords::setbacks(ended) },
                 { QStringLiteral("done"), !tools.isEmpty() && done.size() == tools.size() },
                 { QStringLiteral("steps"), steps } });
-        } else if (row.kind == QStringLiteral("end")) {
-            const auto ms = static_cast<qint64>(body(row.item).value(QStringLiteral("ms")).toDouble());
-            line.insert({ { QStringLiteral("end"), row.text },
-                { QStringLiteral("worked"), ms >= longTurn ? tr("worked for %1").arg(ChatWords::duration(ms)) : QString {} } });
+        } else if (row.kind == QStringLiteral("end") && row.close) {
+            insertClose(line, *row.close);
         } else if (row.kind == QStringLiteral("note")) {
             const auto note = body(row.item).value(QStringLiteral("note")).toObject();
             line.insert({ { QStringLiteral("note"), row.text }, { QStringLiteral("error"), text(note, "error") },
