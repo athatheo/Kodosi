@@ -7,7 +7,6 @@ using Kodosi.Admission;
 using Kodosi.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
@@ -122,10 +121,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         var connection = await postgres.CreateDatabaseAsync(ct);
         var clock = new ManualClock();
-        await using var app = new BackendApplication(connection, services =>
-        {
-            services.RemoveAll<TimeProvider>(); services.AddSingleton<TimeProvider>(clock);
-        });
+        await using var app = BackendApplication.WithClock(connection, clock);
         using var owner = await app.EnrollAsync("owner");
         using var member = await app.EnrollAsync("member");
         using var outsider = await app.EnrollAsync("outsider");
@@ -185,10 +181,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualClock();
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(ct), services =>
-        {
-            services.RemoveAll<TimeProvider>(); services.AddSingleton<TimeProvider>(clock);
-        });
+        await using var app = BackendApplication.WithClock(await postgres.CreateDatabaseAsync(ct), clock);
         using var owner = await app.EnrollAsync("owner");
         var directory = app.Services.GetRequiredService<Kodosi.TerminalConnections.ConnectionDirectory>();
         using var socket = await app.ConnectAsync(owner);

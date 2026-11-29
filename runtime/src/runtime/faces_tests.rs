@@ -7,16 +7,13 @@ const ANA: Option<&str> = Some("ana");
 
 fn terminal(id: &str, fields: serde_json::Value) -> SessionEntry {
     let mut entry = json!({
-        "id": id, "incarnationId": id, "kind": "remote", "name": id, "isOwner": true,
-        "status": "running", "connectionState": "connected", "prompt": false, "repository": false,
-        "working": false, "sharedWith": [], "attention": false, "connectedUsers": [],
-        "hidden": false, "look": "dark", "shownFace": "terminal", "ownerUserId": "ana",
+        "id": id, "kind": "remote", "connectionState": "connected", "ownerUserId": "ana",
         "hostDeviceId": "studio",
     });
     if let (Some(entry), serde_json::Value::Object(fields)) = (entry.as_object_mut(), fields) {
         entry.extend(fields);
     }
-    serde_json::from_value(entry).unwrap()
+    super::super::tests::listed_terminal(entry)
 }
 
 fn faces(root: &tempfile::TempDir) -> Faces {

@@ -921,6 +921,20 @@ struct OpenDocument {
     events: mpsc::Receiver<Event>,
 }
 
+/// A terminal that runs on this computer, as the runtime lists it, with the given fields over it.
+pub(super) fn listed_terminal(fields: Value) -> SessionEntry {
+    let mut entry = json!({
+        "id": Uuid::nil(), "incarnationId": Uuid::nil(), "kind": "local", "name": "Build",
+        "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
+        "repository": false, "working": false, "sharedWith": [], "attention": false,
+        "connectedUsers": [], "hidden": false, "look": "dark", "shownFace": "terminal",
+    });
+    if let (Some(entry), Value::Object(fields)) = (entry.as_object_mut(), fields) {
+        entry.extend(fields);
+    }
+    serde_json::from_value(entry).unwrap()
+}
+
 fn as_client(runtime: &Runtime, command: Command) -> CommandEnvelope {
     CommandEnvelope {
         account_user_id: runtime.scope.user.clone(),
@@ -2587,14 +2601,7 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
     )
     .await
     .unwrap();
-    let entry = serde_json::from_value(json!({
-        "id": id, "incarnationId": terminal.incarnation_id, "kind": "local", "name": "Build",
-        "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
-        "repository": false, "working": false, "sharedWith": [], "attention": false,
-        "connectedUsers": [], "hidden": false, "look": "dark",
-        "shownFace": "terminal",
-    }))
-    .unwrap();
+    let entry = listed_terminal(json!({"id": id, "incarnationId": terminal.incarnation_id}));
     runtime.local.insert(
         id,
         Local {
@@ -5776,14 +5783,9 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
     .await
     .unwrap();
     let replaced = Uuid::now_v7();
-    let entry = serde_json::from_value(json!({
-        "id": id, "incarnationId": terminal.incarnation_id, "kind": "local", "name": "Build",
-        "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
-        "repository": false, "working": false, "sharedWith": [], "restoredFrom": replaced,
-        "attention": false, "connectedUsers": [], "hidden": false, "look": "dark",
-        "shownFace": "terminal",
-    }))
-    .unwrap();
+    let entry = listed_terminal(
+        json!({"id": id, "incarnationId": terminal.incarnation_id, "restoredFrom": replaced}),
+    );
     let chosen = Uuid::now_v7().to_string();
     let incarnation = terminal.incarnation_id;
     runtime.local.insert(
@@ -6008,15 +6010,9 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
     .await
     .unwrap();
     let project = Uuid::now_v7().to_string();
-    let mut entry: SessionEntry = serde_json::from_value(json!({
-        "id": id, "incarnationId": terminal.incarnation_id, "kind": "local", "name": "Build",
-        "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
-        "repository": false, "working": false, "sharedWith": ["ana"], "projectId": project,
-        "projectName": "Launch", "attention": false, "connectedUsers": [], "hidden": false,
-        "look": "dark",
-        "shownFace": "terminal",
-    }))
-    .unwrap();
+    let mut entry = listed_terminal(
+        json!({"id": id, "incarnationId": terminal.incarnation_id, "sharedWith": ["ana"], "projectId": project, "projectName": "Launch"}),
+    );
     entry.program = Some("claude".to_owned());
     runtime.local.insert(
         id,
@@ -6160,14 +6156,9 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
     )
     .await
     .unwrap();
-    let mut entry: SessionEntry = serde_json::from_value(json!({
-        "id": id, "incarnationId": terminal.incarnation_id, "kind": "local", "name": "Fix login",
-        "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
-        "repository": false, "working": false, "sharedWith": [], "attention": false,
-        "connectedUsers": [], "hidden": false, "look": "dark",
-        "shownFace": "terminal",
-    }))
-    .unwrap();
+    let mut entry = listed_terminal(
+        json!({"id": id, "incarnationId": terminal.incarnation_id, "name": "Fix login"}),
+    );
     entry.program = Some("claude".to_owned());
     entry.program_status = Some(ProgramStatus {
         state: ProgramState::Working,
@@ -6558,14 +6549,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
     )
     .await
     .unwrap();
-    let mut entry: SessionEntry = serde_json::from_value(json!({
-        "id": id, "incarnationId": terminal.incarnation_id, "kind": "local", "name": "Build",
-        "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
-        "repository": false, "sharedWith": [], "attention": false, "connectedUsers": [],
-        "hidden": false, "working": false, "look": "dark",
-        "shownFace": "terminal",
-    }))
-    .unwrap();
+    let mut entry = listed_terminal(json!({"id": id, "incarnationId": terminal.incarnation_id}));
     entry.program = Some("claude".to_owned());
     entry.program_settings = Some(crate::agents::AgentSettings {
         model: Some("opus".to_owned()),

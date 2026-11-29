@@ -1,3 +1,4 @@
+use super::super::tests::listed_terminal as kept;
 use super::*;
 
 #[test]
@@ -20,20 +21,6 @@ fn an_agent_that_goes_on_by_itself_or_fails_keeps_its_own_course() {
 fn an_agent_that_never_gets_ready_offers_the_key_instead() {
     assert_eq!(next(None, false, true), Next::Offer);
     assert_eq!(next(Some(ProgramState::Blocked), false, true), Next::Offer);
-}
-
-/// A terminal as its host keeps it: the host fills in `working` only on the copies it publishes.
-fn kept(fields: serde_json::Value) -> SessionEntry {
-    let mut entry = json!({
-        "id": Uuid::nil(), "incarnationId": Uuid::nil(), "kind": "local", "name": "Fix login",
-        "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
-        "repository": false, "working": false, "sharedWith": [], "attention": false,
-        "connectedUsers": [], "hidden": false, "look": "dark", "shownFace": "terminal",
-    });
-    if let (Some(entry), serde_json::Value::Object(fields)) = (entry.as_object_mut(), fields) {
-        entry.extend(fields);
-    }
-    serde_json::from_value(entry).unwrap()
 }
 
 #[test]
