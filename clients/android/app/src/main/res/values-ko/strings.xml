@@ -54,6 +54,8 @@
     <string name="shared_with_you">나에게 공유됨</string>
     <string name="sign_changed">새 활동</string>
     <string name="sign_done">완료</string>
+    <string name="completed">완료</string>
+    <string name="not_completed">미완료</string>
     <string name="sign_failed">실패</string>
     <string name="sign_hand">승인 필요</string>
     <string name="sign_in">로그인</string>
@@ -104,6 +106,7 @@
     <string name="close">닫기</string>
     <string name="remove">제거</string>
     <string name="copy">복사</string>
+    <string name="copied">복사됨</string>
     <string name="copy_link">링크 복사</string>
     <string name="rename">이름 변경</string>
     <string name="delete">삭제</string>

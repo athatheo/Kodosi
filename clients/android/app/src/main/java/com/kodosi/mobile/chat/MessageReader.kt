@@ -10,7 +10,6 @@ import android.view.textclassifier.TextLanguage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.kodosi.mobile.ui.InlineMarkdown
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -85,20 +84,18 @@ internal object MessageReader {
         return likeliest.toLocale().takeIf { found.getConfidenceScore(likeliest) >= SURE }
     }
 
-    private fun spoken(text: String): String = ProseBlock.blocks(text).joinToString("\n\n") { block ->
-        when (block) {
-            is ProseBlock.Lines -> block.text.lines().joinToString("\n") { plain(it.trimStart(' ').removePrefix("• ")) }
+    private fun spoken(text: String): String = ProseBlock.of(text, null).map { block ->
+        when (block.kind) {
+            ProseBlock.Kind.TEXT, ProseBlock.Kind.HEADING -> block.runs.plain
 
-            is ProseBlock.Heading -> plain(block.text)
+            ProseBlock.Kind.CODE -> block.text
 
-            is ProseBlock.Code -> block.text
+            ProseBlock.Kind.TABLE -> (listOf(block.header) + block.rows).filter { it.isNotEmpty() }
+                .joinToString("\n") { row -> row.joinToString(", ") { it.plain } }
 
-            is ProseBlock.Table -> (listOf(block.table.header) + block.table.rows).filter { it.isNotEmpty() }
-                .joinToString("\n") { row -> row.joinToString(", ") { plain(it) } }
+            ProseBlock.Kind.RULE -> ""
         }
-    }
-
-    private fun plain(line: String) = InlineMarkdown.runs(line).joinToString("") { it.text }
+    }.filter { it.isNotEmpty() }.joinToString("\n\n")
 
     private const val MOST_DETECTED = 2000
     private const val SURE = 0.5f

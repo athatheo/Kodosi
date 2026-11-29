@@ -54,6 +54,8 @@
     <string name="shared_with_you">共有されたもの</string>
     <string name="sign_changed">新しいアクティビティ</string>
     <string name="sign_done">完了</string>
+    <string name="completed">完了</string>
+    <string name="not_completed">未完了</string>
     <string name="sign_failed">失敗</string>
     <string name="sign_hand">承認が必要</string>
     <string name="sign_in">サインイン</string>
@@ -104,6 +106,7 @@
     <string name="close">閉じる</string>
     <string name="remove">削除</string>
     <string name="copy">コピー</string>
+    <string name="copied">コピーしました</string>
     <string name="copy_link">リンクをコピー</string>
     <string name="rename">名前を変更</string>
     <string name="delete">削除</string>

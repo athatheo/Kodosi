@@ -358,48 +358,55 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_log(JNIEnv *
     return result;
 }
 
+typedef int64_t (*json_call)(const uint8_t *, uintptr_t, const uint8_t *, uintptr_t, uint8_t *, uintptr_t);
+
+static jbyteArray call_json(JNIEnv *env, json_call call, jbyteArray first, jbyteArray second) {
+    jsize first_length = (*env)->GetArrayLength(env, first);
+    jsize second_length = (*env)->GetArrayLength(env, second);
+    jbyte *first_bytes = (*env)->GetByteArrayElements(env, first, NULL);
+    jbyte *second_bytes = (*env)->GetByteArrayElements(env, second, NULL);
+    jbyteArray result = NULL;
+    if (first_bytes != NULL && second_bytes != NULL) {
+        uint8_t start[4096];
+        uint8_t *json = start;
+        int64_t capacity = (int64_t)sizeof start;
+        int64_t length = call((const uint8_t *)first_bytes, (uintptr_t)first_length, (const uint8_t *)second_bytes,
+                              (uintptr_t)second_length, json, (uintptr_t)capacity);
+        if (length > capacity && length <= INT32_MAX) {
+            json = malloc((size_t)length);
+            capacity = json == NULL ? 0 : length;
+            if (json != NULL) {
+                length = call((const uint8_t *)first_bytes, (uintptr_t)first_length, (const uint8_t *)second_bytes,
+                              (uintptr_t)second_length, json, (uintptr_t)capacity);
+            }
+        }
+        if (json != NULL && length >= 0 && length <= capacity) {
+            result = byte_array(env, json, (uintptr_t)length);
+        }
+        if (json != start) {
+            free(json);
+        }
+    }
+    if (first_bytes != NULL) {
+        (*env)->ReleaseByteArrayElements(env, first, first_bytes, JNI_ABORT);
+    }
+    if (second_bytes != NULL) {
+        (*env)->ReleaseByteArrayElements(env, second, second_bytes, JNI_ABORT);
+    }
+    return result;
+}
+
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_linkDecision(JNIEnv *env, jclass type,
                                                                                        jbyteArray link,
                                                                                        jbyteArray computer) {
     (void)type;
-    jsize link_length = (*env)->GetArrayLength(env, link);
-    jsize computer_length = (*env)->GetArrayLength(env, computer);
-    jbyte *link_bytes = (*env)->GetByteArrayElements(env, link, NULL);
-    jbyte *computer_bytes = (*env)->GetByteArrayElements(env, computer, NULL);
-    jbyteArray result = NULL;
-    if (link_bytes != NULL && computer_bytes != NULL) {
-        uint8_t first[4096];
-        uint8_t *decision = first;
-        int64_t capacity = (int64_t)sizeof first;
-        int64_t length = kodosi_link_decision((const uint8_t *)link_bytes, (uintptr_t)link_length,
-                                              (const uint8_t *)computer_bytes, (uintptr_t)computer_length, decision,
-                                              (uintptr_t)capacity);
-        if (length > capacity && length <= INT32_MAX) {
-            decision = malloc((size_t)length);
-            capacity = decision == NULL ? 0 : length;
-            if (decision != NULL) {
-                length = kodosi_link_decision((const uint8_t *)link_bytes, (uintptr_t)link_length,
-                                              (const uint8_t *)computer_bytes, (uintptr_t)computer_length, decision,
-                                              (uintptr_t)capacity);
-            }
-        }
-        if (decision != NULL && length >= 0 && length <= capacity) {
-            result = (*env)->NewByteArray(env, (jsize)length);
-            if (result != NULL) {
-                (*env)->SetByteArrayRegion(env, result, 0, (jsize)length, (const jbyte *)decision);
-            }
-        }
-        if (decision != first) {
-            free(decision);
-        }
-    }
-    if (link_bytes != NULL) {
-        (*env)->ReleaseByteArrayElements(env, link, link_bytes, JNI_ABORT);
-    }
-    if (computer_bytes != NULL) {
-        (*env)->ReleaseByteArrayElements(env, computer, computer_bytes, JNI_ABORT);
-    }
-    return result;
+    return call_json(env, kodosi_link_decision, link, computer);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(JNIEnv *env, jclass type,
+                                                                                jbyteArray text, jbyteArray folder) {
+    (void)type;
+    return call_json(env, kodosi_prose, text, folder);
 }
 
 typedef int32_t (*terminal_call)(void *, const char *, const char *, uint64_t);
