@@ -70,6 +70,8 @@ import androidx.window.core.layout.WindowSizeClass
 import com.kodosi.mobile.canvas.CanvasScreen
 import com.kodosi.mobile.canvas.canvasPart
 import com.kodosi.mobile.dosi.DosiScreen
+import com.kodosi.mobile.notes.NotesDesk
+import com.kodosi.mobile.notes.NotesScreen
 import com.kodosi.mobile.onboarding.OnboardingScreen
 import com.kodosi.mobile.people.FriendScreen
 import com.kodosi.mobile.people.PeopleScreen
@@ -334,6 +336,9 @@ private fun Home(model: AppModel) {
         if (invite != null) showFriends()
     }
     var addingFriend by rememberSaveable { mutableStateOf(false) }
+    var notesOnDesk by rememberSaveable { mutableStateOf(false) }
+    val adaptive = currentWindowAdaptiveInfoV2()
+    val compact = !adaptive.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val back = {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
         Unit
@@ -411,6 +416,13 @@ private fun Home(model: AppModel) {
 
                         "settings" -> SettingsScreen(
                             model,
+                            notes = {
+                                if (compact) {
+                                    stack.add(Destination("notes"))
+                                } else {
+                                    notesOnDesk = true
+                                }
+                            },
                             friends = { stack.add(Destination("friends")) },
                             licenses = { stack.add(Destination("licenses")) },
                             computer = { stack.add(Destination("computer", it)) }
@@ -419,6 +431,8 @@ private fun Home(model: AppModel) {
                         "computer" -> ComputerScreen(model, destination.id, back)
 
                         "licenses" -> LicensesScreen(back)
+
+                        "notes" -> NotesScreen(model) { stack.remove(destination) }
 
                         "terminal" -> TerminalScreen(
                             model,
@@ -448,10 +462,8 @@ private fun Home(model: AppModel) {
             }
         )
     }
-    val adaptive = currentWindowAdaptiveInfoV2()
-    val compact = !adaptive.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val destination = (stack.lastOrNull() as? Destination)?.kind
-    val fullScreen = destination in setOf("terminal", "canvas") || (destination == "project" && compact)
+    val fullScreen = destination in setOf("terminal", "canvas", "notes") || (destination == "project" && compact)
     val layoutType = if (fullScreen) {
         NavigationSuiteType.None
     } else if (compact) {
@@ -484,12 +496,17 @@ private fun Home(model: AppModel) {
             Modifier.fillMaxSize().then(pane).then(
                 if (layoutType == NavigationSuiteType.NavigationBar) {
                     Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                } else if (destination == "notes") {
+                    // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of the
+                    // keyboard.
+                    Modifier
                 } else {
                     Modifier.navigationBarsPadding().imePadding()
                 }
             )
         ) { content() }
     }
+    if (notesOnDesk) NotesDesk(model) { notesOnDesk = false }
     starting?.let { request ->
         NewTerminalSheet(model, request, dismiss = { starting = null }, started = terminal)
     }

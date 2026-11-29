@@ -1,0 +1,23 @@
+{
+  "An empty page": "Μια κενή σελίδα",
+  "Copied": "Αντιγράφηκε",
+  "Copy": "Αντιγραφή",
+  "Copy {name}": "Αντιγραφή: {name}",
+  "Could not copy": "Η αντιγραφή απέτυχε",
+  "Days": "Ημέρες",
+  "Drawing": "Σχέδιο",
+  "Make this line a task": "Κάντε αυτή τη γραμμή εργασία",
+  "Name": "Όνομα",
+  "New page": "Νέα σελίδα",
+  "New prompt": "Νέο prompt",
+  "Page removed": "Η σελίδα αφαιρέθηκε",
+  "Prompts": "Prompts",
+  "Remove page": "Αφαίρεση σελίδας",
+  "The week after": "Η επόμενη εβδομάδα",
+  "The week before": "Η προηγούμενη εβδομάδα",
+  "This page is full.": "Αυτή η σελίδα γέμισε.",
+  "Undo": "Αναίρεση",
+  "What is this day for?": "Τι θέλετε από αυτή τη μέρα;",
+  "What is today for?": "Τι θέλετε από τη σημερινή μέρα;",
+  "Your notes open when Kodosi has connected.": "Οι σημειώσεις σας ανοίγουν μόλις συνδεθεί το Kodosi."
+}

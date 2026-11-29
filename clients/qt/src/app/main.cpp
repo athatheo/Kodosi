@@ -17,6 +17,7 @@
 #include "presentation/ConversationHistoryModel.hpp"
 #include "presentation/DesktopSettings.hpp"
 #include "presentation/DesktopStateModel.hpp"
+#include "presentation/Notes.hpp"
 #include "presentation/ProviderFilesModel.hpp"
 #include "presentation/SessionCatalogModel.hpp"
 #include "presentation/ShortcutsModel.hpp"
@@ -178,6 +179,7 @@ int main(int argc, char* argv[])
     workspace.attachCanvas(canvas);
     desktop.attachCanvas(&canvas);
     kodosi::CanvasDocuments documents(runtime, runtime, sessions);
+    kodosi::Notes notes(runtime);
     kodosi::TerminalChats chats(documents, sessions);
     kodosi::ChatProse prose;
     kodosi::CanvasWeb canvasWeb(canvas);
@@ -237,6 +239,8 @@ int main(int argc, char* argv[])
             canvas.apply(event);
         if (type.startsWith(QStringLiteral("document.")))
             documents.apply(event);
+        if (type == QStringLiteral("notes.frame"))
+            notes.apply(event);
         if (type.startsWith(QStringLiteral("browser.")))
             canvas.applyBrowser(event);
         if (type.startsWith(QStringLiteral("screen.")))
@@ -257,6 +261,7 @@ int main(int argc, char* argv[])
         workspace.abandonPending(message);
         canvas.abandonPending(message);
         documents.renewPipes();
+        notes.renew();
         history.abandonPending(message);
         providerFiles.abandonPending(message);
         launcher.abandonPending(message);
@@ -282,7 +287,8 @@ int main(int argc, char* argv[])
     });
     QQmlApplicationEngine engine;
     kodosi::qml::provideModels(engine, workspace, history, providerFiles, launcher, appearance, desktopSettings,
-        desktop, sessions, tiling, files, lifecycle, surfaces, tray, canvas, documents, canvasWeb, shortcuts, chats, prose);
+        desktop, sessions, tiling, files, lifecycle, surfaces, tray, canvas, documents, notes, canvasWeb, shortcuts, chats,
+        prose);
     engine.addImageProvider(QStringLiteral("canvas"), new kodosi::CanvasImages(canvas));
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,

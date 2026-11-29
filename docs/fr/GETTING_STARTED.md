@@ -104,6 +104,29 @@ sorte que des outils comme Claude Code (avec `/theme` réglé sur Auto) s'adapte
 Si vous préférez des terminaux sombres lorsque Kodosi est en mode clair, activez **Garder les
 terminaux sombres** dans **Réglages › Terminal**.
 
+### Mes notes
+
+Une fois connecté, appuyez sur ⌘P ou choisissez **Mes notes** dans le menu à côté de votre compte
+pour ouvrir votre propre carnet par-dessus la fenêtre. Sur iPhone, iPad et Android, c'est la
+première ligne des **Réglages**. Vos notes n'appartiennent qu'à vous : elles sont chiffrées de bout
+en bout, restent synchronisées sur vos appareils, et aucune des personnes avec qui vous partagez un
+terminal ou un projet ne peut les voir.
+
+- **Jours** contient une page par jour. Écrivez sur la première ligne à quoi sert la journée et vos
+  tâches en dessous, et passez d'un jour à l'autre avec la rangée de la semaine, en bas. Les tâches
+  que vous laissez ouvertes passent à aujourd'hui la prochaine fois que vous ouvrez vos notes.
+- Commencez une ligne par `[]` et une espace pour en faire une tâche, ou cliquez sur la case
+  estompée à côté d'une ligne. Cliquez sur la case d'une tâche, ou appuyez sur ⌘Return (Ctrl+Entrée
+  sous Linux et Windows), pour la cocher.
+- Les onglets sur le bord sont vos propres pages. Cliquez sur **+** pour ajouter une page au nom de
+  l'un de vos projets, une page vide ou **Prompts**. Une page laissée vide et sans nom disparaît
+  d'elle-même, et la corbeille à côté du nom d'une page la supprime.
+- Sur une page **Prompts**, écrivez un nom et le prompt en dessous, en laissant une ligne vide entre
+  deux prompts. Cliquez sur le bouton de copie à côté d'un nom, ou appuyez sur ⌘C (Ctrl+C) sans rien
+  sélectionner, pour copier le prompt. Le carnet se referme pour que vous puissiez le coller
+  directement dans le terminal.
+- Sur iPad et sur les tablettes Android, écrivez au stylet dans la partie vide d'une page.
+
 ### Fermeture, sortie et autorisations macOS
 
 Chaque terminal est un vrai shell qui tourne sur son ordinateur hôte. **Réduire** masque un

@@ -104,6 +104,13 @@ block or report users from their profile, request, project member list, or chat 
 computer, or the one that answered last, which is the default). Messages for an offline computer
 queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
 
+## My notes
+
+**My notes** is the first row of Settings. On a phone it opens as a page that fills the screen, and
+Back lowers it. On a tablet or another wide window it rises as a sheet over the app, and Back or a
+tap beside the sheet lowers it. On a tablet with a pen, the pen draws where the page is empty, and
+a finger scrolls the page.
+
 ## Settings, notifications, and security
 
 **Settings** covers linked devices (each of your computers opens a page to wake it, test its wake,

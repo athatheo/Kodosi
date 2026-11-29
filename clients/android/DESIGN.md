@@ -30,6 +30,9 @@ and ergonomics:
   button inside the field. The chat composer shows the pictures of the next message as thumbnails
   above the words, each with a small raised remove key, and a message shows a small tile with a
   picture glyph for each of its pictures.
+- My notes is paper in the lifted color. On phones the paper fills the screen behind the system
+  bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
+  sheet, shadow, and index tabs instead of a native card.
 - Sign-in, file picking/saving, notification preferences, and biometric prompts delegate to native
   Android system UI. Error states show their explanation and recovery action inline.
 - Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside

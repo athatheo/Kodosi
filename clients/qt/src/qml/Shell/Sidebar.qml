@@ -91,6 +91,7 @@ Item {
     signal dosiSettingsRequested
     signal accountSettingsRequested
     signal aboutRequested
+    signal notesRequested
 
     function signIn(): void {
         Models.DesktopState.activeView = Models.DesktopState.Settings
@@ -550,6 +551,7 @@ Item {
                 opensRight: true
                 selected: root.selection === "people" || root.selection === "settings"
                 onAboutRequested: root.aboutRequested()
+                onNotesRequested: root.notesRequested()
                 onResumeRequested: provider => root.resumeRequested(provider)
                 onStartRequested: root.newTerminalRequested()
             }
@@ -1514,6 +1516,7 @@ Item {
                 SidebarMenu {
                     selected: root.selection === "people" || root.selection === "settings"
                     onAboutRequested: root.aboutRequested()
+                    onNotesRequested: root.notesRequested()
                     onResumeRequested: provider => root.resumeRequested(provider)
                     onStartRequested: root.newTerminalRequested()
                 }

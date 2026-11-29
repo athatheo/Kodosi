@@ -37,7 +37,7 @@ WebEngineView {
     }
 
     url: "kodosi-document://view/index.html"
-    profile: Models.CanvasWeb.documentProfile
+    profile: Models.CanvasWeb.viewProfile
     backgroundColor: KodosiTheme.surface
     webChannel: channel
     userScripts.collection: [{
@@ -104,19 +104,7 @@ WebEngineView {
         readonly property string view: root.view
         readonly property string language: Models.DesktopSettings.currentLanguage
         readonly property var preferences: Models.DesktopSettings.viewPreferences[root.view] || ({})
-        readonly property var look: ({
-                "surface": String(KodosiTheme.surface),
-                "surface-behind": String(KodosiTheme.well),
-                "raised": String(KodosiTheme.raised),
-                "lifted": String(KodosiTheme.lifted),
-                "well": String(KodosiTheme.well),
-                "ink": String(KodosiTheme.ink),
-                "ink-soft": String(KodosiTheme.inkMuted),
-                "ink-faint": String(KodosiTheme.inkFaint),
-                "line": String(KodosiTheme.hairline),
-                "accent": String(KodosiTheme.accentStrong),
-                "scheme": KodosiTheme.isDark ? "dark" : "light"
-            })
+        readonly property var look: KodosiTheme.viewLook
 
         signal received(string frame)
         signal attached()

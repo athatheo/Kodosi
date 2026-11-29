@@ -1,0 +1,23 @@
+{
+  "An empty page": "Une page vide",
+  "Copied": "Copié",
+  "Copy": "Copier",
+  "Copy {name}": "Copier {name}",
+  "Could not copy": "Copie impossible",
+  "Days": "Jours",
+  "Drawing": "Dessin",
+  "Make this line a task": "Faire de cette ligne une tâche",
+  "Name": "Nom",
+  "New page": "Nouvelle page",
+  "New prompt": "Nouveau prompt",
+  "Page removed": "Page supprimée",
+  "Prompts": "Prompts",
+  "Remove page": "Supprimer la page",
+  "The week after": "La semaine suivante",
+  "The week before": "La semaine précédente",
+  "This page is full.": "Cette page est pleine.",
+  "Undo": "Annuler",
+  "What is this day for?": "À quoi sert cette journée ?",
+  "What is today for?": "À quoi sert la journée d'aujourd'hui ?",
+  "Your notes open when Kodosi has connected.": "Vos notes s'ouvrent dès que Kodosi est connecté."
+}

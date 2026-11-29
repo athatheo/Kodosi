@@ -36,7 +36,7 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
 ]
 
 # What the lints of the runtime compile: its workspace and the crates it takes from these folders.
-RUNTIME_CODE = ("runtime/", "screen/", "stream/", "documents/", "browser/crate/")
+RUNTIME_CODE = ("runtime/", "screen/", "stream/", "documents/", "notes/", "browser/crate/")
 # What a `cfg` can ask about the system of a build.
 SYSTEMS = {
     "Darwin": {"target_os": "macos", "target_family": "unix", "target_vendor": "apple"},

@@ -47,6 +47,20 @@ QtObject {
     readonly property real shadowStrength: look.shadowStrength
     readonly property color highlight: look.highlight
     readonly property color lowlight: look.lowlight
+    readonly property var viewLook: ({
+            "surface": String(surface),
+            "surface-behind": String(well),
+            "raised": String(raised),
+            "lifted": String(lifted),
+            "well": String(well),
+            "ink": String(ink),
+            "ink-soft": String(inkMuted),
+            "ink-faint": String(inkFaint),
+            "line": String(hairline),
+            "accent": String(accentStrong),
+            "scheme": isDark ? "dark" : "light",
+            "motion": reduceMotion ? "reduce" : "full"
+        })
 
     readonly property int fontLarge: scaled(28)
     readonly property int fontTitle: scaled(20)

@@ -6,4 +6,5 @@ if [[ $# -ne 1 ]]; then
     exit 64
 fi
 repository=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
-python3 "$repository/scripts/build-document-views.py" --output-dir "$1/DocumentViews"
+python3 "$repository/scripts/build-views.py" documents --output-dir "$1/DocumentViews"
+python3 "$repository/scripts/build-views.py" notes --output-dir "$1/NotesViews"

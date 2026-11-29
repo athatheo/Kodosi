@@ -1,5 +1,6 @@
 import Foundation
 import KodosiBridge
+import KodosiDesign
 import Observation
 import SwiftUI
 import UIKit
@@ -25,6 +26,7 @@ final class AppModel {
     let people: PeopleStore
     let dosi: DosiStore
     let approvals: SharingApprovals
+    let notes: MyNotes
     let push: PushNotifications
     var dosiDevice: String?
     var openedInvite: String?
@@ -58,6 +60,7 @@ final class AppModel {
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)
         approvals = SharingApprovals(commands: commands)
+        notes = MyNotes(commands: commands)
         push = PushNotifications(commands: commands)
         commands.onFailure = { [notices] message in notices.show(message) }
         account.notify = { [notices] message in notices.show(message) }
@@ -223,6 +226,7 @@ final class AppModel {
     private func catchUp() {
         commands.abandonPending()
         terminals.canvas.renewPipes()
+        notes.renewAfterLoss()
         approvals.reset()
         commands.send("app.resync")
     }
@@ -241,6 +245,7 @@ final class AppModel {
         endBackgroundTask()
         terminals.releaseAll()
         approvals.reset()
+        notes.release()
         commands.cancelPending()
         commands.transport = nil
         inbox.close()
@@ -258,6 +263,7 @@ final class AppModel {
         people.reset(userId: userId)
         dosi.reset()
         approvals.reset()
+        notes.release()
         dosiDevice = nil
     }
 
@@ -309,6 +315,7 @@ final class AppModel {
         case "project", "projects": try projects.receive(event)
         case "dosi": try dosi.receive(event)
         case "sharing": try approvals.receive(event)
+        case "notes": notes.receive(event)
         default: break
         }
     }

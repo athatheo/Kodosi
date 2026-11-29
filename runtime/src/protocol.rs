@@ -37,9 +37,11 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 121;
+pub const VERSION: u32 = 122;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
+/// A notes view sends one page or one day per frame.
+const NOTES_FRAME_BYTES: usize = 256 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
 const MOST_WINDOW_WORDS: usize = 512;
 /// How long a command that lets someone new in waits for the owner's answer in the app.
@@ -706,6 +708,14 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         pipe: String,
+    },
+    /// A message from a view of the person's notes, in the form the notebook accepts. Replies
+    /// arrive as `notes.frame`.
+    #[serde(rename = "notes.send")]
+    NotesSend {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        frame: String,
     },
     #[serde(rename = "project.show")]
     ShowProject {
@@ -1667,6 +1677,10 @@ pub enum EventBody {
     /// The terminal of the pipe is gone, so the pipe never opens again.
     #[serde(rename = "document.closed")]
     DocumentClosed { pipe: String },
+    /// A message from the person's notebook for their views. Each view picks out the messages
+    /// addressed to it.
+    #[serde(rename = "notes.frame")]
+    NotesFrame { frame: String },
     #[serde(rename = "provider.result")]
     ProviderResult {
         request_id: String,
@@ -2376,6 +2390,7 @@ impl EventBody {
             Self::DocumentLost { .. } => "document.lost",
             Self::DocumentFrame { .. } => "document.frame",
             Self::DocumentClosed { .. } => "document.closed",
+            Self::NotesFrame { .. } => "notes.frame",
             Self::TerminalBell { .. } => "term.bell",
             Self::TerminalAttention { .. } => "term.attention",
             Self::TerminalNotification { .. } => "term.notification",
@@ -2510,6 +2525,7 @@ impl Command {
             Self::DocumentOpen { .. } => "document.open",
             Self::DocumentSend { .. } => "document.send",
             Self::DocumentClose { .. } => "document.close",
+            Self::NotesSend { .. } => "notes.send",
             Self::ShowProject { .. } => "project.show",
             Self::ListProjects { .. } => "project.list",
             Self::CreateProject { .. } => "project.create",
@@ -2676,6 +2692,7 @@ impl Command {
             | Self::DocumentOpen { request_id, .. }
             | Self::DocumentSend { request_id, .. }
             | Self::DocumentClose { request_id, .. }
+            | Self::NotesSend { request_id, .. }
             | Self::ListProjects { request_id }
             | Self::ShowProject { request_id, .. }
             | Self::CreateProject { request_id, .. }
@@ -3217,6 +3234,11 @@ impl Command {
                 parse_id(id).map(drop)?;
             }
             Self::FinishLogin { url, .. } => text(url, "url", 8192)?,
+            Self::NotesSend { frame, .. } if frame.len() > NOTES_FRAME_BYTES => {
+                return Err(Error::Invalid(
+                    "The message for the notes is too long.".to_owned(),
+                ));
+            }
             Self::CheckDevice { code, .. }
             | Self::ApproveDevice { code, .. }
             | Self::LinkDevice {
@@ -3494,9 +3516,10 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
     }
 }
 
-/// The frames of a document get no answer: its pipe closes when it fails.
+/// The frames of a document get no answer: its pipe closes when it fails. The notebook replies to
+/// a view in frames of its own.
 pub fn answers(operation: &str) -> bool {
-    !matches!(operation, "document.send" | "document.close")
+    !matches!(operation, "document.send" | "document.close" | "notes.send")
 }
 
 pub fn is_final(kind: &str) -> bool {

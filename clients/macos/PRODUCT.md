@@ -11,6 +11,10 @@ followed by shared terminals from friends, and then projects. The main stage sho
 a time or all open terminals as a grid, and the app remembers which. A keyboard command palette
 (**Go to**) jumps to any terminal, project, person, or action.
 
+**My notes** is the first entry of the sidebar's menu, and a shortcut of its own raises the page
+over the window and lowers it again. When the page goes down, the keyboard is back where it was, so
+a prompt that you copied from the page pastes into your terminal with the next key.
+
 ## Starting and controlling terminals
 
 The launcher represents the terminal about to open: choose the host computer, folder, agent

@@ -47,13 +47,14 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just documents-check` | Build, lint, and test document views and Rust crates |
 | `just documents-app-check` | Format-check and lint the standalone Tauri documents app |
 | `just documents-app-run <files>` | Launch the standalone documents app with one window per file |
+| `just notes-check` | Build, lint, and test the notes view and Rust crate |
 | `just browser-check` | Format-check, lint, and test the shared browser crate and engine |
 | `just stream-check` | Format-check, lint, and test the stream crates and encoders |
 | `just screen-check` | Format-check, lint, and test the screen crates and the Kodosi Screen helper |
 | `just browser-engine-build` | Build Kodosi Browser for development into `.tools/kodosi-browser/` |
 | `just rust-check` | Run all Rust formatting, Clippy, dependency, Ghostty, and test checks |
 | `just backend-check` | Verify the .NET SDK pin, build, and run backend tests (DB tests require Docker) |
-| `just check-all` | Run Rust, documents, browser, stream, screen, backend, and translation checks |
+| `just check-all` | Run Rust, documents, notes, browser, stream, screen, backend, and translation checks |
 | `just mac-build`, `just mac-check` | Build or check the macOS app |
 | `just mac-release-build`, `just ios-device-build` | Build the Release macOS app or the Release iOS app for devices, as a release does |
 | `just linux-build`, `just linux-check` | Build or fully check the Linux app |
@@ -204,6 +205,7 @@ Spanish, French, Italian, Japanese, Korean, and Simplified Chinese:
   `runtime/texts/`).
 - Document views: `say("…")` from `@documents/words`, with translations in
   `documents/views/words/src/`.
+- Notes view: `say("…")` from `@notes/words`, with translations in `notes/views/words/src/`.
 - Sign-in theme: `sign-in/src/login/i18n.ts`, `sign-in/src/account/words.ts`, and
   `sign-in/src/email/messages/`.
 

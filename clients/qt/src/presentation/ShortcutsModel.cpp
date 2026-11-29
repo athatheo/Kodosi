@@ -46,6 +46,7 @@ const QList<Action>& actions()
         { u"sidebar"_s, 2, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Show or hide the sidebar"), { u"Ctrl+Shift+B"_s } },
         { u"dosi"_s, 2, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Dosi"), { u"Ctrl+Shift+J"_s } },
         { u"stopDosi"_s, 2, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Stop Dosi"), { u"Ctrl+Shift+."_s } },
+        { u"notes"_s, 2, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "My notes"), { u"Ctrl+Shift+P"_s } },
         { u"settings"_s, 2, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Settings"), { u"Ctrl+Shift+,"_s } },
         { u"fullScreen"_s, 2, QT_TRANSLATE_NOOP("kodosi::ShortcutsModel", "Full screen"), { u"Ctrl+Shift+F11"_s } },
     };

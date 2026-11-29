@@ -103,6 +103,29 @@ que herramientas como Claude Code (con `/theme` en Auto) se adaptan automáticam
 terminales oscuros aunque Kodosi esté en modo claro, activa **Mantener los terminales oscuros** en
 **Ajustes › Terminal**.
 
+### Mis notas
+
+Una vez que hayas iniciado sesión, pulsa ⌘P o elige **Mis notas** en el menú situado junto a tu
+cuenta para abrir tu propio cuaderno sobre la ventana. En iPhone, iPad y Android, es la primera fila
+de **Ajustes**. Tus notas son solo tuyas: están cifradas de extremo a extremo, se mantienen
+sincronizadas en tus dispositivos, y nadie con quien compartas un terminal o un proyecto puede
+verlas.
+
+- **Días** tiene una página para cada día. Escribe en la primera línea para qué es el día y debajo
+  tus tareas, y cambia de día con la fila de la semana de la parte inferior. Las tareas que dejes
+  abiertas pasan al día de hoy la próxima vez que abras tus notas.
+- Empieza una línea con `[]` y un espacio para convertirla en tarea, o haz clic en la casilla tenue
+  que aparece junto a una línea. Haz clic en la casilla de una tarea, o pulsa ⌘Return (Ctrl+Intro en
+  Linux y Windows), para marcarla como hecha.
+- Las pestañas del borde son tus propias páginas. Haz clic en **+** para añadir una página con el
+  nombre de uno de tus proyectos, una página vacía o **Prompts**. Una página que dejes vacía y sin
+  nombre desaparece sola, y la papelera situada junto al nombre de una página la quita.
+- En una página de **Prompts**, escribe un nombre y debajo el prompt, y deja una línea vacía entre
+  un prompt y otro. Haz clic en el botón de copiar situado junto a un nombre, o pulsa ⌘C (Ctrl+C)
+  sin nada seleccionado, para copiar el prompt. El cuaderno se cierra para que puedas pegarlo
+  directamente en el terminal.
+- En iPad y en tabletas Android, escribe con un lápiz en la parte vacía de una página.
+
 ### Cerrar, salir y permisos de macOS
 
 Cada terminal es una shell real que se ejecuta en su ordenador anfitrión. **Minimizar** oculta un

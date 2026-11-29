@@ -112,6 +112,9 @@ two subtle downward-right shadows; recessed wells carry an inner shadow.
 Sheets rise centered over a dimmed window and popovers anchor to their trigger. Clicking outside
 or pressing Escape dismisses either, unless the sheet requires an explicit decision.
 
+My notes rises and leaves as a sheet does, but it is a page: paper in `lifted`, with index tabs
+that hang on its edge, and the tab of the open page joined to the paper.
+
 ## Shapes
 
 Tags and pills are capsules, buttons are rounded rectangles, agents, projects, and category icon

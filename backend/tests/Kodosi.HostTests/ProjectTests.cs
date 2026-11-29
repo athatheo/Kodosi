@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kodosi.Data;
+using Kodosi.Plans;
 using Kodosi.TerminalConnections;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -67,6 +68,45 @@ public sealed class ProjectTests(PostgresFixture postgres)
         await store.Projects.CreateAsync(owner.User.Id, new(project, "Launch week"), ct);
         listed = JsonSerializer.SerializeToElement(await store.Projects.ListAsync(owner.User.Id, ct), TestJson.Options);
         Assert.Equal(project, listed.GetProperty("projects").EnumerateArray().Single().GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task APersonHasOneHiddenNotesProjectThatOnlyTheyUse()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        store.Plans = PlanCatalog.Of("one", new Dictionary<string, PlanLimits> { ["one"] = PlanLimits.Safety with { OwnedProjects = 1 } });
+        var owner = await store.UserAsync("owner");
+        var friend = await store.UserAsync("friend");
+        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct);
+        await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        async Task RefusedAsync(int status, string message, Func<Task> action)
+        {
+            var refusal = await Assert.ThrowsAsync<ApiException>(action);
+            Assert.Equal((status, message), (refusal.Status, refusal.Message));
+        }
+        var notes = Guid.CreateVersion7();
+        await store.Projects.CreateAsync(owner.User.Id, new(notes, "Notes", Notes: true), ct);
+        await store.Projects.CreateAsync(owner.User.Id, new(notes, "Notes", Notes: true), ct);
+        await RefusedAsync(409, "Your notes already exist.", () => store.Projects.CreateAsync(owner.User.Id, new(Guid.CreateVersion7(), "Notes", Notes: true), ct));
+        await RefusedAsync(400, "A project is Dosi's conversation or your notes, not both.",
+            () => store.Projects.CreateAsync(friend.User.Id, new(Guid.CreateVersion7(), "Both", Dosi: true, Notes: true), ct));
+        var dosi = Guid.CreateVersion7();
+        await store.Projects.CreateAsync(owner.User.Id, new(dosi, "Dosi", Dosi: true), ct);
+        var project = Guid.CreateVersion7();
+        await store.Projects.CreateAsync(owner.User.Id, new(project, "Launch week"), ct);
+        var listed = JsonSerializer.SerializeToElement(await store.Projects.ListAsync(owner.User.Id, ct), TestJson.Options);
+        Assert.Equal(project, listed.GetProperty("projects").EnumerateArray().Single().GetProperty("id").GetGuid());
+        Assert.Equal(notes, listed.GetProperty("notes").GetGuid());
+        Assert.Equal(dosi, listed.GetProperty("dosi").GetGuid());
+        var other = JsonSerializer.SerializeToElement(await store.Projects.ListAsync(friend.User.Id, ct), TestJson.Options);
+        Assert.Equal(JsonValueKind.Null, other.GetProperty("notes").ValueKind);
+        const string alone = "Your notes belong to you alone.";
+        await RefusedAsync(403, alone, () => store.Projects.InviteAsync(notes, owner.User.Id, new(Guid.CreateVersion7(), friend.User.Id), ct));
+        await RefusedAsync(403, alone, () => store.Projects.RenameAsync(notes, owner.User.Id, "Mine", ct));
+        await RefusedAsync(403, alone, () => store.Projects.ClearConversationAsync(notes, owner.User.Id, 0, ct));
+        await RefusedAsync(400, "Terminals do not go into your notes.", () => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
+            new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Terminal", owner.Device.Id, "Host", notes), ct));
     }
 
     [Fact]

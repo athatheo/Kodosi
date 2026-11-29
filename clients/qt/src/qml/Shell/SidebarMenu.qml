@@ -14,6 +14,7 @@ AbstractButton {
     readonly property bool lit: hovered || menu.visible || selected
 
     signal aboutRequested
+    signal notesRequested
     signal resumeRequested(string provider)
     signal startRequested
 
@@ -83,6 +84,15 @@ AbstractButton {
             Models.Launcher.refreshUsage()
         }
 
+        KMenuItem {
+            visible: Models.Account.signedIn && Models.Devices.localDeviceEnrolled && Models.CanvasWeb.available
+            height: visible ? implicitHeight : 0
+            text: qsTr("My notes")
+            iconName: "notes"
+            hint: Models.Shortcuts.hints.notes
+            objectName: "sidebar.notes"
+            onTriggered: root.notesRequested()
+        }
         KMenuItem {
             text: qsTr("Settings")
             iconName: "gear"

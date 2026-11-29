@@ -6,6 +6,7 @@ on:
     paths:
       - runtime/**
       - documents/**
+      - notes/**
       - browser/**
       - stream/**
       - screen/**

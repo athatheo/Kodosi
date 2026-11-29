@@ -135,6 +135,9 @@ status (in Kodosi, in another desktop app, or idle) so notifications route only 
 device. It does not see how your computers wake: their network addresses and wake settings travel
 only between your own devices, encrypted end to end.
 
+Your notes are stored the way project content is: your devices encrypt and sign them, and the
+backend keeps only ciphertext. Deleting your account deletes them too.
+
 Mobile push notifications travel through Apple's APNs or Google's FCM. Those providers see the IDs
 of terminals that are waiting, finished, or failed along with their agent type and state, never
 terminal names or contents.

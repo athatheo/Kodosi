@@ -103,6 +103,29 @@ Claude Code (con `/theme` impostato su Auto) si adattano automaticamente. Se pre
 scuri anche quando Kodosi usa la modalità chiara, attiva **Mantieni i terminali scuri** in
 **Impostazioni › Terminale**.
 
+### Le mie note
+
+Dopo aver effettuato l'accesso, premi ⌘P oppure scegli **Le mie note** dal menu accanto al tuo
+account per aprire il tuo taccuino sopra la finestra. Su iPhone, iPad e Android è la prima riga
+delle **Impostazioni**. Le tue note sono soltanto tue: sono crittografate end-to-end, restano
+sincronizzate sui tuoi dispositivi e nessuna delle persone con cui condividi un terminale o un
+progetto può vederle.
+
+- **Giorni** ha una pagina per ogni giorno. Scrivi sulla prima riga a cosa serve la giornata e sotto
+  le tue attività, e passa da un giorno all'altro con la riga della settimana in basso. Le attività
+  che lasci aperte passano a oggi la prossima volta che apri le note.
+- Inizia una riga con `[]` e uno spazio per trasformarla in un'attività, oppure fai clic sulla
+  casella tenue accanto a una riga. Fai clic sulla casella di un'attività, o premi ⌘Return
+  (Ctrl+Invio su Linux e Windows), per spuntarla.
+- Le linguette sul bordo sono le tue pagine. Fai clic su **+** per aggiungere una pagina con il nome
+  di uno dei tuoi progetti, una pagina vuota oppure **Prompt**. Una pagina lasciata vuota e senza
+  nome sparisce da sola, e il cestino accanto al nome di una pagina la rimuove.
+- In una pagina **Prompt**, scrivi un nome e sotto il prompt, lasciando una riga vuota tra un prompt
+  e l'altro. Fai clic sul pulsante di copia accanto a un nome, o premi ⌘C (Ctrl+C) senza nulla di
+  selezionato, per copiare il prompt. Il taccuino si chiude, così puoi incollarlo direttamente nel
+  terminale.
+- Su iPad e sui tablet Android, scrivi con una penna nella parte vuota di una pagina.
+
 ### Chiusura, uscita e autorizzazioni su macOS
 
 Ogni terminale è una vera shell in esecuzione sul proprio computer host. **Riduci a icona**

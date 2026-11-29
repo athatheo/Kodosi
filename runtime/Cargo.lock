@@ -2084,6 +2084,7 @@ dependencies = [
  "kodosi-pty",
  "noq",
  "noq-proto",
+ "notes",
  "percent-encoding",
  "pulldown-cmark",
  "qrcodegen",
@@ -2396,6 +2397,16 @@ dependencies = [
  "socket2",
  "tracing",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "notes"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
+ "ts-rs",
 ]
 
 [[package]]

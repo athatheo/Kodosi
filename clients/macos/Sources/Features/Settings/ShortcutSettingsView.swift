@@ -10,7 +10,7 @@ struct ShortcutSettingsView: View {
     private static let groups: [[AppShortcut]] = [
         [.newTerminal, .sameAgent, .quickTerminal, .resume, .close, .minimize, .zoom, .details],
         [.previousTerminal, .nextTerminal, .leftTerminal, .rightTerminal, .upTerminal, .downTerminal, .numberedTerminal],
-        [.goTo, .sidebar, .dosi, .stopDosi, .settings, .fullScreen],
+        [.goTo, .sidebar, .dosi, .stopDosi, .notes, .settings, .fullScreen],
     ]
 
     @Environment(AppDependencies.self) private var deps

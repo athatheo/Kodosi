@@ -160,7 +160,7 @@ private struct ProjectTerminals: View {
     private var interactive: Bool {
         let workbench = deps.workbench
         return workbench.section == .projects && workbench.detailsSessionId == nil && workbench.sharingSessionId == nil
-            && !workbench.showsPalette && !workbench.showsHistory && !workbench.showsNewProject
+            && !workbench.showsPalette && !workbench.showsHistory && !workbench.showsNewProject && !deps.notes.raised
     }
 
     private func tabs(_ sessions: [RuntimeSession], current: RuntimeSession?) -> some View {

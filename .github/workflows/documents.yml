@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - documents/**
+      - notes/**
       - browser/**
       - stream/**
       - screen/**
@@ -53,12 +54,13 @@ jobs:
         with:
           workspaces: |
             documents
+            notes
             browser/crate
             browser/engine
             stream
             screen
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just documents-check browser-check stream-check screen-check
+      - run: just documents-check notes-check browser-check stream-check screen-check
       - if: ${{ github.ref == 'refs/heads/main' && steps.cef.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

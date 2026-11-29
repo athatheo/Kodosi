@@ -92,6 +92,26 @@ Programs inside the terminal receive theme notifications, so tools like Claude C
 set to Auto) adapt automatically. If you prefer dark terminals while Kodosi itself is in light
 mode, turn on **Keep terminals dark** in **Settings › Terminal**.
 
+### My notes
+
+Once you're signed in, press ⌘P, or choose **My notes** from the menu beside your account, to open
+your own notebook over the window. On iPhone, iPad, and Android, it's the first row in **Settings**.
+Your notes are yours alone: they're end-to-end encrypted, stay in sync across your devices, and
+nobody you share a terminal or a project with can see them.
+
+- **Days** has a page for each day. Write what the day is for on the first line and your tasks below
+  it, and move between days with the week row at the bottom. Tasks you leave open move to today the
+  next time you open your notes.
+- Start a line with `[]` and a space to make it a task, or click the faint box beside a line. Click
+  a task's box, or press ⌘Return (Ctrl+Enter on Linux and Windows), to check it off.
+- The tabs on the edge are your own pages. Click **+** to add a page named after one of your
+  projects, an empty page, or **Prompts**. A page you leave empty and unnamed removes itself, and
+  the bin beside a page's name removes that page.
+- On a **Prompts** page, write a name with the prompt below it, and leave an empty line between
+  prompts. Click the copy button beside a name, or press ⌘C (Ctrl+C) with nothing selected, to copy
+  the prompt. The notebook closes so you can paste straight into the terminal.
+- On iPad and Android tablets, write with a pencil in the empty part of a page.
+
 ### Closing, quitting, and macOS permissions
 
 Every terminal is a real shell running on its host computer. **Minimize** hides a terminal while

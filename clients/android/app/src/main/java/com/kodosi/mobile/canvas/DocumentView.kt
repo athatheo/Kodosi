@@ -1,15 +1,6 @@
 package com.kodosi.mobile.canvas
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.MutableContextWrapper
-import android.view.ViewGroup
-import android.webkit.PermissionRequest
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -17,22 +8,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.webkit.WebViewAssetLoader
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
-import com.kodosi.mobile.AppLanguage
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.fields
@@ -42,7 +25,7 @@ import com.kodosi.mobile.ui.KodosiColors
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.LocalLinkOpener
-import java.io.ByteArrayInputStream
+import com.kodosi.mobile.ui.ViewHost
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -80,7 +63,15 @@ fun DocumentView(
     }
     if (page.stopped || page.problem != null) {
         Column(Modifier.padding(24.dp)) {
-            ErrorNote(stringResource(page.problem ?: R.string.document_stopped))
+            ErrorNote(
+                stringResource(
+                    when (page.problem) {
+                        ViewHost.Problem.OUTDATED -> R.string.webview_update
+                        ViewHost.Problem.UNAVAILABLE -> R.string.file_unavailable
+                        null -> R.string.document_stopped
+                    }
+                )
+            )
             KodosiTextButton(onClick = page::retry) { Text(stringResource(R.string.try_again)) }
         }
     } else {
@@ -144,186 +135,67 @@ internal class DocumentPages(
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 internal class DocumentPage(
     context: Context,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
     private val link: DocumentLink,
     private val kind: String,
     private val failure: (String) -> Unit
-) {
-    private val context = MutableContextWrapper(context.applicationContext)
+) : ViewHost(context, scope, name = "document", bundle = "documents", policy = POLICY) {
     private var openLink: (String) -> Unit = {}
-    private var ready = false
     private var live = false
-    private var closed = false
     private var joining: Job? = null
-    private var stable: Job? = null
-    private var crashes = 0
-    var stopped by mutableStateOf(false)
-        private set
-    var problem by mutableStateOf<Int?>(null)
-        private set
-    private var theme: JsonObject = fields()
     private var preferences: JsonObject = fields()
-    private val loader = WebViewAssetLoader.Builder().addPathHandler(
-        "/assets/",
-        WebViewAssetLoader.AssetsPathHandler(context)
-    ).build()
-    var web by mutableStateOf(createWeb())
-        private set
 
     init {
-        link.onFrame = { frame ->
-            if (ready && !closed) {
-                val encoded = JsonPrimitive(Base64.getEncoder().encodeToString(frame))
-                web.evaluateJavascript("documentHost.deliver($encoded)", null)
-            }
-        }
+        link.onFrame = { frame -> call("deliver(${JsonPrimitive(Base64.getEncoder().encodeToString(frame))})") }
         link.onNews = { news ->
-            if (ready && !closed) {
-                when (news) {
-                    DocumentLink.News.Open -> if (live) web.evaluateJavascript("documentHost.attach()", null)
-
-                    is DocumentLink.News.Lost, DocumentLink.News.Closed ->
-                        web.evaluateJavascript("documentHost.detach()", null)
-                }
-            }
-        }
-        web.loadUrl(START)
-    }
-
-    private fun createWeb(): WebView = WebView(context).also { web ->
-        web.layoutParams =
-            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        web.setBackgroundColor(Color.Transparent.toArgb())
-        web.settings.apply {
-            javaScriptEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            domStorageEnabled = false
-            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            setSupportMultipleWindows(false)
-        }
-        web.webChromeClient = object : WebChromeClient() {
-            override fun onPermissionRequest(request: PermissionRequest) = request.deny()
-        }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(web, "documentNative", setOf(ORIGIN)) { _, message, origin, main, _ ->
-                if (!main || origin.toString() != ORIGIN || closed) return@addWebMessageListener
-                val value =
-                    runCatching {
-                        com.kodosi.mobile.runtime.RuntimeJson.parseToJsonElement(message.data.orEmpty()) as? JsonObject
-                    }.getOrNull()
-                        ?: return@addWebMessageListener
-                when (value.string("type")) {
-                    "frame" -> value.string("data")?.takeIf { it.length <= 90_000_000 }?.let {
-                        runCatching { Base64.getDecoder().decode(it) }.getOrNull()?.let(link::send)
-                    }
-                }
-            }
-        } else {
-            problem = R.string.webview_update
-        }
-        web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-                val response = loader.shouldInterceptRequest(request.url) ?: denied()
-                response.responseHeaders = mapOf("Content-Security-Policy" to POLICY, "Cache-Control" to "no-store")
-                return response
-            }
-
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (request.url.toString() == START && !ready) return false
-                if (request.isForMainFrame && request.hasGesture()) scope.launch { openLink(request.url.toString()) }
-                return true
-            }
-
-            override fun onPageFinished(view: WebView, url: String) {
-                if (url != START || closed || view !== this@DocumentPage.web || problem != null || ready) return
-                val language = JsonPrimitive(AppLanguage.tag(context))
-                view.evaluateJavascript(
-                    """
-                    (() => {
-                      try {
-                        window.documentHost = window.documentView.hosted(
-                          {kind: ${JsonPrimitive(kind)}, theme: $theme, preferences: $preferences, language: $language},
-                          frame => documentNative.postMessage(JSON.stringify({type:"frame", data:frame}))
-                        );
-                        return !!window.documentHost;
-                      } catch (_) { return false; }
-                    })()
-                    """.trimIndent()
-                ) { initialized ->
-                    if (closed || view !== this@DocumentPage.web || stopped) return@evaluateJavascript
-                    if (initialized != "true") {
-                        problem = R.string.file_unavailable
-                        return@evaluateJavascript
-                    }
-                    ready = true
-                    stable?.cancel()
-                    stable = scope.launch {
-                        delay(60_000L)
-                        crashes = 0
-                    }
-                    join()
-                }
-            }
-
-            override fun onReceivedError(
-                view: WebView,
-                request: WebResourceRequest,
-                error: android.webkit.WebResourceError
-            ) {
-                if (view === this@DocumentPage.web && request.isForMainFrame && !closed) {
-                    problem = R.string.file_unavailable
-                }
-            }
-
-            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                if (closed || stopped || view !== this@DocumentPage.web) return true
-                ready = false
-                link.detach()
-                joining?.cancel()
-                stable?.cancel()
-                (view.parent as? ViewGroup)?.removeView(view)
-                view.destroy()
-                if (!closed) {
-                    crashes++
-                    stopped = crashes > 2
-                    if (!stopped) {
-                        problem = null
-                        this@DocumentPage.web = createWeb()
-                        this@DocumentPage.web.loadUrl(START)
-                        failure(context.getString(R.string.document_reopened))
-                    }
-                }
-                return true
+            when (news) {
+                DocumentLink.News.Open -> if (live) call("attach()")
+                is DocumentLink.News.Lost, DocumentLink.News.Closed -> call("detach()")
             }
         }
     }
+
+    override fun options() = "kind: ${JsonPrimitive(kind)}, preferences: $preferences"
+
+    override fun receive(message: JsonObject) {
+        if (message.string("type") != "frame") return
+        message.string("data")?.takeIf { it.length <= 90_000_000 }?.let {
+            runCatching { Base64.getDecoder().decode(it) }.getOrNull()?.let(link::send)
+        }
+    }
+
+    override fun booted() = join()
+
+    override fun unloaded() {
+        joining?.cancel()
+        link.detach()
+    }
+
+    override fun reloaded(crashed: Boolean) {
+        if (crashed) {
+            failure(context.getString(R.string.document_reopened))
+        } else if (!live) {
+            web.onPause()
+        }
+    }
+
+    override fun follow(address: String) = openLink(address)
 
     fun bind(context: Context, openLink: (String) -> Unit) {
-        this.context.baseContext = context
+        bind(context)
         this.openLink = openLink
     }
 
-    fun unbind() {
-        context.baseContext = context.applicationContext
+    override fun unbind() {
+        super.unbind()
         openLink = {}
-        (web.parent as? ViewGroup)?.removeView(web)
     }
 
     fun look(colors: KodosiColors, preferences: JsonObject) {
-        fun Color.hex() = "#%06X".format(toArgb() and 0xffffff)
-        val next = fields(
-            "surface" to colors.surface.hex(), "surface-behind" to colors.well.hex(), "raised" to colors.raised.hex(),
-            "lifted" to colors.lifted.hex(), "well" to colors.well.hex(), "ink" to colors.ink.hex(),
-            "ink-soft" to colors.inkMuted.hex(), "ink-faint" to colors.inkFaint.hex(), "line" to colors.hairline.hex(),
-            "accent" to colors.accentStrong.hex(), "scheme" to if (colors.isDark) "dark" else "light"
-        )
-        if (ready && next != theme) web.evaluateJavascript("documentHost.restyle($next)", null)
-        if (ready && this.preferences != preferences) web.evaluateJavascript("documentHost.prefer($preferences)", null)
-        theme = next
+        restyle(colors)
+        if (this.preferences != preferences) call("prefer($preferences)")
         this.preferences = preferences
     }
 
@@ -339,26 +211,8 @@ internal class DocumentPage(
         live = false
         joining?.cancel()
         link.detach()
-        if (ready) web.evaluateJavascript("documentHost.detach()", null)
+        call("detach()")
         if (!stopped) web.onPause()
-    }
-
-    fun retry() {
-        if (closed || (!stopped && problem == null)) return
-        joining?.cancel()
-        stable?.cancel()
-        link.detach()
-        ready = false
-        if (!stopped) {
-            (web.parent as? ViewGroup)?.removeView(web)
-            web.destroy()
-        }
-        crashes = 0
-        stopped = false
-        problem = null
-        web = createWeb()
-        web.loadUrl(START)
-        if (!live) web.onPause()
     }
 
     private fun join() {
@@ -389,26 +243,16 @@ internal class DocumentPage(
         }
     }
 
-    fun close() {
+    override fun close() {
         if (closed) return
-        closed = true
-        stable?.cancel()
         joining?.cancel()
         link.close()
-        if (!stopped) {
-            web.stopLoading()
-            web.destroy()
-        }
+        super.close()
     }
 
     private companion object {
-        const val ORIGIN = "https://appassets.androidplatform.net"
-        const val START = "$ORIGIN/assets/documents/index.html"
         const val POLICY =
             "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-src 'none'"
     }
 }
-
-internal fun denied() =
-    WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()))

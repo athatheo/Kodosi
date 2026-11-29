@@ -146,6 +146,10 @@ dispositivo (in Kodosi, in un'altra app desktop o inattivo), così da inviare le
 dispositivo attivo. Non vede come si riattivano i tuoi computer: i loro indirizzi di rete e le
 impostazioni di riattivazione viaggiano solo tra i tuoi dispositivi, crittografati end-to-end.
 
+Le tue note sono archiviate come i contenuti dei progetti: i tuoi dispositivi le cifrano e le
+firmano, e il backend conserva solo il testo cifrato. Eliminando il tuo account vengono eliminate
+anche loro.
+
 Le notifiche push mobili transitano tramite APNs di Apple o FCM di Google. Questi provider vedono
 gli ID dei terminali in attesa, completati o non riusciti insieme al tipo di agente e allo stato,
 mai i nomi o il contenuto dei terminali.

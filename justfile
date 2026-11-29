@@ -102,12 +102,13 @@ rust-advisories-check: (rust-tool-check "cargo-deny" cargo_deny_version)
     cargo deny --manifest-path browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
     cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
 
-# Check document-view and sign-in Bun packages for security advisories.
+# Check the Bun packages of the document views, the notes view and sign-in for security advisories.
 [group('rust')]
 [group('sign-in')]
 bun-advisories-check: bun-install
     failed=0; \
     (cd documents/views && bun audit) || failed=1; \
+    (cd notes/views && bun audit) || failed=1; \
     (cd sign-in && bun audit) || failed=1; \
     exit "$failed"
 
@@ -165,6 +166,17 @@ documents-check-steps: bun-install
     cargo fmt --manifest-path documents/Cargo.toml --all -- --check
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
     cd documents && cargo test --locked --workspace
+
+# Build, check and test the notes view, then lint and test the notes crate.
+[group('rust')]
+notes-check: (turn "notes-check-steps")
+
+[private]
+notes-check-steps: bun-install
+    cd notes/views && bun ci && bun run build && bun run format:check && bun run test
+    cargo fmt --manifest-path notes/Cargo.toml --all -- --check
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path notes/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
+    cd notes && cargo test --locked --workspace
 
 # Build the views, then lint the documents app, which has its own workspace and Cargo.lock.
 [group('rust')]
@@ -264,8 +276,8 @@ backend-sdk-check:
 [group('backend')]
 backend-check: (turn "backend-sdk-check backend-test")
 
-# Run the Rust, documents, browser, stream, backend and translation checks.
-check-all: rust-check documents-check browser-check stream-check screen-check backend-check translations-check
+# Run the Rust, documents, notes, browser, stream, backend and translation checks.
+check-all: rust-check documents-check notes-check browser-check stream-check screen-check backend-check translations-check
 
 # Check that every user-facing string is translated into all supported languages.
 [group('translations')]

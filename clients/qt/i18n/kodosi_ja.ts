@@ -3051,6 +3051,13 @@
     </message>
 </context>
 <context>
+    <name>NotesSheet</name>
+    <message>
+        <source>My notes</source>
+        <translation>マイノート</translation>
+    </message>
+</context>
+<context>
     <name>NoticePill</name>
     <message>
         <source>Dismiss</source>
@@ -4307,6 +4314,10 @@
     <message>
         <source>Settings and more</source>
         <translation>設定など</translation>
+    </message>
+    <message>
+        <source>My notes</source>
+        <translation>マイノート</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -5638,6 +5649,10 @@
     <message>
         <source>Stop Dosi</source>
         <translation>Dosi を停止</translation>
+    </message>
+    <message>
+        <source>My notes</source>
+        <translation>マイノート</translation>
     </message>
     <message>
         <source>Settings</source>

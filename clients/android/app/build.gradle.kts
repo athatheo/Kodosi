@@ -178,6 +178,10 @@ abstract class CollectNotices @Inject constructor(private val files: FileSystemO
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val documentViews: DirectoryProperty
 
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val notesViews: DirectoryProperty
+
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val notices: ConfigurableFileCollection
@@ -202,6 +206,7 @@ abstract class CollectNotices @Inject constructor(private val files: FileSystemO
             from(rustNotices) { into("licenses/Rust") }
             from(documentViews) { into("documents") }
             from(documentViews.file("licenses.md")) { into("licenses/Documents") }
+            from(notesViews) { into("notes") }
         }
     }
 }
@@ -381,6 +386,7 @@ val ghosttyComponents = JsonSlurper().parse(ghostty.resolve("ThirdPartyNotices/a
 
 val collectNotices = tasks.register<CollectNotices>("collectNotices") {
     documentViews = layout.buildDirectory.dir("document-views")
+    notesViews = layout.buildDirectory.dir("notes-views")
     notices.from(rootDir.resolve("../apple/Notices").listFiles { file -> file.extension == "txt" })
     notices.from(ghostty.resolve("ThirdPartyNotices/licenses/jetbrains-mono-OFL-1.1.txt"))
     ghosttyNotices.from(ghostty.resolve("LICENSE-GHOSTTY"))

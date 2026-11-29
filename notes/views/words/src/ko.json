@@ -1,0 +1,23 @@
+{
+  "An empty page": "빈 페이지",
+  "Copied": "복사했어요",
+  "Copy": "복사",
+  "Copy {name}": "{name} 복사",
+  "Could not copy": "복사하지 못했어요",
+  "Days": "일별",
+  "Drawing": "그림",
+  "Make this line a task": "이 줄을 할 일로 만들기",
+  "Name": "이름",
+  "New page": "새 페이지",
+  "New prompt": "새 프롬프트",
+  "Page removed": "페이지를 삭제했어요",
+  "Prompts": "프롬프트",
+  "Remove page": "페이지 삭제",
+  "The week after": "다음 주",
+  "The week before": "이전 주",
+  "This page is full.": "이 페이지가 가득 찼어요.",
+  "Undo": "실행 취소",
+  "What is this day for?": "이 날은 무엇을 위한 날인가요?",
+  "What is today for?": "오늘은 무엇을 위한 날인가요?",
+  "Your notes open when Kodosi has connected.": "Kodosi가 연결되면 노트가 열려요."
+}

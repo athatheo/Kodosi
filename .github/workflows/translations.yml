@@ -8,6 +8,7 @@ on:
       - runtime/crates/**
       - runtime/texts/**
       - documents/views/*/src/**
+      - notes/views/*/src/**
       - sign-in/src/login/i18n.ts
       - sign-in/src/account/words.ts
       - sign-in/src/account/words/**

@@ -1,0 +1,23 @@
+{
+  "An empty page": "空白页",
+  "Copied": "已复制",
+  "Copy": "复制",
+  "Copy {name}": "复制{name}",
+  "Could not copy": "无法复制",
+  "Days": "每日",
+  "Drawing": "手绘",
+  "Make this line a task": "把这一行设为任务",
+  "Name": "名称",
+  "New page": "新页面",
+  "New prompt": "新提示词",
+  "Page removed": "已移除页面",
+  "Prompts": "提示词",
+  "Remove page": "移除页面",
+  "The week after": "下一周",
+  "The week before": "上一周",
+  "This page is full.": "此页已满。",
+  "Undo": "撤销",
+  "What is this day for?": "这一天是为了什么？",
+  "What is today for?": "今天是为了什么？",
+  "Your notes open when Kodosi has connected.": "Kodosi 连接后即可打开笔记。"
+}

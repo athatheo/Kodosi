@@ -147,6 +147,10 @@ anderen Desktop-App oder inaktiv), damit Mitteilungen nur an ein aktives Gerät 
 nicht, wie deine Computer aufwachen: Ihre Netzwerkadressen und Aufweck-Einstellungen gehen nur
 Ende-zu-Ende-verschlüsselt zwischen deinen eigenen Geräten hin und her.
 
+Deine Notizen werden wie Projektinhalte gespeichert: Deine Geräte verschlüsseln und signieren sie,
+und das Backend bewahrt nur den Chiffretext auf. Wenn du dein Konto löschst, werden auch sie
+gelöscht.
+
 Mobile Push-Mitteilungen laufen über APNs von Apple oder FCM von Google. Diese Anbieter sehen die
 IDs von wartenden, fertigen oder fehlgeschlagenen Terminals sowie deren Agent-Typ und Status,
 niemals aber Terminalnamen oder Inhalte.

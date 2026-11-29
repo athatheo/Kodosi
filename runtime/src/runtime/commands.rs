@@ -215,6 +215,7 @@ impl Runtime {
             }
             Command::DocumentSend { .. } => self.send_to_document(command)?,
             Command::DocumentClose { .. } => self.close_document(command)?,
+            Command::NotesSend { frame, .. } => self.notes_send(frame),
             #[cfg(feature = "host")]
             Command::CanvasShow { .. }
             | Command::CanvasBrowse { .. }
@@ -431,6 +432,7 @@ impl Runtime {
     }
 
     fn go_to_background(&mut self, command: &Command) {
+        self.notes.hurry();
         let pausing = CancellationToken::new();
         if let Some(earlier) = self.pausing.replace(pausing.clone()) {
             earlier.cancel();

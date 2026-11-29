@@ -1,0 +1,27 @@
+{
+  "name": "notes-views",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": {
+    "packages": [
+      "contract",
+      "kit",
+      "words"
+    ]
+  },
+  "scripts": {
+    "build": "tsc && vite build",
+    "tsc": "tsc",
+    "test": "bun test kit",
+    "format": "biome check --write .",
+    "format:check": "biome check ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

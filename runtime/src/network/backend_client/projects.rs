@@ -20,7 +20,7 @@ pub(crate) struct ProjectCache {
     projects: BTreeMap<Uuid, CachedProject>,
     contents: BTreeMap<Uuid, Content>,
     registered: Option<String>,
-    dosi: Option<Uuid>,
+    hidden: BTreeMap<Hidden, Uuid>,
 }
 #[derive(Clone, Default)]
 struct CachedProject {
@@ -109,6 +109,20 @@ struct Standing {
     members: BTreeMap<String, IdentityBundle>,
     identities: BTreeMap<String, VerifiedIdentity>,
     replaced: BTreeSet<String>,
+}
+
+impl ContentPage {
+    /// The sequence that a read starting after `after` has covered; the next read continues
+    /// after it.
+    fn read_through(&self, after: u64) -> Result<u64> {
+        let last = self.items.last().map(|item| item.sequence);
+        if self.has_more {
+            last.filter(|last| *last > after)
+                .ok_or_else(|| invalid("Project history did not advance."))
+        } else {
+            Ok(last.unwrap_or(after).max(self.sequence))
+        }
+    }
 }
 
 impl CachedProject {
@@ -299,7 +313,7 @@ impl Content {
                     tracing::warn!(item = %item.id, "a project repository names another address than its own, so Kodosi leaves it out");
                 }
             }
-            Payload::Dosi { .. } | Payload::DosiInstructions { .. } => {}
+            Payload::Dosi { .. } | Payload::DosiInstructions { .. } | Payload::Note { .. } => {}
             _ => return Err(invalid("Project content has a different type.")),
         }
         Ok(())
@@ -431,9 +445,16 @@ impl Content {
 }
 
 mod dosi;
+mod hidden;
+mod notes;
 #[cfg(test)]
 #[path = "projects_tests.rs"]
 mod tests;
+
+use hidden::Hidden;
+#[cfg(test)]
+pub(crate) use notes::tests::NotesServer;
+pub(crate) use notes::{NoteWrite, NotesPage};
 
 pub(super) fn project_key_proof(user: &str, device: &str, public: &[u8]) -> Result<Vec<u8>> {
     crypto::signed_fields(
@@ -877,7 +898,8 @@ impl BackendClient {
                         "The project changed during setup. Open it again."
                     )));
                 }
-                let members = if self.inner.projects.lock().await.dosi == Some(project) {
+                let alone = self.inner.projects.lock().await.hides(project).is_some();
+                let members = if alone {
                     std::slice::from_ref(&credentials.user_id)
                 } else {
                     &history.members
@@ -1475,13 +1497,7 @@ impl BackendClient {
                 self.load_project(credentials, project).await?;
                 return Ok(true);
             }
-            let last = page.items.last().map(|item| item.sequence);
-            let next = if page.has_more {
-                last.filter(|last| *last > after)
-                    .ok_or_else(|| invalid("Project history did not advance."))?
-            } else {
-                last.unwrap_or(after).max(page.sequence)
-            };
+            let next = page.read_through(after)?;
             let cleared =
                 self.inner
                     .projects
@@ -1541,54 +1557,7 @@ impl BackendClient {
         let mut cache = self.inner.projects.lock().await;
         cache.projects.remove(&project);
         cache.contents.remove(&project);
-        if cache.dosi == Some(project) {
-            cache.dosi = None;
-        }
-    }
-
-    pub(super) async fn learn_dosi(&self, credentials: &Credentials, catalog: &mut Value) {
-        let listed = catalog
-            .as_object_mut()
-            .and_then(|fields| fields.remove("dosi"))
-            .and_then(|project| {
-                project
-                    .as_str()
-                    .and_then(|project| Uuid::parse_str(project).ok())
-            });
-        let project = match self.pinned_dosi(credentials) {
-            Ok(pinned) => pinned.or(listed),
-            Err(error) => {
-                tracing::warn!(%error, "Dosi could not read the project it keeps");
-                None
-            }
-        };
-        let mut cache = self.inner.projects.lock().await;
-        if cache.generation == credentials.generation && project.is_some() {
-            cache.dosi = project;
-        }
-    }
-
-    async fn refresh_dosi(
-        &self,
-        credentials: &Credentials,
-        project: Uuid,
-        wanted: Option<u64>,
-        force: bool,
-        lookups: &mut Lookups,
-    ) -> Result<Option<Value>> {
-        match self
-            .refresh_project_keys(credentials, project, force, lookups)
-            .await
-        {
-            Ok(()) => Ok(Some(json!({"type":"network.dosi","sequence":wanted}))),
-            Err(Error::Backend {
-                status: 403 | 404, ..
-            }) => {
-                self.forget_project(project).await;
-                Ok(None)
-            }
-            Err(error) => Err(error),
-        }
+        cache.hidden.retain(|_, kept| *kept != project);
     }
 
     pub(super) async fn refresh_project(
@@ -1599,9 +1568,10 @@ impl BackendClient {
         force: bool,
         lookups: &mut Lookups,
     ) -> Result<Option<Value>> {
-        if self.inner.projects.lock().await.dosi == Some(project) {
+        let hidden = self.inner.projects.lock().await.hides(project);
+        if let Some(hidden) = hidden {
             return self
-                .refresh_dosi(credentials, project, wanted, force, lookups)
+                .refresh_hidden(credentials, project, hidden, wanted, force, lookups)
                 .await;
         }
         let refreshed = async {

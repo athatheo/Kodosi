@@ -186,8 +186,8 @@ public extension View {
     }
 
     #if os(iOS)
-        func kodosiSheet() -> some View {
-            modifier(KodosiSheet())
+        func kodosiSheet(fill: Color? = nil) -> some View {
+            modifier(KodosiSheet(fill: fill))
         }
     #endif
 }
@@ -195,10 +195,11 @@ public extension View {
 #if os(iOS)
     private struct KodosiSheet: ViewModifier {
         @Environment(\.theme) private var theme
+        let fill: Color?
 
         func body(content: Content) -> some View {
             content
-                .presentationBackground(theme.colors.surface)
+                .presentationBackground(fill ?? theme.colors.surface)
                 .presentationCornerRadius(Radius.sheet)
         }
     }

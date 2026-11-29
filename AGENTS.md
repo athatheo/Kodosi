@@ -14,8 +14,8 @@ changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
 - `clients/macos/` and `clients/ios/` (Swift, with shared code in `clients/apple/`),
   `clients/qt/` (Linux and Windows), and `clients/android/`. Clients render runtime state; logic
   that must behave identically across clients belongs in `runtime/`.
-- `documents/` (live documents) and `browser/` (shared browser): standalone subsystems used as
-  libraries by Kodosi. Neither imports anything from Kodosi.
+- `documents/` (live documents), `notes/` (My notes), and `browser/` (shared browser): standalone
+  subsystems used as libraries by Kodosi. None of them imports anything from Kodosi.
 - `sign-in/`: the Keycloak theme for sign-in pages, the account page, and emails.
 - `protocol/`: shared contracts between the runtime, clients, and backend.
 - `terminal/ghostty/`: pinned, patched Ghostty integration. Read its `PROVENANCE.md` before making

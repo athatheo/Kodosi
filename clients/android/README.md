@@ -105,9 +105,9 @@ Activity recreation, while Navigation3 persists lightweight navigation state onl
 document payloads).
 
 JNI bridges the Rust viewer runtime and Ghostty. Credential storage encrypts keys and auth tokens
-with AES-GCM using an Android Keystore key. Document editors load the shared web document views,
-the shared browser decodes H.264 video frames via `MediaCodec`, and file import/export uses the
-Storage Access Framework rather than broad storage permissions.
+with AES-GCM using an Android Keystore key. Document editors and My notes load the shared web views
+of `documents/` and `notes/`, the shared browser decodes H.264 video frames via `MediaCodec`, and
+file import/export uses the Storage Access Framework rather than broad storage permissions.
 
 The build bundles third-party notices for Rust crates, JVM dependencies, Ghostty, JetBrains Mono,
 provider icons, and document views (displayed under **Settings › Licenses**). The runtime and the

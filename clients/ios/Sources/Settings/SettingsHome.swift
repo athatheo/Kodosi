@@ -14,6 +14,7 @@ struct SettingsHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 AccountHeader()
+                NotesSection()
                 FriendsSection()
                 DevicesSection()
                 if account.localDeviceEnrolled {

@@ -1,5 +1,5 @@
 {
-  "apiContractVersion": 36,
+  "apiContractVersion": 37,
   "oldestApiContractVersion": 35,
   "authContractVersion": 1,
   "compatibility": {
@@ -236,6 +236,12 @@
     "list": "GET /api/projects leaves the Dosi project out of projects and gives its ID as dosi, or null",
     "rules": "its owner is its only person: invitations, renames, terminals and clearing its conversation are refused, and it does not count toward the projects that a person owns or sees",
     "content": "its keys and content work like those of any project; each message holds one encrypted Dosi record, the task whose ID is the project ID holds Dosi's instructions, and past 4194304 bytes, or a smaller ProjectBytes, the project drops its oldest messages"
+  },
+  "notes": {
+    "project": "POST /api/projects with notes: true makes the person's one notes project; another notes project of the same person answers 409, and a project with both dosi and notes answers 400",
+    "list": "GET /api/projects leaves the notes project out of projects and gives its ID as notes, or null",
+    "rules": "its owner is its only person: invitations, renames, terminals and clearing its conversation are refused, and it does not count toward the projects that a person owns or sees",
+    "content": "its keys and content work like those of any project; it holds only tasks, and a message or a repository answers 400; past 33554432 bytes, or a smaller ProjectBytes, the project deletes nothing and refuses the write with 403"
   },
   "projectContent": {
     "encryption": "AES-256-GCM content keys; each recipient key is ML-KEM-768 and X25519 together, with HKDF-SHA256 over both shared secrets for the wrapping key; ML-DSA-65 signed state and content",

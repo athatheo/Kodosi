@@ -47,6 +47,7 @@ mod faces;
 mod look;
 #[cfg(feature = "host")]
 mod messages;
+mod notes;
 mod pipes;
 #[cfg(feature = "host")]
 mod power;
@@ -1299,6 +1300,7 @@ struct Runtime {
     dosi: crate::dosi::Engine,
     #[cfg(not(feature = "host"))]
     dosi: crate::dosi::Viewer,
+    notes: crate::notes::Notebook,
     #[cfg(feature = "host")]
     recent: crate::folders::Recent,
     #[cfg(feature = "host")]
@@ -1463,6 +1465,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let (dosi, dosi_messages) = dosi_engine(&config, &launcher);
     #[cfg(not(feature = "host"))]
     let (dosi, dosi_messages) = crate::dosi::Viewer::load(&config.data_root);
+    let notes = crate::notes::Notebook::load(&config.data_root);
     #[cfg(feature = "host")]
     network.answer_calls(handle.command_client(Origin::Device).answering());
     #[cfg(feature = "host")]
@@ -1503,6 +1506,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         #[cfg(feature = "host")]
         launcher,
         dosi,
+        notes,
         network,
         events,
         scope,
@@ -1666,7 +1670,7 @@ impl Runtime {
             if answered {
                 self.error(command, &error);
             } else {
-                tracing::debug!(%error, operation = command.operation(), "a part of a document went nowhere");
+                tracing::debug!(%error, operation = command.operation(), "a message that gets no answer went nowhere");
             }
         }
     }
@@ -2259,6 +2263,7 @@ impl Runtime {
                         None => dosi_open = false,
                     }
                 }
+                frames = self.notes.said() => self.notes_frames(frames),
                 event = network_events.recv() => {
                     match event {
                         Ok(event) => self.network_event(event),
@@ -3356,7 +3361,17 @@ impl Runtime {
         self.publish_catalog();
         self.publish_power();
         self.dosi_account();
+        self.notes_account();
         Ok(())
+    }
+
+    /// The signed-in account and its device ID here, once the account has approved this device.
+    fn approved_account(&self) -> Option<(Uuid, String)> {
+        let identity = self
+            .network
+            .identity()
+            .filter(|identity| identity.enrolled)?;
+        Some((Uuid::parse_str(&identity.user_id).ok()?, identity.device_id))
     }
 
     fn network_event(&mut self, event: BackendEvent) {
@@ -3380,6 +3395,7 @@ impl Runtime {
         if self.synchronize_account().is_err() {
             return;
         }
+        self.notes_account();
         let kind = event
             .event
             .get("type")
@@ -3392,6 +3408,8 @@ impl Runtime {
             self.sharing_changed(&event.event);
         } else if kind == "network.dosi" {
             self.dosi_nudge(&event.event);
+        } else if kind == "network.notes" {
+            self.notes_changed(&event.event);
         } else if kind == "network.terminal" {
             self.terminal_changed(&event.event);
         } else if kind == "network.presence" {
@@ -3432,6 +3450,7 @@ impl Runtime {
                 _ => {}
             }
             let event = if kind == "projects.snapshot" {
+                self.suggest_projects(&event.event);
                 self.with_unread(event.event)
             } else {
                 event.event
