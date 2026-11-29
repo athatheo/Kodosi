@@ -64,31 +64,27 @@ struct ChatSettings: View {
 
     private var content: some View {
         #if os(iOS)
-            List {
-                rows
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) { rows }.padding(.horizontal, 12).padding(.bottom, 12)
             }
-            .listStyle(.plain)
             .searchable(text: $finding, prompt: Text("Find a setting", bundle: .module))
             .overlay { waiting }
         #else
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 TextField(text: $finding) { Text("Find a setting", bundle: .module) }
-                    .textFieldStyle(.plain)
-                    .appTextStyle(.body)
-                    .padding(.horizontal, 10).frame(height: 30)
-                    .well(Radius.md)
+                    .textFieldStyle(WellTextFieldStyle(compact: true))
                     .accessibilityIdentifier("chat.settings.find")
                 if chat.settings.isEmpty {
                     waiting
                 } else {
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) { rows }
+                        LazyVStack(alignment: .leading, spacing: 2) { rows }
                     }
                     .frame(maxHeight: 420)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(10)
+            .padding(8)
         #endif
     }
 
@@ -111,80 +107,110 @@ struct ChatSettings: View {
     }
 }
 
+/// A setting as one row: its name with its value at the end, and what it does under them. A choice
+/// opens its options under the row.
 private struct ChatSettingRow: View {
     @Environment(\.theme) private var theme
     let setting: ChatSetting
     let set: (String) -> Void
     @State private var draft = ""
+    @State private var choosing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Text(verbatim: setting.label).appTextStyle(.body).foregroundStyle(theme.colors.ink)
-                        if setting.locked {
-                            Image(systemName: "lock.fill")
-                                .font(scaled: 9, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
-                                .accessibilityLabel(Text("Locked", bundle: .module))
-                        }
-                    }
-                    if !setting.description.isEmpty {
-                        Text(verbatim: setting.description).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                row
+                if !setting.description.isEmpty {
+                    Text(verbatim: setting.description).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                control.disabled(setting.locked)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 7)
+            if choosing {
+                options.padding(.leading, 8).padding(.bottom, 6).transition(AnyTransition.unfold)
             }
             if let refusal = setting.refusal {
                 Text(verbatim: refusal).appTextStyle(.caption).foregroundStyle(theme.colors.caution)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8).padding(.bottom, 7)
             }
         }
-        .padding(.vertical, 8)
-        #if os(macOS)
-            .padding(.horizontal, 6)
-        #endif
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("chat.setting.\(setting.key)")
-            .onAppear { draft = setting.value }
-            .onChange(of: setting.value) { _, value in draft = value }
+        .disabled(setting.locked)
+        .animation(theme.motion.snappy, value: choosing)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat.setting.\(setting.key)")
+        .onAppear { draft = setting.value }
+        .onChange(of: setting.value) { _, value in draft = value }
     }
 
-    @ContentBuilder private var control: some View {
+    @ContentBuilder private var row: some View {
         switch setting.kind {
         case .toggle:
-            Toggle(isOn: Binding(get: { setting.value == "true" }, set: { set($0 ? "true" : "false") })) {
-                Text(verbatim: setting.label)
-            }
-            .labelsHidden()
-            .toggleStyle(.switch)
-            #if os(macOS)
-                .controlSize(.small)
-            #endif
+            Toggle(isOn: Binding(get: { setting.value == "true" }, set: { set($0 ? "true" : "false") })) { name }
+                .toggleStyle(KodosiSwitchStyle())
         case .choice:
-            Picker(selection: Binding(get: { setting.value }, set: set)) {
-                ForEach(setting.options, id: \.self) { Text(verbatim: $0).tag($0) }
-            } label: {
-                Text(verbatim: setting.label)
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .fixedSize()
-        case .text, .number:
-            TextField(text: $draft) { Text(verbatim: setting.label) }
-                .labelsHidden()
-                .multilineTextAlignment(.trailing)
-                .appTextStyle(.body)
-                .frame(width: 150)
-            #if os(iOS)
-                .keyboardType(setting.kind == .number ? .decimalPad : .default)
-            #endif
-                .onSubmit {
-                    if draft != setting.value {
-                        set(draft)
-                    }
+            Button { choosing.toggle() } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    name.layoutPriority(1)
+                    Spacer(minLength: 8)
+                    Text(verbatim: setting.value).appTextStyle(.body).foregroundStyle(theme.colors.inkMuted)
+                        .lineLimit(1).truncationMode(.middle).frame(maxWidth: 190, alignment: .trailing)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Image(systemName: "chevron.down").font(scaled: 9, weight: .bold)
+                        .foregroundStyle(choosing ? theme.colors.accentStrong : theme.colors.inkFaint)
+                        .rotationEffect(.degrees(choosing ? 180 : 0))
+                        .accessibilityHidden(true)
                 }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(Text(verbatim: setting.value))
+        case .text, .number:
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                name
+                Spacer(minLength: 8)
+                TextField(text: $draft) { Text(verbatim: setting.label) }
+                    .labelsHidden()
+                    .textFieldStyle(WellTextFieldStyle(compact: true))
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 150)
+                #if os(iOS)
+                    .keyboardType(setting.kind == .number ? .decimalPad : .default)
+                #endif
+                    .onSubmit {
+                        if draft != setting.value {
+                            set(draft)
+                        }
+                    }
+            }
         }
+    }
+
+    private var name: some View {
+        HStack(spacing: 5) {
+            Text(verbatim: setting.label).appTextStyle(.body).foregroundStyle(theme.colors.ink)
+                .multilineTextAlignment(.leading)
+            if setting.locked {
+                Image(systemName: "lock.fill")
+                    .font(scaled: 9, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
+                    .accessibilityLabel(Text("Locked", bundle: .module))
+            }
+        }
+    }
+
+    private var options: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(setting.options, id: \.self) { option in
+                Button {
+                    set(option)
+                    choosing = false
+                } label: {
+                    MenuRow(title: option, selected: option == setting.value)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .well(Radius.md)
     }
 }
