@@ -162,9 +162,12 @@ internal class NotesPage(
     private var leaving: Job? = null
 
     // The page scales its boxes along with its text, which the WebView's own text zoom would not do.
-    override fun options() =
-        """frame: ${JsonPrimitive(frame)}, scale: ${context.resources.configuration.fontScale},
-            close: () => tell("close"), copy: text => tell("copy", text)"""
+    override fun options() = listOf(
+        "frame: ${JsonPrimitive(frame)}",
+        "scale: ${context.resources.configuration.fontScale}",
+        """close: () => tell("close")""",
+        """copy: text => tell("copy", text)"""
+    ).joinToString()
 
     override fun receive(message: JsonObject) {
         when (message.string("type")) {

@@ -78,9 +78,9 @@ final class ReloadPause {
     }
 }
 
+@MainActor
 extension AppTheme {
     /// The app's colors for a bundled view, under the names of its style sheet.
-    @MainActor
     func look(in environment: EnvironmentValues) -> [String: String] {
         let named = [
             "surface": colors.surface, "surface-behind": colors.well, "raised": colors.raised,
