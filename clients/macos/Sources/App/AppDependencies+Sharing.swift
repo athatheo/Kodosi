@@ -33,7 +33,6 @@ extension AppDependencies {
         }
         guard workbench.stagedSessionIds.contains(id) else { return false }
         workbench.moveStaged(id, to: target)
-        workbench.selectSession(id)
         return true
     }
 }

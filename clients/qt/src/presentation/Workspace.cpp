@@ -637,6 +637,8 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
             && pending.projectId == m_projects.m_selectedId) {
             m_projects.open({});
         }
+        if (pending.operation == QStringLiteral("session.close"))
+            m_desktop.cancelClosing(pending.sessionId);
         m_pending.remove(id);
         notifyBusy();
     }

@@ -206,7 +206,7 @@ private slots:
         f.workspace.apply(test::snapshot({ test::session(1), test::session(2) }), 0);
         QVERIFY(f.sessions.attention().isEmpty());
     }
-    void aLinkedTerminalThatCannotComeOnAFullStageIsDisconnected()
+    void aFullStageRefusesALinkedTerminalAndDisconnectsOneThatWasOnItsWay()
     {
         Fixture f;
         f.desktop.setStageLayoutMode(kodosi::DesktopStateModel::Grid);
@@ -215,10 +215,13 @@ private slots:
         for (int value = 1; value <= 6; ++value)
             sessions.append(test::session(value));
         f.workspace.apply(test::snapshot(sessions), 1);
-        for (int value = 1; value <= 6; ++value)
+        for (int value = 1; value <= 5; ++value)
             QVERIFY(f.workspace.sessionActions().activate(test::id(value)));
         QVERIFY(f.workspace.sessionActions().activate(test::id(7)));
         QVERIFY(opened(f.commands, test::id(7)));
+        QVERIFY(f.workspace.sessionActions().activate(test::id(6)));
+        QVERIFY(!f.workspace.sessionActions().activate(test::id(8)));
+        QVERIFY(!opened(f.commands, test::id(8)));
         sessions.append(test::session(7, true));
         f.workspace.apply(test::snapshot(sessions), 1);
         QVERIFY(!f.desktop.stagedSessionIds().contains(test::id(7)));
@@ -415,6 +418,36 @@ private slots:
         restarts.append(onMini(6, 1));
         f.workspace.apply(test::snapshot(restarts), 1);
         QCOMPARE(f.desktop.stagedSessionIds(), QStringList { test::id(6) });
+    }
+    void aTerminalWhoseCloseFailedStillFollowsItsRestart()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        f.workspace.apply(test::snapshot({ onMini(1) }), 1);
+        QVERIFY(f.workspace.sessionActions().activate(test::id(1)));
+        QVERIFY(f.workspace.sessionActions().close(test::id(1)));
+        f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("session.error") },
+            { QStringLiteral("requestId"), f.commands.values.last().value(QStringLiteral("requestId")) },
+            { QStringLiteral("operation"), QStringLiteral("session.close") },
+            { QStringLiteral("message"), QStringLiteral("The computer did not answer.") } }, 1);
+        f.workspace.apply(test::snapshot({ onMini(2, 1) }), 1);
+        QCOMPARE(f.desktop.stagedSessionIds(), QStringList { test::id(2) });
+    }
+    void aTerminalThatMakesRoomInTheSingleViewIsDisconnected()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        QJsonArray sessions;
+        for (int value = 1; value <= 7; ++value)
+            sessions.append(onMini(value));
+        f.workspace.apply(test::snapshot(sessions), 1);
+        for (int value = 1; value <= 7; ++value)
+            QVERIFY(f.workspace.sessionActions().activate(test::id(value)));
+        QCOMPARE(f.desktop.stagedSessionIds().size(), 6);
+        QVERIFY(!f.desktop.stagedSessionIds().contains(test::id(1)));
+        const auto last = f.commands.values.last();
+        QCOMPARE(last.value(QStringLiteral("type")).toString(), QStringLiteral("session.disconnect"));
+        QCOMPARE(last.value(QStringLiteral("sessionId")).toString(), test::id(1));
     }
     void aRequestThatWaitsWhenTheAppFallsBehindEndsWithTheWordsAndTheChosenProjectStays()
     {
