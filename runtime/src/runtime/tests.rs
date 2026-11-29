@@ -4408,6 +4408,37 @@ async fn requests_that_change_who_has_access_decide_one_after_another() {
     assert_eq!(question.1["operation"], "friends.request.accept");
 }
 
+#[tokio::test]
+async fn a_request_of_an_account_that_left_while_this_device_read_for_its_question_asks_nothing() {
+    let Sharing {
+        mut runtime,
+        ana,
+        ben,
+        terminal,
+        mut events,
+        ..
+    } = sharing_fixture();
+    let (_app, _app_life) = joined(&mut runtime, Origin::App);
+    let (agent, agent_life) = joined(&mut runtime, Origin::Command);
+    runtime.command(
+        &as_client(&runtime, share(&terminal, &[&ana, &ben])),
+        agent,
+        agent_life,
+        Origin::Command,
+    );
+    let mut read = runtime.jobs.join_next().await.unwrap().unwrap();
+    read.scope.epoch += 1;
+    runtime.complete(read);
+    assert_eq!(
+        heard_by(&mut events)
+            .iter()
+            .map(|(to, event)| (*to, event["type"].as_str()))
+            .collect::<Vec<_>>(),
+        [(Some(agent), Some("session.error"))]
+    );
+    assert!(runtime.approvals.is_empty());
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_request_whose_wait_runs_out_ends_while_the_question_before_it_stays_open() {
     let Sharing {
