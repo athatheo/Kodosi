@@ -4220,7 +4220,14 @@ async fn a_device_joins_the_account_only_with_the_owners_ok_in_the_app() {
     assert_eq!(
         (runtime.jobs.len(), heard_by(&mut events).len()),
         (1, 0),
-        "the runtime reads the device of the code before it asks"
+        "the runtime starts one job and tells nobody yet"
+    );
+    assert!(
+        matches!(
+            runtime.jobs.join_next().await.unwrap().unwrap().completion,
+            Completion::Checked { .. }
+        ),
+        "the job reads the device of the code for the question, and approves nothing"
     );
     let offer = Command::OfferDevice {
         request_id: Uuid::now_v7().to_string(),

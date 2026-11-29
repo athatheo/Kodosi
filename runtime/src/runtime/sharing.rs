@@ -166,7 +166,8 @@ pub(super) struct Facts {
     /// This account's terminals as the server lists them now.
     pub(super) terminals: Option<Vec<RemoteSession>>,
     pub(super) members: Members,
-    /// The device that shows the code of an approval, or why it cannot be approved.
+    /// The device that shows the code of an approval, or why it cannot be approved. The question
+    /// names the device, so an approval with no device read is refused.
     pub(super) device: Option<std::result::Result<String, Text>>,
     /// The account that a friend request goes to, or why the request cannot go.
     pub(super) account: Option<std::result::Result<String, Text>>,
@@ -1540,8 +1541,7 @@ const fn changes_access(command: &Command) -> bool {
     )
 }
 
-/// A device that joins the account gets every terminal, so a command that approves one asks. It
-/// never runs without the question, also when the device of its code was not read.
+/// A device that joins the account gets every terminal, so a command that approves one asks.
 fn device_gate(code: &str, facts: &Facts) -> Result<Gate> {
     let device = match &facts.device {
         Some(Ok(label)) => shown(label),
