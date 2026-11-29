@@ -3823,12 +3823,23 @@ async fn a_question_comes_only_after_the_checks_that_this_device_can_make() {
         "projectId":Uuid::now_v7()});
     let mut away = as_client(&runtime, serde_json::from_value::<Command>(start).unwrap());
     away.computer = Some("laptop".to_owned());
+    #[cfg(feature = "host")]
+    let like_no_terminal = json!({"type":"session.create","requestId":Uuid::now_v7(),"name":"New",
+        "projectId":Uuid::now_v7(),"like":Uuid::now_v7()});
     for (envelope, refusal) in [
         (
             as_client(&runtime, attach(&theirs, Uuid::now_v7())),
             "Only the owner can change this terminal.",
         ),
         (away, "That computer is not online."),
+        #[cfg(feature = "host")]
+        (
+            as_client(
+                &runtime,
+                serde_json::from_value::<Command>(like_no_terminal).unwrap(),
+            ),
+            "This terminal is not available.",
+        ),
     ] {
         runtime.command(&envelope, command, command_life.clone(), Origin::Command);
         let heard = heard_by(&mut events);
@@ -3849,17 +3860,18 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
     let (mut runtime, _root) = registry_fixture();
     sign_in(&mut runtime, false);
     let user = || Uuid::now_v7().to_string();
-    let (ana, ben, carl, erin, eve) = (user(), user(), user(), user(), user());
+    let (ana, ben, carl, dan, erin, eve) = (user(), user(), user(), user(), user(), user());
     know_friends(
         &mut runtime,
         &[
             (&ana, "ana", "Ana Lima"),
             (&ben, "ben", "Ben Okafor"),
+            (&dan, "dan", "Dan"),
             (&erin, "erin", "Erin Wu"),
             (&eve, "eve", "Your Bank"),
         ],
     );
-    let friends = || signed(&[(&ana, "ana"), (&ben, "ben"), (&erin, "erin")]);
+    let friends = || signed(&[(&ana, "ana"), (&ben, "ben"), (&dan, "dan"), (&erin, "erin")]);
     let project = || Uuid::now_v7();
     let (release, solo, team) = (project(), project(), project());
     let (quiet, crowded, unchecked) = (project(), project(), project());
@@ -3923,6 +3935,22 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
     ));
     let only_friends = facts_with(verified(&["owner", &ana], listed_release.clone()));
     let unverified = facts_with(sharing::Membership::default());
+    let carl_in_release = || verified(&["owner", &ana, &carl], listed_release.clone());
+    let two_in_release = sharing::Facts {
+        terminals: Some(vec![
+            in_release.clone(),
+            RemoteSession {
+                project_id: Some(release),
+                ..with_ben.clone()
+            },
+        ]),
+        ..facts_with(carl_in_release())
+    };
+    let mut carl_in_two = facts_with(carl_in_release());
+    carl_in_two.members.insert(
+        solo,
+        verified(&["owner", &carl], vec![me.clone(), member(&carl, "carl")]),
+    );
     let mut resent = share(&with_ben, &[&ben]);
     if let Command::ShareSession {
         expected_user_ids, ..
@@ -3968,6 +3996,16 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
                 "Share “Docs” with Ben Okafor (@ben)?",
                 "Ben Okafor (@ben) gets full control: they can type anything as you on laptop.",
                 "I trust Ben Okafor (@ben) with my computer.",
+                "Share",
+            ])),
+        ),
+        (
+            &all,
+            share(&with_ben, &[&ben, &dan]),
+            Some(asks([
+                "Share “Docs” with @dan?",
+                "@dan gets full control: they can type anything as you on laptop.",
+                "I trust @dan with my computer.",
                 "Share",
             ])),
         ),
@@ -4057,6 +4095,26 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
                 "Add @eve as a friend?",
                 befriend_anybody,
                 "I trust @eve with my computer.",
+                "Add",
+            ])),
+        ),
+        (
+            &two_in_release,
+            befriend("carl", false),
+            Some(asks([
+                "Add @carl as a friend?",
+                "@carl is in Release with your terminals there. As your friend, they get full control of them. Be friends only with people you would let use your computer.",
+                "I trust @carl with my computer.",
+                "Add",
+            ])),
+        ),
+        (
+            &carl_in_two,
+            befriend("carl", false),
+            Some(asks([
+                "Add @carl as a friend?",
+                "@carl is in projects with 2 of your terminals. As your friend, they get full control of them. Be friends only with people you would let use your computer.",
+                "I trust @carl with my computer.",
                 "Add",
             ])),
         ),
@@ -4273,6 +4331,43 @@ async fn a_device_joins_the_account_only_with_the_owners_ok_in_the_app() {
 }
 
 #[tokio::test]
+async fn a_friend_request_by_name_goes_to_a_project_member_only_if_this_device_verified_them() {
+    let (runtime, _root) = registry_fixture();
+    let named = || sharing::Named {
+        handle: "ana".to_owned(),
+        listed: None,
+    };
+    let listed = || vec![member("mallory", "ana"), member("ana", "ana")];
+    let account = |members: sharing::Members| {
+        let network = runtime.network.clone();
+        async move {
+            sharing::account_of(&network, named(), None, &members)
+                .await
+                .ok()
+        }
+    };
+    let project = Uuid::now_v7();
+    assert_eq!(
+        account(sharing::Members::from([(
+            project,
+            verified(&["ana"], listed())
+        )]))
+        .await,
+        Some("ana".to_owned()),
+        "a member that the server lists with the same name, and that this device did not verify, is not the one"
+    );
+    assert_eq!(
+        account(sharing::Members::from([(
+            project,
+            verified(&["ben"], listed())
+        )]))
+        .await,
+        None,
+        "with no verified member of that name the server decides, and here it does not answer"
+    );
+}
+
+#[tokio::test]
 async fn the_owner_is_asked_while_this_device_cannot_tell_who_would_get_in() {
     let Sharing {
         mut runtime,
@@ -4357,6 +4452,26 @@ async fn the_owner_is_asked_while_this_device_cannot_tell_who_would_get_in() {
                 .to_owned()
         ),
         "a device that could not read where the terminal is asks"
+    );
+    assert_eq!(
+        message(&runtime, &facts(None), &attach(&stale, solo)).as_deref(),
+        Some(
+            "Members of Solo who are your friends get full control, and so will friends of yours who join later."
+        ),
+        "it asks also when nobody seems to gain the terminal"
+    );
+    let invite = |project: Uuid| Command::InviteProject {
+        request_id: Uuid::now_v7().to_string(),
+        project_id: project.to_string(),
+        user_id: ben.clone(),
+    };
+    assert_eq!(
+        [team, solo].map(|project| message(&runtime, &facts(None), &invite(project)).unwrap()),
+        [
+            "Ben Okafor (@ben) sees its chat and tasks and gets full control of your terminal in it.",
+            "Ben Okafor (@ben) sees its chat and tasks and gets full control of your terminals in it.",
+        ],
+        "an invite counts the terminals that this device lists in the project"
     );
 
     runtime.replace_remotes(vec![in_solo.clone()]);
@@ -4487,6 +4602,7 @@ async fn a_request_whose_wait_runs_out_ends_while_the_question_before_it_stays_o
     let (_app, _app_life) = joined(&mut runtime, Origin::App);
     let (first, first_life) = joined(&mut runtime, Origin::Command);
     let (second, second_life) = joined(&mut runtime, Origin::Command);
+    let sent = Instant::now();
     runtime.command(
         &as_client(&runtime, share(&terminal, &[&ana, &ben])),
         first,
@@ -4496,12 +4612,23 @@ async fn a_request_whose_wait_runs_out_ends_while_the_question_before_it_stays_o
     runtime.command(
         &as_client(&runtime, befriend("eve", true)),
         second,
-        second_life,
+        second_life.clone(),
         Origin::Command,
     );
     tokio::time::advance(Duration::from_secs(1)).await;
     complete_next_job(&mut runtime).await;
     heard_by(&mut events);
+    runtime.advance_lane();
+    assert_eq!(
+        heard_by(&mut events),
+        [],
+        "a request that still waits hears nothing"
+    );
+    assert_eq!(
+        runtime.approvals_due(),
+        Some(sent + crate::protocol::APPROVAL_WAIT),
+        "the runtime wakes when the wait of the second request runs out"
+    );
     let rest = crate::protocol::APPROVAL_WAIT
         .checked_sub(Duration::from_secs(1))
         .unwrap();
@@ -4522,6 +4649,74 @@ async fn a_request_whose_wait_runs_out_ends_while_the_question_before_it_stays_o
     assert!(
         runtime.approvals_due() > Some(Instant::now()),
         "no deadline that passed stays due, so the runtime does not wake for it again and again"
+    );
+
+    runtime.command(
+        &as_client(&runtime, befriend("zoe", true)),
+        second,
+        second_life,
+        Origin::Command,
+    );
+    assert_eq!(
+        heard_by(&mut events)
+            .iter()
+            .map(|(to, event)| (*to, event["message"].as_str()))
+            .collect::<Vec<_>>(),
+        [(Some(second), Some("Waiting for an earlier request to end."))],
+        "the question that stays open holds the queue for as long as it can be answered"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_request_that_the_owner_allowed_holds_the_queue_until_its_answer_or_its_time_ends() {
+    let Sharing {
+        mut runtime,
+        ana,
+        ben,
+        terminal,
+        mut events,
+        ..
+    } = sharing_fixture();
+    let (app, app_life) = joined(&mut runtime, Origin::App);
+    let (first, first_life) = joined(&mut runtime, Origin::Command);
+    let (second, second_life) = joined(&mut runtime, Origin::Command);
+    runtime.command(
+        &as_client(&runtime, share(&terminal, &[&ana, &ben])),
+        first,
+        first_life,
+        Origin::Command,
+    );
+    runtime.command(
+        &as_client(&runtime, befriend("eve", true)),
+        second,
+        second_life,
+        Origin::Command,
+    );
+    complete_next_job(&mut runtime).await;
+    let question = heard_by(&mut events)
+        .into_iter()
+        .find(|(_, event)| event["type"] == "sharing.approval")
+        .unwrap()
+        .1;
+    runtime.command(
+        &as_client(&runtime, allow(&question, true)),
+        app,
+        app_life,
+        Origin::App,
+    );
+    runtime.advance_lane();
+    assert_eq!(
+        runtime.jobs.len(),
+        1,
+        "the second request waits while the computer of the terminal makes the share"
+    );
+
+    tokio::time::advance(crate::protocol::answer_time("session.share")).await;
+    runtime.advance_lane();
+    assert_eq!(
+        runtime.jobs.len(),
+        2,
+        "a share that got no answer in its time lets the second request read for its question"
     );
 }
 
@@ -4627,8 +4822,8 @@ async fn a_project_choice_asks_when_its_people_cannot_be_verified_and_counts_onl
     );
 }
 
-/// A server for an approved device of the owner that knows only the user name carl, and keeps the
-/// body of each friend request that it gets.
+/// A server for an approved device of the owner that knows only the user name carl, lists carl in
+/// each project, and keeps the body of each friend request that it gets.
 async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
     use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
     use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _};
@@ -4668,6 +4863,13 @@ async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>
                 ),
                 "POST /api/me/device-sessions" => (200, json!({"session":"session"})),
                 "GET /api/sessions" => (200, json!([])),
+                project
+                    if project
+                        .strip_prefix("GET /api/projects/")
+                        .is_some_and(|id| !id.contains('/')) =>
+                {
+                    (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
+                }
                 "POST /api/friends/requests" => {
                     let asked: Value = serde_json::from_slice(&body).unwrap();
                     kept.lock().unwrap().push(asked.clone());
@@ -4819,6 +5021,78 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
 }
 
 #[tokio::test]
+async fn a_request_reads_what_its_question_counts_before_it_asks() {
+    let team = Uuid::now_v7();
+    let read = async |command: fn(&RemoteSession, Uuid) -> Command| {
+        let Sharing {
+            mut runtime,
+            terminal,
+            ..
+        } = sharing_fixture();
+        runtime.cached_events.insert(
+            "projects.snapshot".to_owned(),
+            json!({"type":"projects.snapshot","invitations":[],"projects":[
+                {"id":team,"name":"Team","ownerUserId":"owner"}]}),
+        );
+        let (address, _sent) = friend_server("carl").await;
+        let storage = tempfile::tempdir().unwrap();
+        reaching(&mut runtime, &address, &storage);
+        let (consumer, life) = joined(&mut runtime, Origin::Command);
+        runtime.command(
+            &as_client(&runtime, command(&terminal, team)),
+            consumer,
+            life,
+            Origin::Command,
+        );
+        match runtime.jobs.join_next().await.unwrap().unwrap().completion {
+            Completion::Checked { facts, .. } => facts,
+            _ => panic!("the request did not read for its question"),
+        }
+    };
+    assert!(
+        read(attach).await.terminals.is_some(),
+        "where a terminal of another computer is now comes from the server"
+    );
+    let invited = read(|_, project| Command::InviteProject {
+        request_id: Uuid::now_v7().to_string(),
+        project_id: project.to_string(),
+        user_id: "ben".to_owned(),
+    });
+    assert!(
+        invited.await.terminals.is_some(),
+        "an invite counts the terminals of the project as the server lists them now"
+    );
+    let started = read(|_, project| {
+        let start = json!({"type":"session.create","requestId":Uuid::now_v7(),"name":"New",
+            "projectId":project});
+        serde_json::from_value(start).unwrap()
+    });
+    assert_eq!(
+        started.await.members.keys().collect::<Vec<_>>(),
+        [&team],
+        "a terminal that starts in a project reads who is in the project"
+    );
+}
+
+#[tokio::test]
+async fn the_kodosi_command_needs_no_account_for_what_changes_nobodys_access() {
+    let (mut runtime, _root) = registry_fixture();
+    let mut events = runtime.events.subscribe();
+    let (consumer, life) = joined(&mut runtime, Origin::Command);
+    let list = Command::ListSessions {
+        request_id: Uuid::now_v7().to_string(),
+    };
+    runtime.command(&as_client(&runtime, list), consumer, life, Origin::Command);
+    assert_eq!(
+        heard_by(&mut events)
+            .iter()
+            .map(|(_, event)| event["type"].as_str())
+            .collect::<Vec<_>>(),
+        [Some("session.result")]
+    );
+}
+
+#[tokio::test]
 async fn reading_the_state_again_gives_an_app_its_open_questions_after_the_ready_event() {
     let Sharing {
         mut runtime,
@@ -4935,6 +5209,58 @@ async fn a_share_of_a_terminal_here_asks_only_once_it_can_run() {
         );
         assert!(runtime.approvals.is_empty());
     }
+    let terminal = runtime.local.remove(&id).unwrap().terminal;
+    terminal.close().await.unwrap();
+    drop(terminal);
+}
+
+#[cfg(all(unix, feature = "host"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_question_counts_the_project_of_a_terminal_here_as_this_computer_keeps_it() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, false);
+    let id = running_here(&mut runtime).await;
+    let team = Uuid::now_v7();
+    runtime.local.get_mut(&id).unwrap().entry.project_id = Some(team.to_string());
+    let again = Command::AttachSession {
+        request_id: Uuid::now_v7().to_string(),
+        session_id: id.to_string(),
+        expected_runtime_incarnation_id: runtime.local[&id].terminal.incarnation_id.to_string(),
+        project_id: Some(team.to_string()),
+    };
+    assert_eq!(
+        question(&runtime, &sharing::Facts::default(), &again),
+        None,
+        "the project that has the terminal already asks nothing, also with nothing read"
+    );
+
+    let (address, _sent) = friend_server("carl").await;
+    let storage = tempfile::tempdir().unwrap();
+    reaching(&mut runtime, &address, &storage);
+    let (consumer, life) = joined(&mut runtime, Origin::Command);
+    runtime.command(
+        &as_client(&runtime, befriend("carl", false)),
+        consumer,
+        life,
+        Origin::Command,
+    );
+    let facts = loop {
+        let job = runtime.jobs.join_next().await.unwrap().unwrap();
+        if let Completion::Checked { facts, .. } = job.completion {
+            break facts;
+        }
+    };
+    assert_eq!(
+        facts.members.get(&team).map(|people| {
+            people
+                .listed
+                .iter()
+                .map(|member| member.handle.as_str())
+                .collect::<Vec<_>>()
+        }),
+        Some(vec!["carl"]),
+        "a friend request reads who is in the project of a terminal here, to say if the person gets it"
+    );
     let terminal = runtime.local.remove(&id).unwrap().terminal;
     terminal.close().await.unwrap();
     drop(terminal);

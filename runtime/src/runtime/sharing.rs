@@ -193,10 +193,10 @@ struct Needs {
 }
 
 /// A person whom a friend request names by user name.
-struct Named {
-    handle: String,
+pub(super) struct Named {
+    pub(super) handle: String,
     /// The account that the server lists with this user name as a friend or in a request.
-    listed: Option<String>,
+    pub(super) listed: Option<String>,
 }
 
 /// What this device knows of the people of a project.
@@ -1633,7 +1633,7 @@ async fn read_facts(network: &BackendClient, needs: Needs) -> Facts {
 /// The account that a friend request goes to: that of a person whom this device knows by the user
 /// name, or the one that the server finds when it checks that the request can go. The server counts
 /// the check of a stranger's user name, so a known person goes without one.
-async fn account_of(
+pub(super) async fn account_of(
     network: &BackendClient,
     named: Named,
     friends: Option<&Friends>,
