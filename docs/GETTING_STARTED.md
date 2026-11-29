@@ -326,10 +326,10 @@ permission; if declined, traffic falls back to the relay server.
 A computer doesn't go to sleep by itself while an agent works in one of its terminals, and it can
 sleep again a few minutes after its agents stop. An agent that waits for your answer doesn't keep it
 awake. To change this, choose **My machines** from the menu beside your account, pick the computer,
-and set **Stay awake**: **While agents work**, **Always**, or **Never**. The key that shows on a
-computer in the sidebar opens **My machines** at that computer. On a phone, tap the computer to open
-its page. **Always** keeps a computer awake only while it is plugged in; on battery, it stays awake
-while agents work. You can still put a computer to sleep yourself.
+and set **Stay awake**: **While agents work**, **Always**, or **Never**. A right click on a computer
+in the sidebar offers **Machine settings**, which opens **My machines** at that computer. On a
+phone, tap the computer to open its page. **Always** keeps a computer awake only while it is plugged
+in; on battery, it stays awake while agents work. You can still put a computer to sleep yourself.
 
 To put another of your computers to sleep, click **Sleep…** on it in **My machines** (on a phone, on
 its page). Its terminals pause until it wakes. When nothing could wake it again, Kodosi says so
@@ -344,7 +344,7 @@ device is on the same network, and otherwise from another of your computers ther
 iPhone or iPad always asks one of your computers.
 
 A computer wakes through a network cable, not through Wi-Fi, and only when its system allows it.
-**My machines** shows for each computer what Kodosi expects, or the one setting to change:
+When a computer can't wake, **My machines** names the one setting to change:
 
 - On a Mac, turn on **Wake for network access** in System Settings.
 - On Windows, let the network adapter wake the computer, in Device Manager.
@@ -353,10 +353,11 @@ A computer wakes through a network cable, not through Wi-Fi, and only when its s
 A Mac sends the wake signal only if Kodosi may use the local network. Allow it in System Settings,
 in **Privacy & Security**.
 
-To be sure, click **Test wake…** on a computer that is awake, in **My machines** (on a phone, on its
-page). Kodosi puts it to sleep, wakes it and keeps the result. Stay near the computer for the first
-test: if it doesn't wake, wake it by hand. A Windows PC with Modern Standby has no **Test wake…**,
-because Windows does not show apps when it sleeps.
+To be sure, click **Check…** beside **Wake from sleep** on a computer that is awake, in **My
+machines** (on a phone, on its page). Kodosi puts it to sleep, wakes it and keeps the result: a
+check mark shows there after a wake that worked. Stay near the computer for the first check: if it
+doesn't wake, wake it by hand. A Windows PC with Modern Standby has no **Check…**, because Windows
+does not show apps when it sleeps.
 
 ### Recovery keys
 

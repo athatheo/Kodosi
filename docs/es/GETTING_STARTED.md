@@ -364,10 +364,11 @@ Un ordenador no se suspende por sí solo mientras un agente trabaja en uno de su
 volver a suspenderse unos minutos después de que sus agentes terminen. Un agente que espera tu
 respuesta no lo mantiene despierto. Para cambiarlo, elige **Mis equipos** en el menú situado junto a
 tu cuenta, selecciona el ordenador y ajusta **Mantener despierto**: **Mientras trabajan los
-agentes**, **Siempre** o **Nunca**. La tecla que aparece sobre un ordenador en la barra lateral abre
-**Mis equipos** en ese ordenador. En un teléfono, toca el ordenador para abrir su página.
-**Siempre** mantiene un ordenador despierto solo mientras está enchufado; con batería, se mantiene
-despierto mientras trabajan los agentes. Siempre puedes suspender un ordenador tú mismo.
+agentes**, **Siempre** o **Nunca**. Un clic derecho sobre un ordenador en la barra lateral ofrece
+**Ajustes del equipo**, que abre **Mis equipos** en ese ordenador. En un teléfono, toca el ordenador
+para abrir su página. **Siempre** mantiene un ordenador despierto solo mientras está enchufado; con
+batería, se mantiene despierto mientras trabajan los agentes. Siempre puedes suspender un ordenador
+tú mismo.
 
 Para suspender otro de tus ordenadores, haz clic en **Suspender…** en él, en **Mis equipos** (en un
 teléfono, en su página). Sus terminales se pausan hasta que se reactive. Si nada pudiera reactivarlo
@@ -382,8 +383,8 @@ La señal de reactivación debe salir de la red del ordenador suspendido. Kodosi
 dispositivo que usas cuando está en la misma red y, si no, desde otro de tus ordenadores de esa red
 que esté despierto. Un iPhone o iPad siempre se lo pide a uno de tus ordenadores.
 
-Un ordenador se reactiva por cable de red, no por Wi-Fi, y solo cuando su sistema lo permite. **Mis
-equipos** muestra para cada ordenador lo que Kodosi espera, o el único ajuste que debes cambiar:
+Un ordenador se reactiva por cable de red, no por Wi-Fi, y solo cuando su sistema lo permite. Cuando
+un ordenador no puede reactivarse, **Mis equipos** indica el único ajuste que debes cambiar:
 
 - En un Mac, activa **Activar para acceso a la red** en Ajustes del Sistema.
 - En Windows, permite que el adaptador de red reactive el equipo, en el Administrador de
@@ -393,11 +394,12 @@ equipos** muestra para cada ordenador lo que Kodosi espera, o el único ajuste q
 Un Mac envía la señal de reactivación solo si Kodosi puede usar la red local. Permítelo en Ajustes
 del Sistema, en **Privacidad y seguridad**.
 
-Para asegurarte, haz clic en **Probar la reactivación…** en un ordenador despierto, en **Mis
-equipos** (en un teléfono, en su página). Kodosi lo suspende, lo reactiva y guarda el resultado.
-Quédate cerca del ordenador en la primera prueba: si no se reactiva, reactívalo a mano. Un PC con
-Windows y Modern Standby no tiene **Probar la reactivación…**, porque Windows no muestra a las apps
-cuándo se suspende.
+Para asegurarte, haz clic en **Comprobar…** junto a **Reactivación desde la suspensión** en un
+ordenador despierto, en **Mis equipos** (en un teléfono, en su página). Kodosi lo suspende, lo
+reactiva y guarda el resultado: después de una reactivación correcta aparece allí una marca de
+verificación. Quédate cerca del ordenador en la primera comprobación: si no se reactiva, reactívalo
+a mano. Un PC con Windows y Modern Standby no tiene **Comprobar…**, porque Windows no muestra a las
+apps cuándo se suspende.
 
 ### Claves de recuperación
 

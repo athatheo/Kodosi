@@ -364,10 +364,10 @@ Un computer non va in sospensione da solo mentre un agente lavora in uno dei suo
 tornare in sospensione qualche minuto dopo che i suoi agenti si sono fermati. Un agente che aspetta
 la tua risposta non lo tiene attivo. Per cambiarlo, scegli **I miei computer** dal menu accanto al
 tuo account, seleziona il computer e imposta **Resta attivo**: **Mentre gli agenti lavorano**,
-**Sempre** o **Mai**. Il tasto che compare su un computer nella barra laterale apre **I miei
-computer** su quel computer. Su un telefono, tocca il computer per aprire la sua pagina. **Sempre**
-tiene attivo un computer solo finché è collegato alla corrente; a batteria, resta attivo mentre gli
-agenti lavorano. Puoi sempre sospendere un computer tu.
+**Sempre** o **Mai**. Un clic destro su un computer nella barra laterale offre **Impostazioni del
+computer**, che apre **I miei computer** su quel computer. Su un telefono, tocca il computer per
+aprire la sua pagina. **Sempre** tiene attivo un computer solo finché è collegato alla corrente; a
+batteria, resta attivo mentre gli agenti lavorano. Puoi sempre sospendere un computer tu.
 
 Per sospendere un altro dei tuoi computer, fai clic su **Sospendi…** su di esso, in **I miei
 computer** (su un telefono, nella sua pagina). I suoi terminali restano in pausa finché non si
@@ -384,8 +384,8 @@ da un altro dei tuoi computer attivi su quella rete. Un iPhone o un iPad lo chie
 tuoi computer.
 
 Un computer si riattiva tramite cavo di rete, non tramite Wi-Fi, e solo se il suo sistema lo
-consente. **I miei computer** mostra per ogni computer che cosa si aspetta Kodosi, oppure l'unica
-impostazione da cambiare:
+consente. Quando un computer non può riattivarsi, **I miei computer** indica l'unica impostazione da
+cambiare:
 
 - Su un Mac, attiva **Riattiva per accesso alla rete** in Impostazioni di Sistema.
 - Su Windows, consenti alla scheda di rete di riattivare il computer, in Gestione dispositivi.
@@ -394,11 +394,12 @@ impostazione da cambiare:
 Un Mac invia il segnale di riattivazione solo se Kodosi può usare la rete locale. Consentilo in
 Impostazioni di Sistema, in **Privacy e sicurezza**.
 
-Per esserne certo, fai clic su **Prova la riattivazione…** su un computer attivo, in **I miei
-computer** (su un telefono, nella sua pagina). Kodosi lo sospende, lo riattiva e conserva il
-risultato. Resta vicino al computer per la prima prova: se non si riattiva, riattivalo a mano. Un PC
-Windows con Modern Standby non ha **Prova la riattivazione…**, perché Windows non mostra alle app
-quando va in sospensione.
+Per esserne certo, fai clic su **Verifica…** accanto a **Riattivazione dalla sospensione** su un
+computer attivo, in **I miei computer** (su un telefono, nella sua pagina). Kodosi lo sospende, lo
+riattiva e conserva il risultato: dopo una riattivazione riuscita lì compare un segno di spunta.
+Resta vicino al computer per la prima verifica: se non si riattiva, riattivalo a mano. Un PC Windows
+con Modern Standby non ha **Verifica…**, perché Windows non mostra alle app quando va in
+sospensione.
 
 ### Chiavi di recupero
 
