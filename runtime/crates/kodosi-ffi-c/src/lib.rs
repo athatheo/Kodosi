@@ -28,6 +28,7 @@ mod link;
 mod links;
 mod prose;
 mod screen;
+mod stage;
 mod subscriptions;
 mod terminal_bridge;
 mod video;

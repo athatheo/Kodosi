@@ -1,5 +1,6 @@
 import Foundation
 import KodosiBridge
+import KodosiKit
 import Observation
 
 struct LauncherRequest: Equatable {
@@ -24,19 +25,15 @@ final class WorkbenchState {
 
     enum SettingsSection: String, CaseIterable { case terminal, agents, dosi, browser, documents, devices, general, shortcuts }
 
-    static let maximumStagedSessions = 6
     static let sidebarWidths: ClosedRange<CGFloat> = 220 ... 380
     static let dosiWidths: ClosedRange<CGFloat> = 340 ... 640
     var section: Section = .sessions
     var settingsSection: SettingsSection = .terminal
-    var selectedSessionId: String? {
-        didSet { selectedSessionId.map { looks.look(at: $0) } }
-    }
+    private(set) var selectedSessionId: String?
 
     /// Counts the times that a person picked a terminal, also one that was picked already.
     private(set) var picks = 0
-    var stagedSessionIds: [String] = []
-    @ObservationIgnored var looks = LookOrder()
+    private(set) var stagedSessionIds: [String] = []
     /// The room that the terminal tiles share, in points.
     @ObservationIgnored var tileRoom: CGSize?
     /// The terminal whose tile asks now if it should close.
@@ -51,7 +48,7 @@ final class WorkbenchState {
     var canvasWide = false
     var canvasWidth: CGFloat?
     private(set) var stageLayout: StageLayout = .single
-    var focusedSessionId: String?
+    private(set) var focusedSessionId: String?
     var detailsSessionId: String?
     var sharingSessionId: String?
     var showsHistory = false
@@ -122,37 +119,22 @@ final class WorkbenchState {
     private(set) var dosiWidth: CGFloat = Metrics.dosiWidth
     private(set) var folding = false
 
-    private struct Departure {
-        let id: String
-        let owner: String?
-        let host: String?
-        let place: Int
-        let selected: Bool
-    }
-
     private let defaults: UserDefaults
     private let canvas: CanvasStore
     private var accountKey: String?
-    private var restoredIds: [String] = []
-    private var restoredSelected: String?
-    /// The terminal that single view shows in place of one that went away, until that one comes back or the
-    /// person picks another.
-    private var standIn: String?
-    /// The terminal whose canvas a person opened before it had anything to show, so it opens when it has.
-    private var awaitedCanvas: String?
-    /// The terminals whose canvas was open when the person went to another terminal, so it opens again when they come back.
-    private var canvasesLeftOpen: Set<String> = []
-    private var savedStage: [String] = []
-    private var known: [String: RuntimeSession] = [:]
-    private var departures: [Departure] = []
-    private var closing: Set<String> = []
-    @ObservationIgnored private var pinOrigins: [String: (owner: String?, host: String?)] = [:]
+    /// The stage as the rules of the runtime keep it between two steps.
+    @ObservationIgnored private var stage = Data()
+    @ObservationIgnored private var saved: NSDictionary = [:]
+    /// The rules heard that the person uses the shown terminal, and nothing happened since.
+    @ObservationIgnored private var keptShown = false
+    @ObservationIgnored private var known: [String: RuntimeSession] = [:]
     @ObservationIgnored private var unfolding: Task<Void, Never>?
 
     init(defaults: UserDefaults, canvas: CanvasStore = CanvasStore(commands: CommandSink())) {
         self.defaults = defaults
         self.canvas = canvas
         stageLayout = defaults.string(forKey: "stage.layout").flatMap(StageLayout.init) ?? .single
+        stage = Data(#"{"layout":"\#(stageLayout.rawValue)"}"#.utf8)
         sidebarCollapsed = defaults.bool(forKey: "sidebar.collapsed")
         projectsCollapsed = defaults.bool(forKey: "sidebar.projects.collapsed")
         dosiOpen = defaults.bool(forKey: "dosi.open")
@@ -198,29 +180,14 @@ final class WorkbenchState {
     }
 
     func selectSession(_ id: String) {
-        pick(id)
-        if stageLayout == .single, stagedSessionIds.contains(id) {
-            focusedSessionId = id
-            followCanvas(to: id)
-        }
-        save()
-    }
-
-    private func pick(_ id: String) {
-        choose(id)
         picks += 1
-    }
-
-    private func choose(_ id: String) {
-        selectedSessionId = id
-        keepShown()
+        step(["type": "select", "id": id])
     }
 
     /// The person uses the terminal on the stage, so a terminal that comes back later does not take its place.
     func keepShown() {
-        guard selectedSessionId != nil else { return }
-        restoredSelected = nil
-        standIn = nil
+        guard !keptShown else { return }
+        step(["type": "keepShown"])
     }
 
     func showMachines(_ computer: String? = nil) {
@@ -234,116 +201,68 @@ final class WorkbenchState {
         focusesDeviceCode = focusingCode
     }
 
-    func showSession(_ id: String, inProject projectId: String? = nil) {
-        guard stagedSessionIds.contains(id) || stagedSessionIds.count < Self.maximumStagedSessions else { return }
+    /// Whether the stage takes the terminal: it is there, a place is free, or a terminal out of sight can make room.
+    func hasRoom(for id: String) -> Bool {
+        !step(showing(id), dry: true).contains { $0["type"] as? String == "full" }
+    }
+
+    /// Opens the terminal on the stage and returns the terminal that made room for it.
+    @discardableResult
+    func showSession(_ id: String, inProject projectId: String? = nil) -> String? {
+        guard hasRoom(for: id) else { return nil }
         section = projectId == nil ? .sessions : .projects
         if let projectId {
             selectedProjectId = projectId
         }
-        pick(id)
-        if !stagedSessionIds.contains(id) {
-            stagedSessionIds.append(id)
-        }
-        if stageLayout == .single || focusedSessionId != nil {
-            focusedSessionId = id
-            followCanvas(to: id)
-        }
-        save()
+        picks += 1
+        return step(showing(id)).first { $0["type"] as? String == "madeRoom" }?["id"] as? String
+    }
+
+    private func showing(_ id: String) -> [String: Any] {
+        ["type": "show", "id": id, "origin": origin(of: id), "showsCanvas": known[id].map(canvas.showsSomething) == true]
+    }
+
+    private func origin(of id: String) -> [String: Any] {
+        ["owner": known[id]?.ownerUserId as Any? ?? NSNull(), "host": known[id]?.hostDeviceId as Any? ?? NSNull()]
     }
 
     func dismissSession(_ id: String) {
-        looks.forget(id)
-        stagedSessionIds.removeAll { $0 == id }
-        if restoredSelected == id {
-            restoredSelected = nil
-        }
-        canvasesLeftOpen.remove(id)
-        if canvasSessionId == id {
-            hideCanvas()
-        }
-        if selectedSessionId == id {
-            selectedSessionId = stagedSessionIds.first
-            if focusedSessionId == id || stageLayout == .single, let next = selectedSessionId {
-                focusedSessionId = next
-                followCanvas(to: next)
-            }
-        }
-        if focusedSessionId == id {
-            focusedSessionId = nil
-        }
-        if detailsSessionId == id {
-            detailsSessionId = nil
-        }
-        if sharingSessionId == id {
-            sharingSessionId = nil
-        }
-        save()
+        step(["type": "dismiss", "id": id])
     }
 
     func selectAdjacentSession(offset: Int) {
         guard !stagedSessionIds.isEmpty else { return }
-        let index = selectedSessionId.flatMap { stagedSessionIds.firstIndex(of: $0) } ?? 0
-        let next = stagedSessionIds[(index + offset + stagedSessionIds.count) % stagedSessionIds.count]
-        pick(next)
-        if stageLayout == .single || focusedSessionId != nil {
-            focusedSessionId = next
-            followCanvas(to: next)
-        }
-        save()
+        picks += 1
+        step(["type": "step", "offset": offset])
     }
 
     func setStageLayout(_ layout: StageLayout) {
-        stageLayout = layout
-        defaults.set(layout.rawValue, forKey: "stage.layout")
-        switch layout {
-        case .grid:
-            if let open = canvasSessionId {
-                canvas.closeCanvas(open)
-                hideCanvas()
-            }
-            focusedSessionId = nil
-        case .single:
-            if let id = selectedSessionId.flatMap({ stagedSessionIds.contains($0) ? $0 : nil }) ?? stagedSessionIds.first {
-                selectedSessionId = id
-                focusedSessionId = id
-                followCanvas(to: id)
-                save()
-            }
-        }
+        step(["type": "layout", "layout": layout.rawValue])
     }
 
     func toggleFocus(_ id: String) {
-        pick(id)
-        setStageLayout(canvasSessionId != nil || focusedSessionId == id ? .grid : .single)
-        save()
+        picks += 1
+        step(["type": "focus", "id": id])
     }
 
     func noteClosing(_ id: String) {
-        closing.insert(id)
+        step(["type": "closing", "id": id])
     }
 
     func cancelClosing(_ id: String) {
-        closing.remove(id)
+        step(["type": "notClosing", "id": id])
     }
 
     func switchAccount(_ userId: String?) {
-        save()
-        accountKey = "stage." + (userId.map { Data($0.utf8).base64EncodedString() } ?? "local")
-        restoredIds = accountKey.flatMap { defaults.stringArray(forKey: $0) } ?? []
-        restoredSelected = accountKey.flatMap { defaults.string(forKey: $0 + ".selected") }
-        pinnedSessionIds = accountKey.flatMap { defaults.stringArray(forKey: $0 + ".pins") } ?? []
-        pinOrigins = [:]
-        savedStage = restoredIds
+        let key = "stage." + (userId.map { Data($0.utf8).base64EncodedString() } ?? "local")
+        accountKey = nil
         known = [:]
-        departures = []
-        closing = []
-        stagedSessionIds.removeAll()
-        canvasSessionId = nil
-        canvasWide = false
-        awaitedCanvas = nil
-        canvasesLeftOpen = []
-        selectedSessionId = nil
-        focusedSessionId = nil
+        step([
+            "type": "account", "terminals": defaults.stringArray(forKey: key) ?? [],
+            "selected": defaults.string(forKey: key + ".selected") as Any? ?? NSNull(),
+            "pins": defaults.stringArray(forKey: key + ".pins") ?? [],
+        ])
+        accountKey = key
         detailsSessionId = nil
         sharingSessionId = nil
         selectedProjectId = nil
@@ -366,111 +285,23 @@ final class WorkbenchState {
 
     func reconcile(_ sessions: [RuntimeSession]) -> [String] {
         let current = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let restarted = Dictionary(
-            sessions.filter { $0.kind == .local }.compactMap { session in session.restoredFrom.map { ($0, session.id) } },
-            uniquingKeysWith: { first, _ in first },
-        )
-        restoredIds = restoredIds.map { restarted[$0] ?? $0 }
-        restoredSelected = restoredSelected.map { restarted[$0] ?? $0 }
-        for (place, id) in stagedSessionIds.enumerated().reversed() {
-            if let session = current[id], sessions.restart(of: session.id, owner: session.ownerUserId, host: session.hostDeviceId) == nil {
-                continue
-            }
-            if let session = current[id] ?? known[id] {
-                depart(session, from: place)
-            } else {
-                dismissSession(id)
-            }
-        }
-        followPins(sessions, current: current, restarted: restarted)
         known = current
-        if let id = canvasSessionId, current[id].map(canvas.showsSomething) != true {
-            hideCanvas()
-        }
-        if let id = awaitedCanvas, current[id].map(canvas.showsSomething) == true {
-            awaitedCanvas = nil
-            if focusedSessionId == id {
-                canvasSessionId = id
-            }
-        }
+        let effects = step(["type": "sessions", "sessions": sessions.map { session -> [String: Any] in
+            [
+                "id": session.id, "owner": session.ownerUserId as Any? ?? NSNull(), "host": session.hostDeviceId as Any? ?? NSNull(),
+                "local": session.kind == .local, "hidden": session.hidden, "restoredFrom": session.restoredFrom as Any? ?? NSNull(),
+                "showsCanvas": canvas.showsSomething(session),
+            ]
+        }])
         notedOutside.formIntersection(current.keys)
         dismissedNotes = dismissedNotes.filter { current[$0.key] != nil }
-        canvasesLeftOpen.formIntersection(current.keys)
-        closing.formIntersection(current.keys)
-        let followed = follow(sessions)
-        let listed = Set(sessions.filter { !$0.hidden }.map(\.id))
-        let restore = Array(restoredIds.filter { listed.contains($0) }.prefix(max(0, Self.maximumStagedSessions - stagedSessionIds.count)))
-        restoredIds.removeAll { current[$0] != nil }
-        let rank = { (id: String) in self.savedStage.firstIndex { (restarted[$0] ?? $0) == id } ?? -1 }
-        for id in restore where !stagedSessionIds.contains(id) {
-            let position = stagedSessionIds.firstIndex { rank($0) > rank(id) } ?? stagedSessionIds.endIndex
-            stagedSessionIds.insert(id, at: position)
-        }
-        select(afterRestoring: !restore.isEmpty)
         if let id = sharingSessionId, current[id] == nil {
             sharingSessionId = nil
         }
         if let id = detailsSessionId, current[id] == nil {
             detailsSessionId = nil
         }
-        save()
-        return followed + restore
-    }
-
-    private func select(afterRestoring restored: Bool) {
-        if let target = restoredSelected, stagedSessionIds.contains(target) {
-            choose(target)
-            if stageLayout == .single {
-                focusedSessionId = target
-                followCanvas(to: target)
-            }
-        } else if selectedSessionId == nil, restored {
-            selectedSessionId = stagedSessionIds.first
-        }
-        if stageLayout == .single, focusedSessionId == nil,
-           let target = selectedSessionId.flatMap({ stagedSessionIds.contains($0) ? $0 : nil }) ?? stagedSessionIds.first
-        {
-            if selectedSessionId != target {
-                standIn = target
-            }
-            selectedSessionId = target
-            focusedSessionId = target
-            followCanvas(to: target)
-        }
-    }
-
-    private func depart(_ session: RuntimeSession, from place: Int) {
-        if closing.remove(session.id) == nil {
-            departures.append(Departure(
-                id: session.id, owner: session.ownerUserId, host: session.hostDeviceId, place: place,
-                selected: selectedSessionId == session.id && standIn != session.id,
-            ))
-            departures = Array(departures.suffix(64))
-            if selectedSessionId == session.id {
-                selectedSessionId = nil
-            }
-        }
-        dismissSession(session.id)
-    }
-
-    private func follow(_ sessions: [RuntimeSession]) -> [String] {
-        var followed: [String] = []
-        for departure in departures.reversed() {
-            guard let next = sessions.restart(of: departure.id, owner: departure.owner, host: departure.host) else { continue }
-            departures.removeAll { $0.id == departure.id }
-            guard !next.hidden, !stagedSessionIds.contains(next.id), stagedSessionIds.count < Self.maximumStagedSessions else { continue }
-            stagedSessionIds.insert(next.id, at: min(departure.place, stagedSessionIds.count))
-            if departure.selected, selectedSessionId == nil || selectedSessionId == standIn {
-                standIn = nil
-                selectedSessionId = next.id
-                if stageLayout == .single {
-                    focusedSessionId = next.id
-                    followCanvas(to: next.id)
-                }
-            }
-            followed.append(next.id)
-        }
-        return followed
+        return effects.first { $0["type"] as? String == "arrived" }?["ids"] as? [String] ?? []
     }
 
     func isPinned(_ id: String) -> Bool {
@@ -478,57 +309,101 @@ final class WorkbenchState {
     }
 
     func togglePin(_ id: String) {
-        if isPinned(id) {
-            pinnedSessionIds.removeAll { $0 == id }
-        } else {
-            pinnedSessionIds.append(id)
-        }
-        savePins()
+        step(["type": "pin", "id": id, "origin": origin(of: id)])
     }
 
-    private func followPins(_ sessions: [RuntimeSession], current: [String: RuntimeSession], restarted: [String: String]) {
-        for id in pinnedSessionIds {
-            if let session = current[id] ?? known[id] {
-                pinOrigins[id] = (session.ownerUserId, session.hostDeviceId)
+    /// Takes the stage one step by the rules that every desktop app follows, shows the result and saves it.
+    @discardableResult
+    private func step(_ asked: [String: Any], dry: Bool = false) -> [[String: Any]] {
+        guard let action = try? JSONSerialization.data(withJSONObject: asked) else { return [] }
+        var out = [UInt8](repeating: 0, count: 16384)
+        func run() -> Int {
+            stage.withUnsafeBytes { before in
+                action.withUnsafeBytes { asked in
+                    Int(kodosi_stage_step(
+                        before.bindMemory(to: UInt8.self).baseAddress, UInt(before.count),
+                        asked.bindMemory(to: UInt8.self).baseAddress, UInt(asked.count), &out, UInt(out.count),
+                    ))
+                }
             }
         }
-        var followed: [String] = []
-        for id in pinnedSessionIds {
-            let origin = pinOrigins[id]
-            let next = current[id] != nil ? id
-                : restarted[id] ?? origin.flatMap { sessions.restart(of: id, owner: $0.owner, host: $0.host)?.id } ?? id
-            if !followed.contains(next) {
-                followed.append(next)
-            }
+        var length = run()
+        if length > out.count {
+            out = [UInt8](repeating: 0, count: length)
+            length = run()
         }
-        guard followed != pinnedSessionIds else { return }
-        pinnedSessionIds = followed
-        savePins()
+        guard (0 ... out.count).contains(length),
+              let reply = try? JSONSerialization.jsonObject(with: Data(out.prefix(length))) as? [String: Any],
+              let next = reply["stage"] as? [String: Any], let stepped = try? JSONSerialization.data(withJSONObject: next)
+        else { return [] }
+        let effects = reply["effects"] as? [[String: Any]] ?? []
+        guard !dry else { return effects }
+        stage = stepped
+        keptShown = asked["type"] as? String == "keepShown"
+        show(next)
+        for effect in effects where effect["type"] as? String == "canvasClosed" {
+            (effect["id"] as? String).map(canvas.closeCanvas)
+        }
+        if let saved = reply["saved"] as? [String: Any] {
+            save(saved)
+        }
+        return effects
     }
 
-    private func savePins() {
-        guard let accountKey else { return }
-        defaults.set(Array(pinnedSessionIds.suffix(32)), forKey: accountKey + ".pins")
+    private func show(_ next: [String: Any]) {
+        let staged = next["staged"] as? [String] ?? []
+        let left = stagedSessionIds.filter { !staged.contains($0) }
+        if stagedSessionIds != staged {
+            stagedSessionIds = staged
+        }
+        let layout = (next["layout"] as? String).flatMap(StageLayout.init) ?? .single
+        if stageLayout != layout {
+            stageLayout = layout
+            defaults.set(layout.rawValue, forKey: "stage.layout")
+        }
+        let (selected, focused, open) = (next["selected"] as? String, next["focused"] as? String, next["canvas"] as? String)
+        if selectedSessionId != selected {
+            selectedSessionId = selected
+        }
+        if focusedSessionId != focused {
+            focusedSessionId = focused
+        }
+        if canvasSessionId != open {
+            canvasSessionId = open
+        }
+        if open == nil, canvasWide {
+            canvasWide = false
+        }
+        let pins = next["pins"] as? [String] ?? []
+        if pinnedSessionIds != pins {
+            pinnedSessionIds = pins
+        }
+        if let id = detailsSessionId, left.contains(id) {
+            detailsSessionId = nil
+        }
+        if let id = sharingSessionId, left.contains(id) {
+            sharingSessionId = nil
+        }
     }
 
-    private func save() {
-        guard let accountKey else { return }
-        let pending = restoredIds.filter { !stagedSessionIds.contains($0) }
-        defaults.set(Array((stagedSessionIds + pending).prefix(64)), forKey: accountKey)
-        if let selected = restoredSelected ?? selectedSessionId {
+    private func save(_ saved: [String: Any]) {
+        let before = self.saved
+        self.saved = saved as NSDictionary
+        guard let accountKey, self.saved != before else { return }
+        defaults.set(saved["terminals"] as? [String] ?? [], forKey: accountKey)
+        if let selected = saved["selected"] as? String {
             defaults.set(selected, forKey: accountKey + ".selected")
         } else {
             defaults.removeObject(forKey: accountKey + ".selected")
         }
+        defaults.set(saved["pins"] as? [String] ?? [], forKey: accountKey + ".pins")
     }
 }
 
 extension WorkbenchState {
     func moveStaged(_ id: String, to target: String) {
-        guard id != target, let from = stagedSessionIds.firstIndex(of: id), let to = stagedSessionIds.firstIndex(of: target) else { return }
-        stagedSessionIds.remove(at: from)
-        stagedSessionIds.insert(id, at: to)
-        save()
+        picks += 1
+        step(["type": "move", "id": id, "target": target])
     }
 
     func openCanvas(_ id: String, at section: CanvasSection? = nil) {
@@ -539,37 +414,11 @@ extension WorkbenchState {
     }
 
     func showCanvas(_ id: String) {
-        choose(id)
-        focusedSessionId = id
-        canvasesLeftOpen.remove(id)
-        if known[id].map(canvas.showsSomething) == true {
-            canvasSessionId = id
-            awaitedCanvas = nil
-        } else {
-            awaitedCanvas = id
-        }
-        save()
+        step(["type": "canvas", "id": id, "showsCanvas": known[id].map(canvas.showsSomething) == true])
     }
 
     func hideCanvas() {
-        canvasSessionId = nil
-        canvasWide = false
-        if stageLayout == .grid {
-            focusedSessionId = nil
-        }
-    }
-
-    private func followCanvas(to id: String) {
-        guard canvasSessionId != id else { return }
-        let back = canvasesLeftOpen.remove(id) != nil
-        if let open = canvasSessionId {
-            canvasesLeftOpen.insert(open)
-        }
-        if known[id].map(canvas.showsSomething) == true, back || canvasSessionId != nil {
-            canvasSessionId = id
-        } else {
-            hideCanvas()
-        }
+        step(["type": "hideCanvas"])
     }
 }
 
