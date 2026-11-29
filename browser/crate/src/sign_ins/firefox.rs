@@ -98,7 +98,6 @@ fn expiry_of(expiry: i64) -> Option<f64> {
     if expiry <= 0 {
         return None;
     }
-    #[expect(clippy::cast_precision_loss, reason = "a date")]
     let seconds = if expiry > LARGEST_DATE_IN_SECONDS {
         expiry as f64 / MILLISECONDS
     } else {

@@ -109,10 +109,6 @@ impl Pacer {
         }
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a speed estimate does not need exact byte counts"
-    )]
     pub(super) fn acknowledge(&mut self, received: u64, now: Instant) -> Result<()> {
         if received < self.acknowledged || received > self.sent {
             return Err(invalid("Terminal output acknowledgement is out of range."));

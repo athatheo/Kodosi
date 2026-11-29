@@ -262,10 +262,6 @@ fn recipient_key(keys: &DeviceKeys, user: &str) -> RecipientKey {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one key history with a departure and the key that replaces it"
-)]
 async fn a_key_made_by_someone_who_left_is_replaced_before_anyone_writes_with_it() {
     let (alice, alice_identity) = person();
     let alice = Arc::new(alice);

@@ -137,7 +137,6 @@ impl Runtime {
         self.follow_views();
     }
 
-    #[expect(clippy::too_many_lines, reason = "one dispatch for every command")]
     pub(super) fn apply(&mut self, command: &Command) -> Result<()> {
         match command {
             Command::ListSessions { .. } => {
@@ -1641,7 +1640,6 @@ impl Runtime {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "one dispatch for every finished job")]
     pub(super) fn complete(&mut self, job: Job) {
         if self.synchronize_account().is_err() {
             return;
@@ -2001,7 +1999,6 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
-    #[expect(clippy::too_many_lines, reason = "the parts of one new terminal")]
     fn created(&mut self, id: Uuid, result: Result<StartedSession>, current: bool) {
         let Some(command) = self.creating.remove(&id) else {
             return;
@@ -2525,11 +2522,7 @@ async fn start_folder(
 }
 
 #[cfg(feature = "host")]
-#[expect(
-    clippy::too_many_arguments,
-    clippy::too_many_lines,
-    reason = "the parts of one new terminal"
-)]
+#[expect(clippy::too_many_arguments, reason = "the parts of one new terminal")]
 async fn create_session(
     id: Uuid,
     config: Config,

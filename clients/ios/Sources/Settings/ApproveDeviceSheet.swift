@@ -136,10 +136,11 @@ struct ApproveDeviceSheet: View {
             CodeScanView(scan: CodeScan(
                 hint: "Point the camera at the code that the new device shows.", other: "This is not the code of a new device.",
                 identifier: "settings.approve.scan", accepts: { DeviceCode.scanned(in: $0, for: .approve) },
-            ) { scanned in
-                scanning = false
-                account.checkDevice(code: scanned)
-            })
+                found: { scanned in
+                    scanning = false
+                    account.checkDevice(code: scanned)
+                },
+            ))
             .frame(height: 440)
             Button { scanning = false } label: { Text("Enter the code") }
                 .buttonStyle(.kodosi(.ghost))

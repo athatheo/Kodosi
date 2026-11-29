@@ -492,7 +492,6 @@ async fn generic_terminal_command_cannot_bypass_subscription_admission() {
     drop(runtime);
 }
 
-#[expect(clippy::too_many_lines, reason = "one runtime with each of its parts")]
 fn registry_fixture() -> (Runtime, tempfile::TempDir) {
     let root = tempfile::tempdir().unwrap();
     let config = Config::isolated(&kodosi_os::fs::canonicalize(root.path()).unwrap()).unwrap();
@@ -3478,10 +3477,6 @@ fn sharing_fixture() -> Sharing {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one question from its asking to the share that it lets through"
-)]
 #[tokio::test]
 async fn a_share_that_the_kodosi_command_widens_waits_for_the_app_then_goes_to_its_computer() {
     let Sharing {
@@ -3803,7 +3798,6 @@ async fn a_question_comes_only_after_the_checks_that_this_device_can_make() {
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "one case of each rule")]
 #[tokio::test]
 async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
     let (mut runtime, _root) = registry_fixture();
@@ -4208,10 +4202,6 @@ async fn a_device_joins_the_account_only_with_the_owners_ok_in_the_app() {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one case of each thing that this device may not know"
-)]
 #[tokio::test]
 async fn the_owner_is_asked_while_this_device_cannot_tell_who_would_get_in() {
     let Sharing {
@@ -5881,10 +5871,6 @@ fn stand_in_canvas() -> crate::canvas::CanvasHandle {
 
 #[cfg(all(unix, feature = "host"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one project message from its mention to the line that the agent gets"
-)]
 async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless_it_asks() {
     use crate::terminal::{ProgramState, ProgramStatus};
     let (mut runtime, storage) = registry_fixture();
@@ -6415,10 +6401,6 @@ async fn a_lost_terminal_says_reconnecting_and_retries_only_while_it_shows() {
 
 #[cfg(all(unix, feature = "host"))]
 #[tokio::test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one change of an agent from its request to the commands that the agent gets"
-)]
 async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_commands() {
     use crate::terminal::{ProgramState, ProgramStatus};
     async fn types_until(
@@ -6617,10 +6599,6 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
 
 #[cfg(all(unix, feature = "host"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "each way to start one more terminal like another, with the lines its shells get"
-)]
 async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_choices() {
     use crate::agents::{AgentChoiceChange, AgentPick, AgentSettings, Launcher, Permissions};
 

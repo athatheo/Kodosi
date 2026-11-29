@@ -45,10 +45,6 @@ while IFS= read -r line; do
     *'"content":"slow'*)
       echo '{"type":"assistant","message":{"id":"m2","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"kodosi terminal read api"}}]}}'
       ;;
-    *'"content":"die'*)
-      echo "Claude Code lost its way" >&2
-      exit 3
-      ;;
     *'"type":"user"'*)
       echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}'
       echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}'

@@ -695,10 +695,6 @@ impl BackendClient {
         Ok(wire::id(&person, "userId")?.to_string())
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one closed set of friend commands, each a few lines"
-    )]
     pub(super) async fn friend_command(&self, operation: &str, args: &Value) -> Result<Vec<Value>> {
         let credentials = self.credentials()?;
         if operation == "friends.invite" {
