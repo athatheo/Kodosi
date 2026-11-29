@@ -13,13 +13,15 @@ AbstractButton {
     property alias glyph: glyphSlot.data
     property alias accessory: accessorySlot.data
     property bool accessoryShown: false
+    // The key is a part of a bar that draws one face for all of its keys.
+    property bool joined: false
     property bool ready: false
 
     implicitHeight: KodosiTheme.scaled(26)
     implicitWidth: row.implicitWidth + 18
     hoverEnabled: true
     activeFocusOnTab: true
-    scale: pressed ? 0.97 : 1
+    scale: pressed && !joined ? 0.97 : 1
     Accessible.role: Accessible.ButtonMenu
     Accessible.description: title
 
@@ -36,13 +38,24 @@ AbstractButton {
         shape: glyphShape
     }
 
-    background: Bezel {
-        radius: KodosiTheme.radiusSm
-        quiet: true
-        look: root.look
-        pressed: root.down
-        fill: root.open ? KodosiTheme.mix(root.look.accentSoft, root.look.accent, root.hovered ? 0.14 : 0)
-            : KodosiTheme.mix(root.look.lifted, root.look.ink, root.hovered ? 0.1 : 0.07)
+    background: Item {
+        Bezel {
+            anchors.fill: parent
+            visible: !root.joined
+            radius: KodosiTheme.radiusSm
+            quiet: true
+            look: root.look
+            pressed: root.down
+            fill: root.open ? KodosiTheme.mix(root.look.accentSoft, root.look.accent, root.hovered ? 0.14 : 0)
+                : KodosiTheme.mix(root.look.lifted, root.look.ink, root.hovered ? 0.1 : 0.07)
+        }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 2
+            visible: root.joined && (root.hovered || root.down || root.open)
+            radius: KodosiTheme.radiusSm - 2
+            color: KodosiTheme.mix(root.look.lifted, root.look.ink, root.down ? 0.16 : 0.12)
+        }
     }
     contentItem: Item {
         Row {

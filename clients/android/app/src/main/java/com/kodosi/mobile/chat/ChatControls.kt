@@ -8,11 +8,14 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -157,27 +161,47 @@ internal fun ChatModelKey(
     menu: (@Composable () -> Unit)?
 ) {
     if (!changes) {
-        CompositionLocalProvider(LocalContentColor provides KodosiTheme.colors.inkMuted) {
-            Row(
-                Modifier.heightIn(min = 34.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ModelFace(name, effort, levels, mode, named)
-            }
-        }
+        FactKey(null, open = false) { ModelFace(name, effort, levels, mode, named) }
         return
     }
     Box {
-        KodosiButton(
-            onClick = { setOpen(true) },
-            kind = if (open) ButtonKind.TINTED else ButtonKind.SECONDARY,
-            size = ButtonSize.SMALL
-        ) {
+        FactKey({ setOpen(true) }, open) {
             ModelFace(name, effort, levels, mode, named)
             Spacer(Modifier.width(6.dp))
             KeyChevron(open)
         }
         if (menu != null) KodosiMenu(open, { setOpen(false) }) { menu() }
+    }
+}
+
+/**
+ * A key of the bar of facts under the composer. The bar draws one face for all of its keys, and a
+ * key lights up under a press and while what it opens shows. A fact that opens nothing has no
+ * [onClick].
+ */
+@Composable
+internal fun FactKey(
+    onClick: (() -> Unit)?,
+    open: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit
+) {
+    val colors = KodosiTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val lit = if (pressed || open) (if (colors.isDark) 0.05f else 0.03f) else 0f
+    val pressable = if (onClick == null) {
+        Modifier
+    } else {
+        Modifier.clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+    }
+    CompositionLocalProvider(LocalContentColor provides if (onClick == null) colors.inkMuted else colors.ink) {
+        Row(
+            modifier.background(lerp(colors.lifted, colors.ink, lit)).then(pressable).heightIn(min = 34.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
     }
 }
 
@@ -189,7 +213,7 @@ private fun ModelFace(name: String, effort: String?, levels: List<String>, mode:
             style = KeyWords,
             maxLines = 1,
             overflow = TextOverflow.MiddleEllipsis,
-            modifier = Modifier.widthIn(max = 180.dp)
+            modifier = Modifier.widthIn(max = if (named) 180.dp else 96.dp)
         )
         effort?.let {
             val words = effortLabel(it)
@@ -232,12 +256,7 @@ internal fun ChatUsageKey(facts: ChatFacts, named: Boolean, open: Boolean, setOp
     val colors = KodosiTheme.colors
     val words = stringResource(R.string.chat_usage)
     Box {
-        KodosiButton(
-            onClick = { setOpen(true) },
-            modifier = Modifier.semantics { contentDescription = words },
-            kind = if (open) ButtonKind.TINTED else ButtonKind.SECONDARY,
-            size = ButtonSize.SMALL
-        ) {
+        FactKey({ setOpen(true) }, open, Modifier.semantics { contentDescription = words }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 facts.context?.let { context ->
                     val percent = (context.used * 100).roundToInt()

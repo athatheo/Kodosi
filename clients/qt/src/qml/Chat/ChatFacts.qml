@@ -190,6 +190,19 @@ Item {
             ink: face.ink
         }
     }
+    // The thin line between two keys of the bar.
+    component KeyLine: Item {
+        width: 1
+        height: KodosiTheme.scaled(26)
+        Accessible.ignored: true
+
+        Rectangle {
+            y: 6
+            width: 1
+            height: parent.height - 12
+            color: root.look.hairline
+        }
+    }
     component Fact: Item {
         id: fact
 
@@ -197,8 +210,8 @@ Item {
         property Look look: KodosiTheme.look
         default property alias marks: markRow.data
 
-        implicitWidth: markRow.implicitWidth
-        implicitHeight: 26
+        implicitWidth: markRow.implicitWidth + 18
+        implicitHeight: KodosiTheme.scaled(26)
         Accessible.role: Accessible.StaticText
         Accessible.name: tip
         ToolTip.visible: hover.hovered
@@ -209,6 +222,7 @@ Item {
         Row {
             id: markRow
 
+            x: 9
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
         }
@@ -269,12 +283,24 @@ Item {
                 returnToBounds()
         }
 
+        // The facts are one bar of keys with thin lines between them, so that they read as one thing.
+        Bezel {
+            x: grid.x
+            y: grid.y
+            width: grid.implicitWidth
+            height: grid.implicitHeight
+            visible: width > 0
+            radius: KodosiTheme.radiusSm
+            quiet: true
+            look: root.look
+            fill: KodosiTheme.mix(root.look.lifted, root.look.ink, 0.07)
+        }
         Grid {
             id: grid
 
             y: 2
             columns: 2
-            columnSpacing: 8
+            columnSpacing: 0
             verticalItemAlignment: Grid.AlignVCenter
 
             Row {
@@ -288,6 +314,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.model.length > 0 && actions.changesAgent
                     look: root.look
+                    joined: true
                     open: actions.visible
                     accessoryShown: true
                     objectName: "stage.tile." + root.sessionId + ".chat.model"
@@ -326,8 +353,9 @@ Item {
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.model.length > 0 && !actions.changesAgent
-                    leftPadding: 4
-                    rightPadding: 4
+                    height: KodosiTheme.scaled(26)
+                    leftPadding: 9
+                    rightPadding: 9
                     look: root.look
                     ink: root.look.inkMuted
                     name: root.modelName
@@ -345,8 +373,9 @@ Item {
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.model.length === 0 && root.modeWords.length > 0
-                    leftPadding: 4
-                    rightPadding: 4
+                    height: KodosiTheme.scaled(26)
+                    leftPadding: 9
+                    rightPadding: 9
                     icon: root.facts.modeIcon || ""
                     word: root.modeWords
                     named: root.named
@@ -360,14 +389,16 @@ Item {
                 id: usePart
 
                 visible: root.useShown || (root.facts.background ?? 0) > 0 || root.offersSettings
-                spacing: 8
+                spacing: 0
 
+                KeyLine { visible: modelPart.visible && usageKey.visible }
                 PickerKey {
                     id: usageKey
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.useShown
                     look: root.look
+                    joined: true
                     open: usage.visible
                     accessoryShown: true
                     objectName: "chat.usage.key"
@@ -547,12 +578,14 @@ Item {
                         }
                     }
                 }
+                KeyLine { visible: settingsKey.visible && (modelPart.visible || usageKey.visible) }
                 PickerKey {
                     id: settingsKey
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.offersSettings
                     look: root.look
+                    joined: true
                     open: settings.visible
                     objectName: "chat.settings.key"
                     Accessible.name: qsTr("Settings")
@@ -590,7 +623,10 @@ Item {
                         }
                     }
                 }
+                KeyLine { visible: backgroundFact.visible && (modelPart.visible || usageKey.visible || settingsKey.visible) }
                 Fact {
+                    id: backgroundFact
+
                     anchors.verticalCenter: parent.verticalCenter
                     visible: (root.facts.background ?? 0) > 0
                     tip: qsTr("%n commands run in the background", "", root.facts.background ?? 0)

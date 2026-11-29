@@ -132,6 +132,47 @@ public extension ButtonStyle where Self == KodosiButtonStyle {
     }
 }
 
+/// A key of the bar of facts under a chat's message field. The bar draws one face for all of its
+/// keys, and a key lights up under the pointer, under a press and while what it opens shows.
+public struct FactKeyStyle: ButtonStyle {
+    @Environment(\.theme) private var theme
+    @State private var hovered = false
+    let open: Bool
+
+    public func makeBody(configuration: Configuration) -> some View {
+        let lit = hovered || configuration.isPressed || open
+        configuration.label
+            .factKey()
+            .background(theme.buttonFace(lit: lit))
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+            .animation(theme.motion.hover, value: lit)
+    }
+}
+
+public extension ButtonStyle where Self == FactKeyStyle {
+    static func factKey(open: Bool) -> FactKeyStyle {
+        FactKeyStyle(open: open)
+    }
+}
+
+public extension View {
+    /// The room of a key in the bar of facts, also for a fact that opens nothing.
+    func factKey() -> some View {
+        modifier(FactKeyRoom())
+    }
+}
+
+private struct FactKeyRoom: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, KodosiButtonStyle.Size.small.padding - 2)
+            .frame(minHeight: theme.scaled(KodosiButtonStyle.Size.small.height))
+    }
+}
+
 public extension AppTheme {
     func buttonFace(lit: Bool = false) -> Color {
         colors.lifted.mix(with: colors.ink, by: lit ? (isDark ? 0.05 : 0.03) : 0)

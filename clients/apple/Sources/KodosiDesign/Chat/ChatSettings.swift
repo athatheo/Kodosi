@@ -12,9 +12,8 @@ struct ChatSettingsKey: View {
             Image(systemName: "gearshape")
                 .font(scaled: 12, weight: .semibold)
                 .foregroundStyle(open ? theme.colors.accentStrong : theme.colors.inkMuted)
-                .padding(.horizontal, -3)
         }
-        .buttonStyle(.kodosi(open ? .tinted : .secondary, size: .small))
+        .buttonStyle(.factKey(open: open))
         .animation(theme.motion.snappy, value: open)
         #if os(iOS)
             .sheet(isPresented: $open) {

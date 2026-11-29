@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -17,9 +18,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -45,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -99,6 +104,7 @@ import com.kodosi.mobile.ui.MessageComposer
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.Unfolding
+import com.kodosi.mobile.ui.bezel
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.rememberWords
@@ -647,18 +653,14 @@ private class FactsMenus(
     val agent: @Composable () -> Unit
 )
 
-private enum class FactsSlot { MODEL, USE, SHOWN }
-
-/** The facts in one line with their words, or in one short line. */
-private enum class FactsForm { LINE, SHORT }
+private enum class FactsSlot { FULL, SHOWN }
 
 private val FactsEdge = 12.dp
-private val FactsGap = 8.dp
 
 /**
- * The facts under the composer, with the model and the use of the agent as keys. Without room for
- * their words the keys take their short form, which scrolls when it is still too wide. The keys
- * open the rest.
+ * The facts under the composer as one bar of keys: the model, the use of the agent, the agent's own
+ * settings and its background commands. Without room for their words the keys take their short
+ * form, which scrolls when it is still too wide. The keys open the rest.
  */
 @Composable
 private fun FactsRow(
@@ -671,20 +673,11 @@ private fun FactsRow(
     val scroll = rememberScrollState()
     SubcomposeLayout(Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 36.dp)) { constraints ->
         val room = constraints.maxWidth - 2 * FactsEdge.roundToPx()
-        val model = subcompose(FactsSlot.MODEL) { ModelFact(facts, models, true, changesAgent, null) }
+        val full = subcompose(FactsSlot.FULL) { FactsBar(facts, models, true, changesAgent, null, openSettings) }
             .maxOfOrNull { it.measure(Constraints()).width } ?: 0
-        val use = subcompose(FactsSlot.USE) { UseFacts(facts, true, null, openSettings) }
-            .maxOfOrNull { it.measure(Constraints()).width } ?: 0
-        val gap = if (model > 0 && use > 0) FactsGap.roundToPx() else 0
-        val form = if (model + gap + use <= room) FactsForm.LINE else FactsForm.SHORT
         val shown = subcompose(FactsSlot.SHOWN) {
-            Row(
-                Modifier.horizontalScroll(scroll).padding(horizontal = FactsEdge),
-                horizontalArrangement = Arrangement.spacedBy(FactsGap),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ModelFact(facts, models, form == FactsForm.LINE, changesAgent, menus)
-                UseFacts(facts, form == FactsForm.LINE, menus, openSettings)
+            Box(Modifier.horizontalScroll(scroll).padding(horizontal = FactsEdge)) {
+                FactsBar(facts, models, full <= room, changesAgent, menus, openSettings)
             }
         }.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val height = maxOf(constraints.minHeight, shown.maxOfOrNull { it.height } ?: 0)
@@ -694,63 +687,70 @@ private fun FactsRow(
     }
 }
 
-/** The model key, or the mode alone; without [menus] it only takes its room. */
+/** The keys in one face with thin lines between them; without [menus] they only take their room. */
 @Composable
-private fun ModelFact(
+private fun FactsBar(
     facts: ChatFacts,
     models: KnownModels,
     named: Boolean,
     changesAgent: Boolean,
-    menus: FactsMenus?
+    menus: FactsMenus?,
+    openSettings: (() -> Unit)?
 ) {
+    val colors = KodosiTheme.colors
     val model = facts.model
     val mode = facts.mode
-    if (model != null) {
-        ChatModelKey(
-            models.label(model),
-            facts.effort,
-            models.levels(model),
-            mode,
-            named,
-            changesAgent,
-            menus?.model == true,
-            menus?.setModel ?: {},
-            menus?.agent
-        )
-    } else if (mode != null) {
-        CompositionLocalProvider(LocalContentColor provides KodosiTheme.colors.inkMuted) {
-            Tipped(ChatWords.mode(mode)) { ChatModeLabel(mode, named, FactWords, Modifier.padding(horizontal = 4.dp)) }
+    val keys = buildList<@Composable () -> Unit> {
+        if (model != null) {
+            add {
+                ChatModelKey(
+                    models.label(model),
+                    facts.effort,
+                    models.levels(model),
+                    mode,
+                    named,
+                    changesAgent,
+                    menus?.model == true,
+                    menus?.setModel ?: {},
+                    menus?.agent
+                )
+            }
+        } else if (mode != null) {
+            add { Tipped(ChatWords.mode(mode)) { FactKey(null, open = false) { ChatModeLabel(mode, named, FactWords) } } }
         }
-    }
-}
-
-/**
- * The use key, the key of the agent's own settings and the background commands after them; without
- * [menus] they only take their room.
- */
-@Composable
-private fun UseFacts(facts: ChatFacts, named: Boolean, menus: FactsMenus?, openSettings: (() -> Unit)?) {
-    Row(horizontalArrangement = Arrangement.spacedBy(FactsGap), verticalAlignment = Alignment.CenterVertically) {
         if (facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0) {
-            ChatUsageKey(facts, named, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
+            add { ChatUsageKey(facts, named, menus?.usage == true, menus?.setUsage ?: {}, menus != null) }
         }
         if (openSettings != null) {
-            val words = stringResource(R.string.settings)
-            KodosiButton(
-                onClick = { if (menus != null) openSettings() },
-                modifier = Modifier.semantics { contentDescription = words },
-                kind = ButtonKind.SECONDARY,
-                size = ButtonSize.SMALL
-            ) {
-                AppIcon(AppSymbol.SETTINGS, Modifier.size(15.dp), tint = KodosiTheme.colors.inkMuted)
+            add {
+                val words = stringResource(R.string.settings)
+                FactKey({ if (menus != null) openSettings() }, open = false, Modifier.semantics { contentDescription = words }) {
+                    AppIcon(AppSymbol.SETTINGS, Modifier.size(15.dp), tint = colors.inkMuted)
+                }
             }
         }
         if (facts.background > 0) {
-            Count(
-                AppSymbol.REFRESH,
-                facts.background,
-                pluralStringResource(R.plurals.chat_background_commands, facts.background, facts.background)
-            )
+            add {
+                FactKey(null, open = false) {
+                    Count(
+                        AppSymbol.REFRESH,
+                        facts.background,
+                        pluralStringResource(R.plurals.chat_background_commands, facts.background, facts.background)
+                    )
+                }
+            }
+        }
+    }
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.bezel(colors, shape, colors.lifted, quiet = true).clip(shape).height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        keys.forEachIndexed { place, key ->
+            if (place > 0) {
+                Box(Modifier.fillMaxHeight().padding(vertical = 8.dp).width(0.5.dp).background(colors.hairline))
+            }
+            key()
         }
     }
 }

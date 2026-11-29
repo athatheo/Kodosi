@@ -493,24 +493,47 @@ private struct ChatFactsRow<ModelKey: View>: View {
         // One line: the keys with their words, then their short form, and then the model's name
         // gives way, so that the use of the agent always shows.
         ViewThatFits(in: .horizontal) {
-            line(full: true).fixedSize()
-            line(full: false).fixedSize()
-            line(full: false)
+            bar(full: true).fixedSize()
+            bar(full: false).fixedSize()
+            bar(full: false)
         }
         .monospacedDigit()
     }
 
-    private func line(full: Bool) -> some View {
-        HStack(spacing: 8) {
-            model(full: full)
-            Group {
-                usage(full: full)
-                settingsKey
-                others
+    /// The facts as one bar of keys with thin lines between them, so that they read as one thing.
+    private func bar(full: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: KodosiButtonStyle.Size.small.radius, style: .continuous)
+        let keys = keys(full: full)
+        return HStack(spacing: 0) {
+            ForEach(keys.indices, id: \.self) { index in
+                if index > 0 {
+                    Rectangle().fill(theme.colors.hairline).frame(width: 0.5).padding(.vertical, 6)
+                        .accessibilityHidden(true)
+                }
+                keys[index]
             }
-            .fixedSize().layoutPriority(1)
         }
         .lineLimit(1)
+        .fixedSize(horizontal: false, vertical: true)
+        .clipShape(shape)
+        .background { BezelBackground(shape: shape, fill: theme.buttonFace(), bezel: .quiet) }
+    }
+
+    private func keys(full: Bool) -> [AnyView] {
+        var keys: [AnyView] = []
+        if facts.model != nil || facts.mode != nil {
+            keys.append(AnyView(model(full: full)))
+        }
+        if facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 {
+            keys.append(AnyView(ChatUsageKey(facts: facts, open: $usageOpen, named: full).fixedSize().layoutPriority(1)))
+        }
+        if let settings {
+            keys.append(AnyView(ChatSettingsKey(chat: settings, open: $settingsOpen).fixedSize().layoutPriority(1)))
+        }
+        if facts.background > 0 {
+            keys.append(AnyView(background.fixedSize().layoutPriority(1)))
+        }
+        return keys
     }
 
     @ContentBuilder private func model(full: Bool) -> some View {
@@ -521,35 +544,20 @@ private struct ChatFactsRow<ModelKey: View>: View {
                 .environment(\.chatModelOpen, modelOpen)
         } else if let mode = facts.mode {
             ChatModeLabel(mode: mode, named: full)
-                .padding(.horizontal, 4)
                 .foregroundStyle(theme.colors.inkMuted)
+                .factKey()
         }
     }
 
-    @ContentBuilder private var settingsKey: some View {
-        if let settings {
-            ChatSettingsKey(chat: settings, open: $settingsOpen)
-        }
-    }
-
-    @ContentBuilder private func usage(full: Bool) -> some View {
-        if facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 {
-            ChatUsageKey(facts: facts, open: $usageOpen, named: full)
-        }
-    }
-
-    private var others: some View {
-        Group {
-            if facts.background > 0 {
-                Label { Text(verbatim: "\(facts.background)") } icon: { Image(systemName: "arrow.triangle.2.circlepath") }
-                    .labelStyle(.titleAndIcon)
-                    .tip(Text("\(facts.background) commands run in the background", bundle: .module))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("\(facts.background) commands run in the background", bundle: .module))
-            }
-        }
-        .appTextStyle(.callout)
-        .foregroundStyle(theme.colors.inkMuted)
+    private var background: some View {
+        Label { Text(verbatim: "\(facts.background)") } icon: { Image(systemName: "arrow.triangle.2.circlepath") }
+            .labelStyle(.titleAndIcon)
+            .appTextStyle(.callout)
+            .foregroundStyle(theme.colors.inkMuted)
+            .factKey()
+            .tip(Text("\(facts.background) commands run in the background", bundle: .module))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(facts.background) commands run in the background", bundle: .module))
     }
 }
 
@@ -632,9 +640,8 @@ private struct ChatUsageKey: View {
             }
             .appTextStyle(.callout)
             .fontWeight(.medium)
-            .padding(.horizontal, -3)
         }
-        .buttonStyle(.kodosi(open ? .tinted : .secondary, size: .small))
+        .buttonStyle(.factKey(open: open))
         .animation(theme.motion.snappy, value: open)
         #if os(iOS)
             .sheet(isPresented: $open) {

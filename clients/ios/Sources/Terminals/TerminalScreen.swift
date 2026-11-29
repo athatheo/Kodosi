@@ -424,11 +424,9 @@ private struct ChatModelMenu: View {
 
     var body: some View {
         if session.canControl, let live = session.programLive {
-            Button { open = true } label: {
-                face.padding(.horizontal, -3)
-            }
-            .buttonStyle(.kodosi(open ? .tinted : .secondary, size: .small))
-            .loadsAgentModels(of: session)
+            Button { open = true } label: { face }
+                .buttonStyle(.factKey(open: open))
+                .loadsAgentModels(of: session)
             .sheet(isPresented: $open) {
                 NavigationStack {
                     Form {
@@ -446,7 +444,7 @@ private struct ChatModelMenu: View {
             .accessibilityValue(Text(verbatim: face.title))
             .accessibilityIdentifier("terminal.chat.model")
         } else {
-            face.padding(.horizontal, 4)
+            face.factKey()
         }
     }
 }
