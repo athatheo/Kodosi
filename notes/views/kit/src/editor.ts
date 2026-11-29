@@ -168,6 +168,13 @@ export class Editor {
     if (keepCaret && alike(page, this.page)) return;
     const caret = keepCaret ? this.selected()?.to : undefined;
     const line = caret ? this.page.lines[caret.line] : undefined;
+    // Another page starts without the caret, so a keyboard on the screen goes down with the page that it wrote on.
+    if (
+      !keepCaret &&
+      document.activeElement instanceof HTMLElement &&
+      this.root.contains(document.activeElement)
+    )
+      document.activeElement.blur();
     this.page = page;
     // Undoing past this point would also remove what another device wrote, so history restarts here.
     [this.past, this.future] = [[], []];
@@ -224,9 +231,15 @@ export class Editor {
     );
   }
 
+  /**
+   * Draws the lines again. The runs of text that are in the page stay in it: a run that left the page, or came
+   * into it, would move the focus, and iOS then starts its keyboard again in the middle of typing, which stops
+   * the app for a moment and loses keys of a hardware keyboard.
+   */
   private render(): void {
     this.abandon();
     this.armed = -1;
+    const runs = [...this.root.querySelectorAll<HTMLElement>(":scope > .text")];
     const children: HTMLElement[] = [];
     let run: HTMLElement | undefined;
     this.elements = this.page.lines.map((line) => {
@@ -236,14 +249,32 @@ export class Editor {
         children.push(element);
       } else {
         if (!run) {
-          run = this.run();
+          run = runs.shift() ?? this.run();
+          run.replaceChildren();
           children.push(run);
         }
         run.append(element);
       }
       return element;
     });
-    this.root.replaceChildren(...children);
+    this.place(children);
+  }
+
+  /** Makes `children` the children of the page's text, without moving those that are among them already. */
+  private place(children: readonly HTMLElement[]): void {
+    const kept = new Set<Node>(children);
+    let at = this.root.firstChild;
+    const drop = () => {
+      const gone = at;
+      at = at?.nextSibling ?? null;
+      gone?.remove();
+    };
+    for (const child of children) {
+      while (at && !kept.has(at)) drop();
+      if (child === at) at = at.nextSibling;
+      else this.root.insertBefore(child, at);
+    }
+    while (at) drop();
   }
 
   private run(): HTMLElement {
@@ -333,7 +364,8 @@ export class Editor {
       selection?.removeAllRanges();
       element.focus({ preventScroll: true });
     } else {
-      element.parentElement?.focus({ preventScroll: true });
+      const run = element.parentElement;
+      if (run !== document.activeElement) run?.focus({ preventScroll: true });
       const text = element.firstChild instanceof Text ? element.firstChild : undefined;
       const range = document.createRange();
       if (text) range.setStart(text, Math.min(place.at, text.length));
