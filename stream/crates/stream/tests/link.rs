@@ -42,8 +42,7 @@ impl Random {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        let share = (self.0 >> 11) as f64 / (1_u64 << 53) as f64;
-        share
+        (self.0 >> 11) as f64 / (1_u64 << 53) as f64
     }
 }
 
