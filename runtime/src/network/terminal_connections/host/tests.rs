@@ -814,7 +814,13 @@ fn owner_on_a_laptop(
     address: &str,
     storage: &std::path::Path,
     known: &[&crate::identity::pins::IdentityBundle],
-) -> (BackendClient, Credentials, DeviceKeys, String) {
+) -> (
+    BackendClient,
+    Credentials,
+    DeviceKeys,
+    String,
+    crate::identity::pins::IdentityBundle,
+) {
     let network = client(address, storage);
     let (laptop, bundle) = crate::projects::crypto_tests::person();
     let owner = bundle.user_id.clone();
@@ -830,14 +836,92 @@ fn owner_on_a_laptop(
             crate::identity::pins::Pins::without_time(bundle, &bundle.root().unwrap()).unwrap();
         network.keep_identity(&credentials, &bundle.user_id, &identity, "kept".to_owned());
     }
-    (network, credentials, laptop, owner)
+    (network, credentials, laptop, owner, bundle)
+}
+
+/// The identity of `bundle` after its device `by` approved the device `new`.
+fn approving(
+    bundle: &crate::identity::pins::IdentityBundle,
+    by: &DeviceKeys,
+    new: &DeviceKeys,
+) -> crate::identity::pins::IdentityBundle {
+    use crate::identity::{
+        device_cert::build_cert_for,
+        pins::{CertificateEnvelope, DeviceListEnvelope},
+        signed_device_list::{DeviceListEntry, SignedDeviceList, build_replacement_list},
+    };
+    use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+    let current =
+        SignedDeviceList::parse_body(&BASE64.decode(&bundle.device_list.body).unwrap()).unwrap();
+    let issued = current.issued_at_ms + 100;
+    let certificate = build_cert_for(
+        &bundle.user_id,
+        &new.device_id,
+        "Approved",
+        new.signing_public(),
+        &by.device_id,
+        by.signing_key(),
+        issued,
+        None,
+    )
+    .unwrap();
+    let mut entries = current.entries.clone();
+    entries.push(DeviceListEntry {
+        device_id: new.device_id.clone(),
+        signer_device_id: by.device_id.clone(),
+    });
+    let list = build_replacement_list(
+        &bundle.user_id,
+        current.generation,
+        &current.entries,
+        entries,
+        &by.device_id,
+        by.signing_key(),
+        issued,
+        None,
+    )
+    .unwrap();
+    let mut devices = bundle.devices.clone();
+    devices.push(CertificateEnvelope {
+        certificate: BASE64.encode(certificate.body_bytes),
+        certificate_signature: BASE64.encode(certificate.signature),
+    });
+    crate::identity::pins::IdentityBundle {
+        device_list: DeviceListEnvelope {
+            body: BASE64.encode(list.body_bytes),
+            signature: BASE64.encode(list.signature),
+        },
+        devices,
+        ..bundle.clone()
+    }
+}
+
+/// Puts into what the server says of the terminal a request to close it, which `signer` signed in
+/// the name of `device`.
+async fn asks_to_close(publication: &Publication, user: &str, device: &str, signer: &DeviceKeys) {
+    use crate::network::{crypto, wire::CloseRequest};
+    use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+    let mut dto = publication.dto.write().await;
+    let preimage = crypto::terminal_close_preimage(
+        &dto.owner_user_id,
+        dto.id,
+        dto.incarnation_id,
+        user,
+        device,
+    )
+    .unwrap();
+    dto.close_request = Some(CloseRequest {
+        user_id: user.to_owned(),
+        device_id: device.to_owned(),
+        signature: BASE64.encode(crypto::sign(signer.signing_key(), &preimage).unwrap()),
+    });
 }
 
 #[tokio::test]
 async fn only_a_device_with_the_key_that_the_identity_of_its_person_names_enters_a_terminal() {
     let address = server(|_| (304, String::new())).await;
     let storage = tempfile::tempdir().unwrap();
-    let (network, credentials, laptop, owner) = owner_on_a_laptop(&address, storage.path(), &[]);
+    let (network, credentials, laptop, owner, _) = owner_on_a_laptop(&address, storage.path(), &[]);
     let (publication, _host) = publication(&published(&owner, &laptop.device_id, None, &[]), &[]);
     let viewers = Viewers::default();
     let enters = async |device: &str, key: &[u8]| {
@@ -877,7 +961,7 @@ async fn the_host_serves_a_terminal_only_while_the_server_names_this_computer_th
     let said = Arc::new(std::sync::Mutex::new(String::new()));
     let given = Arc::clone(&said);
     let address = server(move |_| (200, given.lock().unwrap().clone())).await;
-    let (network, credentials, laptop, owner) = owner_on_a_laptop(&address, storage.path(), &[]);
+    let (network, credentials, laptop, owner, _) = owner_on_a_laptop(&address, storage.path(), &[]);
     let terminal = published(&owner, &laptop.device_id, None, &[]);
     let (publication, _host) = publication(&terminal, &[]);
 
@@ -918,7 +1002,7 @@ async fn the_review_cuts_each_view_that_lost_its_access_and_keeps_the_views_whil
         given.lock().unwrap()[usize::from(!terminal)].clone()
     })
     .await;
-    let (network, credentials, laptop, owner) = owner_on_a_laptop(&address, storage.path(), &[]);
+    let (network, credentials, laptop, owner, _) = owner_on_a_laptop(&address, storage.path(), &[]);
     let terminal = published(&owner, &laptop.device_id, None, &["friend"]);
     let answer = |terminal: (u16, String), identity: (u16, String)| {
         *answers.lock().unwrap() = [terminal, identity];
@@ -999,8 +1083,6 @@ async fn the_review_cuts_each_view_that_lost_its_access_and_keeps_the_views_whil
 
 #[tokio::test]
 async fn a_terminal_closes_only_on_a_request_that_a_device_of_a_person_with_access_signed() {
-    use crate::network::{crypto, wire::CloseRequest};
-    use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
     let (phone, outsider) = crate::projects::crypto_tests::person();
     let storage = tempfile::tempdir().unwrap();
     let friend_identity = Arc::new(std::sync::Mutex::new(503));
@@ -1014,27 +1096,14 @@ async fn a_terminal_closes_only_on_a_request_that_a_device_of_a_person_with_acce
         (*status.lock().unwrap(), String::new())
     })
     .await;
-    let (network, credentials, laptop, owner) =
+    let (network, credentials, laptop, owner, _) =
         owner_on_a_laptop(&address, storage.path(), &[&outsider]);
     let (publication, mut host) = publication(
         &published(&owner, &laptop.device_id, None, &["friend"]),
         &["friend"],
     );
-    let dto = publication.dto.read().await.clone();
     let asked = async |user: &str, device: &str, signer: &DeviceKeys| {
-        let preimage = crypto::terminal_close_preimage(
-            &dto.owner_user_id,
-            dto.id,
-            dto.incarnation_id,
-            user,
-            device,
-        )
-        .unwrap();
-        publication.dto.write().await.close_request = Some(CloseRequest {
-            user_id: user.to_owned(),
-            device_id: device.to_owned(),
-            signature: BASE64.encode(crypto::sign(signer.signing_key(), &preimage).unwrap()),
-        });
+        asks_to_close(&publication, user, device, signer).await;
         close_when_asked(&network, &publication, &credentials)
             .await
             .unwrap();
@@ -1076,6 +1145,64 @@ async fn a_terminal_closes_only_on_a_request_that_a_device_of_a_person_with_acce
         })
     ));
     assert_eq!(removed.load(Ordering::Relaxed), 3);
+}
+
+#[tokio::test]
+async fn the_host_reads_the_identity_again_when_the_one_that_it_keeps_does_not_name_a_device() {
+    let storage = tempfile::tempdir().unwrap();
+    let said = Arc::new(std::sync::Mutex::new(None::<String>));
+    let given = Arc::clone(&said);
+    let address = server(move |request| {
+        let identity = given.lock().unwrap().clone();
+        identity
+            .filter(|_| request.starts_with("GET /api/me/identity"))
+            .map_or_else(|| (304, String::new()), |identity| (200, identity))
+    })
+    .await;
+    let (network, credentials, laptop, owner, bundle) =
+        owner_on_a_laptop(&address, storage.path(), &[]);
+    network
+        .verify_bundle(&bundle, Some(bundle.root().unwrap()))
+        .await
+        .unwrap();
+    let (publication, mut host) =
+        publication(&published(&owner, &laptop.device_id, None, &[]), &[]);
+    let (phone, tablet) = (
+        DeviceKeys::generate().unwrap(),
+        DeviceKeys::generate().unwrap(),
+    );
+    let viewers = Viewers::default();
+    let enters = async |device: &DeviceKeys| {
+        admit(
+            &network,
+            &publication,
+            &credentials,
+            (&owner, &device.device_id),
+            device.signing_public(),
+            &viewers,
+        )
+        .await
+        .map_err(|refused| refused.code)
+    };
+
+    assert_eq!(enters(&phone).await, Err("access".to_owned()));
+    let with_the_phone = approving(&bundle, &laptop, &phone);
+    *said.lock().unwrap() = Some(serde_json::to_string(&with_the_phone).unwrap());
+    assert_eq!(enters(&phone).await, Ok(()));
+
+    let with_the_tablet = approving(&with_the_phone, &laptop, &tablet);
+    *said.lock().unwrap() = Some(serde_json::to_string(&with_the_tablet).unwrap());
+    asks_to_close(&publication, &owner, &tablet.device_id, &tablet).await;
+    close_when_asked(&network, &publication, &credentials)
+        .await
+        .unwrap();
+    assert!(matches!(
+        host.try_recv(),
+        Ok(HostRequest::Control {
+            control: TerminalControl::Close,
+            ..
+        })
+    ));
 }
 
 #[tokio::test]
