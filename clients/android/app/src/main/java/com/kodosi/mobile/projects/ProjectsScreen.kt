@@ -70,14 +70,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun ProjectsScreen(model: AppModel, open: (String) -> Unit) {
+fun ProjectsScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit) {
     val state by model.projects.state.collectAsStateWithLifecycle()
     val terminals by model.terminals.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
-        PageHeader(stringResource(R.string.projects), actions = {
+        PageHeader(stringResource(R.string.projects), back, actions = {
             ActionIcon(AppSymbol.REFRESH, R.string.refresh, model.projects::refresh)
             ActionIcon(AppSymbol.ADD, R.string.new_project, { creating = true })
         })

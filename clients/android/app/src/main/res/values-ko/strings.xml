@@ -96,6 +96,8 @@
     <string name="settings">설정</string>
     <string name="dosi">Dosi</string>
     <string name="my_notes">내 노트</string>
+    <string name="my_machines">내 컴퓨터</string>
+    <string name="next_to_terminals">터미널 옆</string>
     <string name="new_terminal">새 터미널</string>
     <string name="new_project">새 프로젝트</string>
     <string name="new_task">새 작업</string>

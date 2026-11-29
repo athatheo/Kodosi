@@ -1,0 +1,109 @@
+package com.kodosi.mobile.machines
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kodosi.mobile.AppModel
+import com.kodosi.mobile.R
+import com.kodosi.mobile.account.ComputerPower
+import com.kodosi.mobile.ui.AppIcon
+import com.kodosi.mobile.ui.AppSymbol
+import com.kodosi.mobile.ui.ButtonKind
+import com.kodosi.mobile.ui.ButtonSize
+import com.kodosi.mobile.ui.EmptyState
+import com.kodosi.mobile.ui.IconTile
+import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiTheme
+import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.ListButton
+import com.kodosi.mobile.ui.ListGroup
+import com.kodosi.mobile.ui.ListLine
+import com.kodosi.mobile.ui.PageHeader
+import com.kodosi.mobile.ui.TileTint
+
+/** The person's computers. A person with one computer gets its page with no list. */
+@Composable
+fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit) {
+    val account by model.account.state.collectAsStateWithLifecycle()
+    val colors = KodosiTheme.colors
+    val machines = account.machines
+    machines.singleOrNull()?.let {
+        ComputerScreen(model, it.deviceId, back)
+        return
+    }
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        PageHeader(stringResource(R.string.my_machines), back)
+        if (machines.isEmpty()) {
+            EmptyState(
+                stringResource(R.string.no_computer),
+                stringResource(R.string.no_computer_message),
+                AppSymbol.COMPUTER
+            )
+            return@Column
+        }
+        LazyColumn(
+            Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
+        ) {
+            item {
+                ListGroup {
+                    machines.forEach { machine ->
+                        val power = account.power[machine.deviceId]
+                        val online = machine.deviceId in account.onlineHosts
+                        ListButton({ open(machine.deviceId) }) {
+                            ListLine(
+                                machine.label,
+                                subtitle = computerKind(power, online).ifEmpty { null },
+                                leading = { IconTile(AppSymbol.COMPUTER, TileTint.graphite) }
+                            ) {
+                                if (power?.waking == true) {
+                                    Text(
+                                        stringResource(R.string.waking),
+                                        style = KodosiType.footnote,
+                                        color = colors.inkMuted
+                                    )
+                                } else if (power?.canWake == true) {
+                                    KodosiButton(
+                                        stringResource(R.string.wake_computer),
+                                        { model.account.wakeComputer(machine.deviceId) },
+                                        kind = ButtonKind.SECONDARY,
+                                        size = ButtonSize.SMALL
+                                    )
+                                }
+                                AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What a computer is and that it sleeps or is offline, as the few words under its name. */
+@Composable
+fun computerKind(power: ComputerPower?, online: Boolean): String = listOfNotNull(
+    when (power?.system) {
+        "mac" -> "Mac"
+        "windows" -> "Windows"
+        "linux" -> "Linux"
+        else -> null
+    },
+    when {
+        online -> null
+        power?.asleep == true -> stringResource(R.string.computer_asleep)
+        else -> stringResource(R.string.offline)
+    }
+).joinToString(" · ")

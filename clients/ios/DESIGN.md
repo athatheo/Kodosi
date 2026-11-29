@@ -4,8 +4,9 @@ The iOS app shares the [macOS visual system](../macos/DESIGN.md) adapted to nati
 navigation:
 
 - Text scales with Dynamic Type, and all touch targets are at least 44 pt.
-- Navigation uses a tab bar on iPhone and switches to a sidebar on iPad; navigation stacks use
-  large titles, sheets use detents, and lists support swipe actions and context menus.
+- Navigation uses the tab bar of the system on iPhone, which shrinks to the icon of the place in
+  view while a page scrolls, and switches to a sidebar on iPad; navigation stacks use large titles,
+  sheets use detents, and lists support swipe actions and context menus.
 - Terminals sit inside a rounded tile matching their host computer's light or dark theme, rendered
   in JetBrains Mono at a user-selected font size in Settings (independent of Dynamic Type). The
   accessory key row above the keyboard adopts the terminal's theme, while the chat view follows
@@ -16,6 +17,6 @@ navigation:
   what talking does, a stop key with a copper square in the place of the mic, and Send in its own
   place, whose ring fills during the pause that sends. Words that did not go out yet wait above it
   as your message.
-- My notes is paper in `lifted`: a sheet on iPhone, and on iPad a page with index tabs over the
-  dimmed app.
+- My notes is paper in `lifted`: on iPhone a sheet, or the whole page of its place in the bar, and
+  on iPad a page with index tabs over the dimmed app.
 - Desktop-only controls are omitted rather than shown disabled.

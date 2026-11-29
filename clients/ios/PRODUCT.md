@@ -51,17 +51,24 @@ Mac is on your clipboard too, and pasting there brings your clipboard along.
 While the iPhone or iPad runs hot, the shared browser and the screen show a softer picture, and a
 sharp one again once it cools down.
 
+### Three keys on a narrow screen
+A narrow bar has room for three keys without crowding: Terminals, one place that you choose, and
+More. Dosi stands beside Terminals at first, and a setting puts Projects, My notes or My machines
+there instead. The page of More lists the places with no key, with Settings after them. A wide iPad
+screen shows each place as a tab and has no More.
+
 ### My notes
-My notes opens from Settings: as a sheet on an iPhone, and on an iPad as a page over the dimmed
-app, where an Apple Pencil draws wherever the page is empty.
+On a narrow screen, My notes is a place of the bar when you choose it there, and else a sheet that
+opens from More. On a wide iPad screen it opens from Settings as a page over the dimmed app, where
+an Apple Pencil draws wherever the page is empty.
 
 ### Remote Dosi
 Dosi runs on your computers. You pick which of your computers to message, and that machine's Dosi
 handles the turn.
 
 ### Waking a computer
-Each of your computers has a page, opened from Settings or from its name in the Terminals list, to
-wake it, test its wake, put it to sleep and choose when it stays awake. The page also shows what the
+My machines lists your computers. Each has a page, which also opens from Settings and from its name
+in the Terminals list, to wake it, check its wake, put it to sleep and choose when it stays awake. The page also shows what the
 computer runs and the agents on it. iOS lets only apps with a special entitlement send the wake
 signal, so an iPhone or iPad never sends it. It asks one of your awake computers on the network of
 the sleeping computer.

@@ -1,4 +1,4 @@
-package com.kodosi.mobile.settings
+package com.kodosi.mobile.machines
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +64,7 @@ private val awakeChoices = listOf(
 )
 
 @Composable
-fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
+fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
     val account by model.account.state.collectAsStateWithLifecycle()
     val colors = KodosiTheme.colors
     val scope = rememberCoroutineScope()
@@ -78,7 +78,7 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
     val launched by launcher.state.collectAsStateWithLifecycle()
     val agents = if (online) launched.agents else emptyList()
     LaunchedEffect(device == null) {
-        if (device == null) back()
+        if (device == null) back?.invoke()
     }
     LaunchedEffect(launcher, online) {
         if (!online) return@LaunchedEffect
@@ -106,19 +106,7 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
                 ) {
                     IconTile(AppSymbol.COMPUTER, TileTint.graphite, 56.dp)
                     Text(device.label, style = KodosiType.title, color = colors.ink, textAlign = TextAlign.Center)
-                    val kind = listOfNotNull(
-                        when (power?.system) {
-                            "mac" -> "Mac"
-                            "windows" -> "Windows"
-                            "linux" -> "Linux"
-                            else -> null
-                        },
-                        when {
-                            online -> null
-                            power?.asleep == true -> stringResource(R.string.computer_asleep)
-                            else -> stringResource(R.string.offline)
-                        }
-                    ).joinToString(" · ")
+                    val kind = computerKind(power, online)
                     if (kind.isNotEmpty()) {
                         Text(kind, style = KodosiType.footnote, color = colors.inkMuted, textAlign = TextAlign.Center)
                     }

@@ -106,10 +106,11 @@ terminales oscuros aunque Kodosi esté en modo claro, activa **Mantener los term
 ### Mis notas
 
 Una vez que hayas iniciado sesión, pulsa ⌘P o elige **Mis notas** en el menú situado junto a tu
-cuenta para abrir tu propio cuaderno sobre la ventana. En iPhone, iPad y Android, es la primera fila
-de **Ajustes**. Tus notas son solo tuyas: están cifradas de extremo a extremo, se mantienen
-sincronizadas en tus dispositivos, y nadie con quien compartas un terminal o un proyecto puede
-verlas.
+cuenta para abrir tu propio cuaderno sobre la ventana. En un teléfono, está en **Más**; para tenerlo
+en la barra junto a **Terminales**, elígelo en **Ajustes › Junto a Terminales**. En un iPad o una
+tableta Android, es la primera fila de **Ajustes**. Tus notas son solo tuyas: están cifradas de
+extremo a extremo, se mantienen sincronizadas en tus dispositivos, y nadie con quien compartas un
+terminal o un proyecto puede verlas.
 
 - **Días** tiene una página para cada día. Escribe en la primera línea para qué es el día y debajo
   tus tareas, y cambia de día con la fila de la semana de la parte inferior. Las tareas que dejes
@@ -365,10 +366,10 @@ volver a suspenderse unos minutos después de que sus agentes terminen. Un agent
 respuesta no lo mantiene despierto. Para cambiarlo, elige **Mis equipos** en el menú situado junto a
 tu cuenta, selecciona el ordenador y ajusta **Mantener despierto**: **Mientras trabajan los
 agentes**, **Siempre** o **Nunca**. Un clic derecho sobre un ordenador en la barra lateral ofrece
-**Ajustes del equipo**, que abre **Mis equipos** en ese ordenador. En un teléfono, toca el ordenador
-para abrir su página. **Siempre** mantiene un ordenador despierto solo mientras está enchufado; con
-batería, se mantiene despierto mientras trabajan los agentes. Siempre puedes suspender un ordenador
-tú mismo.
+**Ajustes del equipo**, que abre **Mis equipos** en ese ordenador. En un teléfono, **Mis equipos**
+está en **Más**: toca un ordenador para abrir su página. **Siempre** mantiene un ordenador despierto
+solo mientras está enchufado; con batería, se mantiene despierto mientras trabajan los agentes.
+Siempre puedes suspender un ordenador tú mismo.
 
 Para suspender otro de tus ordenadores, haz clic en **Suspender…** en él, en **Mis equipos** (en un
 teléfono, en su página). Sus terminales se pausan hasta que se reactive. Si nada pudiera reactivarlo

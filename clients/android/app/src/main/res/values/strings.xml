@@ -104,6 +104,8 @@
     <string name="settings">Settings</string>
     <string name="dosi">Dosi</string>
     <string name="my_notes">My notes</string>
+    <string name="my_machines">My machines</string>
+    <string name="next_to_terminals">Next to Terminals</string>
     <string name="new_terminal">New terminal</string>
     <string name="new_project">New project</string>
     <string name="new_task">New task</string>

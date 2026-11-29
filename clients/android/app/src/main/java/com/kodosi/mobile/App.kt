@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +71,8 @@ import androidx.window.core.layout.WindowSizeClass
 import com.kodosi.mobile.canvas.CanvasScreen
 import com.kodosi.mobile.canvas.canvasPart
 import com.kodosi.mobile.dosi.DosiScreen
+import com.kodosi.mobile.machines.ComputerScreen
+import com.kodosi.mobile.machines.MachinesScreen
 import com.kodosi.mobile.notes.NotesDesk
 import com.kodosi.mobile.notes.NotesScreen
 import com.kodosi.mobile.onboarding.OnboardingScreen
@@ -77,7 +80,6 @@ import com.kodosi.mobile.people.FriendScreen
 import com.kodosi.mobile.people.PeopleScreen
 import com.kodosi.mobile.projects.ProjectScreen
 import com.kodosi.mobile.projects.ProjectsScreen
-import com.kodosi.mobile.settings.ComputerScreen
 import com.kodosi.mobile.settings.LicensesScreen
 import com.kodosi.mobile.settings.SettingsScreen
 import com.kodosi.mobile.sharing.SharingQuestion
@@ -85,7 +87,6 @@ import com.kodosi.mobile.terminals.NewTerminalRequest
 import com.kodosi.mobile.terminals.NewTerminalSheet
 import com.kodosi.mobile.terminals.TerminalScreen
 import com.kodosi.mobile.terminals.TerminalsScreen
-import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiNavigation
@@ -201,13 +202,20 @@ private data class Destination(val kind: String, val id: String = "", val part: 
 @Composable
 private fun Home(model: AppModel) {
     val colors = KodosiTheme.colors
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val stacks = listOf(
-        rememberNavBackStack(Destination("terminals")),
-        rememberNavBackStack(Destination("projects")),
-        rememberNavBackStack(Destination("dosi")),
-        rememberNavBackStack(Destination("settings"))
-    )
+    val adaptive = currentWindowAdaptiveInfoV2()
+    val compact = !adaptive.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    var chosen by rememberSaveable { mutableIntStateOf(Place.TERMINALS.ordinal) }
+    // A wide window has a key for each place and opens My notes from its Settings, so it shows neither as a place.
+    val place = Place.entries[chosen].takeUnless { !compact && (it == Place.MORE || it == Place.NOTES) }
+        ?: Place.TERMINALS
+    val tab = place.ordinal
+    // How the place in view came: 1 from the page that lists it, -1 back to that page, 0 by its own key.
+    var step by remember { mutableIntStateOf(0) }
+    fun show(next: Place, by: Int = 0) {
+        step = by
+        chosen = next.ordinal
+    }
+    val stacks = Place.entries.map { rememberNavBackStack(Destination(it.kind)) }
     val stack = stacks[tab]
     val terminals by model.terminals.state.collectAsStateWithLifecycle()
     val visibleTerminal = (stack.lastOrNull() as? Destination)?.takeIf {
@@ -305,27 +313,34 @@ private fun Home(model: AppModel) {
         )
     }
     var starting by remember { mutableStateOf<NewTerminalRequest?>(null) }
-    val titles = listOf(R.string.terminals, R.string.projects, R.string.dosi, R.string.settings)
-    val symbols = listOf(AppSymbol.TERMINAL, AppSymbol.PROJECTS, AppSymbol.DOSI, AppSymbol.SETTINGS)
     val waiting = terminals.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
-    val counts = listOf(
-        waiting,
-        projects.badge,
-        dosi.badge,
-        people.incoming.size + account.requests.size + if (account.reset?.thisDevice == false) 1 else 0
-    )
+    val count: (Place) -> Int = {
+        when (it) {
+            Place.TERMINALS -> waiting
+
+            Place.PROJECTS -> projects.badge
+
+            Place.DOSI -> dosi.badge
+
+            Place.SETTINGS ->
+                people.incoming.size + account.requests.size + if (account.reset?.thisDevice == false) 1 else 0
+
+            Place.MACHINES, Place.NOTES, Place.MORE -> 0
+        }
+    }
     LaunchedEffect(target) {
         val requested = target ?: return@LaunchedEffect
         val shown = model.resolve(requested)
         starting = null
-        tab = 0
-        while (stacks[0].size > 1) stacks[0].removeAt(stacks[0].lastIndex)
-        shown?.let { openTerminal(it.id, 0) }
+        show(Place.TERMINALS)
+        val entries = stacks[Place.TERMINALS.ordinal]
+        while (entries.size > 1) entries.removeAt(entries.lastIndex)
+        shown?.let { openTerminal(it.id, Place.TERMINALS.ordinal) }
         if (model.terminalTarget.value == requested) model.terminalTarget.value = null
     }
     fun showFriends() {
-        tab = 3
-        val settings = stacks[3]
+        show(Place.SETTINGS)
+        val settings = stacks[Place.SETTINGS.ordinal]
         if ((settings.lastOrNull() as? Destination)?.kind != "friends") {
             while (settings.size > 1) settings.removeAt(settings.lastIndex)
             settings.add(Destination("friends"))
@@ -337,12 +352,21 @@ private fun Home(model: AppModel) {
     }
     var addingFriend by rememberSaveable { mutableStateOf(false) }
     var notesOnDesk by rememberSaveable { mutableStateOf(false) }
-    val adaptive = currentWindowAdaptiveInfoV2()
-    val compact = !adaptive.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val back = {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
         Unit
     }
+    // A narrow bar has room for three keys. Its last key opens the page that lists the places with no key.
+    val companion = Place.companion(preferences.barCompanion)
+    val keys = if (compact) {
+        listOf(Place.TERMINALS, companion, Place.MORE)
+    } else {
+        listOf(Place.TERMINALS, Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.SETTINGS)
+    }
+    val rest = listOf(Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.NOTES).filter { it != companion }
+    // The first page of a place with no key goes back to the page that lists it.
+    val toList = { show(Place.MORE, by = -1) }.takeIf { place !in keys }
+    BackHandler(toList != null && stack.size == 1) { toList?.invoke() }
     val terminal: (String) -> Unit = { openTerminal(it, tab) }
     val fading = fade<Float>()
     val sliding = fade<IntOffset>()
@@ -355,6 +379,8 @@ private fun Home(model: AppModel) {
             transitionSpec = {
                 if (initialState.root() == targetState.root()) {
                     push(shift, fading, sliding)
+                } else if (step != 0) {
+                    push(shift * step, fading, sliding)
                 } else {
                     fadeIn(fading) togetherWith fadeOut(fading)
                 }
@@ -380,7 +406,13 @@ private fun Home(model: AppModel) {
                             }
                         )
 
-                        "projects" -> ProjectsScreen(model) { stack.add(Destination("project", it)) }
+                        "more" -> MoreScreen(rest, count) {
+                            if (it == Place.NOTES) stack.add(Destination("notes")) else show(it, by = 1)
+                        }
+
+                        "machines" -> MachinesScreen(model, toList) { stack.add(Destination("computer", it)) }
+
+                        "projects" -> ProjectsScreen(model, toList) { stack.add(Destination("project", it)) }
 
                         "project" -> ProjectScreen(model, destination.id, back, terminal) {
                             starting =
@@ -396,7 +428,7 @@ private fun Home(model: AppModel) {
 
                         "friend" -> FriendScreen(model, destination.id, back, terminal)
 
-                        "dosi" -> DosiScreen(model) { kind, value ->
+                        "dosi" -> DosiScreen(model, toList) { kind, value ->
                             when (kind) {
                                 "terminal" -> model.terminals.state.value.sessions.firstOrNull {
                                     it.id == value || it.name == value
@@ -406,9 +438,9 @@ private fun Home(model: AppModel) {
                                     stack.add(Destination("project", it.id))
                                 }
 
-                                "terminals" -> tab = 0
+                                "terminals" -> show(Place.TERMINALS)
 
-                                "projects" -> tab = 1
+                                "projects" -> show(Place.PROJECTS)
 
                                 "url" -> links.open(value)
                             }
@@ -416,13 +448,9 @@ private fun Home(model: AppModel) {
 
                         "settings" -> SettingsScreen(
                             model,
-                            notes = {
-                                if (compact) {
-                                    stack.add(Destination("notes"))
-                                } else {
-                                    notesOnDesk = true
-                                }
-                            },
+                            back = toList,
+                            narrow = compact,
+                            notes = { notesOnDesk = true },
                             friends = { stack.add(Destination("friends")) },
                             licenses = { stack.add(Destination("licenses")) },
                             computer = { stack.add(Destination("computer", it)) }
@@ -432,7 +460,10 @@ private fun Home(model: AppModel) {
 
                         "licenses" -> LicensesScreen(back)
 
-                        "notes" -> NotesScreen(model) { stack.remove(destination) }
+                        // My notes are a place of the bar, or a page over the place in view that Back lowers.
+                        "notes" -> NotesScreen(model) {
+                            if (stack.size > 1) stack.remove(destination) else show(Place.TERMINALS)
+                        }
 
                         "terminal" -> TerminalScreen(
                             model,
@@ -463,7 +494,8 @@ private fun Home(model: AppModel) {
         )
     }
     val destination = (stack.lastOrNull() as? Destination)?.kind
-    val fullScreen = destination in setOf("terminal", "canvas", "notes") || (destination == "project" && compact)
+    val fullScreen = destination in setOf("terminal", "canvas") || (destination == "notes" && stack.size > 1) ||
+        (destination == "project" && compact)
     val layoutType = if (fullScreen) {
         NavigationSuiteType.None
     } else if (compact) {
@@ -476,12 +508,14 @@ private fun Home(model: AppModel) {
         navigationSuite = {
             if (!fullScreen) {
                 KodosiNavigation(
-                    titles.mapIndexed { index, title ->
-                        NavigationItem(stringResource(title), symbols[index], counts[index])
+                    keys.map {
+                        // The last key of a narrow bar counts for the places that it lists.
+                        val calls = if (it == Place.MORE) (rest + Place.SETTINGS).sumOf(count) else count(it)
+                        NavigationItem(stringResource(it.title), it.symbol, calls)
                     },
-                    tab,
+                    keys.indexOf(place).takeIf { it >= 0 } ?: keys.lastIndex,
                     rail = !compact
-                ) { tab = it }
+                ) { show(keys[it]) }
             }
         }
     ) {
@@ -496,7 +530,7 @@ private fun Home(model: AppModel) {
             Modifier.fillMaxSize().then(pane).then(
                 if (layoutType == NavigationSuiteType.NavigationBar) {
                     Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                } else if (destination == "notes") {
+                } else if (fullScreen && destination == "notes") {
                     // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of the
                     // keyboard.
                     Modifier
