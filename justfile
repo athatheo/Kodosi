@@ -388,7 +388,15 @@ linux-build:
 
 # Lint and test the Linux app and check its dependency pins and license evidence.
 [group('linux')]
+[linux]
 linux-check: (turn "--justfile clients/qt/justfile check")
+
+# Run linux-check on the Linux computer that `git config kodosi.linux-check` names.
+[group('linux')]
+[macos]
+[windows]
+linux-check:
+    @python3 scripts/remote-check.py linux-check
 
 # Sync new Linux and Windows app strings into the translation files.
 [group('linux')]
@@ -422,10 +430,10 @@ sign-in-check-steps: bun-install translations-check
     cd sign-in && bun ci && bun run lint && bun run format:check && bun run build
     sign-in/extension/maven.sh -q verify
 
-# Test the release update-site and Kodosi Browser feed scripts.
-[group('release')]
-release-test:
-    python3 -m unittest scripts/tests/test_update_site.py scripts/tests/test_engine_feed.py
+# Test the release update-site and Kodosi Browser feed scripts, and the script that picks the checks.
+[group('tools')]
+scripts-test:
+    python3 -m unittest scripts/tests/test_update_site.py scripts/tests/test_engine_feed.py scripts/tests/test_check.py
 
 # Remove the Xcode builds of deleted worktrees and the tools of old pins (--dry-run lists them).
 [group('tools')]

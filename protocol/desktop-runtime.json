@@ -7438,6 +7438,63 @@
               }
             ]
           },
+          "face": {
+            "oneOf": [
+              {
+                "const": "terminal"
+              },
+              {
+                "const": "chat"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "session.face"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "sessionId",
+          "face"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expectedRuntimeIncarnationId": {
             "type": "string"
           },
@@ -14062,6 +14119,16 @@
                   },
                   "type": "array"
                 },
+                "shownFace": {
+                  "oneOf": [
+                    {
+                      "const": "terminal"
+                    },
+                    {
+                      "const": "chat"
+                    }
+                  ]
+                },
                 "stalled": {
                   "type": "boolean"
                 },
@@ -14134,6 +14201,7 @@
                 "prompt",
                 "repository",
                 "working",
+                "shownFace",
                 "look",
                 "id",
                 "incarnationId",
@@ -20295,7 +20363,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 121,
+  "protocolVersion": 122,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

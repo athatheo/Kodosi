@@ -28,7 +28,7 @@ fn kept(fields: serde_json::Value) -> SessionEntry {
         "id": Uuid::nil(), "incarnationId": Uuid::nil(), "kind": "local", "name": "Fix login",
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "working": false, "sharedWith": [], "attention": false,
-        "connectedUsers": [], "hidden": false, "look": "dark",
+        "connectedUsers": [], "hidden": false, "look": "dark", "shownFace": "terminal",
     });
     if let (Some(entry), serde_json::Value::Object(fields)) = (entry.as_object_mut(), fields) {
         entry.extend(fields);

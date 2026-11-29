@@ -4,10 +4,8 @@
 #include "presentation/CanvasModel.hpp"
 #include "runtime/RuntimeBridge.hpp"
 
-#include <QBuffer>
 #include <QClipboard>
 #include <QGuiApplication>
-#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>

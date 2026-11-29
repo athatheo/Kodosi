@@ -147,11 +147,7 @@ pub(crate) struct TerminalSession {
 }
 
 impl TerminalSession {
-    #[expect(
-        clippy::too_many_arguments,
-        clippy::too_many_lines,
-        reason = "the parts of one new terminal"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "the parts of one new terminal")]
     pub(crate) async fn spawn(
         id: Uuid,
         incarnation_id: Uuid,
@@ -1684,7 +1680,6 @@ impl LocalActor {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "one dispatch for every request")]
     async fn command(&mut self, command: Request) -> Option<Text> {
         match command {
             Request::Subscribe(reply) => {
@@ -2092,7 +2087,6 @@ impl LocalActor {
         });
     }
 
-    #[expect(clippy::too_many_lines, reason = "one match applies every control")]
     async fn host_control(
         &mut self,
         connection_id: Uuid,

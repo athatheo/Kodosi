@@ -412,7 +412,7 @@ struct AgentLauncher: View {
                     command: command, agent: agent, prompt: first,
                 )
                 if agent?.chat == true, let id {
-                    deps.workbench.pickFace(.chat, for: id, over: nil)
+                    deps.pickFace(.chat, for: id)
                 }
                 deps.workbench.launcherDraft = LauncherDraft()
                 started()

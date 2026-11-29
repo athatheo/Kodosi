@@ -235,7 +235,8 @@ restart.
 The host also reports which view an agent primarily runs in (terminal vs. chat, such as
 Antigravity ACP chat, switching back to terminal while waiting for sign-in). Clients open on that
 default view, and a user's manual toggle sticks unless the agent explicitly signals a view change
-(for example, switching back to the terminal for sign-in).
+(for example, switching back to the terminal for sign-in). Each device's runtime keeps its own
+toggles and tells its client which view to show, so the rule is the same in every client.
 
 Chat never reads the terminal screen or synthesizes keystrokes, so terminal UI changes in an agent
 don't break it. Every event field is optional, and agents without chat hooks still work normally in

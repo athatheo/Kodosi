@@ -38,10 +38,11 @@ struct DeviceTrustCard: View {
                 hint: "On your computer, open Kodosi Settings. Under Add a device, choose Show a code. Then point the camera at the code.",
                 other: "This is not a code from Add a device.",
                 identifier: "deviceTrust.scan", accepts: { DeviceCode.scanned(in: $0, for: .join) },
-            ) { code in
-                scanning = false
-                model.account.joinDevice(scanned: code)
-            })
+                found: { code in
+                    scanning = false
+                    model.account.joinDevice(scanned: code)
+                },
+            ))
         }
     }
 }

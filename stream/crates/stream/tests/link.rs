@@ -42,9 +42,7 @@ impl Random {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        #[expect(clippy::cast_precision_loss, reason = "53 random bits")]
-        let share = (self.0 >> 11) as f64 / (1_u64 << 53) as f64;
-        share
+        (self.0 >> 11) as f64 / (1_u64 << 53) as f64
     }
 }
 
@@ -192,7 +190,6 @@ struct Outcome {
     sent_again: usize,
 }
 
-#[expect(clippy::too_many_lines, reason = "one simulation loop")]
 fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
     let start = Instant::now();
     let one_way = case.rtt / 2;
@@ -279,11 +276,9 @@ fn run(case: Case, loss: f64, seed: u64, stall: Option<Duration>) -> Outcome {
         }
 
         // The host's send task: the pacer takes shards as its rate allows, into the bottleneck.
-        #[expect(clippy::cast_precision_loss, reason = "bitrates")]
         let earned = pacing as f64 * STEP.as_secs_f64() / 8.0;
         tokens = (tokens + earned).min(BURST);
         while let Some(shard) = packer.next(now) {
-            #[expect(clippy::cast_precision_loss, reason = "packet sizes")]
             let bytes = (shard.len() + PACKET_BYTES) as f64;
             if tokens < bytes {
                 break;

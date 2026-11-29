@@ -4,9 +4,6 @@
 #include "presentation/SessionCatalogModel.hpp"
 #include <QEvent>
 #include <QGuiApplication>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QScreen>
 #include <QWindow>
 #include <algorithm>
@@ -332,64 +329,6 @@ void DesktopStateModel::dismissNote(const QString& id, const QString& note)
     m_dismissedNotes.insert(id, note);
     emit dismissedNotesChanged();
 }
-QVariantMap DesktopStateModel::faces() const
-{
-    QVariantMap faces;
-    for (const auto& pick : m_faces)
-        faces.insert(pick.id, pick.face);
-    return faces;
-}
-void DesktopStateModel::pickFace(const QString& id, const QString& face)
-{
-    const auto session = m_sessions ? m_sessions->session(id) : std::nullopt;
-    auto picks = m_faces;
-    picks.removeIf([&id](const FacePick& pick) { return pick.id == id; });
-    picks.append({ .id = id,
-        .face = face,
-        .over = session ? session->face : QString {},
-        .computer = session ? Computer { session->ownerUserId, session->hostDeviceId } : Computer {} });
-    picks.remove(0, std::max<qsizetype>(0, picks.size() - 64));
-    keepFaces(std::move(picks));
-}
-void DesktopStateModel::keepFaces(QList<FacePick> picks)
-{
-    if (picks == m_faces)
-        return;
-    m_faces = std::move(picks);
-    emit facesChanged();
-    if (m_stageKey.isEmpty())
-        return;
-    QJsonArray entries;
-    for (const auto& pick : std::as_const(m_faces)) {
-        entries.append(QJsonObject { { QStringLiteral("id"), pick.id },
-            { QStringLiteral("face"), pick.face },
-            { QStringLiteral("over"), pick.over },
-            { QStringLiteral("owner"), pick.computer.owner },
-            { QStringLiteral("host"), pick.computer.host } });
-    }
-    m_settings->setValue(QStringLiteral("faces/") + m_stageKey.mid(QStringLiteral("stage/").size()),
-        QJsonDocument(entries).toJson(QJsonDocument::Compact));
-}
-// The pick of a terminal that the list does not have stays, because its computer can be away.
-void DesktopStateModel::followFaces()
-{
-    QList<FacePick> kept;
-    for (auto pick : std::as_const(m_faces)) {
-        auto session = m_sessions->session(pick.id);
-        if (!session) {
-            if (const auto next = m_sessions->restartedAs(pick.id, pick.computer.owner, pick.computer.host))
-                session = m_sessions->session(*next);
-        }
-        if (session) {
-            if (!session->face.isEmpty() && session->face != pick.over)
-                continue;
-            pick.id = session->id;
-            pick.computer = { session->ownerUserId, session->hostDeviceId };
-        }
-        kept.append(pick);
-    }
-    keepFaces(std::move(kept));
-}
 void DesktopStateModel::switchAccount(const QString& userId)
 {
     saveStage();
@@ -425,16 +364,6 @@ void DesktopStateModel::switchAccount(const QString& userId)
     emit notedOutsideChanged();
     m_dismissedNotes.clear();
     emit dismissedNotesChanged();
-    m_faces.clear();
-    const auto saved = QJsonDocument::fromJson(m_settings->value(QStringLiteral("faces/") + suffix).toByteArray()).array();
-    for (const auto& entry : saved) {
-        const auto object = entry.toObject();
-        m_faces.append({ .id = object.value(QStringLiteral("id")).toString(),
-            .face = object.value(QStringLiteral("face")).toString(),
-            .over = object.value(QStringLiteral("over")).toString(),
-            .computer = { object.value(QStringLiteral("owner")).toString(), object.value(QStringLiteral("host")).toString() } });
-    }
-    emit facesChanged();
 }
 void DesktopStateModel::noteClosing(const QString& id)
 {
@@ -571,7 +500,6 @@ void DesktopStateModel::reconcile()
     }
     if (notesChanged)
         emit dismissedNotesChanged();
-    followFaces();
     reconcileCanvas();
     followPins();
     const auto followed = follow();

@@ -42,6 +42,7 @@ mod catalog;
 mod changes;
 mod commands;
 mod dosi;
+mod faces;
 #[cfg(feature = "host")]
 mod look;
 #[cfg(feature = "host")]
@@ -1334,6 +1335,7 @@ struct Runtime {
     attention: attention::Attention,
     project_latest: HashMap<String, u64>,
     project_seen: project_seen::ProjectSeen,
+    faces: faces::Faces,
     wakes: wake::Wakes,
     reconnect: HashMap<Uuid, Reconnect>,
     typing: HashMap<Uuid, usize>,
@@ -1385,10 +1387,6 @@ fn dosi_engine(
     )
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "makes every part of the runtime before its loop starts"
-)]
 pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let network = BackendClient::new(BackendConfig {
         api_url: config.backend_url.clone(),
@@ -1401,6 +1399,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     })?;
     let network_events = network.events();
     let project_seen = project_seen::ProjectSeen::load(&config.data_root);
+    let faces = faces::Faces::load(&config.data_root);
     let wakes = wake::Wakes::load(&config.data_root);
     let scope = Scope {
         user: None,
@@ -1525,6 +1524,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         attention: attention::Attention::default(),
         project_latest: HashMap::new(),
         project_seen,
+        faces,
         wakes,
         reconnect: HashMap::new(),
         typing: HashMap::new(),
@@ -1739,6 +1739,7 @@ impl Runtime {
         entries.sort_by(|left, right| left.id.cmp(&right.id));
         for entry in &mut entries {
             entry.attention = self.attention.signed(&entry.id);
+            entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
             show_program(entry);
         }
         entries
@@ -1781,8 +1782,10 @@ impl Runtime {
         }
         self.attention
             .retain(&entries.iter().map(|entry| entry.id.clone()).collect());
+        self.faces.follow(self.scope.user.as_deref(), &entries);
         for entry in &mut entries {
             entry.attention = self.attention.signed(&entry.id);
+            entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
         }
         #[cfg(feature = "host")]
         self.share_marks();
@@ -2365,6 +2368,7 @@ impl Runtime {
         #[cfg(feature = "host")]
         self.power.saved().await;
         self.project_seen.saved().await;
+        self.faces.saved().await;
         self.wakes.saved().await;
         self.network.shutdown().await;
     }
@@ -3885,10 +3889,6 @@ impl Runtime {
             .is_some_and(|connection| connection.is_interrupted() && !connection.is_closed())
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "every field of a terminal on another computer"
-    )]
     fn remote_entry(&self, remote: RemoteSession) -> SessionEntry {
         let is_owner = self.scope.user.as_deref() == Some(remote.owner_user_id.as_str());
         let connection_state = if self
@@ -3957,6 +3957,7 @@ impl Runtime {
                 .filter(|_| live)
                 .and_then(|entry| entry.canvas.clone()),
             face: previous.filter(|_| live).and_then(|entry| entry.face),
+            shown_face: crate::terminal::TerminalFace::Terminal,
             helpers: previous
                 .filter(|_| remote.online)
                 .map_or(0, |entry| entry.helpers),
@@ -4036,10 +4037,6 @@ impl Runtime {
         self.retire_publications();
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one match routes every terminal change"
-    )]
     fn change(&mut self, change: SessionChange) {
         match change {
             SessionChange::RemoteEnded { id, instance_id } => {

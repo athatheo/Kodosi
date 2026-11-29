@@ -514,10 +514,6 @@ impl BackendClient {
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "closed command dispatch keeps retained surface mapping in one place"
-    )]
     async fn dispatch(&self, operation: &str, args: Value) -> Result<BackendReply> {
         if matches!(
             operation,

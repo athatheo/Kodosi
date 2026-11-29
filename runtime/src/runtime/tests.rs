@@ -492,11 +492,11 @@ async fn generic_terminal_command_cannot_bypass_subscription_admission() {
     drop(runtime);
 }
 
-#[expect(clippy::too_many_lines, reason = "one runtime with each of its parts")]
 fn registry_fixture() -> (Runtime, tempfile::TempDir) {
     let root = tempfile::tempdir().unwrap();
     let config = Config::isolated(&kodosi_os::fs::canonicalize(root.path()).unwrap()).unwrap();
     let project_seen = project_seen::ProjectSeen::load(&config.data_root);
+    let faces = faces::Faces::load(&config.data_root);
     let wakes = wake::Wakes::load(&config.data_root);
     let network = BackendClient::new(BackendConfig {
         api_url: config.backend_url.clone(),
@@ -615,6 +615,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             attention: attention::Attention::default(),
             project_latest: HashMap::new(),
             project_seen,
+            faces,
             wakes,
         },
         root,
@@ -882,6 +883,36 @@ async fn an_app_that_fell_behind_gets_the_whole_state_again_also_after_an_accoun
         .collect();
     assert_eq!(heard, snapshot);
     assert!(heard.iter().any(|(kind, ..)| *kind == "sessions.snapshot"));
+}
+
+#[tokio::test]
+async fn an_app_that_picks_a_face_gets_the_list_with_it_before_the_answer() {
+    let (mut runtime, _root) = registry_fixture();
+    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let mut events = runtime.events.subscribe();
+    runtime.replace_remotes(vec![remote.clone()]);
+    assert_eq!(
+        events.try_recv().unwrap().event.kind(),
+        "sessions.snapshot",
+        "the pick comes inside the pace of this list"
+    );
+    let pick = CommandEnvelope {
+        account_user_id: runtime.scope.user.clone(),
+        account_epoch: runtime.scope.epoch,
+        computer: None,
+        command: Command::PickFace {
+            request_id: Uuid::now_v7().to_string(),
+            session_id: remote.id.to_string(),
+            face: crate::terminal::TerminalFace::Chat,
+        },
+    };
+    runtime.command(&pick, Uuid::now_v7(), CancellationToken::new(), Origin::App);
+    let heard: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
+        .map(|event| serde_json::to_value(event).unwrap())
+        .collect();
+    let kinds: Vec<_> = heard.iter().map(|event| event["type"].clone()).collect();
+    assert_eq!(kinds, ["sessions.snapshot", "session.result"]);
+    assert_eq!(heard[0]["sessions"][0]["shownFace"], "chat");
 }
 
 struct OpenDocument {
@@ -1902,6 +1933,12 @@ async fn complete_next_job(runtime: &mut Runtime) {
     runtime.complete(job);
 }
 
+async fn complete_next_job_for_an_account_that_left(runtime: &mut Runtime) {
+    let mut job = runtime.jobs.join_next().await.unwrap().unwrap();
+    job.scope.epoch += 1;
+    runtime.complete(job);
+}
+
 fn host_notice(runtime: &mut Runtime, remote: &RemoteSession, online: bool) {
     let generation = runtime.network.generation();
     runtime.network_event(BackendEvent {
@@ -2556,6 +2593,7 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "working": false, "sharedWith": [], "attention": false,
         "connectedUsers": [], "hidden": false, "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     runtime.local.insert(
@@ -3479,10 +3517,6 @@ fn sharing_fixture() -> Sharing {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one question from its asking to the share that it lets through"
-)]
 #[tokio::test]
 async fn a_share_that_the_kodosi_command_widens_waits_for_the_app_then_goes_to_its_computer() {
     let Sharing {
@@ -3804,7 +3838,6 @@ async fn a_question_comes_only_after_the_checks_that_this_device_can_make() {
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "one case of each rule")]
 #[tokio::test]
 async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
     let (mut runtime, _root) = registry_fixture();
@@ -4178,13 +4211,37 @@ async fn a_device_joins_the_account_only_with_the_owners_ok_in_the_app() {
         Some("No device has this code.".to_owned()),
         "a code that approves nothing asks nothing"
     );
+    let none = sharing::Facts::default();
+    assert!(
+        runtime.gate(&approve, Origin::Command, &none).is_err(),
+        "an approval never runs without the question, also when its device was not read"
+    );
+    let mut events = runtime.events.subscribe();
+    let (agent, agent_life) = joined(&mut runtime, Origin::Command);
+    runtime.command(
+        &as_client(&runtime, approve.clone()),
+        agent,
+        agent_life,
+        Origin::Command,
+    );
+    assert_eq!(
+        (runtime.jobs.len(), heard_by(&mut events).len()),
+        (1, 0),
+        "the runtime starts one job and tells nobody yet"
+    );
+    assert!(
+        matches!(
+            runtime.jobs.join_next().await.unwrap().unwrap().completion,
+            Completion::Checked { .. }
+        ),
+        "the job reads the device of the code for the question, and approves nothing"
+    );
     let offer = Command::OfferDevice {
         request_id: Uuid::now_v7().to_string(),
     };
     let key = Command::CreateRecoveryKey {
         request_id: Uuid::now_v7().to_string(),
     };
-    let none = sharing::Facts::default();
     assert_eq!(
         question(&runtime, &none, &offer),
         Some(asks([
@@ -4209,10 +4266,6 @@ async fn a_device_joins_the_account_only_with_the_owners_ok_in_the_app() {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one case of each thing that this device may not know"
-)]
 #[tokio::test]
 async fn the_owner_is_asked_while_this_device_cannot_tell_who_would_get_in() {
     let Sharing {
@@ -4384,6 +4437,35 @@ async fn requests_that_change_who_has_access_decide_one_after_another() {
         .find(|(to, event)| *to == Some(app) && event["type"] == "sharing.approval")
         .unwrap();
     assert_eq!(question.1["operation"], "friends.request.accept");
+}
+
+#[tokio::test]
+async fn a_request_of_an_account_that_left_while_this_device_read_for_its_question_asks_nothing() {
+    let Sharing {
+        mut runtime,
+        ana,
+        ben,
+        terminal,
+        mut events,
+        ..
+    } = sharing_fixture();
+    let (_app, _app_life) = joined(&mut runtime, Origin::App);
+    let (agent, agent_life) = joined(&mut runtime, Origin::Command);
+    runtime.command(
+        &as_client(&runtime, share(&terminal, &[&ana, &ben])),
+        agent,
+        agent_life,
+        Origin::Command,
+    );
+    complete_next_job_for_an_account_that_left(&mut runtime).await;
+    assert_eq!(
+        heard_by(&mut events)
+            .iter()
+            .map(|(to, event)| (*to, event["type"].as_str()))
+            .collect::<Vec<_>>(),
+        [(Some(agent), Some("session.error"))]
+    );
+    assert!(runtime.approvals.is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -4895,6 +4977,24 @@ async fn a_sign_in_of_the_kodosi_command_asks_before_another_account_takes_the_t
     );
 
     let (app, app_life) = joined(&mut runtime, Origin::App);
+    let (sign_in, mut refused) = signing("intruder");
+    runtime.sign_in_asked(sign_in);
+    let asked = heard_by(&mut events);
+    runtime.command(
+        &as_client(&runtime, allow(&asked[0].1, false)),
+        app,
+        app_life.clone(),
+        Origin::App,
+    );
+    assert_eq!(
+        refused
+            .try_recv()
+            .map(|answer| answer.map_err(|error| error.text().to_string())),
+        Ok(Err("You did not allow this in Kodosi.".to_owned())),
+        "the owner's no ends the sign-in"
+    );
+    heard_by(&mut events);
+
     let (sign_in, mut answer) = signing("intruder");
     runtime.sign_in_asked(sign_in);
     let asked = heard_by(&mut events);
@@ -5682,6 +5782,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "working": false, "sharedWith": [], "restoredFrom": replaced,
         "attention": false, "connectedUsers": [], "hidden": false, "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     let chosen = Uuid::now_v7().to_string();
@@ -5882,10 +5983,6 @@ fn stand_in_canvas() -> crate::canvas::CanvasHandle {
 
 #[cfg(all(unix, feature = "host"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one project message from its mention to the line that the agent gets"
-)]
 async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless_it_asks() {
     use crate::terminal::{ProgramState, ProgramStatus};
     let (mut runtime, storage) = registry_fixture();
@@ -5918,6 +6015,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
         "repository": false, "working": false, "sharedWith": ["ana"], "projectId": project,
         "projectName": "Launch", "attention": false, "connectedUsers": [], "hidden": false,
         "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     entry.program = Some("claude".to_owned());
@@ -6068,6 +6166,7 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "working": false, "sharedWith": [], "attention": false,
         "connectedUsers": [], "hidden": false, "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     entry.program = Some("claude".to_owned());
@@ -6416,10 +6515,6 @@ async fn a_lost_terminal_says_reconnecting_and_retries_only_while_it_shows() {
 
 #[cfg(all(unix, feature = "host"))]
 #[tokio::test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one change of an agent from its request to the commands that the agent gets"
-)]
 async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_commands() {
     use crate::terminal::{ProgramState, ProgramStatus};
     async fn types_until(
@@ -6469,6 +6564,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "sharedWith": [], "attention": false, "connectedUsers": [],
         "hidden": false, "working": false, "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     entry.program = Some("claude".to_owned());
@@ -6618,10 +6714,6 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
 
 #[cfg(all(unix, feature = "host"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "each way to start one more terminal like another, with the lines its shells get"
-)]
 async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_choices() {
     use crate::agents::{AgentChoiceChange, AgentPick, AgentSettings, Launcher, Permissions};
 

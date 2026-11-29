@@ -66,7 +66,7 @@ final class NewTerminal {
             let started = try await terminals.start(terminal)
             defaults.set(computer, forKey: Self.lastComputerKey)
             if agent?.chat == true, let started {
-                terminals.pick(.chat, of: started, over: nil)
+                terminals.pick(.chat, of: started)
             }
             return started
         } catch is CancellationError, RuntimeError.refused {

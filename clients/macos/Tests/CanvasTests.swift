@@ -16,7 +16,7 @@ private func terminal(canvas: [String: JSONValue]?) throws -> RuntimeSession {
         "id": .string("01992e43-53db-7040-8e02-f6ebf4149b28"), "incarnationId": .string(UUIDv7.generate()),
         "kind": .string("local"), "name": .string("checkout"), "program": .string("claude"),
         "isOwner": .bool(true), "status": .string("running"), "attention": .bool(false), "hidden": .bool(false), "working": .bool(false),
-        "connectionState": .string("local"), "sharedWith": .array([]),
+        "connectionState": .string("local"), "sharedWith": .array([]), "shownFace": .string("terminal"),
     ]
     fields["canvas"] = canvas.map(JSONValue.object)
     return try JSONDecoder().decode(RuntimeSession.self, from: JSONEncoder().encode(fields))

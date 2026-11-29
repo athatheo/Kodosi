@@ -137,7 +137,6 @@ impl Runtime {
         self.follow_views();
     }
 
-    #[expect(clippy::too_many_lines, reason = "one dispatch for every command")]
     pub(super) fn apply(&mut self, command: &Command) -> Result<()> {
         match command {
             Command::ListSessions { .. } => {
@@ -286,6 +285,22 @@ impl Runtime {
                 ..
             } => {
                 self.see_project(project_id, *position)?;
+                self.result(command);
+            }
+            Command::PickFace {
+                session_id, face, ..
+            } => {
+                let entry = self
+                    .entries()
+                    .into_iter()
+                    .find(|entry| entry.id == *session_id);
+                self.faces.pick(
+                    self.scope.user.as_deref(),
+                    session_id,
+                    *face,
+                    entry.as_ref(),
+                );
+                self.publish_catalog();
                 self.result(command);
             }
             Command::CloseSession { .. } | Command::InterruptSession { .. } => {
@@ -1643,7 +1658,6 @@ impl Runtime {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "one dispatch for every finished job")]
     pub(super) fn complete(&mut self, job: Job) {
         if self.synchronize_account().is_err() {
             return;
@@ -2003,7 +2017,6 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
-    #[expect(clippy::too_many_lines, reason = "the parts of one new terminal")]
     fn created(&mut self, id: Uuid, result: Result<StartedSession>, current: bool) {
         let Some(command) = self.creating.remove(&id) else {
             return;
@@ -2066,6 +2079,7 @@ impl Runtime {
                     context: None,
                     canvas: None,
                     face: None,
+                    shown_face: crate::terminal::TerminalFace::Terminal,
                     helpers: 0,
                     look: self.look.now(),
                     id: id.to_string(),
@@ -2527,11 +2541,7 @@ async fn start_folder(
 }
 
 #[cfg(feature = "host")]
-#[expect(
-    clippy::too_many_arguments,
-    clippy::too_many_lines,
-    reason = "the parts of one new terminal"
-)]
+#[expect(clippy::too_many_arguments, reason = "the parts of one new terminal")]
 async fn create_session(
     id: Uuid,
     config: Config,

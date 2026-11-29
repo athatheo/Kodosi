@@ -28,7 +28,11 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
     ("android-check", ["clients/android/**"], None),
     ("linux-check", ["clients/qt/**"], "Linux"),
     ("windows-check", ["clients/qt/**"], "Windows"),
-    ("release-test", ["scripts/generate-update-site.py", "scripts/generate-engine-feed.py", "scripts/tests/**"], None),
+    (
+        "scripts-test",
+        ["scripts/generate-update-site.py", "scripts/generate-engine-feed.py", "scripts/check.py", "scripts/tests/**"],
+        None,
+    ),
 ]
 
 # What the lints of the runtime compile: its workspace and the crates it takes from these folders.
@@ -184,6 +188,12 @@ def platform_lints(names: list[str]) -> list[tuple[str, str | None]]:
     return [(lint, system) for lint, _, _, system in PLATFORM_LINTS if lint in lints]
 
 
+def has_computer(recipe: str) -> bool:
+    """A check for another system runs from here when the checkout names a computer of that system for it."""
+    named = subprocess.run(["git", "config", "--get", f"kodosi.{recipe}"], cwd=ROOT, check=False, capture_output=True)
+    return bool(named.stdout.strip())
+
+
 def covers(pattern: str, name: str) -> bool:
     expression = re.escape(pattern).replace(r"\*\*/", "(?:.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*")
     return re.fullmatch(expression, name) is not None
@@ -219,7 +229,7 @@ def chosen(names: list[str]) -> tuple[list[str], list[str]]:
     for recipe, patterns, system in workflow_checks() + APP_CHECKS:
         if not any(covers(pattern, name) for pattern in patterns for name in names):
             continue
-        target = here if system in (None, SYSTEM) else elsewhere
+        target = here if system in (None, SYSTEM) or has_computer(recipe) else elsewhere
         if recipe not in target:
             target.append(recipe)
     here.sort(key=lambda recipe: recipe != "translations-check")

@@ -28,7 +28,6 @@ pub(crate) fn page_id(id: ObjectId) -> String {
 
 pub(crate) fn number_of(object: &Object) -> Option<f64> {
     match object {
-        #[expect(clippy::cast_precision_loss, reason = "page numbers are far smaller")]
         Object::Integer(value) => Some(*value as f64),
         Object::Real(value) => Some(f64::from(*value)),
         _ => None,

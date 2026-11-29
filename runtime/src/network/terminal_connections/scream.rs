@@ -519,7 +519,6 @@ impl Window {
     }
 
     fn acked_packet(&mut self, now: Instant, sent: Instant, bytes: u64, smoothed: Duration) {
-        #[expect(clippy::cast_precision_loss, reason = "packet sizes are small")]
         let bytes = bytes as f64;
         let round = now.saturating_duration_since(sent).as_secs_f64();
         let path_rtt = smoothed.as_secs_f64().max(SMALLEST_RTT);
@@ -588,7 +587,6 @@ impl Controller for Window {
         self.idle = app_limited;
         self.follow_rtt();
         self.bytes_in_flight_prev = self.bytes_in_flight;
-        #[expect(clippy::cast_precision_loss, reason = "bytes in flight are small")]
         let in_flight = in_flight as f64;
         self.bytes_in_flight = in_flight;
         self.update_qdelay_avg(now);
@@ -959,7 +957,6 @@ mod tests {
 
         /// Sends what waits, as far as the window and the pacer let it go.
         fn transmit(&mut self, now: Instant, measuring: bool) {
-            #[expect(clippy::cast_precision_loss, reason = "rates are small")]
             let rate = self.window.metrics().pacing_rate.unwrap() as f64;
             let mut held = false;
             while let Some(&bytes) = self.waiting.front() {

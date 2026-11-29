@@ -88,9 +88,17 @@ checks that run together slow each other and fail tests that have time limits.
   scripts, bundled tools, notices), or of Swift code that only a Release or a device build compiles
   (`#if DEBUG`, `#if targetEnvironment(simulator)`): run `just mac-release-build` and
   `just ios-device-build`.
-- Linux or Windows app code on a computer with another system: `just check` names the check that
-  it cannot run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and
-  wait for it to pass:
+- Linux or Windows app code on a computer with another system. For Linux, name once a Linux
+  computer that you reach over SSH and that can [build the app](../clients/qt/README.md):
+
+  ```sh
+  git config kodosi.linux-check <user>@<computer>:<folder>
+  ```
+
+  `just linux-check`, and so `just check`, then copies the working tree to that folder and runs the
+  check there. For Windows, or with no such computer, `just check` names the check that it cannot
+  run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and wait for
+  it to pass:
 
   ```sh
   gh workflow run "Linux app" --ref <branch>

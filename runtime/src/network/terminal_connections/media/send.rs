@@ -191,7 +191,6 @@ async fn send_frames(
                 if let Some(last) = last_frame.replace(now) {
                     period = now.saturating_duration_since(last).min(LONGEST_PERIOD);
                 }
-                #[expect(clippy::cast_precision_loss, reason = "bitrates are far below 2^52")]
                 let bitrate = told.map_or(0.0, |(bitrate, _)| bitrate as f64);
                 target.frame(frame.len(), packer.waited(now.into_std()), period, bitrate);
                 packer.pack(&frame, media.datagram_bytes(), media.link(), now.into_std());
@@ -223,7 +222,6 @@ async fn send_frames(
             && let Some(carried) = media.carried().filter(|carried| *carried > 0)
         {
             let share = target.bitrate(carried) / u64::try_from(media.hosted().max(1)).unwrap_or(1);
-            #[expect(clippy::cast_precision_loss, reason = "bitrates are far below 2^52")]
             let moved =
                 |before: u64| (share as f64 - before as f64).abs() > RATE_CHANGE * before as f64;
             let due = told.is_none_or(|(before, at)| moved(before) || now - at >= RATE_EVERY);

@@ -554,7 +554,6 @@ fn cell_position(
 
 /// When `by` is set, text and paragraph edits become tracked changes; unsupported edits
 /// (formatting, tables) still apply directly.
-#[expect(clippy::too_many_lines, reason = "one arm for each op")]
 fn op_steps(doc: &Node, op: &Op, by: Option<&Value>, taken: usize) -> Result<Vec<Step>, String> {
     match op {
         Op::ReplaceText {

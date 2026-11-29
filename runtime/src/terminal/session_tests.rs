@@ -11,23 +11,6 @@ async fn shell(
     mpsc::Receiver<SessionChange>,
     tempfile::TempDir,
 ) {
-    shell_at(
-        script,
-        Default::default(),
-        watch::channel(TerminalLook::Dark).1,
-    )
-    .await
-}
-
-async fn shell_at(
-    script: &str,
-    grid: (TerminalSize, CellPixels),
-    look: watch::Receiver<TerminalLook>,
-) -> (
-    TerminalSession,
-    mpsc::Receiver<SessionChange>,
-    tempfile::TempDir,
-) {
     let root = tempfile::tempdir().expect("temporary cwd");
     let directory = kodosi_os::fs::canonicalize(root.path()).expect("canonical cwd");
     let (changes, receiver) = mpsc::channel(128);
@@ -40,14 +23,14 @@ async fn shell_at(
         None,
         None,
         Vec::new(),
-        grid,
+        Default::default(),
         CanvasHandle::spawn(
             Uuid::now_v7(),
             &std::env::temp_dir(),
             crate::canvas::CanvasServices::new(&std::env::temp_dir(), true, watch::channel(None).1),
         ),
         TerminalChat::alone(),
-        look,
+        watch::channel(TerminalLook::Dark).1,
         directory.join("pictures"),
         changes,
     )
@@ -573,10 +556,6 @@ async fn simultaneous_close_waiters_confirm_reaping_even_with_full_admission_que
 #[expect(
     clippy::significant_drop_tightening,
     reason = "actor.run consumes the actor and reaps the real PTY; there is no value left to drop"
-)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "the test builds an actor with every field"
 )]
 async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
     let root = tempfile::tempdir().expect("cwd");

@@ -95,7 +95,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
             "id": .string(id), "incarnationId": .string(id), "kind": .string(id == own ? "local" : "remote"),
             "name": .string(name), "isOwner": .bool(true), "status": .string("running"),
             "attention": .bool(attention), "hidden": .bool(false), "working": .bool(false),
-            "connectionState": .string(id == own ? "local" : "connected"), "sharedWith": .array([]),
+            "connectionState": .string(id == own ? "local" : "connected"), "sharedWith": .array([]), "shownFace": .string("terminal"),
             "hostDeviceId": .string(id == own ? "this-mac" : "studio-mac"), "hostName": .string(id == own ? "Laptop" : "Studio"),
             "programStatus": .object(status), "waiting": status["state"] ?? .null,
         ])
@@ -158,7 +158,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
         try app.receive(runtimeEvent("sessions.snapshot", fields: ["sessions": .array([.object([
             "id": .string(id), "incarnationId": .string(incarnation), "kind": .string("local"),
             "name": .string(name), "isOwner": .bool(true), "status": .string("running"), "attention": .bool(marked),
-            "hidden": .bool(false), "working": .bool(false), "connectionState": .string("local"), "sharedWith": .array([]),
+            "hidden": .bool(false), "working": .bool(false), "connectionState": .string("local"), "sharedWith": .array([]), "shownFace": .string("terminal"),
         ])])]))
     }
     try app.receive(runtimeReady())
@@ -224,7 +224,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
         "id": JSONValue.string(session.id), "incarnationId": .string(UUIDv7.generate()),
         "kind": .string("local"), "name": .string("Replacement"), "isOwner": .bool(true),
         "status": .string("running"), "attention": .bool(false), "hidden": .bool(false), "working": .bool(false),
-        "connectionState": .string("local"), "sharedWith": .array([]),
+        "connectionState": .string("local"), "sharedWith": .array([]), "shownFace": .string("terminal"),
     ]))
     notifications.reconcile(sessions: [replacement], accountEpoch: 1)
     #expect(driver.withdrawn.contains(old))

@@ -50,7 +50,6 @@ struct Play {
     chat: Chat,
     agent: Box<dyn Agent>,
     view: ChatSnapshot,
-    closed: Vec<String>,
     changes: Vec<ChatChange>,
     calls: Vec<Value>,
     answers_by: Option<ChatPerson>,
@@ -74,7 +73,6 @@ impl Play {
             chat: Chat::at_home(Some(home.to_owned())),
             agent,
             view: ChatSnapshot::default(),
-            closed: Vec::new(),
             changes: Vec::new(),
             calls: Vec::new(),
             answers_by: None,
@@ -97,10 +95,10 @@ impl Play {
         play
     }
 
-    fn copilot(records: &[&str], answers: &[ChatAnswer]) -> Self {
+    fn copilot(record: &str, answers: &[ChatAnswer]) -> Self {
         let mut play = Self::new(Box::new(Copilot::default()));
         play.more(copilot!("start"), &[]);
-        play.more(&records.join(""), answers);
+        play.more(record, answers);
         play
     }
 
@@ -160,8 +158,7 @@ impl Play {
     }
 
     fn take(&mut self, event: &Value) {
-        let closed = self.agent.apply(&mut self.chat, event);
-        self.closed.extend(closed);
+        self.agent.apply(&mut self.chat, event);
         self.follow();
     }
 
@@ -413,7 +410,7 @@ fn copilot_asks_for_a_change_of_a_file_of_another_folder_with_its_place() {
     ]
     .map(|line| line.to_string())
     .join("\n");
-    let play = Play::copilot(&[&record], &[]);
+    let play = Play::copilot(&record, &[]);
 
     assert_eq!(
         play.tools()
@@ -771,7 +768,7 @@ fn a_picture_reaches_codex_and_copilot_as_their_own_and_shows_with_the_words() {
     codex.follow();
     assert_eq!(codex.view.queued[0].pictures, shown);
 
-    let mut copilot = Play::copilot(&[copilot!("always")], &[ChatAnswer::Always]);
+    let mut copilot = Play::copilot(copilot!("always"), &[ChatAnswer::Always]);
     copilot.chat.queue(
         "What is on it?".to_owned(),
         Some(sam()),
@@ -866,23 +863,12 @@ fn events(record: &str) -> Vec<Value> {
 }
 
 async fn report(chat: &ChatHandle, link: &str, batch: u64, events: Vec<Value>) -> bool {
-    report_from(chat, link, batch, events, None).await
-}
-
-/// Reports as a module whose process runs in `session`.
-async fn report_from(
-    chat: &ChatHandle,
-    link: &str,
-    batch: u64,
-    events: Vec<Value>,
-    session: Option<u32>,
-) -> bool {
     let (reply, heard) = tokio::sync::oneshot::channel();
     let job = Job::Events {
         link: link.to_owned(),
         batch,
         events,
-        session,
+        session: None,
         reply,
     };
     chat.jobs()
@@ -1320,7 +1306,7 @@ async fn an_agent_reaches_the_chat_of_its_terminal_at_the_addresses_that_the_ter
 
 #[test]
 fn always_allows_the_commands_of_copilot_for_the_session_and_the_next_one_asks_nothing() {
-    let play = Play::copilot(&[copilot!("always")], &[ChatAnswer::Always]);
+    let play = Play::copilot(copilot!("always"), &[ChatAnswer::Always]);
 
     let asked = play
         .changes
@@ -1426,7 +1412,7 @@ fn copilot_shows_its_effort_mode_context_and_plan_from_its_link_and_follows_thei
 #[test]
 fn a_message_goes_into_the_turn_of_copilot_at_once_and_a_command_waits_for_its_end() {
     let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
-    let mut play = Play::copilot(&[&running], &[ChatAnswer::Always]);
+    let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
     play.chat
         .queue("Also count the pens.".to_owned(), Some(sam()), Vec::new());
     play.chat
@@ -1472,7 +1458,7 @@ fn a_message_goes_into_the_turn_of_copilot_at_once_and_a_command_waits_for_its_e
 #[test]
 fn a_stop_takes_back_the_message_that_copilot_has_not_read_and_sends_it_after_the_turn() {
     let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
-    let mut play = Play::copilot(&[&running], &[ChatAnswer::Always]);
+    let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
     play.chat
         .queue("Also count the pens.".to_owned(), Some(sam()), Vec::new());
     assert_eq!(

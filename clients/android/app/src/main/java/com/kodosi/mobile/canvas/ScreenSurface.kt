@@ -104,7 +104,9 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
     }
 
     override fun streamPoint(x: Float, y: Float, clamped: Boolean): PointF? =
-        feed.placement(width.toFloat(), height.toFloat())?.sourcePoint(x, y, width.toFloat(), height.toFloat(), clamped)
+        feed.placement(width.toFloat(), height.toFloat())
+            ?.sourcePoint(x, y, width.toFloat(), height.toFloat(), clamped)
+            ?.let { PointF(it.x, it.y) }
 
     // One finger scrolls the computer; two fingers zoom and move the view.
     override fun scrolls(event: MotionEvent) = event.pointerCount == 1 && !pinch.isInProgress

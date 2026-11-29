@@ -238,7 +238,6 @@ fn next_sheet_id(model: &Model, taken: u32) -> String {
     (highest + taken + 1).to_string()
 }
 
-#[expect(clippy::too_many_lines, reason = "one arm for each op")]
 pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, Refused> {
     let mut changes = Vec::with_capacity(ops.len());
     let mut added = 0;
