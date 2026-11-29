@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using Kodosi.Accounts;
-using Kodosi.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -53,8 +52,6 @@ public sealed class AccountTests(PostgresFixture postgres)
     public async Task ConcurrentAccountCreationPreservesIssuerAndSubjectIdentity()
     {
         var connection = await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
-        await using (var db = PostgresFixture.Context(connection))
-            await DatabaseSetup.MigrateAsync(db, TestContext.Current.CancellationToken);
         var tasks = Enumerable.Range(0, 4).Select(async _ =>
         {
             await using var db = PostgresFixture.Context(connection);

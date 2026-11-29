@@ -13,8 +13,8 @@ public sealed class ConnectionLeaseTests(PostgresFixture postgres)
     private static DatabaseConnection Database(string connection) => DatabaseConnection.From(new ConfigurationBuilder()
         .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Kodosi"] = connection }).Build());
 
-    private static ConnectionLease Lease(string connection, TimeSpan wait) =>
-        new(Database(connection), new ConnectionDirectory(TimeProvider.System), new Lifetime(), TimeProvider.System, NullLogger<ConnectionLease>.Instance) { AcquireWait = wait };
+    private static ConnectionLease Lease(string connection, TimeSpan wait, TimeProvider? clock = null) =>
+        new(Database(connection), new ConnectionDirectory(TimeProvider.System), new Lifetime(), clock ?? TimeProvider.System, NullLogger<ConnectionLease>.Instance) { AcquireWait = wait };
 
     [Fact]
     public async Task OneProcessHoldsTheLeaseAndTheNextStartGetsItWhenTheHolderEnds()
@@ -24,8 +24,12 @@ public sealed class ConnectionLeaseTests(PostgresFixture postgres)
         await using var first = Lease(connection, TimeSpan.Zero);
         await first.AcquireAsync(ct);
         Assert.True(first.Held);
-        await using var second = Lease(connection, TimeSpan.FromSeconds(1));
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => second.AcquireAsync(ct));
+        var clock = new ManualClock();
+        await using var second = Lease(connection, TimeSpan.FromSeconds(1), clock);
+        var waiting = second.AcquireAsync(ct);
+        while (!clock.Awaited && !waiting.IsCompleted) await Task.Delay(10, ct);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => waiting);
         Assert.Equal("Another Kodosi backend owns the terminal connection lease.", refused.Message);
         Assert.False(second.Held);
         await first.DisposeAsync();

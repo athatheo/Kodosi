@@ -337,7 +337,7 @@ public sealed class TerminalConnectionTests
     public async Task TheWatchdogEndsASilentConnectionAndOneThatDoesNotTakeItsMessages()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new SteppedClock(); var directory = new ConnectionDirectory(TimeProvider.System); var stuck = new StuckSocket();
+        var clock = new ManualClock(); var directory = new ConnectionDirectory(TimeProvider.System); var stuck = new StuckSocket();
         await using var quiet = new DeviceConnection(new FakeSocket(), Guid.CreateVersion7(), "quiet", directory.Relays, clock);
         await using var talking = new DeviceConnection(new FakeSocket(), Guid.CreateVersion7(), "talking", directory.Relays, clock);
         await using var slow = new DeviceConnection(stuck, Guid.CreateVersion7(), "slow", directory.Relays, clock);
@@ -359,7 +359,7 @@ public sealed class TerminalConnectionTests
     public async Task TheWatchdogEndsAConnectionWhoseRelayQueueStaysNearlyFull()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new SteppedClock(); var directory = new ConnectionDirectory(TimeProvider.System); var reader = new GatedSocket();
+        var clock = new ManualClock(); var directory = new ConnectionDirectory(TimeProvider.System); var reader = new GatedSocket();
         await using var slow = new DeviceConnection(reader, Guid.CreateVersion7(), "slow", directory.Relays, clock);
         directory.Register(slow);
         var watchdog = new ConnectionWatchdog(directory, clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<ConnectionWatchdog>.Instance);
@@ -476,15 +476,6 @@ public sealed class TerminalConnectionTests
     private static string[] Hosts(JsonElement notice) => notice.GetProperty("deviceIds").EnumerateArray().Select(x => x.GetString()!).ToArray();
 
     private static bool IsOnline(ConnectionDirectory directory, Guid sessionId) => directory.Live(sessionId).Online;
-
-    private sealed class SteppedClock : TimeProvider
-    {
-        private long ticks = DateTimeOffset.UtcNow.UtcTicks;
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => Interlocked.Read(ref ticks);
-        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref ticks), TimeSpan.Zero);
-        public void Advance(TimeSpan duration) => Interlocked.Add(ref ticks, duration.Ticks);
-    }
 
     private sealed class StuckSocket : FakeSocket
     {

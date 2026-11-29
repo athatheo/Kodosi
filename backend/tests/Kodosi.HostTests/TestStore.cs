@@ -26,16 +26,20 @@ internal sealed class TestStore : IAsyncDisposable
     public ProjectService Projects => new(Db, Connections, Friends, TimeProvider.System, Devices, Plans);
     public SessionService Sessions => new(Db, Connections, Projects, TimeProvider.System, Plans);
 
-    public static async Task<TestStore> CreateAsync(PostgresFixture postgres)
-    {
-        var connection = await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
-        var store = new TestStore(PostgresFixture.Context(connection));
-        await DatabaseSetup.MigrateAsync(store.Db, TestContext.Current.CancellationToken);
-        return store;
-    }
+    public static async Task<TestStore> CreateAsync(PostgresFixture postgres) =>
+        new(PostgresFixture.Context(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken)));
     public TestStore Fork(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors) =>
         new(new KodosiDbContext(new DbContextOptionsBuilder<KodosiDbContext>()
             .UseNpgsql(Db.Database.GetConnectionString()).AddInterceptors(interceptors).Options)) { Plans = Plans };
+    public async Task AssertWaitsForALockAsync(Task work)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        while (!work.IsCompleted && !await Db.Database
+                   .SqlQuery<bool>($"SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') AS \"Value\"")
+                   .SingleAsync(ct))
+            await Task.Delay(10, ct);
+        Assert.False(work.IsCompleted);
+    }
     public async Task<string> KeyProjectAsync(Guid project, long version = 1)
     {
         var body = System.Text.Encoding.UTF8.GetBytes($"key state {version} of {project}");
@@ -91,11 +95,4 @@ internal sealed record TestUser(User User, DeviceFixture Fixture, Device Device)
 
     public SessionService.ProjectChoiceWrite ProjectChoice(Guid terminal, Guid incarnation, Guid? project, long sequence, string history = "") =>
         new(Device.Id, sequence, Convert.ToBase64String(Fixture.Sign(Proofs.TerminalProject(User.Id, terminal, incarnation, project, history, sequence, Device.Id))), history);
-}
-
-internal sealed class ManualClock : TimeProvider
-{
-    private DateTimeOffset now = DateTimeOffset.UtcNow;
-    public override DateTimeOffset GetUtcNow() => now;
-    public void Advance(TimeSpan duration) => now += duration;
 }

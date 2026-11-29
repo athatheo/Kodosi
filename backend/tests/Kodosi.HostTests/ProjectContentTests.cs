@@ -226,7 +226,7 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
         var attaching = attachment.Sessions.AttachAsync(terminal, bob.User.Id, bob.Approved,
             new(incarnation, project, bob.ProjectChoice(terminal, incarnation, project, 1, history)), ct);
         try {
-            Assert.NotSame(attaching,await Task.WhenAny(attaching,Task.Delay(150,ct)));
+            await store.AssertWaitsForALockAsync(attaching);
         } finally { pause.Resume.TrySetResult(); }
         await removing;
         await Assert.ThrowsAsync<ApiException>(async () => await attaching);

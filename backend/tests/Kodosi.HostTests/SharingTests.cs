@@ -454,8 +454,7 @@ public sealed class SharingTests(PostgresFixture postgres)
             var share = ShareAsync(sharing, await RevisionAsync());
             await shareHolds.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
             var remove = removing.Friends.MutateAsync(friend.User.Id, "owner", "remove", ct);
-            await Task.Delay(300, ct);
-            Assert.False(remove.IsCompleted);
+            await store.AssertWaitsForALockAsync(remove);
             shareHolds.Release.TrySetResult();
             await share; await remove;
         }
@@ -470,8 +469,7 @@ public sealed class SharingTests(PostgresFixture postgres)
             var remove = removing.Friends.MutateAsync(friend.User.Id, "owner", "remove", ct);
             await removeHolds.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
             var share = ShareAsync(sharing, await RevisionAsync());
-            await Task.Delay(300, ct);
-            Assert.False(share.IsCompleted);
+            await store.AssertWaitsForALockAsync(share);
             removeHolds.Release.TrySetResult();
             await remove;
             Assert.Equal(403, (await Assert.ThrowsAsync<ApiException>(() => share)).Status);

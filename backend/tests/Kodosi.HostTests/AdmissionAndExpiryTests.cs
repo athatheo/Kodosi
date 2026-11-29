@@ -102,15 +102,19 @@ public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
     [Fact]
     public async Task SocketEndsWithItsTokenUnlessTheDeviceRenewsItWithANewerOne()
     {
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken));
+        var clock = new ManualClock();
+        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken), services =>
+        {
+            services.RemoveAll<TimeProvider>(); services.AddSingleton<TimeProvider>(clock);
+        });
         using var renewing = await app.EnrollAsync("renewing");
         using var silent = await app.EnrollAsync("silent");
         var brief = TimeSpan.FromSeconds(5);
-        var kept = await app.ConnectAsync(renewing with { Token = app.Token("renewing", lifetime: brief) });
-        var ended = await app.ConnectAsync(silent with { Token = app.Token("silent", lifetime: brief) });
+        var kept = await app.ConnectAsync(renewing with { Token = app.Token("renewing", expires: clock.GetUtcNow() + brief) });
+        var ended = await app.ConnectAsync(silent with { Token = app.Token("silent", expires: clock.GetUtcNow() + brief) });
         await CallAsync(renewing, HttpMethod.Post, "/api/me/connections/renew");
         await CallAsync(silent, HttpMethod.Get, "/api/sessions");
-        await Task.Delay(brief + TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        clock.Advance(brief);
         await SendAsync(kept, new { type = "ping" });
         Assert.Equal("pong", (await JsonAsync(kept)).GetProperty("type").GetString());
         await EndsAsync(ended);
