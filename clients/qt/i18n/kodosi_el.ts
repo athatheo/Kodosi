@@ -3392,6 +3392,18 @@
         <translation>Αποχώρηση από το έργο…</translation>
     </message>
     <message>
+        <source>%1 shares terminals here with friends only.</source>
+        <translation>Τα τερματικά του χρήστη %1 εδώ είναι μόνο για φίλους.</translation>
+    </message>
+    <message>
+        <source>Request sent</source>
+        <translation>Το αίτημα στάλθηκε</translation>
+    </message>
+    <message>
+        <source>Add friend</source>
+        <translation>Προσθήκη φίλου</translation>
+    </message>
+    <message>
         <source>Terminal</source>
         <translation>Τερματικό</translation>
     </message>

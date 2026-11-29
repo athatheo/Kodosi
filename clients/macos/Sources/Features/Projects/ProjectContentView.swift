@@ -62,7 +62,19 @@ private struct ProjectTerminals: View {
     var body: some View {
         let sessions = sessions
         let current = sessions.first { $0.id == workspace.selectedTerminal && deps.workbench.stagedSessionIds.contains($0.id) }
+        let friendOnly = deps.projects.friendOnly(in: projectId)
         VStack(spacing: 0) {
+            if !friendOnly.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(friendOnly) { member in
+                        FriendOnlyNote(name: member.personName, asked: deps.people.outgoing.contains { $0.userId == member.userId }) {
+                            befriend(member)
+                        }
+                    }
+                }
+                .frame(maxWidth: 560).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8).padding(.bottom, 8)
+            }
             if !sessions.isEmpty {
                 HStack(spacing: 0) {
                     ViewThatFits(in: .horizontal) {
@@ -264,6 +276,21 @@ private struct ProjectTerminals: View {
             workspace.selectedTerminal = session.id
         }
         deps.activateSession(session.id, inProject: projectId)
+    }
+
+    private func befriend(_ member: ProjectMemberEntry) {
+        if let request = deps.people.incoming.first(where: { $0.userId == member.userId }) {
+            deps.people.accept(request)
+            return
+        }
+        Task {
+            do {
+                try await deps.people.add(member.handle)
+            } catch RuntimeError.refused {
+            } catch {
+                state.failure = error.localizedDescription
+            }
+        }
     }
 
     private func share(_ session: RuntimeSession) {

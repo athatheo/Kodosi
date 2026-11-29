@@ -384,6 +384,8 @@
     <string name="shared_by_in">%2$s에서 %1$s 님이 공유함</string>
     <string name="add_my_terminal">내 터미널 추가</string>
     <string name="project_terminals_caption">내 터미널 하나를 이 프로젝트와 공유해 보세요. 프로젝트에 있는 친구들이 전체 권한을 가져요.</string>
+    <string name="friend_only_terminals">%1$s 님은 여기의 터미널을 친구와만 공유합니다.</string>
+    <string name="request_sent">요청을 보냈습니다</string>
     <string name="in_project">%1$s 프로젝트에 있음</string>
     <string name="close_terminal">터미널 닫기</string>
     <string name="close_terminal_message">모든 사용자에게 터미널과 실행 중인 프로그램이 종료됩니다.</string>

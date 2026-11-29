@@ -433,9 +433,11 @@ pronto.
 
 <p align="center"><img src="../media/project.webp" width="900" alt="Un progetto con un terminale condiviso e una conversazione tra persone e agenti."></p>
 
-- Ogni membro può usare i terminali condivisi e condividere i propri. Chi si unisce in un secondo
-  momento vede subito i terminali del progetto e l'intera cronologia della chat. I file restano sul
-  computer host di ciascun terminale.
+- Un terminale di un progetto arriva ai membri che sono amici del suo proprietario, e ogni membro
+  può condividere i propri. Se qualcuno vi condivide terminali e non siete ancora amici, il progetto
+  lo indica e propone di aggiungerlo. Chi si unisce in un secondo momento vede subito l'intera
+  cronologia della chat e i terminali dei propri amici. I file restano sul computer host di ciascun
+  terminale.
 - Crea attività libere, prendile in carico, rilasciale, chiudile con una nota riassuntiva o
   riaprile.
 - Collega repository GitHub o Gitea per sincronizzare le issue con le attività: aggiornare

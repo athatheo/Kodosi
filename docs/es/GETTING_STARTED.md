@@ -431,9 +431,11 @@ comparte en él terminales que ya tengas abiertos) e invita a tus amigos cuando 
 
 <p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con un terminal compartido y una conversación entre personas y agentes."></p>
 
-- Todos los miembros pueden usar los terminales compartidos y compartir los suyos. Quienes se unan
-  más tarde ven de inmediato los terminales del proyecto y todo el historial del chat. Los archivos
-  permanecen en el ordenador anfitrión de cada terminal.
+- Un terminal de un proyecto llega a los miembros que son amigos de su propietario, y cada miembro
+  puede compartir los suyos. Si alguien comparte terminales allí y aún no sois amigos, el proyecto
+  lo indica y te ofrece añadirle. Quienes se unan más tarde ven de inmediato todo el historial del
+  chat y los terminales de sus amigos. Los archivos permanecen en el ordenador anfitrión de cada
+  terminal.
 - Crea tareas disponibles para cualquiera, reclámalas, libéralas, ciérralas con una nota resumen o
   vuelve a abrirlas.
 - Vincula repositorios de GitHub o Gitea para sincronizar las issues con las tareas: al actualizar

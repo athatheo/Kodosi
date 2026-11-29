@@ -3366,6 +3366,18 @@
         <translation>プロジェクトから退出…</translation>
     </message>
     <message>
+        <source>%1 shares terminals here with friends only.</source>
+        <translation>%1 さんはここのターミナルをフレンドとだけ共有しています。</translation>
+    </message>
+    <message>
+        <source>Request sent</source>
+        <translation>リクエストを送信しました</translation>
+    </message>
+    <message>
+        <source>Add friend</source>
+        <translation>フレンドを追加</translation>
+    </message>
+    <message>
         <source>Terminal</source>
         <translation>ターミナル</translation>
     </message>

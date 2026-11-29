@@ -314,6 +314,26 @@ async fn missing_publication_discards_pending_grants_before_reconciliation() {
     assert!(!publication.cancel.is_cancelled());
 }
 
+#[test]
+fn a_project_member_carries_the_count_of_its_terminals_that_wait_for_a_friendship() {
+    let detail = json!({
+        "members": [
+            {"userId": "ana", "handle": "ana", "displayName": "Ana", "isOwner": true},
+            {"userId": "ben", "handle": "ben", "displayName": "Ben", "isOwner": false},
+        ],
+        "friendOnly": [{"userId": "ben", "terminals": 2}],
+    });
+    let members: Vec<crate::protocol::ProjectMemberEntry> =
+        serde_json::from_value(members_with_friend_only(&detail)).unwrap();
+    assert_eq!(
+        members
+            .iter()
+            .map(|member| (member.handle.as_str(), member.friend_only_terminals))
+            .collect::<Vec<_>>(),
+        [("ana", 0), ("ben", 2)]
+    );
+}
+
 #[cfg(feature = "host")]
 #[test]
 fn the_people_of_a_project_never_become_the_host_s_own_choice() {

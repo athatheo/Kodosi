@@ -131,6 +131,39 @@ public sealed class DeviceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ADeviceJoinsOnlyWithProofOfItsKeyAndThroughAnOpenRequestThatTheApprovingDeviceSigned()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("owner");
+        async Task<int> RefusalAsync(Func<Task> change) => (await Assert.ThrowsAsync<ApiException>(change)).Status;
+
+        var newcomer = new User { Id = Guid.CreateVersion7(), Issuer = "https://test.example/", Subject = "newcomer", Handle = "newcomer", DisplayName = "newcomer" };
+        store.Db.Users.Add(newcomer);
+        await store.Db.SaveChangesAsync(ct);
+        var first = new DeviceFixture(newcomer.Id, "first-device");
+        var proofOfAnotherChallenge = FirstDevice(store.Devices, first, DateTimeOffset.UtcNow).PopSignature;
+        Assert.Equal(403, await RefusalAsync(() => store.Devices.EnrollAsync(newcomer.Id,
+            FirstDevice(store.Devices, first, DateTimeOffset.UtcNow) with { PopSignature = proofOfAnotherChallenge }, ct)));
+
+        var next = new DeviceFixture(owner.User.Id, "next-device");
+        var init = JsonSerializer.SerializeToElement(await store.Devices.StartLinkAsync(owner.User.Id,
+            new(next.DeviceId, "Next", Convert.ToBase64String(next.SigningKey), DeviceFixture.LinkNonce, DeviceFixture.LinkProof), ct), TestJson.Options);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var list = DeviceFixture.ListBody(owner.User.Id, 2, [(owner.Device.Id, owner.Device.Id), (next.DeviceId, owner.Device.Id)], owner.Device.Id, now);
+        Task ApproveAsync(byte[] certificate, string signature) => store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
+            new(init.GetProperty("requestId").GetGuid(), Convert.ToBase64String(certificate), signature, Convert.ToBase64String(list), owner.Fixture.SignedList(list), DeviceFixture.LinkProof), ct);
+        var signedByItself = next.CertificateBody(next.DeviceId, now);
+        Assert.Equal(403, await RefusalAsync(() => ApproveAsync(signedByItself, next.SignedCertificate(signedByItself))));
+        var certificate = next.CertificateBody(owner.Device.Id, now);
+        await store.Db.DeviceLinks.ExecuteUpdateAsync(set => set.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)), ct);
+        store.Db.ChangeTracker.Clear();
+        Assert.Equal(404, await RefusalAsync(() => ApproveAsync(certificate, owner.Fixture.SignedCertificate(certificate))));
+
+        Assert.Equal([owner.Device.Id], await store.Db.Devices.AsNoTracking().Select(x => x.Id).ToListAsync(ct));
+    }
+
+    [Fact]
     public async Task ExpiredOwnListCanOnlyBeUsedToRenewNotToControlSessions()
     {
         await using var store = await TestStore.CreateAsync(postgres); var owner = await store.UserAsync("owner");

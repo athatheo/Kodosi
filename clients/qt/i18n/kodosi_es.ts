@@ -3392,6 +3392,18 @@
         <translation>Salir del proyecto…</translation>
     </message>
     <message>
+        <source>%1 shares terminals here with friends only.</source>
+        <translation>%1 comparte terminales aquí solo con amigos.</translation>
+    </message>
+    <message>
+        <source>Request sent</source>
+        <translation>Solicitud enviada</translation>
+    </message>
+    <message>
+        <source>Add friend</source>
+        <translation>Añadir amigo</translation>
+    </message>
+    <message>
         <source>Terminal</source>
         <translation>Terminal</translation>
     </message>

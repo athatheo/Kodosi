@@ -384,6 +384,8 @@
     <string name="shared_by_in">由 %1$s 在 %2$s 中共享</string>
     <string name="add_my_terminal">添加我的一个终端</string>
     <string name="project_terminals_caption">与此项目共享你的一个终端。项目里你的好友都能完全控制它。</string>
+    <string name="friend_only_terminals">%1$s 在这里只与好友共享终端。</string>
+    <string name="request_sent">已发送请求</string>
     <string name="in_project">在项目“%1$s”中</string>
     <string name="close_terminal">关闭终端</string>
     <string name="close_terminal_message">这将为所有人结束此终端及其程序。</string>

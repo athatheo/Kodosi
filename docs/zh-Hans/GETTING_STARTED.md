@@ -216,7 +216,7 @@ Dosi 头像旁的状态栏会提示它是在工作中、已回复还是在等待
 
 <p align="center"><img src="../media/project.webp" width="900" alt="一个包含共享终端以及人与 Agent 对话的项目。"></p>
 
-- 每位成员都可以使用共享终端，也可以共享自己的终端。后加入的成员会立即看到项目中的终端以及完整的聊天记录。所有文件依然保存在各自终端所在的宿主机上。
+- 项目中的终端提供给与其所有者是好友的成员使用，每位成员也可以共享自己的终端。如果有人在项目中共享了终端而你们还不是好友，项目会提示这一点，并可让你添加对方为好友。后加入的成员会立即看到完整的聊天记录以及好友的终端。所有文件依然保存在各自终端所在的宿主机上。
 - 你可以创建待认领的任务，进行认领、释放，附带总结说明关闭任务，或重新打开任务。
 - 关联 GitHub 或 Gitea 仓库可将 Issue 与任务双向同步：更新关联任务会同步更新对应的 Issue。GitHub 使用你本机的 `gh` 登录状态或 Git 凭据助手；Gitea 使用 Git 凭据助手，或配合 `KODOSI_GITEA_URL` 使用 `KODOSI_GITEA_TOKEN`。你的凭据绝不会离开本机。
 - 在聊天中使用 `@<terminal-name>` 提及某个终端，消息就会连同你的名称和所属项目直接送达该终端中运行的 Agent，并由 Agent 决定如何回应。在 Kodosi 内运行的 Claude Code、Copilot CLI 和 Antigravity CLI，以及通过 Kodosi 启动的 Codex、Cursor 和 OpenCode（OpenCode 限 macOS 和 Linux），都会自动感知自己身处 Kodosi 之中。对于其他 Agent，可运行 `kodosi skill` 输出对应的协作 [skill](../../runtime/skills/kodosi/SKILL.md)。在 Kodosi 终端内执行项目命令时会自动识别当前项目；在外部终端中则需传入 `--project <name>`。

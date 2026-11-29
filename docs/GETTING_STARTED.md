@@ -389,8 +389,10 @@ ones into it) and invite friends when ready.
 
 <p align="center"><img src="media/project.webp" width="900" alt="A project with a shared terminal and a conversation between people and agents."></p>
 
-- Every member can use shared terminals and share their own. People who join later immediately see
-  the project's terminals and full chat history. Files remain on each terminal's host computer.
+- A terminal in a project goes to the members who are friends of its owner, and each member can
+  share their own. If someone shares terminals there and you are not friends yet, the project says
+  so and offers to add them. People who join later immediately see the full chat history and the
+  terminals of their friends. Files remain on each terminal's host computer.
 - Create tasks up for grabs, claim them, release them, close them with a summary note, or reopen
   them.
 - Link GitHub or Gitea repositories to sync issues with tasks: updating a linked task updates the
