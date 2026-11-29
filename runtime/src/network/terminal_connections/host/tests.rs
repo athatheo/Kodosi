@@ -705,6 +705,101 @@ async fn a_viewer_whose_device_the_host_cannot_check_is_asked_to_try_again() {
 }
 
 #[tokio::test]
+async fn only_a_device_with_the_key_that_the_identity_of_its_person_names_enters_a_terminal() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut request = [0; 4096];
+            let read = stream.read(&mut request).await.unwrap_or(0);
+            let reply = if request[..read].starts_with(b"GET /health/ready") {
+                let versions = crate::network::current_versions().to_string();
+                format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{versions}",
+                    versions.len()
+                )
+            } else {
+                "HTTP/1.1 304 Not Modified\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                    .to_owned()
+            };
+            drop(stream.write_all(reply.as_bytes()).await);
+        }
+    });
+    let storage = tempfile::tempdir().unwrap();
+    let network = BackendClient::new(crate::network::BackendConfig {
+        api_url: format!("{address}/").parse().unwrap(),
+        issuer: address,
+        client_id: "test".into(),
+        scopes: vec![],
+        data_root: storage.path().to_owned(),
+        secret_service: "test".into(),
+        isolated: true,
+    })
+    .unwrap();
+    let (laptop, bundle) = crate::projects::crypto_tests::person();
+    let owner = bundle.user_id.clone();
+    network.assume_identity(crate::network::Identity {
+        user_id: owner.clone(),
+        device_id: laptop.device_id.clone(),
+        display_name: "Owner".into(),
+        enrolled: true,
+    });
+    let credentials = network.credentials().unwrap();
+    let identity =
+        crate::identity::pins::Pins::without_time(&bundle, &bundle.root().unwrap()).unwrap();
+    network.keep_identity(&credentials, &owner, &identity, "kept".to_owned());
+    let (session, incarnation) = (Uuid::now_v7(), Uuid::now_v7());
+    let dto: SessionDto = serde_json::from_value(json!({
+        "id":session,"incarnationId":incarnation,"name":"Terminal","ownerUserId":owner,"ownerName":"Owner",
+        "hostDeviceId":laptop.device_id,"hostName":"Laptop","projectId":null,"projectName":null,"sharedWith":[],
+        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false
+    }))
+    .unwrap();
+    let info = LocalPublication {
+        session_id: session,
+        incarnation_id: incarnation,
+        name: "Terminal".into(),
+        project_id: None,
+        project_sequence: 0,
+        shared_with: BTreeSet::new(),
+        restored_from: None,
+    };
+    let (requests, _host) = mpsc::channel(1);
+    let (_frames, output) = broadcast::channel(1);
+    let publication = Publication::new(info, requests, output, watch::channel(None).1, dto);
+    let viewers = Viewers::default();
+    let enters = async |device: &str, key: &[u8]| {
+        admit(
+            &network,
+            &publication,
+            &credentials,
+            (&owner, device),
+            key,
+            &viewers,
+        )
+        .await
+        .map_err(|refused| refused.code)
+    };
+
+    assert_eq!(
+        enters(&laptop.device_id, laptop.signing_public()).await,
+        Ok(())
+    );
+    let stranger = DeviceKeys::generate().unwrap();
+    assert_eq!(
+        enters(&laptop.device_id, stranger.signing_public()).await,
+        Err("access".to_owned()),
+        "a device that shows another key than its certificate is refused"
+    );
+    assert_eq!(
+        enters(&stranger.device_id, laptop.signing_public()).await,
+        Err("access".to_owned()),
+        "a device that the identity does not list is refused"
+    );
+}
+
+#[tokio::test]
 async fn a_project_member_enters_a_project_terminal_only_as_a_friend_that_the_owner_signed() {
     let storage = tempfile::tempdir().unwrap();
     let network = BackendClient::new(crate::network::BackendConfig {
