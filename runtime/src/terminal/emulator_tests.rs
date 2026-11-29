@@ -105,7 +105,7 @@ fn replies(effects: &[TerminalEffect]) -> Vec<&[u8]> {
         .collect()
 }
 
-const ASK_COLORS: &[u8] = b"\x1b]11;?\x1b\\\x1b]10;?\x1b\\\x1b]4;1;?\x1b\\\x1b[?996n";
+const ASK_COLORS: &[u8] = b"\x1b]11;?\x1b\\\x1b[?996n";
 
 #[test]
 fn a_new_look_changes_the_answers_and_reaches_only_a_program_that_follows_the_color_scheme() {

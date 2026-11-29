@@ -58,10 +58,6 @@ fn signed(state: &State, keys: &DeviceKeys) -> SignedState {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one encrypted history membership transition"
-)]
 fn late_members_read_the_full_history_and_departed_members_cannot_open_future_content() {
     let (alice, alice_identity) = person();
     let (bob, bob_identity) = person();

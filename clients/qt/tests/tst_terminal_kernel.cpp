@@ -40,7 +40,6 @@ constexpr std::int32_t ffiBusy = 6;
 class FakeTerminalDispatcher final
     : public kodosi::TerminalCommandDispatcher {
 public:
-    bool running = true;
     int disconnectCount = 0;
     int busyTerminalCommands = 0;
     int busyInputCommands = 0;
@@ -51,7 +50,7 @@ public:
 
     bool isRunning() const noexcept override
     {
-        return running;
+        return true;
     }
 
     Result send(

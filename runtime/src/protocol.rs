@@ -2415,7 +2415,6 @@ fn validated_command<'de, D: Deserializer<'de>>(
 }
 
 impl Command {
-    #[expect(clippy::too_many_lines, reason = "one name for every command")]
     pub fn operation(&self) -> &'static str {
         match self {
             Self::Login { .. } => "auth.login.start",
@@ -2580,7 +2579,6 @@ impl Command {
         )
     }
 
-    #[expect(clippy::too_many_lines, reason = "one arm for every command")]
     pub fn request_id(&self) -> &str {
         match self {
             Self::Resize { identity, .. } => &identity.request_id,
@@ -2739,10 +2737,6 @@ impl Command {
             _ => None,
         }
     }
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one check for every command that names a terminal"
-    )]
     fn validate_resource_ids(&self) -> Result<()> {
         match self {
             Self::RenameSession {
@@ -3079,10 +3073,6 @@ impl Command {
         Ok(())
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one typed command validation dispatch"
-    )]
     pub fn validate(&self) -> Result<()> {
         if let Self::ActInProject {
             project_id, action, ..
@@ -3594,7 +3584,6 @@ pub(crate) mod tests {
         value
     }
 
-    #[expect(clippy::too_many_lines, reason = "one sample of every command")]
     pub(crate) fn commands() -> Vec<Value> {
         let mut values = [
             "auth.login.start",

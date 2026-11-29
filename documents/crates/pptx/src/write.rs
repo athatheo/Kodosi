@@ -577,7 +577,6 @@ fn new_slide_xml(out: &Out<'_>, slide: &Slide) -> Result<String, String> {
     ))
 }
 
-#[expect(clippy::too_many_lines, reason = "one walk through the list of slides")]
 fn slide_list(
     model: &Model,
     out: &Out<'_>,

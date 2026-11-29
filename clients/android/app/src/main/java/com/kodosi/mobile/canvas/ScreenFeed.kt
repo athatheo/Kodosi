@@ -1,10 +1,10 @@
 package com.kodosi.mobile.canvas
 
 import android.graphics.BitmapFactory
-import android.graphics.PointF
 import android.graphics.SurfaceTexture
 import android.util.Base64
 import android.view.Surface
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.kodosi.mobile.runtime.decimal
@@ -39,7 +39,7 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
     }
 
     // The source point under a view point, or null outside the source unless `clamped`.
-    fun sourcePoint(x: Float, y: Float, viewWidth: Float, viewHeight: Float, clamped: Boolean): PointF? {
+    fun sourcePoint(x: Float, y: Float, viewWidth: Float, viewHeight: Float, clamped: Boolean): Offset? {
         val fit = fit(viewWidth, viewHeight)
         if (fit <= 0 || sourceWidth <= 0 || sourceHeight <= 0) return null
         var sourceX = look.x + (x - (viewWidth - look.width * fit) / 2) / fit
@@ -49,7 +49,7 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
             sourceY = sourceY.coerceIn(0f, sourceHeight.nextDown())
         }
         if (sourceX !in 0f..<sourceWidth || sourceY !in 0f..<sourceHeight) return null
-        return PointF(sourceX, sourceY)
+        return Offset(sourceX, sourceY)
     }
 }
 
@@ -113,7 +113,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     // The source point in the middle of the view while it is zoomed.
     @Volatile
-    private var center = PointF()
+    private var center = Offset.Zero
 
     @Volatile
     private var view = Size(0f, 0f)
@@ -167,7 +167,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         if (next == zoom.value) return
         zoom.value = next
         val fit = fit(size, viewWidth, viewHeight) * next
-        center = PointF(held.x - (x - viewWidth / 2) / fit, held.y - (y - viewHeight / 2) / fit)
+        center = Offset(held.x - (x - viewWidth / 2) / fit, held.y - (y - viewHeight / 2) / fit)
         looked(viewWidth, viewHeight)
     }
 
@@ -176,7 +176,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         val size = size.value ?: return
         if (zoom.value <= 1f) return
         val fit = fit(size, viewWidth, viewHeight) * zoom.value
-        center = PointF(center.x + dx / fit, center.y + dy / fit)
+        center = Offset(center.x + dx / fit, center.y + dy / fit)
         looked(viewWidth, viewHeight)
     }
 
@@ -193,7 +193,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     private fun looked(viewWidth: Float, viewHeight: Float) {
         view = Size(viewWidth, viewHeight)
         size.value?.let { own(it, viewWidth, viewHeight)?.look }?.let {
-            center = PointF(it.x + it.width / 2, it.y + it.height / 2)
+            center = Offset(it.x + it.width / 2, it.y + it.height / 2)
         }
         placing.value++
         execute { sendLook() }

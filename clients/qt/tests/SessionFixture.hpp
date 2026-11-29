@@ -1,6 +1,5 @@
 #include "presentation/SessionCatalogModel.hpp"
 #include <QJsonArray>
-#include <QUuid>
 
 namespace test {
 inline QString id(int value)

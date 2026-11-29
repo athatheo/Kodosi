@@ -199,10 +199,6 @@ fn literal(value: &Value) -> LiteralValue {
     }
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a sheet keeps each number as a double"
-)]
 fn value_of(value: LiteralValue, dates: DateSystem) -> Option<Value> {
     Some(match value.finite_or_num_error() {
         LiteralValue::Int(number) => Value::Number(number as f64),

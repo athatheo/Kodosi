@@ -66,10 +66,6 @@ impl Upload {
         }
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a window does not need exact byte counts"
-    )]
     fn wants_part(&self) -> bool {
         let transit = (2.0 * self.round_trip.as_secs_f64()).min(PICTURE_TRANSIT_SECONDS);
         self.asked
@@ -91,10 +87,6 @@ impl Upload {
         Ok(frame)
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a speed does not need exact byte counts"
-    )]
     fn received(&mut self, received: u64, at: u64, now: tokio::time::Instant) -> Result<()> {
         if received < self.received || received > self.sent {
             return Err(invalid(
@@ -746,7 +738,6 @@ impl<T: Transport> Viewer<T> {
         Ok(())
     }
 
-    #[expect(clippy::too_many_lines, reason = "one match reads every host frame")]
     async fn frame(&mut self, frame: Frame, size: u64) -> Result<()> {
         self.heard = tokio::time::Instant::now();
         if frame.carries_output() {

@@ -399,7 +399,6 @@ fn new_slide_id(model: &Model, taken: u64) -> String {
         .map_or_else(String::new, |id| id.to_string())
 }
 
-#[expect(clippy::too_many_lines, reason = "one arm for each op")]
 pub(crate) fn to_changes(model: &Model, ops: &[Op]) -> Result<Vec<Change>, String> {
     let mut changes = Vec::with_capacity(ops.len());
     let mut taken = 0;

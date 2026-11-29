@@ -45,8 +45,8 @@ class ScreenFeedTest {
         val placement = checkNotNull(feed.placement(800f, 500f))
         val after = placement.sourcePoint(fingers.first, fingers.second, 800f, 500f, clamped = false)
 
-        assertEquals(before?.x, after?.x)
-        assertEquals(before?.y, after?.y)
+        assertEquals(before, after)
+        assertEquals(FrameRegion(600f, 120f, 800f, 500f), placement.look)
         val look = sent()
         assertEquals("look", look.string("type"))
         assertEquals(fields("kind" to "display", "id" to 1), look["source"])

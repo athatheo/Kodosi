@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn a_zip_bomb_is_refused() {
-        let file = package_of(&[("big", &vec![0; 64 * 1024 * 1024])]);
+        let file = package_of(&[("big", &vec![0; 8 * 1024 * 1024])]);
         assert!(matches!(Package::open(&file), Err(PackageError::Unsafe(_))));
     }
 }

@@ -718,7 +718,6 @@ fn agy_session_start(in_kodosi: bool) -> String {
     clippy::future_not_send,
     reason = "terminal attach runs the Ghostty mirror on the main thread"
 )]
-#[expect(clippy::too_many_lines, reason = "one dispatch for every command")]
 async fn dispatch(args: Arguments) -> Result<u8> {
     if matches!(args.command, Action::InternalTitle) {
         return internal_title().map(|()| 0);

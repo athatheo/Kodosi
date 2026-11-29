@@ -410,7 +410,6 @@ impl Packer {
         if missing.is_empty() {
             return;
         }
-        #[expect(clippy::cast_precision_loss, reason = "shard counts are small")]
         let fraction = missing.len() as f64 / packed.shards.len() as f64;
         self.protection.lost(fraction, now);
         if packed.told || !packed.worth_sending(now, rtt) {
@@ -498,7 +497,6 @@ impl Protection {
         }
         let ratio = (2.0 * self.loss).clamp(LEAST_PARITY, MOST_PARITY);
         #[expect(
-            clippy::cast_precision_loss,
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "shard counts are small"
@@ -1055,7 +1053,6 @@ impl Target {
             .clamp(0.0, 0.5);
         let nominal = bitrate * period / 8.0;
         if nominal > 0.0 {
-            #[expect(clippy::cast_precision_loss, reason = "frame sizes are small")]
             let deviation = ((bytes as f64 - nominal) / nominal).max(0.0);
             self.frame_size_dev = FRAME_SIZE_DEV_ALPHA
                 .mul_add(
@@ -1069,7 +1066,6 @@ impl Target {
     /// The bitrate for the encoder when the path carries `carried` bits a second.
     pub fn bitrate(&self, carried: u64) -> u64 {
         #[expect(
-            clippy::cast_precision_loss,
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "bitrates are finite and positive"

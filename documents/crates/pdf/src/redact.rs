@@ -109,7 +109,6 @@ impl State {
 
     fn text_box(&self, operation: &Operation) -> [f64; 4] {
         let size = self.font_size.abs().max(1.0);
-        #[expect(clippy::cast_precision_loss, reason = "a guess of the width")]
         let width = letters(operation) as f64 * size * WIDEST_LETTER;
         let matrix = multiply(self.text, self.graphics);
         box_of(&[

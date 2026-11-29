@@ -1383,10 +1383,6 @@ fn dosi_engine(
     )
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "makes every part of the runtime before its loop starts"
-)]
 pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let network = BackendClient::new(BackendConfig {
         api_url: config.backend_url.clone(),
@@ -3866,10 +3862,6 @@ impl Runtime {
             .is_some_and(|connection| connection.is_interrupted() && !connection.is_closed())
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "every field of a terminal on another computer"
-    )]
     fn remote_entry(&self, remote: RemoteSession) -> SessionEntry {
         let is_owner = self.scope.user.as_deref() == Some(remote.owner_user_id.as_str());
         let connection_state = if self
@@ -4017,10 +4009,6 @@ impl Runtime {
         self.retire_publications();
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one match routes every terminal change"
-    )]
     fn change(&mut self, change: SessionChange) {
         match change {
             SessionChange::RemoteEnded { id, instance_id } => {

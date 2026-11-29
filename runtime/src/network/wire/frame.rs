@@ -190,7 +190,6 @@ impl Frame {
         )
     }
 
-    #[expect(clippy::too_many_lines, reason = "one arm for each frame")]
     pub(crate) fn encode(&self) -> Result<Vec<u8>> {
         let (kind, body) = match self {
             Self::Accept(accept) => (2, serde_json::to_vec(accept)?),
@@ -350,7 +349,6 @@ impl Frame {
         Ok(Some((frame, length)))
     }
 
-    #[expect(clippy::too_many_lines, reason = "one arm for each frame")]
     fn decode(kind: u8, body: &[u8]) -> Result<Self> {
         let json = |limit: usize| {
             if body.len() > limit {

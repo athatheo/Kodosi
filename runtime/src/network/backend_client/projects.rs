@@ -1703,7 +1703,6 @@ impl BackendClient {
             Some(json!({"expectedVersion":expected,"deviceId":credentials.keys.device_id,"body":body,"signature":signature}))).await
     }
 
-    #[expect(clippy::too_many_lines, reason = "one typed project action dispatch")]
     pub(super) async fn act_in_project(&self, args: &Value) -> Result<Vec<Value>> {
         let credentials = self.credentials()?;
         let project = wire::id(args, "projectId")?;

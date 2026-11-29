@@ -232,10 +232,6 @@ impl Pins {
         history.verify_current(bundle, Anchor::Root(root), now, true, false)
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one linear validate-then-persist trust transaction; no partial pin updates"
-    )]
     fn verify_current(
         &mut self,
         bundle: &IdentityBundle,

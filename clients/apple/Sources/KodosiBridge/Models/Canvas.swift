@@ -367,7 +367,6 @@ public enum BrowserInput: Encodable, Equatable, Sendable {
     case dialog(accept: Bool, text: String?)
     case files([String])
 
-    // swiftlint:disable:next cyclomatic_complexity
     public func encode(to encoder: any Encoder) throws {
         if case let .viewer(input) = self {
             try input.encode(to: encoder)

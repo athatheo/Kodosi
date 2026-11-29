@@ -292,7 +292,6 @@ fn opener_of(family: &Family, folder: &Path) -> Result<Box<dyn Opener>, CopyErro
 }
 
 fn expiry_of(expires: i64) -> Option<f64> {
-    #[expect(clippy::cast_precision_loss, reason = "a date in microseconds")]
     (expires > 0).then(|| expires as f64 / MICROSECONDS - SECONDS_TO_1970)
 }
 
