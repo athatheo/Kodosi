@@ -37,12 +37,14 @@ Item {
     readonly property bool lostComputer: remoteConnected && away && !unreachable
     readonly property bool waitsForConnection: remoteConnected && (session.status === "reconnecting" || session.stalled === true)
     readonly property string notice: remoteConnected && !away && session.status !== "reconnecting" ? session.message || "" : ""
-    readonly property string shownFace: Models.DesktopState.faces[sessionId] || session.face || "terminal"
+    readonly property string shownFace: session.shownFace || "terminal"
     readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
     property string terminalError: ""
     property bool connectingLong: false
     property string terminalOperationError: ""
     property string joinedUser: ""
+    // The picked face shows when the runtime answers, and the keys go to it then.
+    property bool focusesNextFace: false
 
     signal inspectSessionRequested(string sessionId)
     signal shareSessionRequested(string sessionId)
@@ -65,8 +67,10 @@ Item {
     }
     function pickFace(face: string): void {
         select();
-        Models.DesktopState.pickFace(sessionId, face);
-        Qt.callLater(forceTerminalFocus);
+        focusesNextFace = face !== shownFace;
+        Models.SessionActions.pickFace(sessionId, face);
+        if (!focusesNextFace)
+            forceTerminalFocus();
     }
     function refreshSession(): void {
         const before = viewers;
@@ -93,6 +97,12 @@ Item {
     function endRename(): void {
         renaming = false;
         forceTerminalFocus();
+    }
+
+    onChattingChanged: {
+        if (focusesNextFace)
+            Qt.callLater(forceTerminalFocus);
+        focusesNextFace = false;
     }
 
     Accessible.id: objectName

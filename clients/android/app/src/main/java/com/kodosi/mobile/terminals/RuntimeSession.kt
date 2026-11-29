@@ -78,6 +78,8 @@ data class RuntimeSession(
     val canvas: Canvas? = null,
     // Preferred face reported by the agent (chat vs terminal), or null if none.
     val face: TerminalFace? = null,
+    /** The face that this device shows: the person's pick while it holds, else where the agent works. */
+    val shownFace: TerminalFace = TerminalFace.TERMINAL,
     /** How many helpers of the terminal's agent are working now. */
     val helpers: Int = 0,
     // Terminal color theme chosen by the host computer for all viewers.
@@ -87,12 +89,8 @@ data class RuntimeSession(
     /** What the terminal's branch folder changed since its branch started. */
     val changes: BranchChanges? = null
 ) {
-    fun shownFace(pick: FacePick?): TerminalFace = pick?.face ?: face ?: TerminalFace.TERMINAL
-
     // Only its owner's devices see a computer's screen.
     val showsScreen: Boolean get() = isOwner && kind == Kind.REMOTE
-
-    fun keeps(pick: FacePick): Boolean = face == null || pick.over == face
 
     @Serializable
     enum class Kind {
@@ -170,11 +168,6 @@ enum class TerminalFace {
     @SerialName("chat")
     CHAT
 }
-
-// Local user override of a terminal's face; it holds until the agent reports a face other than
-// [over] (e.g. drops automatically if the agent switches back to terminal for auth).
-@Serializable
-data class FacePick(val face: TerminalFace, val over: TerminalFace? = null)
 
 @Serializable
 enum class TerminalLook {

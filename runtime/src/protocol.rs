@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 120;
+pub const VERSION: u32 = 121;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
@@ -546,6 +546,15 @@ pub enum Command {
         session_id: String,
         #[serde(rename = "expectedRuntimeIncarnationId")]
         expected_runtime_incarnation_id: String,
+    },
+    /// The person picked the face that this device shows of a terminal.
+    #[serde(rename = "session.face")]
+    PickFace {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        face: crate::terminal::TerminalFace,
     },
     #[serde(rename = "session.attachProject")]
     AttachSession {
@@ -1135,6 +1144,9 @@ pub struct SessionEntry {
     /// that face of the terminal first, and the pipe `chat` carries the chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<crate::terminal::TerminalFace>,
+    /// The face that this device shows: the one that its person picked, until the agent reports
+    /// another face than it had at the pick, else the agent's, else the terminal.
+    pub shown_face: crate::terminal::TerminalFace,
     /// The helpers of the terminal's agent that work now.
     #[serde(default, skip_serializing_if = "crate::terminal::no_helpers")]
     pub helpers: u8,
@@ -2480,6 +2492,7 @@ impl Command {
             Self::ShareSession { .. } => "session.share",
             Self::LeaveSession { .. } => "session.leave",
             Self::HideSession { .. } => "session.hide",
+            Self::PickFace { .. } => "session.face",
             Self::AttachSession { .. } => "session.attachProject",
             Self::AnswerSharing { .. } => "sharing.answer",
             Self::ActInProject { .. } => "project.act",
@@ -2646,6 +2659,7 @@ impl Command {
             | Self::ShareSession { request_id, .. }
             | Self::LeaveSession { request_id, .. }
             | Self::HideSession { request_id, .. }
+            | Self::PickFace { request_id, .. }
             | Self::AttachSession { request_id, .. }
             | Self::AnswerSharing { request_id, .. }
             | Self::ActInProject { request_id, .. }
@@ -2727,6 +2741,7 @@ impl Command {
             | Self::ShareSession { session_id, .. }
             | Self::LeaveSession { session_id, .. }
             | Self::HideSession { session_id, .. }
+            | Self::PickFace { session_id, .. }
             | Self::AttachSession { session_id, .. }
             | Self::CanvasShow { session_id, .. }
             | Self::CanvasBrowse { session_id, .. }
@@ -3656,6 +3671,7 @@ pub(crate) mod tests {
             json!({"type":"session.attachProject","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"projectId":null}),
             json!({"type":"sharing.answer","requestId":ID,"approvalId":ID,"allow":true}),
             json!({"type":"session.hide","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID}),
+            json!({"type":"session.face","requestId":ID,"sessionId":ID,"face":"chat"}),
             json!({"type":"project.create","requestId":ID,"name":"Release"}),
             json!({"type":"project.rename","requestId":ID,"projectId":ID,"name":"Renamed"}),
             json!({"type":"provider.discoverConversations","requestId":ID,"provider":"claude","workingDirectory":DIRECTORY}),

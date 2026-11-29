@@ -146,7 +146,7 @@ fun TerminalChatView(
                     },
                     showTerminal = {
                         hideKeyboard()
-                        model.terminals.pick(TerminalFace.TERMINAL, session.id, session.face)
+                        model.terminals.pick(TerminalFace.TERMINAL, session.id)
                     },
                     changesAgent = session.changesAgent(),
                     goOn = if (session.offersContinue) {

@@ -79,18 +79,6 @@ final class WorkbenchState {
     /// does not see Kodosi.
     var notedOutside: Set<String> = []
     var dismissedNotes: [String: String] = [:]
-    /// The faces that the person picked for terminals.
-    private(set) var faces: [String: FacePick] = [:]
-    @ObservationIgnored private var facePicks = FacePicks() {
-        didSet {
-            guard facePicks != oldValue else { return }
-            faces = facePicks.values
-            if let accountKey {
-                defaults.set(facePicks.saved, forKey: accountKey + ".faces")
-            }
-        }
-    }
-
     var approvalNoticeDismissed = false
     var focusesDeviceCode = false
     var sidebarCollapsed = false {
@@ -183,7 +171,7 @@ final class WorkbenchState {
 
     /// The tile of the terminal shows its chat in place of its screen.
     func showsChat(_ session: RuntimeSession) -> Bool {
-        session.isConnected && session.shownFace(faces[session.id]) == .chat
+        session.isConnected && session.shownFace == .chat
     }
 
     func resizeSidebar(to width: CGFloat) {
@@ -230,12 +218,6 @@ final class WorkbenchState {
         guard selectedSessionId != nil else { return }
         restoredSelected = nil
         standIn = nil
-    }
-
-    func pickFace(_ face: TerminalFace, for id: String, over own: TerminalFace?) {
-        var picks = facePicks
-        picks.pick(face, for: id, over: own, session: known[id])
-        facePicks = picks
     }
 
     func resume(_ provider: Provider) {
@@ -347,7 +329,6 @@ final class WorkbenchState {
         restoredIds = accountKey.flatMap { defaults.stringArray(forKey: $0) } ?? []
         restoredSelected = accountKey.flatMap { defaults.string(forKey: $0 + ".selected") }
         pinnedSessionIds = accountKey.flatMap { defaults.stringArray(forKey: $0 + ".pins") } ?? []
-        facePicks = FacePicks(saved: accountKey.flatMap { defaults.data(forKey: $0 + ".faces") })
         pinOrigins = [:]
         savedStage = restoredIds
         known = [:]
@@ -410,9 +391,6 @@ final class WorkbenchState {
         }
         notedOutside.formIntersection(current.keys)
         dismissedNotes = dismissedNotes.filter { current[$0.key] != nil }
-        var picks = facePicks
-        picks.follow(sessions)
-        facePicks = picks
         canvasesLeftOpen.formIntersection(current.keys)
         closing.formIntersection(current.keys)
         let followed = follow(sessions)

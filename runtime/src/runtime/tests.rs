@@ -497,6 +497,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
     let root = tempfile::tempdir().unwrap();
     let config = Config::isolated(&kodosi_os::fs::canonicalize(root.path()).unwrap()).unwrap();
     let project_seen = project_seen::ProjectSeen::load(&config.data_root);
+    let faces = faces::Faces::load(&config.data_root);
     let wakes = wake::Wakes::load(&config.data_root);
     let network = BackendClient::new(BackendConfig {
         api_url: config.backend_url.clone(),
@@ -614,6 +615,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             attention: attention::Attention::default(),
             project_latest: HashMap::new(),
             project_seen,
+            faces,
             wakes,
         },
         root,
@@ -881,6 +883,31 @@ async fn an_app_that_fell_behind_gets_the_whole_state_again_also_after_an_accoun
         .collect();
     assert_eq!(heard, snapshot);
     assert!(heard.iter().any(|(kind, ..)| *kind == "sessions.snapshot"));
+}
+
+#[tokio::test]
+async fn an_app_that_picks_a_face_gets_the_list_with_it_before_the_answer() {
+    let (mut runtime, _root) = registry_fixture();
+    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    runtime.replace_remotes(vec![remote.clone()]);
+    let mut events = runtime.events.subscribe();
+    let pick = CommandEnvelope {
+        account_user_id: runtime.scope.user.clone(),
+        account_epoch: runtime.scope.epoch,
+        computer: None,
+        command: Command::PickFace {
+            request_id: Uuid::now_v7().to_string(),
+            session_id: remote.id.to_string(),
+            face: crate::terminal::TerminalFace::Chat,
+        },
+    };
+    runtime.command(&pick, Uuid::now_v7(), CancellationToken::new(), Origin::App);
+    let heard: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
+        .map(|event| serde_json::to_value(event).unwrap())
+        .collect();
+    let kinds: Vec<_> = heard.iter().map(|event| event["type"].clone()).collect();
+    assert_eq!(kinds, ["sessions.snapshot", "session.result"]);
+    assert_eq!(heard[0]["sessions"][0]["shownFace"], "chat");
 }
 
 struct OpenDocument {
@@ -2555,6 +2582,7 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "working": false, "sharedWith": [], "attention": false,
         "connectedUsers": [], "hidden": false, "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     runtime.local.insert(
@@ -5681,6 +5709,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "working": false, "sharedWith": [], "restoredFrom": replaced,
         "attention": false, "connectedUsers": [], "hidden": false, "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     let chosen = Uuid::now_v7().to_string();
@@ -5917,6 +5946,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
         "repository": false, "working": false, "sharedWith": ["ana"], "projectId": project,
         "projectName": "Launch", "attention": false, "connectedUsers": [], "hidden": false,
         "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     entry.program = Some("claude".to_owned());
@@ -6067,6 +6097,7 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "working": false, "sharedWith": [], "attention": false,
         "connectedUsers": [], "hidden": false, "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     entry.program = Some("claude".to_owned());
@@ -6468,6 +6499,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "sharedWith": [], "attention": false, "connectedUsers": [],
         "hidden": false, "working": false, "look": "dark",
+        "shownFace": "terminal",
     }))
     .unwrap();
     entry.program = Some("claude".to_owned());

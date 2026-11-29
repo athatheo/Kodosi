@@ -66,18 +66,6 @@ public enum TerminalFace: String, Codable, Hashable, Sendable {
     case terminal, chat
 }
 
-/// The face that a person picked for a terminal. It holds until the terminal's agent reports another
-/// face, so a terminal whose agent goes to the chat or waits for its sign-in shows its own face.
-public struct FacePick: Codable, Equatable, Sendable {
-    public let face: TerminalFace
-    public let over: TerminalFace?
-
-    public init(_ face: TerminalFace, over: TerminalFace?) {
-        self.face = face
-        self.over = over
-    }
-}
-
 public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Decodable, Sendable { case local, remote }
     public enum Status: String, Decodable, Sendable { case running, reconnecting, offline, closing }
@@ -107,6 +95,8 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let canvas: Canvas?
     /// Where the agent that reports to the terminal's chat works, while one does.
     public let face: TerminalFace?
+    /// The face that this device shows: the person's pick while it holds, else where the agent works.
+    public let shownFace: TerminalFace
     private let helpers: Int?
     private let look: TerminalLook?
     public let name: String
@@ -139,15 +129,6 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
 
     public var atPrompt: Bool {
         kind == .local && canControl && prompt == true
-    }
-
-    /// The face that the apps show: the person's pick while it holds, else where the agent works.
-    public func shownFace(_ pick: FacePick?) -> TerminalFace {
-        pick?.face ?? face ?? .terminal
-    }
-
-    public func keeps(_ pick: FacePick) -> Bool {
-        face == nil || pick.over == face
     }
 
     public var terminalLook: TerminalLook {

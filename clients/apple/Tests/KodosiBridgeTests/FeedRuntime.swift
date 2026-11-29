@@ -95,7 +95,7 @@ final class FeedRuntime {
         let fields: [String: Any] = [
             "id": terminalId, "incarnationId": "01992e43-53db-7040-8e02-f6ebf4149b29", "kind": remote ? "remote" : "local",
             "name": "checkout", "hostName": "Mac mini", "isOwner": true, "status": offline ? "offline" : "running", "attention": false,
-            "hidden": false, "working": false, "connectionState": remote ? "connected" : "local", "sharedWith": [Any](),
+            "hidden": false, "working": false, "connectionState": remote ? "connected" : "local", "sharedWith": [Any](), "shownFace": "terminal",
             "canvas": canvas,
         ]
         return try JSONDecoder().decode(RuntimeSession.self, from: JSONSerialization.data(withJSONObject: fields))

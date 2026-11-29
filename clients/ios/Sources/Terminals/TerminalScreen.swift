@@ -74,7 +74,7 @@ private struct TerminalScreenContent: View {
     }
 
     private var chatting: Bool {
-        controller.session.map { model.terminals.face(of: $0) == .chat } == true
+        controller.session?.shownFace == .chat
     }
 
     /// The chat takes the keyboard where the terminal takes it by itself: with a hardware keyboard,
@@ -87,7 +87,7 @@ private struct TerminalScreenContent: View {
         Binding {
             chatting ? .chat : .terminal
         } set: { face in
-            model.terminals.pick(face, of: controller.sessionId, over: controller.session?.face)
+            model.terminals.pick(face, of: controller.sessionId)
         }
     }
 
@@ -355,7 +355,7 @@ private struct TerminalScreenContent: View {
                                      keys: chatKeys, openTerminal: open,
                                      goOn: session.offersContinue ? { model.terminals.continueTask(session) } : nil)
                     {
-                        model.terminals.pick(.terminal, of: session.id, over: session.face)
+                        model.terminals.pick(.terminal, of: session.id)
                     } modelKey: { name, effort, open in
                         ChatModelMenu(session: session, name: name, effort: effort, open: open)
                     }

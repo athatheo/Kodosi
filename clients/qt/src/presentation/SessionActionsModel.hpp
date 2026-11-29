@@ -61,6 +61,8 @@ public:
     Q_INVOKABLE bool pastePicture(const QString& sessionId, const QString& path);
     Q_INVOKABLE bool takeCreated(const QString& sessionId);
     Q_INVOKABLE void giveTypedKeys(const QString& sessionId);
+    // The person picks the face that this computer shows of a terminal: its screen or its chat.
+    Q_INVOKABLE void pickFace(const QString& sessionId, const QString& face);
     Q_INVOKABLE bool share(const QString& sessionId, const QStringList& userIds,
         const QStringList& expectedUserIds = {});
     Q_INVOKABLE bool leave(const QString& sessionId);

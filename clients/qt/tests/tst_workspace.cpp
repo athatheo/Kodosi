@@ -593,48 +593,36 @@ private slots:
         QVERIFY(reopened.workspace.projects().selectedProjectId().isEmpty());
         QCOMPARE(reopened.desktop.activeView(), kodosi::DesktopStateModel::Sessions);
     }
-    void theStageLayoutTheSelectedTerminalAndTheFacesStayAfterARestart()
+    void theStageLayoutAndTheSelectedTerminalStayAfterARestart()
     {
         QTemporaryDir dir;
-        auto withFace = [](int number, const QString& face, int restoredFrom = 0) {
+        auto restartOf = [](int number, int restoredFrom) {
             auto entry = test::session(number);
-            if (!face.isEmpty())
-                entry.insert(QStringLiteral("face"), face);
-            if (restoredFrom > 0)
-                entry.insert(QStringLiteral("restoredFrom"), test::id(restoredFrom));
+            entry.insert(QStringLiteral("restoredFrom"), test::id(restoredFrom));
             return entry;
         };
         {
             Fixture first(dir.path());
             first.workspace.apply(accountEvent(test::id(50), 1), 1);
-            first.workspace.apply(test::snapshot({ withFace(1, QStringLiteral("terminal")), withFace(2, QStringLiteral("chat")) }), 1);
+            first.workspace.apply(test::snapshot({ test::session(1), test::session(2) }), 1);
             QVERIFY(first.workspace.sessionActions().activate(test::id(1)));
             QVERIFY(first.workspace.sessionActions().activate(test::id(2)));
             QCOMPARE(first.desktop.selectedSessionId(), test::id(2));
             QCOMPARE(first.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Focus);
-            first.desktop.pickFace(test::id(1), QStringLiteral("chat"));
-            first.desktop.pickFace(test::id(2), QStringLiteral("terminal"));
         }
         {
             Fixture reopened(dir.path());
             reopened.workspace.apply(accountEvent(test::id(50), 1), 1);
             reopened.workspace.apply(test::snapshot({}), 1);
-            reopened.workspace.apply(
-                test::snapshot({ withFace(3, {}, 1), withFace(4, QStringLiteral("chat"), 2) }), 1);
+            reopened.workspace.apply(test::snapshot({ restartOf(3, 1), restartOf(4, 2) }), 1);
             QCOMPARE(reopened.desktop.selectedSessionId(), test::id(4));
             QCOMPARE(reopened.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Focus);
-            QCOMPARE(reopened.desktop.faces().value(test::id(3)).toString(), QStringLiteral("chat"));
-            QCOMPARE(reopened.desktop.faces().value(test::id(4)).toString(), QStringLiteral("terminal"));
-            reopened.workspace.apply(
-                test::snapshot({ withFace(3, QStringLiteral("terminal"), 1), withFace(4, QStringLiteral("terminal"), 2) }), 1);
-            QCOMPARE(reopened.desktop.faces().value(test::id(3)).toString(), QStringLiteral("chat"));
-            QVERIFY(!reopened.desktop.faces().contains(test::id(4)));
             reopened.desktop.setStageLayoutMode(kodosi::DesktopStateModel::Grid);
         }
         Fixture grid(dir.path());
         QCOMPARE(grid.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Grid);
         grid.workspace.apply(accountEvent(test::id(50), 1), 1);
-        grid.workspace.apply(test::snapshot({ withFace(3, QStringLiteral("terminal")), withFace(4, QStringLiteral("chat")) }), 1);
+        grid.workspace.apply(test::snapshot({ test::session(3), test::session(4) }), 1);
         QCOMPARE(grid.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Grid);
         QCOMPARE(grid.desktop.selectedSessionId(), test::id(4));
     }

@@ -170,10 +170,16 @@ void SessionActionsModel::giveTypedKeys(const QString& id)
     m_typeAhead.deliver(id);
 }
 
+void SessionActionsModel::pickFace(const QString& id, const QString& face)
+{
+    m_workspace.sendUntracked(
+        QStringLiteral("session.face"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("face"), face } });
+}
+
 void SessionActionsModel::completeCreation(const QString& id, const QString& projectId, bool chat)
 {
     if (chat)
-        m_desktop.pickFace(id, QStringLiteral("chat"));
+        pickFace(id, QStringLiteral("chat"));
     if (m_created.size() > 64)
         m_created.clear();
     m_created.insert(id);

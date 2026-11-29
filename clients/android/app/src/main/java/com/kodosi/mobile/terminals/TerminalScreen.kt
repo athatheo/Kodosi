@@ -150,8 +150,7 @@ fun TerminalScreen(
     var selected by remember { mutableStateOf(false) }
     BackHandler(selected) { view?.endSelection() }
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
-    val picks by model.terminals.faces.collectAsStateWithLifecycle()
-    val chatting = session?.shownFace(picks[sessionId]) == TerminalFace.CHAT
+    val chatting = session?.shownFace == TerminalFace.CHAT
     val chatShown = chatting && session?.isConnected == true
     val news by model.canvas.news.collectAsStateWithLifecycle()
     var composing by rememberSaveable(sessionId) { mutableStateOf(false) }
@@ -234,11 +233,7 @@ fun TerminalScreen(
                         composing = false
                         focus.clearFocus()
                         keyboard?.hide()
-                        model.terminals.pick(
-                            if (shown) TerminalFace.CHAT else TerminalFace.TERMINAL,
-                            sessionId,
-                            session.face
-                        )
+                        model.terminals.pick(if (shown) TerminalFace.CHAT else TerminalFace.TERMINAL, sessionId)
                     }
                 }
                 if (session?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
