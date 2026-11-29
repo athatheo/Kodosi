@@ -28,7 +28,11 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
     ("android-check", ["clients/android/**"], None),
     ("linux-check", ["clients/qt/**"], "Linux"),
     ("windows-check", ["clients/qt/**"], "Windows"),
-    ("release-test", ["scripts/generate-update-site.py", "scripts/generate-engine-feed.py", "scripts/tests/**"], None),
+    (
+        "scripts-test",
+        ["scripts/generate-update-site.py", "scripts/generate-engine-feed.py", "scripts/check.py", "scripts/tests/**"],
+        None,
+    ),
 ]
 
 # What the lints of the runtime compile: its workspace and the crates it takes from these folders.

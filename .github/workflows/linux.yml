@@ -57,7 +57,7 @@ jobs:
           path: .tools/agent-browser
           key: agent-browser-linux-${{ hashFiles('AgentBrowser.lock', 'rust-toolchain.toml', 'scripts/build-agent-browser.py', 'scripts/worktree.py') }}
       - run: just linux-check
-      - run: just release-test
+      - run: just scripts-test
       - if: ${{ github.ref == 'refs/heads/main' && steps.qt-tools.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

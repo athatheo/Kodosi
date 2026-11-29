@@ -418,10 +418,10 @@ sign-in-check-steps: bun-install translations-check
     cd sign-in && bun ci && bun run lint && bun run format:check && bun run build
     sign-in/extension/maven.sh -q verify
 
-# Test the release update-site and Kodosi Browser feed scripts.
-[group('release')]
-release-test:
-    python3 -m unittest scripts/tests/test_update_site.py scripts/tests/test_engine_feed.py
+# Test the release update-site and Kodosi Browser feed scripts, and the script that picks the checks.
+[group('tools')]
+scripts-test:
+    python3 -m unittest scripts/tests/test_update_site.py scripts/tests/test_engine_feed.py scripts/tests/test_check.py
 
 # Remove the Xcode builds of deleted worktrees and the tools of old pins (--dry-run lists them).
 [group('tools')]
