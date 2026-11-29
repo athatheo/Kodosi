@@ -45,9 +45,15 @@ struct ComputerDetailView: View {
 
     private func page(_ device: MyDeviceEntry) -> some View {
         let online = account.computers.contains(device)
+        let launcher = model.launcher(for: deviceId)
+        let agents = online ? launcher.installed : []
+        let tests = online && power?.busy == nil && power?.canTest == true
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 hero(device, online: online)
+                if let problem = power?.problem {
+                    ErrorNote(message: problem).transition(AnyTransition.rise)
+                }
                 if let power {
                     ListGroup(title: "Stay awake", footer: online ? footer(power.keepAwake, name: device.title) : "You can change this while it is online.") {
                         ForEach(KeepAwake.allCases, id: \.self) { choice in
@@ -70,11 +76,14 @@ struct ComputerDetailView: View {
                         }
                     }
                 }
-                if online, power?.busy == nil {
+                if power?.note != nil || tests {
                     ListGroup {
-                        if power?.canTest == true {
+                        if let note = power?.note {
+                            WakeLine(note: note, wakes: power?.wakes).accessibilityIdentifier("computer.wakes")
+                        }
+                        if tests {
                             Button { confirmingTest = true } label: {
-                                ListRow(String(localized: "Test wake…"), symbol: "alarm", tint: TileTint.teal)
+                                ListRow(String(localized: "Test wake…"), symbol: "checkmark.circle", tint: TileTint.green)
                             }
                             .buttonStyle(ListRowButtonStyle())
                             .accessibilityIdentifier("computer.testWake")
@@ -85,17 +94,16 @@ struct ComputerDetailView: View {
                                 Text("Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.")
                             }
                         }
-                        Button { confirmingSleep = true } label: {
-                            ListRow(String(localized: "Sleep…"), symbol: "powersleep", tint: TileTint.graphite)
-                        }
-                        .buttonStyle(ListRowButtonStyle())
-                        .accessibilityIdentifier("computer.sleep")
-                        .confirmationDialog(Text("Put \(device.title) to sleep?"), isPresented: $confirmingSleep, titleVisibility: .visible) {
-                            Button("Sleep") { model.power.sleep(device) }
-                                .accessibilityIdentifier("computer.confirmSleep")
-                        } message: {
-                            Text(verbatim: [String(localized: "Its terminals pause until it wakes."), power?.sleepWarning].compactMap(\.self)
-                                .joined(separator: "\n\n"))
+                    }
+                }
+                if !agents.isEmpty {
+                    ListGroup {
+                        ListRow(String(localized: "Agents"), symbol: "sparkle", tint: TileTint.blue) {
+                            HStack(spacing: 6) {
+                                ForEach(agents) { agent in
+                                    AgentMark(kind: agent.kind, size: 26).accessibilityLabel(Text(verbatim: agent.kind.label))
+                                }
+                            }
                         }
                     }
                 }
@@ -122,16 +130,21 @@ struct ComputerDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .animation(theme.motion.spring, value: power)
         .animation(theme.motion.spring, value: online)
+        .animation(theme.motion.spring, value: agents)
+        .task(id: online) {
+            if online {
+                await launcher.refresh()
+            }
+        }
     }
 
     private func hero(_ device: MyDeviceEntry, online: Bool) -> some View {
-        let status = [online ? nil : String(localized: "Offline"), power?.problem ?? power?.note].compactMap(\.self).joined(separator: ". ")
+        let kind = power?.kind(online: online) ?? (online ? "" : String(localized: "Offline"))
         return VStack(spacing: 8) {
             IconTile(symbol: DeviceGlyph.symbol(for: device.label), tint: TileTint.graphite, size: 56)
             Text(device.title).appTextStyle(.title).foregroundStyle(theme.colors.ink).multilineTextAlignment(.center)
-            if !status.isEmpty {
-                Text(status).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+            if !kind.isEmpty {
+                Text(kind).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                     .accessibilityIdentifier("computer.status")
             }
             if let busy = power?.busy {
@@ -142,6 +155,18 @@ struct ComputerDetailView: View {
                     .buttonStyle(.kodosi(.primary))
                     .padding(.top, 4)
                     .accessibilityIdentifier("computer.wake")
+            } else if online {
+                Button("Sleep…") { confirmingSleep = true }
+                    .buttonStyle(.kodosi(.secondary))
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("computer.sleep")
+                    .confirmationDialog(Text("Put \(device.title) to sleep?"), isPresented: $confirmingSleep, titleVisibility: .visible) {
+                        Button("Sleep") { model.power.sleep(device) }
+                            .accessibilityIdentifier("computer.confirmSleep")
+                    } message: {
+                        Text(verbatim: [String(localized: "Its terminals pause until it wakes."), power?.sleepWarning].compactMap(\.self)
+                            .joined(separator: "\n\n"))
+                    }
             }
         }
         .frame(maxWidth: .infinity)
