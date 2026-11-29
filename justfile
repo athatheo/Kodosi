@@ -29,6 +29,15 @@ rust-tools-install:
 bun-install:
     @python3 scripts/bun.py > /dev/null
 
+# One check runs at a time in the worktrees of a checkout, so a check never competes with another.
+[private]
+turn +recipes:
+    @python3 scripts/worktree.py turn just {{ recipes }}
+
+# Run the checks that cover the files this branch changed (--list names them only).
+check *arguments:
+    @python3 scripts/check.py {{ arguments }}
+
 [private]
 rust-tool-check tool version:
     @"{{ cargo_tools_bin }}/{{ tool }}" --version 2>/dev/null | grep -qF "{{ version }}" || { printf '%s\n' 'Run just rust-tools-install first.' >&2; exit 1; }
@@ -144,11 +153,14 @@ protocol-gen:
 
 # Run Ghostty checks and all Rust checks.
 [group('rust')]
-rust-check: ghostty-check rust-format-check rust-lint rust-dependency-check rust-test
+rust-check: (turn "ghostty-check rust-format-check rust-lint rust-dependency-check rust-test")
 
 # Build, check and test the views, then lint and test the document crates.
 [group('rust')]
-documents-check: bun-install
+documents-check: (turn "documents-check-steps")
+
+[private]
+documents-check-steps: bun-install
     cd documents/views && bun ci && bun run build && bun run format:check && bun run test
     cargo fmt --manifest-path documents/Cargo.toml --all -- --check
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path documents/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
@@ -156,7 +168,10 @@ documents-check: bun-install
 
 # Build the views, then lint the documents app, which has its own workspace and Cargo.lock.
 [group('rust')]
-documents-app-check: bun-install
+documents-app-check: (turn "documents-app-check-steps")
+
+[private]
+documents-app-check-steps: bun-install
     cd documents/views && bun ci && bun run build
     cargo fmt --manifest-path documents/app/Cargo.toml --all -- --check
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path documents/app/Cargo.toml --locked --all-targets -- {{ test_lints }}
@@ -171,7 +186,10 @@ documents-app-run *files: bun-install
 
 # Lint and test the shared browser crate and Kodosi Browser.
 [group('rust')]
-browser-check:
+browser-check: (turn "browser-check-steps")
+
+[private]
+browser-check-steps:
     cargo fmt --manifest-path browser/crate/Cargo.toml --all -- --check
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path browser/crate/Cargo.toml --locked --all-targets -- {{ test_lints }}
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path browser/crate/Cargo.toml --locked --no-default-features --all-targets -- {{ test_lints }}
@@ -180,14 +198,20 @@ browser-check:
 
 # Lint and test the stream crates: the viewer protocol, flow control and encoders.
 [group('rust')]
-stream-check:
+stream-check: (turn "stream-check-steps")
+
+[private]
+stream-check-steps:
     cargo fmt --manifest-path stream/Cargo.toml --all -- --check
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path stream/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
     cargo test --manifest-path stream/Cargo.toml --locked --workspace
 
 # Lint and test the screen crates: the host side of screen sharing and the "Kodosi Screen" helper.
 [group('rust')]
-screen-check:
+screen-check: (turn "screen-check-steps")
+
+[private]
+screen-check-steps:
     cargo fmt --manifest-path screen/Cargo.toml --all -- --check
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path screen/Cargo.toml --locked --workspace --all-targets -- {{ test_lints }}
     cargo test --manifest-path screen/Cargo.toml --locked --workspace
@@ -238,7 +262,7 @@ backend-sdk-check:
 
 # Run all backend checks.
 [group('backend')]
-backend-check: backend-sdk-check backend-test
+backend-check: (turn "backend-sdk-check backend-test")
 
 # Run the Rust, documents, browser, stream, backend and translation checks.
 check-all: rust-check documents-check browser-check stream-check screen-check backend-check translations-check
@@ -258,20 +282,26 @@ apple-strings-sync:
 mac-build:
     just --justfile clients/macos/justfile build
 
-# Lint and test the Mac app, build Release, and check translations (commit changes first).
+# Lint and test the Mac app and check its translations.
 [group('mac')]
-mac-check:
-    just --justfile clients/macos/justfile check
+mac-check: (turn "--justfile clients/macos/justfile check")
+
+# Build the Release Mac app, as a release does (commit changes first).
+[group('mac')]
+mac-release-build: (turn "--justfile clients/macos/justfile release-build")
 
 # Build the iPhone and iPad app for the iOS simulator.
 [group('ios')]
 ios-build:
     just --justfile clients/ios/justfile build
 
-# Lint the runtime for iOS, lint and test the iPhone and iPad app, build it for devices, then check its translations.
+# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its translations.
 [group('ios')]
-ios-check: ios-rust-lint
-    just --justfile clients/ios/justfile check
+ios-check: (turn "ios-rust-lint") (turn "--justfile clients/ios/justfile check")
+
+# Build the Release iPhone and iPad app for devices, as a release does.
+[group('ios')]
+ios-device-build: (turn "--justfile clients/ios/justfile device-build")
 
 # Install the Rust targets for iOS devices and the iOS simulator.
 [group('ios')]
@@ -337,8 +367,7 @@ android-device-test:
 
 # Lint the runtime for Android, lint and test the Android app, build it, then check its translations.
 [group('android')]
-android-check: android-rust-lint
-    just --justfile clients/android/justfile check
+android-check: (turn "android-rust-lint") (turn "--justfile clients/android/justfile check")
 
 # Build the Linux app.
 [group('linux')]
@@ -347,8 +376,7 @@ linux-build:
 
 # Lint and test the Linux app and check its dependency pins and license evidence.
 [group('linux')]
-linux-check:
-    just --justfile clients/qt/justfile check
+linux-check: (turn "--justfile clients/qt/justfile check")
 
 # Sync new Linux and Windows app strings into the translation files.
 [group('linux')]
@@ -357,12 +385,14 @@ linux-strings-sync:
 
 # Build and test the Windows app on Windows in Git Bash.
 [group('windows')]
-windows-check:
-    just --justfile clients/qt/justfile windows-check
+windows-check: (turn "--justfile clients/qt/justfile windows-check")
 
 # Lint the runtime for both Windows targets in Docker on any host.
 [group('windows')]
-windows-rust-lint:
+windows-rust-lint: (turn "windows-rust-lint-steps")
+
+[private]
+windows-rust-lint-steps:
     docker build --quiet --build-arg "RUST_VERSION=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" \
         --tag kodosi-windows-cross --file scripts/windows-cross.Dockerfile scripts >/dev/null
     for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do \
@@ -373,7 +403,10 @@ windows-rust-lint:
 
 # Type-check, lint, format-check, and build the Keycloak theme, then build and test the extension.
 [group('sign-in')]
-sign-in-check: bun-install translations-check
+sign-in-check: (turn "sign-in-check-steps")
+
+[private]
+sign-in-check-steps: bun-install translations-check
     cd sign-in && bun ci && bun run lint && bun run format:check && bun run build
     sign-in/extension/maven.sh -q verify
 

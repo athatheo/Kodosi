@@ -15,6 +15,7 @@ on:
       - rust-toolchain.toml
       - deny.toml
       - justfile
+      - scripts/worktree.py
       - VERSION
       - clients/apple/Sources/KodosiKit/kodosi_runtime.h
       - clients/apple/Sources/KodosiBridge/RuntimeHandle.swift
@@ -66,4 +67,4 @@ jobs:
         with:
           workspaces: runtime
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just ghostty-check rust-format-check rust-lint rust-dependency-check rust-test
+      - run: just rust-check

@@ -19,8 +19,9 @@ against the disposable Keycloak from `sign-in/keycloak.sh` at `localhost:8284` (
 `KODOSI__AUTH__ISSUER`). Run `just release-build` inside `clients/macos/` to build against the
 production service.
 
-From the repo root, `just mac-check` lints, tests, and builds the Release app. Inside
-`clients/macos/`, `just lint`, `just test`, and `just format` run individual steps.
+From the repo root, `just mac-check` lints and tests the app, and `just mac-release-build` builds
+the Release app as a release does. Inside `clients/macos/`, `just lint`, `just test`, and
+`just format` run individual steps.
 
 ## CLI integration
 

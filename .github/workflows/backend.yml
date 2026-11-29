@@ -9,6 +9,7 @@ on:
       - protocol/terminal-connections.json
       - protocol/crypto-domains.json
       - justfile
+      - scripts/worktree.py
       - .github/workflows/backend.yml
   workflow_dispatch:
 

@@ -23,8 +23,9 @@ physical device cannot.
 
 ## Checks and distribution
 
-`just ios-check` runs linters, unit tests on the `Kodosi iPhone 17 Pro` simulator (override with
-`KODOSI_IOS_SIMULATOR`), and a Release device build.
+`just ios-check` runs linters and unit tests on the `Kodosi iPhone 17 Pro` simulator (override with
+`KODOSI_IOS_SIMULATOR`). `just ios-device-build` builds the Release app for devices, as a release
+does.
 
 Device builds require the App IDs `com.kodosi.mobile` and `com.kodosi.mobile.notifications` with
 Push Notifications enabled and the App Group `group.com.kodosi.mobile` (Xcode registers these

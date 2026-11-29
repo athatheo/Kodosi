@@ -66,7 +66,7 @@ device-build: xcode-gen
         {{ derived_data }} \
         build
 
-# Lint, test, build the iOS app for devices, and check translations.
-check: lint deployment-targets-check test device-build
+# Lint and test the iOS app, and check translations.
+check: lint deployment-targets-check test
     python3 ../apple/scripts/sync-string-catalogs.py --check
     python3 ../../scripts/check-translations.py

@@ -55,7 +55,7 @@ build: xcode-gen
     @if [ -d build/DerivedData/Build/Products/Debug/Kodosi.app ]; then echo "Built app: $PWD/build/DerivedData/Build/Products/Debug/Kodosi.app"; fi
 
 # Build the Release Mac app. Commit all changes first.
-release-build: xcode-gen apple-test
+release-build: xcode-gen
     xcodebuild -project KodosiDesktop.xcodeproj \
         -scheme KodosiDesktop \
         -configuration Release \
@@ -80,20 +80,8 @@ working-tree-build: xcode-gen
 deployment-targets-check:
     ../apple/scripts/verify-deployment-targets.py
 
-# Lint, test, build the Release Mac app, and check translations. Commit all changes first.
-check: lint deployment-targets-check xcode-gen apple-test
-    xcodebuild -project KodosiDesktop.xcodeproj \
-        -scheme KodosiDesktop \
-        -configuration Debug \
-        -destination 'platform=macOS' \
-        {{ derived_data }} \
-        test
-    xcodebuild -project KodosiDesktop.xcodeproj \
-        -scheme KodosiDesktop \
-        -configuration Release \
-        -destination 'generic/platform=macOS' \
-        {{ derived_data }} \
-        build
+# Lint and test the Mac app, and check translations.
+check: lint deployment-targets-check test
     python3 ../apple/scripts/sync-string-catalogs.py --check
     python3 ../../scripts/check-translations.py
 
