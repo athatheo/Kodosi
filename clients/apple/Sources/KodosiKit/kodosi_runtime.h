@@ -241,6 +241,15 @@ int64_t kodosi_prose(const uint8_t *text,
  int64_t kodosi_screen_vouch(uint8_t *out, uintptr_t capacity) ;
 
 
+int64_t kodosi_stage_step(const uint8_t *stage,
+                          uintptr_t stage_length,
+                          const uint8_t *action,
+                          uintptr_t action_length,
+                          uint8_t *out,
+                          uintptr_t capacity)
+;
+
+
 int32_t kodosi_terminal_input(void *handle,
                               const char *session_id,
                               const char *expected_runtime_incarnation_id,

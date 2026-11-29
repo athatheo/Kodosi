@@ -173,6 +173,23 @@ mod tests {
     }
 
     #[test]
+    fn the_proof_of_a_device_key_signs_the_challenge_of_the_server_under_its_own_name() {
+        let pair = PqdsaKeyPair::generate(&ML_DSA_65_SIGNING).unwrap();
+        let proof = sign_pop_challenge(&pair, &[7; 32]).unwrap();
+        let signed = |challenge: &[u8]| [b"kodosi-device-pop-v1".as_slice(), challenge].concat();
+        let public = pair.public_key();
+        ML_DSA_65
+            .verify_sig(public.as_ref(), &signed(&[7; 32]), &proof)
+            .unwrap();
+        assert!(
+            ML_DSA_65
+                .verify_sig(public.as_ref(), &signed(&[8; 32]), &proof)
+                .is_err()
+        );
+        assert!(sign_pop_challenge(&pair, &[7; 31]).is_err());
+    }
+
+    #[test]
     fn the_device_session_proof_vector_matches_the_current_manifest() {
         let vector = vector("sessionV1");
         let text = |key: &str| vector[key].as_str().unwrap().to_owned();
