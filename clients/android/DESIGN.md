@@ -20,12 +20,13 @@ and ergonomics:
   theme.
 - The places (**Sessions**, **Projects**, **Dosi**, **My machines**, and **Settings**) maintain
   independent back stacks via Navigation3 with predictive back. **Friends** lives under Settings
-  with a pending-request count. Navigation sits on the base ground with copper active icons and
-  labels (no Material pill indicator). A compact bar has three keys, and its last key stays lit
-  while a place from its page is in view; a place opens from that page and returns to it as a
-  pushed page does. Compact layouts hide bottom navigation inside project detail; wide layouts
-  switch to a navigation rail with a key for each place and put project chat alongside tasks,
-  repositories, or sessions.
+  with a pending-request count. Navigation sits on the base ground with copper active icons (no
+  Material pill indicator): a compact bar shows icons alone, and a wide rail names each place. A
+  compact bar's last key stays lit while a place from its page is in view; a place opens from that
+  page and returns to it as a pushed page does. While a page scrolls down, the compact bar shrinks
+  to one raised round key, and the icon of the place in view moves into it. Compact layouts hide
+  bottom navigation inside project detail; wide layouts switch to a navigation rail with a key for
+  each place and put project chat alongside tasks, repositories, or sessions.
 - Animations follow the system animator scale, and looping indicators stay still inside decorative
   illustrations and in battery-saver mode. Section selectors use a recessed track with a sliding
   raised thumb showing only the active label. Message composers lift on focus and keep their send

@@ -98,6 +98,7 @@
     <string name="my_notes">Meine Notizen</string>
     <string name="my_machines">Meine Rechner</string>
     <string name="next_to_sessions">Neben Sessions</string>
+    <string name="bar_no_place">Ohne</string>
     <string name="new_session">Neue Session</string>
     <string name="new_project">Neues Projekt</string>
     <string name="new_task">Neue Aufgabe</string>
