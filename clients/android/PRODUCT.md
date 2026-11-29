@@ -43,7 +43,8 @@ images), shared link rules, header renaming, live agent setting changes (with a 
 queued for the next turn), and Android's predictive back gesture are all supported. In the chat
 view, a long press on a message, also one that still waits for the agent, or on a finished agent
 answer offers to copy it as written, to select part of it, or to read it aloud in the voice of
-its language. Typing `@` lists your other running agents to mention, and a long press on one
+its language. The answer that ends a turn also has the keys that copy it and read it aloud right
+under it. Typing `@` lists your other running agents to mention, and a long press on one
 hands its work over instead. The picture key in the composer adds pictures from the system photo
 picker, and a picture pasted into the field joins the message too; they wait above your words
 until Send takes them, with or without words.

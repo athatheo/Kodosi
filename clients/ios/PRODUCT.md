@@ -26,7 +26,8 @@ Terminals with chat-capable agents can toggle between the terminal screen (with 
 row) and the chat view. Each terminal opens in whichever view its agent runs in, and you can
 switch views at any time. In the chat, a long press on a message, a finished answer, or a message
 that waits for the agent copies it whole, as written, opens it to select part of it, or reads it
-aloud in the voice of its language. Typing `@` lists your other running agents to mention, and a
+aloud in the voice of its language. The answer that ends a turn also has the keys that copy it and
+read it aloud right under it. Typing `@` lists your other running agents to mention, and a
 long press on one hands its work over instead. The picture key beside the mic adds pictures from
 the photo library to your next message; on an iPad you can also drop them on the chat.
 
