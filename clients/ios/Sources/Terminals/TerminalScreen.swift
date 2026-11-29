@@ -347,11 +347,11 @@ private struct TerminalScreenContent: View {
                 : TerminalCover.of(session, unreachable: model.unreachable(session), opening: controller.opening,
                                    failure: controller.openFailure, power: session.hostDeviceId.flatMap { model.power.computers[$0] },
                                    render: surface.map { _ in controller.renderState })
+            let showOnCanvas: (CanvasShown) -> Void = { openCanvas(at: $0, in: session) }
             ZStack {
                 if chatting, session.isConnected {
                     TerminalChatView(chat: model.terminals.canvas.chat(session.id), agent: session.agent, me: model.terminals.userId,
-                                     otherComputer: session.otherComputer, canvas: session.canvas,
-                                     openCanvas: { openCanvas(at: $0, in: session) },
+                                     otherComputer: session.otherComputer, canvas: session.canvas, openCanvas: showOnCanvas,
                                      names: [session.name, session.projectName, session.folderName].compactMap(\.self),
                                      keys: chatKeys, openTerminal: open,
                                      goOn: session.offersContinue ? { model.terminals.continueTask(session) } : nil)
