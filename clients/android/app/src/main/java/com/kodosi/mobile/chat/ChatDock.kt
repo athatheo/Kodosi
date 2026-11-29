@@ -649,16 +649,16 @@ private class FactsMenus(
 
 private enum class FactsSlot { MODEL, USE, SHOWN }
 
-/** The facts in one line with their words, in two lines with their words, or in one short line. */
-private enum class FactsForm { LINE, LINES, SHORT }
+/** The facts in one line with their words, or in one short line. */
+private enum class FactsForm { LINE, SHORT }
 
 private val FactsEdge = 12.dp
 private val FactsGap = 8.dp
 
 /**
  * The facts under the composer, with the model and the use of the agent as keys. Without room for
- * one line the use goes to a second line, and without room for a key by itself the keys take their
- * short form in one line, which scrolls.
+ * their words the keys take their short form, which scrolls when it is still too wide. The keys
+ * open the rest.
  */
 @Composable
 private fun FactsRow(
@@ -676,26 +676,15 @@ private fun FactsRow(
         val use = subcompose(FactsSlot.USE) { UseFacts(facts, true, null, openSettings) }
             .maxOfOrNull { it.measure(Constraints()).width } ?: 0
         val gap = if (model > 0 && use > 0) FactsGap.roundToPx() else 0
-        val form = when {
-            model + gap + use <= room -> FactsForm.LINE
-            maxOf(model, use) <= room -> FactsForm.LINES
-            else -> FactsForm.SHORT
-        }
+        val form = if (model + gap + use <= room) FactsForm.LINE else FactsForm.SHORT
         val shown = subcompose(FactsSlot.SHOWN) {
-            if (form == FactsForm.LINES) {
-                Column(Modifier.padding(horizontal = FactsEdge), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ModelFact(facts, models, true, changesAgent, menus)
-                    UseFacts(facts, true, menus, openSettings)
-                }
-            } else {
-                Row(
-                    Modifier.horizontalScroll(scroll).padding(horizontal = FactsEdge),
-                    horizontalArrangement = Arrangement.spacedBy(FactsGap),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ModelFact(facts, models, form == FactsForm.LINE, changesAgent, menus)
-                    UseFacts(facts, form == FactsForm.LINE, menus, openSettings)
-                }
+            Row(
+                Modifier.horizontalScroll(scroll).padding(horizontal = FactsEdge),
+                horizontalArrangement = Arrangement.spacedBy(FactsGap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ModelFact(facts, models, form == FactsForm.LINE, changesAgent, menus)
+                UseFacts(facts, form == FactsForm.LINE, menus, openSettings)
             }
         }.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val height = maxOf(constraints.minHeight, shown.maxOfOrNull { it.height } ?: 0)

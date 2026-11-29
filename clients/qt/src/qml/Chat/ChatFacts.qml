@@ -46,8 +46,7 @@ Item {
         const model = modelPart.visible ? modelPart.implicitWidth + (short ? modelWords : 0) : 0
         const use = usePart.visible ? usePart.implicitWidth + (short ? useWords : 0) : 0
         const room = short ? width - 1 : width
-        form = model + use + (model > 0 && use > 0 ? grid.columnSpacing : 0) <= room ? "line"
-            : Math.max(model, use) <= room ? "lines" : "short"
+        form = model + use + (model > 0 && use > 0 ? grid.columnSpacing : 0) <= room ? "line" : "short"
     }
     function levelInk(level: string): color {
         return level === "reached" ? look.danger : level === "near" ? look.caution : look.ink
@@ -274,9 +273,8 @@ Item {
             id: grid
 
             y: 2
-            columns: root.form === "lines" ? 1 : 2
+            columns: 2
             columnSpacing: 8
-            rowSpacing: 6
             verticalItemAlignment: Grid.AlignVCenter
 
             Row {

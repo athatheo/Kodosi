@@ -490,20 +490,12 @@ private struct ChatFactsRow<ModelKey: View>: View {
     @Binding var settingsOpen: Bool
 
     var body: some View {
+        // One line: the keys with their words, then their short form, and then the model's name
+        // gives way, so that the use of the agent always shows.
         ViewThatFits(in: .horizontal) {
-            line(full: true)
-            VStack(alignment: .leading, spacing: 6) {
-                model(full: true)
-                HStack(spacing: 8) {
-                    usage(full: true)
-                    settingsKey
-                    others
-                }
-            }
-            .lineLimit(1)
-            .fixedSize()
+            line(full: true).fixedSize()
+            line(full: false).fixedSize()
             line(full: false)
-            ScrollView(.horizontal) { line(full: false) }.scrollIndicators(.hidden)
         }
         .monospacedDigit()
     }
@@ -511,12 +503,14 @@ private struct ChatFactsRow<ModelKey: View>: View {
     private func line(full: Bool) -> some View {
         HStack(spacing: 8) {
             model(full: full)
-            usage(full: full)
-            settingsKey
-            others
+            Group {
+                usage(full: full)
+                settingsKey
+                others
+            }
+            .fixedSize().layoutPriority(1)
         }
         .lineLimit(1)
-        .fixedSize()
     }
 
     @ContentBuilder private func model(full: Bool) -> some View {
