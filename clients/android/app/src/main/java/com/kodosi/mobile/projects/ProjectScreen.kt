@@ -665,7 +665,11 @@ private fun FriendOnlyNote(name: String, asked: Boolean, add: () -> Unit, modifi
             color = KodosiTheme.colors.ink
         )
         if (asked) {
-            Text(stringResource(R.string.request_sent), style = KodosiType.footnote, color = KodosiTheme.colors.inkMuted)
+            Text(
+                stringResource(R.string.request_sent),
+                style = KodosiType.footnote,
+                color = KodosiTheme.colors.inkMuted
+            )
         } else {
             KodosiTextButton(onClick = add) { Text(stringResource(R.string.add_friend)) }
         }
