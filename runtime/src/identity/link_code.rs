@@ -260,6 +260,11 @@ mod tests {
     #[test]
     fn a_new_code_has_twelve_symbols_and_a_typed_code_ignores_case_spaces_and_look_alike_letters() {
         let code = new_code().unwrap();
+        let symbols = code.chars().collect::<std::collections::BTreeSet<_>>();
+        assert!(
+            symbols.len() > 3,
+            "{code} takes its symbols from the whole alphabet"
+        );
         assert_eq!(
             typed_code(&code.to_lowercase().replace('-', " ")),
             Some(code)
@@ -275,5 +280,16 @@ mod tests {
         assert_eq!(typed_code("TAFX-E5HG-TN8"), None);
         assert_eq!(typed_code("TAFX-E5HG-TN8U"), None);
         assert_eq!(typed_code("TAFX-E5HG-TN8é"), None);
+    }
+
+    #[test]
+    fn a_link_reads_back_as_the_person_and_the_secret_that_it_was_made_from() {
+        let read = |secret: &LinkSecret| scanned_link(&secret.link(USER)).unwrap();
+        let from_code = read(&typed("TAFX-E5HG-TN8E"));
+        assert_eq!(from_code.user_id, USER);
+        assert!(matches!(from_code.secret, LinkSecret::Typed(code) if code == "TAFX-E5HG-TN8E"));
+        assert!(
+            matches!(read(&scanned(7)).secret, LinkSecret::Scanned(secret) if *secret == [7; SCANNED_LEN])
+        );
     }
 }

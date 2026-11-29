@@ -169,6 +169,15 @@ fn revocation_and_generation_survive_reload() {
     let removed = fixture.only_b();
     pins.verify(&removed, Anchor::Pinned, 2000).unwrap();
     let mut pins = fixture.pins();
+    let (user, a, b) = (&fixture.user, &fixture.a.device_id, &fixture.b.device_id);
+    assert!(pins.is_revoked(user, a) && !pins.is_revoked(user, b));
+    assert_eq!(pins.revoked(user), BTreeSet::from([a.clone()]));
+    assert_eq!(pins.devices(user).collect::<Vec<_>>(), [b]);
+    assert_eq!(pins.root(user), Some(removed.root().unwrap()));
+    assert_eq!(
+        pins.incarnation(user),
+        Some(removed.identity_incarnation_id)
+    );
     assert!(
         pins.verify(&fixture.with_both(), Anchor::Pinned, 2000)
             .is_err()
@@ -443,6 +452,132 @@ fn a_removed_device_cannot_approve_a_new_device() {
     );
     pins.verify(&approved_by(&fixture.b), Anchor::Pinned, 2000)
         .unwrap();
+}
+
+#[test]
+fn a_device_that_a_removed_device_approved_cannot_sign_itself_into_the_account() {
+    let fixture = Fixture::new();
+    let mut pins = fixture.pins();
+    pins.verify(
+        &fixture.with_both(),
+        Anchor::Root(&fixture.with_both().root().unwrap()),
+        2000,
+    )
+    .unwrap();
+    let both = fixture.both.list().entries;
+    let first = both[0].clone();
+    let only_a = build_replacement_list(
+        &fixture.user,
+        2,
+        &both,
+        vec![first.clone()],
+        &fixture.a.device_id,
+        fixture.a.signing_key(),
+        1200,
+        Some(20_000),
+    )
+    .unwrap();
+    let removed = IdentityBundle {
+        device_list: list(&only_a),
+        ..fixture.bundle.clone()
+    };
+    pins.verify(&removed, Anchor::Pinned, 2000).unwrap();
+
+    let added = DeviceKeys::generate().unwrap();
+    let entries = vec![
+        first,
+        DeviceListEntry {
+            device_id: added.device_id.clone(),
+            signer_device_id: fixture.b.device_id.clone(),
+        },
+    ];
+    let signed_by_the_added_device = build_replacement_list(
+        &fixture.user,
+        3,
+        &entries,
+        entries.clone(),
+        &added.device_id,
+        added.signing_key(),
+        1300,
+        Some(20_000),
+    )
+    .unwrap();
+    let approved_by_the_removed_device = build_cert_for(
+        &fixture.user,
+        &added.device_id,
+        "added",
+        added.signing_public(),
+        &fixture.b.device_id,
+        fixture.b.signing_key(),
+        1300,
+        None,
+    )
+    .unwrap();
+    let bundle = IdentityBundle {
+        device_list: list(&signed_by_the_added_device),
+        devices: vec![
+            fixture.cert_a.clone(),
+            certificate(approved_by_the_removed_device),
+        ],
+        certificate_chain: vec![fixture.cert_b],
+        ..removed
+    };
+    assert!(pins.verify(&bundle, Anchor::Pinned, 2000).is_err());
+}
+
+#[test]
+fn a_list_or_certificate_dated_ahead_of_the_clock_or_before_its_signer_is_refused() {
+    const DATED: u64 = 10_000_000;
+    let fixture = Fixture::new();
+    let (user, a) = (&fixture.user, &fixture.a);
+    let trusted_at = |bundle: &IdentityBundle, now| {
+        Pins::historical(bundle, &bundle.root().unwrap(), now, None).is_ok()
+    };
+    let (two_minutes_behind, an_hour_behind) = (DATED - 2 * 60_000, DATED - 60 * 60_000);
+
+    let list_at = |issued| {
+        list(&build_bootstrap_list(user, &a.device_id, a.signing_key(), issued, None).unwrap())
+    };
+    let dated_list = IdentityBundle {
+        device_list: list_at(DATED),
+        ..fixture.bundle.clone()
+    };
+    assert!(trusted_at(&dated_list, two_minutes_behind));
+    assert!(!trusted_at(&dated_list, an_hour_behind));
+
+    let dated_certificate = IdentityBundle {
+        device_list: list_at(1000),
+        devices: vec![certificate(
+            build_self_cert(user, &a.device_id, "a", a.signing_key(), DATED, None).unwrap(),
+        )],
+        ..fixture.bundle.clone()
+    };
+    assert!(trusted_at(&dated_certificate, two_minutes_behind));
+    assert!(!trusted_at(&dated_certificate, an_hour_behind));
+
+    let before_its_signer = build_cert_for(
+        user,
+        &fixture.b.device_id,
+        "b",
+        fixture.b.signing_public(),
+        &a.device_id,
+        a.signing_key(),
+        900,
+        None,
+    )
+    .unwrap();
+    let backdated = IdentityBundle {
+        devices: vec![fixture.cert_a.clone(), certificate(before_its_signer)],
+        ..fixture.with_both()
+    };
+    assert!(trusted_at(&fixture.with_both(), 2000));
+    assert!(!trusted_at(&backdated, 2000));
+}
+
+#[test]
+fn trust_that_this_device_cannot_read_is_an_error_and_not_empty_trust() {
+    let folder = tempfile::tempdir().unwrap();
+    assert!(Pins::load(folder.path().to_owned()).is_err());
 }
 
 #[cfg(feature = "host")]
