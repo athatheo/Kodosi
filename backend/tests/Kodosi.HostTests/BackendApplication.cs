@@ -164,6 +164,11 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
         var frame = await FrameAsync(socket); Assert.Equal(WebSocketMessageType.Text, frame.Type);
         return JsonElement.Parse(frame.Bytes);
     }
+    public static async Task EndsAsync(WebSocket socket)
+    {
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => FrameAsync(socket));
+        Assert.True(error is InvalidOperationException or WebSocketException or IOException, $"The socket did not end: {error.GetType().Name}");
+    }
     public override async ValueTask DisposeAsync() { await base.DisposeAsync(); key.Dispose(); }
 }
 

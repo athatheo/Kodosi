@@ -113,7 +113,7 @@ public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
         await Task.Delay(brief + TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         await SendAsync(kept, new { type = "ping" });
         Assert.Equal("pong", (await JsonAsync(kept)).GetProperty("type").GetString());
-        await Assert.ThrowsAnyAsync<Exception>(() => JsonAsync(ended));
+        await EndsAsync(ended);
     }
 
     [Fact]

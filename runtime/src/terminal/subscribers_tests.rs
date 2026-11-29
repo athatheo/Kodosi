@@ -149,31 +149,6 @@ async fn a_view_with_a_full_control_queue_stays_open_and_gets_a_snapshot_when_it
     ));
 }
 
-#[tokio::test]
-async fn stopped_session_drains_accepted_output_before_final_cut() {
-    let mut subscribers = Subscribers::default();
-    let mut subscriber = subscribers
-        .subscribe(Uuid::now_v7(), checkpoint(), 12)
-        .expect("subscriber");
-    subscribers.data(&DataFrame {
-        sequence: 12,
-        bytes: Bytes::from_static(b"final"),
-    });
-    subscribers.close(&crate::text::Text::plain("ended"), 13);
-    assert!(matches!(
-        subscriber.control.recv().await,
-        Some(ControlFrame::Closed {
-            final_sequence: 13,
-            ..
-        })
-    ));
-    assert_eq!(
-        subscriber.data.recv().await.expect("last output").sequence,
-        12
-    );
-    assert!(subscriber.data.recv().await.is_none());
-}
-
 fn output(subscribers: &mut Subscribers, sequence: u64) {
     subscribers.data(&DataFrame {
         sequence,

@@ -30,16 +30,13 @@ import Testing
 
     runtime.stale(pipe, true)
     await eventually { runtime.screen.showing == .resting }
-    #expect(runtime.screen.showing == .resting)
     runtime.stale(pipe, false)
     await eventually { runtime.screen.showing == .live }
-    #expect(runtime.screen.showing == .live)
 
     runtime.stale(pipe, true)
     await eventually { runtime.screen.showing == .resting }
     runtime.send(FeedRuntime.frame(), on: pipe)
     await eventually { runtime.screen.showing == .live }
-    #expect(runtime.screen.showing == .live)
 }
 
 @MainActor
@@ -116,7 +113,6 @@ import Testing
     pipe = try await runtime.open()
     runtime.send(FeedRuntime.keyFrame, on: pipe)
     await eventually { runtime.screen.picture == .live }
-    #expect(runtime.screen.picture == .live)
 }
 
 @MainActor
@@ -201,9 +197,10 @@ private final class Copied {
 }
 
 @MainActor
-private func eventually(_ done: () -> Bool) async {
+private func eventually(_ done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
     let deadline = ContinuousClock.now + .seconds(2)
     while !done(), ContinuousClock.now < deadline {
         try? await Task.sleep(for: .milliseconds(5))
     }
+    #expect(done(), sourceLocation: sourceLocation)
 }

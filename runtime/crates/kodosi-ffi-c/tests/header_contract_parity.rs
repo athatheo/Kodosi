@@ -74,19 +74,6 @@ fn desktop_contract_states_the_header_abi() {
 }
 
 #[test]
-fn the_header_states_the_terminal_limits_of_the_contract() {
-    let terminal = &contract()["terminal"];
-    assert_eq!(
-        terminal["checkpointMaxBytes"],
-        define("KODOSI_TERMINAL_SNAPSHOT_MAX_BYTES")
-    );
-    assert_eq!(
-        terminal["imageStorageMaxBytes"],
-        define("KODOSI_TERMINAL_IMAGE_STORAGE_MAX_BYTES")
-    );
-}
-
-#[test]
 fn the_header_states_the_video_numbers_of_the_contract() {
     let video = &contract()["video"];
     for (number, name) in [

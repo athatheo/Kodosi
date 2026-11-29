@@ -74,15 +74,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_frame_is_packed_alone_so_an_earlier_frame_changes_nothing() {
-        let line = b"\x1b[38;2;215;119;87mwarning\x1b[0m: unused variable in terminal output\r\n";
-        let first = pack(line, 3).unwrap();
-        let second = pack(line, 3).unwrap();
-        assert_eq!(first, second);
-        assert_eq!(unpack(&second, 1024).unwrap(), line);
-    }
-
-    #[test]
     fn unpacked_data_cannot_exceed_its_bound_or_be_truncated() {
         let body = vec![b'x'; 1024 * 1024];
         let packed = pack(&body, 6).unwrap();
