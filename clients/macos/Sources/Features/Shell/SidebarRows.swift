@@ -3,9 +3,7 @@ import KodosiDesign
 import SwiftUI
 
 enum SidebarIndent {
-    static let section: CGFloat = 8
-    static let computer: CGFloat = 8
-    static let folder: CGFloat = 8
+    static let header: CGFloat = 8
 }
 
 struct SidebarNavRow: View {
@@ -158,7 +156,7 @@ struct SidebarFolderHeader: View {
                         TerminalFoldMarks(sessions: group.sessions)
                     }
                 }
-                .padding(.leading, SidebarIndent.folder).padding(.trailing, 4).frame(height: 24).contentShape(Rectangle())
+                .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(group.directory ?? group.name)
             .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
@@ -220,7 +218,7 @@ struct SidebarPinnedHeader: View {
             Text("Pinned").appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
             Spacer(minLength: 0)
         }
-        .padding(.leading, SidebarIndent.computer).frame(height: 24).padding(.top, 6)
+        .padding(.leading, SidebarIndent.header).frame(height: 24).padding(.top, 6)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("sidebar.pinned")
     }
@@ -247,7 +245,7 @@ struct SidebarComputerHeader: View {
                 }
             }
             .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
-            .padding(.leading, SidebarIndent.computer).padding(.trailing, 4).frame(height: 26).contentShape(Rectangle())
+            .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 26).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.top, first ? 0 : 16)
@@ -305,7 +303,7 @@ struct SidebarTerminalRow: View {
                 .accessibilityValue(Text(sharing ?? ""))
             trailing
         }
-        .padding(.leading, SidebarIndent.folder).padding(.trailing, 4).frame(height: 38)
+        .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 38)
         .background {
             if selected {
                 SelectionPill(namespace: pill)

@@ -229,7 +229,7 @@ struct SidebarView: View {
                     }
                     .background(alignment: .leading) {
                         if collapsed {
-                            foldMarks(computer.folders.flatMap(\.sessions), at: SidebarIndent.computer)
+                            foldMarks(computer.folders.flatMap(\.sessions))
                         }
                     }
                 }
@@ -257,7 +257,7 @@ struct SidebarView: View {
             }
             .background(alignment: .leading) {
                 if collapsed {
-                    foldMarks(group.sessions, at: SidebarIndent.folder)
+                    foldMarks(group.sessions)
                 }
             }
         }
@@ -276,17 +276,17 @@ struct SidebarView: View {
             }
         }
         .frame(width: 13)
-        .padding(.leading, SidebarIndent.section)
+        .padding(.leading, SidebarIndent.header)
     }
 
-    private func foldMarks(_ sessions: [RuntimeSession], at indent: CGFloat) -> some View {
+    private func foldMarks(_ sessions: [RuntimeSession]) -> some View {
         ZStack {
             ForEach(sessions) { session in
                 Color.clear.frame(width: 22, height: 22).fold(.terminal(session.id), at: .row)
             }
         }
         .frame(width: 13)
-        .padding(.leading, indent)
+        .padding(.leading, SidebarIndent.header)
     }
 
     private var footer: some View {
@@ -349,7 +349,7 @@ struct SidebarSectionHeader<Trail: View, Accessory: View>: View {
             Spacer(minLength: 4)
             trail()
         }
-        .padding(.leading, SidebarIndent.section).frame(height: 26).contentShape(Rectangle())
+        .padding(.leading, SidebarIndent.header).frame(height: 26).contentShape(Rectangle())
     }
 }
 

@@ -7,9 +7,9 @@ matches its behavior.
 ## Window and navigation
 
 The app lives in a single window. A sidebar lists your terminals grouped by computer and folder,
-followed by shared terminals from friends, and then projects. The main stage renders open
-terminals as a grid or one at a time. A keyboard command palette (**Go to**) jumps to any
-terminal, project, person, or action.
+followed by shared terminals from friends, and then projects. The main stage shows one terminal at
+a time or all open terminals as a grid, and the app remembers which. A keyboard command palette
+(**Go to**) jumps to any terminal, project, person, or action.
 
 ## Starting and controlling terminals
 

@@ -12,7 +12,7 @@
 
 ## 2. 启动 Agent
 
-按 ⌘N（或点击 **新建终端**）打开启动器。选择一个 Agent 和目标文件夹，按需指定账号、模型和推理强度，输入初始提示词后按 Return 键，Kodosi 就会在新的 shell 中自动输入启动命令。
+按 ⌘N（或点击 **新建**）打开启动器。选择一个 Agent 和目标文件夹，按需指定账号、模型和推理强度，输入初始提示词后按 Return 键，Kodosi 就会在新的 shell 中自动输入启动命令。
 
 <p align="center"><img src="../media/launcher.webp" width="580" alt="启动器已配置 Claude Code、目标文件夹和初始提示词。"></p>
 

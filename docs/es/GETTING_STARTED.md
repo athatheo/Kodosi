@@ -17,7 +17,7 @@ ordenadores, añadir amigos y usar proyectos.
 
 ## 2. Inicia un agente
 
-Pulsa ⌘N (o haz clic en **Nuevo terminal**) para abrir el lanzador. Elige un agente y una carpeta;
+Pulsa ⌘N (o haz clic en **Nuevo**) para abrir el lanzador. Elige un agente y una carpeta;
 si quieres, selecciona también una cuenta, un modelo y un nivel de esfuerzo, escribe un prompt
 inicial y pulsa Retorno. Kodosi escribirá el comando de inicio en una shell nueva.
 
