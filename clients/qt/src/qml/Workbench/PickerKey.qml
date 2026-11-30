@@ -83,7 +83,6 @@ AbstractButton {
                 width: KodosiTheme.scaled(9)
                 height: KodosiTheme.scaled(9)
                 name: "chevron-down"
-                strokeWidth: 2.8
                 color: root.open ? root.look.accentStrong : root.look.inkFaint
                 rotation: root.open ? 180 : 0
 

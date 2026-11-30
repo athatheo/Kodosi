@@ -131,7 +131,7 @@ ColumnLayout {
         })
         if (info.addsAccounts)
             rows.push({ id: "menu.add", kind: "action", title: qsTr("Add an account"),
-                subtitle: qsTr("Another subscription with its own sign-in"), icon: "slot", glyph: "plus" })
+                subtitle: qsTr("Another subscription with its own sign-in"), icon: "slot", glyph: "add" })
         return rows
     }
     function modelRows(): var {
@@ -552,8 +552,7 @@ ColumnLayout {
                             anchors.centerIn: parent
                             width: 13
                             height: 13
-                            name: "plus"
-                            strokeWidth: 2.2
+                            name: "add"
                             color: more.hovered ? root.look.ink : root.look.inkMuted
                             rotation: root.showsAll ? 45 : 0
 
@@ -603,7 +602,7 @@ ColumnLayout {
                     contentItem: Row {
                         spacing: 5
 
-                        KIcon { anchors.verticalCenter: parent.verticalCenter; width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "laptop"; strokeWidth: 1.9; color: root.look.inkMuted }
+                        KIcon { anchors.verticalCenter: parent.verticalCenter; width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "laptop"; color: root.look.inkMuted }
                         PlainLabel {
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, 150)
@@ -617,7 +616,6 @@ ColumnLayout {
                             width: KodosiTheme.scaled(9)
                             height: KodosiTheme.scaled(9)
                             name: "chevron-down"
-                            strokeWidth: 2.4
                             color: computerKey.open ? root.look.accent : root.look.inkMuted
                             rotation: computerKey.open ? 180 : 0
 
@@ -639,7 +637,6 @@ ColumnLayout {
                     width: KodosiTheme.scaled(13)
                     height: KodosiTheme.scaled(13)
                     name: "laptop"
-                    strokeWidth: 1.9
                     color: root.look.inkMuted
                 }
                 PlainLabel {
@@ -773,7 +770,7 @@ ColumnLayout {
                         ToolTip.visible: hovered && !open
                         ToolTip.text: root.shown(root.directory)
                         ToolTip.delay: Tip.delay
-                        glyph: KIcon { width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "folder"; filled: true; strokeWidth: 1.2; color: "#4f9bb0" }
+                        glyph: KIcon { width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "folder"; solid: true; color: "#4f9bb0" }
                         onClicked: root.toggleMenu("folder")
                     }
                     Text {
@@ -832,7 +829,7 @@ ColumnLayout {
                         Accessible.id: objectName
                         Accessible.name: qsTr("Model and effort")
                         Accessible.description: [modelKey.title].concat(root.fast ? [qsTr("Fast mode")] : []).join(", ")
-                        glyph: KIcon { width: KodosiTheme.scaled(11); height: KodosiTheme.scaled(11); name: "sparkle"; filled: true; strokeWidth: 1; color: Identity.kindTint(root.agentId) }
+                        glyph: KIcon { width: KodosiTheme.scaled(11); height: KodosiTheme.scaled(11); name: "agent"; solid: true; color: Identity.kindTint(root.agentId) }
                         accessoryShown: root.effortLevel >= 0 || root.fast
                         accessory: Row {
                             spacing: 5
@@ -852,8 +849,7 @@ ColumnLayout {
                                 width: KodosiTheme.scaled(11)
                                 height: KodosiTheme.scaled(11)
                                 name: "bolt"
-                                filled: true
-                                strokeWidth: 1
+                                solid: true
                                 color: root.look.accent
                             }
                         }
@@ -876,7 +872,6 @@ ColumnLayout {
                             width: KodosiTheme.scaled(11)
                             height: KodosiTheme.scaled(11)
                             name: "more"
-                            strokeWidth: 3.4
                             color: root.permissions === "unrestricted" ? root.look.caution : Identity.kindTint(root.agentId)
                         }
                         onClicked: root.toggleMenu("modes")
@@ -1200,8 +1195,7 @@ ColumnLayout {
                         Layout.preferredWidth: KodosiTheme.scaled(13)
                         Layout.preferredHeight: KodosiTheme.scaled(13)
                         name: "bolt"
-                        filled: true
-                        strokeWidth: 1
+                        solid: true
                         color: root.fast ? KodosiTheme.accent : KodosiTheme.inkFaint
                     }
                     ColumnLayout {

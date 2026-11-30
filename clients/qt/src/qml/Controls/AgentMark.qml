@@ -92,7 +92,6 @@ Item {
             width: root.size * 0.44
             height: width
             name: "prompt"
-            strokeWidth: 4.2
             color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
         }
         Text {

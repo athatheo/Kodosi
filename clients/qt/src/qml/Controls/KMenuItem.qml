@@ -89,7 +89,6 @@ MenuItem {
             Layout.preferredWidth: KodosiTheme.scaled(12)
             Layout.preferredHeight: KodosiTheme.scaled(12)
             name: "check"
-            strokeWidth: 2.4
             color: KodosiTheme.accentStrong
         }
         KIcon {
@@ -97,7 +96,6 @@ MenuItem {
             Layout.preferredWidth: KodosiTheme.scaled(9)
             Layout.preferredHeight: KodosiTheme.scaled(9)
             name: "chevron-right"
-            strokeWidth: 2.6
             color: root.highlighted ? KodosiTheme.inkMuted : KodosiTheme.inkFaint
         }
     }

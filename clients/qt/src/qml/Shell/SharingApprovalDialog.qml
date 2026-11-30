@@ -338,7 +338,6 @@ KDialog {
                                         height: tick.height
                                         name: "check"
                                         color: KodosiTheme.accentInk
-                                        strokeWidth: 2.4
                                     }
                                 }
                             }

@@ -26,9 +26,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: root.pixelSize
         height: width
-        name: root.kind === "container" ? "container" : root.kind === "vm" ? "cube" : "server"
+        name: root.kind === "container" || root.kind === "vm" ? "repository" : "server"
         color: root.color
-        strokeWidth: 2
     }
     PlainLabel {
         id: name

@@ -43,7 +43,6 @@ Item {
         height: width
         name: root.glyph
         color: root.tint
-        strokeWidth: 2.2
     }
     Text {
         anchors.centerIn: parent

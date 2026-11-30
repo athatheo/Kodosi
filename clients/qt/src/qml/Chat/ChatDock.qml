@@ -186,7 +186,6 @@ Item {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
                             name: "tasks"
-                            strokeWidth: 2.2
                             color: root.look.inkMuted
                         }
                         PlainLabel {
@@ -212,7 +211,6 @@ Item {
                             Layout.preferredHeight: KodosiTheme.scaled(9)
                             name: "chevron-up"
                             rotation: tasks.open ? 180 : 0
-                            strokeWidth: 2.8
                             color: root.look.inkFaint
 
                             Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -249,7 +247,6 @@ Item {
                                     height: 10
                                     visible: task.modelData.state === "done"
                                     name: "check"
-                                    strokeWidth: 3
                                     color: root.look.ready
                                 }
                                 Rectangle {
@@ -328,8 +325,7 @@ Item {
                         KIcon {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "people"
-                            strokeWidth: 2.2
+                            name: "friends"
                             color: root.look.inkMuted
                         }
                         PlainLabel {
@@ -346,7 +342,6 @@ Item {
                             Layout.preferredHeight: KodosiTheme.scaled(9)
                             name: "chevron-up"
                             rotation: helpers.open ? 180 : 0
-                            strokeWidth: 2.8
                             color: root.look.inkFaint
 
                             Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -445,8 +440,7 @@ Item {
                                             visible: helper.doing !== null
                                             width: KodosiTheme.scaled(15)
                                             height: KodosiTheme.scaled(11)
-                                            name: helper.doing ? helper.doing.icon || "cube" : "cube"
-                                            strokeWidth: 2.2
+                                            name: helper.doing ? helper.doing.icon || "tools" : "tools"
                                             color: root.look.inkFaint
                                         }
                                         PlainLabel {
@@ -557,7 +551,6 @@ Item {
                             height: 10
                             name: waiting.terminal ? "terminal" : waiting.refusal.length > 0 ? "warning"
                                 : waiting.given.length > 0 ? "check" : "history"
-                            strokeWidth: 2.4
                             color: !waiting.terminal && waiting.refusal.length > 0 ? root.look.caution : root.look.inkFaint
                             Accessible.role: Accessible.StaticText
                             Accessible.name: waiting.terminal ? qsTr("Command needs terminal view")
@@ -645,7 +638,6 @@ Item {
                                     width: KodosiTheme.scaled(10)
                                     height: KodosiTheme.scaled(10)
                                     name: "terminal"
-                                    strokeWidth: 2.2
                                     color: showWords.color
                                 }
                                 PlainLabel {
@@ -812,7 +804,6 @@ Item {
                                         width: KodosiTheme.scaled(10)
                                         height: KodosiTheme.scaled(10)
                                         name: "terminal"
-                                        strokeWidth: 2.2
                                         color: root.look.accentStrong
                                     }
                                     PlainLabel {
@@ -904,7 +895,6 @@ Item {
                                 width: 20
                                 height: 20
                                 name: "picture"
-                                strokeWidth: 1.9
                                 color: root.look.inkMuted
                             }
                             Image {
@@ -969,7 +959,6 @@ Item {
                                     width: 8
                                     height: 8
                                     name: "close"
-                                    strokeWidth: 2.6
                                     color: removeKey.hovered ? root.look.ink : root.look.inkMuted
                                 }
                             }

@@ -81,7 +81,7 @@ ColumnLayout {
             anchors.rightMargin: 6
             spacing: 10
 
-            KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "people"; color: KodosiTheme.accentStrong }
+            KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "friends"; color: KodosiTheme.accentStrong }
             PlainLabel {
                 Layout.fillWidth: true
                 text: root.choices.github === "missing" ? qsTr("Install GitHub CLI to see your repositories") : qsTr("Connect GitHub to see your repositories")

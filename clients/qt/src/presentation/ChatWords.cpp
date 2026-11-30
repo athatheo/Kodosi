@@ -55,7 +55,7 @@ QString ChatWords::icon(const QString& kind)
     if (kind == QStringLiteral("question"))
         return QStringLiteral("question");
     if (kind == QStringLiteral("skill"))
-        return QStringLiteral("sparkle");
+        return QStringLiteral("agent");
     return DosiWords::deed(action(kind)).icon;
 }
 
@@ -142,9 +142,9 @@ QString ChatWords::mode(const QString& mode)
 
 QString ChatWords::modeIcon(const QString& mode)
 {
-    static const QHash<QString, QString> icons { { QStringLiteral("ask"), QStringLiteral("hand") },
-        { QStringLiteral("auto"), QStringLiteral("sparkle") }, { QStringLiteral("unrestricted"), QStringLiteral("bolt") },
-        { QStringLiteral("edits"), QStringLiteral("pencil") }, { QStringLiteral("plan"), icon(QStringLiteral("plan")) },
+    static const QHash<QString, QString> icons { { QStringLiteral("ask"), QStringLiteral("ask") },
+        { QStringLiteral("auto"), QStringLiteral("agent") }, { QStringLiteral("unrestricted"), QStringLiteral("bolt") },
+        { QStringLiteral("edits"), QStringLiteral("edit") }, { QStringLiteral("plan"), icon(QStringLiteral("plan")) },
         { QStringLiteral("rules"), QStringLiteral("lock") } };
     return icons.value(mode);
 }

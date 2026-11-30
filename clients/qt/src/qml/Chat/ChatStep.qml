@@ -55,8 +55,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     width: KodosiTheme.scaled(15)
                     height: KodosiTheme.scaled(11)
-                    name: root.step.icon || "cube"
-                    strokeWidth: 2.2
+                    name: root.step.icon || "tools"
                     color: root.look.inkFaint
                 }
                 PlainLabel {
@@ -104,7 +103,6 @@ Column {
                     height: KodosiTheme.scaled(9)
                     name: "chevron-right"
                     rotation: root.open ? 90 : 0
-                    strokeWidth: 2.8
                     color: root.look.inkFaint
 
                     Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -147,7 +145,6 @@ Column {
                         width: KodosiTheme.scaled(11)
                         height: KodosiTheme.scaled(11)
                         name: "refresh"
-                        strokeWidth: 2.2
                         color: root.look.inkFaint
                     }
                     PlainLabel {
@@ -309,8 +306,7 @@ Column {
                         anchors.verticalCenter: parent.verticalCenter
                         width: KodosiTheme.scaled(15)
                         height: KodosiTheme.scaled(11)
-                        name: root.detail.doingIcon || "cube"
-                        strokeWidth: 2.2
+                        name: root.detail.doingIcon || "tools"
                         color: root.look.inkFaint
                     }
                     PlainLabel {

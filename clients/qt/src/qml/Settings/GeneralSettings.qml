@@ -117,7 +117,7 @@ ColumnLayout {
                 implicitWidth: 32
                 implicitHeight: 32
                 PersonAvatar { visible: Models.Account.signedIn; name: Identity.selfName; isSelf: true; size: 32 }
-                IconTile { visible: !Models.Account.signedIn; iconName: "people"; tint: "#54433a"; size: 32 }
+                IconTile { visible: !Models.Account.signedIn; iconName: "person"; tint: "#54433a"; size: 32 }
             }
 
             KButton {
@@ -178,7 +178,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "globe"
+            iconName: "language"
             tint: "#3f7fbf"
             title: qsTr("Language")
             subtitle: Models.DesktopSettings.nextLanguage !== Models.DesktopSettings.currentLanguage
@@ -194,7 +194,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "window-restore"
+            iconName: "window"
             tint: "#4f9bb0"
             title: qsTr("Keep running when the window closes")
             subtitle: !Models.DesktopSettings.keepRunning ? qsTr("Closing the window quits Kodosi.")
@@ -276,7 +276,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "minus"
+            iconName: "power"
             tint: "#54433a"
             title: qsTr("Quit Kodosi")
             subtitle: Models.ApplicationLifecycle.hostForeground
@@ -361,7 +361,7 @@ ColumnLayout {
         Repeater {
             model: [
                 { page: "privacy", title: qsTr("Privacy policy"), iconName: "lock", tint: "#5b82c9" },
-                { page: "terms", title: qsTr("Terms of use"), iconName: "document", tint: "#6b6560" },
+                { page: "terms", title: qsTr("Terms of use"), iconName: "doc-plain", tint: "#6b6560" },
                 { page: "support", title: qsTr("Support"), iconName: "question", tint: "#5fa57e" }
             ]
 

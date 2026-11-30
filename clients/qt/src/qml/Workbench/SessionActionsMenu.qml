@@ -102,7 +102,7 @@ KMenu {
     }
     KMenuItem {
         text: qsTr("Open Browser")
-        iconName: "globe"
+        iconName: "browser-a"
         visible: !root.agentOnly && root.session.canControl === true
         objectName: root.identifier + ".browser"
         onTriggered: {
@@ -122,7 +122,7 @@ KMenu {
     }
     KMenuItem {
         text: qsTr("Add a file…")
-        iconName: "files"
+        iconName: "doc-add"
         visible: !root.agentOnly && root.session.canControl === true
         objectName: root.identifier + ".addFile"
         onTriggered: Models.DesktopFiles.requestFiles(root.sessionId)

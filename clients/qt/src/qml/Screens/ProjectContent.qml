@@ -125,7 +125,7 @@ Item {
                     RowLayout {
                         spacing: 5
                         visible: !root.renaming
-                        KIcon { Layout.preferredWidth: KodosiTheme.scaled(10); Layout.preferredHeight: KodosiTheme.scaled(10); name: "lock"; strokeWidth: 2.4; color: KodosiTheme.inkFaint }
+                        KIcon { Layout.preferredWidth: KodosiTheme.scaled(10); Layout.preferredHeight: KodosiTheme.scaled(10); name: "lock"; color: KodosiTheme.inkFaint }
                         RollingText {
                             Layout.fillWidth: true
                             text: qsTr("%n people", "", root.members.length) + " · " + qsTr("%n sessions", "", root.sessionIds.length)
@@ -240,7 +240,7 @@ Item {
                                             }
                                             KMenuItem {
                                                 text: qsTr("Block…")
-                                                iconName: "hand"
+                                                iconName: "block"
                                                 destructive: true
                                                 onTriggered: { people.close(); blockPerson.ask(member.modelData.handle, member.fullName); }
                                             }
@@ -373,7 +373,7 @@ Item {
                         minimumWidth: 224
                         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
                         transformOrigin: Popup.TopRight
-                        KMenuItem { text: qsTr("Rename"); iconName: "pencil"; enabled: root.owner; onTriggered: root.renaming = true }
+                        KMenuItem { text: qsTr("Rename"); iconName: "edit"; enabled: root.owner; onTriggered: root.renaming = true }
                         KMenuItem { text: qsTr("Copy agent instructions"); iconName: "agent"; onTriggered: Models.Projects.copyAgentInstructions() }
                         KMenuItem { text: qsTr("Refresh"); iconName: "refresh"; onTriggered: Models.Projects.act({ type: "read" }) }
                         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline } }
@@ -438,7 +438,7 @@ Item {
                                     anchors.rightMargin: friendOnlyNote.asked ? 12 : 6
                                     spacing: 10
 
-                                    KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "people"; color: KodosiTheme.inkMuted }
+                                    KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "friends"; color: KodosiTheme.inkMuted }
                                     PlainLabel {
                                         Layout.fillWidth: true
                                         text: qsTr("%1 shares sessions here with friends only.").arg(friendOnlyNote.modelData.displayName || friendOnlyNote.modelData.handle)
@@ -573,7 +573,7 @@ Item {
                                         }
                                         KIconButton {
                                             id: addButton
-                                            glyph: "plus"
+                                            glyph: "add"
                                             size: 28
                                             Accessible.name: qsTr("Add session")
                                             objectName: "project.terminal.add"
@@ -583,7 +583,7 @@ Item {
 
                                             KMenu {
                                                 id: addMenu
-                                                KMenuItem { text: qsTr("New session"); iconName: "plus"; objectName: "project.terminal.add.new"; onTriggered: root.newTerminal() }
+                                                KMenuItem { text: qsTr("New session"); iconName: "add"; objectName: "project.terminal.add.new"; onTriggered: root.newTerminal() }
                                                 MenuSeparator {
                                                     visible: root.mine.length > 0
                                                     height: visible ? implicitHeight : 0
@@ -694,12 +694,12 @@ Item {
                                         y: 16
                                         spacing: 8
 
-                                        KIcon { width: 18; height: 20; name: "prompt"; strokeWidth: 3; color: KodosiTheme.inkFaint }
+                                        KIcon { width: 18; height: 20; name: "prompt"; color: KodosiTheme.inkFaint }
                                         CursorBlock { width: 11; height: 20; blinks: true }
                                     }
                                 }
 
-                                KButton { text: qsTr("New session"); iconName: "plus"; variant: KButton.Primary; objectName: "project.terminal.new"; Accessible.id: objectName; onClicked: root.newTerminal() }
+                                KButton { text: qsTr("New session"); iconName: "add"; variant: KButton.Primary; objectName: "project.terminal.new"; Accessible.id: objectName; onClicked: root.newTerminal() }
                                 KButton {
                                     id: shareMine
                                     visible: root.mine.length > 0

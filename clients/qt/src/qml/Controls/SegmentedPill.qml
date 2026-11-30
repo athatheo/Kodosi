@@ -108,7 +108,6 @@ Item {
                             Layout.preferredHeight: root.symbolic ? 13 : KodosiTheme.scaled(13)
                             name: option.modelData.icon || ""
                             color: root.dock ? (option.selected ? root.look.accentStrong : root.look.inkMuted) : label.color
-                            strokeWidth: 2
                         }
                         Text {
                             id: label

@@ -118,8 +118,7 @@ Item {
                     Layout.preferredWidth: KodosiTheme.scaled(15)
                     Layout.preferredHeight: KodosiTheme.scaled(11)
                     Layout.alignment: Qt.AlignVCenter
-                    name: root.ask.icon || "cube"
-                    strokeWidth: 2.2
+                    name: root.ask.icon || "tools"
                     color: root.look.inkFaint
                 }
                 PlainLabel {
@@ -158,8 +157,7 @@ Item {
                 KIcon {
                     Layout.preferredWidth: KodosiTheme.scaled(11)
                     Layout.preferredHeight: KodosiTheme.scaled(11)
-                    name: "people"
-                    strokeWidth: 2.2
+                    name: "friends"
                     color: root.look.inkFaint
                 }
                 PlainLabel {
@@ -490,7 +488,6 @@ Item {
                                                         height: 10
                                                         visible: option.on
                                                         name: "check"
-                                                        strokeWidth: 3
                                                         color: root.look.accentInk
                                                     }
                                                 }
@@ -532,7 +529,6 @@ Item {
                     Layout.preferredWidth: KodosiTheme.scaled(15)
                     Layout.preferredHeight: KodosiTheme.scaled(11)
                     name: "tasks"
-                    strokeWidth: 2.2
                     color: root.look.inkFaint
                 }
                 PlainLabel {

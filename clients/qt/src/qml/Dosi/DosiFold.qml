@@ -167,9 +167,8 @@ Item {
                             width: 13
                             height: 13
                             visible: plane.key === "new"
-                            name: "plus"
+                            name: "add"
                             color: KodosiTheme.accentInk
-                            strokeWidth: 2.6
                         }
                     }
                 }

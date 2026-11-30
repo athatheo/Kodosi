@@ -116,7 +116,7 @@ ColumnLayout {
                         }
                     }
                     KIconButton {
-                        glyph: "plus"
+                        glyph: "add"
                         objectName: "panel.settings.keyboard." + row.modelData.action + ".add"
                         Accessible.id: objectName
                         Accessible.name: qsTr("Add a key for %1").arg(row.modelData.title)

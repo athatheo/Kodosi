@@ -203,7 +203,7 @@ Item {
             anchors.rightMargin: 2
             anchors.verticalCenter: parent.verticalCenter
             size: 22
-            glyph: "plus"
+            glyph: "add"
             visible: header.addName.length > 0
             objectName: header.identifier + ".add"
             Accessible.id: objectName
@@ -223,8 +223,7 @@ Item {
         implicitWidth: KodosiTheme.scaled(8)
         implicitHeight: KodosiTheme.scaled(8)
         name: "disclosure"
-        filled: true
-        strokeWidth: 1.4
+        solid: true
         color: KodosiTheme.inkFaint
         rotation: fold.folded ? 0 : 90
 
@@ -382,7 +381,7 @@ Item {
                     }
                 }
                 contentItem: Item {
-                    KIcon { anchors.centerIn: parent; width: 14; height: 14; name: "plus"; color: KodosiTheme.accentInk; strokeWidth: 2.6; opacity: railNewSpot.hidden ? 0 : 1 }
+                    KIcon { anchors.centerIn: parent; width: 14; height: 14; name: "add"; color: KodosiTheme.accentInk; opacity: railNewSpot.hidden ? 0 : 1 }
                 }
                 onClicked: root.newTerminalRequested()
             }
@@ -534,7 +533,6 @@ Item {
                         visible: Models.Account.signedIn && !root.accountReady
                         name: "lock"
                         color: KodosiTheme.inkMuted
-                        strokeWidth: 2
                     }
                     StatusSign {
                         anchors.right: parent.right
@@ -607,7 +605,6 @@ Item {
                         height: 13
                         name: "chevron-left"
                         color: back.hovered ? KodosiTheme.ink : KodosiTheme.inkMuted
-                        strokeWidth: 2.4
                     }
                 }
 
@@ -679,7 +676,7 @@ Item {
                         id: newTerminalRow
                         spacing: 7
                         opacity: newSpot.hidden ? 0 : 1
-                        KIcon { Layout.leftMargin: 12; Layout.preferredWidth: KodosiTheme.scaled(13); Layout.preferredHeight: KodosiTheme.scaled(13); name: "plus"; color: KodosiTheme.accentInk; strokeWidth: 2.6 }
+                        KIcon { Layout.leftMargin: 12; Layout.preferredWidth: KodosiTheme.scaled(13); Layout.preferredHeight: KodosiTheme.scaled(13); name: "add"; color: KodosiTheme.accentInk }
                         PlainLabel { id: newTerminalTitle; Layout.fillWidth: true; text: qsTr("New"); color: KodosiTheme.accentInk; font.weight: Font.DemiBold; elide: Text.ElideRight }
                         PlainLabel {
                             Layout.rightMargin: 10
@@ -804,7 +801,7 @@ Item {
                             Layout.leftMargin: 8
                             Layout.preferredWidth: 22
                             Layout.preferredHeight: 22
-                            KIcon { anchors.centerIn: parent; width: KodosiTheme.scaled(15); height: KodosiTheme.scaled(15); name: "people" }
+                            KIcon { anchors.centerIn: parent; width: KodosiTheme.scaled(15); height: KodosiTheme.scaled(15); name: "friends" }
                         }
                         PlainLabel {
                             id: hint
@@ -1144,7 +1141,7 @@ Item {
 
                                     Layout.rightMargin: 2
                                     size: 20
-                                    glyph: "plus"
+                                    glyph: "add"
                                     visible: folder.group.canStart === true && folderHover.hovered
                                     objectName: "sidebar.folder.new." + folder.group.key
                                     Accessible.id: objectName
@@ -1356,7 +1353,7 @@ Item {
 
                                         KIconButton {
                                             size: 24
-                                            glyph: "minus"
+                                            glyph: "remove"
                                             visible: row.staged
                                             objectName: row.objectName + ".minimize"
                                             Accessible.id: objectName
@@ -1563,7 +1560,7 @@ Item {
 
         property string computer: ""
 
-        KMenuItem { text: qsTr("Machine settings"); iconName: "sliders"; onTriggered: root.machinesRequested(machineMenu.computer) }
+        KMenuItem { text: qsTr("Machine settings"); iconName: "menu"; onTriggered: root.machinesRequested(machineMenu.computer) }
     }
     KMenu {
         id: terminalMenu
@@ -1578,11 +1575,11 @@ Item {
             objectName: "sidebar.terminal.pin"
             onTriggered: Models.DesktopState.togglePin(terminalMenu.sessionId)
         }
-        KMenuItem { text: qsTr("Rename"); iconName: "pencil"; enabled: terminalMenu.session.isOwner === true; onTriggered: root.renamingId = terminalMenu.sessionId }
+        KMenuItem { text: qsTr("Rename"); iconName: "edit"; enabled: terminalMenu.session.isOwner === true; onTriggered: root.renamingId = terminalMenu.sessionId }
         KMenuItem { text: qsTr("Share…"); iconName: "share"; enabled: terminalMenu.session.isOwner === true; onTriggered: root.shareRequested(terminalMenu.sessionId) }
         KMenuItem { text: qsTr("Details"); iconName: "info"; onTriggered: root.detailsRequested(terminalMenu.sessionId) }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline } }
-        KMenuItem { text: qsTr("Minimize"); iconName: "minus"; enabled: Models.DesktopState.stagedSessionIds.indexOf(terminalMenu.sessionId) >= 0; onTriggered: Models.SessionActions.minimize(terminalMenu.sessionId) }
+        KMenuItem { text: qsTr("Minimize"); iconName: "remove"; enabled: Models.DesktopState.stagedSessionIds.indexOf(terminalMenu.sessionId) >= 0; onTriggered: Models.SessionActions.minimize(terminalMenu.sessionId) }
         KMenuItem { text: qsTr("Close…"); iconName: "close"; destructive: true; enabled: terminalMenu.session.canClose === true; onTriggered: closeDialog.ask(terminalMenu.sessionId, terminalMenu.session.name || "") }
     }
     KPopover {
@@ -1629,7 +1626,7 @@ Item {
             RowLayout {
                 spacing: 8
 
-                KIcon { Layout.preferredWidth: KodosiTheme.scaled(15); Layout.preferredHeight: KodosiTheme.scaled(15); name: "branch"; color: KodosiTheme.inkMuted; strokeWidth: 2 }
+                KIcon { Layout.preferredWidth: KodosiTheme.scaled(15); Layout.preferredHeight: KodosiTheme.scaled(15); name: "branch"; color: KodosiTheme.inkMuted }
                 PlainLabel { text: qsTr("New branch"); color: KodosiTheme.ink; font.pixelSize: KodosiTheme.fontHeadline; font.weight: Font.DemiBold }
             }
             KTextField {

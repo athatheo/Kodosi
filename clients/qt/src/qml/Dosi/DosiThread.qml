@@ -341,7 +341,6 @@ Item {
                                 height: KodosiTheme.scaled(8)
                                 name: "chevron-down"
                                 rotation: thinking.open ? 0 : -90
-                                strokeWidth: 2.8
                                 color: KodosiTheme.inkFaint
 
                                 Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -439,7 +438,6 @@ Item {
                                     width: KodosiTheme.scaled(13)
                                     height: KodosiTheme.scaled(13)
                                     name: entry.row.tone === "signIn" ? "key" : "warning"
-                                    strokeWidth: 2.2
                                     color: KodosiTheme.caution
                                 }
                                 PlainLabel {

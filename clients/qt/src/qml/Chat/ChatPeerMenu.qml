@@ -33,7 +33,7 @@ KMenu {
     }
     KMenuItem {
         text: qsTr("Hand off")
-        iconName: "turn-down-right"
+        iconName: "turn"
         objectName: root.identifier + ".handOff"
         onTriggered: root.handOffChosen(root.target)
     }

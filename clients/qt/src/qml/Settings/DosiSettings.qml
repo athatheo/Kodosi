@@ -106,7 +106,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         ListRow {
-            iconName: "eye"
+            iconName: "dosi"
             tint: "#d97757"
             title: qsTr("Use Dosi")
             subtitle: qsTr("Off removes Dosi from this computer.")
@@ -149,7 +149,7 @@ ColumnLayout {
             }
             ListRow {
                 title: qsTr("Model")
-                iconName: "cube"
+                iconName: "chip"
                 tint: "#8660d9"
 
                 KPicker {
@@ -163,7 +163,7 @@ ColumnLayout {
             ListRow {
                 visible: root.efforts.length > 0
                 title: qsTr("Effort")
-                iconName: "sparkle"
+                iconName: "gauge"
                 tint: "#4f9bb0"
 
                 KPicker {
@@ -246,7 +246,7 @@ ColumnLayout {
         ListRow {
             title: qsTr("Instructions")
             subtitle: root.instructions.edited === true ? qsTr("Yours") : qsTr("Standard")
-            iconName: "document"
+            iconName: "doc"
             tint: "#4f9bb0"
 
             RowLayout {

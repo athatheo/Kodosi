@@ -126,7 +126,7 @@ Item {
             KButton {
                 compact: true
                 variant: KButton.Ghost
-                iconName: "plus"
+                iconName: "add"
                 text: qsTr("Link")
                 objectName: "project.repository.new"
                 Accessible.id: objectName
@@ -171,7 +171,7 @@ Item {
                     KButton {
                         compact: true
                         variant: entry.imported ? KButton.Ghost : KButton.Tinted
-                        iconName: entry.imported ? "check" : "plus"
+                        iconName: entry.imported ? "check" : "add"
                         text: entry.imported ? qsTr("In tasks") : qsTr("Make a task")
                         enabled: !entry.imported && !Models.Projects.busy
                         Accessible.name: entry.imported ? qsTr("Added to tasks") : qsTr("Add %1 to tasks").arg(entry.modelData.title)

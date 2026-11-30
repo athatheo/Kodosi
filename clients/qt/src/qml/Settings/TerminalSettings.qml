@@ -117,7 +117,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "text"
+            iconName: "align"
             tint: "#607fcc"
             title: qsTr("Title")
 
@@ -153,7 +153,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "document"
+            iconName: "text-format"
             tint: "#607fcc"
             title: qsTr("Font")
 
