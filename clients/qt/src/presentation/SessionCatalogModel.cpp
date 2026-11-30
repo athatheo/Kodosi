@@ -305,7 +305,7 @@ SessionCatalogModel::PresentationSession SessionCatalogModel::presentation(const
         || s.status == QStringLiteral("reconnecting") || away;
     const bool ready = live && (local || s.connectionState == QStringLiteral("connected")) && !blocked;
     const bool closing = s.status == QStringLiteral("closing");
-    return { s.id, s.kind, !blocked && !closing, !local && !blocked && live, ready,
+    return { s.id, s.kind, !blocked, !blocked && !closing, !local && !blocked && live, ready,
         ready && s.status == QStringLiteral("running"), away };
 }
 std::optional<SessionCatalogModel::PresentationSession> SessionCatalogModel::presentationSession(

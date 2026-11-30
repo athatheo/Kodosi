@@ -4897,6 +4897,18 @@
         <source>Continue</source>
         <translation>继续</translation>
     </message>
+    <message>
+        <source>Closing</source>
+        <translation>正在关闭</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>无权访问</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>打开设备列表</translation>
+    </message>
 </context>
 <context>
     <name>UndoAction</name>

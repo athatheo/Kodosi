@@ -4897,6 +4897,18 @@
         <source>Continue</source>
         <translation>계속</translation>
     </message>
+    <message>
+        <source>Closing</source>
+        <translation>닫는 중</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>접근 권한 없음</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>기기 열기</translation>
+    </message>
 </context>
 <context>
     <name>UndoAction</name>

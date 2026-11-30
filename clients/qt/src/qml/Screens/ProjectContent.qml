@@ -37,6 +37,7 @@ Item {
     signal inspectSessionRequested(string sessionId)
     signal shareSessionRequested(string sessionId)
     signal newTerminalRequested(string projectId)
+    signal devicesRequested()
 
     function newTerminal(): void {
         root.newTerminalRequested(Models.Projects.selectedProjectId);
@@ -668,6 +669,7 @@ Item {
                                         interactionEnabled: root.visible && !Models.DesktopState.modalOpen && !projectStage.zoomed
                                         onInspectSessionRequested: id => root.inspectSessionRequested(id)
                                         onShareSessionRequested: id => root.shareSessionRequested(id)
+                                        onDevicesRequested: root.devicesRequested()
                                         onCanvasRequested: section => {
                                             Models.Canvas.open(root.shownTerminal, section);
                                             Models.Projects.setPresentation("showsCanvas", true);

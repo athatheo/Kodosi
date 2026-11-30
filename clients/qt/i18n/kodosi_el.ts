@@ -4927,6 +4927,18 @@
         <source>Continue</source>
         <translation>Συνέχεια</translation>
     </message>
+    <message>
+        <source>Closing</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>Χωρίς πρόσβαση</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>Άνοιγμα συσκευών</translation>
+    </message>
 </context>
 <context>
     <name>UndoAction</name>

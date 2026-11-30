@@ -64,7 +64,7 @@ bool TerminalSurfaceController::bind(
             tr("This terminal is no longer available."));
         return false;
     }
-    if (presentation && !presentation->canRetainPresentation) {
+    if (presentation && !presentation->canAttach) {
         emit attachmentRejected(
             view,
             sessionId,
@@ -186,7 +186,7 @@ bool TerminalSurfaceController::retry(
     const auto presentation =
         m_sessions.presentationSession(sessionId);
     if (view == nullptr || sessionId.isEmpty() || !currentIncarnation
-        || !presentation || !presentation->canRetainPresentation) {
+        || !presentation || !presentation->canAttach) {
         emit attachmentRejected(
             view,
             sessionId,
@@ -284,7 +284,7 @@ void TerminalSurfaceController::reconcile()
         const auto presentation =
             m_sessions.presentationSession(binding->sessionId);
         if (!currentIncarnation || !presentation
-            || !presentation->canRetainPresentation) {
+            || !presentation->canAttach) {
             cancelCheckpointTimeout(*binding);
             binding->view->detach();
             binding->subscription = {};

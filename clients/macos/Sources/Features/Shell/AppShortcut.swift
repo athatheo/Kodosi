@@ -90,6 +90,14 @@ enum AppShortcut: String, CaseIterable, Identifiable {
         rawValue
     }
 
+    var actsOnStage: Bool {
+        switch self {
+        case .minimize, .zoom, .details, .previousTerminal, .nextTerminal, .numberedTerminal,
+             .leftTerminal, .rightTerminal, .upTerminal, .downTerminal: true
+        default: false
+        }
+    }
+
     var title: String {
         switch self {
         case .newTerminal: String(localized: "New Terminal")

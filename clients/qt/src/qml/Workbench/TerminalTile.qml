@@ -28,7 +28,9 @@ Item {
     readonly property Look look: KodosiTheme.lookNamed(session.look)
     readonly property string sessionName: session.name || qsTr("Terminal")
     readonly property var viewers: (session.connectedUsers || []).filter(user => user !== Models.Account.userId)
-    readonly property bool away: session.kind === "remote" && session.status === "offline"
+    readonly property bool noAccess: session.connectionState === "blocked"
+    readonly property bool closing: session.status === "closing"
+    readonly property bool away: session.kind === "remote" && session.status === "offline" && !noAccess
     readonly property string awayText: qsTr("%1 is offline").arg(session.hostLabel || qsTr("Remote computer"))
     readonly property var power: away ? Models.Devices.power[session.hostDeviceId || ""] || ({}) : ({})
     readonly property bool unreachable: session.kind === "remote" && !Models.Account.online && session.connectionState !== "blocked"
@@ -47,6 +49,7 @@ Item {
     signal inspectSessionRequested(string sessionId)
     signal shareSessionRequested(string sessionId)
     signal canvasRequested(string section)
+    signal devicesRequested()
 
     function bindTerminal(): void {
         terminalError = "";
@@ -381,7 +384,8 @@ Item {
                     font.pixelSize: KodosiTheme.fontCaption
                     elide: Text.ElideRight
                     objectName: root.objectName + ".state"
-                    text: root.lostComputer && root.power.problem ? root.power.problem : root.remoteState
+                    text: root.lostComputer && root.power.problem ? root.power.problem
+                        : root.remoteState || (root.closing ? qsTr("Closing") : "")
                     visible: text.length > 0
                     Layout.maximumWidth: 420
                 }
@@ -670,6 +674,7 @@ Item {
             Timer {
                 interval: 300
                 running: !terminal.terminalReady && root.terminalError.length === 0 && !root.away && !root.unreachable
+                    && !root.noAccess && !root.closing
 
                 onRunningChanged: root.connectingLong = false
                 onTriggered: root.connectingLong = true
@@ -768,6 +773,49 @@ Item {
                             onClicked: Models.Account.retryConnection()
                         }
                     }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 14
+                        visible: root.noAccess
+
+                        PlainLabel {
+                            Layout.fillWidth: true
+                            color: root.look.ink
+                            font.pixelSize: KodosiTheme.fontHeadline
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignHCenter
+                            objectName: root.objectName + ".noAccess"
+                            text: qsTr("No access")
+                        }
+                        PlainLabel {
+                            Layout.fillWidth: true
+                            color: root.look.inkMuted
+                            font.pixelSize: KodosiTheme.fontFootnote
+                            horizontalAlignment: Text.AlignHCenter
+                            text: root.session.message || ""
+                            visible: text.length > 0
+                            wrapMode: Text.WordWrap
+                        }
+                        KButton {
+                            Accessible.id: objectName
+                            Layout.alignment: Qt.AlignHCenter
+                            objectName: root.objectName + ".noAccess.devices"
+                            terminalLook: root.look
+                            text: qsTr("Open devices")
+
+                            onClicked: root.devicesRequested()
+                        }
+                    }
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        color: root.look.ink
+                        font.pixelSize: KodosiTheme.fontHeadline
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        objectName: root.objectName + ".closing"
+                        text: qsTr("Closing")
+                        visible: root.closing && !root.noAccess
+                    }
                     PlainLabel {
                         Layout.fillWidth: true
                         color: root.look.ink
@@ -775,7 +823,7 @@ Item {
                         font.weight: Font.DemiBold
                         horizontalAlignment: Text.AlignHCenter
                         text: qsTr("This terminal is not available")
-                        visible: root.terminalError.length > 0
+                        visible: root.terminalError.length > 0 && !root.noAccess && !root.closing
                     }
                     PlainLabel {
                         Layout.fillWidth: true
@@ -783,7 +831,7 @@ Item {
                         font.pixelSize: KodosiTheme.fontFootnote
                         horizontalAlignment: Text.AlignHCenter
                         text: root.terminalError
-                        visible: root.terminalError.length > 0
+                        visible: root.terminalError.length > 0 && !root.noAccess && !root.closing
                         wrapMode: Text.WordWrap
                     }
                     KButton {
@@ -793,7 +841,7 @@ Item {
                         terminalLook: root.look
                         text: qsTr("Try again")
                         variant: KButton.Primary
-                        visible: root.terminalError.length > 0
+                        visible: root.terminalError.length > 0 && !root.noAccess && !root.closing
 
                         onClicked: {
                             root.terminalError = "";

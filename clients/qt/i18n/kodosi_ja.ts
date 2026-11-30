@@ -4897,6 +4897,18 @@
         <source>Continue</source>
         <translation>続ける</translation>
     </message>
+    <message>
+        <source>Closing</source>
+        <translation>終了中</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>アクセス権なし</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>デバイスを開く</translation>
+    </message>
 </context>
 <context>
     <name>UndoAction</name>

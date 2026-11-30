@@ -83,6 +83,10 @@ ApplicationWindow {
         settingsLoader.active = true;
         return settingsLoader.item as SettingsView;
     }
+    function showDevices(): void {
+        Models.DesktopState.activeView = Models.DesktopState.Settings;
+        window.settingsView().showDevices(false);
+    }
     function showDosiSettings(): void {
         Models.DesktopState.activeView = Models.DesktopState.Settings;
         window.settingsView().section = 4;
@@ -258,6 +262,7 @@ ApplicationWindow {
                             onInspectSessionRequested: id => window.sessionDetails().openSession(id)
                             onResumeRequested: window.historyView().openModal("")
                             onShareSessionRequested: id => window.shareSheet().openSession(id)
+                            onDevicesRequested: window.showDevices()
                         }
                     }
                     Loader {
@@ -270,6 +275,7 @@ ApplicationWindow {
                             onNewTerminalRequested: projectId => window.openLauncher(projectId)
                             onInspectSessionRequested: id => window.sessionDetails().openSession(id)
                             onShareSessionRequested: id => window.shareSheet().openSession(id)
+                            onDevicesRequested: window.showDevices()
                         }
                     }
                     Loader {
