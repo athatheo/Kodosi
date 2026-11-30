@@ -73,6 +73,10 @@ private struct SidebarMenuList: View {
                 }
                 .closesFlyout($usage)
             }
+            PanelMenuRow(Text("My machines"), icon: .symbol("desktopcomputer"), identifier: "sidebar.machines") {
+                deps.workbench.showMachines()
+            }
+            .closesFlyout($usage)
             PanelMenuRow(Text("Settings"), icon: .symbol("gearshape"), identifier: "header.settings") {
                 deps.workbench.section = .settings
             } trailing: {
@@ -95,16 +99,10 @@ private struct SidebarMenuList: View {
                     }
                     .transition(.opacity)
             }
-            PanelMenuDivider()
-            PanelMenuHeader(title: "Resume")
-            ForEach(Provider.allCases, id: \.self) { provider in
-                PanelMenuRow(Text(verbatim: provider.agent.label), icon: .agent(provider.agent),
-                             identifier: "sidebar.resume.\(provider.rawValue)")
-                {
-                    deps.workbench.resume(provider)
-                }
-                .closesFlyout($usage)
+            PanelMenuRow(Text("Resume a conversation"), icon: .symbol("clock.arrow.circlepath"), identifier: "sidebar.resume") {
+                deps.workbench.showsHistory = true
             }
+            .closesFlyout($usage)
             PanelMenuDivider()
             PanelMenuRow(Text("About Kodosi"), icon: .symbol("info.circle"), identifier: "sidebar.about") {
                 NSApp.orderFrontStandardAboutPanel(nil)

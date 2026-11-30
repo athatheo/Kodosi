@@ -102,7 +102,7 @@ struct DeviceRow: View {
             NavigationLink(value: ComputerRoute(deviceId: device.deviceId)) {
                 ListRow(device.title, subtitle: subtitle, symbol: DeviceGlyph.symbol(for: device.label), tint: TileTint.graphite) {
                     if let busy = power.busy {
-                        Text(busy == .waking ? "Waking…" : "Testing…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                        Text(busy == .waking ? "Waking…" : "Checking…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                             .accessibilityIdentifier("settings.devices.busy.\(device.deviceId)")
                     }
                     Disclosure()

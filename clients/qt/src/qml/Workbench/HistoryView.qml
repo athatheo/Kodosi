@@ -12,8 +12,8 @@ KPopover {
     readonly property bool hasList: history.busy || history.conversations.length > 0
     readonly property string selectedId: history.selectedConversation.nativeConversationId || ""
 
-    function openModal(provider: string): void {
-        Models.ConversationHistory.open(provider || "claude", "");
+    function openModal(): void {
+        Models.ConversationHistory.open(Models.ConversationHistory.provider, "");
         open();
     }
 

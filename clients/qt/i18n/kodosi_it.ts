@@ -1525,60 +1525,12 @@
         <translation>I tuoi dispositivi</translation>
     </message>
     <message>
-        <source>Always awake</source>
-        <translation>Sempre attivo</translation>
-    </message>
-    <message>
-        <source>Can sleep while agents work</source>
-        <translation>Può andare in sospensione mentre gli agenti lavorano</translation>
-    </message>
-    <message>
         <source>Approves a new device when you have no other device</source>
         <translation>Approva un nuovo dispositivo quando non ne hai altri</translation>
     </message>
     <message>
         <source>This computer</source>
         <translation>Questo computer</translation>
-    </message>
-    <message>
-        <source>Testing…</source>
-        <translation>Prova in corso…</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>Riattivazione…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>Riattiva</translation>
-    </message>
-    <message>
-        <source>Options for %1</source>
-        <translation>Opzioni per %1</translation>
-    </message>
-    <message>
-        <source>Stay awake</source>
-        <translation>Resta attivo</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>Mentre gli agenti lavorano</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>Sempre</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>Mai</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>Prova la riattivazione…</translation>
-    </message>
-    <message>
-        <source>Sleep…</source>
-        <translation>Sospendi…</translation>
     </message>
     <message>
         <source>Remove…</source>
@@ -1731,30 +1683,6 @@
     <message>
         <source>Your other devices lose access until you approve them again from this computer. Friends must trust you again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
         <translation>Gli altri tuoi dispositivi perdono l&apos;accesso finché non li approvi di nuovo da questo computer. Gli amici devono fidarsi di nuovo di te e dovrai ricreare i tuoi progetti. Se il tuo account ha dispositivi, questo computer aspetta un giorno. Se hai un altro dispositivo o una chiave di recupero, annulla e usalo: così mantieni amici e progetti.</translation>
-    </message>
-    <message>
-        <source>Put %1 to sleep?</source>
-        <translation>Sospendere %1?</translation>
-    </message>
-    <message>
-        <source>Sleep</source>
-        <translation>Sospendi</translation>
-    </message>
-    <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>I suoi terminali restano in pausa finché non si riattiva.</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>Provare la riattivazione di %1?</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>Prova</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi lo sospende e lo riattiva di nuovo. I suoi terminali restano in pausa per circa un minuto. Se non si riattiva, riattivalo a mano.</translation>
     </message>
     <message>
         <source>Remove %1?</source>
@@ -2717,34 +2645,6 @@
         <translation>Kodosi installa gli aggiornamenti quando lo riavvii.</translation>
     </message>
     <message>
-        <source>Stay awake</source>
-        <translation>Resta attivo</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Questo computer non va in sospensione da solo finché Kodosi è in esecuzione. A batteria, resta attivo solo mentre gli agenti lavorano.</translation>
-    </message>
-    <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>Questo computer può andare in sospensione mentre un agente lavora. L&apos;agente resta in pausa finché il computer non si riattiva.</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>Questo computer non va in sospensione da solo mentre un agente lavora, né per qualche minuto dopo. Un agente che ti aspetta non lo tiene attivo.</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>Mentre gli agenti lavorano</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>Sempre</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>Mai</translation>
-    </message>
-    <message>
         <source>Notifications</source>
         <translation>Notifiche</translation>
     </message>
@@ -3022,6 +2922,89 @@
     <message>
         <source>Open</source>
         <translation>Apri</translation>
+    </message>
+</context>
+<context>
+    <name>MachinesSheet</name>
+    <message>
+        <source>My machines</source>
+        <translation>I miei computer</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Chiudi</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>Riattivazione…</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Verifica in corso…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>Riattiva</translation>
+    </message>
+    <message>
+        <source>Sleep…</source>
+        <translation>Sospendi…</translation>
+    </message>
+    <message>
+        <source>Wake from sleep</source>
+        <translation>Riattivazione dalla sospensione</translation>
+    </message>
+    <message>
+        <source>Check…</source>
+        <translation>Verifica…</translation>
+    </message>
+    <message>
+        <source>Check that %1 wakes from sleep?</source>
+        <translation>Verificare che %1 si riattivi?</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Verifica</translation>
+    </message>
+    <message>
+        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
+        <translation>Kodosi lo sospende e lo riattiva di nuovo. Se non si riattiva, riattivalo a mano.</translation>
+    </message>
+    <message>
+        <source>Stay awake</source>
+        <translation>Resta attivo</translation>
+    </message>
+    <message>
+        <source>On battery, only while agents work.</source>
+        <translation>A batteria, solo mentre gli agenti lavorano.</translation>
+    </message>
+    <message>
+        <source>While agents work</source>
+        <translation>Mentre gli agenti lavorano</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Sempre</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Mai</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agenti</translation>
+    </message>
+    <message>
+        <source>Put %1 to sleep?</source>
+        <translation>Sospendere %1?</translation>
+    </message>
+    <message>
+        <source>Sleep</source>
+        <translation>Sospendi</translation>
+    </message>
+    <message>
+        <source>Its terminals pause until it wakes.</source>
+        <translation>I suoi terminali restano in pausa finché non si riattiva.</translation>
     </message>
 </context>
 <context>
@@ -4317,6 +4300,10 @@
         <translation>Account</translation>
     </message>
     <message>
+        <source>Machine settings</source>
+        <translation>Impostazioni del computer</translation>
+    </message>
+    <message>
         <source>Open</source>
         <translation>Apri</translation>
     </message>
@@ -4372,6 +4359,10 @@
         <translation>Le mie note</translation>
     </message>
     <message>
+        <source>My machines</source>
+        <translation>I miei computer</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Impostazioni</translation>
     </message>
@@ -4380,8 +4371,8 @@
         <translation>Amici</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <translation>Riprendi</translation>
+        <source>Resume a conversation</source>
+        <translation>Riprendi una conversazione</translation>
     </message>
     <message>
         <source>About Kodosi</source>
@@ -5415,6 +5406,21 @@
     <message>
         <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
         <translation>I tuoi terminali restano attivi. Apri o chiudi Kodosi dall&apos;area di notifica.</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::DevicesModel</name>
+    <message>
+        <source>This computer</source>
+        <translation>Questo computer</translation>
+    </message>
+    <message>
+        <source>Asleep</source>
+        <translation>In sospensione</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Offline</translation>
     </message>
 </context>
 <context>

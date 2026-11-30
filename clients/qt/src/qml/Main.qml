@@ -59,6 +59,10 @@ ApplicationWindow {
         historyLoader.active = true;
         return historyLoader.item as HistoryView;
     }
+    function machinesSheet(): MachinesSheet {
+        machinesLoader.active = true;
+        return machinesLoader.item as MachinesSheet;
+    }
     function launcherSheet(): LauncherSheet {
         launcherLoader.active = true;
         return launcherLoader.item as LauncherSheet;
@@ -222,7 +226,7 @@ ApplicationWindow {
                 onDetailsRequested: sessionId => window.sessionDetails().openSession(sessionId)
                 onShareRequested: sessionId => window.shareSheet().openSession(sessionId)
                 onNewTerminalRequested: window.openLauncher("")
-                onResumeRequested: provider => window.historyView().openModal(provider)
+                onResumeRequested: window.historyView().openModal()
                 onPaletteRequested: window.commandPalette().open()
                 onNewProjectRequested: window.openNewProject()
                 onDosiSettingsRequested: window.showDosiSettings()
@@ -235,6 +239,7 @@ ApplicationWindow {
                 }
                 onAboutRequested: window.aboutDialog().open()
                 onNotesRequested: notes.toggle()
+                onMachinesRequested: computer => window.machinesSheet().openAt(computer)
             }
             Item {
                 Layout.fillHeight: true
@@ -260,7 +265,7 @@ ApplicationWindow {
                         sourceComponent: TerminalStage {
                             interactionEnabled: !window.modalOpen
                             onInspectSessionRequested: id => window.sessionDetails().openSession(id)
-                            onResumeRequested: window.historyView().openModal("")
+                            onResumeRequested: window.historyView().openModal()
                             onShareSessionRequested: id => window.shareSheet().openSession(id)
                             onDevicesRequested: window.showDevices()
                         }
@@ -450,10 +455,15 @@ ApplicationWindow {
         sourceComponent: HistoryView {}
     }
     Loader {
+        id: machinesLoader
+        active: false
+        sourceComponent: MachinesSheet {}
+    }
+    Loader {
         id: launcherLoader
         active: false
         sourceComponent: LauncherSheet {
-            onResumeRequested: window.historyView().openModal("")
+            onResumeRequested: window.historyView().openModal()
         }
     }
     Timer {
@@ -468,7 +478,7 @@ ApplicationWindow {
         sourceComponent: CommandPalette {
             onNewTerminalRequested: window.openLauncher("")
             onNewProjectRequested: window.openNewProject()
-            onResumeRequested: window.historyView().openModal("")
+            onResumeRequested: window.historyView().openModal()
         }
     }
     Loader {
@@ -511,7 +521,7 @@ ApplicationWindow {
         enabled: !window.modalOpen
         sequences: Models.Shortcuts.keys.resume
 
-        onActivated: window.historyView().openModal("")
+        onActivated: window.historyView().openModal()
     }
     Shortcut {
         enabled: !window.modalOpen

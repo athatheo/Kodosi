@@ -115,7 +115,8 @@ a finger scrolls the page.
 ## Settings, notifications, and security
 
 **Settings** covers linked devices (each of your computers opens a page to wake it, test its wake,
-put it to sleep and choose when it stays awake), recovery key management, theme, terminal font size,
+put it to sleep and choose when it stays awake, with the agents on it), recovery key management,
+theme, terminal font size,
 whether terminal lists lead with the agent summary before the terminal name, keep-screen-on,
 document viewers, notifications, app lock, language, open-source licenses, legal/support links,
 sign-out, and account deletion.

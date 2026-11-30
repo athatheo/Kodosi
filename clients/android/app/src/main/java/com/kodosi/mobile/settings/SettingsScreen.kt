@@ -222,7 +222,7 @@ fun SettingsScreen(
                                     if (power.busy != null) {
                                         Text(
                                             stringResource(
-                                                if (power.waking) R.string.waking else R.string.testing_wake
+                                                if (power.waking) R.string.waking else R.string.checking_wake
                                             ),
                                             style = KodosiType.footnote,
                                             color = colors.inkMuted

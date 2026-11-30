@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 123;
+pub const VERSION: u32 = 124;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// A notes view sends one page or one day per frame.
@@ -2104,11 +2104,27 @@ pub enum PowerBusy {
     Testing,
 }
 
+/// What this device knows about a wake of a computer from sleep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum WakeProof {
+    /// A test woke it.
+    Tested,
+    /// Its settings allow a wake, and no test ran.
+    Untested,
+    /// It does not wake until the person does what the note names.
+    Blocked,
+}
+
 /// How one computer of the person wakes, as this device knows it now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputerPower {
     pub device_id: String,
+    pub system: ComputerSystem,
+    /// The same as the note says in words, for the sign that an app shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wakes: Option<WakeProof>,
     /// What the person can expect of a wake, or the one setting to change for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<Text>,

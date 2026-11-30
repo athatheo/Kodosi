@@ -1,0 +1,33 @@
+import KodosiBridge
+import SwiftUI
+
+/// If a wake of a computer from sleep works: a check after a test that woke it, the key that starts
+/// the test, or the one thing that the person must do first.
+public struct WakeRow: View {
+    let wakes: ComputerPower.Wakes
+    let note: String?
+    let check: (() -> Void)?
+
+    public init(wakes: ComputerPower.Wakes, note: String?, check: (() -> Void)?) {
+        self.wakes = wakes
+        self.note = note
+        self.check = check
+    }
+
+    public var body: some View {
+        ListRow(String(localized: "Wake from sleep", bundle: .module), subtitle: wakes == .blocked ? note : nil,
+                symbol: "alarm", tint: TileTint.teal)
+        {
+            switch wakes {
+            case .tested: StatusSign(form: .done)
+            case .blocked: StatusSign(form: .failed)
+            case .untested: EmptyView()
+            }
+            if let check {
+                Button(action: check) { Text("Check…", bundle: .module) }
+                    .buttonStyle(.kodosi(.secondary, size: .small))
+            }
+        }
+        .wholeSubtitle()
+    }
+}

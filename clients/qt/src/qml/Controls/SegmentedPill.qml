@@ -115,7 +115,7 @@ Item {
                             visible: (option.selected || !root.dock) && !root.symbolic
                             text: option.modelData.label
                             textFormat: Text.PlainText
-                            color: option.selected ? root.look.ink : option.hovered ? root.look.ink : root.look.inkMuted
+                            color: !root.enabled ? root.look.inkFaint : option.selected || option.hovered ? root.look.ink : root.look.inkMuted
                             font.pixelSize: root.compact || root.dock ? KodosiTheme.fontFootnote : KodosiTheme.fontBody
                             font.weight: option.selected && !root.dock ? Font.DemiBold : Font.Medium
 

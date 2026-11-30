@@ -12,7 +12,9 @@ use uuid::Uuid;
 use super::{Completion, MAX_JOBS, Runtime, saver::Saver};
 use crate::{
     Command, Error, EventBody, Result,
-    protocol::{ComputerPower, ComputerSystem, KeepAwake, PowerBusy, WakeDetails, WakeTest},
+    protocol::{
+        ComputerPower, ComputerSystem, KeepAwake, PowerBusy, WakeDetails, WakeProof, WakeTest,
+    },
     text::Text,
     wake::{self, OwnNetwork, Rouse, Roused, Tested, WakeAbility},
 };
@@ -157,6 +159,15 @@ fn expectation(ability: WakeAbility, details: &WakeDetails, computer: &str) -> O
         },
         WakeAbility::Unknown => return None,
     })
+}
+
+const fn proof(ability: WakeAbility) -> Option<WakeProof> {
+    match ability {
+        WakeAbility::Tested => Some(WakeProof::Tested),
+        WakeAbility::Ready => Some(WakeProof::Untested),
+        WakeAbility::Failed | WakeAbility::Radio | WakeAbility::Fix => Some(WakeProof::Blocked),
+        WakeAbility::Unknown => None,
+    }
 }
 
 /// `nobody` is known only once this device has read its own networks.
@@ -316,6 +327,8 @@ impl Runtime {
             let label = crate::network::host_label();
             computers.push(ComputerPower {
                 device_id: identity.device_id.clone(),
+                system: ComputerSystem::this(),
+                wakes: proof(ability),
                 note: expectation(ability, &details, &label),
                 problem: None,
                 sleep_warning: None,
@@ -352,6 +365,8 @@ impl Runtime {
             };
             computers.push(ComputerPower {
                 device_id: device.clone(),
+                system: known.details.system,
+                wakes: proof(ability),
                 note: expectation(ability, &known.details, label),
                 problem,
                 sleep_warning,

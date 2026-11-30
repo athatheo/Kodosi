@@ -95,7 +95,10 @@ struct HistoryView: View {
             }
             .padding(.horizontal, 16).frame(height: 64)
         }
-        .onChange(of: browser.provider) { _, _ in browser.load() }
+        .onChange(of: browser.provider) { _, provider in
+            deps.workbench.historyProvider = provider
+            browser.load()
+        }
     }
 
     private func conversationList(_ browser: ConversationBrowser) -> some View {

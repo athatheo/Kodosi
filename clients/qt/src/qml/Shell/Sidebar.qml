@@ -85,13 +85,14 @@ Item {
     signal newTerminalRequested
     signal detailsRequested(string sessionId)
     signal shareRequested(string sessionId)
-    signal resumeRequested(string provider)
+    signal resumeRequested
     signal paletteRequested
     signal newProjectRequested
     signal dosiSettingsRequested
     signal accountSettingsRequested
     signal aboutRequested
     signal notesRequested
+    signal machinesRequested(string computer)
 
     function signIn(): void {
         Models.DesktopState.activeView = Models.DesktopState.Settings
@@ -552,7 +553,8 @@ Item {
                 selected: root.selection === "people" || root.selection === "settings"
                 onAboutRequested: root.aboutRequested()
                 onNotesRequested: root.notesRequested()
-                onResumeRequested: provider => root.resumeRequested(provider)
+                onMachinesRequested: root.machinesRequested("")
+                onResumeRequested: root.resumeRequested()
                 onStartRequested: root.newTerminalRequested()
             }
         }
@@ -1023,6 +1025,12 @@ Item {
                                 ? qsTr("%1 is offline").arg(folder.group.computerTitle || "") : folder.group.computerTitle || ""
                             Accessible.description: folder.computerFolded ? qsTr("Collapsed") : qsTr("Expanded")
                             onClicked: root.collapsedComputers = root.toggled(root.collapsedComputers, folder.group.computer)
+                            T.ContextMenu.onRequested: position => {
+                                if (folder.group.owner)
+                                    return
+                                machineMenu.computer = folder.group.computerId || ""
+                                machineMenu.popupFor(computerHeader, position)
+                            }
 
                             contentItem: Item {}
                             RowLayout {
@@ -1517,7 +1525,8 @@ Item {
                     selected: root.selection === "people" || root.selection === "settings"
                     onAboutRequested: root.aboutRequested()
                     onNotesRequested: root.notesRequested()
-                    onResumeRequested: provider => root.resumeRequested(provider)
+                    onMachinesRequested: root.machinesRequested("")
+                    onResumeRequested: root.resumeRequested()
                     onStartRequested: root.newTerminalRequested()
                 }
             }
@@ -1548,6 +1557,13 @@ Item {
     DosiFold {
         anchors.fill: parent
         z: 10
+    }
+    KMenu {
+        id: machineMenu
+
+        property string computer: ""
+
+        KMenuItem { text: qsTr("Machine settings"); iconName: "sliders"; onTriggered: root.machinesRequested(machineMenu.computer) }
     }
     KMenu {
         id: terminalMenu

@@ -16,7 +16,31 @@ public struct ComputerPower: Decodable, Equatable, Sendable {
         case testing
     }
 
+    public enum System: String, Decodable, Sendable {
+        case mac
+        case windows
+        case linux
+
+        public var name: String {
+            switch self {
+            case .mac: "Mac"
+            case .windows: "Windows"
+            case .linux: "Linux"
+            }
+        }
+    }
+
+    /// What the runtime knows about a wake of the computer from sleep.
+    public enum Wakes: String, Decodable, Sendable {
+        case tested
+        case untested
+        /// It does not wake until the person does what the note names.
+        case blocked
+    }
+
     public let deviceId: String
+    public let system: System
+    public let wakes: Wakes?
     /// What the person can expect of a wake, or the one setting to change for it.
     public let note: String?
     /// Why the computer does not wake now, with the one thing to do.
@@ -27,6 +51,23 @@ public struct ComputerPower: Decodable, Equatable, Sendable {
     public let canTest: Bool
     public let busy: Busy?
     public let keepAwake: KeepAwake
+
+    /// The computer is offline, and a wake can reach it now or is on its way.
+    public var asleep: Bool {
+        canWake || busy == .waking
+    }
+
+    /// The state of the wake when there is something to show for it: a result, or a test to start.
+    public var shownWake: Wakes? {
+        wakes.flatMap { $0 == .untested && !canTest ? nil : $0 }
+    }
+
+    /// What the computer is and that it sleeps or is offline, as the few words under its name.
+    public func kind(online: Bool) -> String {
+        let state: String? = online ? nil
+            : asleep ? String(localized: "Asleep", bundle: .module) : String(localized: "Offline", bundle: .module)
+        return [system.name, state].compactMap(\.self).joined(separator: " · ")
+    }
 }
 
 @MainActor
@@ -51,8 +92,19 @@ public final class PowerStore {
 
     /// The computers that sleep and that a wake can reach now, and the ones that wake now.
     public func asleep(among devices: [MyDeviceEntry]) -> [MyDeviceEntry] {
-        devices.filter { device in computers[device.deviceId].map { $0.canWake || $0.busy == .waking } ?? false }
+        devices.filter { computers[$0.deviceId]?.asleep == true }
             .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+    }
+
+    /// This computer first, when it hosts terminals, then each other computer of the person that
+    /// is online or that said how it wakes.
+    public func computers(of account: AccountStore) -> [MyDeviceEntry] {
+        let own = keepsAwake == nil ? [] : account.devices.filter { $0.deviceId == account.selfDeviceId }
+        let others = account.devices.filter { device in
+            device.deviceId != account.selfDeviceId && !device.recoveryKey
+                && (account.onlineHosts.contains(device.deviceId) || computers[device.deviceId] != nil)
+        }
+        return own + others.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
     }
 
     public func keepAwake(_ choice: KeepAwake) {

@@ -1506,60 +1506,12 @@
         <translation>你的设备</translation>
     </message>
     <message>
-        <source>Always awake</source>
-        <translation>始终保持唤醒</translation>
-    </message>
-    <message>
-        <source>Can sleep while agents work</source>
-        <translation>Agent 工作时也可睡眠</translation>
-    </message>
-    <message>
         <source>Approves a new device when you have no other device</source>
         <translation>没有其他设备时批准新设备</translation>
     </message>
     <message>
         <source>This computer</source>
         <translation>这台电脑</translation>
-    </message>
-    <message>
-        <source>Testing…</source>
-        <translation>正在测试…</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>正在唤醒…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>唤醒</translation>
-    </message>
-    <message>
-        <source>Options for %1</source>
-        <translation>%1 的选项</translation>
-    </message>
-    <message>
-        <source>Stay awake</source>
-        <translation>保持唤醒</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>Agent 工作时</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>始终</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>永不</translation>
-    </message>
-    <message>
-        <source>Test wake…</source>
-        <translation>测试唤醒…</translation>
-    </message>
-    <message>
-        <source>Sleep…</source>
-        <translation>睡眠…</translation>
     </message>
     <message>
         <source>Remove…</source>
@@ -1712,30 +1664,6 @@
     <message>
         <source>Your other devices lose access until you approve them again from this computer. Friends must trust you again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
         <translation>在你从这台电脑重新批准之前，你的其他设备将无法访问。好友需要重新信任你，你也需要重新创建项目。如果你的账号有设备，这台电脑需要等待一天。如果你有另一台设备或恢复密钥，请取消并使用它：这样可以保留你的好友和项目。</translation>
-    </message>
-    <message>
-        <source>Put %1 to sleep?</source>
-        <translation>要让 %1 进入睡眠吗？</translation>
-    </message>
-    <message>
-        <source>Sleep</source>
-        <translation>睡眠</translation>
-    </message>
-    <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>在它被唤醒之前，它的终端会暂停。</translation>
-    </message>
-    <message>
-        <source>Test the wake of %1?</source>
-        <translation>要测试唤醒 %1 吗？</translation>
-    </message>
-    <message>
-        <source>Test</source>
-        <translation>测试</translation>
-    </message>
-    <message>
-        <source>Kodosi puts it to sleep and wakes it again. Its terminals pause for about a minute. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi 会让它进入睡眠，然后再唤醒它。它的终端会暂停约一分钟。如果它没有被唤醒，请手动唤醒它。</translation>
     </message>
     <message>
         <source>Remove %1?</source>
@@ -2696,34 +2624,6 @@
         <translation>Kodosi 会在你重启它时安装更新。</translation>
     </message>
     <message>
-        <source>Stay awake</source>
-        <translation>保持唤醒</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while Kodosi runs. On battery, it stays awake only while agents work.</source>
-        <translation>Kodosi 运行时，这台电脑不会自行进入睡眠。使用电池时，仅在 Agent 工作时保持唤醒。</translation>
-    </message>
-    <message>
-        <source>This computer can go to sleep while an agent works. The agent then pauses until the computer wakes.</source>
-        <translation>Agent 工作时，这台电脑仍可能进入睡眠。Agent 会暂停，直到电脑被唤醒。</translation>
-    </message>
-    <message>
-        <source>This computer does not go to sleep by itself while an agent works, or for a few minutes after. An agent that waits for you does not keep it awake.</source>
-        <translation>Agent 工作时及之后几分钟内，这台电脑不会自行进入睡眠。等待你回复的 Agent 不会让它保持唤醒。</translation>
-    </message>
-    <message>
-        <source>While agents work</source>
-        <translation>Agent 工作时</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>始终</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>永不</translation>
-    </message>
-    <message>
         <source>Notifications</source>
         <translation>通知</translation>
     </message>
@@ -3000,6 +2900,89 @@
     <message>
         <source>Open</source>
         <translation>打开</translation>
+    </message>
+</context>
+<context>
+    <name>MachinesSheet</name>
+    <message>
+        <source>My machines</source>
+        <translation>我的电脑</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>正在唤醒…</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>正在检查…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>唤醒</translation>
+    </message>
+    <message>
+        <source>Sleep…</source>
+        <translation>睡眠…</translation>
+    </message>
+    <message>
+        <source>Wake from sleep</source>
+        <translation>从睡眠中唤醒</translation>
+    </message>
+    <message>
+        <source>Check…</source>
+        <translation>检查…</translation>
+    </message>
+    <message>
+        <source>Check that %1 wakes from sleep?</source>
+        <translation>要检查 %1 能否从睡眠中唤醒吗？</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>检查</translation>
+    </message>
+    <message>
+        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
+        <translation>Kodosi 会让它进入睡眠，然后再唤醒它。如果它没有被唤醒，请手动唤醒它。</translation>
+    </message>
+    <message>
+        <source>Stay awake</source>
+        <translation>保持唤醒</translation>
+    </message>
+    <message>
+        <source>On battery, only while agents work.</source>
+        <translation>使用电池时，仅在 Agent 工作时保持唤醒。</translation>
+    </message>
+    <message>
+        <source>While agents work</source>
+        <translation>Agent 工作时</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>始终</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>永不</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agent</translation>
+    </message>
+    <message>
+        <source>Put %1 to sleep?</source>
+        <translation>要让 %1 进入睡眠吗？</translation>
+    </message>
+    <message>
+        <source>Sleep</source>
+        <translation>睡眠</translation>
+    </message>
+    <message>
+        <source>Its terminals pause until it wakes.</source>
+        <translation>在它被唤醒之前，它的终端会暂停。</translation>
     </message>
 </context>
 <context>
@@ -4288,6 +4271,10 @@
         <translation>账号</translation>
     </message>
     <message>
+        <source>Machine settings</source>
+        <translation>电脑设置</translation>
+    </message>
+    <message>
         <source>Open</source>
         <translation>打开</translation>
     </message>
@@ -4343,6 +4330,10 @@
         <translation>我的笔记</translation>
     </message>
     <message>
+        <source>My machines</source>
+        <translation>我的电脑</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
@@ -4351,8 +4342,8 @@
         <translation>好友</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <translation>继续</translation>
+        <source>Resume a conversation</source>
+        <translation>继续对话</translation>
     </message>
     <message>
         <source>About Kodosi</source>
@@ -5376,6 +5367,21 @@
     <message>
         <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
         <translation>你的终端会继续运行。可从系统托盘打开或退出 Kodosi。</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::DevicesModel</name>
+    <message>
+        <source>This computer</source>
+        <translation>这台电脑</translation>
+    </message>
+    <message>
+        <source>Asleep</source>
+        <translation>睡眠中</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>离线</translation>
     </message>
 </context>
 <context>

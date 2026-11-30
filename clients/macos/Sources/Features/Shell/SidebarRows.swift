@@ -225,6 +225,7 @@ struct SidebarPinnedHeader: View {
 }
 
 struct SidebarComputerHeader: View {
+    @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @State private var hovered = false
     let group: SessionComputerGroup
@@ -255,6 +256,11 @@ struct SidebarComputerHeader: View {
         .accessibilityLabel(Text(help)).accessibilityAddTraits(.isHeader)
         .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
         .accessibilityIdentifier("sidebar.computer.\(AccessibilityIdentifier.token(group.id))")
+        .contextMenu {
+            if group.owner == nil {
+                Button("Machine settings") { deps.workbench.showMachines(group.computerId) }
+            }
+        }
     }
 
     private var help: String {

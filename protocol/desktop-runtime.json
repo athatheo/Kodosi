@@ -18170,10 +18170,44 @@
                       "type": "null"
                     }
                   ]
+                },
+                "system": {
+                  "oneOf": [
+                    {
+                      "const": "mac"
+                    },
+                    {
+                      "const": "windows"
+                    },
+                    {
+                      "const": "linux"
+                    }
+                  ]
+                },
+                "wakes": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "const": "tested"
+                        },
+                        {
+                          "const": "untested"
+                        },
+                        {
+                          "const": "blocked"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
                 "deviceId",
+                "system",
                 "canWake",
                 "canTest",
                 "keepAwake"
@@ -20368,7 +20402,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 123,
+  "protocolVersion": 124,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

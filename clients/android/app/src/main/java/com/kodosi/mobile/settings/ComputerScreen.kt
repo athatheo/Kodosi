@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -29,9 +30,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.terminals.AgentKind
+import com.kodosi.mobile.terminals.Launcher
+import com.kodosi.mobile.terminals.StatusForm
+import com.kodosi.mobile.terminals.agentLabel
+import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
+import com.kodosi.mobile.ui.ButtonKind
+import com.kodosi.mobile.ui.ButtonSize
 import com.kodosi.mobile.ui.ConfirmDialog
+import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.IconTile
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -41,7 +50,9 @@ import com.kodosi.mobile.ui.ListButton
 import com.kodosi.mobile.ui.ListGroup
 import com.kodosi.mobile.ui.ListLine
 import com.kodosi.mobile.ui.PageHeader
+import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.TileTint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private class AwakeChoice(val value: String, @StringRes val title: Int, val symbol: AppSymbol, val tint: Color)
@@ -63,8 +74,21 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
     var sleeping by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    val launcher = remember(id) { Launcher(model.commands, id) }
+    val launched by launcher.state.collectAsStateWithLifecycle()
+    val agents = if (online) launched.agents else emptyList()
     LaunchedEffect(device == null) {
         if (device == null) back()
+    }
+    LaunchedEffect(launcher, online) {
+        if (!online) return@LaunchedEffect
+        try {
+            launcher.refresh()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Without an answer the page shows no agents.
+        }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         PageHeader(device?.label.orEmpty(), back)
@@ -82,34 +106,45 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
                 ) {
                     IconTile(AppSymbol.COMPUTER, TileTint.graphite, 56.dp)
                     Text(device.label, style = KodosiType.title, color = colors.ink, textAlign = TextAlign.Center)
-                    val status = listOfNotNull(
-                        stringResource(R.string.offline).takeUnless { online },
-                        power?.problem ?: power?.note
-                    ).joinToString(". ")
-                    if (status.isNotEmpty()) {
-                        Text(status, style = KodosiType.footnote, color = colors.inkMuted, textAlign = TextAlign.Center)
+                    val kind = listOfNotNull(
+                        when (power?.system) {
+                            "mac" -> "Mac"
+                            "windows" -> "Windows"
+                            "linux" -> "Linux"
+                            else -> null
+                        },
+                        when {
+                            online -> null
+                            power?.asleep == true -> stringResource(R.string.computer_asleep)
+                            else -> stringResource(R.string.offline)
+                        }
+                    ).joinToString(" · ")
+                    if (kind.isNotEmpty()) {
+                        Text(kind, style = KodosiType.footnote, color = colors.inkMuted, textAlign = TextAlign.Center)
                     }
                     if (power?.busy != null) {
                         Text(
-                            stringResource(if (power.waking) R.string.waking else R.string.testing_wake),
+                            stringResource(if (power.waking) R.string.waking else R.string.checking_wake),
                             style = KodosiType.footnote,
                             color = colors.inkMuted
                         )
                     } else if (power?.canWake == true) {
                         KodosiButton(stringResource(R.string.wake_computer), { model.account.wakeComputer(id) })
+                    } else if (online) {
+                        KodosiButton(stringResource(R.string.sleep_computer), {
+                            sleeping = true
+                        }, kind = ButtonKind.SECONDARY)
                     }
                 }
+            }
+            power?.problem?.let { problem ->
+                item { ErrorNote(problem, Modifier.fillMaxWidth()) }
             }
             if (power != null) {
                 item {
                     ListGroup(
                         title = stringResource(R.string.stay_awake),
-                        footer = when {
-                            !online -> stringResource(R.string.change_while_online)
-                            power.keepAwake == "always" -> stringResource(R.string.computer_awake_always, device.label)
-                            power.keepAwake == "never" -> stringResource(R.string.computer_awake_never, device.label)
-                            else -> stringResource(R.string.computer_awake_agents, device.label)
-                        }
+                        footer = stringResource(R.string.stay_awake_battery).takeIf { power.keepAwake == "always" }
                     ) {
                         awakeChoices.forEach { choice ->
                             val chosen = power.keepAwake == choice.value
@@ -133,22 +168,42 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
                     }
                 }
             }
-            if (online && power?.busy == null) {
+            power?.shownWake?.let { wakes ->
                 item {
                     ListGroup {
-                        if (power?.canTest == true) {
-                            ListButton({ testing = true }) {
-                                ListLine(
-                                    stringResource(R.string.test_wake),
-                                    leading = { IconTile(AppSymbol.CLOCK, TileTint.teal) }
+                        ListLine(
+                            stringResource(R.string.wake_from_sleep),
+                            subtitle = power.note.takeIf { wakes == "blocked" },
+                            leading = { IconTile(AppSymbol.CLOCK, TileTint.teal) }
+                        ) {
+                            when (wakes) {
+                                "tested" -> StatusSign(StatusForm.DONE, 14.dp)
+                                "blocked" -> StatusSign(StatusForm.FAILED, 14.dp)
+                            }
+                            if (power.canTest) {
+                                KodosiButton(
+                                    stringResource(R.string.check_wake),
+                                    { testing = true },
+                                    kind = ButtonKind.SECONDARY,
+                                    size = ButtonSize.SMALL
                                 )
                             }
                         }
-                        ListButton({ sleeping = true }) {
-                            ListLine(
-                                stringResource(R.string.sleep_computer),
-                                leading = { IconTile(AppSymbol.POWER, TileTint.graphite) }
-                            )
+                    }
+                }
+            }
+            if (agents.isNotEmpty()) {
+                item {
+                    ListGroup {
+                        ListLine(
+                            stringResource(R.string.computer_agents),
+                            leading = { IconTile(AppSymbol.SPARKLE, TileTint.blue) }
+                        ) {
+                            agents.forEach { agent ->
+                                val kind = AgentKind.of(agent.agent)
+                                val label = agentLabel(kind)
+                                AgentMark(kind, 26.dp, Modifier.semantics { contentDescription = label })
+                            }
                         }
                     }
                 }
@@ -177,9 +232,9 @@ fun ComputerScreen(model: AppModel, id: String, back: () -> Unit) {
     }
     if (testing) {
         ConfirmDialog(
-            stringResource(R.string.test_wake_title, device.label),
-            stringResource(R.string.test_wake_message),
-            stringResource(R.string.test_wake_action),
+            stringResource(R.string.check_wake_title, device.label),
+            stringResource(R.string.check_wake_message),
+            stringResource(R.string.check_wake),
             { testing = false },
             {
                 testing = false

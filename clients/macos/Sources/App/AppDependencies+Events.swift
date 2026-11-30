@@ -146,6 +146,7 @@ extension AppDependencies {
 
     func openNotification(of terminal: String) {
         workbench.showsHistory = false
+        workbench.showsMachines = false
         workbench.showsPalette = false
         workbench.showsNewProject = false
         workbench.launcher = nil

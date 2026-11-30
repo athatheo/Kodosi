@@ -3015,7 +3015,11 @@ async fn the_result_of_a_wake_test_stays_until_the_computer_has_it() {
     my_computers(&mut runtime, &["20"]);
     let before_the_test = runtime.wakes_asked();
     runtime.complete(wake_answer(&runtime, "20", before_the_test, None));
-    assert_eq!(wake_state(&runtime, "20")["note"]["$text"], READY);
+    let desk = wake_state(&runtime, "20");
+    assert_eq!(
+        (&desk["note"]["$text"], &desk["wakes"]),
+        (&json!(READY), &json!("untested"))
+    );
 
     let details = wake_details("192.168.1.20", None);
     let woke = Tested::Roused(Roused {
@@ -3024,7 +3028,12 @@ async fn the_result_of_a_wake_test_stays_until_the_computer_has_it() {
         refused: None,
     });
     runtime.wake_tested("20", &details, woke);
-    assert_eq!(wake_state(&runtime, "20")["note"]["$text"], TESTED);
+    let desk = wake_state(&runtime, "20");
+    assert_eq!(
+        (&desk["note"]["$text"], &desk["wakes"]),
+        (&json!(TESTED), &json!("tested")),
+        "the sign that an app shows follows the words"
+    );
 
     // An answer that the computer gave before the test knows nothing of the result.
     runtime.complete(wake_answer(&runtime, "20", before_the_test, None));

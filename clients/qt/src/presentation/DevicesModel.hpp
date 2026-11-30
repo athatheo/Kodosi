@@ -29,6 +29,7 @@ class DevicesModel final : public QObject {
     Q_PROPERTY(QString keepAwake READ keepAwake NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap power READ power NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList asleep READ asleep NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantList machines READ machines NOTIFY changed FINAL)
     Q_PROPERTY(QString checkedLabel READ checkedLabel NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap pendingReset READ pendingReset NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap waitingReset READ waitingReset NOTIFY changed FINAL)
@@ -55,6 +56,7 @@ public:
     QString keepAwake() const { return m_keepAwake; }
     QVariantMap power() const { return m_power; }
     QVariantList asleep() const;
+    QVariantList machines() const;
     QString checkedLabel() const { return m_checkedLabel; }
     QVariantMap pendingReset() const { return m_pendingReset; }
     QVariantMap waitingReset() const;
