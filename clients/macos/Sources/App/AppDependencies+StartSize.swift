@@ -23,7 +23,7 @@ extension AppDependencies {
     static func startGrid(
         room: CGSize, tiles: Int, scale: CGFloat, cell: DesktopSettings.TerminalCell, style: TerminalStyle,
     ) -> TerminalViewport? {
-        TerminalTilesLayout.frames(count: tiles, in: CGRect(origin: .zero, size: room)).last.map { tile in
+        SessionTilesLayout.frames(count: tiles, in: CGRect(origin: .zero, size: room)).last.map { tile in
             style.grid(
                 fitting: SessionTileView.terminalSize(in: tile.size), scale: scale,
                 cellWidthPixels: cell.width, cellHeightPixels: cell.height,

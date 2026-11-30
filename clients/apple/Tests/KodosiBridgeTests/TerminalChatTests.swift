@@ -75,7 +75,7 @@ import Testing
 
 @MainActor
 private final class ChatRuntime {
-    let chat: TerminalChat
+    let chat: SessionChat
     private(set) var pipe: String?
     private let commands = CommandSink()
     private let store: CanvasStore

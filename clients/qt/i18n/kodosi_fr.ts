@@ -1319,7 +1319,7 @@
     </message>
 </context>
 <context>
-    <name>CloseTerminalDialog</name>
+    <name>CloseSessionDialog</name>
     <message>
         <source>Close %1?</source>
         <translation>Fermer %1&#xa0;?</translation>
@@ -3081,7 +3081,7 @@
     </message>
 </context>
 <context>
-    <name>OfflineTerminalDialog</name>
+    <name>OfflineSessionDialog</name>
     <message>
         <source>%1 is offline</source>
         <translation>%1 est hors ligne</translation>
@@ -3953,6 +3953,112 @@
     </message>
 </context>
 <context>
+    <name>SessionActionsMenu</name>
+    <message>
+        <source>Model</source>
+        <translation>Modèle</translation>
+    </message>
+    <message>
+        <source>Effort</source>
+        <translation>Raisonnement</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Autorisations</translation>
+    </message>
+    <message>
+        <source>Verbosity</source>
+        <translation>Verbosité</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>Canvas</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>Ouvrir le navigateur</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>Ouvrir l’écran</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>Ajouter un fichier…</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Session</translation>
+    </message>
+    <message>
+        <source>Share…</source>
+        <translation>Partager…</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Détails</translation>
+    </message>
+    <message>
+        <source>Remove from project</source>
+        <translation>Retirer du projet</translation>
+    </message>
+    <message>
+        <source>Only at start</source>
+        <translation>Seulement au démarrage</translation>
+    </message>
+    <message>
+        <source>Fast mode</source>
+        <translation>Mode rapide</translation>
+    </message>
+    <message>
+        <source>Quiet</source>
+        <translation>Discrète</translation>
+    </message>
+    <message>
+        <source>Detailed</source>
+        <translation>Détaillée</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Par défaut</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>Accès total</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Demander</translation>
+    </message>
+    <message>
+        <source>%1, after this turn</source>
+        <translation>%1, après ce tour</translation>
+    </message>
+    <message>
+        <source>%1 changes when it finishes its turn.</source>
+        <translation>%1 le change à la fin de son tour.</translation>
+    </message>
+    <message>
+        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
+        <translation>%1 garde aussi le modèle, le raisonnement et le mode rapide à son prochain démarrage.</translation>
+    </message>
+</context>
+<context>
+    <name>SessionChatView</name>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+</context>
+<context>
     <name>SessionDetails</name>
     <message>
         <source>Shared with project %1</source>
@@ -4025,6 +4131,207 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>La session continue de fonctionner. Son propriétaire peut la partager à nouveau avec vous.</translation>
+    </message>
+</context>
+<context>
+    <name>SessionStage</name>
+    <message>
+        <source>Session stage, %1</source>
+        <translation>Espace des sessions, %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sessions</source>
+        <translation>
+            <numerusform>%n session</numerusform>
+            <numerusform>%n sessions</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Scroll for more sessions</source>
+        <translation>Faites défiler pour voir plus de sessions</translation>
+    </message>
+    <message>
+        <source>Session grid, %1</source>
+        <translation>Grille de sessions, %1</translation>
+    </message>
+    <message>
+        <source>Session grid scroll bar</source>
+        <translation>Barre de défilement de la grille de sessions</translation>
+    </message>
+</context>
+<context>
+    <name>SessionTile</name>
+    <message>
+        <source>Session</source>
+        <translation>Session</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 est hors ligne</translation>
+    </message>
+    <message>
+        <source>Remote computer</source>
+        <translation>Ordinateur distant</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Hors ligne</translation>
+    </message>
+    <message>
+        <source>This session is not available now.</source>
+        <translation>Cette session n&apos;est pas disponible pour le moment.</translation>
+    </message>
+    <message>
+        <source>%1 session</source>
+        <translation>Session %1</translation>
+    </message>
+    <message>
+        <source>Renames the session</source>
+        <translation>Renomme la session</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Renommer</translation>
+    </message>
+    <message>
+        <source>Session name</source>
+        <translation>Nom de la session</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%1 sur %2</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
+        <source>Session action failed</source>
+        <translation>L&apos;action sur la session a échoué</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>Réduire</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>Retour à la mosaïque</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>Fermer la session</translation>
+    </message>
+    <message>
+        <source>The session closed.</source>
+        <translation>La session s&apos;est fermée.</translation>
+    </message>
+    <message>
+        <source>Picture sent to %1</source>
+        <translation>Image envoyée à %1</translation>
+    </message>
+    <message>
+        <source>Sending picture to %1</source>
+        <translation>Envoi de l&apos;image à %1</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Connexion</translation>
+    </message>
+    <message>
+        <source>Connecting to the session</source>
+        <translation>Connexion à la session</translation>
+    </message>
+    <message>
+        <source>The session opens when its computer is back.</source>
+        <translation>La session s&apos;ouvrira quand son ordinateur sera de nouveau en ligne.</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>Réveil…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>Réveiller</translation>
+    </message>
+    <message>
+        <source>The session opens when the connection is back.</source>
+        <translation>La session s&apos;ouvrira quand la connexion sera rétablie.</translation>
+    </message>
+    <message>
+        <source>This session is not available</source>
+        <translation>Cette session n&apos;est pas disponible</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>The session could not connect again.</source>
+        <translation>La connexion à la session n&apos;a pas pu être rétablie.</translation>
+    </message>
+    <message>
+        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
+        <translation>%1 lancé à la main ne voit pas Kodosi. La prochaine fois, lancez-le depuis Kodosi.</translation>
+    </message>
+    <message>
+        <source>%1 joined</source>
+        <translation>%1 a rejoint</translation>
+    </message>
+    <message>
+        <source>Full control</source>
+        <translation>Contrôle total</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Ignorer</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copier</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Coller</translation>
+    </message>
+    <message>
+        <source>Lines added: %1. Lines removed: %2.</source>
+        <translation>Lignes ajoutées : %1. Lignes supprimées : %2.</translation>
+    </message>
+    <message>
+        <source>Show the changes</source>
+        <translation>Afficher les modifications</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Continuer</translation>
+    </message>
+    <message>
+        <source>Closing</source>
+        <translation>Fermeture</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>Aucun accès</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>Voir les appareils</translation>
     </message>
 </context>
 <context>
@@ -4470,112 +4777,6 @@
     </message>
 </context>
 <context>
-    <name>TerminalActions</name>
-    <message>
-        <source>Model</source>
-        <translation>Modèle</translation>
-    </message>
-    <message>
-        <source>Effort</source>
-        <translation>Raisonnement</translation>
-    </message>
-    <message>
-        <source>Permissions</source>
-        <translation>Autorisations</translation>
-    </message>
-    <message>
-        <source>Verbosity</source>
-        <translation>Verbosité</translation>
-    </message>
-    <message>
-        <source>Canvas</source>
-        <translation>Canvas</translation>
-    </message>
-    <message>
-        <source>Open Browser</source>
-        <translation>Ouvrir le navigateur</translation>
-    </message>
-    <message>
-        <source>Open Screen</source>
-        <translation>Ouvrir l’écran</translation>
-    </message>
-    <message>
-        <source>Add a file…</source>
-        <translation>Ajouter un fichier…</translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation>Session</translation>
-    </message>
-    <message>
-        <source>Share…</source>
-        <translation>Partager…</translation>
-    </message>
-    <message>
-        <source>Details</source>
-        <translation>Détails</translation>
-    </message>
-    <message>
-        <source>Remove from project</source>
-        <translation>Retirer du projet</translation>
-    </message>
-    <message>
-        <source>Only at start</source>
-        <translation>Seulement au démarrage</translation>
-    </message>
-    <message>
-        <source>Fast mode</source>
-        <translation>Mode rapide</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Discrète</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Détaillée</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Standard</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>Par défaut</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Accès total</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>Demander</translation>
-    </message>
-    <message>
-        <source>%1, after this turn</source>
-        <translation>%1, après ce tour</translation>
-    </message>
-    <message>
-        <source>%1 changes when it finishes its turn.</source>
-        <translation>%1 le change à la fin de son tour.</translation>
-    </message>
-    <message>
-        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
-        <translation>%1 garde aussi le modèle, le raisonnement et le mode rapide à son prochain démarrage.</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalChatView</name>
-    <message>
-        <source>Chat</source>
-        <translation>Chat</translation>
-    </message>
-</context>
-<context>
     <name>TerminalDivider</name>
     <message>
         <source>Resize terminal rows</source>
@@ -4739,207 +4940,6 @@
     <message>
         <source>Choose…</source>
         <translation>Choisir…</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalStage</name>
-    <message>
-        <source>Session stage, %1</source>
-        <translation>Espace des sessions, %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n sessions</source>
-        <translation>
-            <numerusform>%n session</numerusform>
-            <numerusform>%n sessions</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Scroll for more sessions</source>
-        <translation>Faites défiler pour voir plus de sessions</translation>
-    </message>
-    <message>
-        <source>Session grid, %1</source>
-        <translation>Grille de sessions, %1</translation>
-    </message>
-    <message>
-        <source>Session grid scroll bar</source>
-        <translation>Barre de défilement de la grille de sessions</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalTile</name>
-    <message>
-        <source>Session</source>
-        <translation>Session</translation>
-    </message>
-    <message>
-        <source>%1 is offline</source>
-        <translation>%1 est hors ligne</translation>
-    </message>
-    <message>
-        <source>Remote computer</source>
-        <translation>Ordinateur distant</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Hors ligne</translation>
-    </message>
-    <message>
-        <source>This session is not available now.</source>
-        <translation>Cette session n&apos;est pas disponible pour le moment.</translation>
-    </message>
-    <message>
-        <source>%1 session</source>
-        <translation>Session %1</translation>
-    </message>
-    <message>
-        <source>Renames the session</source>
-        <translation>Renomme la session</translation>
-    </message>
-    <message>
-        <source>Rename</source>
-        <translation>Renommer</translation>
-    </message>
-    <message>
-        <source>Session name</source>
-        <translation>Nom de la session</translation>
-    </message>
-    <message>
-        <source>%1 on %2</source>
-        <translation>%1 sur %2</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>Chat</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>Terminal</translation>
-    </message>
-    <message>
-        <source>Actions</source>
-        <translation>Actions</translation>
-    </message>
-    <message>
-        <source>Session action failed</source>
-        <translation>L&apos;action sur la session a échoué</translation>
-    </message>
-    <message>
-        <source>Minimize</source>
-        <translation>Réduire</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>Retour à la mosaïque</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>Zoom</translation>
-    </message>
-    <message>
-        <source>Close session</source>
-        <translation>Fermer la session</translation>
-    </message>
-    <message>
-        <source>The session closed.</source>
-        <translation>La session s&apos;est fermée.</translation>
-    </message>
-    <message>
-        <source>Picture sent to %1</source>
-        <translation>Image envoyée à %1</translation>
-    </message>
-    <message>
-        <source>Sending picture to %1</source>
-        <translation>Envoi de l&apos;image à %1</translation>
-    </message>
-    <message>
-        <source>%1%</source>
-        <translation>%1 %</translation>
-    </message>
-    <message>
-        <source>Connecting</source>
-        <translation>Connexion</translation>
-    </message>
-    <message>
-        <source>Connecting to the session</source>
-        <translation>Connexion à la session</translation>
-    </message>
-    <message>
-        <source>The session opens when its computer is back.</source>
-        <translation>La session s&apos;ouvrira quand son ordinateur sera de nouveau en ligne.</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>Réveil…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>Réveiller</translation>
-    </message>
-    <message>
-        <source>The session opens when the connection is back.</source>
-        <translation>La session s&apos;ouvrira quand la connexion sera rétablie.</translation>
-    </message>
-    <message>
-        <source>This session is not available</source>
-        <translation>Cette session n&apos;est pas disponible</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>Réessayer</translation>
-    </message>
-    <message>
-        <source>The session could not connect again.</source>
-        <translation>La connexion à la session n&apos;a pas pu être rétablie.</translation>
-    </message>
-    <message>
-        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
-        <translation>%1 lancé à la main ne voit pas Kodosi. La prochaine fois, lancez-le depuis Kodosi.</translation>
-    </message>
-    <message>
-        <source>%1 joined</source>
-        <translation>%1 a rejoint</translation>
-    </message>
-    <message>
-        <source>Full control</source>
-        <translation>Contrôle total</translation>
-    </message>
-    <message>
-        <source>Dismiss</source>
-        <translation>Ignorer</translation>
-    </message>
-    <message>
-        <source>Copy</source>
-        <translation>Copier</translation>
-    </message>
-    <message>
-        <source>Paste</source>
-        <translation>Coller</translation>
-    </message>
-    <message>
-        <source>Lines added: %1. Lines removed: %2.</source>
-        <translation>Lignes ajoutées : %1. Lignes supprimées : %2.</translation>
-    </message>
-    <message>
-        <source>Show the changes</source>
-        <translation>Afficher les modifications</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>Continuer</translation>
-    </message>
-    <message>
-        <source>Closing</source>
-        <translation>Fermeture</translation>
-    </message>
-    <message>
-        <source>No access</source>
-        <translation>Aucun accès</translation>
-    </message>
-    <message>
-        <source>Open devices</source>
-        <translation>Voir les appareils</translation>
     </message>
 </context>
 <context>
@@ -5653,6 +5653,79 @@
     </message>
 </context>
 <context>
+    <name>kodosi::SessionChat</name>
+    <message>
+        <source>Kodosi cannot read this picture.</source>
+        <translation>Kodosi ne peut pas lire cette image.</translation>
+    </message>
+    <message>
+        <source>A message takes up to 8 pictures, 32 MB in all.</source>
+        <translation>Un message accepte jusqu’à 8 images, 32 Mo au total.</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>Approuver</translation>
+    </message>
+    <message>
+        <source>Approve, and ask before each change</source>
+        <translation>Approuver et demander avant chaque modification</translation>
+    </message>
+    <message>
+        <source>Approve, and allow its edits</source>
+        <translation>Approuver et autoriser ses modifications</translation>
+    </message>
+    <message>
+        <source>Approve, and use the safety check</source>
+        <translation>Approuver et utiliser le contrôle de sécurité</translation>
+    </message>
+    <message>
+        <source>Approve, and ask nothing</source>
+        <translation>Approuver et ne rien demander</translation>
+    </message>
+    <message>
+        <source>Approve, and let helpers work alone</source>
+        <translation>Approuver et laisser les assistants travailler seuls</translation>
+    </message>
+    <message>
+        <source>Leave plan mode</source>
+        <translation>Quitter le mode plan</translation>
+    </message>
+    <message>
+        <source>writing</source>
+        <translation>écrit</translation>
+    </message>
+    <message>
+        <source>compacting</source>
+        <translation>compacte la conversation</translation>
+    </message>
+    <message>
+        <source>thinking</source>
+        <translation>réflexion</translation>
+    </message>
+    <message>
+        <source>%1 of %2 tokens</source>
+        <translation>%1 sur %2 jetons</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n steps</source>
+        <translation>
+            <numerusform>%n étape</numerusform>
+            <numerusform>%n étapes</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>worked for %1</source>
+        <translation>a travaillé pendant %1</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::SessionNotifications</name>
+    <message>
+        <source>Session</source>
+        <translation>Session</translation>
+    </message>
+</context>
+<context>
     <name>kodosi::ShortcutsModel</name>
     <message>
         <source>New session</source>
@@ -5741,79 +5814,6 @@
     <message>
         <source>Full screen</source>
         <translation>Plein écran</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalChat</name>
-    <message>
-        <source>Kodosi cannot read this picture.</source>
-        <translation>Kodosi ne peut pas lire cette image.</translation>
-    </message>
-    <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>Un message accepte jusqu’à 8 images, 32 Mo au total.</translation>
-    </message>
-    <message>
-        <source>Approve</source>
-        <translation>Approuver</translation>
-    </message>
-    <message>
-        <source>Approve, and ask before each change</source>
-        <translation>Approuver et demander avant chaque modification</translation>
-    </message>
-    <message>
-        <source>Approve, and allow its edits</source>
-        <translation>Approuver et autoriser ses modifications</translation>
-    </message>
-    <message>
-        <source>Approve, and use the safety check</source>
-        <translation>Approuver et utiliser le contrôle de sécurité</translation>
-    </message>
-    <message>
-        <source>Approve, and ask nothing</source>
-        <translation>Approuver et ne rien demander</translation>
-    </message>
-    <message>
-        <source>Approve, and let helpers work alone</source>
-        <translation>Approuver et laisser les assistants travailler seuls</translation>
-    </message>
-    <message>
-        <source>Leave plan mode</source>
-        <translation>Quitter le mode plan</translation>
-    </message>
-    <message>
-        <source>writing</source>
-        <translation>écrit</translation>
-    </message>
-    <message>
-        <source>compacting</source>
-        <translation>compacte la conversation</translation>
-    </message>
-    <message>
-        <source>thinking</source>
-        <translation>réflexion</translation>
-    </message>
-    <message>
-        <source>%1 of %2 tokens</source>
-        <translation>%1 sur %2 jetons</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n steps</source>
-        <translation>
-            <numerusform>%n étape</numerusform>
-            <numerusform>%n étapes</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>worked for %1</source>
-        <translation>a travaillé pendant %1</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>Session</translation>
     </message>
 </context>
 <context>

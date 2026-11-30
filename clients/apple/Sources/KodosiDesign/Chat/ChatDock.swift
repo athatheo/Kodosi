@@ -7,7 +7,7 @@ import SwiftUI
 /// should spell right.
 struct ChatDock<ModelKey: View>: View {
     @Environment(\.theme) private var theme
-    @Bindable var chat: TerminalChat
+    @Bindable var chat: SessionChat
     let agent: AgentKind
     let names: [String]
     var focused: FocusState<Bool>.Binding
@@ -494,7 +494,7 @@ private struct ChatFactKeys<ModelKey: View>: View {
     @Binding var modelOpen: Bool
     @Binding var usageOpen: Bool
     /// The chat whose agent has its own settings, which a key opens.
-    let settings: TerminalChat?
+    let settings: SessionChat?
     @Binding var settingsOpen: Bool
 
     var body: some View {

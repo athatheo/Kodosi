@@ -1300,7 +1300,7 @@
     </message>
 </context>
 <context>
-    <name>CloseTerminalDialog</name>
+    <name>CloseSessionDialog</name>
     <message>
         <source>Close %1?</source>
         <translation>%1을(를) 닫을까요?</translation>
@@ -3059,7 +3059,7 @@
     </message>
 </context>
 <context>
-    <name>OfflineTerminalDialog</name>
+    <name>OfflineSessionDialog</name>
     <message>
         <source>%1 is offline</source>
         <translation>%1 오프라인</translation>
@@ -3924,6 +3924,112 @@
     </message>
 </context>
 <context>
+    <name>SessionActionsMenu</name>
+    <message>
+        <source>Model</source>
+        <translation>모델</translation>
+    </message>
+    <message>
+        <source>Effort</source>
+        <translation>추론 수준</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>권한</translation>
+    </message>
+    <message>
+        <source>Verbosity</source>
+        <translation>상세도</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>캔버스</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>브라우저 열기</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>화면 열기</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>파일 추가…</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>세션</translation>
+    </message>
+    <message>
+        <source>Share…</source>
+        <translation>공유…</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>세부 정보</translation>
+    </message>
+    <message>
+        <source>Remove from project</source>
+        <translation>프로젝트에서 제거</translation>
+    </message>
+    <message>
+        <source>Only at start</source>
+        <translation>시작할 때만</translation>
+    </message>
+    <message>
+        <source>Fast mode</source>
+        <translation>빠른 모드</translation>
+    </message>
+    <message>
+        <source>Quiet</source>
+        <translation>간결</translation>
+    </message>
+    <message>
+        <source>Detailed</source>
+        <translation>자세히</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>표준</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>기본값</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>제한 없음</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>묻기</translation>
+    </message>
+    <message>
+        <source>%1, after this turn</source>
+        <translation>%1 (이번 차례 후)</translation>
+    </message>
+    <message>
+        <source>%1 changes when it finishes its turn.</source>
+        <translation>%1은(는) 지금 차례가 끝나면 바꿔요.</translation>
+    </message>
+    <message>
+        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
+        <translation>%1은(는) 다음에 시작할 때도 이 모델, 추론 수준, 빠른 모드를 그대로 써요.</translation>
+    </message>
+</context>
+<context>
+    <name>SessionChatView</name>
+    <message>
+        <source>Chat</source>
+        <translation>채팅</translation>
+    </message>
+</context>
+<context>
     <name>SessionDetails</name>
     <message>
         <source>Shared with project %1</source>
@@ -3996,6 +4102,206 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>세션은 계속 실행돼요. 소유자가 다시 공유할 수 있어요.</translation>
+    </message>
+</context>
+<context>
+    <name>SessionStage</name>
+    <message>
+        <source>Session stage, %1</source>
+        <translation>세션 스테이지, %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sessions</source>
+        <translation>
+            <numerusform>세션 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Scroll for more sessions</source>
+        <translation>스크롤해서 세션 더 보기</translation>
+    </message>
+    <message>
+        <source>Session grid, %1</source>
+        <translation>세션 격자, %1</translation>
+    </message>
+    <message>
+        <source>Session grid scroll bar</source>
+        <translation>세션 격자 스크롤 막대</translation>
+    </message>
+</context>
+<context>
+    <name>SessionTile</name>
+    <message>
+        <source>Session</source>
+        <translation>세션</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 오프라인</translation>
+    </message>
+    <message>
+        <source>Remote computer</source>
+        <translation>원격 컴퓨터</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>오프라인</translation>
+    </message>
+    <message>
+        <source>This session is not available now.</source>
+        <translation>이 세션은 지금 사용할 수 없어요.</translation>
+    </message>
+    <message>
+        <source>%1 session</source>
+        <translation>%1 세션</translation>
+    </message>
+    <message>
+        <source>Renames the session</source>
+        <translation>세션 이름을 바꿔요</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>이름 변경</translation>
+    </message>
+    <message>
+        <source>Session name</source>
+        <translation>세션 이름</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%2의 %1</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>채팅</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>터미널</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>동작</translation>
+    </message>
+    <message>
+        <source>Session action failed</source>
+        <translation>세션 동작을 실행하지 못했어요</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>최소화</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>타일로 돌아가기</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>확대/축소</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>세션 닫기</translation>
+    </message>
+    <message>
+        <source>The session closed.</source>
+        <translation>세션이 닫혔어요.</translation>
+    </message>
+    <message>
+        <source>Picture sent to %1</source>
+        <translation>%1에 이미지를 보냈어요</translation>
+    </message>
+    <message>
+        <source>Sending picture to %1</source>
+        <translation>%1에 이미지 보내는 중</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>연결 중</translation>
+    </message>
+    <message>
+        <source>Connecting to the session</source>
+        <translation>세션에 연결 중</translation>
+    </message>
+    <message>
+        <source>The session opens when its computer is back.</source>
+        <translation>컴퓨터가 다시 온라인이 되면 세션이 열려요.</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>깨우는 중…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>깨우기</translation>
+    </message>
+    <message>
+        <source>The session opens when the connection is back.</source>
+        <translation>연결이 돌아오면 세션이 열려요.</translation>
+    </message>
+    <message>
+        <source>This session is not available</source>
+        <translation>이 세션을 사용할 수 없어요</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>다시 시도</translation>
+    </message>
+    <message>
+        <source>The session could not connect again.</source>
+        <translation>세션에 다시 연결하지 못했어요.</translation>
+    </message>
+    <message>
+        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
+        <translation>직접 시작한 %1은(는) Kodosi를 볼 수 없어요. 다음에는 Kodosi에서 시작하세요.</translation>
+    </message>
+    <message>
+        <source>%1 joined</source>
+        <translation>%1 님이 들어왔어요</translation>
+    </message>
+    <message>
+        <source>Full control</source>
+        <translation>전체 권한</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>붙여넣기</translation>
+    </message>
+    <message>
+        <source>Lines added: %1. Lines removed: %2.</source>
+        <translation>추가된 줄: %1. 삭제된 줄: %2.</translation>
+    </message>
+    <message>
+        <source>Show the changes</source>
+        <translation>변경 사항 보기</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>계속</translation>
+    </message>
+    <message>
+        <source>Closing</source>
+        <translation>닫는 중</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>접근 권한 없음</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>기기 열기</translation>
     </message>
 </context>
 <context>
@@ -4441,112 +4747,6 @@
     </message>
 </context>
 <context>
-    <name>TerminalActions</name>
-    <message>
-        <source>Model</source>
-        <translation>모델</translation>
-    </message>
-    <message>
-        <source>Effort</source>
-        <translation>추론 수준</translation>
-    </message>
-    <message>
-        <source>Permissions</source>
-        <translation>권한</translation>
-    </message>
-    <message>
-        <source>Verbosity</source>
-        <translation>상세도</translation>
-    </message>
-    <message>
-        <source>Canvas</source>
-        <translation>캔버스</translation>
-    </message>
-    <message>
-        <source>Open Browser</source>
-        <translation>브라우저 열기</translation>
-    </message>
-    <message>
-        <source>Open Screen</source>
-        <translation>화면 열기</translation>
-    </message>
-    <message>
-        <source>Add a file…</source>
-        <translation>파일 추가…</translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation>세션</translation>
-    </message>
-    <message>
-        <source>Share…</source>
-        <translation>공유…</translation>
-    </message>
-    <message>
-        <source>Details</source>
-        <translation>세부 정보</translation>
-    </message>
-    <message>
-        <source>Remove from project</source>
-        <translation>프로젝트에서 제거</translation>
-    </message>
-    <message>
-        <source>Only at start</source>
-        <translation>시작할 때만</translation>
-    </message>
-    <message>
-        <source>Fast mode</source>
-        <translation>빠른 모드</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>간결</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>자세히</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>표준</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>기본값</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>제한 없음</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>묻기</translation>
-    </message>
-    <message>
-        <source>%1, after this turn</source>
-        <translation>%1 (이번 차례 후)</translation>
-    </message>
-    <message>
-        <source>%1 changes when it finishes its turn.</source>
-        <translation>%1은(는) 지금 차례가 끝나면 바꿔요.</translation>
-    </message>
-    <message>
-        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
-        <translation>%1은(는) 다음에 시작할 때도 이 모델, 추론 수준, 빠른 모드를 그대로 써요.</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalChatView</name>
-    <message>
-        <source>Chat</source>
-        <translation>채팅</translation>
-    </message>
-</context>
-<context>
     <name>TerminalDivider</name>
     <message>
         <source>Resize terminal rows</source>
@@ -4710,206 +4910,6 @@
     <message>
         <source>Choose…</source>
         <translation>선택…</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalStage</name>
-    <message>
-        <source>Session stage, %1</source>
-        <translation>세션 스테이지, %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n sessions</source>
-        <translation>
-            <numerusform>세션 %n개</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Scroll for more sessions</source>
-        <translation>스크롤해서 세션 더 보기</translation>
-    </message>
-    <message>
-        <source>Session grid, %1</source>
-        <translation>세션 격자, %1</translation>
-    </message>
-    <message>
-        <source>Session grid scroll bar</source>
-        <translation>세션 격자 스크롤 막대</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalTile</name>
-    <message>
-        <source>Session</source>
-        <translation>세션</translation>
-    </message>
-    <message>
-        <source>%1 is offline</source>
-        <translation>%1 오프라인</translation>
-    </message>
-    <message>
-        <source>Remote computer</source>
-        <translation>원격 컴퓨터</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>오프라인</translation>
-    </message>
-    <message>
-        <source>This session is not available now.</source>
-        <translation>이 세션은 지금 사용할 수 없어요.</translation>
-    </message>
-    <message>
-        <source>%1 session</source>
-        <translation>%1 세션</translation>
-    </message>
-    <message>
-        <source>Renames the session</source>
-        <translation>세션 이름을 바꿔요</translation>
-    </message>
-    <message>
-        <source>Rename</source>
-        <translation>이름 변경</translation>
-    </message>
-    <message>
-        <source>Session name</source>
-        <translation>세션 이름</translation>
-    </message>
-    <message>
-        <source>%1 on %2</source>
-        <translation>%2의 %1</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>채팅</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>터미널</translation>
-    </message>
-    <message>
-        <source>Actions</source>
-        <translation>동작</translation>
-    </message>
-    <message>
-        <source>Session action failed</source>
-        <translation>세션 동작을 실행하지 못했어요</translation>
-    </message>
-    <message>
-        <source>Minimize</source>
-        <translation>최소화</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>타일로 돌아가기</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>확대/축소</translation>
-    </message>
-    <message>
-        <source>Close session</source>
-        <translation>세션 닫기</translation>
-    </message>
-    <message>
-        <source>The session closed.</source>
-        <translation>세션이 닫혔어요.</translation>
-    </message>
-    <message>
-        <source>Picture sent to %1</source>
-        <translation>%1에 이미지를 보냈어요</translation>
-    </message>
-    <message>
-        <source>Sending picture to %1</source>
-        <translation>%1에 이미지 보내는 중</translation>
-    </message>
-    <message>
-        <source>%1%</source>
-        <translation>%1%</translation>
-    </message>
-    <message>
-        <source>Connecting</source>
-        <translation>연결 중</translation>
-    </message>
-    <message>
-        <source>Connecting to the session</source>
-        <translation>세션에 연결 중</translation>
-    </message>
-    <message>
-        <source>The session opens when its computer is back.</source>
-        <translation>컴퓨터가 다시 온라인이 되면 세션이 열려요.</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>깨우는 중…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>깨우기</translation>
-    </message>
-    <message>
-        <source>The session opens when the connection is back.</source>
-        <translation>연결이 돌아오면 세션이 열려요.</translation>
-    </message>
-    <message>
-        <source>This session is not available</source>
-        <translation>이 세션을 사용할 수 없어요</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>다시 시도</translation>
-    </message>
-    <message>
-        <source>The session could not connect again.</source>
-        <translation>세션에 다시 연결하지 못했어요.</translation>
-    </message>
-    <message>
-        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
-        <translation>직접 시작한 %1은(는) Kodosi를 볼 수 없어요. 다음에는 Kodosi에서 시작하세요.</translation>
-    </message>
-    <message>
-        <source>%1 joined</source>
-        <translation>%1 님이 들어왔어요</translation>
-    </message>
-    <message>
-        <source>Full control</source>
-        <translation>전체 권한</translation>
-    </message>
-    <message>
-        <source>Dismiss</source>
-        <translation>닫기</translation>
-    </message>
-    <message>
-        <source>Copy</source>
-        <translation>복사</translation>
-    </message>
-    <message>
-        <source>Paste</source>
-        <translation>붙여넣기</translation>
-    </message>
-    <message>
-        <source>Lines added: %1. Lines removed: %2.</source>
-        <translation>추가된 줄: %1. 삭제된 줄: %2.</translation>
-    </message>
-    <message>
-        <source>Show the changes</source>
-        <translation>변경 사항 보기</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>계속</translation>
-    </message>
-    <message>
-        <source>Closing</source>
-        <translation>닫는 중</translation>
-    </message>
-    <message>
-        <source>No access</source>
-        <translation>접근 권한 없음</translation>
-    </message>
-    <message>
-        <source>Open devices</source>
-        <translation>기기 열기</translation>
     </message>
 </context>
 <context>
@@ -5614,6 +5614,78 @@
     </message>
 </context>
 <context>
+    <name>kodosi::SessionChat</name>
+    <message>
+        <source>Kodosi cannot read this picture.</source>
+        <translation>Kodosi가 이 이미지를 읽을 수 없어요.</translation>
+    </message>
+    <message>
+        <source>A message takes up to 8 pictures, 32 MB in all.</source>
+        <translation>한 메시지에는 이미지를 8개까지, 모두 합쳐 32MB까지 넣을 수 있어요.</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>승인</translation>
+    </message>
+    <message>
+        <source>Approve, and ask before each change</source>
+        <translation>승인하고 변경마다 묻기</translation>
+    </message>
+    <message>
+        <source>Approve, and allow its edits</source>
+        <translation>승인하고 변경 허용</translation>
+    </message>
+    <message>
+        <source>Approve, and use the safety check</source>
+        <translation>승인하고 안전 검사 사용</translation>
+    </message>
+    <message>
+        <source>Approve, and ask nothing</source>
+        <translation>승인하고 묻지 않기</translation>
+    </message>
+    <message>
+        <source>Approve, and let helpers work alone</source>
+        <translation>승인하고 서브에이전트에 맡기기</translation>
+    </message>
+    <message>
+        <source>Leave plan mode</source>
+        <translation>계획 모드 나가기</translation>
+    </message>
+    <message>
+        <source>writing</source>
+        <translation>작성 중</translation>
+    </message>
+    <message>
+        <source>compacting</source>
+        <translation>대화 압축 중</translation>
+    </message>
+    <message>
+        <source>thinking</source>
+        <translation>생각 중</translation>
+    </message>
+    <message>
+        <source>%1 of %2 tokens</source>
+        <translation>%2 토큰 중 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n steps</source>
+        <translation>
+            <numerusform>%n단계</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>worked for %1</source>
+        <translation>%1 동안 작업함</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::SessionNotifications</name>
+    <message>
+        <source>Session</source>
+        <translation>세션</translation>
+    </message>
+</context>
+<context>
     <name>kodosi::ShortcutsModel</name>
     <message>
         <source>New session</source>
@@ -5702,78 +5774,6 @@
     <message>
         <source>Full screen</source>
         <translation>전체 화면</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalChat</name>
-    <message>
-        <source>Kodosi cannot read this picture.</source>
-        <translation>Kodosi가 이 이미지를 읽을 수 없어요.</translation>
-    </message>
-    <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>한 메시지에는 이미지를 8개까지, 모두 합쳐 32MB까지 넣을 수 있어요.</translation>
-    </message>
-    <message>
-        <source>Approve</source>
-        <translation>승인</translation>
-    </message>
-    <message>
-        <source>Approve, and ask before each change</source>
-        <translation>승인하고 변경마다 묻기</translation>
-    </message>
-    <message>
-        <source>Approve, and allow its edits</source>
-        <translation>승인하고 변경 허용</translation>
-    </message>
-    <message>
-        <source>Approve, and use the safety check</source>
-        <translation>승인하고 안전 검사 사용</translation>
-    </message>
-    <message>
-        <source>Approve, and ask nothing</source>
-        <translation>승인하고 묻지 않기</translation>
-    </message>
-    <message>
-        <source>Approve, and let helpers work alone</source>
-        <translation>승인하고 서브에이전트에 맡기기</translation>
-    </message>
-    <message>
-        <source>Leave plan mode</source>
-        <translation>계획 모드 나가기</translation>
-    </message>
-    <message>
-        <source>writing</source>
-        <translation>작성 중</translation>
-    </message>
-    <message>
-        <source>compacting</source>
-        <translation>대화 압축 중</translation>
-    </message>
-    <message>
-        <source>thinking</source>
-        <translation>생각 중</translation>
-    </message>
-    <message>
-        <source>%1 of %2 tokens</source>
-        <translation>%2 토큰 중 %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n steps</source>
-        <translation>
-            <numerusform>%n단계</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>worked for %1</source>
-        <translation>%1 동안 작업함</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>세션</translation>
     </message>
 </context>
 <context>

@@ -8,21 +8,21 @@ namespace Kodosi.Security;
 public sealed class DeviceSessions(TimeProvider clock)
 {
     private const int ChallengesForEachUser = 16;
-    private const int SessionsForEachDevice = 4;
+    private const int DeviceSessionsForEachDevice = 4;
     private const int MaximumChallenges = 20_000;
-    private const int MaximumSessions = 200_000;
+    private const int MaximumDeviceSessions = 200_000;
     private const int MaximumSecretLength = 64;
     private static readonly TimeSpan ChallengeLife = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan SessionLife = TimeSpan.FromHours(12);
+    private static readonly TimeSpan DeviceSessionLife = TimeSpan.FromHours(12);
     private static readonly TimeSpan SweepPeriod = TimeSpan.FromMinutes(1);
     private readonly Lock sync = new();
     private readonly Dictionary<Guid, Challenge> challenges = [];
     private readonly Dictionary<Guid, int> challengesByUser = [];
-    private readonly ConcurrentDictionary<SessionKey, Session> sessions = new();
-    private readonly Dictionary<Guid, Dictionary<string, List<SessionKey>>> byDevice = [];
+    private readonly ConcurrentDictionary<DeviceSessionKey, DeviceSession> deviceSessions = new();
+    private readonly Dictionary<Guid, Dictionary<string, List<DeviceSessionKey>>> byDevice = [];
     private DateTimeOffset swept;
 
-    public int Count => sessions.Count;
+    public int Count => deviceSessions.Count;
 
     public (Guid Id, byte[] Bytes) NewChallenge(Guid userId)
     {
@@ -58,19 +58,19 @@ public sealed class DeviceSessions(TimeProvider clock)
     {
         var now = clock.GetUtcNow();
         var secret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        var key = SessionKey.Of(secret);
+        var key = DeviceSessionKey.Of(secret);
         lock (sync)
         {
             SweepLocked(now);
             if (!byDevice.TryGetValue(userId, out var devices)) byDevice[userId] = devices = [with(StringComparer.Ordinal)];
             if (!devices.TryGetValue(deviceId, out var held)) devices[deviceId] = held = [];
-            while (held.Count >= SessionsForEachDevice)
+            while (held.Count >= DeviceSessionsForEachDevice)
             {
-                sessions.TryRemove(held[0], out _);
+                deviceSessions.TryRemove(held[0], out _);
                 held.RemoveAt(0);
             }
-            if (sessions.Count >= MaximumSessions) throw new ApiException(503, "Too many device sessions.");
-            sessions[key] = new Session(userId, deviceId, now + SessionLife);
+            if (deviceSessions.Count >= MaximumDeviceSessions) throw new ApiException(503, "Too many device sessions.");
+            deviceSessions[key] = new DeviceSession(userId, deviceId, now + DeviceSessionLife);
             held.Add(key);
         }
         return secret;
@@ -78,8 +78,8 @@ public sealed class DeviceSessions(TimeProvider clock)
 
     public bool Holds(Guid userId, string deviceId, string? secret) =>
         secret is { Length: > 0 and <= MaximumSecretLength }
-        && sessions.TryGetValue(SessionKey.Of(secret), out var session)
-        && session.UserId == userId && session.DeviceId == deviceId && session.ExpiresAt > clock.GetUtcNow();
+        && deviceSessions.TryGetValue(DeviceSessionKey.Of(secret), out var deviceSession)
+        && deviceSession.UserId == userId && deviceSession.DeviceId == deviceId && deviceSession.ExpiresAt > clock.GetUtcNow();
 
     public void Remove(Guid userId, string? deviceId = null)
     {
@@ -88,7 +88,7 @@ public sealed class DeviceSessions(TimeProvider clock)
             if (!byDevice.TryGetValue(userId, out var devices)) return;
             foreach (var device in deviceId is null ? devices.Keys.ToArray() : [deviceId])
                 if (devices.Remove(device, out var held))
-                    foreach (var key in held) sessions.TryRemove(key, out _);
+                    foreach (var key in held) deviceSessions.TryRemove(key, out _);
             if (devices.Count == 0) byDevice.Remove(userId);
         }
     }
@@ -108,8 +108,8 @@ public sealed class DeviceSessions(TimeProvider clock)
             {
                 held.RemoveAll(key =>
                 {
-                    if (sessions.TryGetValue(key, out var session) && session.ExpiresAt > now) return false;
-                    sessions.TryRemove(key, out _);
+                    if (deviceSessions.TryGetValue(key, out var deviceSession) && deviceSession.ExpiresAt > now) return false;
+                    deviceSessions.TryRemove(key, out _);
                     return true;
                 });
                 if (held.Count == 0) devices.Remove(deviceId);
@@ -127,17 +127,17 @@ public sealed class DeviceSessions(TimeProvider clock)
 
     private sealed record Challenge(Guid UserId, byte[] Bytes, DateTimeOffset ExpiresAt);
 
-    private sealed record Session(Guid UserId, string DeviceId, DateTimeOffset ExpiresAt);
+    private sealed record DeviceSession(Guid UserId, string DeviceId, DateTimeOffset ExpiresAt);
 
-    private readonly record struct SessionKey(UInt128 First, UInt128 Second)
+    private readonly record struct DeviceSessionKey(UInt128 First, UInt128 Second)
     {
-        public static SessionKey Of(string secret)
+        public static DeviceSessionKey Of(string secret)
         {
             Span<byte> text = stackalloc byte[MaximumSecretLength * 3];
             var length = Encoding.UTF8.GetBytes(secret, text);
             Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
             SHA256.HashData(text[..length], hash);
-            return new SessionKey(BinaryPrimitives.ReadUInt128LittleEndian(hash), BinaryPrimitives.ReadUInt128LittleEndian(hash[16..]));
+            return new DeviceSessionKey(BinaryPrimitives.ReadUInt128LittleEndian(hash), BinaryPrimitives.ReadUInt128LittleEndian(hash[16..]));
         }
     }
 }

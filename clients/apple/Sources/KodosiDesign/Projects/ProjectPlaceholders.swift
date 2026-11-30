@@ -64,7 +64,7 @@ public struct ProjectRecovery: View {
     }
 }
 
-public struct TerminalGhost: View {
+public struct SessionGhost: View {
     @Environment(\.theme) private var theme
 
     public init() {}

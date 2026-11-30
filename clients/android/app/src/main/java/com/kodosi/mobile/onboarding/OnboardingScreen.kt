@@ -51,8 +51,8 @@ import com.kodosi.mobile.account.AccountStore
 import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.account.DeviceTrust
 import com.kodosi.mobile.account.SignInStage
-import com.kodosi.mobile.terminals.AgentKind
-import com.kodosi.mobile.terminals.StatusForm
+import com.kodosi.mobile.sessions.AgentKind
+import com.kodosi.mobile.sessions.StatusForm
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.CodeScanDialog

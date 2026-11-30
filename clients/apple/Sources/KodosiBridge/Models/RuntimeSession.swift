@@ -62,7 +62,7 @@ public enum TerminalLook: String, Decodable, Sendable {
 }
 
 /// The two faces of a terminal: its screen, and its chat.
-public enum TerminalFace: String, Decodable, Hashable, Sendable {
+public enum SessionFace: String, Decodable, Hashable, Sendable {
     case terminal, chat
 }
 
@@ -94,9 +94,9 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let context: TerminalContext?
     public let canvas: Canvas?
     /// Where the agent that reports to the terminal's chat works, while one does.
-    public let face: TerminalFace?
+    public let face: SessionFace?
     /// The face that this device shows: the person's pick while it holds, else where the agent works.
-    public let shownFace: TerminalFace
+    public let shownFace: SessionFace
     private let helpers: Int?
     private let look: TerminalLook?
     public let name: String

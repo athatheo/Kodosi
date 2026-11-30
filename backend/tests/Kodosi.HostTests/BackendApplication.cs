@@ -74,7 +74,7 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
         var device = new DeviceFixture(user, $"{subject}-device");
         using var enrolled = await EnrollFirstAsync(client, device);
         await SuccessAsync(enrolled);
-        return new ApiDevice(client, token, device, await OpenSessionAsync(client, device));
+        return new ApiDevice(client, token, device, await OpenDeviceSessionAsync(client, device));
     }
 
     public static async Task<HttpResponseMessage> EnrollFirstAsync(HttpClient client, DeviceFixture device)
@@ -96,7 +96,7 @@ internal sealed class BackendApplication(string connection, Action<IServiceColle
         }, TestContext.Current.CancellationToken);
     }
 
-    public static async Task<string> OpenSessionAsync(HttpClient client, DeviceFixture device)
+    public static async Task<string> OpenDeviceSessionAsync(HttpClient client, DeviceFixture device)
     {
         var challenge = await ChallengeAsync(client, "/api/me/devices/challenge");
         using var opened = await client.PostAsJsonAsync("/api/me/device-sessions", new

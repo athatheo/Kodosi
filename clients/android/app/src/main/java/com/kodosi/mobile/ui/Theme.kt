@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kodosi.mobile.terminals.TerminalLook
+import com.kodosi.mobile.sessions.TerminalLook
 
 @Immutable
 data class KodosiColors(

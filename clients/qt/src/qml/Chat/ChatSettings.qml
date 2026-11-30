@@ -9,7 +9,7 @@ import Kodosi.Models 1.0 as Models
 ColumnLayout {
     id: root
 
-    required property Models.TerminalChat chat
+    required property Models.SessionChat chat
     required property Look look
     property string finding: ""
     readonly property var shown: {

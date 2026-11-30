@@ -81,9 +81,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.AgentKind
-import com.kodosi.mobile.terminals.StatusForm
-import com.kodosi.mobile.terminals.agentLabel
+import com.kodosi.mobile.sessions.AgentKind
+import com.kodosi.mobile.sessions.StatusForm
+import com.kodosi.mobile.sessions.agentLabel
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
@@ -115,7 +115,7 @@ internal class KnownModels(val label: (String) -> String, val levels: (String?) 
  */
 @Composable
 internal fun ChatDock(
-    chat: TerminalChat,
+    chat: SessionChat,
     view: ChatView,
     agent: AgentKind,
     draft: TextFieldState,
@@ -367,7 +367,7 @@ private val ThreadKeeps = 72.dp
 private val CardKeeps = 140.dp
 
 @Composable
-private fun Queued(chat: TerminalChat, queued: ChatQueued, agent: AgentKind, showTerminal: () -> Unit) {
+private fun Queued(chat: SessionChat, queued: ChatQueued, agent: AgentKind, showTerminal: () -> Unit) {
     val colors = KodosiTheme.colors
     Column(
         Modifier.fillMaxWidth().padding(start = 48.dp, end = 14.dp),

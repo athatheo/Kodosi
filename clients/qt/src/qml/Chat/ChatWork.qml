@@ -10,7 +10,7 @@ Column {
     id: root
 
     required property var line
-    required property Models.TerminalChat chat
+    required property Models.SessionChat chat
     required property Look look
     readonly property bool open: chat.opened.indexOf(line.id) >= 0
 

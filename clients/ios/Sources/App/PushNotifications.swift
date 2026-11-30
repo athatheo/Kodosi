@@ -27,7 +27,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     @ObservationIgnored private let commands: CommandSink
     @ObservationIgnored private var ready = false
-    @ObservationIgnored private var names: TerminalNames?
+    @ObservationIgnored private var names: SessionNames?
 
     init(commands: CommandSink) {
         self.commands = commands
@@ -41,7 +41,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
             register()
         } else {
             names = nil
-            TerminalNames.forget()
+            SessionNames.forget()
         }
     }
 
@@ -81,9 +81,9 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func remember(_ sessions: [RuntimeSession]) {
         guard ready else { return }
-        var known = TerminalNames()
+        var known = SessionNames()
         for session in sessions where session.isOwner {
-            known.terminals[session.id] = TerminalNames.Entry(
+            known.terminals[session.id] = SessionNames.Entry(
                 name: session.name, computer: session.hostName, computerId: session.hostDeviceId,
             )
         }
@@ -93,8 +93,8 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func settle(_ sessions: [RuntimeSession]) {
-        let marked = KeptTerminals(Set(sessions.filter(\.attention).map(\.id)))
-        let waiting = TerminalCatalog.unseenWaits(sessions)
+        let marked = KeptSessions(Set(sessions.filter(\.attention).map(\.id)))
+        let waiting = SessionCatalog.unseenWaits(sessions)
         Task {
             let center = UNUserNotificationCenter.current()
             let delivered = await center.deliveredNotifications()
@@ -103,7 +103,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    static func takeBack(keeping pushed: KeptTerminals, countsBadge: Bool) async -> Bool {
+    static func takeBack(keeping pushed: KeptSessions, countsBadge: Bool) async -> Bool {
         let center = UNUserNotificationCenter.current()
         let delivered = await center.deliveredNotifications().map(\.request)
         let withdrawn = pushed.withdrawn(from: delivered)
@@ -123,7 +123,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let terminal = TerminalAlert(response.notification.request.content.userInfo)?.terminal else { return }
+        guard let terminal = SessionAlert(response.notification.request.content.userInfo)?.terminal else { return }
         opened = terminal
     }
 
@@ -163,7 +163,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     ) async -> UIBackgroundFetchResult {
-        guard TerminalAlert(userInfo) == nil, let pushed = KeptTerminals(pushed: userInfo) else { return .noData }
+        guard SessionAlert(userInfo) == nil, let pushed = KeptSessions(pushed: userInfo) else { return .noData }
         let changed = await PushNotifications.takeBack(keeping: pushed, countsBadge: application.applicationState != .active)
         return changed ? .newData : .noData
     }

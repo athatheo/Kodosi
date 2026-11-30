@@ -39,7 +39,7 @@ public sealed class AccountService(KodosiDbContext db, ConnectionDirectory conne
         var friendships = await db.Friendships.Where(x => x.FirstUserId == userId || x.SecondUserId == userId).ToListAsync(ct);
         var owned = await db.Sessions.Where(x => x.OwnerUserId == userId).ToListAsync(ct);
         var others = await db.Sessions.UsableBy(db, userId).Where(x => x.OwnerUserId != userId && !x.Ended).ToListAsync(ct);
-        var viewers = (await TerminalAccess.PeopleAsync(db, owned.Select(x => x.Id).ToArray(), ct)).SelectMany(x => x).ToHashSet();
+        var viewers = (await SessionAccess.PeopleAsync(db, owned.Select(x => x.Id).ToArray(), ct)).SelectMany(x => x).ToHashSet();
         var joinedProjects = ProjectMembership.ProjectsOf(db, userId, invited: true);
         var projectPeople = await ProjectMembership.People(db, invited: true).Where(x => joinedProjects.Contains(x.ProjectId)).Select(x => x.UserId).Distinct().ToListAsync(ct);
         var memberships = await db.SessionMembers.Where(x => x.UserId == userId).ToListAsync(ct);
@@ -64,7 +64,7 @@ public sealed class AccountService(KodosiDbContext db, ConnectionDirectory conne
         deviceSessions.Remove(userId);
         foreach (var device in devices) connections.RemoveDevice(userId, device.Id);
         foreach (var session in owned) connections.RemoveSession(session.Id, session.OwnerUserId);
-        await TerminalAccess.RevokeAsync(db, connections, others, ct);
+        await SessionAccess.RevokeAsync(db, connections, others, ct);
         var people = projectPeople.Where(x => x != userId).ToArray();
         connections.Notify(friendships.Select(x => x.FirstUserId == userId ? x.SecondUserId : x.FirstUserId), "friends");
         connections.Notify(people, "projects");

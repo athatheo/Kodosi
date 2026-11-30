@@ -14,11 +14,11 @@ public sealed class PushServiceTests
 {
     private static readonly Guid TerminalId = Guid.Parse("0196d0a1-8f3e-7c2a-9b4d-5e6f7a8b9c0d");
     private static readonly Guid OtherId = Guid.Parse("0196d0a1-8f3e-7c2a-9b4d-5e6f7a8b9c0e");
-    private static readonly PushedTerminal Other = new(OtherId, new TerminalStatus(State: "done", Attention: true));
+    private static readonly PushedSession Other = new(OtherId, new SessionStatus(State: "done", Attention: true));
     private static readonly string AppleToken = new('a', 64);
 
-    private static PushNotice Notice(TerminalStatus status, bool sound = false, int waits = 0) =>
-        new(Guid.CreateVersion7(), [new PushedTerminal(TerminalId, status), Other], new PushAlert(TerminalId, status, sound, waits));
+    private static PushNotice Notice(SessionStatus status, bool sound = false, int waits = 0) =>
+        new(Guid.CreateVersion7(), [new PushedSession(TerminalId, status), Other], new PushAlert(TerminalId, status, sound, waits));
 
     private static string Part(string jwt, int index) => Encoding.UTF8.GetString(System.Buffers.Text.Base64Url.DecodeFromChars(jwt.Split('.')[index]));
 
@@ -40,15 +40,15 @@ public sealed class PushServiceTests
 
         foreach (var notice in new[]
                  {
-                     Notice(new TerminalStatus("claude", "blocked", "permission", 2, true), sound: true, waits: 2),
-                     Notice(new TerminalStatus("aider", "done", Attention: true)),
-                     Notice(new TerminalStatus("codex", "error", Attention: true), waits: 1),
+                     Notice(new SessionStatus("claude", "blocked", "permission", 2, true), sound: true, waits: 2),
+                     Notice(new SessionStatus("aider", "done", Attention: true)),
+                     Notice(new SessionStatus("codex", "error", Attention: true), waits: 1),
                      new PushNotice(Guid.CreateVersion7(), [Other]),
                      new PushNotice(Guid.CreateVersion7(), []),
                  })
             Assert.Equal(Delivered.Sent, (await apns.SendAsync(production, notice, ct)).Outcome);
         Assert.Equal(Delivered.Sent, (await apns.SendAsync(new PushToken { Token = AppleToken, Environment = "development" },
-            Notice(new TerminalStatus(State: "done", Attention: true)), ct)).Outcome);
+            Notice(new SessionStatus(State: "done", Attention: true)), ct)).Outcome);
 
         var (blocked, done, failed, background, cleared, development) = (apple.Sent[0], apple.Sent[1], apple.Sent[2], apple.Sent[3], apple.Sent[4], apple.Sent[5]);
         Assert.Equal($"https://api.push.apple.com/3/device/{AppleToken}", blocked.Uri.ToString());
@@ -83,7 +83,7 @@ public sealed class PushServiceTests
         Assert.True(Verify(jwt, (data, signature) => PushKeys.Apple.VerifyData(data, signature, HashAlgorithmName.SHA256)));
         Assert.All(apple.Sent, sent => Assert.Equal(bearer, sent.Headers["Authorization"]));
         clock.Advance(Apns.TokenLife);
-        await apns.SendAsync(production, Notice(new TerminalStatus(State: "error", Attention: true)), ct);
+        await apns.SendAsync(production, Notice(new SessionStatus(State: "error", Attention: true)), ct);
         Assert.NotEqual(bearer, apple.Sent[6].Headers["Authorization"]);
     }
 
@@ -98,7 +98,7 @@ public sealed class PushServiceTests
     {
         var apns = new Apns(PushKeys.Settings(fcm: false).Apns!, new PushClients(new PushHandler(_ => (status, reason))), TimeProvider.System);
         var delivery = await apns.SendAsync(new PushToken { Token = AppleToken, Environment = "production" },
-            Notice(new TerminalStatus("codex", "error", Attention: true)), TestContext.Current.CancellationToken);
+            Notice(new SessionStatus("codex", "error", Attention: true)), TestContext.Current.CancellationToken);
         Assert.Equal(outcome, delivery.Outcome.ToString());
     }
 
@@ -116,9 +116,9 @@ public sealed class PushServiceTests
 
         foreach (var notice in new[]
                  {
-                     Notice(new TerminalStatus("claude", "blocked", "permission", 2, true), sound: true),
-                     Notice(new TerminalStatus("claude", "blocked", Attention: true)),
-                     Notice(new TerminalStatus(State: "error", Attention: true)),
+                     Notice(new SessionStatus("claude", "blocked", "permission", 2, true), sound: true),
+                     Notice(new SessionStatus("claude", "blocked", Attention: true)),
+                     Notice(new SessionStatus(State: "error", Attention: true)),
                      new PushNotice(Guid.CreateVersion7(), []),
                  })
             Assert.Equal(Delivered.Sent, (await fcm.SendAsync(device, notice, ct)).Outcome);
@@ -151,18 +151,18 @@ public sealed class PushServiceTests
             messages[3].Body);
 
         clock.Advance(TimeSpan.FromSeconds(3599) - TimeSpan.FromMinutes(5));
-        await fcm.SendAsync(device, Notice(new TerminalStatus(State: "error", Attention: true)), ct);
+        await fcm.SendAsync(device, Notice(new SessionStatus(State: "error", Attention: true)), ct);
         Assert.Equal(2, google.Sent.Count(x => x.Uri.Host == "oauth2.googleapis.com"));
     }
 
     [Fact]
     public void TheLongestListOfAGooglePushStaysWithinItsDataLimit()
     {
-        var widest = new TerminalStatus(new string('a', 32), "blocked", "permission", 255, true);
-        var pushed = Enumerable.Range(0, TerminalAlerts.MostListed).Select(_ => new PushedTerminal(Guid.CreateVersion7(), widest)).ToList();
+        var widest = new SessionStatus(new string('a', 32), "blocked", "permission", 255, true);
+        var pushed = Enumerable.Range(0, SessionAlerts.MostListed).Select(_ => new PushedSession(Guid.CreateVersion7(), widest)).ToList();
         using var json = JsonDocument.Parse(Fcm.Payload("fcm:token-1", new PushNotice(Guid.CreateVersion7(), pushed, new PushAlert(pushed[0].TerminalId, widest, true, 32))));
         var data = json.RootElement.GetProperty("message").GetProperty("data");
-        Assert.Equal(TerminalAlerts.MostListed, data.GetProperty("pushed").GetString()!.Split(' ').Length);
+        Assert.Equal(SessionAlerts.MostListed, data.GetProperty("pushed").GetString()!.Split(' ').Length);
         Assert.InRange(data.EnumerateObject().Sum(x => Encoding.UTF8.GetByteCount(x.Name) + Encoding.UTF8.GetByteCount(x.Value.GetString()!)), 1, 4095);
     }
 
@@ -176,7 +176,7 @@ public sealed class PushServiceTests
             ? (HttpStatusCode.OK, """{"access_token":"google-access","expires_in":3599}""")
             : (status, error));
         var fcm = new Fcm(PushKeys.Settings(apns: false).Fcm!, new PushClients(google), TimeProvider.System);
-        var delivery = await fcm.SendAsync(new PushToken { Token = "fcm:token-1" }, Notice(new TerminalStatus("antigravity", "done", Attention: true)),
+        var delivery = await fcm.SendAsync(new PushToken { Token = "fcm:token-1" }, Notice(new SessionStatus("antigravity", "done", Attention: true)),
             TestContext.Current.CancellationToken);
         Assert.Equal(outcome, delivery.Outcome.ToString());
     }

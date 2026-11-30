@@ -25,7 +25,7 @@ final class ChatTalk {
     private(set) var sent = 0
     var trouble: Trouble?
 
-    @ObservationIgnored private weak var chat: TerminalChat?
+    @ObservationIgnored private weak var chat: SessionChat?
     @ObservationIgnored private var listener: TalkListener?
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var stopping: Task<Void, Never>?
@@ -52,7 +52,7 @@ final class ChatTalk {
         return found
     }
 
-    func begin(in chat: TerminalChat, names: [String]) {
+    func begin(in chat: SessionChat, names: [String]) {
         guard phase == .off else { return }
         var earlier = [opening, stopping]
         if let other = Self.current, other !== self {

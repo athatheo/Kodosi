@@ -6,7 +6,7 @@ import com.kodosi.mobile.runtime.TestWords
 import com.kodosi.mobile.runtime.answer
 import com.kodosi.mobile.runtime.event
 import com.kodosi.mobile.runtime.string
-import com.kodosi.mobile.terminals.RuntimeSession
+import com.kodosi.mobile.sessions.RuntimeSession
 import java.util.Base64
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi

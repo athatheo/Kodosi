@@ -97,7 +97,7 @@ private struct DosiMoreRow<Mark: View, Sign: View>: View {
     }
 }
 
-struct DosiMoreTerminals: View {
+struct DosiMoreSessions: View {
     @Environment(AppDependencies.self) private var deps
     let sessions: [RuntimeSession]
     let order: Int

@@ -30,10 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.AgentKind
-import com.kodosi.mobile.terminals.Launcher
-import com.kodosi.mobile.terminals.StatusForm
-import com.kodosi.mobile.terminals.agentLabel
+import com.kodosi.mobile.sessions.AgentKind
+import com.kodosi.mobile.sessions.Launcher
+import com.kodosi.mobile.sessions.StatusForm
+import com.kodosi.mobile.sessions.agentLabel
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol

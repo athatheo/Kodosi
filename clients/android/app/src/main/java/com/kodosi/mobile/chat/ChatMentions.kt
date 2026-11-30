@@ -47,7 +47,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.AgentKind
+import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.KodosiColors
 import com.kodosi.mobile.ui.KodosiMenu
@@ -120,7 +120,7 @@ internal object ChatMentionMatch {
 }
 
 /** The terminals of the chat's peers that this app knows, by their names, and what opens one by its ID. */
-internal class MentionTerminals(val ids: Map<String, String>, val open: (String) -> Unit)
+internal class MentionSessions(val ids: Map<String, String>, val open: (String) -> Unit)
 
 private val PeerRow = 48.dp
 
@@ -210,7 +210,7 @@ private val PlaceWords = KodosiType.caption.copy(fontWeight = FontWeight.Normal)
  * in the agent's tint. A chip opens the agent's terminal where [terminals] has it.
  */
 @Composable
-internal fun MentionedWords(text: String, mentions: List<ChatMention>, fill: Color, terminals: MentionTerminals) {
+internal fun MentionedWords(text: String, mentions: List<ChatMention>, fill: Color, terminals: MentionSessions) {
     val colors = KodosiTheme.colors
     val words = rememberWords(text, true)
     val chipped = remember(words, mentions, fill, colors, terminals) {
@@ -235,7 +235,7 @@ private fun mentionChips(
     mentions: List<ChatMention>,
     fill: Color,
     colors: KodosiColors,
-    terminals: MentionTerminals
+    terminals: MentionSessions
 ): MentionChips {
     val chips = mutableListOf<Chip>()
     val shown = buildAnnotatedString {
@@ -310,7 +310,7 @@ private const val NAME_SLOT = "￼"
 
 /** The person's message as its bubble shows it: the line of a hand-off, the words, then the pictures. */
 @Composable
-internal fun PersonSaid(person: ChatRow.Kind.Person, fill: Color, terminals: MentionTerminals) {
+internal fun PersonSaid(person: ChatRow.Kind.Person, fill: Color, terminals: MentionSessions) {
     val handoff = person.handoff
     if (handoff == null && person.pictures.isEmpty()) {
         MentionedWords(person.text, person.mentions, fill, terminals)

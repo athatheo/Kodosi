@@ -37,9 +37,9 @@ private struct ThisScreen: View {
     @State private var turning = false
 
     var body: some View {
-        TerminalStateCard(symbol: "display", title: String(localized: "This Mac's screen", bundle: .module),
-                          message: shared ? String(localized: "Your other devices show it on this canvas.", bundle: .module)
-                              : String(localized: "Sharing is off", bundle: .module), working: false)
+        SessionStateCard(symbol: "display", title: String(localized: "This Mac's screen", bundle: .module),
+                         message: shared ? String(localized: "Your other devices show it on this canvas.", bundle: .module)
+                             : String(localized: "Sharing is off", bundle: .module), working: false)
         {
             if !shared {
                 Button {

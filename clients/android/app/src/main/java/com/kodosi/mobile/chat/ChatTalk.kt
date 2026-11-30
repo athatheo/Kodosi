@@ -27,8 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
-import com.kodosi.mobile.terminals.RuntimeSession
-import com.kodosi.mobile.terminals.agentLabel
+import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.sessions.agentLabel
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -470,7 +470,7 @@ private val NAME_SEPARATORS = Regex("""[-_./\\]+""")
  */
 @Composable
 internal fun rememberChatTalk(
-    chat: TerminalChat,
+    chat: SessionChat,
     session: RuntimeSession,
     view: ChatView,
     submit: (String) -> Boolean,

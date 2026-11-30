@@ -156,7 +156,7 @@ internal static partial class ConnectionEndpoints
                     break;
                 case StatusMessage status:
                 {
-                    var reported = TerminalStatus.Checked(status.Status);
+                    var reported = SessionStatus.Checked(status.Status);
                     if (statuses.TryTake(1)) directory.Share(connection, status.SessionId, status.IncarnationId, reported);
                     break;
                 }

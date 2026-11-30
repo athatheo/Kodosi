@@ -49,9 +49,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.effortLabel
-import com.kodosi.mobile.terminals.shortUsageWindow
-import com.kodosi.mobile.terminals.usageWindow
+import com.kodosi.mobile.sessions.effortLabel
+import com.kodosi.mobile.sessions.shortUsageWindow
+import com.kodosi.mobile.sessions.usageWindow
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.KodosiMenu

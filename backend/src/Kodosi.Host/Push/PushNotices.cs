@@ -2,7 +2,7 @@ using System.Threading.Channels;
 
 namespace Kodosi.Push;
 
-internal sealed partial class PushNotices(TerminalAlerts alerts, PushDelivery delivery, PushRecords records, PushSettings settings,
+internal sealed partial class PushNotices(SessionAlerts alerts, PushDelivery delivery, PushRecords records, PushSettings settings,
     TimeProvider clock, ILogger<PushNotices> logger) : BackgroundService
 {
     private const int MostQueued = 1024;

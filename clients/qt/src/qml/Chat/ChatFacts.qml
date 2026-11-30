@@ -12,7 +12,7 @@ Item {
     required property var session
     required property string sessionId
     required property Look look
-    property Models.TerminalChat chat: null
+    property Models.SessionChat chat: null
     readonly property bool offersSettings: chat !== null && chat.commands.some(command => command.opens === "settings")
     readonly property string agent: session.program || ""
     readonly property var launcher: actions.launcher
@@ -360,7 +360,7 @@ Item {
                     ]
                     onClicked: root.openModel()
 
-                    TerminalActions {
+                    SessionActionsMenu {
                         id: actions
 
                         y: -height - 6

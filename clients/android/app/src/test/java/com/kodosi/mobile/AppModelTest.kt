@@ -63,7 +63,7 @@ class AppModelTest {
         val sent = SentCommands()
         val model = signedIn(sent)
         val opening = async(start = CoroutineStart.UNDISPATCHED) {
-            model.resolve(AppModel.TerminalTarget("ended", "ana"))
+            model.resolve(AppModel.SessionTarget("ended", "ana"))
         }
         model.receive(
             snapshot(

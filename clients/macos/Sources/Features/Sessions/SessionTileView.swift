@@ -136,7 +136,7 @@ struct SessionTileView: View {
     @ContentBuilder
     private var terminal: some View {
         if !session.isConnected, deps.unreachable(session) {
-            TerminalStateCard(
+            SessionStateCard(
                 symbol: "wifi.slash", title: String(localized: "Offline"),
                 message: String(localized: "The session opens when the connection is back."), working: false,
             ) {
@@ -147,7 +147,7 @@ struct SessionTileView: View {
         } else if !session.isConnected {
             let away = session.status == .offline && session.connectionState != .blocked
             let power = away ? session.hostDeviceId.flatMap { deps.power.computers[$0] } : nil
-            TerminalStateCard(
+            SessionStateCard(
                 symbol: session.connectionState == .blocked ? "lock" : "wifi.slash",
                 title: session.statusLabel,
                 message: away ? power?.problem ?? String(localized: "The session opens when its computer is back.") : session.message,
@@ -178,11 +178,11 @@ struct SessionTileView: View {
                 if chatting {
                     let chat = deps.canvas.chat(session.id)
                     let openCanvas: (CanvasShown) -> Void = { deps.openCanvas($0, of: session) }
-                    TerminalChatView(chat: chat, agent: session.agent, me: deps.account.userId,
-                                     otherComputer: session.otherComputer, canvas: session.canvas,
-                                     openCanvas: openCanvas,
-                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
-                                     keys: chatKeys, openTerminal: openTerminal)
+                    SessionChatView(chat: chat, agent: session.agent, me: deps.account.userId,
+                                    otherComputer: session.otherComputer, canvas: session.canvas,
+                                    openCanvas: openCanvas,
+                                    names: [session.name, session.projectName, session.folderName].compactMap(\.self),
+                                    keys: chatKeys, openTerminal: openTerminal)
                     {
                         deps.pickFace(.terminal, for: session.id)
                     } modelKey: { name, effort, open in
@@ -218,7 +218,7 @@ struct SessionTileView: View {
                 ? session.programNote.flatMap { deps.workbench.dismissedNotes[session.id] != $0 ? $0 : nil }
                 : nil
             if outside {
-                TerminalNote(
+                SessionNote(
                     text: Text("\(session.agent.label) started by hand doesn't see Kodosi. Start it from Kodosi next time."),
                     identifier: "\(AccessibilityIdentifier.stageSession(session.id)).outside",
                     lineLimit: 2,
@@ -229,7 +229,7 @@ struct SessionTileView: View {
                 .padding(.top, 5)
                 .transition(.opacity)
             } else if let note = programNote {
-                TerminalNote(
+                SessionNote(
                     text: Text(verbatim: note),
                     identifier: "\(AccessibilityIdentifier.stageSession(session.id)).note",
                     lineLimit: 3,
@@ -313,7 +313,7 @@ struct SessionTileView: View {
     }
 
     private func failure(message: String, manager: TerminalSessionManager) -> some View {
-        TerminalStateCard(symbol: "bolt.slash", title: String(localized: "This session is not available"), message: message, working: false) {
+        SessionStateCard(symbol: "bolt.slash", title: String(localized: "This session is not available"), message: message, working: false) {
             Button("Try again") {
                 deps.terminalFocus.releaseSession(sessionId: session.id)
                 manager.retryTerminal(sessionId: session.id)
@@ -353,7 +353,7 @@ private struct ConnectingCard: View {
     var body: some View {
         ZStack {
             if late {
-                TerminalStateCard(symbol: nil, title: String(localized: "Connecting"), message: nil, working: true) { EmptyView() }
+                SessionStateCard(symbol: nil, title: String(localized: "Connecting"), message: nil, working: true) { EmptyView() }
                     .accessibilityLabel(Text("Connecting to the session"))
                     .background(theme.colors.terminal)
             }
@@ -383,7 +383,7 @@ private struct JoinCard: View {
     }
 }
 
-private struct TerminalNote: View {
+private struct SessionNote: View {
     @Environment(\.theme) private var theme
     let text: Text
     let identifier: String

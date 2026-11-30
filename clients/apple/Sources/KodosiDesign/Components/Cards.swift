@@ -56,7 +56,7 @@ public extension RuntimeSession {
     }
 }
 
-public struct TerminalCard<Detail: View, Accessory: View>: View {
+public struct SessionCard<Detail: View, Accessory: View>: View {
     @Environment(\.theme) private var theme
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false
     let session: RuntimeSession
@@ -124,7 +124,7 @@ private struct CardShareBadge: View {
     }
 }
 
-public struct TerminalCaption: View {
+public struct SessionCaption: View {
     @Environment(\.theme) private var theme
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false
     let session: RuntimeSession

@@ -8,19 +8,19 @@ final class NotificationService: UNNotificationServiceExtension {
         _ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void,
     ) {
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent,
-              let alert = TerminalAlert(request.content.userInfo)
+              let alert = SessionAlert(request.content.userInfo)
         else {
             contentHandler(request.content)
             return
         }
-        let names = TerminalNames.read()?.terminals[alert.terminal]
+        let names = SessionNames.read()?.terminals[alert.terminal]
         if let names {
             content.title = names.name
             content.subtitle = names.computer ?? ""
         }
         content.body = alert.body(in: .app)
         content.threadIdentifier = names?.computerId ?? ""
-        guard let pushed = KeptTerminals(pushed: request.content.userInfo) else {
+        guard let pushed = KeptSessions(pushed: request.content.userInfo) else {
             contentHandler(content)
             return
         }

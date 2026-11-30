@@ -5,7 +5,7 @@ import SwiftUI
 /// the conversation, and a key takes it back while the agent does not have it yet.
 struct ChatQueuedRow: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
     let queued: ChatQueued
     let agent: AgentKind
     let showTerminal: () -> Void

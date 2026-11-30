@@ -86,7 +86,7 @@ final class AppDependencies {
     let runtimeHandle: RuntimeHandle
     let terminalManager: TerminalSessionManager
     let terminalFocus: TerminalProcessFocusCoordinator
-    let terminalNotifications: TerminalNotifications
+    let terminalNotifications: SessionNotifications
     let presence: PresenceReporter
     let typeAhead = TerminalTypeAhead()
     var shortcutMonitor: Any?
@@ -96,7 +96,7 @@ final class AppDependencies {
          notificationDriver: any DesktopNotificationDriving = SystemNotificationDriver(),
          presenceSource: PresenceSource = .system)
     {
-        terminalNotifications = TerminalNotifications(driver: notificationDriver)
+        terminalNotifications = SessionNotifications(driver: notificationDriver)
         self.storageBootstrap = storageBootstrap
         let settings = DesktopSettings(defaults: defaults)
         self.settings = settings
@@ -387,7 +387,7 @@ final class AppDependencies {
         if let projectId {
             projectWorkspace(projectId).shownSection = 0
         }
-        var fields = TerminalStart(
+        var fields = SessionStart(
             name: name, directory: directory, computer: computer, projectId: projectId, command: command, agent: agent, like: like,
             prompt: prompt, branch: branch, worktrees: branch == nil ? nil : settings.branchFolder,
             size: startSize(computer: computer, projectId: projectId),
@@ -410,7 +410,7 @@ final class AppDependencies {
         try await commandSink.mutate(operation, session: target, current: session(target.id), fields: fields)
     }
 
-    func pickFace(_ face: TerminalFace, for id: String) {
+    func pickFace(_ face: SessionFace, for id: String) {
         commandSink.perform("session.face", ["sessionId": .string(id), "face": .string(face.rawValue)])
     }
 

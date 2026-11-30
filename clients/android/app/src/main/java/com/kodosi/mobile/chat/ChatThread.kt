@@ -75,9 +75,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.AgentKind
-import com.kodosi.mobile.terminals.StatusForm
-import com.kodosi.mobile.terminals.agentLabel
+import com.kodosi.mobile.sessions.AgentKind
+import com.kodosi.mobile.sessions.StatusForm
+import com.kodosi.mobile.sessions.agentLabel
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
@@ -206,7 +206,7 @@ internal fun ChatThread(
     agent: AgentKind,
     me: String?,
     sent: Int,
-    terminals: MentionTerminals,
+    terminals: MentionSessions,
     hideKeyboard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -334,7 +334,7 @@ internal fun ChatThread(
 }
 
 @Composable
-private fun Entry(entry: ThreadEntry, view: ChatView, agent: AgentKind, terminals: MentionTerminals, hold: () -> Unit) {
+private fun Entry(entry: ThreadEntry, view: ChatView, agent: AgentKind, terminals: MentionSessions, hold: () -> Unit) {
     val colors = KodosiTheme.colors
     when (entry) {
         is ThreadEntry.Day ->
@@ -512,7 +512,7 @@ private fun Answer(text: String, live: Boolean, hold: () -> Unit) {
 }
 
 @Composable
-private fun Mine(entry: ThreadEntry.Person, terminals: MentionTerminals, hold: () -> Unit) {
+private fun Mine(entry: ThreadEntry.Person, terminals: MentionSessions, hold: () -> Unit) {
     val colors = KodosiTheme.colors
     Column(
         Modifier.fillMaxWidth().padding(start = 48.dp, top = if (entry.opens) 16.dp else 4.dp),
@@ -529,7 +529,7 @@ private fun Mine(entry: ThreadEntry.Person, terminals: MentionTerminals, hold: (
 }
 
 @Composable
-private fun Theirs(entry: ThreadEntry.Person, terminals: MentionTerminals, hold: () -> Unit) {
+private fun Theirs(entry: ThreadEntry.Person, terminals: MentionSessions, hold: () -> Unit) {
     val colors = KodosiTheme.colors
     val person = entry.words.by
     Row(Modifier.fillMaxWidth().padding(end = 12.dp, top = if (entry.opens) 16.dp else 4.dp)) {

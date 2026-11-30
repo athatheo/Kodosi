@@ -27,11 +27,11 @@ import com.kodosi.mobile.runtime.RuntimeEventInbox
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.RuntimeHandle
 import com.kodosi.mobile.runtime.fields
+import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.sessions.SessionNotifications
+import com.kodosi.mobile.sessions.SessionStore
+import com.kodosi.mobile.sessions.TerminalConnection
 import com.kodosi.mobile.sharing.SharingApprovals
-import com.kodosi.mobile.terminals.RuntimeSession
-import com.kodosi.mobile.terminals.TerminalConnection
-import com.kodosi.mobile.terminals.TerminalNotifications
-import com.kodosi.mobile.terminals.TerminalStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +56,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AppModel(
     private val application: Application,
     val preferences: AppPreferences = AppPreferences(application),
-    val notifications: TerminalNotifications = TerminalNotifications(application, preferences)
+    val notifications: SessionNotifications = SessionNotifications(application, preferences)
 ) {
     sealed interface Phase {
         data object Launching : Phase
@@ -70,7 +70,7 @@ class AppModel(
     val words = AndroidWords(application)
     val commands = CommandSink(words)
     val account = AccountStore(commands, words) { AppLanguage.tag(application) }
-    val terminals = TerminalStore(commands)
+    val terminals = SessionStore(commands)
     val push = PushRegistration(
         commands,
         scope,
@@ -90,8 +90,8 @@ class AppModel(
             messaging.unregister().await()
         }
     )
-    data class TerminalTarget(val id: String, val account: String)
-    val terminalTarget = MutableStateFlow<TerminalTarget?>(null)
+    data class SessionTarget(val id: String, val account: String)
+    val sessionTarget = MutableStateFlow<SessionTarget?>(null)
     val friendInvite = MutableStateFlow<String?>(null)
     val deviceJoin = MutableStateFlow<String?>(null)
     val projects = ProjectStore(commands)
@@ -240,7 +240,7 @@ class AppModel(
         return TerminalConnection(sessionId, handle, commands, terminals, scope, words)
     }
 
-    suspend fun resolve(target: TerminalTarget): RuntimeSession? {
+    suspend fun resolve(target: SessionTarget): RuntimeSession? {
         fun shown() = terminals.notificationTarget(target.id)
             ?.takeIf { account.state.value.isReady && account.state.value.userId == target.account }
         if (!account.state.value.isReady || account.state.value.userId != target.account) return null

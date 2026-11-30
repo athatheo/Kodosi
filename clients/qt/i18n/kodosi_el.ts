@@ -1319,7 +1319,7 @@
     </message>
 </context>
 <context>
-    <name>CloseTerminalDialog</name>
+    <name>CloseSessionDialog</name>
     <message>
         <source>Close %1?</source>
         <translation>Κλείσιμο της συνεδρίας «%1»;</translation>
@@ -3081,7 +3081,7 @@
     </message>
 </context>
 <context>
-    <name>OfflineTerminalDialog</name>
+    <name>OfflineSessionDialog</name>
     <message>
         <source>%1 is offline</source>
         <translation>%1: εκτός σύνδεσης</translation>
@@ -3953,6 +3953,112 @@
     </message>
 </context>
 <context>
+    <name>SessionActionsMenu</name>
+    <message>
+        <source>Model</source>
+        <translation>Μοντέλο</translation>
+    </message>
+    <message>
+        <source>Effort</source>
+        <translation>Ένταση σκέψης</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Άδειες</translation>
+    </message>
+    <message>
+        <source>Verbosity</source>
+        <translation>Λεπτομέρεια</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>Canvas</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>Άνοιγμα browser</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>Άνοιγμα οθόνης</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>Προσθήκη αρχείου…</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Συνεδρία</translation>
+    </message>
+    <message>
+        <source>Share…</source>
+        <translation>Κοινή χρήση…</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Λεπτομέρειες</translation>
+    </message>
+    <message>
+        <source>Remove from project</source>
+        <translation>Αφαίρεση από το έργο</translation>
+    </message>
+    <message>
+        <source>Only at start</source>
+        <translation>Μόνο στην εκκίνηση</translation>
+    </message>
+    <message>
+        <source>Fast mode</source>
+        <translation>Γρήγορη λειτουργία</translation>
+    </message>
+    <message>
+        <source>Quiet</source>
+        <translation>Λιτή</translation>
+    </message>
+    <message>
+        <source>Detailed</source>
+        <translation>Αναλυτική</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Κανονική</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Προεπιλογή</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>Απεριόριστα</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Αυτόματα</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Ερώτηση</translation>
+    </message>
+    <message>
+        <source>%1, after this turn</source>
+        <translation>%1, μετά από αυτή τη σειρά</translation>
+    </message>
+    <message>
+        <source>%1 changes when it finishes its turn.</source>
+        <translation>Το %1 το αλλάζει όταν τελειώσει τη σειρά του.</translation>
+    </message>
+    <message>
+        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
+        <translation>Το %1 κρατά το μοντέλο, την ένταση σκέψης και τη γρήγορη λειτουργία και την επόμενη φορά που θα ξεκινήσει.</translation>
+    </message>
+</context>
+<context>
+    <name>SessionChatView</name>
+    <message>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
+    </message>
+</context>
+<context>
     <name>SessionDetails</name>
     <message>
         <source>Shared with project %1</source>
@@ -4025,6 +4131,207 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>Η συνεδρία συνεχίζει να τρέχει. Ο κάτοχος μπορεί να τη μοιραστεί ξανά μαζί σας.</translation>
+    </message>
+</context>
+<context>
+    <name>SessionStage</name>
+    <message>
+        <source>Session stage, %1</source>
+        <translation>Χώρος συνεδριών, %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sessions</source>
+        <translation>
+            <numerusform>%n συνεδρία</numerusform>
+            <numerusform>%n συνεδρίες</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Scroll for more sessions</source>
+        <translation>Κύλιση για περισσότερες συνεδρίες</translation>
+    </message>
+    <message>
+        <source>Session grid, %1</source>
+        <translation>Πλέγμα συνεδριών, %1</translation>
+    </message>
+    <message>
+        <source>Session grid scroll bar</source>
+        <translation>Γραμμή κύλισης πλέγματος συνεδριών</translation>
+    </message>
+</context>
+<context>
+    <name>SessionTile</name>
+    <message>
+        <source>Session</source>
+        <translation>Συνεδρία</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1: εκτός σύνδεσης</translation>
+    </message>
+    <message>
+        <source>Remote computer</source>
+        <translation>Απομακρυσμένος υπολογιστής</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Εκτός σύνδεσης</translation>
+    </message>
+    <message>
+        <source>This session is not available now.</source>
+        <translation>Αυτή η συνεδρία δεν είναι διαθέσιμη τώρα.</translation>
+    </message>
+    <message>
+        <source>%1 session</source>
+        <translation>Συνεδρία %1</translation>
+    </message>
+    <message>
+        <source>Renames the session</source>
+        <translation>Μετονομάζει τη συνεδρία</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Μετονομασία</translation>
+    </message>
+    <message>
+        <source>Session name</source>
+        <translation>Όνομα συνεδρίας</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%1 στο %2</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Τερματικό</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>Ενέργειες</translation>
+    </message>
+    <message>
+        <source>Session action failed</source>
+        <translation>Η ενέργεια συνεδρίας απέτυχε</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>Ελαχιστοποίηση</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>Επιστροφή στα πλακίδια</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Ζουμ</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>Κλείσιμο συνεδρίας</translation>
+    </message>
+    <message>
+        <source>The session closed.</source>
+        <translation>Η συνεδρία έκλεισε.</translation>
+    </message>
+    <message>
+        <source>Picture sent to %1</source>
+        <translation>Η εικόνα στάλθηκε στο %1</translation>
+    </message>
+    <message>
+        <source>Sending picture to %1</source>
+        <translation>Αποστολή εικόνας στο %1</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Γίνεται σύνδεση</translation>
+    </message>
+    <message>
+        <source>Connecting to the session</source>
+        <translation>Γίνεται σύνδεση με τη συνεδρία</translation>
+    </message>
+    <message>
+        <source>The session opens when its computer is back.</source>
+        <translation>Η συνεδρία θα ανοίξει όταν επιστρέψει ο υπολογιστής της.</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>Αφύπνιση…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>Αφύπνιση</translation>
+    </message>
+    <message>
+        <source>The session opens when the connection is back.</source>
+        <translation>Η συνεδρία θα ανοίξει όταν επανέλθει η σύνδεση.</translation>
+    </message>
+    <message>
+        <source>This session is not available</source>
+        <translation>Αυτή η συνεδρία δεν είναι διαθέσιμη</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Δοκιμάστε ξανά</translation>
+    </message>
+    <message>
+        <source>The session could not connect again.</source>
+        <translation>Η συνεδρία δεν μπόρεσε να επανασυνδεθεί.</translation>
+    </message>
+    <message>
+        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
+        <translation>Το %1 ξεκίνησε χειροκίνητα και δεν βλέπει το Kodosi. Την επόμενη φορά, ξεκινήστε το από το Kodosi.</translation>
+    </message>
+    <message>
+        <source>%1 joined</source>
+        <translation>Μπήκε ο χρήστης %1</translation>
+    </message>
+    <message>
+        <source>Full control</source>
+        <translation>Πλήρης έλεγχος</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Αντιγραφή</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Επικόλληση</translation>
+    </message>
+    <message>
+        <source>Lines added: %1. Lines removed: %2.</source>
+        <translation>Γραμμές που προστέθηκαν: %1. Γραμμές που αφαιρέθηκαν: %2.</translation>
+    </message>
+    <message>
+        <source>Show the changes</source>
+        <translation>Εμφάνιση των αλλαγών</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Συνέχεια</translation>
+    </message>
+    <message>
+        <source>Closing</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>Χωρίς πρόσβαση</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>Άνοιγμα συσκευών</translation>
     </message>
 </context>
 <context>
@@ -4470,112 +4777,6 @@
     </message>
 </context>
 <context>
-    <name>TerminalActions</name>
-    <message>
-        <source>Model</source>
-        <translation>Μοντέλο</translation>
-    </message>
-    <message>
-        <source>Effort</source>
-        <translation>Ένταση σκέψης</translation>
-    </message>
-    <message>
-        <source>Permissions</source>
-        <translation>Άδειες</translation>
-    </message>
-    <message>
-        <source>Verbosity</source>
-        <translation>Λεπτομέρεια</translation>
-    </message>
-    <message>
-        <source>Canvas</source>
-        <translation>Canvas</translation>
-    </message>
-    <message>
-        <source>Open Browser</source>
-        <translation>Άνοιγμα browser</translation>
-    </message>
-    <message>
-        <source>Open Screen</source>
-        <translation>Άνοιγμα οθόνης</translation>
-    </message>
-    <message>
-        <source>Add a file…</source>
-        <translation>Προσθήκη αρχείου…</translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation>Συνεδρία</translation>
-    </message>
-    <message>
-        <source>Share…</source>
-        <translation>Κοινή χρήση…</translation>
-    </message>
-    <message>
-        <source>Details</source>
-        <translation>Λεπτομέρειες</translation>
-    </message>
-    <message>
-        <source>Remove from project</source>
-        <translation>Αφαίρεση από το έργο</translation>
-    </message>
-    <message>
-        <source>Only at start</source>
-        <translation>Μόνο στην εκκίνηση</translation>
-    </message>
-    <message>
-        <source>Fast mode</source>
-        <translation>Γρήγορη λειτουργία</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>Λιτή</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>Αναλυτική</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Κανονική</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>Προεπιλογή</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>Απεριόριστα</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Αυτόματα</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>Ερώτηση</translation>
-    </message>
-    <message>
-        <source>%1, after this turn</source>
-        <translation>%1, μετά από αυτή τη σειρά</translation>
-    </message>
-    <message>
-        <source>%1 changes when it finishes its turn.</source>
-        <translation>Το %1 το αλλάζει όταν τελειώσει τη σειρά του.</translation>
-    </message>
-    <message>
-        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
-        <translation>Το %1 κρατά το μοντέλο, την ένταση σκέψης και τη γρήγορη λειτουργία και την επόμενη φορά που θα ξεκινήσει.</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalChatView</name>
-    <message>
-        <source>Chat</source>
-        <translation>Συνομιλία</translation>
-    </message>
-</context>
-<context>
     <name>TerminalDivider</name>
     <message>
         <source>Resize terminal rows</source>
@@ -4739,207 +4940,6 @@
     <message>
         <source>Choose…</source>
         <translation>Επιλογή…</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalStage</name>
-    <message>
-        <source>Session stage, %1</source>
-        <translation>Χώρος συνεδριών, %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n sessions</source>
-        <translation>
-            <numerusform>%n συνεδρία</numerusform>
-            <numerusform>%n συνεδρίες</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Scroll for more sessions</source>
-        <translation>Κύλιση για περισσότερες συνεδρίες</translation>
-    </message>
-    <message>
-        <source>Session grid, %1</source>
-        <translation>Πλέγμα συνεδριών, %1</translation>
-    </message>
-    <message>
-        <source>Session grid scroll bar</source>
-        <translation>Γραμμή κύλισης πλέγματος συνεδριών</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalTile</name>
-    <message>
-        <source>Session</source>
-        <translation>Συνεδρία</translation>
-    </message>
-    <message>
-        <source>%1 is offline</source>
-        <translation>%1: εκτός σύνδεσης</translation>
-    </message>
-    <message>
-        <source>Remote computer</source>
-        <translation>Απομακρυσμένος υπολογιστής</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Εκτός σύνδεσης</translation>
-    </message>
-    <message>
-        <source>This session is not available now.</source>
-        <translation>Αυτή η συνεδρία δεν είναι διαθέσιμη τώρα.</translation>
-    </message>
-    <message>
-        <source>%1 session</source>
-        <translation>Συνεδρία %1</translation>
-    </message>
-    <message>
-        <source>Renames the session</source>
-        <translation>Μετονομάζει τη συνεδρία</translation>
-    </message>
-    <message>
-        <source>Rename</source>
-        <translation>Μετονομασία</translation>
-    </message>
-    <message>
-        <source>Session name</source>
-        <translation>Όνομα συνεδρίας</translation>
-    </message>
-    <message>
-        <source>%1 on %2</source>
-        <translation>%1 στο %2</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>Συνομιλία</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>Τερματικό</translation>
-    </message>
-    <message>
-        <source>Actions</source>
-        <translation>Ενέργειες</translation>
-    </message>
-    <message>
-        <source>Session action failed</source>
-        <translation>Η ενέργεια συνεδρίας απέτυχε</translation>
-    </message>
-    <message>
-        <source>Minimize</source>
-        <translation>Ελαχιστοποίηση</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>Επιστροφή στα πλακίδια</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>Ζουμ</translation>
-    </message>
-    <message>
-        <source>Close session</source>
-        <translation>Κλείσιμο συνεδρίας</translation>
-    </message>
-    <message>
-        <source>The session closed.</source>
-        <translation>Η συνεδρία έκλεισε.</translation>
-    </message>
-    <message>
-        <source>Picture sent to %1</source>
-        <translation>Η εικόνα στάλθηκε στο %1</translation>
-    </message>
-    <message>
-        <source>Sending picture to %1</source>
-        <translation>Αποστολή εικόνας στο %1</translation>
-    </message>
-    <message>
-        <source>%1%</source>
-        <translation>%1%</translation>
-    </message>
-    <message>
-        <source>Connecting</source>
-        <translation>Γίνεται σύνδεση</translation>
-    </message>
-    <message>
-        <source>Connecting to the session</source>
-        <translation>Γίνεται σύνδεση με τη συνεδρία</translation>
-    </message>
-    <message>
-        <source>The session opens when its computer is back.</source>
-        <translation>Η συνεδρία θα ανοίξει όταν επιστρέψει ο υπολογιστής της.</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>Αφύπνιση…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>Αφύπνιση</translation>
-    </message>
-    <message>
-        <source>The session opens when the connection is back.</source>
-        <translation>Η συνεδρία θα ανοίξει όταν επανέλθει η σύνδεση.</translation>
-    </message>
-    <message>
-        <source>This session is not available</source>
-        <translation>Αυτή η συνεδρία δεν είναι διαθέσιμη</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>Δοκιμάστε ξανά</translation>
-    </message>
-    <message>
-        <source>The session could not connect again.</source>
-        <translation>Η συνεδρία δεν μπόρεσε να επανασυνδεθεί.</translation>
-    </message>
-    <message>
-        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
-        <translation>Το %1 ξεκίνησε χειροκίνητα και δεν βλέπει το Kodosi. Την επόμενη φορά, ξεκινήστε το από το Kodosi.</translation>
-    </message>
-    <message>
-        <source>%1 joined</source>
-        <translation>Μπήκε ο χρήστης %1</translation>
-    </message>
-    <message>
-        <source>Full control</source>
-        <translation>Πλήρης έλεγχος</translation>
-    </message>
-    <message>
-        <source>Dismiss</source>
-        <translation>Κλείσιμο</translation>
-    </message>
-    <message>
-        <source>Copy</source>
-        <translation>Αντιγραφή</translation>
-    </message>
-    <message>
-        <source>Paste</source>
-        <translation>Επικόλληση</translation>
-    </message>
-    <message>
-        <source>Lines added: %1. Lines removed: %2.</source>
-        <translation>Γραμμές που προστέθηκαν: %1. Γραμμές που αφαιρέθηκαν: %2.</translation>
-    </message>
-    <message>
-        <source>Show the changes</source>
-        <translation>Εμφάνιση των αλλαγών</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>Συνέχεια</translation>
-    </message>
-    <message>
-        <source>Closing</source>
-        <translation>Κλείσιμο</translation>
-    </message>
-    <message>
-        <source>No access</source>
-        <translation>Χωρίς πρόσβαση</translation>
-    </message>
-    <message>
-        <source>Open devices</source>
-        <translation>Άνοιγμα συσκευών</translation>
     </message>
 </context>
 <context>
@@ -5653,6 +5653,79 @@
     </message>
 </context>
 <context>
+    <name>kodosi::SessionChat</name>
+    <message>
+        <source>Kodosi cannot read this picture.</source>
+        <translation>Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</translation>
+    </message>
+    <message>
+        <source>A message takes up to 8 pictures, 32 MB in all.</source>
+        <translation>Ένα μήνυμα παίρνει έως 8 εικόνες, συνολικά έως 32 MB.</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>Έγκριση</translation>
+    </message>
+    <message>
+        <source>Approve, and ask before each change</source>
+        <translation>Έγκριση, με ερώτηση πριν από κάθε αλλαγή</translation>
+    </message>
+    <message>
+        <source>Approve, and allow its edits</source>
+        <translation>Έγκριση, με άδεια για τις αλλαγές του</translation>
+    </message>
+    <message>
+        <source>Approve, and use the safety check</source>
+        <translation>Έγκριση, με τον έλεγχο ασφαλείας</translation>
+    </message>
+    <message>
+        <source>Approve, and ask nothing</source>
+        <translation>Έγκριση, χωρίς ερωτήσεις</translation>
+    </message>
+    <message>
+        <source>Approve, and let helpers work alone</source>
+        <translation>Έγκριση, με βοηθούς που δουλεύουν μόνοι</translation>
+    </message>
+    <message>
+        <source>Leave plan mode</source>
+        <translation>Έξοδος από τη λειτουργία σχεδίου</translation>
+    </message>
+    <message>
+        <source>writing</source>
+        <translation>γράφει</translation>
+    </message>
+    <message>
+        <source>compacting</source>
+        <translation>συμπτύσσει τη συνομιλία</translation>
+    </message>
+    <message>
+        <source>thinking</source>
+        <translation>σκέφτεται</translation>
+    </message>
+    <message>
+        <source>%1 of %2 tokens</source>
+        <translation>%1 από %2 tokens</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n steps</source>
+        <translation>
+            <numerusform>%n βήμα</numerusform>
+            <numerusform>%n βήματα</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>worked for %1</source>
+        <translation>δούλεψε για %1</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::SessionNotifications</name>
+    <message>
+        <source>Session</source>
+        <translation>Συνεδρία</translation>
+    </message>
+</context>
+<context>
     <name>kodosi::ShortcutsModel</name>
     <message>
         <source>New session</source>
@@ -5741,79 +5814,6 @@
     <message>
         <source>Full screen</source>
         <translation>Πλήρης οθόνη</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalChat</name>
-    <message>
-        <source>Kodosi cannot read this picture.</source>
-        <translation>Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</translation>
-    </message>
-    <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>Ένα μήνυμα παίρνει έως 8 εικόνες, συνολικά έως 32 MB.</translation>
-    </message>
-    <message>
-        <source>Approve</source>
-        <translation>Έγκριση</translation>
-    </message>
-    <message>
-        <source>Approve, and ask before each change</source>
-        <translation>Έγκριση, με ερώτηση πριν από κάθε αλλαγή</translation>
-    </message>
-    <message>
-        <source>Approve, and allow its edits</source>
-        <translation>Έγκριση, με άδεια για τις αλλαγές του</translation>
-    </message>
-    <message>
-        <source>Approve, and use the safety check</source>
-        <translation>Έγκριση, με τον έλεγχο ασφαλείας</translation>
-    </message>
-    <message>
-        <source>Approve, and ask nothing</source>
-        <translation>Έγκριση, χωρίς ερωτήσεις</translation>
-    </message>
-    <message>
-        <source>Approve, and let helpers work alone</source>
-        <translation>Έγκριση, με βοηθούς που δουλεύουν μόνοι</translation>
-    </message>
-    <message>
-        <source>Leave plan mode</source>
-        <translation>Έξοδος από τη λειτουργία σχεδίου</translation>
-    </message>
-    <message>
-        <source>writing</source>
-        <translation>γράφει</translation>
-    </message>
-    <message>
-        <source>compacting</source>
-        <translation>συμπτύσσει τη συνομιλία</translation>
-    </message>
-    <message>
-        <source>thinking</source>
-        <translation>σκέφτεται</translation>
-    </message>
-    <message>
-        <source>%1 of %2 tokens</source>
-        <translation>%1 από %2 tokens</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n steps</source>
-        <translation>
-            <numerusform>%n βήμα</numerusform>
-            <numerusform>%n βήματα</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>worked for %1</source>
-        <translation>δούλεψε για %1</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>Συνεδρία</translation>
     </message>
 </context>
 <context>

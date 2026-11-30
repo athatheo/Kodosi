@@ -12,7 +12,7 @@ internal static class DeviceEndpoints
         api.MapPost("/me/devices/challenge", (SignedIn me, DeviceService devices) => Results.Ok(devices.CreateChallenge(me.User.Id)))
             .RequireRateLimiting(RateLimits.Challenge);
         api.MapPost("/me/device-sessions", async (DeviceService.OpenDeviceSession body, SignedIn me, DeviceService devices, CancellationToken ct) =>
-            Results.Ok(await devices.OpenSessionAsync(me.User.Id, body, ct))).RequireRateLimiting(RateLimits.Challenge);
+            Results.Ok(await devices.OpenDeviceSessionAsync(me.User.Id, body, ct))).RequireRateLimiting(RateLimits.Challenge);
         api.MapPost("/me/devices", async (DeviceService.RegisterDevice body, SignedIn me, DeviceService devices, CancellationToken ct) =>
         {
             await devices.EnrollAsync(me.User.Id, body, ct);

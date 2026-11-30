@@ -783,7 +783,7 @@ static jbyteArray encode_paste(JNIEnv *env, Kernel *kernel, char *text, size_t l
     return array;
 }
 
-JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeCreate(JNIEnv *env, jclass type) {
+JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeCreate(JNIEnv *env, jclass type) {
     pthread_mutex_lock(&platform_lock);
     if (kernel_class == NULL) {
         (*env)->GetJavaVM(env, &java_vm);
@@ -801,7 +801,7 @@ JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeCr
     return (jlong)(intptr_t)kernel;
 }
 
-JNIEXPORT void JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeDestroy(JNIEnv *env, jclass type,
+JNIEXPORT void JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeDestroy(JNIEnv *env, jclass type,
                                                                                      jlong handle) {
     (void)env;
     (void)type;
@@ -811,7 +811,7 @@ JNIEXPORT void JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeDes
     free(kernel);
 }
 
-JNIEXPORT jint JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeInstall(JNIEnv *env, jclass type,
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeInstall(JNIEnv *env, jclass type,
                                                                                      jlong handle, jobject snapshot,
                                                                                      jlong next_sequence, jint rows,
                                                                                      jint cols, jboolean console) {
@@ -828,7 +828,7 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeIns
     return result;
 }
 
-JNIEXPORT jint JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeWrite(JNIEnv *env, jclass type,
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeWrite(JNIEnv *env, jclass type,
                                                                                    jlong handle, jobject data,
                                                                                    jlong sequence) {
     (void)type;
@@ -844,7 +844,7 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeWri
     return result;
 }
 
-JNIEXPORT jint JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeResize(JNIEnv *env, jclass type,
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeResize(JNIEnv *env, jclass type,
                                                                                     jlong handle, jlong at_sequence,
                                                                                     jint rows, jint cols,
                                                                                     jint cell_width, jint cell_height) {
@@ -868,7 +868,7 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeRes
     return result;
 }
 
-JNIEXPORT void JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeLook(JNIEnv *env, jclass type,
+JNIEXPORT void JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeLook(JNIEnv *env, jclass type,
                                                                                   jlong handle, jboolean light) {
     (void)env;
     (void)type;
@@ -882,7 +882,7 @@ JNIEXPORT void JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeLoo
     pthread_mutex_unlock(&kernel->lock);
 }
 
-JNIEXPORT jint JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeFrame(JNIEnv *env, jclass type,
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeFrame(JNIEnv *env, jclass type,
                                                                                    jlong handle, jobject buffer) {
     (void)type;
     Kernel *kernel = kernel_of(handle);
@@ -900,7 +900,7 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeFra
     return result;
 }
 
-JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeEncodeKey(JNIEnv *env, jclass type,
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeEncodeKey(JNIEnv *env, jclass type,
                                                                                              jlong handle, jint key,
                                                                                              jint modifiers,
                                                                                              jstring text) {
@@ -916,7 +916,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nat
     return encoded;
 }
 
-JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeEncodePaste(JNIEnv *env, jclass type,
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeEncodePaste(JNIEnv *env, jclass type,
                                                                                                jlong handle,
                                                                                                jbyteArray text) {
     (void)type;
@@ -934,7 +934,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nat
     return encoded;
 }
 
-JNIEXPORT jboolean JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeScroll(JNIEnv *env, jclass type,
+JNIEXPORT jboolean JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeScroll(JNIEnv *env, jclass type,
                                                                                         jlong handle, jint rows) {
     (void)env;
     (void)type;
@@ -980,7 +980,7 @@ static GhosttyResult viewport_ref(Kernel *kernel, jint column, jint row, Ghostty
     return ghostty_terminal_grid_ref(kernel->terminal, point, ref);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeLink(
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeLink(
     JNIEnv *env, jclass type, jlong handle, jint column, jint row) {
     (void)type;
     Kernel *kernel = kernel_of(handle);
@@ -1001,7 +1001,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nat
     return result;
 }
 
-JNIEXPORT void JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeSelect(
+JNIEXPORT void JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeSelect(
     JNIEnv *env, jclass type, jlong handle, jint column, jint row, jboolean word) {
     (void)env;
     (void)type;
@@ -1037,7 +1037,7 @@ JNIEXPORT void JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeSel
     pthread_mutex_unlock(&kernel->lock);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeSelected(
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeSelected(
     JNIEnv *env, jclass type, jlong handle) {
     (void)type;
     Kernel *kernel = kernel_of(handle);
@@ -1065,7 +1065,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nat
     return result;
 }
 
-JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeMouse(
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeMouse(
     JNIEnv *env, jclass type, jlong handle, jint action, jfloat x, jfloat y, jint width, jint height,
     jint cell_width, jint cell_height, jint button, jint modifiers) {
     (void)type;
@@ -1103,7 +1103,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nat
     return result;
 }
 
-JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeClipboard(
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeClipboard(
     JNIEnv *env, jclass type, jlong handle) {
     (void)type;
     Kernel *kernel = kernel_of(handle);
@@ -1128,7 +1128,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nat
     return result;
 }
 
-JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeTick(
+JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeTick(
     JNIEnv *env, jclass type, jlong handle, jlong now) {
     (void)env;
     (void)type;
@@ -1146,7 +1146,7 @@ JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeTi
     return result;
 }
 
-JNIEXPORT jlongArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeImages(
+JNIEXPORT jlongArray JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeImages(
     JNIEnv *env, jclass type, jlong handle) {
     (void)type;
     Kernel *kernel = kernel_of(handle);
@@ -1207,7 +1207,7 @@ JNIEXPORT jlongArray JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nat
     return result;
 }
 
-JNIEXPORT jobject JNICALL Java_com_kodosi_mobile_terminals_TerminalKernel_nativeImage(
+JNIEXPORT jobject JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeImage(
     JNIEnv *env, jclass type, jlong handle, jlong id, jlong expected_generation, jlong maximum_pixels) {
     (void)type;
     Kernel *kernel = kernel_of(handle);

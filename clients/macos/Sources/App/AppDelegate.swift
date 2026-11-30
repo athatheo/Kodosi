@@ -233,7 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     ) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
         dependencies.showWindow()
-        if let terminal = response.notification.request.content.userInfo[TerminalNotifications.terminalKey] as? String {
+        if let terminal = response.notification.request.content.userInfo[SessionNotifications.terminalKey] as? String {
             dependencies.openNotification(of: terminal)
         }
     }

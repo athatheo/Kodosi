@@ -2,7 +2,7 @@ package com.kodosi.mobile
 
 import android.content.Context
 import com.kodosi.mobile.runtime.Words
-import com.kodosi.mobile.terminals.TerminalWords
+import com.kodosi.mobile.sessions.TerminalWords
 
 class AndroidWords(private val context: Context) :
     Words,
@@ -14,9 +14,9 @@ class AndroidWords(private val context: Context) :
     override val signInEnded: String get() = context.getString(R.string.sign_in_ended)
     override val accountDeleted: String get() = context.getString(R.string.account_deleted)
     override val outcomeUnknown: String get() = context.getString(R.string.outcome_unknown)
-    override val fellBehind: String get() = context.getString(R.string.terminal_fell_behind)
-    override val couldNotConnect: String get() = context.getString(R.string.terminal_could_not_connect)
-    override val invalidControl: String get() = context.getString(R.string.terminal_invalid_control)
+    override val fellBehind: String get() = context.getString(R.string.session_fell_behind)
+    override val couldNotConnect: String get() = context.getString(R.string.session_could_not_connect)
+    override val invalidControl: String get() = context.getString(R.string.session_invalid_control)
     val storage: String get() = context.getString(R.string.storage_failed)
     val damaged: String get() = context.getString(R.string.runtime_damaged)
     val couldNotStart: String get() = context.getString(R.string.runtime_could_not_start)

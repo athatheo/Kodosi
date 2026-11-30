@@ -39,7 +39,7 @@ struct ChatPictureDrop: Transferable {
     }
 }
 
-extension TerminalChat {
+extension SessionChat {
     /// The person has words to send, or pictures while no question of the agent waits, which only
     /// words answer.
     var unsent: Bool {
@@ -69,7 +69,7 @@ struct ChatPictureTiles: View {
 /// The pictures that go with the next message, each with a key that takes it out.
 struct ChatDraftPictures: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -131,7 +131,7 @@ private struct ChatDraftPictureView: View {
     /// Picks pictures from the photo library for the next message.
     struct ChatPictureKey: View {
         @Environment(\.theme) private var theme
-        let chat: TerminalChat
+        let chat: SessionChat
         @State private var picking = false
         @State private var picked: [PhotosPickerItem] = []
 
@@ -165,13 +165,13 @@ private struct ChatDraftPictureView: View {
 
 extension View {
     /// A picture dropped on the chat goes with the next message.
-    func takesPictures(_ chat: TerminalChat) -> some View {
+    func takesPictures(_ chat: SessionChat) -> some View {
         modifier(ChatPictureDropping(chat: chat))
     }
 }
 
 private struct ChatPictureDropping: ViewModifier {
-    let chat: TerminalChat
+    let chat: SessionChat
     @State private var targeted = false
 
     func body(content: Content) -> some View {
@@ -191,7 +191,7 @@ private struct ChatPictureDropping: ViewModifier {
     /// Paste in the composer adds the pictures on the pasteboard to the next message: picture files,
     /// or a picture without words. Words paste into the draft as usual.
     struct ChatPicturePaste: ViewModifier {
-        let chat: TerminalChat
+        let chat: SessionChat
         let focused: Bool
         @State private var monitor: Any?
 

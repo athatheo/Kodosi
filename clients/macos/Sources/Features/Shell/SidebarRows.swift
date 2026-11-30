@@ -153,7 +153,7 @@ struct SidebarFolderHeader: View {
                     FoldTriangle(collapsed: collapsed)
                     Spacer(minLength: 4)
                     if collapsed {
-                        TerminalFoldMarks(sessions: group.sessions)
+                        SessionFoldMarks(sessions: group.sessions)
                     }
                 }
                 .padding(.leading, SidebarIndent.header).padding(.trailing, 4).frame(height: 24).contentShape(Rectangle())
@@ -242,7 +242,7 @@ struct SidebarComputerHeader: View {
                 FoldTriangle(collapsed: collapsed)
                 Spacer(minLength: 4)
                 if collapsed {
-                    TerminalFoldMarks(sessions: group.folders.flatMap(\.sessions))
+                    SessionFoldMarks(sessions: group.folders.flatMap(\.sessions))
                 }
             }
             .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
@@ -270,7 +270,7 @@ struct SidebarComputerHeader: View {
     }
 }
 
-struct SidebarTerminalRow: View {
+struct SidebarSessionRow: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false

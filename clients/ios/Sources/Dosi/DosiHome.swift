@@ -11,7 +11,7 @@ struct DosiHome: View {
     var body: some View {
         DosiScreen()
             .environment(place)
-            .navigationDestination(for: TerminalRoute.self) { TerminalScreen(sessionId: $0.sessionId) }
+            .navigationDestination(for: SessionRoute.self) { SessionScreen(sessionId: $0.sessionId) }
             .navigationDestination(for: ProjectRoute.self) { ProjectScreen(projectId: $0.projectId) }
     }
 
@@ -34,7 +34,7 @@ struct DosiHome: View {
         switch target.kind {
         case .terminal:
             if let session = referred(target.value, in: model.terminals.sessions, id: \.id, name: \.name) {
-                openRoute(TerminalRoute(sessionId: session.id))
+                openRoute(SessionRoute(sessionId: session.id))
             }
         case .project:
             if let project = referred(target.value, in: model.projects.entries, id: \.id, name: \.name) {

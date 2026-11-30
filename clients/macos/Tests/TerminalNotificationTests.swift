@@ -82,7 +82,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
 
 @Test func `the runtime's call posts its terminal also while Kodosi is in front, as loud as its cue says`() async throws {
     let driver = NotificationDriver()
-    let defaults = try #require(EphemeralUserDefaults(prefix: "TerminalAlert"))
+    let defaults = try #require(EphemeralUserDefaults(prefix: "SessionAlert"))
     let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
     let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap, notificationDriver: driver)
     defer { app.shutdownProcess() }
@@ -176,7 +176,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
 
 @Test func `terminal notification pending authorization cannot cross restart or account`() async throws {
     let driver = NotificationDriver(delaysAuthorization: true)
-    let notifications = TerminalNotifications(driver: driver)
+    let notifications = SessionNotifications(driver: driver)
     let session = try runtimeSession(kind: "local", connection: "local")
     notifications.reconcile(sessions: [session], accountEpoch: 1)
     notifications.post(title: nil, body: "old", session: session, cue: .banner)
@@ -198,7 +198,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
 
 @Test func `terminal notification coalesces and bounds inflight work`() async throws {
     let driver = NotificationDriver(delaysDelivery: true)
-    let notifications = TerminalNotifications(driver: driver)
+    let notifications = SessionNotifications(driver: driver)
     let sessions = try (0 ..< 40).map { _ in try runtimeSession(UUIDv7.generate(), kind: "local", connection: "local") }
     notifications.reconcile(sessions: sessions, accountEpoch: 1)
     for session in sessions {
@@ -214,7 +214,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
 
 @Test func `terminal notification withdraws on replacement and on another account`() async throws {
     let driver = NotificationDriver()
-    let notifications = TerminalNotifications(driver: driver)
+    let notifications = SessionNotifications(driver: driver)
     let session = try runtimeSession(kind: "local", connection: "local")
     notifications.reconcile(sessions: [session], accountEpoch: 1)
     notifications.post(title: nil, body: "ready", session: session, cue: .banner)

@@ -7,12 +7,12 @@
 #include "canvas/CanvasWeb.hpp"
 #include "logging/QtLogForwarder.hpp"
 #include "platform/Presence.hpp"
-#include "platform/TerminalNotifications.hpp"
+#include "platform/SessionNotifications.hpp"
 #include "runtime/RuntimeBridge.hpp"
 #include "presentation/AppearanceModel.hpp"
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/ChatProse.hpp"
-#include "presentation/TerminalChat.hpp"
+#include "presentation/SessionChat.hpp"
 #include "presentation/CanvasModel.hpp"
 #include "presentation/ConversationHistoryModel.hpp"
 #include "presentation/DesktopSettings.hpp"
@@ -21,7 +21,7 @@
 #include "presentation/ProviderFilesModel.hpp"
 #include "presentation/SessionCatalogModel.hpp"
 #include "presentation/ShortcutsModel.hpp"
-#include "presentation/TerminalTilingLayoutModel.hpp"
+#include "presentation/SessionTilingLayoutModel.hpp"
 #include "presentation/Workspace.hpp"
 #include "platform/DesktopFileIntegration.hpp"
 #include "platform/DesktopTray.hpp"
@@ -180,7 +180,7 @@ int main(int argc, char* argv[])
     desktop.attachCanvas(&canvas);
     kodosi::CanvasDocuments documents(runtime, runtime, sessions);
     kodosi::Notes notes(runtime);
-    kodosi::TerminalChats chats(documents, sessions);
+    kodosi::SessionChats chats(documents, sessions);
     kodosi::ChatProse prose;
     kodosi::CanvasWeb canvasWeb(canvas);
     kodosi::ConversationHistoryModel history(runtime);
@@ -195,7 +195,7 @@ int main(int argc, char* argv[])
     QObject::connect(&shortcuts, &kodosi::ShortcutsModel::keysChanged, &shortcuts,
         [&] { kodosi::TerminalView::setAppKeys(shortcuts.taken()); });
     kodosi::DesktopFileIntegration files;
-    kodosi::TerminalTilingLayoutModel tiling;
+    kodosi::SessionTilingLayoutModel tiling;
     const auto followStage = [&] {
         tiling.setStagedSessionIds(desktop.stagedSessionIds());
         tiling.setSelectedSessionId(desktop.selectedSessionId());
@@ -212,7 +212,7 @@ int main(int argc, char* argv[])
             window != nullptr ? window->devicePixelRatio() : qApp->devicePixelRatio());
     });
     kodosi::SystemNotificationDriver notifications;
-    kodosi::TerminalNotifications terminalNotifications(sessions, notifications);
+    kodosi::SessionNotifications terminalNotifications(sessions, notifications);
     terminalNotifications.setNotifies(desktopSettings.notifies());
     QObject::connect(&desktopSettings, &kodosi::DesktopSettings::settingsChanged, &terminalNotifications,
         [&] { terminalNotifications.setNotifies(desktopSettings.notifies()); });
@@ -327,7 +327,7 @@ int main(int argc, char* argv[])
         else
             workspace.setError(kodosi::DeepLinkRouter::userMessage(activation.route->error));
     };
-    QObject::connect(&terminalNotifications, &kodosi::TerminalNotifications::sessionRequested, &app,
+    QObject::connect(&terminalNotifications, &kodosi::SessionNotifications::sessionRequested, &app,
         [&](const QString& id, const QString& token) { workspace.sessionActions().openNotified(id, token); });
     QObject::connect(&workspace, &kodosi::Workspace::showRequested, &app, [&](const QString& id) {
         if (workspace.sessionActions().activate(id))

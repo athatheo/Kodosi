@@ -58,7 +58,7 @@ import com.kodosi.mobile.ui.Radius
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChatSettingsSheet(chat: TerminalChat, settings: List<ChatSetting>, dismiss: () -> Unit) {
+internal fun ChatSettingsSheet(chat: SessionChat, settings: List<ChatSetting>, dismiss: () -> Unit) {
     val colors = KodosiTheme.colors
     val finding = rememberTextFieldState()
     LaunchedEffect(chat) { chat.askSettings() }

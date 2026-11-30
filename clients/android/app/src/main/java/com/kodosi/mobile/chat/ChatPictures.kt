@@ -182,7 +182,7 @@ internal class DockPictures(
 
 /** The pictures of the dock, which the picture key takes from the system's photo picker. */
 @Composable
-internal fun rememberDockPictures(chat: TerminalChat): DockPictures {
+internal fun rememberDockPictures(chat: SessionChat): DockPictures {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val side = with(LocalDensity.current) { DraftThumbnailSide.roundToPx() }

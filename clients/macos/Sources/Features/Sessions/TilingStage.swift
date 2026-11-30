@@ -52,13 +52,13 @@ struct TilingStage: View {
     }
 
     private func tiles(alone: Bool) -> some View {
-        TerminalTilesLayout {
+        SessionTilesLayout {
             ForEach(presentedSessionIds, id: \.self) { id in
                 if let session = deps.session(id) {
                     let visible = workbench.focusedSessionId == nil || workbench.focusedSessionId == id
                     SessionTileView(session: session, isFocused: workbench.focusedSessionId == id)
                         .disabled(!visible)
-                        .layoutValue(key: TerminalTileVisibility.self, value: visible)
+                        .layoutValue(key: SessionTileVisibility.self, value: visible)
                         .opacity(visible ? 1 : 0).allowsHitTesting(visible).accessibilityHidden(!visible)
                         // Showing a hidden tile also enables its keys, whose enable animation would
                         // then move them in from the corner of the window.
@@ -75,7 +75,7 @@ struct TilingStage: View {
                                 .opacity(dropTarget == id ? 1 : 0)
                                 .allowsHitTesting(false)
                         }
-                        .dropDestination(for: TerminalDrag.self) { items, _ in
+                        .dropDestination(for: SessionDrag.self) { items, _ in
                             guard let dragged = items.first?.sessionId else { return false }
                             return withAnimation(theme.motion.spring) { deps.place(dragged, at: id) }
                         } isTargeted: { targeted in

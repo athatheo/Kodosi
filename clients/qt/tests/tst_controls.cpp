@@ -432,11 +432,11 @@ void ControlsTest::terminalTilesAskBeforeAClipboardReadOnlyInAnotherPersonsTermi
             width: 720; height: 480; visible: true
             Row {
                 anchors.fill: parent
-                TerminalTile {
+                SessionTile {
                     width: 360; height: 480
                     sessionId: "0198aaaa-0000-7000-8000-000000000001"
                 }
-                TerminalTile {
+                SessionTile {
                     width: 360; height: 480
                     sessionId: "0198aaaa-0000-7000-8000-000000000002"
                 }
@@ -503,7 +503,7 @@ void ControlsTest::terminalCloseConfirmsAndMinimizeOnlyHidesView()
         import Kodosi 1.0
         ApplicationWindow {
             width: 720; height: 480; visible: true
-            TerminalTile {
+            SessionTile {
                 anchors.fill: parent
                 sessionId: "0198aaaa-0000-7000-8000-000000000001"
             }
@@ -576,7 +576,7 @@ void ControlsTest::leavingTerminalsLeavesNoDeferredWork()
     kodosi::Workspace workspace(commands, sessions, desktop, settings);
     kodosi::AgentLauncherModel launcher(commands);
     kodosi::DesktopFileIntegration files;
-    kodosi::TerminalTilingLayoutModel tiling;
+    kodosi::SessionTilingLayoutModel tiling;
     const auto followStage = [&] {
         tiling.setStagedSessionIds(desktop.stagedSessionIds());
         tiling.setSelectedSessionId(desktop.selectedSessionId());
@@ -605,7 +605,7 @@ void ControlsTest::leavingTerminalsLeavesNoDeferredWork()
     kodosi::qml::provide<kodosi::qml::SessionActionsModelForeign>(engine, workspace.sessionActions());
     kodosi::qml::provide<kodosi::qml::AgentLauncherModelForeign>(engine, launcher);
     kodosi::qml::provide<kodosi::qml::DesktopFileIntegrationForeign>(engine, files);
-    kodosi::qml::provide<kodosi::qml::TerminalTilingLayoutModelForeign>(engine, tiling);
+    kodosi::qml::provide<kodosi::qml::SessionTilingLayoutModelForeign>(engine, tiling);
     kodosi::qml::provide<kodosi::qml::TerminalSurfaceControllerForeign>(engine, surfaces);
     kodosi::qml::provide<kodosi::qml::CanvasModelForeign>(engine, canvas);
     QQmlComponent component(&engine);
@@ -619,7 +619,7 @@ void ControlsTest::leavingTerminalsLeavesNoDeferredWork()
             Loader {
                 anchors.fill: parent
                 active: Models.DesktopState.activeView === Models.DesktopState.Sessions
-                sourceComponent: TerminalStage {}
+                sourceComponent: SessionStage {}
             }
         }
     )", {});

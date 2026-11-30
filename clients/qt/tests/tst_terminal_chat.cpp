@@ -1,7 +1,7 @@
 #include "SessionFixture.hpp"
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/ChatProse.hpp"
-#include "presentation/TerminalChat.hpp"
+#include "presentation/SessionChat.hpp"
 #include "runtime/RuntimeBridge.hpp"
 
 #include <QBuffer>
@@ -95,8 +95,8 @@ struct OpenChat {
     Commands commands;
     kodosi::SessionCatalogModel sessions;
     kodosi::CanvasDocuments documents { commands, commands, sessions };
-    kodosi::TerminalChats chats { documents, sessions };
-    kodosi::TerminalChat* chat = chats.chat(test::id(1));
+    kodosi::SessionChats chats { documents, sessions };
+    kodosi::SessionChat* chat = chats.chat(test::id(1));
     QString pipe;
     int sequence = 0;
 
@@ -154,7 +154,7 @@ private slots:
         Commands commands;
         kodosi::SessionCatalogModel sessions;
         kodosi::CanvasDocuments documents(commands, commands, sessions);
-        kodosi::TerminalChats chats(documents, sessions);
+        kodosi::SessionChats chats(documents, sessions);
         auto* chat = chats.chat(test::id(1));
         QCOMPARE(chats.chat(test::id(1)), chat);
         chat->watch();
@@ -196,7 +196,7 @@ private slots:
         Commands commands;
         kodosi::SessionCatalogModel sessions;
         kodosi::CanvasDocuments documents(commands, commands, sessions);
-        kodosi::TerminalChats chats(documents, sessions);
+        kodosi::SessionChats chats(documents, sessions);
         auto* chat = chats.chat(test::id(1));
         chat->watch();
         const auto pipe = commands.of(QStringLiteral("document.open")).first().value(QStringLiteral("pipe")).toString();

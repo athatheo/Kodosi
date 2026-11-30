@@ -40,8 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.fields
-import com.kodosi.mobile.terminals.RuntimeSession
-import com.kodosi.mobile.terminals.sign
+import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.sessions.sign
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppSymbol
@@ -208,9 +208,9 @@ private fun ProjectCard(
                 }
                 Text(
                     if (sessions.isEmpty()) {
-                        stringResource(R.string.no_terminals_yet)
+                        stringResource(R.string.no_sessions_yet)
                     } else {
-                        pluralStringResource(R.plurals.terminal_count, sessions.size, sessions.size)
+                        pluralStringResource(R.plurals.session_count, sessions.size, sessions.size)
                     },
                     style = KodosiType.caption,
                     color = colors.inkFaint

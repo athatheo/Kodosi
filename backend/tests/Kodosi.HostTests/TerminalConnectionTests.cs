@@ -257,12 +257,12 @@ public sealed class TerminalConnectionTests
         var (host, _) = Device(directory, device: "host"); var (other, _) = Device(directory, device: "other");
         await using var disposeHost = host; await using var disposeOther = other;
         directory.Register(host); directory.Register(other); directory.Host(host, state);
-        var status = new TerminalStatus("claude", "blocked", "permission");
+        var status = new SessionStatus("claude", "blocked", "permission");
         directory.Share(other, state.Id, state.IncarnationId, status);
         directory.Share(host, state.Id, Guid.CreateVersion7(), status);
         Assert.Null(directory.Live(state.Id).Status);
         directory.Share(host, state.Id, state.IncarnationId, status);
-        directory.Share(host, state.Id, state.IncarnationId, new TerminalStatus("claude", "blocked", "permission"));
+        directory.Share(host, state.Id, state.IncarnationId, new SessionStatus("claude", "blocked", "permission"));
         Assert.Equal(status, directory.Live(state.Id).Status);
         directory.Remove(host);
         Assert.Null(directory.Live(state.Id).Status);
@@ -273,11 +273,11 @@ public sealed class TerminalConnectionTests
     [Fact]
     public void ATerminalStatusCarriesOnlyTheAgentAndTheState()
     {
-        static TerminalStatus? Read(string status) => TerminalStatus.Checked(((StatusMessage)Wire.Decode(Encoding.UTF8.GetBytes(
+        static SessionStatus? Read(string status) => SessionStatus.Checked(((StatusMessage)Wire.Decode(Encoding.UTF8.GetBytes(
             $$"""{"incarnationId":"{{Guid.Empty}}","sessionId":"{{Guid.Empty}}","status":{{status}},"type":"status"}"""))).Status);
-        Assert.Equal(new TerminalStatus("claude", "blocked", "question"), Read("""{"kind":"question","program":"claude","state":"blocked"}"""));
-        Assert.Equal(new TerminalStatus("claude", "working", Account: 2), Read("""{"account":2,"program":"claude","state":"working"}"""));
-        Assert.Equal(new TerminalStatus("claude", "done", Attention: true), Read("""{"attention":true,"program":"claude","state":"done"}"""));
+        Assert.Equal(new SessionStatus("claude", "blocked", "question"), Read("""{"kind":"question","program":"claude","state":"blocked"}"""));
+        Assert.Equal(new SessionStatus("claude", "working", Account: 2), Read("""{"account":2,"program":"claude","state":"working"}"""));
+        Assert.Equal(new SessionStatus("claude", "done", Attention: true), Read("""{"attention":true,"program":"claude","state":"done"}"""));
         Assert.Null(Read("null"));
         foreach (var invalid in new[] { """{"state":"blocked","message":"Allow the command?"}""", """{"program":"Claude Code"}""" })
             Assert.ThrowsAny<Exception>(() => Read(invalid));
@@ -291,7 +291,7 @@ public sealed class TerminalConnectionTests
         var (friend, friendSocket) = Device(directory, device: "friend");
         await using var disposeComputer = computer; await using var disposePhone = phone; await using var disposeFriend = friend;
         directory.Register(computer); directory.Register(phone); directory.Register(friend); directory.Host(computer, state);
-        directory.Share(computer, state.Id, state.IncarnationId, new TerminalStatus("claude", "done", Attention: true));
+        directory.Share(computer, state.Id, state.IncarnationId, new SessionStatus("claude", "done", Attention: true));
 
         directory.NotifyTerminal(state.Id, state.IncarnationId, owner, "computer", [owner, friend.UserId]);
         Assert.True((await MessageAsync(phoneSocket, "terminal")).GetProperty("status").GetProperty("attention").GetBoolean());

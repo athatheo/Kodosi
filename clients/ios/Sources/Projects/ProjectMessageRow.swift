@@ -122,8 +122,8 @@ struct ProjectMessageRow: View {
                 }
             }
             if let terminal {
-                NavigationLink(value: TerminalRoute(sessionId: terminal.id)) {
-                    ProjectTerminalChip(name: terminal.name, sign: model.terminals.sign(of: terminal))
+                NavigationLink(value: SessionRoute(sessionId: terminal.id)) {
+                    ProjectSessionChip(name: terminal.name, sign: model.terminals.sign(of: terminal))
                         .touchTarget(Capsule())
                 }
                 .buttonStyle(PressScaleStyle())

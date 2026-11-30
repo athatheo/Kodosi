@@ -77,8 +77,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.AgentKind
-import com.kodosi.mobile.terminals.StatusForm
+import com.kodosi.mobile.sessions.AgentKind
+import com.kodosi.mobile.sessions.StatusForm
 import kotlin.time.Duration
 import kotlinx.coroutines.delay
 

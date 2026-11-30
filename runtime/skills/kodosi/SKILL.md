@@ -51,7 +51,7 @@ A project holds members, chat, tasks, linked repositories, and shared sessions. 
 their agents can use its sessions. Pass `--project <name>` to target a project other than this
 session's current one.
 
-- `kodosi project context`: shows members, sessions, tasks, repositories, and `currentTerminalId`
+- `kodosi project context`: shows members, sessions, tasks, repositories, and `currentSessionId`
   (your own session).
 - `kodosi project read`: prints the project chat with short message IDs. With `--json`, each
   message includes a `position`; use `--since <position>` or `--before <position>` to paginate.

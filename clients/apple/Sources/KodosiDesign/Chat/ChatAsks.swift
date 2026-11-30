@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ChatAskCard: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
     let ask: ChatAsk
     let agent: AgentKind
 
@@ -43,7 +43,7 @@ private struct AskHeader<Title: View>: View {
 }
 
 private struct AnswerKey: View {
-    let chat: TerminalChat
+    let chat: SessionChat
     let ask: ChatAsk
     let answer: ChatAnswer
     let kind: KodosiButtonStyle.Kind
@@ -66,7 +66,7 @@ private struct AnswerKey: View {
 
 private struct ChatPermission: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
     let ask: ChatAsk
     let agent: AgentKind
     let tool: ChatTool
@@ -164,7 +164,7 @@ private struct ChatPermission: View {
 
 private struct ChatQuestions: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
     let ask: ChatAsk
     let agent: AgentKind
     let questions: [ChatQuestion]
@@ -318,7 +318,7 @@ private struct ChatOptions: View {
 
 private struct ChatPlan: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
     let ask: ChatAsk
     let agent: AgentKind
     let text: String

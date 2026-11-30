@@ -21,7 +21,7 @@ final class AppModel {
     let commands: CommandSink
     let account: AccountStore
     let power: PowerStore
-    let terminals: TerminalStore
+    let terminals: SessionStore
     let projects: ProjectStore
     let people: PeopleStore
     let dosi: DosiStore
@@ -55,7 +55,7 @@ final class AppModel {
         self.runtime = runtime
         account = AccountStore(commands: commands, browser: "app")
         power = PowerStore(commands: commands)
-        terminals = TerminalStore(commands: commands, notices: notices, runtime: runtime)
+        terminals = SessionStore(commands: commands, notices: notices, runtime: runtime)
         projects = ProjectStore(commands: commands)
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)

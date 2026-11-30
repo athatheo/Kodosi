@@ -49,7 +49,7 @@ import com.kodosi.mobile.R
 import com.kodosi.mobile.account.AppLock
 import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.account.DeviceCode
-import com.kodosi.mobile.terminals.TerminalPreview
+import com.kodosi.mobile.sessions.TerminalPreview
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
@@ -304,7 +304,7 @@ fun SettingsScreen(
                 TerminalPreview(preferences.textSize)
             }
             item {
-                ListGroup(title = stringResource(R.string.terminals)) {
+                ListGroup(title = stringResource(R.string.sessions)) {
                     ListLine(stringResource(R.string.appearance), leading = {
                         IconTile(AppSymbol.APPEARANCE, TileTint.graphite)
                     }) {
@@ -359,7 +359,7 @@ fun SettingsScreen(
                         preferences.keepScreenOn,
                         { on -> model.preferences.update { it.copy(keepScreenOn = on) } },
                         leading = { IconTile(AppSymbol.SUN, TileTint.amber) },
-                        subtitle = stringResource(R.string.while_terminal_open)
+                        subtitle = stringResource(R.string.while_session_open)
                     )
                 }
             }
@@ -426,7 +426,7 @@ fun SettingsScreen(
                 item {
                     ListGroup {
                         MenuPicker(
-                            stringResource(R.string.next_to_terminals),
+                            stringResource(R.string.next_to_sessions),
                             stringResource(Place.companion(preferences.barCompanion).title),
                             Place.companions.map { it.kind to stringResource(it.title) },
                             leading = { IconTile(AppSymbol.DOCK, TileTint.graphite) }

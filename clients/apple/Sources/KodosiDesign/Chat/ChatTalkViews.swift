@@ -10,7 +10,7 @@ import SwiftUI
 /// `edit` ends it to change the words, and `send` sends words that the person typed before talking.
 struct ChatTalkArea<Composer: View>: View {
     let talk: ChatTalk
-    let chat: TerminalChat
+    let chat: SessionChat
     let stop: () -> Void
     let edit: () -> Void
     let send: () -> Void
@@ -34,7 +34,7 @@ struct ChatTalkArea<Composer: View>: View {
     }
 }
 
-extension TerminalChat {
+extension SessionChat {
     /// The person typed words that are not sent yet.
     var typed: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -44,7 +44,7 @@ extension TerminalChat {
 extension View {
     /// Talking stops when the chat can no longer take messages, leaves the screen or the app
     /// goes to the background; `sent` follows each message that talking sends.
-    func talking(_ talk: ChatTalk, in chat: TerminalChat, sent: @escaping () -> Void) -> some View {
+    func talking(_ talk: ChatTalk, in chat: SessionChat, sent: @escaping () -> Void) -> some View {
         modifier(ChatTalkLife(talk: talk, chat: chat, sent: sent))
     }
 }
@@ -53,7 +53,7 @@ private struct ChatTalkLife: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     let talk: ChatTalk
-    let chat: TerminalChat
+    let chat: SessionChat
     let sent: () -> Void
 
     func body(content: Content) -> some View {
@@ -106,7 +106,7 @@ struct TalkKey: View {
 private struct ChatTalkBar: View {
     @Environment(\.theme) private var theme
     let talk: ChatTalk
-    let chat: TerminalChat
+    let chat: SessionChat
     let stop: () -> Void
     let send: () -> Void
 
