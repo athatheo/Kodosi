@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.2.0</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="625.54" y2="625.54"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1534" x2="1534" y1="1030.79" y2="1150.12"/>
+  <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1666" x2="1666" y1="1030.79" y2="1150.12"/>
+ </g>
+ <g id="Symbols">
+  <g id="Regular-M" transform="matrix(1 0 0 1 1534 1126)">
+   <path d="M48.18 -81.98C23.39 -81.98 11 -69.59 11 -44.8L11 -25.66C11 -0.87 23.39 11.52 48.18 11.52L83.82 11.52C108.61 11.52 121 -0.87 121 -25.66L121 -44.8C121 -69.59 108.61 -81.98 83.82 -81.98ZM68.98 -55.27L72.19 -44.85C72.72 -43.14 73.91 -41.95 75.62 -41.42L86.04 -38.21C92.34 -36.26 92.34 -34.2 86.04 -32.25L75.62 -29.04C73.91 -28.51 72.72 -27.32 72.19 -25.6L68.98 -15.19C67.03 -8.89 64.97 -8.89 63.02 -15.19L59.81 -25.6C59.28 -27.32 58.09 -28.51 56.38 -29.04L45.96 -32.25C39.66 -34.2 39.66 -36.26 45.96 -38.21L56.38 -41.42C58.09 -41.95 59.28 -43.14 59.81 -44.85L63.02 -55.27C64.97 -61.57 67.03 -61.57 68.98 -55.27Z"/>
+  </g>
+ </g>
+</svg>
