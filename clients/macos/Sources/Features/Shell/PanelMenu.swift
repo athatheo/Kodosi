@@ -2,7 +2,7 @@ import KodosiDesign
 import SwiftUI
 
 enum PanelMenuIcon {
-    case symbol(String)
+    case symbol(KodosiIcon)
     case agent(AgentKind)
 }
 
@@ -40,7 +40,7 @@ struct PanelMenuRow<Trailing: View>: View {
                 Group {
                     switch icon {
                     case let .symbol(symbol):
-                        Image(systemName: symbol).font(scaled: 12.5, weight: .semibold)
+                        Image(icon: symbol).font(scaled: 12.5, weight: .semibold)
                             .foregroundStyle(iconColor(lit: lit))
                     case let .agent(kind):
                         AgentMark(kind: kind, size: 18, activity: .awake)

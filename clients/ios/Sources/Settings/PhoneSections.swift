@@ -17,26 +17,26 @@ struct TerminalSection: View {
         VStack(alignment: .leading, spacing: 14) {
             TerminalPreview(family: TerminalAppearance.fontFamily, size: CGFloat(size.points), lineHeight: 1.1, blinks: false)
             ListGroup(footer: "Larger text gives a terminal fewer columns while you type in it here.") {
-                ListRow(String(localized: "Appearance"), symbol: "circle.lefthalf.filled", tint: TileTint.graphite) {
+                ListRow(String(localized: "Appearance"), symbol: .appearance, tint: TileTint.graphite) {
                     SegmentedPill(selection: $themePreference, options: [
                         SegmentOption(value: ThemePreference.system.rawValue, title: String(localized: "Auto")),
-                        SegmentOption(value: ThemePreference.light.rawValue, title: String(localized: "Light"), symbol: "sun.max"),
-                        SegmentOption(value: ThemePreference.dark.rawValue, title: String(localized: "Dark"), symbol: "moon"),
+                        SegmentOption(value: ThemePreference.light.rawValue, title: String(localized: "Light"), symbol: .sun),
+                        SegmentOption(value: ThemePreference.dark.rawValue, title: String(localized: "Dark"), symbol: .moon),
                     ], compact: true, identifier: "settings.appearance")
                 }
-                ListRow(String(localized: "Size"), symbol: "textformat.size", tint: TileTint.teal) {
+                ListRow(String(localized: "Size"), symbol: .textSize, tint: TileTint.teal) {
                     SegmentedPill(selection: $textSize, options: TerminalAppearance.TextSize.allCases.map {
                         SegmentOption(value: $0.rawValue, title: $0.title)
                     }, compact: true, identifier: "settings.terminal.textSize")
                 }
-                ListRow(String(localized: "Title"), symbol: "text.alignleft", tint: TileTint.blue) {
+                ListRow(String(localized: "Title"), symbol: .align, tint: TileTint.blue) {
                     SegmentedPill(selection: $summaryFirst, options: [
                         SegmentOption(value: false, title: String(localized: "Name")),
                         SegmentOption(value: true, title: String(localized: "Summary")),
                     ], compact: true, identifier: "settings.terminal.title")
                 }
                 SwitchRow(String(localized: "Keep the screen on"), subtitle: String(localized: "While a session is open"),
-                          symbol: "sun.max", tint: TileTint.amber, isOn: $keepScreenOn)
+                          symbol: .sun, tint: TileTint.amber, isOn: $keepScreenOn)
                     .accessibilityIdentifier("settings.terminal.keepScreenOn")
             }
         }
@@ -67,22 +67,22 @@ struct BarSection: View {
         ListGroup(title: "Next to Sessions") {
             HStack(spacing: 8) {
                 // Sessions always has the first key, so its picture is no control.
-                face(MainTab.terminals.symbol)
+                face(MainTab.terminals.barKey)
                     .foregroundStyle(theme.colors.inkFaint)
                     .accessibilityLabel(Text(verbatim: MainTab.terminals.title))
                 ForEach(layout.slots.indices, id: \.self) { slot in
                     let place = layout.slots[slot]
                     Menu {
                         Picker(selection: Binding(get: { place }, set: { put($0, in: slot) })) {
-                            Label("None", systemImage: "minus").tag(BarPlace?.none)
+                            Label("None", icon: .remove).tag(BarPlace?.none)
                             ForEach(BarPlace.allCases, id: \.self) { choice in
-                                Label(choice.title, systemImage: choice.symbol).tag(BarPlace?.some(choice))
+                                Label(choice.title, icon: choice.symbol).tag(BarPlace?.some(choice))
                             }
                         } label: {
                             Text("Next to Sessions")
                         }
                     } label: {
-                        face(place?.symbol ?? "plus")
+                        face(place?.barKey ?? .add)
                     }
                     .buttonStyle(.kodosi(place == nil ? .ghost : .secondary))
                     .accessibilityLabel(Text("Next to Sessions"))
@@ -91,13 +91,13 @@ struct BarSection: View {
                 }
                 Menu {
                     Picker(selection: $layout.endsWithSettings) {
-                        Label("More", systemImage: "ellipsis").tag(false)
-                        Label(MainTab.settings.title, systemImage: MainTab.settings.symbol).tag(true)
+                        Label("More", icon: .more).tag(false)
+                        Label(MainTab.settings.title, icon: MainTab.settings.symbol).tag(true)
                     } label: {
                         Text("Next to Sessions")
                     }
                 } label: {
-                    face(layout.endsWithSettings ? MainTab.settings.symbol : "ellipsis")
+                    face(layout.endsWithSettings ? MainTab.settings.barKey : .placeMore)
                 }
                 .buttonStyle(.kodosi(.secondary))
                 .accessibilityLabel(Text("Next to Sessions"))
@@ -116,8 +116,8 @@ struct BarSection: View {
         layout = next
     }
 
-    private func face(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(scaled: 17, weight: .medium).frame(maxWidth: .infinity, minHeight: 24)
+    private func face(_ symbol: KodosiIcon) -> some View {
+        Image(icon: symbol).font(scaled: 17, weight: .medium).frame(maxWidth: .infinity, minHeight: 24)
     }
 }
 
@@ -131,7 +131,7 @@ struct NotificationsSection: View {
             SwitchRow(String(localized: "Your sessions"),
                       subtitle: denied ? String(localized: "Turn on notifications for Kodosi in Settings")
                           : String(localized: "When one waits for you, finishes or fails"),
-                      symbol: "bell.badge", tint: TileTint.orange,
+                      symbol: .bellBadge, tint: TileTint.orange,
                       isOn: Binding(get: { model.push.enabled && !denied }, set: { on in
                           if on, denied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                               openURL(url)
@@ -155,7 +155,7 @@ struct PrivacySection: View {
         ListGroup(title: "Privacy") {
             SwitchRow(title, subtitle: proof == nil ? String(localized: "Set a passcode on this device first")
                 : String(localized: "When Kodosi opens and after a minute away"),
-                symbol: symbol, tint: TileTint.green,
+                symbol: .lock, tint: TileTint.green,
                 isOn: Binding(get: { model.lock.enabled }, set: { on in Task { await model.lock.turn(on: on) } }))
                 .disabled(proof == nil)
                 .accessibilityIdentifier("settings.privacy.lock")
@@ -171,15 +171,6 @@ struct PrivacySection: View {
         case .touchID: String(localized: "Lock with Touch ID")
         case .opticID: String(localized: "Lock with Optic ID")
         case .passcode, nil: String(localized: "Lock with the passcode")
-        }
-    }
-
-    private var symbol: String {
-        switch proof {
-        case .faceID: "faceid"
-        case .touchID: "touchid"
-        case .opticID: "opticid"
-        case .passcode, nil: "lock"
         }
     }
 }

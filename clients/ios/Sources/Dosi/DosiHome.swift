@@ -99,7 +99,7 @@ private struct DosiNewChat: View {
     @State private var asking = false
 
     var body: some View {
-        IconButton(title: "New chat", symbol: "square.and.pencil", identifier: "dosi.new", size: 32) { asking = true }
+        IconButton(title: "New chat", symbol: .compose, identifier: "dosi.new", size: 32) { asking = true }
             .disabled(!model.dosiConnected)
             .confirmationDialog("Start a new chat?", isPresented: $asking, titleVisibility: .visible) {
                 Button("Start new chat", role: .destructive) { model.renewDosi() }

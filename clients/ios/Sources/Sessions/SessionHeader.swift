@@ -123,7 +123,7 @@ struct SessionTitle: View {
             if let place = session.place {
                 SessionLocation(host: session.kind == .remote ? session.hostLabel : nil, glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
             } else {
-                SessionLocation(host: session.hostLabel, glyph: "folder", name: session.folderName)
+                SessionLocation(host: session.hostLabel, glyph: .folder, name: session.folderName)
             }
         }
     }
@@ -147,28 +147,28 @@ struct SessionMenu: View {
             }
             if session.canControl {
                 Section {
-                    Button("Open Browser", systemImage: "globe", action: openBrowser)
+                    Button("Open Browser", icon: .browserA, action: openBrowser)
                         .accessibilityIdentifier("terminal.menu.browser")
                     if session.showsScreen == true {
-                        Button("Open Screen", systemImage: CanvasSymbol.screen, action: openScreen)
+                        Button("Open Screen", icon: CanvasSymbol.screen, action: openScreen)
                             .accessibilityIdentifier("terminal.menu.screen")
                     }
-                    Button("Add a File…", systemImage: CanvasSymbol.addFile, action: addFile)
+                    Button("Add a File…", icon: CanvasSymbol.addFile, action: addFile)
                         .accessibilityIdentifier("terminal.menu.addFile")
                 }
             }
             Section {
                 if session.isOwner {
-                    Button("Rename", systemImage: "pencil") { prompt = .rename(session) }
+                    Button("Rename", icon: .edit) { prompt = .rename(session) }
                         .accessibilityIdentifier("terminal.menu.rename")
-                    Button("Share…", systemImage: "person.badge.plus") { showsSharing = true }
+                    Button("Share…", icon: .personAdd) { showsSharing = true }
                         .accessibilityIdentifier("terminal.menu.sharing")
                 } else {
-                    Button("Sharing", systemImage: "person.2") { showsSharing = true }
+                    Button("Sharing", icon: .friends) { showsSharing = true }
                         .accessibilityIdentifier("terminal.menu.sharing")
                 }
                 if session.canControl {
-                    Button("Interrupt", systemImage: "stop.circle", action: interrupt)
+                    Button("Interrupt", icon: .stopCircle, action: interrupt)
                         .accessibilityIdentifier("terminal.menu.interrupt")
                 }
             }
@@ -176,16 +176,16 @@ struct SessionMenu: View {
                 Divider()
             }
             if session.canLeave {
-                Button("Leave", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { prompt = .leave(session) }
+                Button("Leave", icon: .leave, role: .destructive) { prompt = .leave(session) }
                     .accessibilityIdentifier("terminal.menu.leave")
             }
             if session.canClose {
-                Button("Close session", systemImage: "xmark.circle", role: .destructive) { prompt = .closing(session) }
+                Button("Close session", icon: .error, role: .destructive) { prompt = .closing(session) }
                     .accessibilityIdentifier("terminal.menu.close")
             }
         } label: {
             if capped {
-                Image(systemName: "slider.horizontal.3")
+                Image(icon: .menu)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(theme.colors.accentStrong)
                     .modifier(TerminalCapFace(highlighted: false, fills: true))

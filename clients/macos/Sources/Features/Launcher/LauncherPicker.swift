@@ -11,7 +11,7 @@ struct PickerRow: Identifiable, Equatable {
         case none, folder
         case account(initial: String, key: String, signedIn: Bool, tint: Color)
         case device(String)
-        case slot(String)
+        case slot(KodosiIcon)
     }
 
     let id: String
@@ -51,7 +51,7 @@ struct PickerKey<Glyph: View, Accessory: View>: View {
                     .contentTransition(.interpolate)
                     .shimmer(loading)
                 accessory()
-                Image(systemName: "chevron.down")
+                Image(icon: .chevronDown)
                     .font(scaled: 8, weight: .bold)
                     .foregroundStyle(open ? theme.colors.accentStrong : theme.colors.inkFaint)
                     .rotationEffect(.degrees(open ? 180 : 0))
@@ -196,7 +196,7 @@ struct PickerList: View {
 
     private var filterField: some View {
         HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").font(scaled: 11, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
+            Image(icon: .search).font(scaled: 11, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
             TextField("Type to find", text: $filter, selection: $caret)
                 .textFieldStyle(.plain)
                 .appTextStyle(.footnote)
@@ -251,7 +251,7 @@ struct PickerList: View {
                     .frame(maxWidth: 130, alignment: .trailing)
             }
             if row.current {
-                Image(systemName: "checkmark")
+                Image(icon: .check)
                     .font(scaled: 11, weight: .bold)
                     .foregroundStyle(theme.colors.accentStrong)
                     .transition(AnyTransition.pop)
@@ -306,13 +306,13 @@ struct PickerIcon: View {
         case .none:
             EmptyView()
         case .folder:
-            IconTile(symbol: "folder.fill", tint: TileTint.teal, size: 26)
+            IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 26)
         case let .account(initial, key, signedIn, tint):
             AccountMark(initial: initial, key: key, signedIn: signedIn, size: 26, usage: usage, loading: loadsUsage, tint: tint)
         case let .device(label):
             IconTile(symbol: DeviceGlyph.symbol(for: label), tint: TileTint.graphite, size: 26)
         case let .slot(symbol):
-            SlotMark(symbol: symbol, round: symbol != "folder", size: 26)
+            SlotMark(symbol: symbol, round: symbol != .folder, size: 26)
         }
     }
 }
@@ -352,13 +352,13 @@ struct AccountMark: View {
 
 struct SlotMark: View {
     @Environment(\.theme) private var theme
-    let symbol: String
+    let symbol: KodosiIcon
     var round = true
     var size: CGFloat = 26
 
     var body: some View {
         let stroke = StrokeStyle(lineWidth: 1.2, dash: [2.6, 2.2])
-        Image(systemName: symbol)
+        Image(icon: symbol)
             .font(.system(size: size * 0.4, weight: .bold))
             .foregroundStyle(theme.colors.accentStrong)
             .frame(width: size, height: size)

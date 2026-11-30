@@ -56,7 +56,7 @@ struct ProgramChoice: View {
                 AgentMark(kind: kind, size: 22)
                 Text(kind.label).appTextStyle(.subhead).foregroundStyle(selected ? theme.colors.ink : theme.colors.inkMuted)
                 if selected {
-                    Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                    Image(icon: .check).font(.system(size: 10, weight: .bold))
                         .foregroundStyle(theme.colors.accentStrong).transition(AnyTransition.pop)
                 }
             }
@@ -174,7 +174,7 @@ struct ChoiceRow<Value: Hashable, Leading: View, Accessory: View>: View {
                 Text(verbatim: value).appTextStyle(.body).foregroundStyle(theme.colors.inkMuted)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1).shimmer(loading)
                 if chooses {
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                    Image(icon: .chevrons).font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(theme.colors.inkFaint)
                         .accessibilityHidden(true)
                 }

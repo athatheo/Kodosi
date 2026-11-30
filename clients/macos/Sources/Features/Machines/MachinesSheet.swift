@@ -18,7 +18,7 @@ struct Machine: Identifiable, Equatable {
         !online && power?.asleep == true
     }
 
-    var symbol: String {
+    var symbol: KodosiIcon {
         DeviceGlyph.symbol(for: name)
     }
 
@@ -54,7 +54,7 @@ struct MachinesSheet: View {
             HStack(spacing: 12) {
                 Text("My machines").appTextStyle(.title).foregroundStyle(theme.colors.ink)
                 Spacer()
-                IconButton(title: "Close", symbol: "xmark", identifier: "panel.machines.close") { dismiss() }
+                IconButton(title: "Close", symbol: .close, identifier: "panel.machines.close") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.leading, 22).padding(.trailing, 14).frame(height: 60)
@@ -132,7 +132,7 @@ private struct MachineSign: View {
         if machine.power?.busy == .waking {
             BreathingDot(color: theme.colors.glowOrange).accessibilityLabel(Text("Waking…"))
         } else if !machine.online {
-            Image(systemName: machine.asleep ? "moon.zzz.fill" : "wifi.slash").font(scaled: 11, weight: .semibold)
+            Image(icon: machine.asleep ? .asleep.fill : .offline).font(scaled: 11, weight: .semibold)
                 .foregroundStyle(theme.colors.inkFaint).accessibilityHidden(true)
         }
     }
@@ -170,7 +170,7 @@ private struct MachinePage: View {
                     if let keepAwake {
                         ListRow(String(localized: "Stay awake"),
                                 subtitle: keepAwake == .always ? String(localized: "On battery, only while agents work.") : nil,
-                                symbol: "sun.max", tint: TileTint.orange)
+                                symbol: .sun, tint: TileTint.orange)
                         {
                             SegmentedPill(selection: Binding(get: { keepAwake }, set: keep), options: [
                                 SegmentOption(value: KeepAwake.agents, title: String(localized: "While agents work")),
@@ -187,7 +187,7 @@ private struct MachinePage: View {
                             .accessibilityIdentifier("panel.machines.wakes")
                     }
                     if !agents.isEmpty {
-                        ListRow(String(localized: "Agents"), symbol: "sparkle", tint: TileTint.blue) {
+                        ListRow(String(localized: "Agents"), symbol: .agent, tint: TileTint.blue) {
                             HStack(spacing: 6) {
                                 ForEach(agents) { agent in
                                     AgentMark(kind: agent.kind, size: 24).tip(verbatim: agent.kind.label)

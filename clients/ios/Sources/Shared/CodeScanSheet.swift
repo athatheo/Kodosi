@@ -30,7 +30,7 @@ struct CodeScanSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        IconButton(title: "Close", symbol: "xmark", identifier: "\(scan.identifier).close", size: 32) { dismiss() }
+                        IconButton(title: "Close", symbol: .close, identifier: "\(scan.identifier).close", size: 32) { dismiss() }
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }

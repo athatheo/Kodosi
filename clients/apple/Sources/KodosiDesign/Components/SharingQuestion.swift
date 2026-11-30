@@ -42,7 +42,7 @@ public struct SharingQuestionPanel: View {
                 .accessibilityAddTraits(.isHeader)
             if let asker = approval.asker {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "terminal").font(.system(size: theme.scaled(12), weight: .semibold))
+                    Image(icon: .terminal).font(.system(size: theme.scaled(12), weight: .semibold))
                     Text(asker).appTextStyle(.footnote).fontWeight(.semibold)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -152,7 +152,7 @@ private struct CautionMark: View {
 
     var body: some View {
         let shown = arrived || theme.motion.reduced
-        Image(systemName: "exclamationmark.shield.fill")
+        Image(icon: .shieldWarning.fill)
             .font(.system(size: 23, weight: .semibold))
             .foregroundStyle(theme.colors.onDanger)
             .symbolEffect(.wiggle, options: .nonRepeating, value: !theme.motion.reduced && arrived)

@@ -193,13 +193,13 @@ private struct TerminalKeyBar: View {
                         .layoutValue(key: StartsKeyGroup.self, value: key == group.first)
                 }
             }
-            TerminalActionCap(title: "Write a message", symbol: "square.and.pencil", fills: true, action: actions.compose)
+            TerminalActionCap(title: "Write a message", symbol: .compose, fills: true, action: actions.compose)
                 .accessibilityIdentifier("terminal.keys.compose")
                 .layoutValue(key: StartsKeyGroup.self, value: true)
             if let menu {
                 menu
             }
-            TerminalActionCap(title: "Hide keyboard", symbol: "keyboard.chevron.compact.down", fills: true, action: actions.hide)
+            TerminalActionCap(title: "Hide keyboard", symbol: .hideKeyboard, fills: true, action: actions.hide)
                 .accessibilityIdentifier("terminal.keys.hide")
         }
         .accessibilityElement(children: .contain)
@@ -301,13 +301,13 @@ struct TerminalCapFace: ViewModifier {
 
 private struct TerminalActionCap: View {
     let title: LocalizedStringKey
-    let symbol: String
+    let symbol: KodosiIcon
     var fills = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            Image(icon: symbol)
                 .font(.system(size: 14, weight: .semibold))
                 .modifier(TerminalCapFace(highlighted: false, fills: fills))
         }
@@ -341,7 +341,7 @@ private struct TerminalKeyCap: View {
     @ContentBuilder
     private var label: some View {
         if let symbol = key.symbol {
-            Image(systemName: symbol)
+            Image(icon: symbol)
                 .font(.system(size: 14, weight: .semibold))
         } else if let cap = key.cap {
             Text(verbatim: cap)
@@ -404,10 +404,10 @@ private struct TerminalComposer: View {
     @ContentBuilder
     private func leadingKey(focused: Bool) -> some View {
         if focused {
-            TerminalActionCap(title: "Hide keyboard", symbol: "keyboard.chevron.compact.down", action: actions.hide)
+            TerminalActionCap(title: "Hide keyboard", symbol: .hideKeyboard, action: actions.hide)
                 .accessibilityIdentifier("terminal.composer.hide")
         } else if controller.allowsKeyboard {
-            TerminalActionCap(title: "Type in the terminal", symbol: "keyboard", action: actions.type)
+            TerminalActionCap(title: "Type in the terminal", symbol: .keyboard, action: actions.type)
                 .accessibilityIdentifier("terminal.composer.type")
         }
     }

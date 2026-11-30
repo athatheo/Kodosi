@@ -136,32 +136,32 @@ struct ProjectMessageRow: View {
     @ContentBuilder
     private var actions: some View {
         Button { UIPasteboard.general.string = message.text } label: {
-            Label("Copy", systemImage: "doc.on.doc")
+            Label("Copy", icon: .copy)
         }
         Button {
             model.projectScreen(projectId).selectedText = ProjectTextSelection(id: message.id, text: message.text)
         } label: {
-            Label("Select text", systemImage: "selection.pin.in.out")
+            Label("Select text", icon: .focus)
         }
         Button(action: makeTask) {
-            Label("Make a task", systemImage: "checklist")
+            Label("Make a task", icon: .tasks)
         }
         if let terminal, let link = ProjectMentions.terminalLink(terminal.id) {
             Button { openURL(link) } label: {
-                Label("Open \(terminal.name)", systemImage: "apple.terminal")
+                Label("Open \(terminal.name)", icon: .terminal)
             }
         }
         if model.projects.canDelete(message) {
             Button(role: .destructive) { confirmingDelete = true } label: {
-                Label("Delete message…", systemImage: "trash")
+                Label("Delete message…", icon: .trash)
             }
         }
         if let author {
             Button(role: .destructive) { model.projectScreen(projectId).memberAction.block(author) } label: {
-                Label("Block…", systemImage: "hand.raised")
+                Label("Block…", icon: .block)
             }
             Button(role: .destructive) { model.projectScreen(projectId).memberAction.report(author) } label: {
-                Label("Report…", systemImage: "flag")
+                Label("Report…", icon: .flag)
             }
         }
     }

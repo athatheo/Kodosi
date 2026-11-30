@@ -125,10 +125,10 @@ struct ProjectMessageRow: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
-            IconButton(title: "Copy", symbol: "doc.on.doc", identifier: "project.message.copy", size: 24) {
+            IconButton(title: "Copy", symbol: .copy, identifier: "project.message.copy", size: 24) {
                 deps.copyText(message.text)
             }
-            IconButton(title: madeTask ? "Added to tasks" : "Make this a task", symbol: madeTask ? "checkmark" : "checklist",
+            IconButton(title: madeTask ? "Added to tasks" : "Make this a task", symbol: madeTask ? .check : .tasks,
                        identifier: "project.message.task", size: 24, active: madeTask, action: makeTask)
                 .disabled(madeTask || workspace.busy)
             if let author {
@@ -160,7 +160,7 @@ struct ProjectMessageRow: View {
     }
 
     private var more: some View {
-        Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold)).foregroundStyle(theme.colors.inkMuted)
+        Image(icon: .more).font(.system(size: 11, weight: .semibold)).foregroundStyle(theme.colors.inkMuted)
             .frame(width: 24, height: 24).contentShape(Circle())
     }
 

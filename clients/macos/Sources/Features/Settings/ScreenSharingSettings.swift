@@ -37,11 +37,11 @@ struct ScreenSharingGroup: View {
                         .accessibilityIdentifier("settings.screen.share")
                     if allowed {
                         ScreenGrantRow(pane: .screenRecording, title: String(localized: "Screen & System Audio Recording"),
-                                       use: String(localized: "For Kodosi to see this Mac"), symbol: "record.circle",
+                                       use: String(localized: "For Kodosi to see this Mac"), symbol: .recording,
                                        tint: TileTint.purple, granted: sharing.access?.screen,
                                        identifier: "settings.screen.screenRecording")
                         ScreenGrantRow(pane: .accessibility, title: PermissionsGroup.deviceControl,
-                                       use: String(localized: "For Kodosi to control this Mac"), symbol: "accessibility",
+                                       use: String(localized: "For Kodosi to control this Mac"), symbol: .accessibility,
                                        tint: TileTint.teal, granted: sharing.access?.input, identifier: "settings.screen.accessibility")
                     }
                 }
@@ -85,7 +85,7 @@ private struct ScreenGrantRow: View {
     let pane: Privacy.Pane
     let title: String
     let use: String
-    let symbol: String
+    let symbol: KodosiIcon
     let tint: Color
     /// `nil` while Kodosi Screen has not said.
     let granted: Bool?

@@ -227,7 +227,7 @@ public struct AgentMark: View {
                     Text(verbatim: "#").font(.system(size: size * 0.46, weight: .heavy, design: .rounded))
                         .foregroundStyle(asleep ? AppTheme.dark.colors.caution.opacity(0.7) : AppTheme.dark.colors.caution)
                 } else {
-                    Image(systemName: "chevron.right").font(.system(size: size * 0.38, weight: .heavy))
+                    Image(icon: .chevronRight).font(.system(size: size * 0.38, weight: .heavy))
                 }
                 RoundedRectangle(cornerRadius: size * 0.03)
                     .fill(asleep ? theme.colors.accent.opacity(0.6) : theme.colors.accent.mix(with: .white, by: 0.25))
@@ -317,21 +317,21 @@ public struct StatusSign: View {
         case .changed:
             BreathingDot(color: theme.colors.accent, size: size * 0.62)
         case .hand:
-            symbol("hand.wave.fill", theme.colors.accent)
+            symbol(.wave.fill, theme.colors.accent)
                 .symbolEffect(.wiggle.byLayer, options: .nonRepeating, isActive: !theme.motion.reduced)
         case .question:
-            symbol("questionmark.bubble.fill", theme.colors.accent)
+            symbol(.ask.fill, theme.colors.accent)
         case .key:
-            symbol("key.fill", theme.colors.accent)
+            symbol(.key.fill, theme.colors.accent)
         case .done:
             DrawnCheck(lineWidth: max(1.5, size * 0.17)).frame(width: size, height: size)
         case .failed:
-            symbol("exclamationmark.triangle.fill", theme.colors.caution)
+            symbol(.warning.fill, theme.colors.caution)
         }
     }
 
-    private func symbol(_ name: String, _ color: Color) -> some View {
-        Image(systemName: name).font(.system(size: size, weight: .semibold)).foregroundStyle(color)
+    private func symbol(_ name: KodosiIcon, _ color: Color) -> some View {
+        Image(icon: name).font(.system(size: size, weight: .semibold)).foregroundStyle(color)
     }
 }
 
@@ -365,11 +365,11 @@ struct CheckStroke: Shape {
 
 public struct IconTile: View {
     @Environment(\.theme) private var theme
-    public let symbol: String
+    public let symbol: KodosiIcon
     public var tint: Color?
     public var size: CGFloat = 28
 
-    public init(symbol: String, tint: Color? = nil, size: CGFloat = 28) {
+    public init(symbol: KodosiIcon, tint: Color? = nil, size: CGFloat = 28) {
         self.symbol = symbol
         self.tint = tint
         self.size = size
@@ -378,7 +378,7 @@ public struct IconTile: View {
     public var body: some View {
         let color = tint ?? theme.colors.accent
         let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-        Image(systemName: symbol)
+        Image(icon: symbol)
             .font(.system(size: size * 0.46, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
@@ -471,16 +471,15 @@ public struct PlaceGlyph: View {
         self.kind = kind
     }
 
-    public static func symbol(for kind: TerminalPlace.Kind) -> String {
+    public static func symbol(for kind: TerminalPlace.Kind) -> KodosiIcon {
         switch kind {
-        case .remote: "server.rack"
-        case .container: "shippingbox"
-        case .vm: "cube"
+        case .remote: .server
+        case .container, .vm: .repository
         }
     }
 
     public var body: some View {
-        Image(systemName: Self.symbol(for: kind)).accessibilityHidden(true)
+        Image(icon: Self.symbol(for: kind)).accessibilityHidden(true)
     }
 }
 
@@ -491,28 +490,25 @@ public struct DeviceGlyph: View {
         self.label = label
     }
 
-    public static func symbol(for label: String) -> String {
+    public static func symbol(for label: String) -> KodosiIcon {
         let lower = label.lowercased()
-        if lower.contains("iphone") {
-            return "iphone"
-        }
-        if lower.contains("ipad") {
-            return "ipad"
+        if lower.contains("iphone") || lower.contains("ipad") {
+            return .phone
         }
         if lower.contains("book") || lower.contains("laptop") || lower.contains("lenovo") || lower.contains("thinkpad") {
-            return "laptopcomputer"
+            return .laptop
         }
         if lower.contains("studio") || lower.contains("mini") || lower.contains("server") || lower.contains("station") {
-            return "macstudio"
+            return .server
         }
         if lower.contains("imac") || lower.contains("desktop") {
-            return "desktopcomputer"
+            return .machines
         }
-        return "laptopcomputer"
+        return .laptop
     }
 
     public var body: some View {
-        Image(systemName: Self.symbol(for: label)).accessibilityHidden(true)
+        Image(icon: Self.symbol(for: label)).accessibilityHidden(true)
     }
 }
 
@@ -546,7 +542,7 @@ public struct VerifiedSeal: View {
     }
 
     public var body: some View {
-        Image(systemName: "checkmark.seal.fill")
+        Image(icon: .verified.fill)
             .font(scaled: size, weight: .semibold)
             .foregroundStyle(theme.colors.ready)
             .accessibilityLabel(Text("Verified", bundle: .module))

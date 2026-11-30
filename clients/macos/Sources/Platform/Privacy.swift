@@ -183,7 +183,7 @@ private struct PrivacyCard: View {
             }
             .frame(width: 250, alignment: .leading)
             Button(action: close) {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
+                Image(icon: .close).font(.system(size: 10, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
                     .frame(width: 22, height: 22).contentShape(Circle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.88))

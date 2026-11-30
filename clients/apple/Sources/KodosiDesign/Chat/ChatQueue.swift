@@ -15,14 +15,14 @@ struct ChatQueuedRow: View {
             HStack(alignment: .center, spacing: 6) {
                 Spacer(minLength: 40)
                 if queued.given == nil {
-                    IconButton(title: "Remove", bundle: .module, symbol: "xmark",
+                    IconButton(title: "Remove", bundle: .module, symbol: .close,
                                identifier: "chat.queued.remove.\(AccessibilityIdentifier.token(queued.id))", size: 22)
                     {
                         chat.unqueue(queued)
                     }
                 }
                 let bubble = HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: sign)
+                    Image(icon: sign)
                         .font(mac: 9, ios: .caption2, weight: .semibold)
                         .foregroundStyle(queued.refused != nil && !queued.terminal ? theme.colors.caution : theme.colors.inkFaint)
                         .accessibilityLabel(status)
@@ -48,7 +48,7 @@ struct ChatQueuedRow: View {
             }
             if queued.terminal {
                 Button(action: showTerminal) {
-                    Tag(text: String(localized: "Command needs terminal view", bundle: .module), symbol: "apple.terminal", tone: .accent)
+                    Tag(text: String(localized: "Command needs terminal view", bundle: .module), symbol: .terminal, tone: .accent)
                         .touchTarget(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -58,14 +58,14 @@ struct ChatQueuedRow: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var sign: String {
+    private var sign: KodosiIcon {
         if queued.terminal {
-            return "apple.terminal"
+            return .terminal
         }
         if queued.refused != nil {
-            return "exclamationmark.triangle"
+            return .warning
         }
-        return queued.given == nil ? "clock" : "checkmark"
+        return queued.given == nil ? .clock : .check
     }
 
     private var status: Text {

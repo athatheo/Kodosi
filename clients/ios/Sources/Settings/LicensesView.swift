@@ -11,7 +11,7 @@ struct LicensesView: View {
                 if let files {
                     if files.isEmpty {
                         EmptyState(title: "No notices in this copy", message: "This copy of Kodosi has no license files.") {
-                            IconTile(symbol: "doc.text", tint: TileTint.graphite, size: 52)
+                            IconTile(symbol: .doc, tint: TileTint.graphite, size: 52)
                         } actions: {
                             EmptyView()
                         }
@@ -22,7 +22,7 @@ struct LicensesView: View {
                                 NavigationLink {
                                     LicenseTextView(file: file)
                                 } label: {
-                                    ListRow(file.title, subtitle: file.folder, symbol: "doc.text", tint: TileTint.graphite) {
+                                    ListRow(file.title, subtitle: file.folder, symbol: .doc, tint: TileTint.graphite) {
                                         Disclosure()
                                     }
                                 }

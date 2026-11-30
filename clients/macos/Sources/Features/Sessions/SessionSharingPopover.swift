@@ -51,10 +51,10 @@ struct SessionSharingPopover: View {
                 AgentMark(session: session, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Share \(session.name)").appTextStyle(.headline).foregroundStyle(theme.colors.ink).lineLimit(1)
-                    Label("Encrypted end to end", systemImage: "lock.fill").appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
+                    Label("Encrypted end to end", icon: .lock.fill).appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
                 }
                 Spacer()
-                IconButton(title: "Close", symbol: "xmark", identifier: "sharing.close") { dismiss() }
+                IconButton(title: "Close", symbol: .close, identifier: "sharing.close") { dismiss() }
             }
             let here = deps.viewers(of: current)
             if !here.isEmpty {
@@ -125,7 +125,7 @@ struct SessionSharingPopover: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if deps.people.friends.isEmpty {
-                    Button { dismiss(); deps.workbench.section = .people } label: { Label("Add a friend", systemImage: "person.badge.plus") }
+                    Button { dismiss(); deps.workbench.section = .people } label: { Label("Add a friend", icon: .personAdd) }
                         .buttonStyle(.kodosi(.secondary))
                 } else {
                     ScrollView {

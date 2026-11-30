@@ -94,8 +94,8 @@ public struct SessionChatView<ModelKey: View>: View {
 
 /// The two ways to bring the agent of another terminal into a chat.
 public enum ChatSymbol {
-    public static let mention = "at"
-    public static let handOff = "arrow.turn.down.right"
+    public static let mention = KodosiIcon.at
+    public static let handOff = KodosiIcon.turn
 }
 
 public struct SessionFaceSwitch: View {
@@ -109,8 +109,8 @@ public struct SessionFaceSwitch: View {
 
     public var body: some View {
         SegmentedPill(selection: $face, options: [
-            SegmentOption(value: .terminal, title: String(localized: "Terminal", bundle: .module), symbol: "apple.terminal"),
-            SegmentOption(value: .chat, title: String(localized: "Chat", bundle: .module), symbol: "bubble.left.and.text.bubble.right"),
+            SegmentOption(value: .terminal, title: String(localized: "Terminal", bundle: .module), symbol: .terminal),
+            SegmentOption(value: .chat, title: String(localized: "Chat", bundle: .module), symbol: .message),
         ], compact: true, symbolic: true, identifier: identifier)
     }
 }

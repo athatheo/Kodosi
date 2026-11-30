@@ -60,7 +60,7 @@ struct ChatCommandList: View {
                 Text(verbatim: "/\(command.name)").appTextStyle(.mono).foregroundStyle(theme.colors.ink)
                     .lineLimit(1).fixedSize()
                 if command.terminal {
-                    Tag(text: String(localized: "Command needs terminal view", bundle: .module), symbol: "apple.terminal", tone: .accent)
+                    Tag(text: String(localized: "Command needs terminal view", bundle: .module), symbol: .terminal, tone: .accent)
                         .accessibilityHint(Text(verbatim: command.description))
                 } else {
                     Text(verbatim: command.description).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
@@ -118,7 +118,7 @@ struct ChatUsage: View {
             }
             if let cost = facts.cost, cost > 0 {
                 line {
-                    Image(systemName: "dollarsign.circle").font(scaled: 18, weight: .regular)
+                    Image(icon: .cost).font(scaled: 18, weight: .regular)
                         .foregroundStyle(theme.colors.inkMuted).frame(width: 22)
                 } title: {
                     Text("This conversation", bundle: .module)
@@ -185,7 +185,7 @@ struct ChatUsage: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            IconButton(title: "Done", bundle: .module, symbol: "xmark", identifier: "\(identifier).done", size: 32) {
+                            IconButton(title: "Done", bundle: .module, symbol: .close, identifier: "\(identifier).done", size: 32) {
                                 dismiss()
                             }
                         }

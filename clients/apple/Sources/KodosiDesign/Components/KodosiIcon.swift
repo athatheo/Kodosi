@@ -46,12 +46,12 @@ public extension Label where Title == Text, Icon == Image {
 }
 
 public extension Button where Label == SwiftUI.Label<Text, Image> {
-    init(_ title: LocalizedStringKey, icon: KodosiIcon, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
+    init(_ title: LocalizedStringKey, icon: KodosiIcon, role: ButtonRole? = nil, action: @escaping () -> Void) {
         self.init(role: role, action: action) { Label(title, icon: icon) }
     }
 
     @_disfavoredOverload
-    init(_ title: some StringProtocol, icon: KodosiIcon, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
+    init(_ title: some StringProtocol, icon: KodosiIcon, role: ButtonRole? = nil, action: @escaping () -> Void) {
         self.init(role: role, action: action) { Label(title, icon: icon) }
     }
 }

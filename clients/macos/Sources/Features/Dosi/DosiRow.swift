@@ -148,7 +148,7 @@ struct DosiBackButton: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
         Button { deps.workbench.closeDosi() } label: {
-            Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
+            Image(icon: .chevronLeft).font(.system(size: 11, weight: .bold))
                 .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
                 .offset(x: -0.5)
                 .frame(width: 26, height: 26)
@@ -170,7 +170,7 @@ struct DosiNewChatButton: View {
     @State private var asking = false
 
     var body: some View {
-        IconButton(title: "New chat", symbol: "square.and.pencil", identifier: "dosi.new", open: asking) { asking = true }
+        IconButton(title: "New chat", symbol: .compose, identifier: "dosi.new", open: asking) { asking = true }
             .disabled(deps.dosi.state == .unavailable)
             .kodosiPopover(isPresented: $asking, arrowEdge: .bottom, alignment: .trailing) {
                 VStack(alignment: .leading, spacing: 10) {

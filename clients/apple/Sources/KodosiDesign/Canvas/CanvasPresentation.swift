@@ -10,24 +10,24 @@ public extension CanvasShown {
         }
     }
 
-    var symbol: String {
+    var symbol: KodosiIcon {
         switch self {
         case let .item(item): item.kind.symbol
-        case .browser: "globe"
+        case .browser: .browserA
         case .screen: CanvasSymbol.screen
         }
     }
 }
 
 public extension CanvasItem.Kind {
-    var symbol: String {
+    var symbol: KodosiIcon {
         switch self {
-        case .page: "doc.richtext"
-        case .picture: "photo"
-        case .pdf: "doc.text"
-        case .document: "doc"
-        case .sheet: "tablecells"
-        case .presentation: "play.rectangle"
+        case .page: .docRich
+        case .picture: .picture
+        case .pdf: .doc
+        case .document: .liveDoc
+        case .sheet: .sheet
+        case .presentation: .presentation
         }
     }
 
@@ -58,19 +58,18 @@ public extension CanvasSection {
         }
     }
 
-    var symbol: String {
+    var symbol: KodosiIcon {
         switch self {
-        case .files: "doc.on.doc"
-        case .browser: "globe"
+        case .files: .copy
+        case .browser: .browserA
         case .screen: CanvasSymbol.screen
         }
     }
 }
 
 public enum CanvasSymbol {
-    public static let canvas = "photo.artframe"
-    public static let addFile = "doc.badge.plus"
-    public static let screen = "display"
+    public static let addFile = KodosiIcon.docAdd
+    public static let screen = KodosiIcon.display
 }
 
 public extension RuntimeSession {

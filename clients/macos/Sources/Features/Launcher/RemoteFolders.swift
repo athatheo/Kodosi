@@ -49,17 +49,17 @@ struct RemoteFolders: View {
                 id: "menu.asking", kind: .note, title: browser.failure ?? String(localized: "Asking \(computer) for its folders"),
             ))
         }
-        rows.append(PickerRow(id: LauncherMenu.choose, kind: .action, title: String(localized: "Choose a folder…"), icon: .slot("folder")))
+        rows.append(PickerRow(id: LauncherMenu.choose, kind: .action, title: String(localized: "Choose a folder…"), icon: .slot(.folder)))
         return rows
     }
 
     private func rows(in listing: FolderList) -> [PickerRow] {
-        var rows = [PickerRow(id: Self.use, kind: .action, title: String(localized: "Use \(name(listing.path, in: listing))"), icon: .slot("checkmark"))]
+        var rows = [PickerRow(id: Self.use, kind: .action, title: String(localized: "Use \(name(listing.path, in: listing))"), icon: .slot(.check))]
         if let failure = browser.failure {
             rows.append(PickerRow(id: "menu.failure", kind: .note, title: failure))
         }
         if let parent = listing.parent {
-            rows.append(PickerRow(id: Self.up, title: name(parent, in: listing), icon: .slot("arrow.up")))
+            rows.append(PickerRow(id: Self.up, title: name(parent, in: listing), icon: .slot(.arrowUp)))
         }
         return rows + listing.folders.map { PickerRow(id: Self.folder + $0, title: $0, icon: .folder) }
     }

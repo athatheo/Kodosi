@@ -21,7 +21,7 @@ struct SignInView: View {
                     Button(restoring == nil ? deps.signInPrompt ?? String(localized: "Sign in") : String(localized: "Try again")) { deps.beginSignIn() }
                         .buttonStyle(.kodosi(.primary, size: .large)).accessibilityIdentifier("account.signIn")
                 }
-                Label("Encrypted end to end", systemImage: "lock.fill").appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
+                Label("Encrypted end to end", icon: .lock.fill).appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
             }
         }
     }

@@ -25,7 +25,7 @@ struct ProjectRepositoriesView: View {
             if repositories.isEmpty {
                 ScrollView {
                     VStack(spacing: 14) {
-                        IconTile(symbol: "shippingbox.fill", tint: TileTint.purple, size: 52)
+                        IconTile(symbol: .repository.fill, tint: TileTint.purple, size: 52)
                         Text("Link a repository").appTextStyle(.title).foregroundStyle(theme.colors.ink)
                         RepositoryPicker(projectId: projectId)
                             .padding(12).raised(Radius.xl)
@@ -42,7 +42,7 @@ struct ProjectRepositoriesView: View {
                     }
                     .scrollIndicators(.never).wellCapsule().fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    IconButton(title: "Link a repository", symbol: "plus", identifier: "project.repository.new", size: 30,
+                    IconButton(title: "Link a repository", symbol: .add, identifier: "project.repository.new", size: 30,
                                open: workspace.showsRepositoryPicker)
                     {
                         workspace.showsRepositoryPicker = true
@@ -85,7 +85,7 @@ struct ProjectRepositoriesView: View {
         let active = workspace.selectedRepository == repository.id
         return Button { withAnimation(theme.motion.snappy) { select(repository) } } label: {
             HStack(spacing: 6) {
-                Image(systemName: "shippingbox").font(scaled: 10, weight: .semibold)
+                Image(icon: .repository).font(scaled: 10, weight: .semibold)
                 Text(repository.name).lineLimit(1)
             }
             .appTextStyle(.footnote).fontWeight(.medium)
@@ -111,7 +111,7 @@ struct ProjectRepositoriesView: View {
                 ForEach(entries) { issue in
                     let imported = deps.projects.snapshots[projectId]?.tasks.contains { $0.issue?.url == issue.url } == true
                     HStack(alignment: .center, spacing: 12) {
-                        Image(systemName: issue.closed ? "checkmark.circle.fill" : "smallcircle.filled.circle")
+                        Image(icon: issue.closed ? .done.fill : .issue)
                             .font(scaled: 15).foregroundStyle(issue.closed ? theme.colors.inkFaint : theme.colors.ready)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(issue.title).appTextStyle(.body).fontWeight(.medium).foregroundStyle(theme.colors.ink).lineLimit(2)
@@ -123,7 +123,7 @@ struct ProjectRepositoriesView: View {
                             perform(ProjectAction.importIssue(repositoryId: repository.id, number: issue.number))
                         } label: {
                             Label(imported ? String(localized: "In tasks") : String(localized: "Add to tasks"),
-                                  systemImage: imported ? "checkmark" : "plus")
+                                  icon: imported ? .check : .add)
                                 .contentTransition(.symbolEffect(.replace))
                         }
                         .buttonStyle(.kodosi(imported ? .ghost : .tinted, size: .small)).disabled(imported || workspace.busy)
