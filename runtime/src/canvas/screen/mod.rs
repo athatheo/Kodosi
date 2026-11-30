@@ -69,7 +69,7 @@ impl ScreenHost {
 
     /// Whether Kodosi Screen came with the app and the desktop lets it share the screen.
     pub(crate) async fn available(&self) -> bool {
-        let available = self.0.screens.is_some() && desktop_shares().await;
+        let available = self.0.screens.is_some() && !in_ssh_login() && desktop_shares().await;
         self.0
             .available
             .send_if_modified(|now| std::mem::replace(now, available) != available);
@@ -228,6 +228,14 @@ pub(crate) fn question(account: &str, server: Option<&str>) -> screen::Question 
         allow: text!("Allow").in_language(language),
         refuse: text!("Don't Allow").in_language(language),
     }
+}
+
+/// Whether an SSH login started this Kodosi. It then runs outside every desktop of the computer,
+/// also a virtual one of the same person that RDP or VNC shows, so it shares none of them.
+fn in_ssh_login() -> bool {
+    ["SSH_CONNECTION", "SSH_CLIENT"]
+        .into_iter()
+        .any(|name| std::env::var_os(name).is_some())
 }
 
 /// Whether the desktop lets Kodosi Screen share the screen: the X server shares an X11 desktop, and
