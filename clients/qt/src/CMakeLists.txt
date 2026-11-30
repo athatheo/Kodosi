@@ -426,6 +426,7 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/RollingText.qml
         qml/Controls/ProjectSigil.qml
         qml/Controls/SegmentedPill.qml
+        qml/Controls/SelectionPill.qml
         qml/Controls/SessionPlace.qml
         qml/Controls/ShareBadge.qml
         qml/Controls/ShimmerText.qml

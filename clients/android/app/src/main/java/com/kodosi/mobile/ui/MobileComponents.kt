@@ -146,7 +146,8 @@ enum class AppSymbol {
     MIC,
     COPY,
     BOX,
-    CHECKED_BOX
+    CHECKED_BOX,
+    SPEAKER
 }
 
 @Composable
@@ -609,6 +610,10 @@ private class SymbolPainter(private val symbol: AppSymbol) : androidx.compose.ui
                 rect(4f, 4f, 16f, 16f, 3f)
                 path(8f, 12f, 11f, 15f, 16f, 9f)
             }
+
+            AppSymbol.SPEAKER -> outline(
+                "M4 9.5 H7.5 L12 6 V18 L7.5 14.5 H4 Z M15.5 9.2 A4 4 0 0 1 15.5 14.8 M18 6.6 A7.6 7.6 0 0 1 18 17.4"
+            )
         }
     }
 }

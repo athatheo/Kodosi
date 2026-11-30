@@ -46,13 +46,15 @@ import kotlinx.coroutines.launch
  * A terminal's chat, shown in place of its screen on the app's surface. The chat's pipe stays open
  * while the chat is visible, links in it follow the rules of the terminal's computer, and its rows
  * keep the name of the agent that wrote them after that agent ends. A terminal that a message names
- * opens with [openTerminal].
+ * opens with [openTerminal]. A link to what the terminal's canvas shows opens there with [openCanvas],
+ * and so does the name of a file that the canvas shows.
  */
 @Composable
 fun TerminalChatView(
     model: AppModel,
     session: RuntimeSession,
     openTerminal: (String) -> Unit,
+    openCanvas: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val chat = remember(session.id) { model.canvas.chat(session.id) }
@@ -94,9 +96,15 @@ fun TerminalChatView(
         levels = agentModels::levels
     )
     val links = LocalLinkOpener.current
+    val canvas by rememberUpdatedState(session.canvas)
+    val showing by rememberUpdatedState(openCanvas)
     val opener = remember(links, session.hostName) {
-        LinkOpener { address, _ -> links.open(address, session.hostName) }
+        LinkOpener { address, _ ->
+            val shown = canvas?.shownAt(address)
+            if (shown != null) showing(shown) else links.open(address, session.hostName)
+        }
     }
+    val shownFiles = remember(session.canvas?.items) { session.canvas?.items.orEmpty().map { it.key } }
     val submit: (String) -> Boolean = { text ->
         chat.submit(text).also { submitted ->
             if (submitted) {
@@ -115,7 +123,11 @@ fun TerminalChatView(
         // Talk mode also ends as the chat view leaves, when the draft no longer follows its field.
         chat.draft = draft.text.toString()
     }
-    CompositionLocalProvider(LocalLinkOpener provides opener, LocalProseFolder provides view.facts.folder) {
+    CompositionLocalProvider(
+        LocalLinkOpener provides opener,
+        LocalProseFolder provides view.facts.folder,
+        LocalProseShown provides shownFiles
+    ) {
         Box(modifier.semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
                 val writer = AgentKind.of(view.facts.agent).takeIf { it.isAgent } ?: session.agent

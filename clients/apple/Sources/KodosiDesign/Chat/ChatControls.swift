@@ -14,27 +14,32 @@ enum ChatCommandMatch {
 }
 
 /// The commands that fit the draft, above the composer, as the agent's own menu shows them in
-/// its terminal.
+/// its terminal. The pill is on the command that Return takes, and follows the pointer.
 struct ChatCommandList: View {
     @Environment(\.theme) private var theme
+    @Namespace private var pill
     let commands: [ChatCommand]
-    let picked: Int
+    @Binding var picked: Int
     let choose: (ChatCommand) -> Void
 
     private static let rowHeight: CGFloat = 30
+    private static let visibleRows = 6.5
 
     var body: some View {
+        let picked = min(picked, commands.count - 1)
+        let scrolls = Double(commands.count) > Self.visibleRows
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
-                        row(command, picked: index == picked).id(command.id)
+                        row(command, at: index, picked: index == picked).id(command.id)
                     }
                 }
                 .padding(4)
             }
-            .scrollIndicators(.automatic)
-            .frame(maxHeight: Self.rowHeight * 6.5)
+            .scrollIndicators(scrolls ? .automatic : .never)
+            .scrollDisabled(!scrolls)
+            .frame(maxHeight: Self.rowHeight * Self.visibleRows)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: picked) { _, picked in
                 if commands.indices.contains(picked) {
@@ -43,12 +48,13 @@ struct ChatCommandList: View {
             }
         }
         .raised(Radius.lg, fill: theme.colors.raised)
+        .animation(theme.motion.snappy, value: picked)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Commands", bundle: .module))
         .accessibilityIdentifier("chat.commands")
     }
 
-    private func row(_ command: ChatCommand, picked: Bool) -> some View {
+    private func row(_ command: ChatCommand, at index: Int, picked: Bool) -> some View {
         Button { choose(command) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(verbatim: "/\(command.name)").appTextStyle(.mono).foregroundStyle(theme.colors.ink)
@@ -66,12 +72,17 @@ struct ChatCommandList: View {
             .frame(minHeight: Self.rowHeight)
             .background {
                 if picked {
-                    RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(theme.colors.ink.opacity(0.07))
+                    SelectionPill(namespace: pill, radius: Radius.sm)
                 }
             }
             .touchTarget(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { inside in
+            if inside, !picked {
+                self.picked = index
+            }
+        }
         .accessibilityIdentifier("chat.command.\(command.name)")
     }
 }
@@ -87,7 +98,7 @@ struct ChatUsage: View {
             if let context = facts.context {
                 let percent = Int((context.used * 100).rounded())
                 line {
-                    UsageRing(used: percent, level: ContextMeter.level(context), lineWidth: 2.5).frame(width: 20, height: 20)
+                    UsageRing(used: percent, level: context.level, lineWidth: 2.5).frame(width: 20, height: 20)
                 } title: {
                     Text("Context: \(percent)% used", bundle: .module)
                 } detail: {
@@ -138,3 +149,49 @@ struct ChatUsage: View {
         Int(clamping: tokens).formatted(.number.notation(.compactName))
     }
 }
+
+#if os(iOS)
+    extension View {
+        /// What a fact of the composer opens on an iPhone or iPad: a solid sheet with its title and a
+        /// key that closes it.
+        func factSheet(
+            _ title: Text, isPresented: Binding<Bool>, detents: Set<PresentationDetent>, identifier: String,
+            @ContentBuilder content: @escaping () -> some View,
+        ) -> some View {
+            sheet(isPresented: isPresented) {
+                FactSheet(title: title, identifier: identifier, content: content)
+                    .presentationDetents(detents)
+                    .kodosiSheet()
+            }
+        }
+    }
+
+    private struct FactSheet<Content: View>: View {
+        @Environment(\.theme) private var theme
+        @Environment(\.dismiss) private var dismiss
+        let title: Text
+        let identifier: String
+        @ContentBuilder let content: () -> Content
+
+        var body: some View {
+            NavigationStack {
+                // A sheet takes the environment of the key that opens it, so also the one line
+                // that the facts keep.
+                content()
+                    .lineLimit(nil)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(theme.colors.surface)
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            IconButton(title: "Done", bundle: .module, symbol: "xmark", identifier: "\(identifier).done", size: 32) {
+                                dismiss()
+                            }
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
+            }
+        }
+    }
+#endif

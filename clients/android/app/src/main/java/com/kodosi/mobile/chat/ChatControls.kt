@@ -8,11 +8,14 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,13 +54,11 @@ import com.kodosi.mobile.terminals.shortUsageWindow
 import com.kodosi.mobile.terminals.usageWindow
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
-import com.kodosi.mobile.ui.ButtonKind
-import com.kodosi.mobile.ui.ButtonSize
-import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.Radius
+import com.kodosi.mobile.ui.bezel
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import kotlin.math.ceil
@@ -134,11 +136,23 @@ internal fun NeedsTerminalView(modifier: Modifier = Modifier) {
     }
 }
 
-/** The words in the facts' keys, a step above the facts around them. */
-private val KeyWords = KodosiType.callout.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+/** How much of the facts shows in the room that they have. */
+internal enum class FactsForm {
+    /** Each fact with its words. */
+    WHOLE,
 
-/** The words of the plain facts beside the keys. */
-internal val FactWords = KodosiType.callout.copy(fontFeatureSettings = "tnum")
+    /** The numbers without their words, and the mode as its sign. */
+    SHORT,
+
+    /** As short, with a long name of the model cut. */
+    TIGHT,
+
+    /** The meters without their numbers, and of the model's name what fits. */
+    LEAST
+}
+
+/** The words of the facts in the composer. */
+internal val FactWords = KodosiType.footnote.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
 
 /**
  * The agent's model with its effort and its permission mode. Where the person may change them, it is
@@ -150,65 +164,98 @@ internal fun ChatModelKey(
     effort: String?,
     levels: List<String>,
     mode: ChatMode?,
-    named: Boolean,
+    form: FactsForm,
     changes: Boolean,
     open: Boolean,
     setOpen: (Boolean) -> Unit,
-    menu: (@Composable () -> Unit)?
+    menu: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier
 ) {
     if (!changes) {
-        CompositionLocalProvider(LocalContentColor provides KodosiTheme.colors.inkMuted) {
-            Row(
-                Modifier.heightIn(min = 34.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ModelFace(name, effort, levels, mode, named)
-            }
-        }
+        FactKey(null, open = false, modifier) { ModelFace(name, effort, levels, mode, form) }
         return
     }
-    Box {
-        KodosiButton(
-            onClick = { setOpen(true) },
-            kind = if (open) ButtonKind.TINTED else ButtonKind.SECONDARY,
-            size = ButtonSize.SMALL
-        ) {
-            ModelFace(name, effort, levels, mode, named)
-            Spacer(Modifier.width(6.dp))
+    Box(modifier) {
+        FactKey({ setOpen(true) }, open) {
+            ModelFace(name, effort, levels, mode, form)
             KeyChevron(open)
         }
         if (menu != null) KodosiMenu(open, { setOpen(false) }) { menu() }
     }
 }
 
+/**
+ * A fact in the composer: quiet words on the composer's own face. With [onClick] it is a key, which
+ * rises under a press and while what it opens shows.
+ */
 @Composable
-private fun ModelFace(name: String, effort: String?, levels: List<String>, mode: ChatMode?, named: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            name,
-            style = KeyWords,
-            maxLines = 1,
-            overflow = TextOverflow.MiddleEllipsis,
-            modifier = Modifier.widthIn(max = 180.dp)
+internal fun FactKey(
+    onClick: (() -> Unit)?,
+    open: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit
+) {
+    val colors = KodosiTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val lit = onClick != null && (pressed || open)
+    val pressable = if (onClick == null) {
+        Modifier
+    } else {
+        Modifier.clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+    }
+    val face = if (lit) {
+        Modifier.bezel(
+            colors,
+            CircleShape,
+            lerp(colors.lifted, colors.ink, if (colors.isDark) 0.05f else 0.03f),
+            quiet = true
         )
-        effort?.let {
-            val words = effortLabel(it)
-            val level = levels.indexOf(it)
-            if (level >= 0 && levels.size > 1) {
-                EffortBars(level, levels.size, Modifier.clearAndSetSemantics { contentDescription = words })
-            } else {
-                Text(words, style = KeyWords, maxLines = 1)
-            }
-        }
-        mode?.let {
-            Text(
-                "·",
-                style = KeyWords,
-                color = KodosiTheme.colors.inkFaint,
-                modifier = Modifier.clearAndSetSemantics {}
+    } else {
+        Modifier
+    }
+    CompositionLocalProvider(LocalContentColor provides if (lit) colors.ink else colors.inkMuted) {
+        Box(modifier.heightIn(min = 48.dp).then(pressable), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.heightIn(min = 30.dp).then(face).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                content = content
             )
-            ChatModeLabel(it, named, KeyWords)
         }
+    }
+}
+
+@Composable
+private fun RowScope.ModelFace(name: String, effort: String?, levels: List<String>, mode: ChatMode?, form: FactsForm) {
+    Text(
+        name,
+        style = FactWords,
+        maxLines = 1,
+        overflow = TextOverflow.MiddleEllipsis,
+        modifier = when (form) {
+            FactsForm.TIGHT -> Modifier.widthIn(max = 96.dp)
+            FactsForm.LEAST -> Modifier.weight(1f, fill = false)
+            FactsForm.WHOLE, FactsForm.SHORT -> Modifier
+        }
+    )
+    effort?.let {
+        val words = effortLabel(it)
+        val level = levels.indexOf(it)
+        if (level >= 0 && levels.size > 1) {
+            EffortBars(level, levels.size, Modifier.clearAndSetSemantics { contentDescription = words })
+        } else if (form != FactsForm.LEAST) {
+            Text(words, style = FactWords, maxLines = 1)
+        }
+    }
+    mode?.let {
+        Text(
+            "·",
+            style = FactWords,
+            color = KodosiTheme.colors.inkFaint,
+            modifier = Modifier.clearAndSetSemantics {}
+        )
+        ChatModeLabel(it, form == FactsForm.WHOLE, FactWords)
     }
 }
 
@@ -221,75 +268,76 @@ internal fun ChatModeLabel(mode: ChatMode, named: Boolean, style: TextStyle, mod
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        AppIcon(ChatWords.modeSymbol(mode), Modifier.size(15.dp), tint = LocalContentColor.current)
+        AppIcon(ChatWords.modeSymbol(mode), Modifier.size(14.dp), tint = LocalContentColor.current)
         if (named) Text(words, style = style, maxLines = 1)
     }
 }
 
-/** The context and the nearest limit of the agent's plan, which open all that the agent reports of its use. */
+/**
+ * The context and the nearest limit of the agent's plan as two meters, which open all that the agent
+ * reports of its use.
+ */
 @Composable
-internal fun ChatUsageKey(facts: ChatFacts, named: Boolean, open: Boolean, setOpen: (Boolean) -> Unit, menu: Boolean) {
-    val colors = KodosiTheme.colors
+internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setOpen: (Boolean) -> Unit, menu: Boolean) {
     val words = stringResource(R.string.chat_usage)
     Box {
-        KodosiButton(
-            onClick = { setOpen(true) },
-            modifier = Modifier.semantics { contentDescription = words },
-            kind = if (open) ButtonKind.TINTED else ButtonKind.SECONDARY,
-            size = ButtonSize.SMALL
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                facts.context?.let { context ->
-                    val percent = (context.used * 100).roundToInt()
-                    val level = contextLevel(context)
-                    UsageMark(
-                        context.used,
-                        level,
-                        if (named) stringResource(R.string.chat_context_percent, percent) else "$percent%",
-                        stringResource(R.string.chat_context_used, percent)
-                    )
-                }
-                UsageLimit.nearest(facts.limits)?.let { limit ->
-                    UsageMark(
-                        limit.used / 100f,
-                        limit.level,
-                        if (named) {
-                            stringResource(
-                                R.string.chat_limit_percent,
-                                shortUsageWindow(limit.hours, limit.scope),
-                                limit.used
-                            )
-                        } else {
-                            "${limit.used}%"
-                        },
-                        stringResource(R.string.chat_usage_used, usageWindow(limit.hours, limit.scope), limit.used)
-                    )
-                }
-                if (facts.context == null && facts.limits.isEmpty()) {
-                    facts.cost?.let { Text(ChatWords.cost(it), style = KeyWords, color = colors.ink, maxLines = 1) }
-                }
+        FactKey({ setOpen(true) }, open, Modifier.semantics { contentDescription = words }) {
+            facts.context?.let { context ->
+                val percent = (context.used * 100).roundToInt()
+                UsageMark(
+                    context.used,
+                    contextLevel(context),
+                    when (form) {
+                        FactsForm.WHOLE -> stringResource(R.string.chat_context_percent, percent)
+                        FactsForm.SHORT, FactsForm.TIGHT -> "$percent%"
+                        FactsForm.LEAST -> null
+                    },
+                    stringResource(R.string.chat_context_used, percent)
+                )
             }
-            Spacer(Modifier.width(6.dp))
-            KeyChevron(open)
+            UsageLimit.nearest(facts.limits)?.let { limit ->
+                UsageMark(
+                    limit.used / 100f,
+                    limit.level,
+                    when (form) {
+                        FactsForm.WHOLE -> stringResource(
+                            R.string.chat_limit_percent,
+                            shortUsageWindow(limit.hours, limit.scope),
+                            limit.used
+                        )
+
+                        FactsForm.SHORT, FactsForm.TIGHT -> "${limit.used}%"
+
+                        FactsForm.LEAST -> null
+                    },
+                    stringResource(R.string.chat_usage_used, usageWindow(limit.hours, limit.scope), limit.used)
+                )
+            }
+            if (facts.context == null && facts.limits.isEmpty()) {
+                facts.cost?.let { Text(ChatWords.cost(it), style = FactWords, maxLines = 1) }
+            }
         }
         if (menu) KodosiMenu(open, { setOpen(false) }) { ChatUsage(facts) }
     }
 }
 
+/** A ring that fills with the use and, with [shown], its number, which takes the color of a level that is near or reached. */
 @Composable
-private fun UsageMark(used: Float, level: UsageLevel, shown: String, spoken: String) {
+private fun UsageMark(used: Float, level: UsageLevel, shown: String?, spoken: String) {
     Row(
         Modifier.clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        UsageRing(used, level, Modifier.size(15.dp), stroke = 2.dp)
-        Text(
-            shown,
-            style = KeyWords,
-            color = if (level == UsageLevel.NORMAL) KodosiTheme.colors.ink else level.tint(),
-            maxLines = 1
-        )
+        UsageRing(used, level, Modifier.size(14.dp), stroke = 2.dp)
+        if (shown != null) {
+            Text(
+                shown,
+                style = FactWords,
+                color = if (level == UsageLevel.NORMAL) LocalContentColor.current else level.tint(),
+                maxLines = 1
+            )
+        }
     }
 }
 

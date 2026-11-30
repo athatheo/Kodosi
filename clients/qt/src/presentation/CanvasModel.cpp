@@ -422,6 +422,27 @@ bool CanvasModel::holds(const QString& sessionId, const QString& key) const
     return std::ranges::any_of(shown(sessionId), [&](const Shown& entry) { return entry.key == key; });
 }
 
+QString CanvasModel::shownAt(const QString& sessionId, const QString& link) const
+{
+    const QUrl address(link);
+    if (address.isLocalFile()) {
+        const auto path = address.toLocalFile();
+        return holds(sessionId, path) && sectionOf(path) == QStringLiteral("files") ? path : QString {};
+    }
+    const auto page = [](QString address) {
+        if (address.endsWith(u'/'))
+            address.chop(1);
+        return address;
+    };
+    const auto session = m_sessions.session(sessionId);
+    const auto tabs = session ? session->canvas.value(QStringLiteral("browser")).toMap().value(QStringLiteral("tabs")).toList()
+                              : QVariantList {};
+    const bool open = std::ranges::any_of(tabs, [&](const QVariant& tab) {
+        return page(tab.toMap().value(QStringLiteral("url")).toString()) == page(link);
+    });
+    return open ? browserItem : QString {};
+}
+
 bool CanvasModel::isNew(const QString& sessionId, const QString& key) const
 {
     const auto entries = shown(sessionId);

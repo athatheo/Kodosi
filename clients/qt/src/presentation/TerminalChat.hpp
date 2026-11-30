@@ -109,6 +109,9 @@ public:
     // A link in the chat opens by the rules of a link in the terminal. A file of a terminal on
     // another computer is on that computer.
     Q_INVOKABLE void follow(const QString& link, const QString& otherComputer);
+    // The paths of the files that the terminal's canvas shows: their names in an agent's words
+    // lead to them.
+    Q_INVOKABLE void showFiles(const QStringList& paths);
 
     void pipeOpened();
     void receive(const QByteArray& frame);
@@ -149,6 +152,7 @@ private:
     struct Prose {
         QString text;
         QString folder;
+        QStringList shown;
         QVariantList blocks;
     };
     struct Picture {
@@ -187,6 +191,7 @@ private:
     QString m_pictureRefusal;
     QStringList m_opened;
     QHash<QString, Prose> m_prose;
+    QStringList m_shownFiles;
     QVariantList m_lines;
     bool m_empty = false;
     QVariantMap m_ask;

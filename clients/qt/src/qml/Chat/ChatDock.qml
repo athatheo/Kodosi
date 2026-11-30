@@ -612,15 +612,6 @@ Item {
                             size: 16
                             look: root.look
                         }
-                        CopyKey {
-                            x: bubble.width - width
-                            y: -10
-                            enabled: queuedWords.visible
-                            message: waiting.words
-                            shown: bubbleHover.hovered
-                            look: root.look
-                            objectName: "chat.queued.copy." + waiting.modelData.id
-                        }
                     }
                     AbstractButton {
                         id: showTerminal
@@ -773,10 +764,9 @@ Item {
                     }
                     onClicked: root.choose(modelData)
 
-                    background: Rectangle {
-                        radius: KodosiTheme.radiusSm
-                        color: commandRow.index === Math.min(root.picked, root.suggestions.length - 1)
-                            ? KodosiTheme.alpha(root.look.ink, 0.07) : "transparent"
+                    background: SelectionPill {
+                        visible: commandRow.index === Math.min(root.picked, root.suggestions.length - 1)
+                        look: root.look
                     }
                     contentItem: Item {
                         Row {
@@ -857,9 +847,13 @@ Item {
 
             readonly property real picturesHeight: drafted.visible ? drafted.height + 4 : 0
 
+            // One object: the pictures of the next message, its words, and a row of keys under them,
+            // with the facts of the session at the start and what sends the message at the end.
+            readonly property real keysHeight: 30
+
             Layout.fillWidth: true
             visible: !root.away
-            implicitHeight: Math.min(176, Math.max(40, field.implicitHeight + 10)) + picturesHeight
+            implicitHeight: Math.min(176, field.implicitHeight) + picturesHeight + keysHeight + 10
 
             Behavior on implicitHeight { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
@@ -983,129 +977,131 @@ Item {
                     }
                 }
             }
-            RowLayout {
+            ScrollView {
                 anchors.fill: parent
                 anchors.margins: 5
                 anchors.topMargin: 5 + composerArea.picturesHeight
-                spacing: 4
+                anchors.bottomMargin: 5 + composerArea.keysHeight
 
-                ScrollView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                TextArea {
+                    id: field
 
-                    TextArea {
-                        id: field
-
-                        placeholderText: root.chat.asking ? qsTr("Or say what to do instead") : qsTr("Message %1").arg(root.agent)
-                        placeholderTextColor: root.look.inkFaint
-                        color: root.look.ink
-                        selectionColor: root.look.accent
-                        selectedTextColor: root.look.accentInk
-                        font.pixelSize: KodosiTheme.fontBody
-                        wrapMode: TextEdit.Wrap
-                        topPadding: 7
-                        bottomPadding: 7
-                        leftPadding: 10
-                        rightPadding: 0
-                        background: null
-                        enabled: root.chat.canWrite
-                        objectName: "chat.input"
-                        Accessible.id: objectName
-                        Accessible.name: placeholderText
-                        Component.onCompleted: text = root.chat.draft
-                        onTextChanged: root.chat.draft = text
-                        Keys.onPressed: event => {
-                            if (event.matches(StandardKey.Paste))
-                                event.accepted = root.chat.pastePictures()
-                        }
-                        Keys.onReturnPressed: event => {
-                            if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
-                                event.accepted = false
-                                return
-                            }
-                            if (!root.complete())
-                                root.send()
-                        }
-                        Keys.onEnterPressed: event => {
-                            if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
-                                event.accepted = false
-                                return
-                            }
-                            if (!root.complete())
-                                root.send()
-                        }
-                        Keys.onUpPressed: event => {
-                            event.accepted = root.move(-1)
-                        }
-                        Keys.onDownPressed: event => {
-                            event.accepted = root.move(1)
-                        }
-                        Keys.onEscapePressed: event => {
-                            if (root.mentions.length > 0)
-                                root.dismissed = root.mentionQuery
-                            else
-                                event.accepted = false
-                        }
-                        Keys.onTabPressed: {
-                            if (!root.complete())
-                                nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
-                        }
-                        Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
-
-                        Connections {
-                            function onDraftChanged() {
-                                root.picked = 0
-                                if (field.text !== root.chat.draft)
-                                    field.text = root.chat.draft
-                            }
-
-                            target: root.chat
-                        }
+                    placeholderText: root.chat.asking ? qsTr("Or say what to do instead") : qsTr("Message %1").arg(root.agent)
+                    placeholderTextColor: root.look.inkFaint
+                    color: root.look.ink
+                    selectionColor: root.look.accent
+                    selectedTextColor: root.look.accentInk
+                    font.pixelSize: KodosiTheme.fontBody
+                    wrapMode: TextEdit.Wrap
+                    topPadding: 7
+                    bottomPadding: 4
+                    leftPadding: 10
+                    rightPadding: 0
+                    background: null
+                    enabled: root.chat.canWrite
+                    objectName: "chat.input"
+                    Accessible.id: objectName
+                    Accessible.name: placeholderText
+                    Component.onCompleted: text = root.chat.draft
+                    onTextChanged: root.chat.draft = text
+                    Keys.onPressed: event => {
+                        if (event.matches(StandardKey.Paste))
+                            event.accepted = root.chat.pastePictures()
                     }
-                }
-                Item {
-                    Layout.alignment: Qt.AlignBottom
-                    implicitWidth: 30
-                    implicitHeight: 30
-
-                    StopKey {
-                        anchors.fill: parent
-                        visible: opacity > 0
-                        opacity: root.stops ? 1 : 0
-                        look: root.look
-                        objectName: "chat.stop"
-                        Accessible.id: objectName
-                        onClicked: root.chat.stop()
-
-                        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionSnappy } }
+                    Keys.onReturnPressed: event => {
+                        if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
+                            event.accepted = false
+                            return
+                        }
+                        if (!root.complete())
+                            root.send()
                     }
-                    SendKey {
-                        anchors.fill: parent
-                        visible: opacity > 0
-                        opacity: root.stops ? 0 : 1
-                        ready: root.sendable && root.chat.canWrite
-                        look: root.look
-                        objectName: "chat.send"
-                        Accessible.id: objectName
-                        onClicked: root.send()
+                    Keys.onEnterPressed: event => {
+                        if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
+                            event.accepted = false
+                            return
+                        }
+                        if (!root.complete())
+                            root.send()
+                    }
+                    Keys.onUpPressed: event => {
+                        event.accepted = root.move(-1)
+                    }
+                    Keys.onDownPressed: event => {
+                        event.accepted = root.move(1)
+                    }
+                    Keys.onEscapePressed: event => {
+                        if (root.mentions.length > 0)
+                            root.dismissed = root.mentionQuery
+                        else
+                            event.accepted = false
+                    }
+                    Keys.onTabPressed: {
+                        if (!root.complete())
+                            nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
+                    }
+                    Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
 
-                        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionSnappy } }
+                    Connections {
+                        function onDraftChanged() {
+                            root.picked = 0
+                            if (field.text !== root.chat.draft)
+                                field.text = root.chat.draft
+                        }
+
+                        target: root.chat
                     }
                 }
             }
-        }
-        ChatFacts {
-            id: factsRow
+            ChatFacts {
+                id: factsRow
 
-            Layout.fillWidth: true
-            Layout.leftMargin: 6
-            Layout.rightMargin: 6
-            visible: !root.away
-            facts: root.chat.facts
-            chat: root.chat
-            session: root.session
-            sessionId: root.sessionId
-            look: root.look
+                anchors.left: parent.left
+                anchors.right: sendSlot.left
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: 5
+                anchors.rightMargin: 6
+                anchors.bottomMargin: 5
+                height: composerArea.keysHeight
+                facts: root.chat.facts
+                chat: root.chat
+                session: root.session
+                sessionId: root.sessionId
+                look: root.look
+            }
+            Item {
+                id: sendSlot
+
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 5
+                width: 30
+                height: 30
+
+                StopKey {
+                    anchors.fill: parent
+                    visible: opacity > 0
+                    opacity: root.stops ? 1 : 0
+                    look: root.look
+                    objectName: "chat.stop"
+                    Accessible.id: objectName
+                    onClicked: root.chat.stop()
+
+                    Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionSnappy } }
+                }
+                SendKey {
+                    anchors.fill: parent
+                    visible: opacity > 0
+                    opacity: root.stops ? 0 : 1
+                    ready: root.sendable && root.chat.canWrite
+                    look: root.look
+                    objectName: "chat.send"
+                    Accessible.id: objectName
+                    onClicked: root.send()
+
+                    Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionSnappy } }
+                }
+            }
         }
     }
     ChatPeerMenu {

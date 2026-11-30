@@ -359,20 +359,6 @@ extension SidebarSectionHeader where Trail == EmptyView, Accessory == EmptyView 
     }
 }
 
-struct SelectionPill: View {
-    @Environment(\.theme) private var theme
-    let namespace: Namespace.ID
-    var radius: CGFloat = Radius.md
-
-    var body: some View {
-        RaisedBackground(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), fill: theme.colors.raised, elevation: .resting)
-            .overlay(alignment: .leading) {
-                Capsule().fill(theme.colors.accent).frame(width: 3, height: 14).padding(.leading, -1.5)
-            }
-            .matchedGeometryEffect(id: "sidebar.selection", in: namespace)
-    }
-}
-
 struct NewTerminalButton: View {
     @Environment(AppDependencies.self) private var deps
 

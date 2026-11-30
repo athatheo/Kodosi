@@ -132,6 +132,45 @@ public extension ButtonStyle where Self == KodosiButtonStyle {
     }
 }
 
+/// A key among the facts in a chat's composer: quiet words on the composer's own face, which rise
+/// as a key under the pointer, under a press and while what the key opens shows.
+public struct FactKeyStyle: ButtonStyle {
+    @Environment(\.theme) private var theme
+    @State private var hovered = false
+    let open: Bool
+
+    public func makeBody(configuration: Configuration) -> some View {
+        let lit = hovered || configuration.isPressed || open
+        configuration.label
+            .factKey()
+            .foregroundStyle(lit ? theme.colors.ink : theme.colors.inkMuted)
+            .background {
+                if lit {
+                    BezelBackground(shape: Capsule(), fill: theme.buttonFace(lit: true), bezel: .quiet)
+                        .environment(\.bezelPressed, configuration.isPressed)
+                        .transition(.opacity)
+                }
+            }
+            .touchTarget(Capsule())
+            .onHover { hovered = $0 }
+            .animation(theme.motion.hover, value: lit)
+    }
+}
+
+public extension ButtonStyle where Self == FactKeyStyle {
+    static func factKey(open: Bool) -> FactKeyStyle {
+        FactKeyStyle(open: open)
+    }
+}
+
+public extension View {
+    /// The room of a fact in a chat's composer, as high as the composer's round keys, also for a
+    /// fact that opens nothing.
+    func factKey() -> some View {
+        padding(.horizontal, 10).frame(minHeight: 30)
+    }
+}
+
 public extension AppTheme {
     func buttonFace(lit: Bool = false) -> Color {
         colors.lifted.mix(with: colors.ink, by: lit ? (isDark ? 0.05 : 0.03) : 0)
@@ -294,5 +333,29 @@ private struct HoverRow: ViewModifier {
 public extension View {
     func hoverRow(radius: CGFloat = Radius.md, selected: Bool = false) -> some View {
         modifier(HoverRow(radius: radius, selected: selected))
+    }
+
+    /// The face of a menu's row that is `lit`, by the pointer or by what the row opens: the row
+    /// rises as a key.
+    func menuRowFace(lit: Bool, radius: CGFloat = Radius.sm) -> some View {
+        modifier(MenuRowFace(lit: lit, radius: radius))
+    }
+}
+
+private struct MenuRowFace: ViewModifier {
+    @Environment(\.theme) private var theme
+    let lit: Bool
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background {
+                if lit {
+                    BezelBackground(shape: shape, fill: theme.buttonFace(lit: true), bezel: .quiet).transition(.opacity)
+                }
+            }
+            .contentShape(shape)
+            .animation(theme.motion.hover, value: lit)
     }
 }

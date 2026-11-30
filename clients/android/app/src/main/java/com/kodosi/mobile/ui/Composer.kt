@@ -20,6 +20,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,6 +55,10 @@ class ComposerPictures(
     val attached: @Composable () -> Unit
 )
 
+/**
+ * With [facts], the composer has two rows: the words, and under them a row of keys that starts
+ * with the facts and ends with what sends the message.
+ */
 @Composable
 fun MessageComposer(
     draft: TextFieldState,
@@ -64,12 +69,62 @@ fun MessageComposer(
     placeholder: String = stringResource(R.string.write_message),
     stop: (() -> Unit)? = null,
     talk: (() -> Unit)? = null,
-    pictures: ComposerPictures? = null
+    pictures: ComposerPictures? = null,
+    facts: (@Composable () -> Unit)? = null
 ) {
     val colors = KodosiTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(20.dp)
+    val field: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->
+        BasicTextField(
+            draft,
+            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+            interactionSource = interaction,
+            textStyle = KodosiType.body.copy(color = if (enabled) colors.ink else colors.inkFaint),
+            cursorBrush = SolidColor(colors.accent),
+            modifier = modifier
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .then(if (pictures != null) Modifier.pastedPictures(pictures.paste) else Modifier)
+                .padding(padding).semantics { contentDescription = placeholder },
+            enabled = enabled,
+            decorator = { input ->
+                Box {
+                    if (draft.text.isEmpty()) Text(placeholder, style = KodosiType.body, color = colors.inkMuted)
+                    input()
+                }
+            }
+        )
+    }
+    val keys: @Composable () -> Unit = {
+        val fading = fade<Float>()
+        val popping = snappy<Float>()
+        val empty = draft.text.isBlank() && pictures?.sendable != true
+        Row {
+            AnimatedVisibility(
+                talk != null,
+                enter = fadeIn(fading) + scaleIn(popping, initialScale = 0.9f) + expandHorizontally(fade()),
+                exit = fadeOut(fading) + scaleOut(popping, targetScale = 0.9f) + shrinkHorizontally(fade()),
+                label = "talk key"
+            ) {
+                KodosiQuietKey(AppSymbol.MIC, stringResource(R.string.talk), { talk?.invoke() }, enabled = enabled)
+            }
+            AnimatedContent(
+                if (stop != null && empty) TrailingKey.STOP else TrailingKey.SEND,
+                transitionSpec = {
+                    (fadeIn(fading) + scaleIn(popping, initialScale = 0.9f)) togetherWith
+                        (fadeOut(fading) + scaleOut(popping, targetScale = 0.9f))
+                },
+                label = "composer key"
+            ) { key ->
+                if (key == TrailingKey.STOP && stop != null) {
+                    KodosiStopKey(stop)
+                } else {
+                    KodosiSendKey(enabled && !busy && !empty, busy, send)
+                }
+            }
+        }
+    }
     Column(
         Modifier.fillMaxWidth().padding(10.dp)
             .raised(
@@ -81,52 +136,18 @@ fun MessageComposer(
             .padding(5.dp)
     ) {
         pictures?.attached?.invoke()
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            pictures?.key?.invoke()
-            BasicTextField(
-                draft,
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                interactionSource = interaction,
-                textStyle = KodosiType.body.copy(color = if (enabled) colors.ink else colors.inkFaint),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.weight(1f)
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                    .then(if (pictures != null) Modifier.pastedPictures(pictures.paste) else Modifier)
-                    .padding(horizontal = 12.dp, vertical = 11.dp).semantics { contentDescription = placeholder },
-                enabled = enabled,
-                decorator = { input ->
-                    Box {
-                        if (draft.text.isEmpty()) Text(placeholder, style = KodosiType.body, color = colors.inkMuted)
-                        input()
-                    }
-                }
-            )
-            val fading = fade<Float>()
-            val popping = snappy<Float>()
-            val empty = draft.text.isBlank() && pictures?.sendable != true
-            Row {
-                AnimatedVisibility(
-                    talk != null,
-                    enter = fadeIn(fading) + scaleIn(popping, initialScale = 0.9f) + expandHorizontally(fade()),
-                    exit = fadeOut(fading) + scaleOut(popping, targetScale = 0.9f) + shrinkHorizontally(fade()),
-                    label = "talk key"
-                ) {
-                    KodosiQuietKey(AppSymbol.MIC, stringResource(R.string.talk), { talk?.invoke() }, enabled = enabled)
-                }
-                AnimatedContent(
-                    if (stop != null && empty) TrailingKey.STOP else TrailingKey.SEND,
-                    transitionSpec = {
-                        (fadeIn(fading) + scaleIn(popping, initialScale = 0.9f)) togetherWith
-                            (fadeOut(fading) + scaleOut(popping, targetScale = 0.9f))
-                    },
-                    label = "composer key"
-                ) { key ->
-                    if (key == TrailingKey.STOP && stop != null) {
-                        KodosiStopKey(stop)
-                    } else {
-                        KodosiSendKey(enabled && !busy && !empty, busy, send)
-                    }
-                }
+        if (facts == null) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                pictures?.key?.invoke()
+                field(Modifier.weight(1f), PaddingValues(horizontal = 12.dp, vertical = 11.dp))
+                keys()
+            }
+        } else {
+            field(Modifier.fillMaxWidth(), PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { facts() }
+                pictures?.key?.invoke()
+                keys()
             }
         }
     }

@@ -387,14 +387,6 @@
         <source>Not completed</source>
         <translation>Non terminé</translation>
     </message>
-    <message>
-        <source>Copy</source>
-        <translation>Copier</translation>
-    </message>
-    <message>
-        <source>Copied</source>
-        <translation>Copié</translation>
-    </message>
 </context>
 <context>
     <name>AgentSettings</name>

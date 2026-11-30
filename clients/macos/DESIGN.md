@@ -172,6 +172,11 @@ screen that takes no input has one `caution` line between its bar and its pictur
 Your own messages align right as bubbles; other people show an avatar and name, and agents show
 their icon, owner, and terminal name. Mentions render as tinted chips.
 
+A terminal chat's composer is one object. The facts of the session (model, mode, and use) are quiet
+words on its face beside its round keys, and a fact that opens something rises as a key in the
+same form under the pointer. A turn ends with a quiet row under its last answer: the key that
+copies the answer, then how the turn ended. No key of a message covers its words.
+
 Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside what
 talking does, a stop key with a copper square in the place of the mic, and Send in its own place,
 whose ring fills during the pause that sends. Words that did not go out yet wait above it as your

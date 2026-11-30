@@ -211,6 +211,27 @@ private struct RowFace<Label: View>: View {
     }
 }
 
+/// The row that a list has in hand: a raised pill with the copper bar. It moves from row to row
+/// when the rows of a list draw it in one namespace.
+public struct SelectionPill: View {
+    @Environment(\.theme) private var theme
+    let namespace: Namespace.ID
+    let radius: CGFloat
+
+    public init(namespace: Namespace.ID, radius: CGFloat = Radius.md) {
+        self.namespace = namespace
+        self.radius = radius
+    }
+
+    public var body: some View {
+        RaisedBackground(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), fill: theme.colors.raised, elevation: .resting)
+            .overlay(alignment: .leading) {
+                Capsule().fill(theme.colors.accent).frame(width: 3, height: 14).padding(.leading, -1.5)
+            }
+            .matchedGeometryEffect(id: "selection", in: namespace)
+    }
+}
+
 public struct Disclosure: View {
     @Environment(\.theme) private var theme
 

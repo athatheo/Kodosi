@@ -347,10 +347,11 @@ private struct TerminalScreenContent: View {
                 : TerminalCover.of(session, unreachable: model.unreachable(session), opening: controller.opening,
                                    failure: controller.openFailure, power: session.hostDeviceId.flatMap { model.power.computers[$0] },
                                    render: surface.map { _ in controller.renderState })
+            let showOnCanvas: (CanvasShown) -> Void = { openCanvas(at: $0, in: session) }
             ZStack {
                 if chatting, session.isConnected {
                     TerminalChatView(chat: model.terminals.canvas.chat(session.id), agent: session.agent, me: model.terminals.userId,
-                                     otherComputer: session.otherComputer,
+                                     otherComputer: session.otherComputer, canvas: session.canvas, openCanvas: showOnCanvas,
                                      names: [session.name, session.projectName, session.folderName].compactMap(\.self),
                                      keys: chatKeys, openTerminal: open,
                                      goOn: session.offersContinue ? { model.terminals.continueTask(session) } : nil)
@@ -423,29 +424,27 @@ private struct ChatModelMenu: View {
 
     var body: some View {
         if session.canControl, let live = session.programLive {
-            Button { open = true } label: {
-                face.padding(.horizontal, -3)
-            }
-            .buttonStyle(.kodosi(open ? .tinted : .secondary, size: .small))
-            .loadsAgentModels(of: session)
-            .sheet(isPresented: $open) {
-                NavigationStack {
-                    Form {
-                        AgentMenuSection(session: session, live: live)
-                    }
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { open = false }
+            Button { open = true } label: { face }
+                .buttonStyle(.factKey(open: open))
+                .loadsAgentModels(of: session)
+                .sheet(isPresented: $open) {
+                    NavigationStack {
+                        Form {
+                            AgentMenuSection(session: session, live: live)
+                        }
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { open = false }
+                            }
                         }
                     }
+                    .presentationDetents([.medium, .large])
                 }
-                .presentationDetents([.medium, .large])
-            }
-            .accessibilityLabel(Text("Model"))
-            .accessibilityValue(Text(verbatim: face.title))
-            .accessibilityIdentifier("terminal.chat.model")
+                .accessibilityLabel(Text("Model"))
+                .accessibilityValue(Text(verbatim: face.title))
+                .accessibilityIdentifier("terminal.chat.model")
         } else {
-            face.padding(.horizontal, 4)
+            face.factKey()
         }
     }
 }

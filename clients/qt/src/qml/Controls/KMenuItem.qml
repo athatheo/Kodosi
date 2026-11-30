@@ -14,6 +14,8 @@ MenuItem {
     property string hint: ""
     property int badge: 0
     property bool destructive: false
+    // The item is the value in use of a choice.
+    property bool current: false
     readonly property color tone: !enabled ? KodosiTheme.inkFaint : destructive ? KodosiTheme.danger : KodosiTheme.ink
 
     visible: !subMenu || (subMenu as KMenu)?.available !== false
@@ -83,7 +85,7 @@ MenuItem {
             count: root.badge
         }
         KIcon {
-            visible: root.checkable && root.checked
+            visible: root.current || (root.checkable && root.checked)
             Layout.preferredWidth: KodosiTheme.scaled(12)
             Layout.preferredHeight: KodosiTheme.scaled(12)
             name: "check"
@@ -99,8 +101,10 @@ MenuItem {
             color: root.highlighted ? KodosiTheme.inkMuted : KodosiTheme.inkFaint
         }
     }
-    background: Rectangle {
+    background: Bezel {
+        visible: root.highlighted && root.enabled
         radius: KodosiTheme.radiusSm
-        color: root.highlighted && root.enabled ? KodosiTheme.mix(KodosiTheme.lifted, KodosiTheme.ink, 0.06) : "transparent"
+        quiet: true
+        fill: KodosiTheme.look.buttonFace(true)
     }
 }

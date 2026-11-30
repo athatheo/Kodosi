@@ -88,6 +88,15 @@ public extension View {
             }
         }
 
+        /// A list that drops from its key inside a popover, which itself opens no popover. A click
+        /// outside the list closes it.
+        func kodosiDropdown(isPresented: Binding<Bool>, @ContentBuilder content: @escaping () -> some View) -> some View {
+            anchorPreference(key: KodosiFlyoutKey.self, value: .bounds) { anchor in
+                guard isPresented.wrappedValue else { return [] }
+                return [KodosiFlyoutItem(anchor: anchor, content: AnyView(content())) { isPresented.wrappedValue = false }]
+            }
+        }
+
         /// The popover leaves Escape to its content, as a search field with text clears it first; the
         /// next Escape closes the popover.
         func takesPopoverEscape(_ takes: Bool) -> some View {
@@ -108,6 +117,8 @@ public extension View {
     struct KodosiFlyoutItem {
         let anchor: Anchor<CGRect>
         let content: AnyView
+        /// Closes a list that drops from its key; a list beside the popover has none.
+        var close: (() -> Void)?
     }
 
     struct KodosiFlyoutKey: PreferenceKey {
@@ -228,9 +239,15 @@ public extension View {
             .overlayPreferenceValue(KodosiFlyoutKey.self) { flyouts in
                 GeometryReader { proxy in
                     if let flyout = flyouts.last {
+                        if let close = flyout.close {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .onTapGesture(perform: close)
+                                .accessibilityHidden(true)
+                        }
                         KodosiFlyoutSurface(
                             content: flyout.content, row: proxy[flyout.anchor],
-                            popover: CGRect(origin: place.origin, size: size), bounds: bounds,
+                            popover: CGRect(origin: place.origin, size: size), bounds: bounds, drops: flyout.close != nil,
                         )
                         .opacity(visible ? 1 : 0)
                     }
@@ -274,28 +291,47 @@ public extension View {
         private struct KodosiFlyoutSurface: View {
             @Environment(\.theme) private var theme
             let content: AnyView
+            /// The row or the key that the list belongs to.
             let row: CGRect
             let popover: CGRect
             let bounds: CGSize
+            /// The list drops from its key, where it otherwise stands beside the popover.
+            let drops: Bool
             @State private var size = CGSize.zero
             @State private var shown = false
 
             var body: some View {
                 let shape = RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
-                let (gap, margin) = (KodosiPopoverSurface.gap, KodosiPopoverSurface.margin)
-                let trailing = popover.maxX + gap + size.width <= bounds.width - margin
-                let x = trailing ? popover.maxX + gap : popover.minX - gap - size.width
-                let y = max(min(row.minY - 6, bounds.height - margin - size.height), margin)
+                let place = place
                 content
                     .fixedSize()
                     .clipShape(shape)
                     .background { RaisedBackground(shape: shape, fill: theme.colors.raised, elevation: .lifted) }
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                     .opacity(shown ? 1 : 0)
-                    .offset(x: x + (shown || theme.motion.reduced ? 0 : trailing ? -8 : 8), y: y)
+                    .offset(
+                        x: place.x + (shown || theme.motion.reduced ? 0 : place.from.width),
+                        y: place.y + (shown || theme.motion.reduced ? 0 : place.from.height),
+                    )
                     .onAppear {
                         withAnimation(theme.motion.snappy) { shown = true }
                     }
+            }
+
+            /// Where the list stands, and from which side it arrives.
+            private var place: (x: CGFloat, y: CGFloat, from: CGSize) {
+                let (gap, margin) = (KodosiPopoverSurface.gap, KodosiPopoverSurface.margin)
+                if drops {
+                    let x = max(margin, min(row.maxX - size.width, bounds.width - margin - size.width))
+                    let under = row.maxY + 4
+                    let fits = under + size.height <= bounds.height - margin
+                    let y = fits ? under : max(margin, row.minY - 4 - size.height)
+                    return (x, y, CGSize(width: 0, height: fits ? -6 : 6))
+                }
+                let trailing = popover.maxX + gap + size.width <= bounds.width - margin
+                let x = trailing ? popover.maxX + gap : popover.minX - gap - size.width
+                let y = max(min(row.minY - 6, bounds.height - margin - size.height), margin)
+                return (x, y, CGSize(width: trailing ? -8 : 8, height: 0))
             }
         }
 

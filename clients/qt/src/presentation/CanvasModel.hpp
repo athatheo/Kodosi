@@ -102,10 +102,13 @@ public:
     [[nodiscard]] bool takeChoice(const QString& sessionId, const QString& section);
     // Whether the session's canvas has the item `key`: a file, the browser or the screen.
     [[nodiscard]] bool holds(const QString& sessionId, const QString& key) const;
+    // The key of what the session's canvas shows of a link: the file at the link's path, or the
+    // browser while one of its tabs is at the link's address. Empty when it shows neither.
+    Q_INVOKABLE [[nodiscard]] QString shownAt(const QString& sessionId, const QString& link) const;
     Q_INVOKABLE [[nodiscard]] bool isNew(const QString& sessionId, const QString& key) const;
     Q_INVOKABLE void saw(const QString& sessionId, const QString& key);
     QList<News> news(const QString& sessionId);
-    void reveal(const QString& sessionId, const QString& key);
+    Q_INVOKABLE void reveal(const QString& sessionId, const QString& key);
     Q_INVOKABLE void closeCanvas(const QString& sessionId);
     [[nodiscard]] bool isShut(const QString& sessionId) const;
     Q_INVOKABLE void remove(const QString& sessionId, const QString& key);

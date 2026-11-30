@@ -55,6 +55,20 @@ public struct Canvas: Decodable, Equatable, Sendable {
     public func shown(_ key: String) -> CanvasShown? {
         shown.first { $0.key == key }
     }
+
+    /// What the canvas shows of a link: the file at the link's path, or the browser while one of
+    /// its tabs is at the link's address.
+    public func shown(at link: URL) -> CanvasShown? {
+        if link.isFileURL {
+            return shown(link.path(percentEncoded: false))
+        }
+        func page(_ address: String) -> Substring {
+            address.hasSuffix("/") ? address.dropLast() : address[...]
+        }
+        let address = page(link.absoluteString)
+        guard let browser, browser.tabs.contains(where: { page($0.url) == address }) else { return nil }
+        return .browser(browser)
+    }
 }
 
 public enum CanvasSection: String, Identifiable, Sendable {

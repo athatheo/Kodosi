@@ -1,7 +1,5 @@
 package com.kodosi.mobile.chat
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -23,9 +21,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -39,7 +35,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -60,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.NativeRuntime
 import com.kodosi.mobile.runtime.RuntimeJson
-import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.InlineMarkdown
@@ -71,7 +65,6 @@ import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.appendRun
 import java.net.URI
-import kotlinx.coroutines.delay
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -154,10 +147,16 @@ internal data class ProseBlock(
     }
 
     companion object {
-        /** [folder] is the folder of the agent's terminal, from which a path in the words names a file. */
-        fun of(text: String, folder: String?): List<ProseBlock> {
-            val json = NativeRuntime.prose(text.encodeToByteArray(), (folder ?: "").encodeToByteArray())
-                ?: return emptyList()
+        /**
+         * [folder] is the folder of the agent's terminal, from which a path in the words names a file. [shown] are
+         * the paths of the files that the terminal's canvas shows: the name of one of them in the words leads to it.
+         */
+        fun of(text: String, folder: String?, shown: List<String> = emptyList()): List<ProseBlock> {
+            val json = NativeRuntime.prose(
+                text.encodeToByteArray(),
+                (folder ?: "").encodeToByteArray(),
+                shown.joinToString("\n").encodeToByteArray()
+            ) ?: return emptyList()
             return try {
                 RuntimeJson.decodeFromString<List<ProseBlock>>(json.decodeToString())
             } catch (_: SerializationException) {
@@ -185,10 +184,14 @@ internal val List<ProseRun>.plain: String get() = joinToString("") { it.text }
 /** The folder of the terminal, from which a path in an agent's prose names a file. */
 internal val LocalProseFolder = staticCompositionLocalOf<String?> { null }
 
+/** The paths of the files that the terminal's canvas shows, whose names in an agent's prose lead to them. */
+internal val LocalProseShown = staticCompositionLocalOf<List<String>> { emptyList() }
+
 @Composable
 internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifier) {
     val folder = LocalProseFolder.current
-    val blocks = remember(text, folder) { ProseBlock.of(text, folder) }
+    val shown = LocalProseShown.current
+    val blocks = remember(text, folder, shown) { ProseBlock.of(text, folder, shown) }
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
             ProseRow(block, blocks.getOrNull(index - 1), live && index == blocks.lastIndex)
@@ -370,14 +373,6 @@ private fun fileLink(path: String): String? = when {
 @Composable
 private fun ProseCode(language: String, text: String, modifier: Modifier) {
     val colors = KodosiTheme.colors
-    val context = LocalContext.current
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(COPIED_SHOWS)
-            copied = false
-        }
-    }
     CodeWell(modifier.fillMaxWidth(), padding = PaddingValues()) {
         Column {
             Row(
@@ -392,16 +387,7 @@ private fun ProseCode(language: String, text: String, modifier: Modifier) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                ActionIcon(
-                    if (copied) AppSymbol.CHECK else AppSymbol.COPY,
-                    if (copied) R.string.copied else R.string.copy,
-                    {
-                        context.getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("", text))
-                        copied = true
-                    },
-                    face = 24.dp
-                )
+                CopyKey(text, 24.dp)
             }
             Box(Modifier.fillMaxWidth().height(Hairline).background(colors.hairline))
             Text(
@@ -527,4 +513,3 @@ private val CellLinePadding = 6.dp
 private val WidestColumn = 420.dp
 private val NarrowestColumn = 96.dp
 private val ScrolledColumn = 240.dp
-private const val COPIED_SHOWS = 2000L

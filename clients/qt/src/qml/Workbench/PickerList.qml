@@ -132,19 +132,7 @@ FocusScope {
         highlightFollowsCurrentItem: true
         highlightMoveDuration: root.hovering ? KodosiTheme.motionSnappy : 0
         highlightResizeDuration: 0
-        highlight: Raised {
-            radius: KodosiTheme.radiusSm
-            fill: KodosiTheme.lifted
-
-            Rectangle {
-                x: -1.5
-                anchors.verticalCenter: parent.verticalCenter
-                width: 3
-                height: 14
-                radius: 1.5
-                color: KodosiTheme.accent
-            }
-        }
+        highlight: SelectionPill {}
 
         PlainLabel {
             visible: root.matches.length === 0

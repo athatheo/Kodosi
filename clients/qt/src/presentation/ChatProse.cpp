@@ -173,15 +173,17 @@ private:
     QStringView m_text;
 };
 
-QJsonArray runtimeBlocks(const QString& text, const QString& folder)
+QJsonArray runtimeBlocks(const QString& text, const QString& folder, const QStringList& shown)
 {
     const auto words = text.toUtf8();
     const auto place = folder.toUtf8();
+    const auto files = shown.join(u'\n').toUtf8();
     QByteArray blocks(std::max<qsizetype>(4096, words.size() * 4), Qt::Uninitialized);
     const auto readInto = [&] {
         return kodosi_prose(
             reinterpret_cast<const uint8_t*>(words.constData()), static_cast<uintptr_t>(words.size()),
             reinterpret_cast<const uint8_t*>(place.constData()), static_cast<uintptr_t>(place.size()),
+            reinterpret_cast<const uint8_t*>(files.constData()), static_cast<uintptr_t>(files.size()),
             reinterpret_cast<uint8_t*>(blocks.data()), static_cast<uintptr_t>(blocks.size()));
     };
     auto length = readInto();
@@ -266,10 +268,10 @@ QVariantMap shaped(const QJsonObject& block)
 }
 }
 
-QVariantList ChatProse::blocks(const QString& text, const QString& folder)
+QVariantList ChatProse::blocks(const QString& text, const QString& folder, const QStringList& shown)
 {
     QVariantList blocks;
-    const auto read = runtimeBlocks(text, folder);
+    const auto read = runtimeBlocks(text, folder, shown);
     for (const auto& block : read) {
         auto shown = shaped(block.toObject());
         shown.insert(QStringLiteral("key"), QString::number(blocks.size()));

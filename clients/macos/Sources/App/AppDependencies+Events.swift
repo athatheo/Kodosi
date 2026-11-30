@@ -347,6 +347,12 @@ extension AppDependencies {
         }
     }
 
+    /// A person asked for something that the canvas of a terminal shows, as with a link in its chat.
+    func openCanvas(_ shown: CanvasShown, of session: RuntimeSession) {
+        canvas.open(shown, in: session)
+        showCanvas(session.id)
+    }
+
     private func canvasOpen(_ id: String) -> Bool {
         guard let session = session(id), canvas.showsSomething(session) else { return false }
         switch workbench.section {
