@@ -122,6 +122,15 @@ public:
     [[nodiscard]] std::optional<PresentationSession> presentationSession(const QString& id) const;
     [[nodiscard]] std::optional<QString> incarnationForSession(const QString& id) const;
     void apply(const QJsonObject& event);
+    // The person put these sessions, which share a list in the sidebar, in this order. The list
+    // keeps it until the runtime answers the request, also through a list that the runtime sent
+    // before it took the order.
+    void arrange(const QStringList& ids, const QString& request);
+    // The runtime answered this request of an order: its lists have the order from then on, or
+    // keep theirs when it refused, and so does this list then.
+    void answered(const QString& request, bool refused);
+    // The answer is lost, as when the app fell behind the runtime.
+    void forgetArrangement();
     void resetRuntimeAuthority();
     void beginRefresh();
     void fail(QString error);
@@ -138,6 +147,9 @@ signals:
 
 private:
     QVector<Session> m_sessions;
+    QStringList m_arrangement;
+    QStringList m_arrangedFrom;
+    QString m_arrangementRequest;
     mutable std::optional<QVariantList> m_sessionsCache;
     mutable std::optional<QVariantList> m_listedCache;
     mutable std::optional<QVariantList> m_groupsCache;
@@ -158,6 +170,7 @@ private:
     [[nodiscard]] static QString placeLabel(const Session& session);
     [[nodiscard]] QVariantMap fields(const Session& session) const;
     [[nodiscard]] bool samePresentation(const QVector<Session>& before, const QVector<Session>& after) const;
+    void reorder(const QStringList& ids);
 };
 
 }

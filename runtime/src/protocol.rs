@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 124;
+pub const VERSION: u32 = 125;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// A notes view sends one page or one day per frame.
@@ -557,6 +557,14 @@ pub enum Command {
         #[serde(rename = "sessionId")]
         session_id: String,
         face: crate::terminal::TerminalFace,
+    },
+    /// The person put these sessions, which share a list in this device's sidebar, in this order.
+    #[serde(rename = "session.arrange")]
+    ArrangeSessions {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionIds")]
+        session_ids: Vec<String>,
     },
     #[serde(rename = "session.attachProject")]
     AttachSession {
@@ -2532,6 +2540,7 @@ impl Command {
             Self::LeaveSession { .. } => "session.leave",
             Self::HideSession { .. } => "session.hide",
             Self::PickFace { .. } => "session.face",
+            Self::ArrangeSessions { .. } => "session.arrange",
             Self::AttachSession { .. } => "session.attachProject",
             Self::AnswerSharing { .. } => "sharing.answer",
             Self::ActInProject { .. } => "project.act",
@@ -2699,6 +2708,7 @@ impl Command {
             | Self::LeaveSession { request_id, .. }
             | Self::HideSession { request_id, .. }
             | Self::PickFace { request_id, .. }
+            | Self::ArrangeSessions { request_id, .. }
             | Self::AttachSession { request_id, .. }
             | Self::AnswerSharing { request_id, .. }
             | Self::ActInProject { request_id, .. }
@@ -3165,6 +3175,14 @@ impl Command {
                     return Err(Error::Invalid(
                         "Name at most 256 visible terminals.".to_owned(),
                     ));
+                }
+                for id in session_ids {
+                    parse_id(id)?;
+                }
+            }
+            Self::ArrangeSessions { session_ids, .. } => {
+                if session_ids.len() > 128 {
+                    return Err(Error::Invalid("Arrange at most 128 sessions.".to_owned()));
                 }
                 for id in session_ids {
                     parse_id(id)?;
@@ -3709,6 +3727,7 @@ pub(crate) mod tests {
             json!({"type":"sharing.answer","requestId":ID,"approvalId":ID,"allow":true}),
             json!({"type":"session.hide","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID}),
             json!({"type":"session.face","requestId":ID,"sessionId":ID,"face":"chat"}),
+            json!({"type":"session.arrange","requestId":ID,"sessionIds":[ID]}),
             json!({"type":"project.create","requestId":ID,"name":"Release"}),
             json!({"type":"project.rename","requestId":ID,"projectId":ID,"name":"Renamed"}),
             json!({"type":"provider.discoverConversations","requestId":ID,"provider":"claude","workingDirectory":DIRECTORY}),

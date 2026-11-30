@@ -175,6 +175,14 @@ void SessionActionsModel::pickFace(const QString& id, const QString& face)
         QStringLiteral("session.face"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("face"), face } });
 }
 
+void SessionActionsModel::arrange(const QStringList& ids)
+{
+    const auto request = m_workspace.sendRequest(
+        QStringLiteral("session.arrange"), { { QStringLiteral("sessionIds"), QJsonArray::fromStringList(ids) } });
+    if (!request.isEmpty())
+        m_sessions.arrange(ids, request);
+}
+
 void SessionActionsModel::completeCreation(const QString& id, const QString& projectId, bool chat)
 {
     if (chat)

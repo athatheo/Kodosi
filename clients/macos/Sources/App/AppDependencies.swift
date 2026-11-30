@@ -24,6 +24,8 @@ final class AppDependencies {
     let documentPages = CanvasDocumentPages()
     let notes: MyNotes
     var sessions: [RuntimeSession] = []
+    /// The order of the person's last drop in the sidebar, until the runtime answers it.
+    @ObservationIgnored var arrangement: [String]?
     var inviteRequested: ContinuousClock.Instant?
     var inviteCopies = 0
     @ObservationIgnored var projectWorkspaces: [String: ProjectWorkspace] = [:]
@@ -412,6 +414,28 @@ final class AppDependencies {
 
     func pickFace(_ face: SessionFace, for id: String) {
         commandSink.perform("session.face", ["sessionId": .string(id), "face": .string(face.rawValue)])
+    }
+
+    /// The person put these sessions, which share a list in the sidebar, in this order. The rows
+    /// keep it until the runtime answers, also through a list that it sent before it took the order,
+    /// and go back to the order before when the runtime refuses it.
+    func arrange(_ ids: [String]) {
+        let before = sessions.map(\.id).filter(Set(ids).contains)
+        arrangement = ids
+        sessions = sessions.arranging(ids)
+        Task {
+            do {
+                _ = try await commandSink.request("session.arrange", ["sessionIds": .array(ids.map(JSONValue.string))])
+            } catch {
+                errorMessage = error.localizedDescription
+                if arrangement == ids {
+                    sessions = sessions.arranging(before)
+                }
+            }
+            if arrangement == ids {
+                arrangement = nil
+            }
+        }
     }
 
     /// Lets the terminal's agent go on with the task that a restart cut off.
