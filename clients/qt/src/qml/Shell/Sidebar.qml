@@ -1099,6 +1099,7 @@ Item {
                                     Layout.preferredWidth: KodosiTheme.scaled(12)
                                     Layout.preferredHeight: KodosiTheme.scaled(12)
                                     name: folder.group.pinned ? "pin" : "folder"
+                                    solid: true
                                     color: KodosiTheme.inkFaint
                                 }
                                 PlainLabel {

@@ -38,11 +38,12 @@ AbstractButton {
         }
     }
     contentItem: Item {
-        Rectangle {
+        KIcon {
             anchors.centerIn: parent
-            width: 9
-            height: 9
-            radius: 2
+            width: 14
+            height: 14
+            name: "stop"
+            solid: true
             color: root.look.ink
         }
     }

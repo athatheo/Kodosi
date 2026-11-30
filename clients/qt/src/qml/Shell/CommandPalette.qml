@@ -224,7 +224,7 @@ KPopover {
                         font.pixelSize: KodosiTheme.fontFootnote
                         elide: Text.ElideRight
                     }
-                    Keycap { Layout.rightMargin: 8; visible: entry.highlighted; text: "⏎" }
+                    Keycap { Layout.rightMargin: 8; visible: entry.highlighted; glyph: "return" }
                 }
                 background: Item {
                     Raised {
@@ -257,6 +257,7 @@ KPopover {
         id: cap
 
         property string text: ""
+        property string glyph: ""
 
         implicitWidth: Math.max(20, label.implicitWidth + 12)
         implicitHeight: 18
@@ -273,6 +274,13 @@ KPopover {
             text: cap.text
             color: KodosiTheme.inkMuted
             font.pixelSize: KodosiTheme.fontCaption2
+        }
+        KIcon {
+            anchors.centerIn: parent
+            width: KodosiTheme.scaled(11)
+            height: KodosiTheme.scaled(11)
+            visible: cap.glyph.length > 0
+            name: cap.glyph
         }
     }
 }

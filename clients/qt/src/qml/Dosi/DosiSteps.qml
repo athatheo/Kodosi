@@ -92,8 +92,8 @@ Column {
             }
             KIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                width: KodosiTheme.scaled(9)
-                height: KodosiTheme.scaled(9)
+                width: KodosiTheme.scaled(11)
+                height: KodosiTheme.scaled(11)
                 name: "chevron-down"
                 rotation: root.shown ? 0 : -90
                 color: KodosiTheme.inkFaint
@@ -157,8 +157,8 @@ Column {
         }
         KIcon {
             anchors.centerIn: parent
-            width: 11
-            height: 11
+            width: 13
+            height: 13
             visible: status.status === "done"
             name: "check"
             color: KodosiTheme.ready
@@ -296,8 +296,8 @@ Column {
                 contentItem: Item {
                     KIcon {
                         anchors.centerIn: parent
-                        width: KodosiTheme.scaled(9)
-                        height: KodosiTheme.scaled(9)
+                        width: KodosiTheme.scaled(11)
+                        height: KodosiTheme.scaled(11)
                         name: "chevron-down"
                         rotation: receipt.output ? 0 : -90
                         color: KodosiTheme.inkFaint

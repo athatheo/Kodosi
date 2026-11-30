@@ -225,7 +225,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "agent"
+            iconName: "ibeam"
             tint: "#d9a441"
             title: qsTr("Blink the cursor")
 

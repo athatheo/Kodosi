@@ -207,8 +207,8 @@ Item {
                             visible: tasks.open || tasks.current === null
                         }
                         KIcon {
-                            Layout.preferredWidth: KodosiTheme.scaled(9)
-                            Layout.preferredHeight: KodosiTheme.scaled(9)
+                            Layout.preferredWidth: KodosiTheme.scaled(11)
+                            Layout.preferredHeight: KodosiTheme.scaled(11)
                             name: "chevron-up"
                             rotation: tasks.open ? 180 : 0
                             color: root.look.inkFaint
@@ -243,8 +243,8 @@ Item {
 
                                 KIcon {
                                     anchors.centerIn: parent
-                                    width: 10
-                                    height: 10
+                                    width: 12
+                                    height: 12
                                     visible: task.modelData.state === "done"
                                     name: "check"
                                     color: root.look.ready
@@ -338,8 +338,8 @@ Item {
                             elide: Text.ElideRight
                         }
                         KIcon {
-                            Layout.preferredWidth: KodosiTheme.scaled(9)
-                            Layout.preferredHeight: KodosiTheme.scaled(9)
+                            Layout.preferredWidth: KodosiTheme.scaled(11)
+                            Layout.preferredHeight: KodosiTheme.scaled(11)
                             name: "chevron-up"
                             rotation: helpers.open ? 180 : 0
                             color: root.look.inkFaint
@@ -956,8 +956,8 @@ Item {
                             contentItem: Item {
                                 KIcon {
                                     anchors.centerIn: parent
-                                    width: 8
-                                    height: 8
+                                    width: 10
+                                    height: 10
                                     name: "close"
                                     color: removeKey.hovered ? root.look.ink : root.look.inkMuted
                                 }

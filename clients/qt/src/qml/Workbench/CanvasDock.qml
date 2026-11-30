@@ -141,6 +141,7 @@ Row {
                                 width: KodosiTheme.scaled(13)
                                 height: KodosiTheme.scaled(13)
                                 name: root.icon(key.modelData)
+                                solid: key.selected
                                 color: key.selected ? root.look.accentStrong : root.look.inkMuted
                             }
                             PlainLabel {

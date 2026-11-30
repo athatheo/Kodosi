@@ -484,8 +484,8 @@ Item {
 
                                                     KIcon {
                                                         anchors.centerIn: parent
-                                                        width: 10
-                                                        height: 10
+                                                        width: 12
+                                                        height: 12
                                                         visible: option.on
                                                         name: "check"
                                                         color: root.look.accentInk

@@ -69,8 +69,8 @@ Item {
                 spacing: 6
                 KIcon {
                     visible: lane.folds
-                    Layout.preferredWidth: KodosiTheme.scaled(9)
-                    Layout.preferredHeight: KodosiTheme.scaled(9)
+                    Layout.preferredWidth: KodosiTheme.scaled(11)
+                    Layout.preferredHeight: KodosiTheme.scaled(11)
                     name: "chevron-down"
                     color: KodosiTheme.inkFaint
                     rotation: lane.open ? 0 : -90
@@ -177,7 +177,7 @@ Item {
                             color: card.modelData.closed ? KodosiTheme.ready : "transparent"
                             border.width: 1.5
                             border.color: card.modelData.closed ? KodosiTheme.ready : check.hovered ? KodosiTheme.accent : KodosiTheme.inkFaint
-                            KIcon { anchors.centerIn: parent; width: 10; height: 10; name: "check"; visible: card.modelData.closed || check.hovered; color: card.modelData.closed ? KodosiTheme.surface : KodosiTheme.accent }
+                            KIcon { anchors.centerIn: parent; width: 12; height: 12; name: "check"; visible: card.modelData.closed || check.hovered; color: card.modelData.closed ? KodosiTheme.surface : KodosiTheme.accent }
                         }
                     }
                     onClicked: root.change(card.modelData, card.modelData.closed ? "reopen" : "close", "")

@@ -337,8 +337,8 @@ Item {
 
                             KIcon {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: KodosiTheme.scaled(8)
-                                height: KodosiTheme.scaled(8)
+                                width: KodosiTheme.scaled(10)
+                                height: KodosiTheme.scaled(10)
                                 name: "chevron-down"
                                 rotation: thinking.open ? 0 : -90
                                 color: KodosiTheme.inkFaint

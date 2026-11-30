@@ -370,6 +370,7 @@ Item {
                                                 Layout.preferredHeight: KodosiTheme.scaled(12)
                                                 opacity: tab.closing ? 0 : 1
                                                 name: root.glyph(tab.modelData.kind)
+                                                solid: tab.selected
                                                 color: tab.selected ? KodosiTheme.accentStrong : KodosiTheme.inkFaint
                                             }
                                             PlainLabel {

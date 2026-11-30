@@ -93,8 +93,8 @@ MenuItem {
         }
         KIcon {
             visible: !!root.subMenu
-            Layout.preferredWidth: KodosiTheme.scaled(9)
-            Layout.preferredHeight: KodosiTheme.scaled(9)
+            Layout.preferredWidth: KodosiTheme.scaled(11)
+            Layout.preferredHeight: KodosiTheme.scaled(11)
             name: "chevron-right"
             color: root.highlighted ? KodosiTheme.inkMuted : KodosiTheme.inkFaint
         }

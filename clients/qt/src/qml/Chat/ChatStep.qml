@@ -99,8 +99,8 @@ Column {
 
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.step.opens === true
-                    width: KodosiTheme.scaled(9)
-                    height: KodosiTheme.scaled(9)
+                    width: KodosiTheme.scaled(11)
+                    height: KodosiTheme.scaled(11)
                     name: "chevron-right"
                     rotation: root.open ? 90 : 0
                     color: root.look.inkFaint

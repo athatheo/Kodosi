@@ -66,8 +66,8 @@ Item {
 
             KIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                width: KodosiTheme.scaled(10)
-                height: KodosiTheme.scaled(10)
+                width: KodosiTheme.scaled(12)
+                height: KodosiTheme.scaled(12)
                 name: root.row.skipped ? "remove" : "check"
                 color: root.row.skipped ? KodosiTheme.inkFaint : KodosiTheme.ready
             }
