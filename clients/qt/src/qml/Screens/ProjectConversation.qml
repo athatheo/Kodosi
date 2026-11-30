@@ -398,7 +398,7 @@ Item {
                                             id: authorMenu
                                             KMenuItem {
                                                 text: qsTr("Block…")
-                                                iconName: "hand"
+                                                iconName: "block"
                                                 destructive: true
                                                 onTriggered: root.blockAsked(authorMore.author.handle, authorMore.fullName)
                                             }

@@ -166,7 +166,7 @@ ListGroup {
     ListRow {
         visible: root.listsModels || root.efforts.length > 0
         title: qsTr("Model")
-        iconName: "sparkle"
+        iconName: "agent"
         tint: Identity.kindTint(root.agent)
 
         EffortBars {
@@ -261,7 +261,7 @@ ListGroup {
         visible: root.info !== null && (root.info.permissions || []).length > 1
         title: qsTr("Permissions")
         detail: root.permissionDetail(root.permissions)
-        iconName: root.permissions === "unrestricted" ? "warning" : root.permissions === "auto" ? "check" : "hand"
+        iconName: root.permissions === "unrestricted" ? "warning" : root.permissions === "auto" ? "check" : "ask"
         tint: root.permissions === "unrestricted" ? "#d9a441" : Identity.kindTint(root.agent)
         options: (root.info ? root.info.permissions || [] : []).map(id => ({ value: id, label: root.permissionLabel(id) }))
         current: root.permissions
@@ -272,7 +272,7 @@ ListGroup {
         visible: root.info !== null && (root.info.outputs || []).length > 0
         title: qsTr("Verbosity")
         detail: root.outputDetail(root.output)
-        iconName: "sliders"
+        iconName: "menu"
         tint: "#6b6560"
         options: (root.info ? root.info.outputs || [] : []).map(id => ({ value: id, label: root.outputLabel(id) }))
         current: root.output

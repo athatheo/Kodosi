@@ -99,7 +99,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 7
 
-            KIcon { anchors.verticalCenter: parent.verticalCenter; width: KodosiTheme.scaled(12); height: KodosiTheme.scaled(12); name: "search"; color: KodosiTheme.inkFaint; strokeWidth: 2.2 }
+            KIcon { anchors.verticalCenter: parent.verticalCenter; width: KodosiTheme.scaled(12); height: KodosiTheme.scaled(12); name: "search"; color: KodosiTheme.inkFaint }
             PlainLabel {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.filter.length > 0 ? root.filter : qsTr("Type to find")
@@ -265,7 +265,6 @@ FocusScope {
                 height: KodosiTheme.scaled(13)
                 name: "check"
                 color: KodosiTheme.accentStrong
-                strokeWidth: 2.6
             }
             MouseArea {
                 anchors.fill: parent

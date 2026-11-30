@@ -92,11 +92,10 @@ Column {
             }
             KIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                width: KodosiTheme.scaled(9)
-                height: KodosiTheme.scaled(9)
+                width: KodosiTheme.scaled(11)
+                height: KodosiTheme.scaled(11)
                 name: "chevron-down"
                 rotation: root.shown ? 0 : -90
-                strokeWidth: 2.6
                 color: KodosiTheme.inkFaint
 
                 Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -158,11 +157,10 @@ Column {
         }
         KIcon {
             anchors.centerIn: parent
-            width: 11
-            height: 11
+            width: 13
+            height: 13
             visible: status.status === "done"
             name: "check"
-            strokeWidth: 2.8
             color: KodosiTheme.ready
         }
         KIcon {
@@ -171,7 +169,6 @@ Column {
             height: 11
             visible: status.status === "failed"
             name: "warning"
-            strokeWidth: 2.4
             color: KodosiTheme.caution
         }
     }
@@ -299,11 +296,10 @@ Column {
                 contentItem: Item {
                     KIcon {
                         anchors.centerIn: parent
-                        width: KodosiTheme.scaled(9)
-                        height: KodosiTheme.scaled(9)
+                        width: KodosiTheme.scaled(11)
+                        height: KodosiTheme.scaled(11)
                         name: "chevron-down"
                         rotation: receipt.output ? 0 : -90
-                        strokeWidth: 2.6
                         color: KodosiTheme.inkFaint
 
                         Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }

@@ -277,7 +277,6 @@ Item {
                         Layout.preferredHeight: KodosiTheme.scaled(12)
                         name: "check"
                         color: KodosiTheme.darkLook.ready
-                        strokeWidth: 2.2
                     }
                     PlainLabel {
                         id: copiedLabel

@@ -35,7 +35,7 @@ AbstractButton {
             width: Math.round(root.size * 0.52)
             height: width
             name: root.glyph
-            strokeWidth: 1.9
+            solid: root.active
             color: !root.enabled ? KodosiTheme.mix(root.look.inkFaint, root.terminalLook ? root.look.terminal : root.look.surface, 0.35)
                 : root.lit && root.destructive ? root.look.danger
                 : root.active ? root.look.accentStrong

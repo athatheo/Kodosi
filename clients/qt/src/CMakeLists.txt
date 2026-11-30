@@ -5,6 +5,7 @@ set_source_files_properties(
     qml/Dosi/Fold.qml
     qml/Controls/Tip.qml
     qml/Controls/Prose.qml
+    qml/Controls/KIconPaths.qml
     qml/Workbench/DocumentViews.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE
 )
@@ -394,12 +395,14 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/HelperMarks.qml
         qml/Controls/IconTile.qml
         qml/Controls/IconWell.qml
+        qml/Controls/Initials.qml
         qml/Controls/KButton.qml
         qml/Controls/KFocusIndicator.qml
         qml/Controls/KDialog.qml
         qml/Controls/KDialogButtons.qml
         qml/Controls/KIcon.qml
         qml/Controls/KIconButton.qml
+        qml/Controls/KIconPaths.qml
         qml/Controls/Squash.qml
         qml/Controls/Tip.qml
         qml/Controls/KMenu.qml
@@ -559,6 +562,11 @@ qt_add_lrelease(
     QM_FILES_OUTPUT_VARIABLE KODOSI_QM_FILES
     LRELEASE_TARGET kodosi-translations-release
     NO_GLOBAL_TARGET
+)
+qt_add_resources(kodosi-qt kodosi-fonts
+    PREFIX /kodosi/fonts
+    BASE "${KODOSI_RUNTIME_ROOT}/clients/fonts"
+    FILES "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Heavy.otf"
 )
 qt_add_resources(kodosi-qt kodosi-translations
     PREFIX /i18n

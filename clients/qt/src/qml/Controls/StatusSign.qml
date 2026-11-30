@@ -62,7 +62,6 @@ Item {
                 height: glyph.height
                 name: root.form === "done" ? "check" : root.form === "failed" ? "warning" : root.form === "hand" ? "wave" : root.form
                 color: root.tint
-                strokeWidth: 2.6
             }
         }
     }

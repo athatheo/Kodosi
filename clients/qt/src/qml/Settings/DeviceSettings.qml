@@ -230,7 +230,7 @@ ColumnLayout {
                     Accessible.id: objectName
                     Accessible.name: qsTr("Remove…")
                     destructive: true
-                    glyph: "minus"
+                    glyph: "remove"
                     objectName: "panel.settingsView.remove" + "." + deviceRow.modelData.deviceId
                     visible: Models.Devices.localDeviceEnrolled && !deviceRow.self
 

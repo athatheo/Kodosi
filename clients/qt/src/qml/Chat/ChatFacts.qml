@@ -107,8 +107,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: KodosiTheme.scaled(12)
             height: KodosiTheme.scaled(12)
-            name: mark.icon || "hand"
-            strokeWidth: 2.2
+            name: mark.icon || "ask"
             color: mark.ink
         }
         PlainLabel {
@@ -348,10 +347,9 @@ Item {
                         },
                         KIcon {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: KodosiTheme.scaled(9)
-                            height: KodosiTheme.scaled(9)
+                            width: KodosiTheme.scaled(11)
+                            height: KodosiTheme.scaled(11)
                             name: "chevron-down"
-                            strokeWidth: 2.8
                             color: modelKey.open ? root.look.accentStrong : root.look.inkFaint
                             rotation: modelKey.open ? 180 : 0
 
@@ -610,8 +608,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: KodosiTheme.scaled(13)
                         height: KodosiTheme.scaled(13)
-                        name: "gear"
-                        strokeWidth: 1.9
+                        name: "settings"
                         color: settingsKey.ink
                     }
                     onClicked: {
@@ -651,7 +648,6 @@ Item {
                         width: KodosiTheme.scaled(13)
                         height: KodosiTheme.scaled(13)
                         name: "refresh"
-                        strokeWidth: 2.2
                         color: root.look.inkMuted
                     }
                     PlainLabel {

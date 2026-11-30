@@ -63,7 +63,6 @@ AbstractButton {
             width: 14
             height: 14
             name: "send"
-            strokeWidth: 2.6
             color: root.ready ? root.look.accentInk : root.look.inkFaint
         }
     }

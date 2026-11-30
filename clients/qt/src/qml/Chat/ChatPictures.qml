@@ -29,7 +29,6 @@ Row {
                 width: Math.round(root.size * 0.56)
                 height: width
                 name: "picture"
-                strokeWidth: 1.9
                 color: root.look.inkMuted
             }
         }

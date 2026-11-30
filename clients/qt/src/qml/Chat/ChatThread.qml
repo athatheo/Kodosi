@@ -437,7 +437,6 @@ Item {
                             width: KodosiTheme.scaled(11)
                             height: KodosiTheme.scaled(11)
                             name: "tasks"
-                            strokeWidth: 2.2
                             color: root.look.inkMuted
                         }
                         PlainLabel {
@@ -511,8 +510,7 @@ Item {
                         width: KodosiTheme.scaled(13)
                         height: KodosiTheme.scaled(13)
                         y: 12
-                        name: notice.recap ? "text" : entry.line.note === "signedOut" ? "key" : "warning"
-                        strokeWidth: 2.4
+                        name: notice.recap ? "align" : entry.line.note === "signedOut" ? "key" : "warning"
                         color: notice.recap ? root.look.inkFaint : entry.line.note === "signedOut" ? root.look.accent : root.look.caution
                     }
                     Column {

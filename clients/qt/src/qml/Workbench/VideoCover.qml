@@ -35,9 +35,9 @@ Item {
         case "sharingOff": return "eye-off";
         case "offline": return "offline";
         case "locked": return "lock";
-        case "anotherAccount": return "people";
+        case "anotherAccount": return "person";
         case "asleep": return "moon";
-        case "recording": return "record";
+        case "recording": return "recording";
         default: return "warning";
         }
     }
