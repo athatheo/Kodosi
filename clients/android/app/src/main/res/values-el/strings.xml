@@ -225,8 +225,6 @@
     <string name="keep_awake_agents">Όσο δουλεύουν οι agents</string>
     <string name="keep_awake_always">Πάντα</string>
     <string name="keep_awake_never">Ποτέ</string>
-    <string name="always_awake">Πάντα ξύπνιος</string>
-    <string name="can_sleep_while_agents_work">Μπορεί να μπει σε ύπνο όσο δουλεύουν οι agents</string>
     <string name="stay_awake_battery">Με μπαταρία, μόνο όσο δουλεύουν οι agents.</string>
     <string name="wake_from_sleep">Αφύπνιση από ύπνο</string>
     <string name="computer_asleep">Σε ύπνο</string>

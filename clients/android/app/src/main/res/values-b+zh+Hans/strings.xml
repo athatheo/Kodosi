@@ -225,8 +225,6 @@
     <string name="keep_awake_agents">Agent 工作时</string>
     <string name="keep_awake_always">始终</string>
     <string name="keep_awake_never">永不</string>
-    <string name="always_awake">始终保持唤醒</string>
-    <string name="can_sleep_while_agents_work">Agent 工作时也可睡眠</string>
     <string name="stay_awake_battery">使用电池时，仅在 Agent 工作时保持唤醒。</string>
     <string name="wake_from_sleep">从睡眠中唤醒</string>
     <string name="computer_asleep">睡眠中</string>

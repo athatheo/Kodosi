@@ -233,8 +233,6 @@
     <string name="keep_awake_agents">While agents work</string>
     <string name="keep_awake_always">Always</string>
     <string name="keep_awake_never">Never</string>
-    <string name="always_awake">Always awake</string>
-    <string name="can_sleep_while_agents_work">Can sleep while agents work</string>
     <string name="stay_awake_battery">On battery, only while agents work.</string>
     <string name="wake_from_sleep">Wake from sleep</string>
     <string name="computer_asleep">Asleep</string>

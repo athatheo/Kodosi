@@ -225,8 +225,6 @@
     <string name="keep_awake_agents">Mentre gli agenti lavorano</string>
     <string name="keep_awake_always">Sempre</string>
     <string name="keep_awake_never">Mai</string>
-    <string name="always_awake">Sempre attivo</string>
-    <string name="can_sleep_while_agents_work">Può andare in sospensione mentre gli agenti lavorano</string>
     <string name="stay_awake_battery">A batteria, solo mentre gli agenti lavorano.</string>
     <string name="wake_from_sleep">Riattivazione dalla sospensione</string>
     <string name="computer_asleep">In sospensione</string>

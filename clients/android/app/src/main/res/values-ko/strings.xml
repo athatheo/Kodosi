@@ -225,8 +225,6 @@
     <string name="keep_awake_agents">에이전트 작업 중</string>
     <string name="keep_awake_always">항상</string>
     <string name="keep_awake_never">안 함</string>
-    <string name="always_awake">항상 깨어 있음</string>
-    <string name="can_sleep_while_agents_work">에이전트 작업 중에도 잠자기 가능</string>
     <string name="stay_awake_battery">배터리로 작동할 때는 에이전트가 작업하는 동안에만 깨어 있어요.</string>
     <string name="wake_from_sleep">잠자기에서 깨우기</string>
     <string name="computer_asleep">잠자기 중</string>

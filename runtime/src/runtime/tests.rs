@@ -2906,7 +2906,7 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
     assert_eq!(desk["canWake"], false);
     assert_eq!(
         desk["problem"]["$text"],
-        "None of your devices is awake on the network of {computer}."
+        "Kodosi cannot wake it from here. Only a device on its network can."
     );
 
     // Before the server says who is online, a computer that is not in the list is not asleep.
@@ -2930,7 +2930,7 @@ async fn sleep_warns_when_no_device_could_wake_the_computer_again() {
     runtime.own_network_read(crate::wake::OwnNetwork::default(), Some(0));
     assert_eq!(
         wake_state(&runtime, "20")["sleepWarning"]["$text"],
-        "None of your other devices on the network of {computer} can wake it now. You may have to wake it by hand."
+        "Kodosi cannot wake it again from here."
     );
 
     my_computers(&mut runtime, &["20", "30"]);
@@ -3001,7 +3001,7 @@ async fn a_wake_test_with_no_signal_sent_has_no_result() {
     );
     assert_eq!(
         wake_state(&runtime, "20")["problem"]["$text"],
-        "{computer} did not stay asleep. The test has no result."
+        "It did not stay asleep. Try again."
     );
 }
 
