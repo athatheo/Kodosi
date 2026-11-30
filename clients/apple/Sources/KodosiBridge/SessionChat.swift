@@ -4,7 +4,7 @@ import os
 
 @MainActor
 @Observable
-public final class TerminalChat {
+public final class SessionChat {
     public private(set) var chat: ChatSnapshot?
     /// True once the pipe is open and the initial snapshot has been received.
     public private(set) var linked = false

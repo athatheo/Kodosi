@@ -170,7 +170,7 @@ public enum ProjectMentions {
     }
 }
 
-public extension TerminalChat {
+public extension SessionChat {
     /// Names `peer` at the end of the draft, whose field then takes the focus for the rest of the
     /// message.
     func mention(_ peer: ChatPeer) {

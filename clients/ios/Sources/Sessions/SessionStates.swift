@@ -14,7 +14,7 @@ extension AppModel {
 }
 
 /// Unified placeholder covering both connection and render states so covers never stack.
-struct TerminalCover: Equatable {
+struct SessionCover: Equatable {
     enum Action: Equatable {
         case connect, reconnect, retry, wake, waking
     }
@@ -26,29 +26,29 @@ struct TerminalCover: Equatable {
     let action: Action?
     let identifier: String
 
-    static let connecting = TerminalCover(symbol: nil, title: String(localized: "Connecting"), message: nil, working: true, action: nil,
-                                          identifier: "terminal.state.connecting")
+    static let connecting = SessionCover(symbol: nil, title: String(localized: "Connecting"), message: nil, working: true, action: nil,
+                                         identifier: "terminal.state.connecting")
 
     /// Returns `nil` once the terminal draws; `render` is `nil` until the terminal has a surface.
     static func of(
         _ session: RuntimeSession, unreachable: Bool, opening: Bool, failure: String?, power: ComputerPower?, render: TerminalRenderState?,
-    ) -> TerminalCover? {
+    ) -> SessionCover? {
         switch session.connectionState {
         case .blocked:
-            TerminalCover(symbol: "lock", title: session.statusLabel, message: session.message, working: false, action: nil,
-                          identifier: "terminal.state.blocked")
+            SessionCover(symbol: "lock", title: session.statusLabel, message: session.message, working: false, action: nil,
+                         identifier: "terminal.state.blocked")
         case .connecting where unreachable, .offline where unreachable:
-            TerminalCover(symbol: "wifi.slash", title: String(localized: "Offline"),
-                          message: String(localized: "The session opens when the connection is back."), working: false, action: .reconnect,
-                          identifier: "terminal.state.unreachable")
+            SessionCover(symbol: "wifi.slash", title: String(localized: "Offline"),
+                         message: String(localized: "The session opens when the connection is back."), working: false, action: .reconnect,
+                         identifier: "terminal.state.unreachable")
         case .offline where session.status == .offline:
-            TerminalCover(symbol: "wifi.slash", title: session.statusLabel,
-                          message: power?.problem ?? String(localized: "The session opens when its computer is back."),
-                          working: power?.busy == .waking, action: power?.busy == .waking ? .waking : power?.canWake == true ? .wake : nil,
-                          identifier: "terminal.state.away")
+            SessionCover(symbol: "wifi.slash", title: session.statusLabel,
+                         message: power?.problem ?? String(localized: "The session opens when its computer is back."),
+                         working: power?.busy == .waking, action: power?.busy == .waking ? .waking : power?.canWake == true ? .wake : nil,
+                         identifier: "terminal.state.away")
         case .offline where !opening:
-            TerminalCover(symbol: "wifi.slash", title: session.statusLabel, message: failure ?? session.message, working: false,
-                          action: session.canOpen ? .connect : nil, identifier: "terminal.state.offline")
+            SessionCover(symbol: "wifi.slash", title: session.statusLabel, message: failure ?? session.message, working: false,
+                         action: session.canOpen ? .connect : nil, identifier: "terminal.state.offline")
         case .local, .connected:
             switch render {
             case .rendered: nil
@@ -61,22 +61,22 @@ struct TerminalCover: Equatable {
         }
     }
 
-    private static func unavailable(_ message: String) -> TerminalCover {
-        TerminalCover(symbol: "bolt.slash", title: String(localized: "This session is not available"), message: message, working: false,
-                      action: .retry, identifier: "terminal.state.failed")
+    private static func unavailable(_ message: String) -> SessionCover {
+        SessionCover(symbol: "bolt.slash", title: String(localized: "This session is not available"), message: message, working: false,
+                     action: .retry, identifier: "terminal.state.failed")
     }
 }
 
-struct TerminalCoverCard: View {
+struct SessionCoverCard: View {
     @Environment(\.theme) private var theme
-    let cover: TerminalCover
+    let cover: SessionCover
     let connect: () -> Void
     let reconnect: () -> Void
     let retry: () -> Void
     let wake: () -> Void
 
     var body: some View {
-        TerminalStateCard(symbol: cover.symbol, title: cover.title, message: cover.message, working: cover.working) {
+        SessionStateCard(symbol: cover.symbol, title: cover.title, message: cover.message, working: cover.working) {
             switch cover.action {
             case .wake, .waking:
                 Button(cover.action == .wake ? "Wake" : "Waking…", action: wake)
@@ -104,11 +104,11 @@ struct TerminalCoverCard: View {
     }
 }
 
-struct TerminalEnded: View {
+struct SessionEnded: View {
     let back: () -> Void
 
     var body: some View {
-        TerminalStateCard(symbol: "moon.zzz", title: String(localized: "This session has ended."), message: nil, working: false) {
+        SessionStateCard(symbol: "moon.zzz", title: String(localized: "This session has ended."), message: nil, working: false) {
             Button("Back to sessions", action: back)
                 .buttonStyle(.kodosi(.secondary))
                 .accessibilityIdentifier("terminal.ended.back")

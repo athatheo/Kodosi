@@ -1,7 +1,7 @@
 import KodosiBridge
 import SwiftUI
 
-enum TerminalPrompt: Identifiable, Equatable {
+enum SessionPrompt: Identifiable, Equatable {
     case rename(RuntimeSession)
     case close(RuntimeSession)
     case offline(RuntimeSession)
@@ -27,12 +27,12 @@ enum TerminalPrompt: Identifiable, Equatable {
     }
 }
 
-private struct TerminalPrompts: ViewModifier {
+private struct SessionPrompts: ViewModifier {
     @Environment(AppModel.self) private var model
-    @Binding var prompt: TerminalPrompt?
+    @Binding var prompt: SessionPrompt?
     let onEnd: () -> Void
 
-    private func presenting(_ matches: @escaping (TerminalPrompt) -> Bool) -> Binding<Bool> {
+    private func presenting(_ matches: @escaping (SessionPrompt) -> Bool) -> Binding<Bool> {
         Binding(
             get: { prompt.map(matches) ?? false },
             set: { shown in
@@ -141,8 +141,8 @@ private struct TerminalPrompts: ViewModifier {
 }
 
 extension View {
-    func terminalPrompts(_ prompt: Binding<TerminalPrompt?>, onEnd: @escaping () -> Void = {}) -> some View {
-        modifier(TerminalPrompts(prompt: prompt, onEnd: onEnd))
+    func terminalPrompts(_ prompt: Binding<SessionPrompt?>, onEnd: @escaping () -> Void = {}) -> some View {
+        modifier(SessionPrompts(prompt: prompt, onEnd: onEnd))
     }
 }
 

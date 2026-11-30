@@ -35,7 +35,7 @@ public struct ComputerCaption: View {
     }
 }
 
-public struct TerminalLocation: View {
+public struct SessionLocation: View {
     @Environment(\.theme) private var theme
     let host: String?
     let glyph: String

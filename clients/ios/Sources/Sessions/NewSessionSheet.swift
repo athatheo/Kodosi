@@ -3,21 +3,21 @@ import KodosiDesign
 import SwiftUI
 
 extension View {
-    func newTerminalSheet(_ request: Binding<NewTerminalRequest?>) -> some View {
-        modifier(NewTerminalPresenter(request: request))
+    func newTerminalSheet(_ request: Binding<NewSessionRequest?>) -> some View {
+        modifier(NewSessionPresenter(request: request))
     }
 }
 
-private struct NewTerminalPresenter: ViewModifier {
+private struct NewSessionPresenter: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.openRoute) private var openRoute
-    @Binding var request: NewTerminalRequest?
+    @Binding var request: NewSessionRequest?
     @State private var started: String?
 
     func body(content: Content) -> some View {
         content
             .sheet(item: $request, onDismiss: openStarted) { request in
-                NewTerminalSheet(request: request, online: model.account.computers.map(\.deviceId)) { started = $0 }
+                NewSessionSheet(request: request, online: model.account.computers.map(\.deviceId)) { started = $0 }
             }
             .onChange(of: started.flatMap { model.terminals.session($0) } != nil) { openStarted() }
     }
@@ -25,22 +25,22 @@ private struct NewTerminalPresenter: ViewModifier {
     private func openStarted() {
         guard request == nil, let started, model.terminals.session(started) != nil else { return }
         self.started = nil
-        openRoute(TerminalRoute(sessionId: started))
+        openRoute(SessionRoute(sessionId: started))
     }
 }
 
-struct NewTerminalSheet: View {
+struct NewSessionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @State private var draft: NewTerminal
+    @State private var draft: NewSession
     @State private var folders: [FolderRoute] = []
     @State private var made = 0
     @FocusState private var typing: Bool
     let started: (String) -> Void
 
-    init(request: NewTerminalRequest, online: [String], started: @escaping (String) -> Void) {
-        _draft = State(initialValue: NewTerminal(request: request, online: online))
+    init(request: NewSessionRequest, online: [String], started: @escaping (String) -> Void) {
+        _draft = State(initialValue: NewSession(request: request, online: online))
         self.started = started
     }
 

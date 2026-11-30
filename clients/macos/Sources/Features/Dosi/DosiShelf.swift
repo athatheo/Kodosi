@@ -55,9 +55,9 @@ struct DosiShelf: View {
         let projects = projects
         VStack(spacing: 4) {
             DosiShelfRow(items: terminals, widths: terminals.map { chipWidth(of: $0) }, estimate: estimate) { session, order, width in
-                DosiTerminalChip(session: session, order: order, width: width).transition(Self.chip)
+                DosiSessionChip(session: session, order: order, width: width).transition(Self.chip)
             } more: { hidden, order in
-                DosiMoreTerminals(sessions: hidden, order: order, needs: hidden.contains { need($0) <= 1 }).transition(Self.chip)
+                DosiMoreSessions(sessions: hidden, order: order, needs: hidden.contains { need($0) <= 1 }).transition(Self.chip)
             } trailing: {
                 DosiAddMark(title: "New session", identifier: "dosi.marks.new") { deps.openLauncher() }
                     .fold(FoldPart.newTerminal)
@@ -172,7 +172,7 @@ private struct DosiChip<Mark: View>: View {
     }
 }
 
-private struct DosiTerminalChip: View {
+private struct DosiSessionChip: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     let session: RuntimeSession

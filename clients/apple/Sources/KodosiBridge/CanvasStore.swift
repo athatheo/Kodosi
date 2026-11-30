@@ -62,7 +62,7 @@ public final class CanvasStore {
     @ObservationIgnored private var screens: [String: ScreenFeed] = [:]
     /// The sessions as last observed, which tell a new feed about its browser or screen.
     @ObservationIgnored private var seen: [String: RuntimeSession] = [:]
-    @ObservationIgnored private var chats: [String: TerminalChat] = [:]
+    @ObservationIgnored private var chats: [String: SessionChat] = [:]
     @ObservationIgnored private let documents = NSHashTable<DocumentLink>.weakObjects()
     /// While the device is hot, video feeds ask for fewer pixels.
     @ObservationIgnored var hot = false {
@@ -152,11 +152,11 @@ public final class CanvasStore {
     private static let chatKey = "chat"
 
     /// Cached for the lifetime of the session so drafts and chat state survive view transitions.
-    public func chat(_ session: String) -> TerminalChat {
+    public func chat(_ session: String) -> SessionChat {
         if let chat = chats[session] {
             return chat
         }
-        let chat = TerminalChat(store: self, session: session)
+        let chat = SessionChat(store: self, session: session)
         chats[session] = chat
         return chat
     }

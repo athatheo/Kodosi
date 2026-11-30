@@ -9,7 +9,7 @@ struct ProjectScreen: View {
     @Environment(\.dismiss) private var dismiss
     let projectId: String
     @State private var width: CGFloat = 0
-    @State private var terminal: TerminalRoute?
+    @State private var terminal: SessionRoute?
     @State private var leaving = false
 
     private var projects: ProjectStore {
@@ -46,7 +46,7 @@ struct ProjectScreen: View {
             }
             .sheet(item: $screen.selectedText) { SelectableTextSheet(text: $0.text) }
             .memberAction($screen.memberAction, people: model.people)
-            .navigationDestination(item: $terminal) { TerminalScreen(sessionId: $0.sessionId) }
+            .navigationDestination(item: $terminal) { SessionScreen(sessionId: $0.sessionId) }
             .environment(\.openURL, OpenURLAction(handler: open))
             .sensoryFeedback(.selection, trigger: screen.section) { _, _ in !wide }
             .sensoryFeedback(.selection, trigger: screen.shownSection) { _, _ in wide }
@@ -130,7 +130,7 @@ struct ProjectScreen: View {
                 switch section {
                 case .conversation: ProjectConversation(projectId: projectId)
                 case .tasks: ProjectTasks(projectId: projectId)
-                case .terminals: ProjectTerminals(projectId: projectId)
+                case .terminals: ProjectSessions(projectId: projectId)
                 }
             }
             .id(section)
@@ -193,7 +193,7 @@ struct ProjectScreen: View {
     private func open(_ url: URL) -> OpenURLAction.Result {
         guard let id = ProjectMentions.terminalId(in: url) else { return .systemAction }
         if model.terminals.session(id) != nil {
-            terminal = TerminalRoute(sessionId: id)
+            terminal = SessionRoute(sessionId: id)
         } else {
             model.notices.show(String(localized: "This session is not available."))
         }

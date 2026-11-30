@@ -5,7 +5,7 @@ import KodosiTerminalSessions
 import Observation
 
 @Observable
-final class TerminalStore {
+final class SessionStore {
     private(set) var sessions: [RuntimeSession] = []
     private(set) var userId: String?
     private(set) var loaded = false
@@ -47,7 +47,7 @@ final class TerminalStore {
     }
 
     var needsYou: [RuntimeSession] {
-        TerminalCatalog.needsYou(sessions)
+        SessionCatalog.needsYou(sessions)
     }
 
     func reset(userId: String?) {
@@ -80,7 +80,7 @@ final class TerminalStore {
         return sessions.restart(of: session.id, owner: owner, host: host)
     }
 
-    func pick(_ face: TerminalFace, of id: String) {
+    func pick(_ face: SessionFace, of id: String) {
         commands.perform("session.face", ["sessionId": .string(id), "face": .string(face.rawValue)])
     }
 
@@ -168,7 +168,7 @@ final class TerminalStore {
         return sessions.notificationTarget(id)
     }
 
-    func start(_ terminal: TerminalStart) async throws -> String? {
+    func start(_ terminal: SessionStart) async throws -> String? {
         try await commands.request("session.create", terminal.fields).string("sessionId")
     }
 

@@ -2,7 +2,7 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct TerminalTitle: View {
+struct SessionTitle: View {
     @Environment(\.theme) private var theme
     let session: RuntimeSession
     let sign: StatusSign.Form?
@@ -121,18 +121,18 @@ struct TerminalTitle: View {
                 .foregroundStyle(theme.colors.inkMuted)
         case .place:
             if let place = session.place {
-                TerminalLocation(host: session.kind == .remote ? session.hostLabel : nil, glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
+                SessionLocation(host: session.kind == .remote ? session.hostLabel : nil, glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
             } else {
-                TerminalLocation(host: session.hostLabel, glyph: "folder", name: session.folderName)
+                SessionLocation(host: session.hostLabel, glyph: "folder", name: session.folderName)
             }
         }
     }
 }
 
-struct TerminalMenu: View {
+struct SessionMenu: View {
     @Environment(\.theme) private var theme
     let session: RuntimeSession
-    @Binding var prompt: TerminalPrompt?
+    @Binding var prompt: SessionPrompt?
     @Binding var showsSharing: Bool
     var capped = false
     let interrupt: () -> Void

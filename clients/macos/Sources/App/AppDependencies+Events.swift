@@ -126,7 +126,7 @@ extension AppDependencies {
             terminalManager.receivePicture(event)
             return
         }
-        guard let cue = event.string("cue").flatMap(TerminalNotifications.Cue.init) else { return }
+        guard let cue = event.string("cue").flatMap(SessionNotifications.Cue.init) else { return }
         if event.type == "term.attention", let id = event.string("sessionId"), let current = session(id) {
             terminalNotifications.alert(current.alert, session: current, cue: cue)
             return

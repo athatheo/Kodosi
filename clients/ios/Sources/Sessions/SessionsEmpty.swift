@@ -1,7 +1,7 @@
 import KodosiDesign
 import SwiftUI
 
-struct TerminalsEmpty: View {
+struct SessionsEmpty: View {
     var body: some View {
         EmptyState(
             title: "Your sessions run on your computers",
@@ -10,7 +10,7 @@ struct TerminalsEmpty: View {
             or ask a friend to share one. It shows up here, so you can follow its work and answer its agents.
             """,
         ) {
-            TerminalsArt()
+            SessionsArt()
         } actions: {
             EmptyView()
         }
@@ -18,7 +18,7 @@ struct TerminalsEmpty: View {
     }
 }
 
-private struct TerminalsArt: View {
+private struct SessionsArt: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             ArtTile()
@@ -57,7 +57,7 @@ private struct ArtTile: View {
     }
 }
 
-struct TerminalsLoading: View {
+struct SessionsLoading: View {
     var body: some View {
         VStack(spacing: 10) {
             ForEach(0 ..< 4, id: \.self) { index in

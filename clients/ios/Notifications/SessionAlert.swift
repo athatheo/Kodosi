@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated struct TerminalAlert: Equatable {
+nonisolated struct SessionAlert: Equatable {
     let terminal: String
     let agent: String?
     let state: String

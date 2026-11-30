@@ -67,8 +67,8 @@ public struct CanvasItemView: View {
         } else if item.missing {
             CanvasMissing(item: item)
         } else if let failure {
-            TerminalStateCard(symbol: "exclamationmark.triangle", title: String(localized: "This did not load", bundle: .module),
-                              message: failure, working: false)
+            SessionStateCard(symbol: "exclamationmark.triangle", title: String(localized: "This did not load", bundle: .module),
+                             message: failure, working: false)
             {
                 Button { Task { await load(item) } } label: { Text("Try again", bundle: .module) }.buttonStyle(.kodosi(.secondary))
             }

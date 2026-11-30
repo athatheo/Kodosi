@@ -2,27 +2,27 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct TerminalsHome: View {
+struct SessionsHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.openRoute) private var openRoute
     @State private var query = ""
-    @State private var prompt: TerminalPrompt?
-    @State private var newTerminal: NewTerminalRequest?
+    @State private var prompt: SessionPrompt?
+    @State private var newTerminal: NewSessionRequest?
 
-    private var store: TerminalStore {
+    private var store: SessionStore {
         model.terminals
     }
 
     var body: some View {
-        let sessions = TerminalCatalog.matching(store.sessions.filter { !$0.hidden }, query: query)
+        let sessions = SessionCatalog.matching(store.sessions.filter { !$0.hidden }, query: query)
         let computers = SessionComputerGroup.groups(sessions)
         let online = model.account.computers.map(\.deviceId)
         let placeholder = Placeholder(isEmpty: sessions.isEmpty, listed: store.loaded && store.listed, searching: !query.isEmpty)
         List {
             ForEach(computers) { computer in
                 let power = computer.computerId.flatMap { model.power.computers[$0] }
-                ComputerHeader(group: computer, newTerminal: starting(TerminalCatalog.newTerminal(on: computer, online: online)),
+                ComputerHeader(group: computer, newTerminal: starting(SessionCatalog.newTerminal(on: computer, online: online)),
                                power: power, open: power.map { power in { openRoute(ComputerRoute(deviceId: power.deviceId)) } })
                 {
                     if let id = computer.computerId {
@@ -32,7 +32,7 @@ struct TerminalsHome: View {
                 .cardRow(top: computer.id == computers.first?.id ? 4 : 18, bottom: 0)
                 ForEach(computer.folders) { folder in
                     if folder.directory != nil {
-                        FolderHeader(folder: folder, newTerminal: starting(TerminalCatalog.newTerminal(in: folder, online: online)))
+                        FolderHeader(folder: folder, newTerminal: starting(SessionCatalog.newTerminal(in: folder, online: online)))
                             .cardRow(top: folder.id == computer.folders.first?.id ? 0 : 6, bottom: 0, indent: Self.folderIndent)
                     }
                     ForEach(folder.sessions) { session in
@@ -53,15 +53,15 @@ struct TerminalsHome: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 IconButton(title: "New session", symbol: "plus", identifier: "terminals.new", size: 32) {
-                    newTerminal = NewTerminalRequest()
+                    newTerminal = NewSessionRequest()
                 }
             }
             .sharedBackgroundVisibility(.hidden)
         }
         .pageSearch($query, prompt: Text("Search sessions"))
         .refreshable { await store.refresh() }
-        .navigationDestination(for: TerminalRoute.self) { route in
-            TerminalScreen(sessionId: route.sessionId)
+        .navigationDestination(for: SessionRoute.self) { route in
+            SessionScreen(sessionId: route.sessionId)
         }
         .navigationDestination(for: ComputerRoute.self) { route in
             ComputerDetailView(deviceId: route.deviceId)
@@ -79,7 +79,7 @@ struct TerminalsHome: View {
 
     private static let folderIndent: CGFloat = 8
 
-    private func starting(_ request: NewTerminalRequest?) -> (() -> Void)? {
+    private func starting(_ request: NewSessionRequest?) -> (() -> Void)? {
         request.map { request in { newTerminal = request } }
     }
 
@@ -94,10 +94,10 @@ struct TerminalsHome: View {
 
     private func row(_ session: RuntimeSession, indent: CGFloat) -> some View {
         let identifier = "terminals.row.\(AccessibilityIdentifier.token(session.id))"
-        return TerminalListCard(
+        return SessionListCard(
             session: session, sign: store.sign(of: session), viewers: model.viewers(of: session), showsOwner: false, showsFolder: false,
         ) {
-            openRoute(TerminalRoute(sessionId: session.id))
+            openRoute(SessionRoute(sessionId: session.id))
         }
         .cardRow(indent: indent)
         .swipeActions(edge: .leading) {
@@ -152,13 +152,13 @@ struct TerminalsHome: View {
         ZStack {
             switch placeholder {
             case .loading:
-                TerminalsLoading()
+                SessionsLoading()
                     .transition(.opacity)
             case .nothingMatches:
                 NothingMatches()
                     .transition(.opacity)
             case .noTerminals:
-                TerminalsEmpty()
+                SessionsEmpty()
                     .transition(.opacity)
             case nil:
                 EmptyView()

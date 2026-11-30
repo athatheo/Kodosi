@@ -112,7 +112,7 @@ struct SidebarView: View {
     private var expanded: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                NewTerminalButton()
+                NewSessionButton()
                 StageLayoutSwitch()
             }
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
@@ -215,7 +215,7 @@ struct SidebarView: View {
             if !pinned.isEmpty {
                 SidebarPinnedHeader()
                 ForEach(pinned) { session in
-                    SidebarTerminalRow(session: session, selected: selection == .terminal(session.id), pill: pill)
+                    SidebarSessionRow(session: session, selected: selection == .terminal(session.id), pill: pill)
                         .transition(AnyTransition.rise)
                 }
             }
@@ -263,7 +263,7 @@ struct SidebarView: View {
         }
         if !collapsed {
             ForEach(group.sessions) { session in
-                SidebarTerminalRow(session: session, selected: selection == .terminal(session.id), pill: pill, showsOwner: false)
+                SidebarSessionRow(session: session, selected: selection == .terminal(session.id), pill: pill, showsOwner: false)
                     .transition(AnyTransition.rise)
             }
         }
@@ -359,7 +359,7 @@ extension SidebarSectionHeader where Trail == EmptyView, Accessory == EmptyView 
     }
 }
 
-struct NewTerminalButton: View {
+struct NewSessionButton: View {
     @Environment(AppDependencies.self) private var deps
 
     var body: some View {

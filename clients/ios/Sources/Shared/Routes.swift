@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct TerminalRoute: Hashable {
+struct SessionRoute: Hashable {
     let sessionId: String
 }
 

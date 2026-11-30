@@ -99,7 +99,7 @@ enum ChatWords {
     }
 
     @MainActor
-    static func now(_ now: ChatNow?, in chat: TerminalChat) -> String {
+    static func now(_ now: ChatNow?, in chat: SessionChat) -> String {
         switch now {
         case .writing: String(localized: "writing", bundle: .module)
         case .compacting: String(localized: "compacting", bundle: .module)

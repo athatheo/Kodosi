@@ -112,7 +112,7 @@ struct ProjectMessageRow: View {
                     workspace.selectedTerminal = terminal.id
                     deps.activateSession(terminal.id, inProject: projectId)
                 } label: {
-                    ProjectTerminalChip(name: terminal.name)
+                    ProjectSessionChip(name: terminal.name)
                 }
                 .buttonStyle(PressScaleStyle()).help("Open this session")
             }

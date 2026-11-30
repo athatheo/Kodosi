@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated struct TerminalNames: Codable, Equatable {
+nonisolated struct SessionNames: Codable, Equatable {
     struct Entry: Codable, Equatable {
         let name: String
         let computer: String?
@@ -16,9 +16,9 @@ nonisolated struct TerminalNames: Codable, Equatable {
             .appending(path: "terminal-names.json")
     }
 
-    static func read() -> TerminalNames? {
+    static func read() -> SessionNames? {
         guard let file, let data = try? Data(contentsOf: file) else { return nil }
-        return try? JSONDecoder().decode(TerminalNames.self, from: data)
+        return try? JSONDecoder().decode(SessionNames.self, from: data)
     }
 
     func write() {

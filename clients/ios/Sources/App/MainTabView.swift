@@ -119,7 +119,7 @@ struct MainTabView: View {
             guard !Task.isCancelled else { return }
             model.push.opened = nil
             PresentedScreens.close()
-            show(.terminals, pages: target.map { [TerminalRoute(sessionId: $0.id)] } ?? [])
+            show(.terminals, pages: target.map { [SessionRoute(sessionId: $0.id)] } ?? [])
         }
         .onChange(of: model.openedInvite != nil, initial: true) { _, opened in
             guard opened else { return }
@@ -179,7 +179,7 @@ struct MainTabView: View {
     @ContentBuilder
     private func home(_ place: MainTab) -> some View {
         switch place {
-        case .terminals: TerminalsHome()
+        case .terminals: SessionsHome()
         case .projects: ProjectsHome()
         case .dosi: DosiHome { show($0) }
         case .machines: MachinesHome()

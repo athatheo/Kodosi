@@ -3,7 +3,7 @@ import KodosiBridge
 import os
 @preconcurrency import UserNotifications
 
-final class TerminalNotifications {
+final class SessionNotifications {
     enum Cue: String {
         case sound, banner, list
     }

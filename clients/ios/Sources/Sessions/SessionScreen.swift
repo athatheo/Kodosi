@@ -5,12 +5,12 @@ import KodosiTerminal
 import KodosiTerminalSessions
 import SwiftUI
 
-struct TerminalScreen: View {
+struct SessionScreen: View {
     @Environment(AppModel.self) private var model
     let sessionId: String
 
     var body: some View {
-        TerminalScreenContent(store: model.terminals, lock: model.lock, sessionId: sessionId)
+        SessionScreenContent(store: model.terminals, lock: model.lock, sessionId: sessionId)
             .id(sessionId)
     }
 }
@@ -23,7 +23,7 @@ private struct TerminalLiveKey: Equatable {
     let replacement: String?
 }
 
-private struct TerminalScreenContent: View {
+private struct SessionScreenContent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.scenePhase) private var scenePhase
@@ -31,8 +31,8 @@ private struct TerminalScreenContent: View {
     @Environment(\.openRoute) private var openRoute
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @State private var controller: TerminalController
-    @State private var prompt: TerminalPrompt?
+    @State private var controller: SessionController
+    @State private var prompt: SessionPrompt?
     @State private var showsSharing = false
     @State private var canvasOpen = false
     @State private var arrival: CanvasNews?
@@ -40,8 +40,8 @@ private struct TerminalScreenContent: View {
     @State private var keyboard = TerminalKeyboard(hardware: GCKeyboard.coalesced != nil)
     @FocusState private var composing: Bool
 
-    init(store: TerminalStore, lock: AppLock, sessionId: String) {
-        _controller = State(initialValue: TerminalController(sessionId: sessionId, store: store, lock: lock))
+    init(store: SessionStore, lock: AppLock, sessionId: String) {
+        _controller = State(initialValue: SessionController(sessionId: sessionId, store: store, lock: lock))
     }
 
     private var compact: Bool {
@@ -83,7 +83,7 @@ private struct TerminalScreenContent: View {
         keyboard.focusesTerminal(composing: composing) && keyboardAllowed ? 0 : nil
     }
 
-    private var face: Binding<TerminalFace> {
+    private var face: Binding<SessionFace> {
         Binding {
             chatting ? .chat : .terminal
         } set: { face in
@@ -116,8 +116,8 @@ private struct TerminalScreenContent: View {
                     actions: inputActions, goOn: { model.terminals.continueTask(session) },
                     menu: input.showsHeader(compact: compact)
                         ? nil
-                        : TerminalMenu(session: session, prompt: $prompt, showsSharing: $showsSharing, capped: true,
-                                       interrupt: controller.interrupt)
+                        : SessionMenu(session: session, prompt: $prompt, showsSharing: $showsSharing, capped: true,
+                                      interrupt: controller.interrupt)
                         {
                             openBrowser(of: session)
                         } openScreen: {
@@ -135,7 +135,7 @@ private struct TerminalScreenContent: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 if let session {
-                    TerminalTitle(
+                    SessionTitle(
                         session: session, sign: model.terminals.sign(of: session), unreachable: model.unreachable(session),
                         rename: session.isOwner ? { prompt = .rename(session) } : nil, reconnect: model.account.retryConnection,
                         showChanges: { model.terminals.showChanges(session) },
@@ -146,7 +146,7 @@ private struct TerminalScreenContent: View {
             if let session {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if session.face != nil || chatting {
-                        TerminalFaceSwitch(face: face, identifier: "terminal.face")
+                        SessionFaceSwitch(face: face, identifier: "terminal.face")
                     }
                     let viewers = model.viewers(of: session)
                     if !viewers.isEmpty {
@@ -160,7 +160,7 @@ private struct TerminalScreenContent: View {
                             canvasOpen = true
                         }
                     }
-                    TerminalMenu(session: session, prompt: $prompt, showsSharing: $showsSharing, interrupt: controller.interrupt) {
+                    SessionMenu(session: session, prompt: $prompt, showsSharing: $showsSharing, interrupt: controller.interrupt) {
                         openBrowser(of: session)
                     } openScreen: {
                         openScreen(of: session)
@@ -225,7 +225,7 @@ private struct TerminalScreenContent: View {
         }
         .terminalPrompts($prompt) { controller.noteEnding() }
         .sheet(isPresented: $showsSharing) {
-            TerminalSharingSheet(sessionId: controller.sessionId)
+            SessionSharingSheet(sessionId: controller.sessionId)
         }
         .fullScreenCover(isPresented: $canvasOpen) {
             CanvasScreen(sessionId: controller.sessionId)
@@ -238,7 +238,7 @@ private struct TerminalScreenContent: View {
     /// Opens the terminal of an agent that a message of the chat names.
     private func open(_ terminal: String) {
         if model.terminals.session(terminal) != nil {
-            openRoute(TerminalRoute(sessionId: terminal))
+            openRoute(SessionRoute(sessionId: terminal))
         } else {
             model.notices.show(String(localized: "This session is not available."))
         }
@@ -344,17 +344,17 @@ private struct TerminalScreenContent: View {
         if let session {
             let surface = session.isConnected && !chatting ? controller.surface : nil
             let cover = chatting && session.isConnected ? nil
-                : TerminalCover.of(session, unreachable: model.unreachable(session), opening: controller.opening,
-                                   failure: controller.openFailure, power: session.hostDeviceId.flatMap { model.power.computers[$0] },
-                                   render: surface.map { _ in controller.renderState })
+                : SessionCover.of(session, unreachable: model.unreachable(session), opening: controller.opening,
+                                  failure: controller.openFailure, power: session.hostDeviceId.flatMap { model.power.computers[$0] },
+                                  render: surface.map { _ in controller.renderState })
             let showOnCanvas: (CanvasShown) -> Void = { openCanvas(at: $0, in: session) }
             ZStack {
                 if chatting, session.isConnected {
-                    TerminalChatView(chat: model.terminals.canvas.chat(session.id), agent: session.agent, me: model.terminals.userId,
-                                     otherComputer: session.otherComputer, canvas: session.canvas, openCanvas: showOnCanvas,
-                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
-                                     keys: chatKeys, openTerminal: open,
-                                     goOn: session.offersContinue ? { model.terminals.continueTask(session) } : nil)
+                    SessionChatView(chat: model.terminals.canvas.chat(session.id), agent: session.agent, me: model.terminals.userId,
+                                    otherComputer: session.otherComputer, canvas: session.canvas, openCanvas: showOnCanvas,
+                                    names: [session.name, session.projectName, session.folderName].compactMap(\.self),
+                                    keys: chatKeys, openTerminal: open,
+                                    goOn: session.offersContinue ? { model.terminals.continueTask(session) } : nil)
                     {
                         model.terminals.pick(.terminal, of: session.id)
                     } modelKey: { name, effort, open in
@@ -389,7 +389,7 @@ private struct TerminalScreenContent: View {
                     .transition(.identity)
                 }
                 if let cover {
-                    TerminalCoverCard(cover: cover, connect: controller.open, reconnect: model.account.retryConnection, retry: controller.retry) {
+                    SessionCoverCard(cover: cover, connect: controller.open, reconnect: model.account.retryConnection, retry: controller.retry) {
                         if let host = session.hostDeviceId {
                             model.power.wake(host)
                         }
@@ -400,7 +400,7 @@ private struct TerminalScreenContent: View {
             }
             .animation(theme.motion.fade, value: cover)
         } else {
-            TerminalEnded { dismiss() }
+            SessionEnded { dismiss() }
         }
     }
 }

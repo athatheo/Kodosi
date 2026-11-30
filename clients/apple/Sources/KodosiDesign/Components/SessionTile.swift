@@ -7,13 +7,13 @@ import SwiftUI
 
 public extension View {
     func terminalTile(radius: CGFloat = Radius.tile, selected: Bool = false, shown: Bool = true, fill: Color? = nil) -> some View {
-        modifier(TerminalTile(radius: radius, selected: selected, shown: shown, fill: fill))
+        modifier(SessionTile(radius: radius, selected: selected, shown: shown, fill: fill))
     }
 }
 
 /// Uses the outer chrome theme for the drop shadow because the tile casts onto the app backdrop,
 /// which may have a different light/dark appearance than the terminal itself.
-private struct TerminalTile: ViewModifier {
+private struct SessionTile: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.chromeTheme) private var chrome
     let radius: CGFloat

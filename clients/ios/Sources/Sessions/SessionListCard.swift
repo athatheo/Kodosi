@@ -2,7 +2,7 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct TerminalListCard: View {
+struct SessionListCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let session: RuntimeSession
@@ -18,11 +18,11 @@ struct TerminalListCard: View {
     }
 
     var body: some View {
-        TerminalCard(session: session, rested: session.canOpen ? .awake : .asleep, badged: badged, muted: !session.canOpen, open: open) {
+        SessionCard(session: session, rested: session.canOpen ? .awake : .asleep, badged: badged, muted: !session.canOpen, open: open) {
             if saysState, model.unreachable(session) {
                 Text("Offline").foregroundStyle(theme.colors.caution).lineLimit(1)
             } else {
-                TerminalCaption(session: session, fallback: (showsFolder ? session.folderName : nil) ?? session.agent.label)
+                SessionCaption(session: session, fallback: (showsFolder ? session.folderName : nil) ?? session.agent.label)
             }
         } accessory: {
             HStack(spacing: 8) {

@@ -29,7 +29,7 @@ struct SessionTileHeader: View {
     var body: some View {
         HStack(spacing: 9) {
             if projectEmbedded {
-                TerminalLocation(host: session.hostLabel, glyph: "folder", name: session.folderName)
+                SessionLocation(host: session.hostLabel, glyph: "folder", name: session.folderName)
                     .help(session.workingDir ?? session.hostLabel)
                     .layoutPriority(1)
                 if session.activity != nil || session.progress != nil {
@@ -38,7 +38,7 @@ struct SessionTileHeader: View {
                 }
             } else {
                 AgentMark(session: session, size: 20, activity: session.mark(rested: .awake))
-                TerminalName(session: session, renaming: $renaming, select: select, identifier: "\(stageId).name")
+                SessionName(session: session, renaming: $renaming, select: select, identifier: "\(stageId).name")
                     .layoutPriority(2)
                 if session.activity != nil || session.progress != nil {
                     SessionActivityText(session: session).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
@@ -51,11 +51,11 @@ struct SessionTileHeader: View {
                     StatusSign(form: sign).transition(AnyTransition.pop)
                 }
                 if let place = session.place {
-                    TerminalLocation(host: session.kind == .remote ? session.hostLabel : nil, glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
+                    SessionLocation(host: session.kind == .remote ? session.hostLabel : nil, glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
                         .help(session.placeLabel ?? session.hostLabel)
                         .layoutPriority(1)
                 } else if session.kind == .remote {
-                    TerminalLocation(host: session.hostLabel, glyph: "folder", name: nil).layoutPriority(1)
+                    SessionLocation(host: session.hostLabel, glyph: "folder", name: nil).layoutPriority(1)
                 }
             }
             if let changes = session.changes {
@@ -74,7 +74,7 @@ struct SessionTileHeader: View {
             }
             status
             if session.face != nil || face.wrappedValue == .chat {
-                TerminalFaceSwitch(face: face, identifier: "\(stageId).face").transition(AnyTransition.pop)
+                SessionFaceSwitch(face: face, identifier: "\(stageId).face").transition(AnyTransition.pop)
             }
             AvatarStack(people: viewers, size: 20, limit: 3, ring: theme.colors.terminal)
                 .help(viewers.isEmpty ? "" : String(localized: "Here now: \(viewers.map(\.name).joined(separator: ", "))"))
@@ -89,7 +89,7 @@ struct SessionTileHeader: View {
         .padding(.leading, 11).padding(.trailing, canvasOpen ? 6 + CanvasBody.clearance : 6).frame(height: Self.height)
     }
 
-    private var face: Binding<TerminalFace> {
+    private var face: Binding<SessionFace> {
         Binding {
             session.shownFace
         } set: { face in
@@ -130,7 +130,7 @@ struct SessionTileHeader: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
-            TerminalActions(session: session, stageId: stageId)
+            SessionActions(session: session, stageId: stageId)
             if !canvasOpen {
                 IconButton(title: "Minimize", symbol: "minus", identifier: "\(stageId).minimize", size: 26) {
                     deps.dismissSession(session.id)
@@ -151,7 +151,7 @@ struct SessionTileHeader: View {
     }
 }
 
-private struct TerminalName: View {
+private struct SessionName: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     let session: RuntimeSession
@@ -203,7 +203,7 @@ private struct TerminalName: View {
     }
 }
 
-private struct TerminalActions: View {
+private struct SessionActions: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @Environment(\.canvasPlace) private var canvasPlace

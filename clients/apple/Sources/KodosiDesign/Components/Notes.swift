@@ -329,7 +329,7 @@ public struct DashedSlot<Content: View>: View {
     }
 }
 
-public struct TerminalStateCard<Actions: View>: View {
+public struct SessionStateCard<Actions: View>: View {
     @Environment(\.theme) private var theme
     let symbol: String?
     let title: String

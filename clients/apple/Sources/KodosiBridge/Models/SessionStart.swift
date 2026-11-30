@@ -1,6 +1,6 @@
 import Foundation
 
-public struct TerminalStart: Equatable, Sendable {
+public struct SessionStart: Equatable, Sendable {
     public var name: String?
     public var directory: String?
     public var computer: String?

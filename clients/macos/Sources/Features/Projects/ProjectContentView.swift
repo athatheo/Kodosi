@@ -12,7 +12,7 @@ struct ProjectContentView: View {
     var body: some View {
         Group {
             if workspace.shownSection == 0 {
-                ProjectTerminals(projectId: projectId, state: state, workspace: workspace)
+                ProjectSessions(projectId: projectId, state: state, workspace: workspace)
             } else if deps.projects.snapshots[projectId] == nil {
                 if let failure = state.readFailure {
                     if !workspace.conversationVisible {
@@ -36,7 +36,7 @@ struct ProjectContentView: View {
     }
 }
 
-private struct ProjectTerminals: View {
+private struct ProjectSessions: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false
@@ -92,7 +92,7 @@ private struct ProjectTerminals: View {
                 pair(current)
             } else if sessions.isEmpty {
                 EmptyState(title: "No sessions here yet", message: "Add one. Your friends in the project get full control.") {
-                    TerminalGhost()
+                    SessionGhost()
                 } actions: {
                     Button { deps.openLauncher(projectId: projectId) } label: { Label("New session", systemImage: "plus") }
                         .buttonStyle(.kodosi(.primary)).accessibilityIdentifier("project.terminal.new")
@@ -110,7 +110,7 @@ private struct ProjectTerminals: View {
                         Text("Open a session").appTextStyle(.title).foregroundStyle(theme.colors.ink)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 12)], alignment: .leading, spacing: 12) {
                             ForEach(sessions) { session in
-                                TerminalCard(session: session, rested: session.canOpen ? .awake : .asleep) {
+                                SessionCard(session: session, rested: session.canOpen ? .awake : .asleep) {
                                     open(session)
                                 } detail: {
                                     HStack(spacing: 4) {

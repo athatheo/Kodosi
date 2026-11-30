@@ -8,7 +8,7 @@ extension UTType {
     nonisolated static let kodosiTerminal = UTType(exportedAs: "com.kodosi.terminal")
 }
 
-struct TerminalDrag: Codable, Transferable {
+struct SessionDrag: Codable, Transferable {
     let sessionId: String
 
     /// The terminal of the drag under way in this app. A drop target reads a drag's terminal only
@@ -19,13 +19,13 @@ struct TerminalDrag: Codable, Transferable {
         CodableRepresentation(contentType: .kodosiTerminal)
     }
 
-    @MainActor static func starting(_ sessionId: String) -> TerminalDrag {
+    @MainActor static func starting(_ sessionId: String) -> SessionDrag {
         current = sessionId
-        return TerminalDrag(sessionId: sessionId)
+        return SessionDrag(sessionId: sessionId)
     }
 }
 
-struct TerminalDragPreview: View {
+struct SessionDragPreview: View {
     @Environment(\.theme) private var theme
     let session: RuntimeSession
 
@@ -43,14 +43,14 @@ extension View {
     @ContentBuilder
     func terminalDrag(_ session: RuntimeSession, when enabled: Bool = true) -> some View {
         if enabled {
-            draggable(TerminalDrag.starting(session.id)) { TerminalDragPreview(session: session) }
+            draggable(SessionDrag.starting(session.id)) { SessionDragPreview(session: session) }
         } else {
             self
         }
     }
 
     func projectDrop(_ projectId: String, deps: AppDependencies, targeted: Binding<Bool>) -> some View {
-        dropDestination(for: TerminalDrag.self) { items, _ in
+        dropDestination(for: SessionDrag.self) { items, _ in
             guard let id = items.first?.sessionId else { return false }
             return deps.share(id, with: projectId)
         } isTargeted: { targeted.wrappedValue = $0 }

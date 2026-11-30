@@ -1,10 +1,10 @@
 import SwiftUI
 
-nonisolated struct TerminalTileVisibility: LayoutValueKey {
+nonisolated struct SessionTileVisibility: LayoutValueKey {
     static let defaultValue = true
 }
 
-nonisolated struct TerminalTilesLayout: Layout {
+nonisolated struct SessionTilesLayout: Layout {
     func makeCache(subviews _: Subviews) -> [Int: CGSize] {
         [:]
     }
@@ -14,13 +14,13 @@ nonisolated struct TerminalTilesLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache: inout [Int: CGSize]) {
-        let visible = subviews.indices.filter { subviews[$0][TerminalTileVisibility.self] }
+        let visible = subviews.indices.filter { subviews[$0][SessionTileVisibility.self] }
         let frames = Self.frames(count: visible.count, in: bounds)
         for (index, frame) in zip(visible, frames) {
             cache[index] = frame.size
             subviews[index].place(at: frame.origin, anchor: .topLeading, proposal: ProposedViewSize(frame.size))
         }
-        for index in subviews.indices where !subviews[index][TerminalTileVisibility.self] {
+        for index in subviews.indices where !subviews[index][SessionTileVisibility.self] {
             let size = cache[index] ?? bounds.size
             subviews[index].place(at: CGPoint(x: bounds.maxX + 10000, y: bounds.maxY + 10000), anchor: .topLeading,
                                   proposal: ProposedViewSize(size))

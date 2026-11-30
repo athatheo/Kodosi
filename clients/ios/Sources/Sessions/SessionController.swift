@@ -36,7 +36,7 @@ enum TerminalMessage {
 }
 
 @Observable
-final class TerminalController {
+final class SessionController {
     private(set) var sessionId: String
     let surfaceId = UUID()
     var draft = ""
@@ -50,7 +50,7 @@ final class TerminalController {
     private(set) var sent = 0
     private(set) var presses = 0
 
-    @ObservationIgnored let store: TerminalStore
+    @ObservationIgnored let store: SessionStore
     @ObservationIgnored let lock: AppLock
     @ObservationIgnored private var openTask: Task<Void, Never>?
     @ObservationIgnored private var listed: RuntimeSession?
@@ -58,7 +58,7 @@ final class TerminalController {
     /// rather than passive foreground/reconnect restoration, which should not claim terminal size.
     @ObservationIgnored private var acted = false
 
-    init(sessionId: String, store: TerminalStore, lock: AppLock) {
+    init(sessionId: String, store: SessionStore, lock: AppLock) {
         self.sessionId = sessionId
         self.store = store
         self.lock = lock

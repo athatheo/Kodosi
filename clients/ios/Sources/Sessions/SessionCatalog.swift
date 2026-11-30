@@ -2,7 +2,7 @@ import Foundation
 import KodosiBridge
 import KodosiDesign
 
-enum TerminalCatalog {
+enum SessionCatalog {
     static func needsYou(_ sessions: [RuntimeSession]) -> [RuntimeSession] {
         sessions.filter { $0.needsUser && $0.canCall }
     }
@@ -12,14 +12,14 @@ enum TerminalCatalog {
         sessions.count { $0.isOwner && $0.needsUser && $0.attention }
     }
 
-    static func newTerminal(on computer: SessionComputerGroup, online: [String]) -> NewTerminalRequest? {
+    static func newTerminal(on computer: SessionComputerGroup, online: [String]) -> NewSessionRequest? {
         guard computer.owner == nil, let id = computer.computerId, online.contains(id) else { return nil }
-        return NewTerminalRequest(computer: id)
+        return NewSessionRequest(computer: id)
     }
 
-    static func newTerminal(in folder: SessionFolderGroup, online: [String]) -> NewTerminalRequest? {
+    static func newTerminal(in folder: SessionFolderGroup, online: [String]) -> NewSessionRequest? {
         guard folder.canStartTerminal, let id = folder.computerId, online.contains(id) else { return nil }
-        return NewTerminalRequest(computer: id, folder: folder.directory)
+        return NewSessionRequest(computer: id, folder: folder.directory)
     }
 
     static func matching(_ sessions: [RuntimeSession], query: String) -> [RuntimeSession] {

@@ -2,7 +2,7 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct TerminalSharingSheet: View {
+struct SessionSharingSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
@@ -20,7 +20,7 @@ struct TerminalSharingSheet: View {
                 if let session = model.terminals.session(sessionId) {
                     content(session)
                 } else {
-                    TerminalStateCard(symbol: "moon.zzz", title: String(localized: "This session has ended."), message: nil, working: false) {
+                    SessionStateCard(symbol: "moon.zzz", title: String(localized: "This session has ended."), message: nil, working: false) {
                         EmptyView()
                     }
                 }

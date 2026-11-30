@@ -2,14 +2,14 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-struct ProjectTerminals: View {
+struct ProjectSessions: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.openRoute) private var openRoute
     let projectId: String
     @State private var moving: String?
     @State private var added = 0
-    @State private var newTerminal: NewTerminalRequest?
+    @State private var newTerminal: NewSessionRequest?
 
     var body: some View {
         let sessions = model.terminals.sessions.filter { $0.projectId == projectId }
@@ -32,7 +32,7 @@ struct ProjectTerminals: View {
                     title: "No sessions here yet",
                     message: "Share one of your sessions with this project. Your friends in the project get full control.",
                 ) {
-                    TerminalGhost()
+                    SessionGhost()
                 } actions: {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) { emptyKeys(mine, stacked: false) }
@@ -71,7 +71,7 @@ struct ProjectTerminals: View {
         if stacked {
             addKey(mine)
         }
-        Button { newTerminal = NewTerminalRequest(projectId: projectId) } label: {
+        Button { newTerminal = NewSessionRequest(projectId: projectId) } label: {
             Label("New session", systemImage: "apple.terminal")
         }
         .buttonStyle(.kodosi(mine.isEmpty ? .primary : .secondary))
@@ -93,7 +93,7 @@ struct ProjectTerminals: View {
 
     @ContentBuilder
     private func slots(_ mine: [RuntimeSession]) -> some View {
-        Button { newTerminal = NewTerminalRequest(projectId: projectId) } label: {
+        Button { newTerminal = NewSessionRequest(projectId: projectId) } label: {
             slot("New session", symbol: "apple.terminal")
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -121,8 +121,8 @@ struct ProjectTerminals: View {
     }
 
     private func card(_ session: RuntimeSession) -> some View {
-        TerminalListCard(session: session, sign: model.terminals.sign(of: session), viewers: model.viewers(of: session), badged: false) {
-            openRoute(TerminalRoute(sessionId: session.id))
+        SessionListCard(session: session, sign: model.terminals.sign(of: session), viewers: model.viewers(of: session), badged: false) {
+            openRoute(SessionRoute(sessionId: session.id))
         }
         .disabled(!session.canOpen || moving == session.id)
         .contextMenu {

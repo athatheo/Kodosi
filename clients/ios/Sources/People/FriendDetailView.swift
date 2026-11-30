@@ -84,10 +84,10 @@ private struct FriendDetailList: View {
                             .padding(.leading, 4)
                     }
                     ForEach(terminals) { session in
-                        TerminalListCard(session: session, sign: model.terminals.sign(of: session), viewers: model.viewers(of: session),
-                                         showsOwner: false)
+                        SessionListCard(session: session, sign: model.terminals.sign(of: session), viewers: model.viewers(of: session),
+                                        showsOwner: false)
                         {
-                            openRoute(TerminalRoute(sessionId: session.id))
+                            openRoute(SessionRoute(sessionId: session.id))
                         }
                         .accessibilityIdentifier("people.terminal.\(session.id)")
                     }

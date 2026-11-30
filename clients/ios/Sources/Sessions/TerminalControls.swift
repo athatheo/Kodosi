@@ -10,14 +10,14 @@ struct TerminalInputActions {
 
 struct TerminalControls: View {
     @Environment(\.theme) private var theme
-    @Bindable var controller: TerminalController
+    @Bindable var controller: SessionController
     let session: RuntimeSession
     let input: TerminalInput
     let compact: Bool
     var composing: FocusState<Bool>.Binding
     let actions: TerminalInputActions
     let goOn: () -> Void
-    let menu: TerminalMenu?
+    let menu: SessionMenu?
 
     private var note: String? {
         controller.inputNote ?? controller.inputError
@@ -182,7 +182,7 @@ private struct TerminalKeyBar: View {
     let compact: Bool
     let press: (TerminalKey) -> Void
     let actions: TerminalInputActions
-    let menu: TerminalMenu?
+    let menu: SessionMenu?
 
     var body: some View {
         TerminalKeyRow(height: compact ? 40 : 42) {
@@ -352,7 +352,7 @@ private struct TerminalKeyCap: View {
 
 private struct TerminalComposer: View {
     @Environment(\.theme) private var theme
-    @Bindable var controller: TerminalController
+    @Bindable var controller: SessionController
     let session: RuntimeSession
     let compact: Bool
     var composing: FocusState<Bool>.Binding

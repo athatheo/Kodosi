@@ -135,7 +135,7 @@ public struct ProjectBubble: Shape {
     }
 }
 
-public struct ProjectTerminalChip: View {
+public struct ProjectSessionChip: View {
     #if os(iOS)
         private static let spacing: CGFloat = 5
         private static let inset: CGFloat = 8

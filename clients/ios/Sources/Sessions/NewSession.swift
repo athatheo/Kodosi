@@ -2,7 +2,7 @@ import Foundation
 import KodosiBridge
 import Observation
 
-struct NewTerminalRequest: Identifiable {
+struct NewSessionRequest: Identifiable {
     let id = UUID()
     var computer: String?
     var folder: String?
@@ -10,7 +10,7 @@ struct NewTerminalRequest: Identifiable {
 }
 
 @Observable
-final class NewTerminal {
+final class NewSession {
     static let lastComputerKey = "terminals.lastComputer"
 
     var computer: String?
@@ -21,7 +21,7 @@ final class NewTerminal {
     private(set) var failure: String?
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(request: NewTerminalRequest, online: [String], defaults: UserDefaults = .standard) {
+    init(request: NewSessionRequest, online: [String], defaults: UserDefaults = .standard) {
         projectId = request.projectId
         self.defaults = defaults
         computer = Self.computer(section: request.computer, last: defaults.string(forKey: Self.lastComputerKey), online: online)
@@ -51,11 +51,11 @@ final class NewTerminal {
         agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent).start != nil } ?? true
     }
 
-    func start(in launcher: LauncherState, on terminals: TerminalStore) async -> String? {
+    func start(in launcher: LauncherState, on terminals: SessionStore) async -> String? {
         guard !starting, let computer = launcher.computer, ready(in: launcher) else { return nil }
         let agent = agent(in: launcher).flatMap { LaunchPlan(launcher: launcher, agent: $0.agent).start }
         let words = String(prompt.map { $0.isNewline || $0 == "\t" ? " " : $0 }).trimmingCharacters(in: .whitespaces)
-        let terminal = TerminalStart(
+        let terminal = SessionStart(
             directory: folder(in: launcher), computer: computer, projectId: projectId, agent: agent,
             prompt: agent == nil || words.isEmpty ? nil : words,
         )

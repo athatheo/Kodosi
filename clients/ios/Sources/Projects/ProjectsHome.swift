@@ -71,7 +71,7 @@ struct ProjectsHome: View {
             }
         }
         .navigationDestination(for: ProjectRoute.self) { ProjectScreen(projectId: $0.projectId) }
-        .navigationDestination(for: TerminalRoute.self) { TerminalScreen(sessionId: $0.sessionId) }
+        .navigationDestination(for: SessionRoute.self) { SessionScreen(sessionId: $0.sessionId) }
         .navigationDestination(item: $opened) { ProjectScreen(projectId: $0.projectId) }
     }
 

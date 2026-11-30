@@ -6,14 +6,14 @@ extension View {
     /// A terminal dropped on the chat names its agent in the message, or hands that agent's work
     /// to the chat's agent. Only the agents that the chat reaches can drop, while the chat takes
     /// messages.
-    func chatDrop(_ chat: TerminalChat) -> some View {
+    func chatDrop(_ chat: SessionChat) -> some View {
         modifier(ChatDrop(chat: chat))
     }
 }
 
 private struct ChatDrop: ViewModifier {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
     @State private var targeted = false
     @State private var dropped: Dropped?
 
@@ -32,11 +32,11 @@ private struct ChatDrop: ViewModifier {
                         .position(dropped.point)
                 }
             }
-            .dropDestination(for: TerminalDrag.self) { items, point in
+            .dropDestination(for: SessionDrag.self) { items, point in
                 guard let peer = reachable(items.first?.sessionId) else { return false }
                 dropped = Dropped(peer: peer, point: point)
                 return true
-            } isTargeted: { targeted = $0 && reachable(TerminalDrag.current) != nil }
+            } isTargeted: { targeted = $0 && reachable(SessionDrag.current) != nil }
             .animation(theme.motion.snappy, value: targeted)
     }
 

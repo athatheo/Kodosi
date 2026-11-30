@@ -14,9 +14,9 @@ import SwiftUI
 /// the terminal of an agent that a message names. `keys` counts the times that a person picked the
 /// terminal while its chat may take the keyboard: the message field takes the keyboard at each new
 /// count, while the chat takes messages.
-public struct TerminalChatView<ModelKey: View>: View {
+public struct SessionChatView<ModelKey: View>: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
     let agent: AgentKind
     let me: String?
     let otherComputer: String?
@@ -32,7 +32,7 @@ public struct TerminalChatView<ModelKey: View>: View {
     @State private var sent = 0
 
     public init(
-        chat: TerminalChat, agent: AgentKind, me: String?, otherComputer: String?, canvas: KodosiBridge.Canvas? = nil,
+        chat: SessionChat, agent: AgentKind, me: String?, otherComputer: String?, canvas: KodosiBridge.Canvas? = nil,
         openCanvas: ((CanvasShown) -> Void)? = nil, names: [String] = [], keys: Int? = nil,
         openTerminal: ((String) -> Void)? = nil, goOn: (() -> Void)? = nil,
         showTerminal: @escaping () -> Void,
@@ -98,11 +98,11 @@ public enum ChatSymbol {
     public static let handOff = "arrow.turn.down.right"
 }
 
-public struct TerminalFaceSwitch: View {
-    @Binding var face: TerminalFace
+public struct SessionFaceSwitch: View {
+    @Binding var face: SessionFace
     let identifier: String
 
-    public init(face: Binding<TerminalFace>, identifier: String) {
+    public init(face: Binding<SessionFace>, identifier: String) {
         _face = face
         self.identifier = identifier
     }

@@ -115,11 +115,11 @@ extension AppDependencies {
         workbench.showSession(number == 9 ? staged[staged.count - 1] : staged[min(number, staged.count) - 1])
     }
 
-    private func selectTerminal(_ direction: TerminalTilesLayout.Direction) {
+    private func selectTerminal(_ direction: SessionTilesLayout.Direction) {
         guard workbench.focusedSessionId == nil, let room = workbench.tileRoom,
               let selected = workbench.selectedSessionId,
               let index = workbench.stagedSessionIds.firstIndex(of: selected),
-              let next = TerminalTilesLayout.neighbor(
+              let next = SessionTilesLayout.neighbor(
                   of: index, count: workbench.stagedSessionIds.count, in: CGRect(origin: .zero, size: room), direction,
               )
         else { return }

@@ -4,7 +4,7 @@ import KodosiBridge
 import KodosiKit
 import Testing
 
-struct TerminalControllerTests {
+struct SessionControllerTests {
     private let model = AppModel()
     private let log = TerminalCommandLog()
 
@@ -21,7 +21,7 @@ struct TerminalControllerTests {
     }
 
     @Test func `opening announces the view and leaving disconnects it`() async {
-        let controller = TerminalController(sessionId: "s1", store: model.terminals, lock: model.lock)
+        let controller = SessionController(sessionId: "s1", store: model.terminals, lock: model.lock)
         controller.appear(active: true)
         await log.waitFor("session.openRemote")
         #expect(log.fields(of: "session.openRemote").map { $0["sessionId"] as? String } == ["s1"])
@@ -33,7 +33,7 @@ struct TerminalControllerTests {
     }
 
     @Test func `an open terminal moves to the terminal that its computer started again`() async throws {
-        let controller = TerminalController(sessionId: "s1", store: model.terminals, lock: model.lock)
+        let controller = SessionController(sessionId: "s1", store: model.terminals, lock: model.lock)
         controller.appear(active: true)
         await log.waitFor("session.openRemote")
         try deliver("sessions.snapshot", ["sessions": []])
@@ -51,7 +51,7 @@ struct TerminalControllerTests {
     }
 
     @Test func `a terminal moves only to a restart of itself on the same computer of the same person`() throws {
-        let controller = TerminalController(sessionId: "s1", store: model.terminals, lock: model.lock)
+        let controller = SessionController(sessionId: "s1", store: model.terminals, lock: model.lock)
         controller.appear(active: true)
         try deliver("sessions.snapshot", ["sessions": [
             terminalEntry("elsewhere", state: "working", host: "Air", restoredFrom: "s1"),
@@ -68,7 +68,7 @@ struct TerminalControllerTests {
     }
 
     @Test func `background stops watching and tells the host`() {
-        let controller = TerminalController(sessionId: "s1", store: model.terminals, lock: model.lock)
+        let controller = SessionController(sessionId: "s1", store: model.terminals, lock: model.lock)
         controller.appear(active: true)
         #expect(model.terminals.watchingSessionId == "s1")
         controller.setActive(false)

@@ -67,7 +67,7 @@ extension ChatRow {
 /// so sending a message scrolls it to the top and lets the response grow below it.
 struct ChatThread: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
     let agent: AgentKind
     let me: String?
     /// Incremented on each local send to trigger scrolling to the bottom.
@@ -322,7 +322,7 @@ private struct ChatOtherPerson: View {
 
 struct ChatNowLine: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
 
     var body: some View {
         let words = ChatWords.now(chat.now, in: chat)

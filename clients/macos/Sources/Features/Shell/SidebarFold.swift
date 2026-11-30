@@ -259,7 +259,7 @@ struct FoldMarks<Item: Identifiable, Mark: View>: View {
     }
 }
 
-struct TerminalFoldMarks: View {
+struct SessionFoldMarks: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     let sessions: [RuntimeSession]

@@ -84,9 +84,9 @@ targets:
     sources:
       - path: Sources
       - path: Resources
-      - path: Notifications/KeptTerminals.swift
-      - path: Notifications/TerminalAlert.swift
-      - path: Notifications/TerminalNames.swift
+      - path: Notifications/KeptSessions.swift
+      - path: Notifications/SessionAlert.swift
+      - path: Notifications/SessionNames.swift
     postBuildScripts:
       - name: Install Notices
         basedOnDependencyAnalysis: false

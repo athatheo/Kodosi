@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The key among the composer's facts that opens the agent's own settings, which `/config` also opens.
 struct ChatSettingsKey: View {
-    let chat: TerminalChat
+    let chat: SessionChat
     @Binding var open: Bool
 
     var body: some View {
@@ -30,7 +30,7 @@ struct ChatSettingsKey: View {
 /// and saves each change, and says why when it does not take one.
 struct ChatSettings: View {
     @Environment(\.theme) private var theme
-    let chat: TerminalChat
+    let chat: SessionChat
     @State private var finding = ""
     /// The key of the choice whose list of options is open; one list shows at a time.
     @State private var choosing: String?
