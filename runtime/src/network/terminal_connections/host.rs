@@ -665,6 +665,10 @@ struct Stream<'a, T> {
     keyframe_bytes: usize,
     keyframe_at: Option<tokio::time::Instant>,
     metadata: Option<TerminalMetadata>,
+    /// The canvas of the newest metadata that showed something new, which goes to the view at
+    /// once while `show_now` holds.
+    shown: Option<Box<crate::canvas::Canvas>>,
+    show_now: bool,
     heartbeat: u32,
     input_offset: u64,
     input_confirmed: u64,
@@ -716,6 +720,8 @@ impl<'a, T: Transport> Stream<'a, T> {
             keyframe_bytes: 0,
             keyframe_at: None,
             metadata: None,
+            shown: None,
+            show_now: false,
             heartbeat: 0,
             input_offset: 0,
             input_confirmed: 0,
@@ -779,6 +785,13 @@ impl<'a, T: Transport> Stream<'a, T> {
                     }
                     self.heartbeat = self.heartbeat.wrapping_add(1);
                     self.channel.send(&Frame::Heartbeat { number: self.heartbeat, next_sequence: self.next_sequence }).await?;
+                }
+                () = std::future::ready(()), if self.show_now && self.live => {
+                    self.show_now = false;
+                    if let Some(current) = self.metadata.take() {
+                        self.channel.send(&Frame::Metadata(current)).await?;
+                        metadata.reset();
+                    }
                 }
                 _ = metadata.tick(), if self.metadata.is_some() && self.live => {
                     if let Some(current) = self.metadata.take() {
@@ -1108,6 +1121,7 @@ impl<'a, T: Transport> Stream<'a, T> {
         self.waiting.clear();
         self.waiting_bytes = 0;
         self.metadata = None;
+        self.show_now = false;
         self.live = true;
         self.exact = if full { Exact::Held } else { Exact::Owed };
         Ok(None)
@@ -1149,7 +1163,13 @@ impl<'a, T: Transport> Stream<'a, T> {
         published: std::result::Result<PublishedFrame, broadcast::error::RecvError>,
     ) -> Option<End> {
         match published {
-            Ok(PublishedFrame::Metadata(current)) => self.metadata = Some(current),
+            Ok(PublishedFrame::Metadata(current)) => {
+                if !crate::canvas::shows_alike(current.canvas.as_deref(), self.shown.as_deref()) {
+                    self.shown.clone_from(&current.canvas);
+                    self.show_now = true;
+                }
+                self.metadata = Some(current);
+            }
             Ok(PublishedFrame::BootstrapBarrier { .. }) => {}
             Ok(PublishedFrame::Raw { sequence, bytes }) => {
                 if !self.live {
