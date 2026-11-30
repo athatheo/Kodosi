@@ -1,6 +1,6 @@
 use super::{
     Context, Duration, Error, PathBuf, Result, Subcommand, Uuid, Value, friend_id, friends, json,
-    local_host, only, output, print_json, project_id, projects, render, request,
+    local_host, only, output, print_json, project_id, projects, render, request, this_session,
 };
 use crate::{
     projects::{Action, Issue, Snapshot, TaskChange},
@@ -13,7 +13,7 @@ pub(super) struct Arguments {
         long = "project",
         value_name = "PROJECT",
         global = true,
-        help = "The project: its name, its ID or the end of its ID that `kodosi project list` shows. The default is the project of this terminal"
+        help = "The project: its name, its ID or the end of its ID that `kodosi project list` shows. The default is the project of this session"
     )]
     project: Option<String>,
     #[command(subcommand)]
@@ -27,7 +27,7 @@ enum ProjectAction {
     Create { name: String },
     /// Rename the project.
     Rename { name: String },
-    /// Delete the project (its terminals keep running).
+    /// Delete the project (its sessions keep running).
     Delete,
     /// Invite a friend to the project.
     Invite { friend: String },
@@ -48,7 +48,7 @@ enum ProjectAction {
     },
     /// Leave the project.
     Leave,
-    /// Show the project's details, members, terminals, tasks, and repositories.
+    /// Show the project's details, members, sessions, tasks, and repositories.
     Context,
     /// Open the project in the Kodosi app.
     Show,
@@ -84,15 +84,15 @@ enum ProjectAction {
         #[arg(long)]
         after: Option<u64>,
     },
-    /// Share full control of a terminal with all project members (defaults to this terminal).
+    /// Share full control of a session with all project members (defaults to this session).
     Share {
-        #[arg(help = super::TERMINAL)]
-        terminal: Option<String>,
+        #[arg(help = super::SESSION)]
+        session: Option<String>,
     },
-    /// Remove a terminal from its project (defaults to this terminal).
+    /// Remove a session from its project (defaults to this session).
     Unshare {
-        #[arg(help = super::TERMINAL)]
-        terminal: Option<String>,
+        #[arg(help = super::SESSION)]
+        session: Option<String>,
     },
     /// Manage project tasks.
     #[command(subcommand)]
@@ -156,7 +156,7 @@ enum TaskAction {
 enum RepoAction {
     /// List linked repositories.
     List {
-        /// List repositories available to add (local terminal origins and your GitHub repos).
+        /// List repositories available to add (local session origins and your GitHub repos).
         #[arg(long)]
         available: bool,
     },
@@ -189,12 +189,8 @@ const REPOSITORY: &str =
 const POSTED_BY_AGENT: &str =
     "Done. People read each post. Post again only for a result, a question or a no.";
 
-fn terminal() -> Option<String> {
-    super::this_terminal()
-}
-
 fn this_agent(context: &Context) -> Option<String> {
-    let id = Uuid::parse_str(&terminal()?).ok()?;
+    let id = Uuid::parse_str(&this_session()?).ok()?;
     let program = context.session(id).ok()?["program"].as_str()?;
     crate::agents::Agent::named(program).map(|agent| agent.label().to_owned())
 }
@@ -210,8 +206,8 @@ pub(super) async fn run(
         ProjectAction::List => {
             return output(&catalog, json_output, &render::projects(&catalog));
         }
-        ProjectAction::Unshare { terminal: chosen } => {
-            return share_terminal(client, context, None, chosen.clone(), json_output).await;
+        ProjectAction::Unshare { session: chosen } => {
+            return share_session(client, context, None, chosen.clone(), json_output).await;
         }
         ProjectAction::Create { name } => Some(json!({"type":"project.create","name":name})),
         ProjectAction::Accept { name } => {
@@ -228,8 +224,8 @@ pub(super) async fn run(
     let project = resolve_project(args.project, &catalog, context)?;
     let command = match &args.action {
         ProjectAction::Context => return show_context(client, context, &project).await,
-        ProjectAction::Share { terminal: chosen } => {
-            return share_terminal(client, context, Some(&project), chosen.clone(), json_output)
+        ProjectAction::Share { session: chosen } => {
+            return share_session(client, context, Some(&project), chosen.clone(), json_output)
                 .await;
         }
         ProjectAction::Rename { name } => Some(json!({"type":"project.rename","name":name})),
@@ -314,7 +310,7 @@ async fn post(
     let action = Action::Post {
         text,
         agent,
-        terminal_id: terminal(),
+        terminal_id: this_session(),
     };
     let result = call(client, context, project, action).await?;
     if by_agent {
@@ -379,7 +375,7 @@ fn resolve_project(
     if let Some(reference) = reference {
         return project_id(catalog, &reference);
     }
-    if let Some(id) = terminal().and_then(|id| {
+    if let Some(id) = this_session().and_then(|id| {
         context
             .sessions
             .iter()
@@ -394,7 +390,7 @@ fn resolve_project(
         .ok_or_else(|| Error::Invalid("Create or join a project first.".into()))?;
     if list.len() != 1 {
         return Err(Error::Invalid(
-            "Choose a project with --project, or run this command inside one of its terminals."
+            "Choose a project with --project, or run this command inside one of its sessions."
                 .into(),
         ));
     }
@@ -418,19 +414,19 @@ async fn show_context(
     .await?;
     let read = call(client, context, project, Action::Read { before: None }).await?;
     let snapshot: Snapshot = serde_json::from_value(read["content"].clone())?;
-    let terminals = context
+    let sessions = context
         .sessions
         .iter()
         .filter(|session| session["projectId"].as_str() == Some(project))
         .collect::<Vec<_>>();
     print_json(&json!({
-        "project":event["project"],"members":event["members"],"terminals":terminals,
-        "currentTerminalId":terminal(),"tasks":snapshot.tasks,
+        "project":event["project"],"members":event["members"],"terminals":sessions,
+        "currentTerminalId":this_session(),"tasks":snapshot.tasks,
         "repositories":snapshot.repositories,"sequence":snapshot.sequence
     }))
 }
 
-async fn share_terminal(
+async fn share_session(
     client: &mut local_host::Client,
     context: &mut Context,
     project: Option<&str>,
@@ -438,8 +434,8 @@ async fn share_terminal(
     json_output: bool,
 ) -> Result<()> {
     let reference = chosen
-        .or_else(terminal)
-        .ok_or_else(|| Error::Invalid("Choose a terminal.".into()))?;
+        .or_else(this_session)
+        .ok_or_else(|| Error::Invalid("Choose a session.".into()))?;
     let id = context.session_id(&reference)?;
     let event = request(
         client,
@@ -450,9 +446,9 @@ async fn share_terminal(
     )
     .await?;
     let text = if project.is_some() {
-        "The terminal is shared with the project."
+        "The session is shared with the project."
     } else {
-        "The terminal is no longer shared with a project."
+        "The session is no longer shared with a project."
     };
     output(&event, json_output, text)
 }
@@ -575,7 +571,7 @@ fn task_action(action: TaskAction, snapshot: &Snapshot) -> Result<Action> {
                     .iter()
                     .map(|reference| repo_id(snapshot, reference))
                     .collect::<Result<_>>()?,
-                terminal_id: terminal(),
+                terminal_id: this_session(),
                 issue_repository_id: issue
                     .map(|reference| repo_id(snapshot, &reference))
                     .transpose()?,
@@ -602,7 +598,7 @@ fn task_action(action: TaskAction, snapshot: &Snapshot) -> Result<Action> {
         task_id: only(&matching, "task", &reference, "kodosi project task list")?.to_owned(),
         change,
         note,
-        terminal_id: terminal(),
+        terminal_id: this_session(),
     })
 }
 

@@ -29,8 +29,8 @@ struct ProjectTerminals: View {
             }
             if sessions.isEmpty {
                 EmptyState(
-                    title: "No terminals here yet",
-                    message: "Share one of your terminals with this project. Your friends in the project get full control.",
+                    title: "No sessions here yet",
+                    message: "Share one of your sessions with this project. Your friends in the project get full control.",
                 ) {
                     TerminalGhost()
                 } actions: {
@@ -49,7 +49,7 @@ struct ProjectTerminals: View {
                             HStack(spacing: 10) { slots(mine) }
                             VStack(spacing: 10) { slots(mine) }
                         }
-                        Text("In a project, each terminal goes to the friends of its owner. They can type, resize and close it.")
+                        Text("In a project, each session goes to the friends of its owner. They get full control of it.")
                             .appTextStyle(.caption).fontWeight(.regular)
                             .foregroundStyle(theme.colors.inkFaint)
                             .padding(.leading, 4)
@@ -72,7 +72,7 @@ struct ProjectTerminals: View {
             addKey(mine)
         }
         Button { newTerminal = NewTerminalRequest(projectId: projectId) } label: {
-            Label("New terminal", systemImage: "apple.terminal")
+            Label("New session", systemImage: "apple.terminal")
         }
         .buttonStyle(.kodosi(mine.isEmpty ? .primary : .secondary))
         .accessibilityIdentifier("projects.terminals.new")
@@ -85,7 +85,7 @@ struct ProjectTerminals: View {
     private func addKey(_ mine: [RuntimeSession]) -> some View {
         if !mine.isEmpty {
             addMenu(mine) {
-                Label("Add one of my terminals", systemImage: "plus")
+                Label("Add one of my sessions", systemImage: "plus")
             }
             .buttonStyle(.kodosi(.primary))
         }
@@ -94,13 +94,13 @@ struct ProjectTerminals: View {
     @ContentBuilder
     private func slots(_ mine: [RuntimeSession]) -> some View {
         Button { newTerminal = NewTerminalRequest(projectId: projectId) } label: {
-            slot("New terminal", symbol: "apple.terminal")
+            slot("New session", symbol: "apple.terminal")
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
         .accessibilityIdentifier("projects.terminals.new")
         if !mine.isEmpty {
             addMenu(mine) {
-                slot("Add one of my terminals", symbol: "plus")
+                slot("Add one of my sessions", symbol: "plus")
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
         }
@@ -173,7 +173,7 @@ struct ProjectTerminals: View {
         let terminals = model.terminals
         let projects = model.projects
         guard let current = terminals.session(session.id), current.incarnationId == session.incarnationId else {
-            model.notices.show(String(localized: "This terminal changed. Try again."))
+            model.notices.show(String(localized: "This session changed. Try again."))
             return
         }
         moving = session.id

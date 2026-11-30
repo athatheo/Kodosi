@@ -216,7 +216,7 @@ private struct MachinePage: View {
             }
             .accessibilityIdentifier("panel.machines.confirmSleep")
         } message: {
-            Text(verbatim: [String(localized: "Its terminals pause until it wakes."), machine.power?.sleepWarning].compactMap(\.self)
+            Text(verbatim: [String(localized: "Its sessions pause until it wakes."), machine.power?.sleepWarning].compactMap(\.self)
                 .joined(separator: "\n\n"))
         }
         .confirmationDialog("Check that \(machine.name) wakes from sleep?", isPresented: $confirmingTest, titleVisibility: .visible) {

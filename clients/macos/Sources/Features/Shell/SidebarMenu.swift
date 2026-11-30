@@ -50,7 +50,7 @@ struct SidebarMenu: View {
         .confirmationDialog("Sign out?", isPresented: $signingOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { deps.account.signOut() }
         } message: {
-            Text("Sharing ends. Terminals on this Mac keep running.")
+            Text("Sharing ends. Sessions on this Mac keep running.")
         }
     }
 }

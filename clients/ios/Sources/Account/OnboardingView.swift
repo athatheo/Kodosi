@@ -181,11 +181,11 @@ private struct WelcomeCard: View {
 
     private var intro: some View {
         VStack(spacing: 12) {
-            Text("Your terminals, with you")
+            Text("Your sessions, with you")
                 .appTextStyle(.large)
                 .foregroundStyle(theme.colors.ink)
                 .multilineTextAlignment(.center)
-            Text("See what your agents do, answer them, and talk in your projects. Your terminals keep running on your computers.")
+            Text("See what your agents do, answer them, and talk in your projects. Your sessions keep running on your computers.")
                 .appTextStyle(.callout)
                 .foregroundStyle(theme.colors.inkMuted)
                 .multilineTextAlignment(.center)
@@ -228,7 +228,7 @@ private struct FeatureStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            FeatureRow(title: "Follow your agents", detail: "Live terminals from every computer you use.") {
+            FeatureRow(title: "Follow your agents", detail: "Live sessions from every computer you use.") {
                 AgentMark(kind: .claude, size: 34, activity: .working)
             }
             .arrive(delay: 0.06)
@@ -239,7 +239,7 @@ private struct FeatureStrip: View {
                     }
             }
             .arrive(delay: 0.1)
-            FeatureRow(title: "Work in projects", detail: "Talk, share terminals, and keep tasks with your team.") {
+            FeatureRow(title: "Work in projects", detail: "Talk, share sessions, and keep tasks with your team.") {
                 ProjectSigil(key: "kodosi-room", size: 34)
             }
             .arrive(delay: 0.14)

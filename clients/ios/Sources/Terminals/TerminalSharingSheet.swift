@@ -20,7 +20,7 @@ struct TerminalSharingSheet: View {
                 if let session = model.terminals.session(sessionId) {
                     content(session)
                 } else {
-                    TerminalStateCard(symbol: "moon.zzz", title: String(localized: "This terminal has ended."), message: nil, working: false) {
+                    TerminalStateCard(symbol: "moon.zzz", title: String(localized: "This session has ended."), message: nil, working: false) {
                         EmptyView()
                     }
                 }
@@ -87,7 +87,7 @@ struct TerminalSharingSheet: View {
                     .disabled(saving || !changed(session))
                     .accessibilityIdentifier("terminal.sharing.save")
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Everyone you share with can type, resize and close this terminal.")
+                        Text("Everyone you share with gets full control of this session.")
                         if projectId != nil {
                             Text("Your friends in the project get full control, including friends who join later.")
                         }

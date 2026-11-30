@@ -53,7 +53,7 @@ pub(crate) async fn run(command: Vec<String>, choices: Choices) -> Result<u8, Te
             .filter(|id| Uuid::parse_str(id).is_ok()),
     ) else {
         return Err(text!(
-            "Run it in a terminal of Kodosi, whose chat shows the agent."
+            "Run it in a Kodosi session, whose chat shows the agent."
         ));
     };
     let Some((agent, label)) = command.first().and_then(|program| agent_of(program)) else {
@@ -68,7 +68,7 @@ pub(crate) async fn run(command: Vec<String>, choices: Choices) -> Result<u8, Te
         "resume": choices.resume,
     });
     say(&text!(
-        "{agent} runs in the chat of this terminal. Write to it there, or here and press Return.",
+        "{agent} runs in this session's chat. Write to it there, or here and press Return.",
         agent = label
     ));
     let mut typed = Typed::default();
@@ -459,7 +459,7 @@ async fn relay(
         .is_ok_and(|(status, _)| status == 204);
     if !followed {
         server.end().await;
-        return Err(text!("The chat of this terminal does not take the agent."));
+        return Err(text!("This session's chat does not take the agent."));
     }
     let mut interrupts = signal(SignalKind::interrupt())
         .map_err(|error| Text::plain(format!("The interrupt is not taken: {error}")))?;

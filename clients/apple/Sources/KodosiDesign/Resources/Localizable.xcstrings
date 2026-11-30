@@ -689,54 +689,54 @@
         }
       }
     },
-    "%@ shares terminals here with friends only." : {
+    "%@ shares sessions here with friends only." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ teilt Terminals hier nur mit Freunden."
+            "value" : "%@ teilt Sessions hier nur mit Freunden."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Τα τερματικά του χρήστη %@ εδώ είναι μόνο για φίλους."
+            "value" : "Οι συνεδρίες του χρήστη %@ εδώ είναι μόνο για φίλους."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ comparte terminales aquí solo con amigos."
+            "value" : "%@ comparte sesiones aquí solo con amigos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ partage des terminaux ici avec ses amis uniquement."
+            "value" : "%@ partage des sessions ici avec ses amis uniquement."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ condivide terminali qui solo con gli amici."
+            "value" : "%@ condivide sessioni qui solo con gli amici."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ さんはここのターミナルをフレンドとだけ共有しています。"
+            "value" : "%@ さんはここのセッションをフレンドとだけ共有しています。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 님은 여기의 터미널을 친구와만 공유합니다."
+            "value" : "%@ 님은 여기의 세션을 친구와만 공유합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 在这里只与好友共享终端。"
+            "value" : "%@ 在这里只与好友共享会话。"
           }
         }
       }
@@ -1560,13 +1560,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld compartido contigo"
+                  "value" : "%lld compartida contigo"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld compartidos contigo"
+                  "value" : "%lld compartidas contigo"
                 }
               }
             }
@@ -1578,13 +1578,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld partagé avec vous"
+                  "value" : "%lld partagée avec vous"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld partagés avec vous"
+                  "value" : "%lld partagées avec vous"
                 }
               }
             }
@@ -1596,13 +1596,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld condiviso con te"
+                  "value" : "%lld condivisa con te"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld condivisi con te"
+                  "value" : "%lld condivise con te"
                 }
               }
             }
@@ -1611,13 +1611,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共有されたターミナル %lld 個"
+            "value" : "共有されたセッション %lld 件"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "공유받은 터미널 %lld개"
+            "value" : "공유받은 세션 %lld개"
           }
         },
         "zh-Hans" : {
@@ -5343,7 +5343,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosi necesita que inicies sesión"
+            "value" : "Dosi necesita que accedas a tu cuenta"
           }
         },
         "fr" : {
@@ -6013,7 +6013,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Παράδοση από το %@"
+            "value" : "Παράδοση από τη συνεδρία %@"
           }
         },
         "es" : {
@@ -7793,7 +7793,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Necesita que inicies sesión"
+            "value" : "Necesita que accedas a tu cuenta"
           }
         },
         "fr" : {
@@ -8192,54 +8192,106 @@
         }
       }
     },
-    "No agent runs in this terminal" : {
+    "No agent runs in this session" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In diesem Terminal läuft kein Agent"
+            "value" : "In dieser Session läuft kein Agent"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Δεν τρέχει κανένας agent σε αυτό το τερματικό"
+            "value" : "Δεν τρέχει κανένας agent σε αυτή τη συνεδρία"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No hay ningún agente en este terminal"
+            "value" : "No hay ningún agente en esta sesión"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun agent ne tourne dans ce terminal"
+            "value" : "Aucun agent ne tourne dans cette session"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessun agente è in esecuzione in questo terminale"
+            "value" : "Nessun agente è in esecuzione in questa sessione"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このターミナルではエージェントが動いていません"
+            "value" : "このセッションではエージェントが動いていません"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 터미널에서 실행 중인 에이전트가 없어요"
+            "value" : "이 세션에서 실행 중인 에이전트가 없어요"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此终端中没有运行的 Agent"
+            "value" : "此会话中没有运行的 Agent"
+          }
+        }
+      }
+    },
+    "No sessions yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Sessions"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν υπάρχουν ακόμη συνεδρίες"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay sesiones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore de sessions"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ancora nessuna sessione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだセッションはありません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 세션이 없어요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有会话"
           }
         }
       }
@@ -8292,58 +8344,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有匹配的设置"
-          }
-        }
-      }
-    },
-    "No terminals yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch keine Terminals"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Δεν υπάρχουν ακόμη τερματικά"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no hay terminales"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas encore de terminaux"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ancora nessun terminale"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "まだターミナルはありません"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "아직 터미널이 없어요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有终端"
           }
         }
       }
@@ -10959,7 +10959,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Κοινόχρηστο"
+            "value" : "Σε κοινή χρήση"
           }
         },
         "es" : {
@@ -11901,7 +11901,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Volver a iniciar sesión"
+            "value" : "Volver a acceder"
           }
         },
         "fr" : {
@@ -11953,7 +11953,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inicia sesión con sus propios pasos en el terminal."
+            "value" : "Accede con sus propios pasos en el terminal."
           }
         },
         "fr" : {
@@ -12005,7 +12005,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Progreso del inicio de sesión"
+            "value" : "Progreso del acceso"
           }
         },
         "fr" : {
@@ -12057,7 +12057,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paso %lld del inicio de sesión completado"
+            "value" : "Paso %lld del acceso completado"
           }
         },
         "fr" : {
@@ -13034,54 +13034,54 @@
         }
       }
     },
-    "Tell me when my terminals finish" : {
+    "Tell me when my agents finish" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sag mir, wenn meine Terminals fertig sind"
+            "value" : "Sag mir, wenn meine Agents fertig sind"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Πες μου όταν τελειώσουν τα τερματικά μου"
+            "value" : "Πες μου όταν τελειώσουν οι agents μου"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avísame cuando terminen mis terminales"
+            "value" : "Avísame cuando terminen mis agentes"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Préviens-moi quand mes terminaux ont fini"
+            "value" : "Préviens-moi quand mes agents ont fini"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avvisami quando i miei terminali finiscono"
+            "value" : "Avvisami quando i miei agenti finiscono"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ターミナルが終わったら教えて"
+            "value" : "エージェントの作業が終わったら教えて"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "터미널이 끝나면 알려 줘"
+            "value" : "에이전트 작업이 끝나면 알려 줘"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "终端完成时告诉我"
+            "value" : "我的 Agent 完成时告诉我"
           }
         }
       }
@@ -13294,54 +13294,54 @@
         }
       }
     },
-    "They cannot send you friend requests. If you are friends, you stop sharing terminals with each other, and each of you leaves the projects that the other owns." : {
+    "They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Person kann dir keine Freundschaftsanfragen mehr senden. Wenn ihr befreundet seid, teilt ihr keine Terminals mehr miteinander, und jeder von euch verlässt die Projekte, die dem anderen gehören."
+            "value" : "Die Person kann dir keine Freundschaftsanfragen mehr senden. Wenn ihr befreundet seid, teilt ihr keine Sessions mehr miteinander, und jeder von euch verlässt die Projekte, die dem anderen gehören."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το άτομο δεν μπορεί να σας στέλνει αιτήματα φιλίας. Αν είστε φίλοι, σταματάτε να μοιράζεστε τερματικά μεταξύ σας, και ο καθένας φεύγει από τα έργα του άλλου."
+            "value" : "Το άτομο δεν μπορεί να σας στέλνει αιτήματα φιλίας. Αν είστε φίλοι, σταματάτε να μοιράζεστε συνεδρίες μεταξύ σας, και ο καθένας φεύγει από τα έργα του άλλου."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta persona no puede enviarte solicitudes de amistad. Si son amigos, se deja de compartir terminales en ambos sentidos, y cada persona sale de los proyectos de la otra."
+            "value" : "Esta persona no puede enviarte solicitudes de amistad. Si son amigos, se deja de compartir sesiones en ambos sentidos, y cada persona sale de los proyectos de la otra."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette personne ne peut plus vous envoyer de demandes d'ami. Si vous êtes amis, vous ne partagez plus de terminaux entre vous, et chacun quitte les projets de l'autre."
+            "value" : "Cette personne ne peut plus vous envoyer de demandes d'ami. Si vous êtes amis, vous ne partagez plus de sessions entre vous, et chacun quitte les projets de l'autre."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questa persona non può inviarti richieste di amicizia. Se siete amici, smettete di condividere terminali tra voi e ciascuno lascia i progetti dell'altro."
+            "value" : "Questa persona non può inviarti richieste di amicizia. Se siete amici, smettete di condividere sessioni tra voi e ciascuno lascia i progetti dell'altro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この人はあなたにフレンドリクエストを送れなくなります。フレンドの場合は、お互いにターミナルを共有しなくなり、それぞれ相手が所有するプロジェクトから退出します。"
+            "value" : "この人はあなたにフレンドリクエストを送れなくなります。フレンドの場合は、お互いにセッションを共有しなくなり、それぞれ相手が所有するプロジェクトから退出します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 사람은 나에게 친구 요청을 보낼 수 없어요. 친구라면 서로 터미널을 더 이상 공유하지 않고, 각자 상대가 만든 프로젝트에서 나가요."
+            "value" : "이 사람은 나에게 친구 요청을 보낼 수 없어요. 친구라면 서로 세션을 더 이상 공유하지 않고, 각자 상대가 만든 프로젝트에서 나가요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此人无法再向你发送好友请求。如果你们是好友，你们将不再互相共享终端，并且各自退出对方拥有的项目。"
+            "value" : "此人无法再向你发送好友请求。如果你们是好友，你们将不再互相共享会话，并且各自退出对方拥有的项目。"
           }
         }
       }
@@ -13710,54 +13710,54 @@
         }
       }
     },
-    "This terminal is shared, so its browser has its own sign-ins, apart from yours. Everyone in the terminal uses them." : {
+    "This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieses Terminal ist geteilt, daher hat sein Browser eigene Anmeldungen, getrennt von deinen. Alle im Terminal nutzen sie."
+            "value" : "Diese Session ist geteilt, daher hat ihr Browser eigene Anmeldungen, getrennt von deinen. Alle in der Session nutzen sie."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Αυτό το τερματικό είναι κοινόχρηστο, οπότε ο browser του έχει δικές του συνδέσεις, χωριστά από τις δικές σας. Όλοι στο τερματικό τις χρησιμοποιούν."
+            "value" : "Αυτή η συνεδρία είναι κοινόχρηστη, οπότε ο browser της έχει δικές του συνδέσεις, χωριστά από τις δικές σας. Όλοι στη συνεδρία τις χρησιμοποιούν."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este terminal está compartido, así que su navegador tiene sus propios inicios de sesión, aparte de los tuyos. Todos en el terminal los usan."
+            "value" : "Esta sesión está compartida, así que su navegador tiene sus propios accesos, aparte de los tuyos. Todos en la sesión los usan."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce terminal est partagé : son navigateur a donc ses propres connexions, distinctes des vôtres. Tout le monde dans le terminal les utilise."
+            "value" : "Cette session est partagée : son navigateur a donc ses propres connexions, distinctes des vôtres. Tout le monde dans la session les utilise."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questo terminale è condiviso, quindi il suo browser ha accessi propri, separati dai tuoi. Tutti nel terminale li usano."
+            "value" : "Questa sessione è condivisa, quindi il suo browser ha accessi propri, separati dai tuoi. Tutti nella sessione li usano."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このターミナルは共有されているため、ブラウザにはあなたとは別のサインイン情報があります。ターミナルの全員がそれを使います。"
+            "value" : "このセッションは共有されているため、ブラウザにはあなたとは別のサインイン情報があります。セッションの全員がそれを使います。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 터미널은 공유되어 있어서 브라우저에 내 것과 별개인 로그인 정보가 있어요. 터미널의 모든 사람이 이 정보를 사용해요."
+            "value" : "이 세션은 공유되어 있어서 브라우저에 내 것과 별개인 로그인 정보가 있어요. 세션에 있는 모든 사람이 이 정보를 사용해요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此终端已共享，因此它的浏览器有独立于你的登录信息。终端中的每个人都会使用这些登录信息。"
+            "value" : "此会话已共享，因此它的浏览器有独立于你的登录信息。会话中的每个人都会使用这些登录信息。"
           }
         }
       }
@@ -18453,7 +18453,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "πάτησε πλήκτρα στο %@"
+            "value" : "πάτησε πλήκτρα στη συνεδρία %@"
           }
         },
         "es" : {
@@ -18661,7 +18661,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "πατά πλήκτρα στο %@"
+            "value" : "πατά πλήκτρα στη συνεδρία %@"
           }
         },
         "es" : {
@@ -20158,6 +20158,58 @@
         }
       }
     },
+    "the sessions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "συνεδρίες"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "las sesiones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "les sessions"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tutte le sessioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのセッション"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 세션"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有会话"
+          }
+        }
+      }
+    },
     "the shared browser" : {
       "localizations" : {
         "de" : {
@@ -20206,58 +20258,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "共享浏览器"
-          }
-        }
-      }
-    },
-    "the terminals" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Terminals"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "τερματικά"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "los terminales"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "les terminaux"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tutti i terminali"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "すべてのターミナル"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "모든 터미널"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所有终端"
           }
         }
       }
@@ -20741,7 +20741,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "πληκτρολόγησε στο %@"
+            "value" : "πληκτρολόγησε στη συνεδρία %@"
           }
         },
         "es" : {
@@ -20949,7 +20949,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "πληκτρολογεί στο %@"
+            "value" : "πληκτρολογεί στη συνεδρία %@"
           }
         },
         "es" : {

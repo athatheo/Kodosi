@@ -15,7 +15,7 @@ struct KeptTerminalsTests {
     @Test func `a push takes back the notifications of the terminals that it does not name`() throws {
         let delivered = [shown("t-1"), shown("t-2", "done"), shown("t-3"), shown(nil)]
         let alert = try #require(KeptTerminals(pushed: [
-            "aps": ["alert": ["loc-key": "A terminal finished"], "mutable-content": 1],
+            "aps": ["alert": ["loc-key": "An agent finished"], "mutable-content": 1],
             "kodosi": ["terminal": "t-2", "agent": "aider", "state": "done", "kind": NSNull(), "pushed": ["t-2", "t-3"]],
         ]))
         #expect(alert.withdrawn(from: delivered) == ["t-1"])

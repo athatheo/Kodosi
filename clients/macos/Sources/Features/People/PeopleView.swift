@@ -18,7 +18,7 @@ struct PeopleView: View {
 
     var body: some View {
         if !deps.account.isReady {
-            SignInView(title: "Add the people you work with", message: "Friends can open the terminals you share, and you can open theirs.")
+            SignInView(title: "Add the people you work with", message: "Friends can open the sessions you share, and you can open theirs.")
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
@@ -92,7 +92,7 @@ struct PeopleView: View {
             .confirmationDialog("Remove \(pendingRemoval?.personName ?? "")?", item: $pendingRemoval, titleVisibility: .visible) { friend in
                 Button("Remove", role: .destructive) { deps.people.remove(friend) }
             } message: { _ in
-                Text("You stop sharing terminals with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.")
+                Text("You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.")
             }
             .onChange(of: deps.inviteCopies) { _, _ in copied = true }
             .task(id: copied) {

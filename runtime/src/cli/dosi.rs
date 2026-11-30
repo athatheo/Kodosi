@@ -30,18 +30,18 @@ pub(super) async fn run(
             question,
             options,
             multiple,
-            terminal,
+            session,
         } => {
             let token = std::env::var(crate::dosi::TOKEN_VARIABLE).map_err(|_| {
                 Error::Invalid(
                     "Only Dosi in the Kodosi app asks with buttons. Ask in your answer.".to_owned(),
                 )
             })?;
-            let terminal = terminal
+            let session = session
                 .map(|reference| context.session_id(&reference).map(|id| id.to_string()))
                 .transpose()?;
-            let (options, keys) = choices(options, terminal.is_some());
-            json!({"type":"dosi.ask","token":token,"question":question,"options":options,"keys":keys,"multiple":multiple,"terminal":terminal})
+            let (options, keys) = choices(options, session.is_some());
+            json!({"type":"dosi.ask","token":token,"question":question,"options":options,"keys":keys,"multiple":multiple,"terminal":session})
         }
     };
     let event = request(client, context, command, json_output).await?;

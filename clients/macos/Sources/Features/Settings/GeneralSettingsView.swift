@@ -20,8 +20,8 @@ struct GeneralSettingsView: View {
 
     private var closeFooter: LocalizedStringKey {
         deps.settings.keepRunning
-            ? "Your terminals keep running, and Kodosi stays in the menu bar."
-            : "Closing the window quits Kodosi. Your terminals stop, and start again when Kodosi opens."
+            ? "Your sessions keep running, and Kodosi stays in the menu bar."
+            : "Closing the window quits Kodosi. Your sessions stop, and start again when Kodosi opens."
     }
 
     private var canvasFooter: LocalizedStringKey {

@@ -104,7 +104,7 @@ impl Error {
                 text!("The server uses an older version of Kodosi. Its operator must update it.")
             }
             Self::ChannelVersion { peer_newer: true } => text!(
-                "The other computer has a newer version of Kodosi. Update Kodosi to open this terminal."
+                "The other computer has a newer version of Kodosi. Update Kodosi to open this session."
             ),
             Self::ChannelVersion { peer_newer: false } => {
                 text!("The other computer has an older version of Kodosi. Update Kodosi there.")
@@ -204,7 +204,7 @@ pub(crate) fn invalid(reason: impl Into<String>) -> Error {
 
 fn unconfirmed() -> Error {
     Error::Text(text!(
-        "The connection closed before the terminal's computer confirmed the operation, and Kodosi did not send it again."
+        "The connection closed before the session's computer confirmed the operation, and Kodosi did not send it again."
     ))
 }
 
@@ -588,7 +588,7 @@ impl RemoteControl {
         tokio::select! {
             biased;
             result=tokio::time::timeout(CONTROL_TIMEOUT, response)=>
-                result.map_err(|_|Error::Text(text!("The terminal's computer did not confirm the operation, and Kodosi did not send it again.")))?
+                result.map_err(|_|Error::Text(text!("The session's computer did not confirm the operation, and Kodosi did not send it again.")))?
                     .map_err(|_|unconfirmed())?,
             ()=self.cancellation.cancelled()=>Err(unconfirmed()),
         }
@@ -629,7 +629,7 @@ impl RemoteControl {
             tokio::select! {
                 biased;
                 result = tokio::time::timeout(CONTROL_TIMEOUT, response) => result
-                    .map_err(|_| Error::Text(text!("The terminal's computer did not confirm the operation, and Kodosi did not send it again.")))?
+                    .map_err(|_| Error::Text(text!("The session's computer did not confirm the operation, and Kodosi did not send it again.")))?
                     .map_err(|_| unconfirmed()),
                 () = cancellation.cancelled() => Err(unconfirmed()),
             }

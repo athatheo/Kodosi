@@ -111,7 +111,7 @@ ColumnLayout {
                 if (Models.Account.restoring === "unreadable")
                     return Models.Account.credentialStore === "keychain" ? qsTr("Unlock the keychain. Kodosi tries again.")
                         : qsTr("Kodosi cannot read your sign-in in %1.").arg(Models.Account.credentialFolder);
-                return qsTr("Your terminals work without an account.");
+                return qsTr("Your sessions work without an account.");
             }
             leading: Item {
                 implicitWidth: 32
@@ -198,8 +198,8 @@ ColumnLayout {
             tint: "#4f9bb0"
             title: qsTr("Keep running when the window closes")
             subtitle: !Models.DesktopSettings.keepRunning ? qsTr("Closing the window quits Kodosi.")
-                : Models.Tray.available ? qsTr("Your terminals keep running, and Kodosi stays in the system tray.")
-                : qsTr("Your terminals keep running. Open Kodosi again to see them.")
+                : Models.Tray.available ? qsTr("Your sessions keep running, and Kodosi stays in the system tray.")
+                : qsTr("Your sessions keep running. Open Kodosi again to see them.")
 
             KSwitch {
                 Accessible.id: objectName
@@ -239,7 +239,7 @@ ColumnLayout {
             iconName: "bell"
             tint: "#cf6a62"
             title: qsTr("Notifications")
-            subtitle: qsTr("When a terminal waits for you, finishes or fails")
+            subtitle: qsTr("When an agent waits for you, finishes or fails")
 
             KSwitch {
                 Accessible.id: objectName
@@ -280,8 +280,8 @@ ColumnLayout {
             tint: "#54433a"
             title: qsTr("Quit Kodosi")
             subtitle: Models.ApplicationLifecycle.hostForeground
-                ? qsTr("Your terminals keep running in the kodosi host command.")
-                : qsTr("Terminals stop. They start again when Kodosi opens.")
+                ? qsTr("Your sessions keep running in the kodosi host command.")
+                : qsTr("Sessions stop. They start again when Kodosi opens.")
 
             KButton {
                 Accessible.id: objectName
@@ -404,7 +404,7 @@ ColumnLayout {
                 .concat(root.ownedProjects.length > 0
                     ? [qsTr("These projects close for everyone in them: %1.").arg(root.ownedProjects.join(", "))]
                     : [])
-                .concat([qsTr("The terminals on this computer keep running. You cannot undo this.")])
+                .concat([qsTr("The sessions on this computer keep running. You cannot undo this.")])
                 .join("\n\n")
             width: 380
             wrapMode: Text.WordWrap

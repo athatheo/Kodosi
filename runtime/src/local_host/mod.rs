@@ -152,7 +152,7 @@ fn stop_permission(
     }
     if local_sessions > 0 {
         return Err(text!(
-            "Terminals that still run on this host: {count}. Close them first.",
+            "Sessions that still run on this host: {count}. Close them first.",
             count = local_sessions
         ));
     }

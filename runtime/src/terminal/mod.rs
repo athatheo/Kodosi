@@ -20,10 +20,10 @@ pub(crate) fn someone_typing() -> crate::text::Text {
     text!("Someone is typing in this terminal. Try again in a moment.")
 }
 pub(crate) fn agent_asks() -> crate::text::Text {
-    text!("The agent in this terminal waits for a person's answer. Try again later.")
+    text!("The agent in this session waits for a person's answer. Try again later.")
 }
 #[cfg(feature = "host")]
-pub(crate) const NO_AGENT: &str = "No agent in this terminal reports its state, so it gets no messages. Type into it with kodosi terminal input.";
+pub(crate) const NO_AGENT: &str = "No agent in this session reports its state, so it gets no messages. Type into it with kodosi session input.";
 
 pub use context::{ContextPlace, PlaceKind, TerminalContext};
 pub use picture::{Picture, PictureFormat, TERMINAL_PICTURE_MAX_BYTES};

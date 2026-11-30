@@ -193,14 +193,14 @@ public sealed class ConnectionDirectory
             if (hosted.TryGetValue(session.Id, out var live))
             {
                 if (live.Host == entry && live.IncarnationId == session.IncarnationId) return;
-                EndPipesLocked(live.Pipes, 409, "This terminal was replaced.", afterUnlock);
+                EndPipesLocked(live.Pipes, 409, "This session was replaced.", afterUnlock);
                 if (live.Status is not null) afterUnlock.Reports.Add(new TerminalReport(session.Id, live.Host.Connection.UserId, null));
                 live.Host.Hosted.Remove(session.Id);
                 live.Host = entry; live.IncarnationId = session.IncarnationId; live.Status = null;
             }
             else
             {
-                if (hosted.Count >= MaximumHostedTerminals) throw new ApiException(503, "The server has reached its limit of terminal connections.");
+                if (hosted.Count >= MaximumHostedTerminals) throw new ApiException(503, "The server has reached its limit of session connections.");
                 hosted[session.Id] = new Hosted(session.IncarnationId, entry);
             }
             entry.Hosted.Add(session.Id);
@@ -246,8 +246,8 @@ public sealed class ConnectionDirectory
         lock (sync)
         {
             if (!entries.TryGetValue(viewer, out var watcher)) throw ApiException.Conflict("The device connection closed.");
-            if (!hosted.TryGetValue(session.Id, out var live) || !live.Host.Connection.IsOpen) throw ApiException.Conflict("The terminal's computer is offline.");
-            if (live.IncarnationId != session.IncarnationId) throw ApiException.Conflict("This terminal was replaced.");
+            if (!hosted.TryGetValue(session.Id, out var live) || !live.Host.Connection.IsOpen) throw ApiException.Conflict("The session's computer is offline.");
+            if (live.IncarnationId != session.IncarnationId) throw ApiException.Conflict("This session was replaced.");
             if (live.Pipes.Count >= MaximumSessionPipes) throw new ApiException(503, "Too many connected participants.");
             if (watcher.Views >= MaximumDevicePipes) throw new ApiException(503, "Too many open views.");
             if (!pipes.TryAdd(pipeId, new Pipe(pipeId, session.Id, viewer, live.Host.Connection))) throw ApiException.Conflict("The view identity is in use.");
@@ -335,7 +335,7 @@ public sealed class ConnectionDirectory
         var (status, message) = to.Relay(frame.ToArray()) switch
         {
             Relayed.Sent => (0, ""),
-            Relayed.Busy => (503, "The Kodosi server is busy. Open the terminal again in a moment."),
+            Relayed.Busy => (503, "The Kodosi server is busy. Open the session again in a moment."),
             _ => (503, "The connection is too slow."),
         };
         if (status == 0) return frame.Length;
@@ -355,7 +355,7 @@ public sealed class ConnectionDirectory
             if (!hosted.TryGetValue(sessionId, out var live)) return;
             host = live.Host.Connection;
             foreach (var pipe in live.Pipes.Select(id => pipes[id]).Where(x => !keep(x.Viewer.UserId, x.Viewer.DeviceId)).ToArray())
-                if (RemovePipeLocked(pipe)) afterUnlock.Pipes.Add((pipe, 403, "This terminal is not shared with you.", null));
+                if (RemovePipeLocked(pipe)) afterUnlock.Pipes.Add((pipe, 403, "This session is not shared with you.", null));
         }
         afterUnlock.Apply(this);
         host.Send(Wire.Encode(new AccessChangedNotice(sessionId)));
@@ -401,7 +401,7 @@ public sealed class ConnectionDirectory
             if (RemovePipeLocked(pipe))
             {
                 var lost = pipe.Host == connection;
-                afterUnlock.Pipes.Add((pipe, lost ? 409 : 0, !lost ? "" : pipe.IsCall ? "That computer is not online." : "The terminal's computer is offline.", connection));
+                afterUnlock.Pipes.Add((pipe, lost ? 409 : 0, !lost ? "" : pipe.IsCall ? "That computer is not online." : "The session's computer is offline.", connection));
             }
         entries.Remove(connection);
         if (removed) ForgetPresenceLocked(connection.UserId, connection.DeviceId);
@@ -461,10 +461,10 @@ public sealed class ConnectionDirectory
         afterUnlock.Changed.Add(sessionId);
         if (ended)
         {
-            EndPipesLocked(live.Pipes, 404, "This terminal is no longer available.", afterUnlock);
+            EndPipesLocked(live.Pipes, 404, "This session is no longer available.", afterUnlock);
             afterUnlock.Reports.Add(new TerminalReport(sessionId, live.Host.Connection.UserId, null));
         }
-        else EndPipesLocked(live.Pipes, 409, "The terminal's computer is offline.", afterUnlock);
+        else EndPipesLocked(live.Pipes, 409, "The session's computer is offline.", afterUnlock);
     }
 
     private void EndPipesLocked(IEnumerable<Guid> ids, int status, string message, AfterUnlock afterUnlock)

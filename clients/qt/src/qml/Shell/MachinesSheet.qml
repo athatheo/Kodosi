@@ -340,7 +340,7 @@ KPopover {
         PlainLabel {
             width: 340
             color: KodosiTheme.inkMuted
-            text: [qsTr("Its terminals pause until it wakes."), root.power.sleepWarning || ""].filter(part => part.length > 0).join("\n\n")
+            text: [qsTr("Its sessions pause until it wakes."), root.power.sleepWarning || ""].filter(part => part.length > 0).join("\n\n")
             wrapMode: Text.WordWrap
         }
     }

@@ -88,7 +88,7 @@ final class TerminalNotifications {
             alerts.remove(identifier)
         }
         let content = UNMutableNotificationContent()
-        content.title = nonEmpty(title) ?? String(localized: "Terminal")
+        content.title = nonEmpty(title) ?? String(localized: "Session")
         content.subtitle = session.otherComputer ?? ""
         content.body = nonEmpty(body) ?? session.name
         content.sound = cue == .sound ? .default : nil

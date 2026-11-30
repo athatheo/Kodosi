@@ -208,7 +208,7 @@ struct SidebarView: View {
         let titled = computers.contains { $0.computer != nil }
         return VStack(alignment: .leading, spacing: 2) {
             if !titled {
-                SidebarSectionHeader(title: "Terminals", identifier: "sidebar.terminals") {
+                SidebarSectionHeader(title: "Sessions", identifier: "sidebar.terminals") {
                     deps.workbench.section = .sessions
                 }
             }

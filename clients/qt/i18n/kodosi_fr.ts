@@ -90,8 +90,8 @@
         <translation>Montre son travail selon la configuration de l&apos;agent.</translation>
     </message>
     <message>
-        <source>New terminals start with these. What you choose in the launcher changes them too.</source>
-        <translation>Les nouveaux terminaux démarrent avec ces choix. Ce que vous choisissez dans le lanceur les modifie aussi.</translation>
+        <source>New sessions start with these. What you choose in the launcher changes them too.</source>
+        <translation>Les nouvelles sessions démarrent avec ces choix. Ce que vous choisissez dans le lanceur les modifie aussi.</translation>
     </message>
     <message>
         <source>Account</source>
@@ -317,8 +317,8 @@
         <translation>Chat</translation>
     </message>
     <message>
-        <source>It works in the chat of the terminal, in a conversation of its own.</source>
-        <translation>Il travaille dans le chat du terminal, dans sa propre conversation.</translation>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>Il travaille dans le chat, dans sa propre conversation.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -418,8 +418,8 @@
         <translation>Bloquer</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing terminals with each other, and each of you leaves the projects that the other owns.</source>
-        <translation>Cette personne ne peut plus vous envoyer de demandes d&apos;ami. Si vous êtes amis, vous ne partagez plus de terminaux entre vous, et chacun quitte les projets de l&apos;autre.</translation>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <translation>Cette personne ne peut plus vous envoyer de demandes d&apos;ami. Si vous êtes amis, vous ne partagez plus de sessions entre vous, et chacun quitte les projets de l&apos;autre.</translation>
     </message>
 </context>
 <context>
@@ -469,8 +469,8 @@
         <translation>Les sites affichés dans une page, comme YouTube ou Google, vous y reconnaissent</translation>
     </message>
     <message>
-        <source>Sites then know you in your private terminals on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>Les sites vous reconnaissent alors dans vos terminaux privés sur cet ordinateur. Les clés d&apos;accès et les connexions liées à un appareil restent dans leur propre navigateur.</translation>
+        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
+        <translation>Les sites vous reconnaissent alors dans vos sessions privées sur cet ordinateur. Les clés d&apos;accès et les connexions liées à un appareil restent dans leur propre navigateur.</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -508,8 +508,8 @@
         <translation>Données de navigation</translation>
     </message>
     <message>
-        <source>Sign-ins and site data of your private terminals</source>
-        <translation>Connexions et données de sites de vos terminaux privés</translation>
+        <source>Sign-ins and site data of your private sessions</source>
+        <translation>Connexions et données de sites de vos sessions privées</translation>
     </message>
     <message>
         <source>Remove all…</source>
@@ -524,8 +524,8 @@
         <translation>Tout supprimer</translation>
     </message>
     <message>
-        <source>Sites forget you in your private terminals on this computer. Their open pages load again.</source>
-        <translation>Les sites vous oublient dans vos terminaux privés sur cet ordinateur. Leurs pages ouvertes se rechargent.</translation>
+        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
+        <translation>Les sites vous oublient dans vos sessions privées sur cet ordinateur. Leurs pages ouvertes se rechargent.</translation>
     </message>
 </context>
 <context>
@@ -547,8 +547,8 @@
         <translation>Adresse</translation>
     </message>
     <message>
-        <source>This terminal is shared, so its browser has its own sign-ins, apart from yours. Everyone in the terminal uses them.</source>
-        <translation>Ce terminal est partagé : son navigateur a donc ses propres connexions, distinctes des vôtres. Tout le monde dans le terminal les utilise.</translation>
+        <source>This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.</source>
+        <translation>Cette session est partagée : son navigateur a donc ses propres connexions, distinctes des vôtres. Tout le monde dans la session les utilise.</translation>
     </message>
     <message>
         <source>Shared</source>
@@ -720,12 +720,12 @@
         <translation>Canvas de %1</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>Terminal</translation>
+        <source>Session</source>
+        <translation>Session</translation>
     </message>
     <message>
-        <source>The link comes from the canvas of a terminal. Open it only if you trust it.</source>
-        <translation>Le lien provient du canvas d&apos;un terminal. Ouvrez-le seulement si vous lui faites confiance.</translation>
+        <source>The link comes from a canvas. Open it only if you trust it.</source>
+        <translation>Le lien provient d&apos;un canvas. Ouvrez-le seulement si vous lui faites confiance.</translation>
     </message>
     <message>
         <source>Ask %1 about this</source>
@@ -850,8 +850,8 @@
         <translation>Côte à côte</translation>
     </message>
     <message>
-        <source>Shows the terminal beside its canvas</source>
-        <translation>Affiche le terminal à côté de son canvas</translation>
+        <source>Shows the session beside its canvas</source>
+        <translation>Affiche la session à côté de son canvas</translation>
     </message>
     <message>
         <source>Resize canvas</source>
@@ -962,8 +962,8 @@
         <translation>En attente de %1</translation>
     </message>
     <message>
-        <source>No agent runs in this terminal</source>
-        <translation>Aucun agent ne tourne dans ce terminal</translation>
+        <source>No agent runs in this session</source>
+        <translation>Aucun agent ne tourne dans cette session</translation>
     </message>
     <message>
         <source>Commands</source>
@@ -1336,8 +1336,8 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <source>Terminals</source>
-        <translation>Terminaux</translation>
+        <source>Sessions</source>
+        <translation>Sessions</translation>
     </message>
     <message>
         <source>Projects</source>
@@ -1352,8 +1352,8 @@
         <translation>Actions</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>Nouveau terminal</translation>
+        <source>New session</source>
+        <translation>Nouvelle session</translation>
     </message>
     <message>
         <source>Quick terminal</source>
@@ -1372,8 +1372,8 @@
         <translation>Réglages</translation>
     </message>
     <message>
-        <source>Go to a terminal, a project or a person</source>
-        <translation>Aller à un terminal, un projet ou une personne</translation>
+        <source>Go to a session, a project or a person</source>
+        <translation>Aller à une session, un projet ou une personne</translation>
     </message>
     <message>
         <source>Nothing matches.</source>
@@ -1609,8 +1609,8 @@
         <translation>L&apos;appareil est approuvé.</translation>
     </message>
     <message>
-        <source>It can use your terminals and projects now.</source>
-        <translation>Il peut maintenant utiliser vos terminaux et vos projets.</translation>
+        <source>It can use your sessions and projects now.</source>
+        <translation>Il peut maintenant utiliser vos sessions et vos projets.</translation>
     </message>
     <message>
         <source>Show a new code</source>
@@ -1621,8 +1621,8 @@
         <translation>Approuver %1&#xa0;?</translation>
     </message>
     <message>
-        <source>It can then use all your terminals, projects and friends. Approve it only if you hold that device.</source>
-        <translation>Il pourra alors utiliser tous vos terminaux, projets et amis. Approuvez-le seulement si vous avez cet appareil en main.</translation>
+        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
+        <translation>Il pourra alors utiliser l&apos;ensemble de vos sessions, projets et amis. Approuvez-le seulement si vous avez cet appareil en main.</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1697,12 +1697,12 @@
         <translation>La clé de récupération cesse de fonctionner. Vous pouvez en créer une nouvelle.</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>Il n&apos;aura plus accès à votre compte ni aux terminaux partagés avec vous. S&apos;il a été perdu ou volé, créez aussi une nouvelle clé de récupération.</translation>
+        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>Il n&apos;aura plus accès à votre compte ni aux sessions partagées avec vous. S&apos;il a été perdu ou volé, créez aussi une nouvelle clé de récupération.</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you.</source>
-        <translation>Il n&apos;aura plus accès à votre compte ni aux terminaux partagés avec vous.</translation>
+        <source>It loses your account and the sessions shared with you.</source>
+        <translation>Il n&apos;aura plus accès à votre compte ni aux sessions partagées avec vous.</translation>
     </message>
 </context>
 <context>
@@ -1948,8 +1948,8 @@
 <context>
     <name>DosiShelf</name>
     <message>
-        <source>New terminal</source>
-        <translation>Nouveau terminal</translation>
+        <source>New session</source>
+        <translation>Nouvelle session</translation>
     </message>
     <message>
         <source>New project</source>
@@ -1963,10 +1963,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n more terminals</source>
+        <source>%n more sessions</source>
         <translation>
-            <numerusform>%n terminal de plus</numerusform>
-            <numerusform>%n terminaux de plus</numerusform>
+            <numerusform>%n session de plus</numerusform>
+            <numerusform>%n sessions de plus</numerusform>
         </translation>
     </message>
 </context>
@@ -2052,8 +2052,8 @@
         <translation>Résume mes projets</translation>
     </message>
     <message>
-        <source>Tell me when my terminals finish</source>
-        <translation>Préviens-moi quand mes terminaux ont fini</translation>
+        <source>Tell me when my agents finish</source>
+        <translation>Préviens-moi quand mes agents ont fini</translation>
     </message>
 </context>
 <context>
@@ -2395,8 +2395,8 @@
         <translation>utilise %1</translation>
     </message>
     <message>
-        <source>the terminals</source>
-        <translation>les terminaux</translation>
+        <source>the sessions</source>
+        <translation>les sessions</translation>
     </message>
     <message>
         <source>the projects</source>
@@ -2557,8 +2557,8 @@
         <translation>Kodosi ne peut pas lire votre connexion dans %1.</translation>
     </message>
     <message>
-        <source>Your terminals work without an account.</source>
-        <translation>Vos terminaux fonctionnent sans compte.</translation>
+        <source>Your sessions work without an account.</source>
+        <translation>Vos sessions fonctionnent sans compte.</translation>
     </message>
     <message>
         <source>Sign out…</source>
@@ -2625,12 +2625,12 @@
         <translation>Fermer la fenêtre quitte Kodosi.</translation>
     </message>
     <message>
-        <source>Your terminals keep running, and Kodosi stays in the system tray.</source>
-        <translation>Vos terminaux continuent de fonctionner, et Kodosi reste dans la zone de notification.</translation>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>Vos sessions continuent de fonctionner, et Kodosi reste dans la zone de notification.</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open Kodosi again to see them.</source>
-        <translation>Vos terminaux continuent de fonctionner. Rouvrez Kodosi pour les voir.</translation>
+        <source>Your sessions keep running. Open Kodosi again to see them.</source>
+        <translation>Vos sessions continuent de fonctionner. Rouvrez Kodosi pour les voir.</translation>
     </message>
     <message>
         <source>Update automatically</source>
@@ -2649,8 +2649,8 @@
         <translation>Notifications</translation>
     </message>
     <message>
-        <source>When a terminal waits for you, finishes or fails</source>
-        <translation>Quand un terminal vous attend, termine ou échoue</translation>
+        <source>When an agent waits for you, finishes or fails</source>
+        <translation>Quand un agent vous attend, termine ou échoue</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
@@ -2669,12 +2669,12 @@
         <translation>Quitter Kodosi</translation>
     </message>
     <message>
-        <source>Your terminals keep running in the kodosi host command.</source>
-        <translation>Vos terminaux continuent de fonctionner dans la commande kodosi host.</translation>
+        <source>Your sessions keep running in the kodosi host command.</source>
+        <translation>Vos sessions continuent de fonctionner dans la commande kodosi host.</translation>
     </message>
     <message>
-        <source>Terminals stop. They start again when Kodosi opens.</source>
-        <translation>Les terminaux s&apos;arrêtent. Ils redémarrent à l&apos;ouverture de Kodosi.</translation>
+        <source>Sessions stop. They start again when Kodosi opens.</source>
+        <translation>Les sessions s&apos;arrêtent. Elles redémarrent à l&apos;ouverture de Kodosi.</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2729,8 +2729,8 @@
         <translation>Ces projets se ferment pour tous leurs membres&#xa0;: %1.</translation>
     </message>
     <message>
-        <source>The terminals on this computer keep running. You cannot undo this.</source>
-        <translation>Les terminaux de cet ordinateur continuent de fonctionner. Cette action est irréversible.</translation>
+        <source>The sessions on this computer keep running. You cannot undo this.</source>
+        <translation>Les sessions de cet ordinateur continuent de fonctionner. Cette action est irréversible.</translation>
     </message>
 </context>
 <context>
@@ -2802,8 +2802,8 @@
         <translation>Plus récent</translation>
     </message>
     <message>
-        <source>Resume in a new terminal</source>
-        <translation>Reprendre dans un nouveau terminal</translation>
+        <source>Resume in a new session</source>
+        <translation>Reprendre dans une nouvelle session</translation>
     </message>
 </context>
 <context>
@@ -3003,8 +3003,8 @@
         <translation>Mettre en veille</translation>
     </message>
     <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>Ses terminaux sont en pause jusqu&apos;à son réveil.</translation>
+        <source>Its sessions pause until it wakes.</source>
+        <translation>Ses sessions sont en pause jusqu&apos;à son réveil.</translation>
     </message>
 </context>
 <context>
@@ -3105,12 +3105,12 @@
 <context>
     <name>PeopleView</name>
     <message>
-        <source>Friends can join your terminals</source>
-        <translation>Vos amis peuvent rejoindre vos terminaux</translation>
+        <source>Friends can join your sessions</source>
+        <translation>Vos amis peuvent rejoindre vos sessions</translation>
     </message>
     <message>
-        <source>Add a friend by name. You choose each terminal that you share.</source>
-        <translation>Ajoutez un ami par son nom. Vous choisissez chaque terminal que vous partagez.</translation>
+        <source>Add a friend by name. You choose each session that you share.</source>
+        <translation>Ajoutez un ami par son nom. Vous choisissez chaque session que vous partagez.</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -3252,8 +3252,8 @@
         <translation>Retirer</translation>
     </message>
     <message>
-        <source>You stop sharing terminals with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
-        <translation>Vous ne partagez plus de terminaux entre vous, et chacun quitte les projets de l&apos;autre. Kodosi n&apos;annule pas les commandes que cette personne a déjà exécutées.</translation>
+        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <translation>Vous ne partagez plus de sessions entre vous, et chacun quitte les projets de l&apos;autre. Kodosi n&apos;annule pas les commandes que cette personne a déjà exécutées.</translation>
     </message>
 </context>
 <context>
@@ -3281,15 +3281,15 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>%n terminal</numerusform>
-            <numerusform>%n terminaux</numerusform>
+            <numerusform>%n session</numerusform>
+            <numerusform>%n sessions</numerusform>
         </translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>Terminaux</translation>
+        <source>Sessions</source>
+        <translation>Sessions</translation>
     </message>
     <message>
         <source>Tasks</source>
@@ -3367,8 +3367,8 @@
         <translation>Quitter le projet…</translation>
     </message>
     <message>
-        <source>%1 shares terminals here with friends only.</source>
-        <translation>%1 partage des terminaux ici avec ses amis uniquement.</translation>
+        <source>%1 shares sessions here with friends only.</source>
+        <translation>%1 partage des sessions ici avec ses amis uniquement.</translation>
     </message>
     <message>
         <source>Request sent</source>
@@ -3379,36 +3379,36 @@
         <translation>Ajouter un ami</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>Terminal</translation>
+        <source>Session</source>
+        <translation>Session</translation>
     </message>
     <message>
         <source>%1 on %2</source>
         <translation>%1 sur %2</translation>
     </message>
     <message>
-        <source>Add terminal</source>
-        <translation>Ajouter un terminal</translation>
+        <source>Add session</source>
+        <translation>Ajouter une session</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>Nouveau terminal</translation>
+        <source>New session</source>
+        <translation>Nouvelle session</translation>
     </message>
     <message>
         <source>Share one of mine</source>
-        <translation>Partager l&apos;un des miens</translation>
+        <translation>Partager l&apos;une des miennes</translation>
     </message>
     <message>
-        <source>No terminals here yet</source>
-        <translation>Pas encore de terminaux ici</translation>
+        <source>No sessions here yet</source>
+        <translation>Pas encore de sessions ici</translation>
     </message>
     <message>
         <source>Add one. Your friends in the project get full control.</source>
-        <translation>Ajoutez-en un. Vos amis dans le projet en auront le contrôle total.</translation>
+        <translation>Ajoutez-en une. Vos amis dans le projet en auront le contrôle total.</translation>
     </message>
     <message>
-        <source>Open a terminal</source>
-        <translation>Ouvrir un terminal</translation>
+        <source>Open a session</source>
+        <translation>Ouvrir une session</translation>
     </message>
     <message>
         <source>The project did not load</source>
@@ -3459,12 +3459,12 @@
         <translation>Quitter</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The terminals keep running.</source>
-        <translation>Kodosi supprime la conversation et les tâches pour tout le monde. Les terminaux continuent de fonctionner.</translation>
+        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi supprime la conversation et les tâches pour tout le monde. Les sessions continuent de fonctionner.</translation>
     </message>
     <message>
-        <source>You lose its terminals, conversation and tasks.</source>
-        <translation>Vous perdez ses terminaux, sa conversation et ses tâches.</translation>
+        <source>You lose its sessions, conversation and tasks.</source>
+        <translation>Vous perdez ses sessions, sa conversation et ses tâches.</translation>
     </message>
 </context>
 <context>
@@ -3510,16 +3510,16 @@
         <translation>Voici %1</translation>
     </message>
     <message>
-        <source>Add a terminal. Everyone here can use it.</source>
-        <translation>Ajoutez un terminal. Tout le monde ici peut l&apos;utiliser.</translation>
+        <source>Add a session. Everyone here can use it.</source>
+        <translation>Ajoutez une session. Tout le monde ici peut l&apos;utiliser.</translation>
     </message>
     <message>
         <source>Bring an agent. It reads and writes here.</source>
         <translation>Invitez un agent. Il lit et écrit ici.</translation>
     </message>
     <message>
-        <source>Type @ to mention a person or a terminal.</source>
-        <translation>Tapez @ pour mentionner une personne ou un terminal.</translation>
+        <source>Type @ to mention a person or a session.</source>
+        <translation>Tapez @ pour mentionner une personne ou une session.</translation>
     </message>
     <message>
         <source>Earlier</source>
@@ -3585,8 +3585,8 @@
         <translation>Plus récent</translation>
     </message>
     <message>
-        <source>Mention someone or a terminal</source>
-        <translation>Mentionnez quelqu&apos;un ou un terminal</translation>
+        <source>Mention someone or a session</source>
+        <translation>Mentionnez quelqu&apos;un ou une session</translation>
     </message>
     <message>
         <source>Message the project</source>
@@ -3838,10 +3838,10 @@
         <translation>Quitter</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals on this computer stop. They start again when Kodosi opens.</source>
+        <source>%n sessions on this computer stop. They start again when Kodosi opens.</source>
         <translation>
-            <numerusform>%n terminal de cet ordinateur s&apos;arrête. Il redémarre à l&apos;ouverture de Kodosi.</numerusform>
-            <numerusform>%n terminaux de cet ordinateur s&apos;arrêtent. Ils redémarrent à l&apos;ouverture de Kodosi.</numerusform>
+            <numerusform>%n session de cet ordinateur s&apos;arrête. Elle redémarre à l&apos;ouverture de Kodosi.</numerusform>
+            <numerusform>%n sessions de cet ordinateur s&apos;arrêtent. Elles redémarrent à l&apos;ouverture de Kodosi.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3956,19 +3956,19 @@
     <name>SessionDetails</name>
     <message>
         <source>Shared with project %1</source>
-        <translation>Partagé avec le projet %1</translation>
+        <translation>Partagée avec le projet %1</translation>
     </message>
     <message>
         <source>Shared with %1</source>
-        <translation>Partagé avec %1</translation>
+        <translation>Partagée avec %1</translation>
     </message>
     <message>
         <source>Shared with %1 people</source>
-        <translation>Partagé avec %1 personnes</translation>
+        <translation>Partagée avec %1 personnes</translation>
     </message>
     <message>
         <source>Shared by %1</source>
-        <translation>Partagé par %1</translation>
+        <translation>Partagée par %1</translation>
     </message>
     <message>
         <source>a friend</source>
@@ -3976,11 +3976,11 @@
     </message>
     <message>
         <source>Not shared</source>
-        <translation>Non partagé</translation>
+        <translation>Non partagée</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>Nom du terminal</translation>
+        <source>Session name</source>
+        <translation>Nom de la session</translation>
     </message>
     <message>
         <source>Close</source>
@@ -4023,8 +4023,8 @@
         <translation>Quitter</translation>
     </message>
     <message>
-        <source>The terminal keeps running. The owner can share it with you again.</source>
-        <translation>Le terminal continue de fonctionner. Son propriétaire peut le partager à nouveau avec vous.</translation>
+        <source>The session keeps running. The owner can share it with you again.</source>
+        <translation>La session continue de fonctionner. Son propriétaire peut la partager à nouveau avec vous.</translation>
     </message>
 </context>
 <context>
@@ -4078,7 +4078,7 @@
     </message>
     <message>
         <source>Shared</source>
-        <translation>Partagé</translation>
+        <translation>Partagée</translation>
     </message>
     <message>
         <source>Share</source>
@@ -4129,23 +4129,23 @@
         <translation>Son identité a changé. Faites-lui d&apos;abord confiance dans Amis.</translation>
     </message>
     <message>
-        <source>Everyone you share with can type, resize and close this terminal.</source>
-        <translation>Toutes les personnes avec qui vous partagez peuvent taper, redimensionner et fermer ce terminal.</translation>
+        <source>Everyone you share with gets full control of this session.</source>
+        <translation>Toutes les personnes avec qui vous partagez obtiennent le contrôle total de cette session.</translation>
     </message>
 </context>
 <context>
     <name>Sidebar</name>
     <message>
         <source>Pinned</source>
-        <translation>Épinglés</translation>
+        <translation>Épinglées</translation>
     </message>
     <message>
         <source>Needs your approval</source>
         <translation>Approbation requise</translation>
     </message>
     <message>
-        <source>Projects and terminals</source>
-        <translation>Projets et terminaux</translation>
+        <source>Projects and sessions</source>
+        <translation>Projets et sessions</translation>
     </message>
     <message>
         <source>Show sidebar</source>
@@ -4160,8 +4160,8 @@
         <translation>Nouveau (%1)</translation>
     </message>
     <message>
-        <source>Back to terminals and projects</source>
-        <translation>Retour aux terminaux et projets</translation>
+        <source>Back to sessions and projects</source>
+        <translation>Retour aux sessions et projets</translation>
     </message>
     <message>
         <source>Grid view</source>
@@ -4220,8 +4220,8 @@
         <translation>D&apos;autres projets existent. Utilisez «&#xa0;Aller à…&#xa0;» pour les trouver.</translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>Terminaux</translation>
+        <source>Sessions</source>
+        <translation>Sessions</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4240,24 +4240,24 @@
         <translation>%1 sur %2</translation>
     </message>
     <message>
-        <source>New terminal on a new branch in %1</source>
-        <translation>Nouveau terminal sur une nouvelle branche dans %1</translation>
+        <source>New session on a new branch in %1</source>
+        <translation>Nouvelle session sur une nouvelle branche dans %1</translation>
     </message>
     <message>
-        <source>New terminal on a new branch</source>
-        <translation>Nouveau terminal sur une nouvelle branche</translation>
+        <source>New session on a new branch</source>
+        <translation>Nouvelle session sur une nouvelle branche</translation>
     </message>
     <message>
         <source>New %1 in %2</source>
         <translation>Lancer %1 dans %2</translation>
     </message>
     <message>
-        <source>New terminal in %1</source>
-        <translation>Nouveau terminal dans %1</translation>
+        <source>New session in %1</source>
+        <translation>Nouvelle session dans %1</translation>
     </message>
     <message>
-        <source>Close terminals</source>
-        <translation>Fermer les terminaux</translation>
+        <source>Close sessions</source>
+        <translation>Fermer les sessions</translation>
     </message>
     <message>
         <source>Remote computer</source>
@@ -4268,20 +4268,20 @@
         <translation>Hors ligne</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>Nom du terminal</translation>
+        <source>Session name</source>
+        <translation>Nom de la session</translation>
     </message>
     <message>
         <source>Shared by %1</source>
-        <translation>Partagé par %1</translation>
+        <translation>Partagée par %1</translation>
     </message>
     <message>
         <source>Minimize</source>
         <translation>Réduire</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>Fermer le terminal</translation>
+        <source>Close session</source>
+        <translation>Fermer la session</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -4340,8 +4340,8 @@
         <translation>Nom de la branche</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a terminal starts there.</source>
-        <translation>La branche a son propre dossier, où un terminal démarre.</translation>
+        <source>The branch gets its own folder, and a session starts there.</source>
+        <translation>La branche a son propre dossier, où une session démarre.</translation>
     </message>
     <message>
         <source>Start</source>
@@ -4394,15 +4394,15 @@
         <translation>Se déconnecter</translation>
     </message>
     <message>
-        <source>Sharing stops. The terminals on this computer keep running.</source>
-        <translation>Le partage s&apos;arrête. Les terminaux de cet ordinateur continuent de fonctionner.</translation>
+        <source>Sharing stops. The sessions on this computer keep running.</source>
+        <translation>Le partage s&apos;arrête. Les sessions de cet ordinateur continuent de fonctionner.</translation>
     </message>
 </context>
 <context>
     <name>StageOverview</name>
     <message>
-        <source>The terminals did not load</source>
-        <translation>Les terminaux n&apos;ont pas pu être chargés</translation>
+        <source>The sessions did not load</source>
+        <translation>Les sessions n&apos;ont pas pu être chargées</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4440,8 +4440,8 @@
         <translation>Redémarrer Kodosi</translation>
     </message>
     <message>
-        <source>Restart it and end its terminals</source>
-        <translation>Le redémarrer et fermer ses terminaux</translation>
+        <source>Restart it and end its sessions</source>
+        <translation>Le redémarrer et fermer ses sessions</translation>
     </message>
 </context>
 <context>
@@ -4504,8 +4504,8 @@
         <translation>Ajouter un fichier…</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>Terminal</translation>
+        <source>Session</source>
+        <translation>Session</translation>
     </message>
     <message>
         <source>Share…</source>
@@ -4725,8 +4725,8 @@
         <translation>Appliquer</translation>
     </message>
     <message>
-        <source>A terminal on a new branch gets its own folder. Kodosi removes a folder with no changes when its terminal ends.</source>
-        <translation>Un terminal sur une nouvelle branche a son propre dossier. Kodosi supprime ce dossier à la fermeture du terminal s&apos;il ne contient aucune modification.</translation>
+        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
+        <translation>Une session sur une nouvelle branche a son propre dossier. Kodosi supprime ce dossier à la fermeture de la session s&apos;il ne contient aucune modification.</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -4744,34 +4744,34 @@
 <context>
     <name>TerminalStage</name>
     <message>
-        <source>Terminal stage, %1</source>
-        <translation>Espace des terminaux, %1</translation>
+        <source>Session stage, %1</source>
+        <translation>Espace des sessions, %1</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>%n terminal</numerusform>
-            <numerusform>%n terminaux</numerusform>
+            <numerusform>%n session</numerusform>
+            <numerusform>%n sessions</numerusform>
         </translation>
     </message>
     <message>
-        <source>Scroll for more terminals</source>
-        <translation>Faites défiler pour voir plus de terminaux</translation>
+        <source>Scroll for more sessions</source>
+        <translation>Faites défiler pour voir plus de sessions</translation>
     </message>
     <message>
-        <source>Terminal grid, %1</source>
-        <translation>Grille de terminaux, %1</translation>
+        <source>Session grid, %1</source>
+        <translation>Grille de sessions, %1</translation>
     </message>
     <message>
-        <source>Terminal grid scroll bar</source>
-        <translation>Barre de défilement de la grille de terminaux</translation>
+        <source>Session grid scroll bar</source>
+        <translation>Barre de défilement de la grille de sessions</translation>
     </message>
 </context>
 <context>
     <name>TerminalTile</name>
     <message>
-        <source>Terminal</source>
-        <translation>Terminal</translation>
+        <source>Session</source>
+        <translation>Session</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4786,24 +4786,24 @@
         <translation>Hors ligne</translation>
     </message>
     <message>
-        <source>This terminal is not available now.</source>
-        <translation>Ce terminal n&apos;est pas disponible pour le moment.</translation>
+        <source>This session is not available now.</source>
+        <translation>Cette session n&apos;est pas disponible pour le moment.</translation>
     </message>
     <message>
-        <source>%1 terminal</source>
-        <translation>Terminal %1</translation>
+        <source>%1 session</source>
+        <translation>Session %1</translation>
     </message>
     <message>
-        <source>Renames the terminal</source>
-        <translation>Renomme le terminal</translation>
+        <source>Renames the session</source>
+        <translation>Renomme la session</translation>
     </message>
     <message>
         <source>Rename</source>
         <translation>Renommer</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>Nom du terminal</translation>
+        <source>Session name</source>
+        <translation>Nom de la session</translation>
     </message>
     <message>
         <source>%1 on %2</source>
@@ -4814,12 +4814,16 @@
         <translation>Chat</translation>
     </message>
     <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
         <source>Actions</source>
         <translation>Actions</translation>
     </message>
     <message>
-        <source>Terminal action failed</source>
-        <translation>L&apos;action du terminal a échoué</translation>
+        <source>Session action failed</source>
+        <translation>L&apos;action sur la session a échoué</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -4834,12 +4838,12 @@
         <translation>Zoom</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>Fermer le terminal</translation>
+        <source>Close session</source>
+        <translation>Fermer la session</translation>
     </message>
     <message>
-        <source>The terminal closed.</source>
-        <translation>Le terminal s&apos;est fermé.</translation>
+        <source>The session closed.</source>
+        <translation>La session s&apos;est fermée.</translation>
     </message>
     <message>
         <source>Picture sent to %1</source>
@@ -4858,12 +4862,12 @@
         <translation>Connexion</translation>
     </message>
     <message>
-        <source>Connecting terminal</source>
-        <translation>Connexion du terminal</translation>
+        <source>Connecting to the session</source>
+        <translation>Connexion à la session</translation>
     </message>
     <message>
-        <source>The terminal opens when its computer is back.</source>
-        <translation>Le terminal s&apos;ouvrira quand son ordinateur sera de nouveau en ligne.</translation>
+        <source>The session opens when its computer is back.</source>
+        <translation>La session s&apos;ouvrira quand son ordinateur sera de nouveau en ligne.</translation>
     </message>
     <message>
         <source>Waking…</source>
@@ -4874,20 +4878,20 @@
         <translation>Réveiller</translation>
     </message>
     <message>
-        <source>The terminal opens when the connection is back.</source>
-        <translation>Le terminal s&apos;ouvrira quand la connexion sera rétablie.</translation>
+        <source>The session opens when the connection is back.</source>
+        <translation>La session s&apos;ouvrira quand la connexion sera rétablie.</translation>
     </message>
     <message>
-        <source>This terminal is not available</source>
-        <translation>Ce terminal n&apos;est pas disponible</translation>
+        <source>This session is not available</source>
+        <translation>Cette session n&apos;est pas disponible</translation>
     </message>
     <message>
         <source>Try again</source>
         <translation>Réessayer</translation>
     </message>
     <message>
-        <source>The terminal could not connect again.</source>
-        <translation>Le terminal n&apos;a pas pu se reconnecter.</translation>
+        <source>The session could not connect again.</source>
+        <translation>La connexion à la session n&apos;a pas pu être rétablie.</translation>
     </message>
     <message>
         <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
@@ -5196,10 +5200,10 @@
         <translation>La commande `kodosi host` (processus %1) exécute l&apos;ancienne version. Arrêtez-la dans son terminal, puis relancez-la.</translation>
     </message>
     <message numerus="yes">
-        <source>The earlier version of Kodosi still runs %n terminals in the background. Restart it to use the update. Its terminals end.</source>
+        <source>The earlier version of Kodosi still runs %n sessions in the background. Restart it to use the update. Its sessions end.</source>
         <translation>
-            <numerusform>L&apos;ancienne version de Kodosi exécute encore %n terminal en arrière-plan. Redémarrez-la pour utiliser la mise à jour. Son terminal se fermera.</numerusform>
-            <numerusform>L&apos;ancienne version de Kodosi exécute encore %n terminaux en arrière-plan. Redémarrez-la pour utiliser la mise à jour. Ses terminaux se fermeront.</numerusform>
+            <numerusform>L&apos;ancienne version de Kodosi fait encore tourner %n session en arrière-plan. Redémarrez-la pour utiliser la mise à jour. Sa session se fermera.</numerusform>
+            <numerusform>L&apos;ancienne version de Kodosi fait encore tourner %n sessions en arrière-plan. Redémarrez-la pour utiliser la mise à jour. Ses sessions se fermeront.</numerusform>
         </translation>
     </message>
     <message>
@@ -5377,8 +5381,8 @@
 <context>
     <name>kodosi::DesktopStateModel</name>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>Six terminaux sont ouverts. Réduisez-en un pour en ouvrir un autre.</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>Six sessions sont ouvertes. Réduisez-en une pour en ouvrir une autre.</translation>
     </message>
     <message>
         <source>Kodosi could not save the window preferences.</source>
@@ -5400,8 +5404,8 @@
         <translation>Kodosi continue de fonctionner</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>Vos terminaux continuent de fonctionner. Ouvrez ou quittez Kodosi depuis la zone de notification.</translation>
+        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
+        <translation>Vos sessions continuent de fonctionner. Ouvrez ou quittez Kodosi depuis la zone de notification.</translation>
     </message>
 </context>
 <context>
@@ -5502,8 +5506,8 @@
         <translation>Kodosi est encore en train de démarrer.</translation>
     </message>
     <message>
-        <source>Terminals could not start.</source>
-        <translation>Les terminaux n&apos;ont pas pu démarrer.</translation>
+        <source>Sessions could not start.</source>
+        <translation>Les sessions n&apos;ont pas pu démarrer.</translation>
     </message>
     <message>
         <source>The command is too large.</source>
@@ -5534,8 +5538,8 @@
         <translation>Déconnexion du terminal</translation>
     </message>
     <message>
-        <source>The terminal subscription is invalid.</source>
-        <translation>L&apos;abonnement au terminal n&apos;est pas valide.</translation>
+        <source>The session subscription is invalid.</source>
+        <translation>L&apos;abonnement à la session n&apos;est pas valide.</translation>
     </message>
     <message>
         <source>The terminal input target is invalid.</source>
@@ -5561,16 +5565,16 @@
 <context>
     <name>kodosi::SessionActionsModel</name>
     <message>
-        <source>The terminal link is invalid.</source>
-        <translation>Le lien du terminal n&apos;est pas valide.</translation>
+        <source>The session link is invalid.</source>
+        <translation>Le lien de la session n&apos;est pas valide.</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>Ce terminal n&apos;est plus disponible.</translation>
+        <source>This session is no longer available.</source>
+        <translation>Cette session n&apos;est plus disponible.</translation>
     </message>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>Six terminaux sont ouverts. Réduisez-en un pour en ouvrir un autre.</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>Six sessions sont ouvertes. Réduisez-en une pour en ouvrir une autre.</translation>
     </message>
     <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
@@ -5581,20 +5585,20 @@
         <translation>Choisissez un fournisseur pris en charge.</translation>
     </message>
     <message>
-        <source>You cannot do this in the selected terminal.</source>
-        <translation>Vous ne pouvez pas faire cela dans le terminal sélectionné.</translation>
+        <source>You cannot do this in the selected session.</source>
+        <translation>Vous ne pouvez pas faire cela dans la session sélectionnée.</translation>
     </message>
     <message>
-        <source>Sign in before you share a terminal.</source>
-        <translation>Connectez-vous avant de partager un terminal.</translation>
+        <source>Sign in before you share a session.</source>
+        <translation>Connectez-vous avant de partager une session.</translation>
     </message>
     <message>
-        <source>Too many terminal links wait to open.</source>
-        <translation>Trop de liens de terminal attendent d&apos;être ouverts.</translation>
+        <source>Too many session links wait to open.</source>
+        <translation>Trop de liens de session attendent d&apos;être ouverts.</translation>
     </message>
     <message>
-        <source>Sign in to open the linked terminal.</source>
-        <translation>Connectez-vous pour ouvrir le terminal lié.</translation>
+        <source>Sign in to open the linked session.</source>
+        <translation>Connectez-vous pour ouvrir la session liée.</translation>
     </message>
 </context>
 <context>
@@ -5651,8 +5655,8 @@
 <context>
     <name>kodosi::ShortcutsModel</name>
     <message>
-        <source>New terminal</source>
-        <translation>Nouveau terminal</translation>
+        <source>New session</source>
+        <translation>Nouvelle session</translation>
     </message>
     <message>
         <source>Same agent</source>
@@ -5667,8 +5671,8 @@
         <translation>Reprendre une conversation</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>Fermer le terminal</translation>
+        <source>Close session</source>
+        <translation>Fermer la session</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -5683,32 +5687,32 @@
         <translation>Détails</translation>
     </message>
     <message>
-        <source>Previous terminal</source>
-        <translation>Terminal précédent</translation>
+        <source>Previous session</source>
+        <translation>Session précédente</translation>
     </message>
     <message>
-        <source>Next terminal</source>
-        <translation>Terminal suivant</translation>
+        <source>Next session</source>
+        <translation>Session suivante</translation>
     </message>
     <message>
-        <source>Terminal on the left</source>
-        <translation>Terminal à gauche</translation>
+        <source>Session on the left</source>
+        <translation>Session à gauche</translation>
     </message>
     <message>
-        <source>Terminal on the right</source>
-        <translation>Terminal à droite</translation>
+        <source>Session on the right</source>
+        <translation>Session à droite</translation>
     </message>
     <message>
-        <source>Terminal above</source>
-        <translation>Terminal au-dessus</translation>
+        <source>Session above</source>
+        <translation>Session au-dessus</translation>
     </message>
     <message>
-        <source>Terminal below</source>
-        <translation>Terminal en dessous</translation>
+        <source>Session below</source>
+        <translation>Session en dessous</translation>
     </message>
     <message>
-        <source>Terminal 1 to 9</source>
-        <translation>Terminal 1 à 9</translation>
+        <source>Session 1 to 9</source>
+        <translation>Session 1 à 9</translation>
     </message>
     <message>
         <source>Go to</source>
@@ -5808,35 +5812,35 @@
 <context>
     <name>kodosi::TerminalNotifications</name>
     <message>
-        <source>Terminal</source>
-        <translation>Terminal</translation>
+        <source>Session</source>
+        <translation>Session</translation>
     </message>
 </context>
 <context>
     <name>kodosi::TerminalSurfaceController</name>
     <message>
-        <source>The selected terminal is invalid.</source>
-        <translation>Le terminal sélectionné n&apos;est pas valide.</translation>
+        <source>The selected session is invalid.</source>
+        <translation>La session sélectionnée n&apos;est pas valide.</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>Ce terminal n&apos;est plus disponible.</translation>
+        <source>This session is no longer available.</source>
+        <translation>Cette session n&apos;est plus disponible.</translation>
     </message>
     <message>
-        <source>This terminal can no longer be shown.</source>
-        <translation>Ce terminal ne peut plus être affiché.</translation>
+        <source>This session can no longer be shown.</source>
+        <translation>Cette session ne peut plus être affichée.</translation>
     </message>
     <message>
-        <source>The terminal could not connect (%1).</source>
-        <translation>Le terminal n&apos;a pas pu se connecter (%1).</translation>
+        <source>The session could not connect (%1).</source>
+        <translation>La session n&apos;a pas pu se connecter (%1).</translation>
     </message>
     <message>
-        <source>This terminal was replaced or closed.</source>
-        <translation>Ce terminal a été remplacé ou fermé.</translation>
+        <source>This session was replaced or closed.</source>
+        <translation>Cette session a été remplacée ou fermée.</translation>
     </message>
     <message>
-        <source>The terminal could not connect.</source>
-        <translation>Le terminal n&apos;a pas pu se connecter.</translation>
+        <source>The session could not connect.</source>
+        <translation>La session n&apos;a pas pu se connecter.</translation>
     </message>
     <message>
         <source>The terminal&apos;s screen did not arrive in time.</source>
@@ -5870,8 +5874,8 @@
         <translation>Kodosi n&apos;a pas pu conserver l&apos;image pour la coller.</translation>
     </message>
     <message>
-        <source>Kodosi could not open the terminal link.</source>
-        <translation>Kodosi n&apos;a pas pu ouvrir le lien du terminal.</translation>
+        <source>Kodosi could not open the link.</source>
+        <translation>Kodosi n&apos;a pas pu ouvrir le lien.</translation>
     </message>
 </context>
 <context>
@@ -5886,7 +5890,7 @@
     </message>
     <message>
         <source>Your sign-in has ended. Sign in again.</source>
-        <translation>Votre session a expiré. Reconnectez-vous.</translation>
+        <translation>Votre connexion a expiré. Reconnectez-vous.</translation>
     </message>
     <message>
         <source>Your Kodosi account is deleted.</source>

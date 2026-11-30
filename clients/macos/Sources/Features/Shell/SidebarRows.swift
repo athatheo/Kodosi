@@ -138,7 +138,7 @@ struct SidebarFolderHeader: View {
     }
 
     private var newTitle: LocalizedStringKey {
-        group.newestAgentTerminal.map { "New \($0.agent.label) here" } ?? "New terminal here"
+        group.newestAgentTerminal.map { "New \($0.agent.label) here" } ?? "New session here"
     }
 
     var body: some View {
@@ -166,17 +166,17 @@ struct SidebarFolderHeader: View {
                     if let like = group.newestAgentTerminal {
                         Button(newTitle) { deps.openTerminal(in: directory, computer: group.computerId, like: like.id) }
                     }
-                    Button("New terminal here") { deps.openTerminal(in: directory, computer: group.computerId) }
+                    Button("New session here") { deps.openTerminal(in: directory, computer: group.computerId) }
                     if branches {
-                        Button("New terminal on a new branch…") { branching = true }
+                        Button("New session on a new branch…") { branching = true }
                     }
                 }
                 if group.away {
-                    Button("Close terminals", role: .destructive) { choosingOffline = true }
+                    Button("Close sessions", role: .destructive) { choosingOffline = true }
                 }
             }
             if group.away, hovered || choosingOffline {
-                IconButton(title: "Close terminals", symbol: "xmark",
+                IconButton(title: "Close sessions", symbol: "xmark",
                            identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).close", size: 20, destructive: true)
                 {
                     choosingOffline = true
@@ -184,7 +184,7 @@ struct SidebarFolderHeader: View {
             }
             if group.canStartTerminal, let directory = group.directory {
                 if branches, hovered || branching {
-                    IconButton(title: "New terminal on a new branch", symbol: "arrow.triangle.branch",
+                    IconButton(title: "New session on a new branch", symbol: "arrow.triangle.branch",
                                identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).branch", size: 20, open: branching)
                     {
                         branching = true
@@ -402,7 +402,7 @@ struct SidebarTerminalRow: View {
                         deps.dismissSession(session.id)
                     }
                 }
-                IconButton(title: "Close terminal", symbol: "xmark",
+                IconButton(title: "Close session", symbol: "xmark",
                            identifier: "\(AccessibilityIdentifier.sidebarSession(session.id)).close", size: 22, destructive: true)
                 {
                     askToClose()
@@ -461,6 +461,6 @@ struct SidebarTerminalRow: View {
             Button("Minimize") { deps.dismissSession(session.id) }
         }
         Divider()
-        Button("Close terminal", role: .destructive) { askToClose() }.disabled(!session.canClose)
+        Button("Close session", role: .destructive) { askToClose() }.disabled(!session.canClose)
     }
 }

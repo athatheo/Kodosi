@@ -168,19 +168,19 @@ struct DeviceSettingsView: View {
             Button("Approve") { deps.account.confirmApproval() }
                 .accessibilityIdentifier("settings.devices.confirmApprove")
             Button("Cancel", role: .cancel) { deps.account.finishApproval() }
-        } message: { Text("It can then use all your terminals, projects and friends. Approve it only if you hold that device.") }
+        } message: { Text("It can then use all your sessions, projects and friends. Approve it only if you hold that device.") }
         .confirmationDialog("Make a new recovery key?", isPresented: $replacingRecoveryKey, titleVisibility: .visible) {
             Button("Make a new key") { deps.account.createRecoveryKey() }
         } message: { Text("The recovery key that you have now stops working.") }
         .confirmationDialog("Sign out?", isPresented: $signingOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { deps.account.signOut() }
-        } message: { Text("Sharing ends. Terminals on this Mac keep running.") }
+        } message: { Text("Sharing ends. Sessions on this Mac keep running.") }
         .confirmationDialog("Delete your Kodosi account?", isPresented: $deletingAccount, titleVisibility: .visible) {
             Button("Delete Account", role: .destructive) { deps.account.deleteAccount() }
         } message: {
             Text(deps.account.deletionSummary(
                 projects: deps.projects.entries,
-                terminals: String(localized: "Terminals on this Mac keep running. You cannot undo this."),
+                terminals: String(localized: "Sessions on this Mac keep running. You cannot undo this."),
             ))
         }
         .onAppear {

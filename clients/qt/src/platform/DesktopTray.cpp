@@ -42,7 +42,7 @@ void DesktopTray::noteHidden()
         return;
     m_settings.setCloseHintShown();
     m_icon->showMessage(tr("Kodosi keeps running"),
-        tr("Your terminals keep running. Open or quit Kodosi from the system tray."), m_icon->icon(), 8000);
+        tr("Your sessions keep running. Open or quit Kodosi from the system tray."), m_icon->icon(), 8000);
 }
 
 }

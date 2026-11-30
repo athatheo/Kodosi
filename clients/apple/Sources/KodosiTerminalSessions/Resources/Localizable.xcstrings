@@ -53,6 +53,58 @@
         }
       }
     },
+    "Kodosi could not read this session's data. Try again to reconnect." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi konnte die Daten dieser Session nicht lesen. Versuche es erneut, um die Verbindung wiederherzustellen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi δεν μπόρεσε να διαβάσει τα δεδομένα αυτής της συνεδρίας. Δοκιμάστε ξανά για επανασύνδεση."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi no ha podido leer los datos de esta sesión. Inténtalo de nuevo para reconectar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi n'a pas pu lire les données de cette session. Réessayez pour la reconnecter."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi non è riuscito a leggere i dati di questa sessione. Riprova per riconnetterti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi はこのセッションのデータを読み取れませんでした。再接続するには、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi가 이 세션의 데이터를 읽지 못했어요. 다시 시도해서 다시 연결하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 无法读取此会话的数据。请重试以重新连接。"
+          }
+        }
+      }
+    },
     "Kodosi did not send your typing (error %d)." : {
       "localizations" : {
         "de" : {
@@ -261,158 +313,106 @@
         }
       }
     },
-    "The terminal could not connect." : {
+    "The session could not connect." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Terminal konnte keine Verbindung herstellen."
+            "value" : "Die Session konnte keine Verbindung herstellen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το τερματικό δεν μπόρεσε να συνδεθεί."
+            "value" : "Η συνεδρία δεν μπόρεσε να συνδεθεί."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El terminal no se ha podido conectar."
+            "value" : "La sesión no se ha podido conectar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le terminal n'a pas pu se connecter."
+            "value" : "La session n'a pas pu se connecter."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il terminale non è riuscito a connettersi."
+            "value" : "La sessione non è riuscita a connettersi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ターミナルに接続できませんでした。"
+            "value" : "セッションに接続できませんでした。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "터미널에 연결하지 못했어요."
+            "value" : "세션에 연결하지 못했어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "终端无法连接。"
+            "value" : "会话无法连接。"
           }
         }
       }
     },
-    "The terminal received an invalid control frame. Retry the terminal to reconnect." : {
+    "This session fell behind. Try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Terminal hat einen ungültigen Steuer-Frame erhalten. Versuche es erneut, um wieder zu verbinden."
+            "value" : "Diese Session kommt nicht mehr hinterher. Versuche es erneut."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το τερματικό έλαβε μη έγκυρο πλαίσιο ελέγχου. Δοκιμάστε ξανά για επανασύνδεση."
+            "value" : "Αυτή η συνεδρία δεν πρόλαβε τις ενημερώσεις. Δοκιμάστε ξανά."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El terminal ha recibido una trama de control no válida. Reinténtalo para reconectar."
+            "value" : "Esta sesión no ha podido seguir el ritmo. Inténtalo de nuevo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le terminal a reçu une trame de contrôle non valide. Réessayez pour le reconnecter."
+            "value" : "Cette session n'arrive plus à suivre. Réessayez."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il terminale ha ricevuto un frame di controllo non valido. Riprova per riconnetterlo."
+            "value" : "Questa sessione non riesce a stare al passo. Riprova."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ターミナルが無効な制御フレームを受信しました。再試行して再接続してください。"
+            "value" : "このセッションの処理が追いつきません。もう一度お試しください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "터미널이 잘못된 제어 프레임을 받았어요. 다시 시도해서 다시 연결하세요."
+            "value" : "이 세션이 처리 속도를 따라가지 못했어요. 다시 시도하세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "终端收到了无效的控制帧。请重试以重新连接。"
-          }
-        }
-      }
-    },
-    "This terminal fell behind. Try again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Terminal kommt nicht mehr hinterher. Versuche es erneut."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Αυτό το τερματικό δεν πρόλαβε τις ενημερώσεις. Δοκιμάστε ξανά."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este terminal no ha podido seguir el ritmo. Inténtalo de nuevo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce terminal n'arrive plus à suivre. Réessayez."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo terminale non riesce a stare al passo. Riprova."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このターミナルの処理が追いつきません。もう一度お試しください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 터미널이 처리 속도를 따라가지 못했어요. 다시 시도하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此终端跟不上更新速度，请重试。"
+            "value" : "此会话跟不上更新速度，请重试。"
           }
         }
       }

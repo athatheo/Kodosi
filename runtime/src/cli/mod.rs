@@ -22,7 +22,7 @@ mod projects;
 mod render;
 mod terminal;
 
-fn this_terminal() -> Option<String> {
+fn this_session() -> Option<String> {
     std::env::var("KODOSI_SESSION_ID")
         .ok()
         .filter(|id| Uuid::parse_str(id).is_ok())
@@ -32,7 +32,7 @@ fn this_terminal() -> Option<String> {
 #[command(
     name = "kodosi",
     version = crate::PRODUCT_VERSION,
-    about = "Shared terminals and projects for people and their coding agents."
+    about = "Shared sessions and projects for people and their coding agents."
 )]
 struct Arguments {
     /// Print JSON.
@@ -43,10 +43,10 @@ struct Arguments {
 }
 #[derive(Subcommand)]
 enum Action {
-    #[command(about = "Show the account and the terminals.")]
+    #[command(about = "Show the account and the sessions.")]
     Status,
-    #[command(subcommand, about = "Start, read, type into and share terminals.")]
-    Terminal(TerminalAction),
+    #[command(subcommand, about = "Start, read, type into and share sessions.")]
+    Session(SessionAction),
     #[command(
         subcommand,
         about = "List the agents with their accounts, models and efforts, and show their plan use."
@@ -54,7 +54,7 @@ enum Action {
     Agent(AgentAction),
     #[command(
         name = "project",
-        about = "Work with projects and their members, conversation, tasks, repositories and terminals."
+        about = "Work with projects and their members, conversation, tasks, repositories and sessions."
     )]
     Project(projects::Arguments),
     #[command(subcommand, about = "Work with Dosi, an agent for your other agents.")]
@@ -82,20 +82,20 @@ enum Action {
         topic: Option<SkillTopic>,
     },
     #[command(
-        about = "Show files, a web address, the shared browser or this computer's screen to the people of this terminal on its canvas, which opens for them: pages, pictures, documents, sheets, presentations, PDFs and web apps."
+        about = "Show files, a web address, the shared browser or this computer's screen to the people of this session on its canvas, which opens for them: pages, pictures, documents, sheets, presentations, PDFs and web apps."
     )]
     Show {
         /// Files, and at most one address (http, https or file) for the shared browser. The word browser shows the shared browser as it is, without a new load of its page. The word screen shows this computer's screen, and window followed by words shows the window whose app or title holds them; only the devices of this computer's owner see it, when the person at the computer allowed it.
         #[arg(required = true)]
         things: Vec<PathBuf>,
     },
-    #[command(about = "List or remove what the canvas of this terminal shows.")]
+    #[command(about = "List or remove what the canvas of this session shows.")]
     Canvas {
         #[command(subcommand)]
         action: Option<canvas::CanvasAction>,
     },
     #[command(
-        about = "Run an agent-browser command on the shared browser of this terminal.",
+        about = "Run an agent-browser command on the shared browser of this session.",
         disable_help_flag = true
     )]
     Browser {
@@ -112,7 +112,7 @@ enum Action {
     },
     #[command(
         hide = !crate::agents::CHAT_SESSIONS,
-        about = "Run an agent's server for programs (ACP) in this terminal, and show its conversation in the terminal's chat: kodosi acp -- agy acp."
+        about = "Run an agent's server for programs (ACP) in this session, and show its conversation in the session's chat: kodosi acp -- agy acp."
     )]
     Acp {
         /// The agent's model.
@@ -131,7 +131,7 @@ enum Action {
         #[arg(last = true, required = true)]
         command: Vec<String>,
     },
-    #[command(about = "Run the local terminal host until interrupted, or stop the host that runs.")]
+    #[command(about = "Run the local session host until interrupted, or stop the host that runs.")]
     Host {
         #[command(subcommand)]
         action: Option<HostAction>,
@@ -144,13 +144,13 @@ enum Action {
     InternalAgyContext,
 }
 
-const TERMINAL: &str =
-    "The terminal: its name, its ID or the end of its ID that `kodosi terminal list` shows";
+const SESSION: &str =
+    "The session: its name, its ID or the end of its ID that `kodosi session list` shows";
 const PERMISSIONS: &str = "How the agent asks before it acts: ask; auto, where the agent's own safety check decides and asks for the rest; or unrestricted, which never asks. It starts with your last choice, else auto for Antigravity CLI, unrestricted for the other agents that have it, and ask for the rest";
 const LIVE_PERMISSIONS: &str = "How the agent asks before it acts: ask, auto or unrestricted, as far as the agent can change it while it runs";
 const OUTPUT: &str = "How much of its work the agent shows: quiet, standard or detailed for Claude Code, Codex and Antigravity CLI, and quiet or standard for Copilot CLI. It starts with your last choice, else quiet";
 const FAST: &str = "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off. Each start is off unless you turn it on";
-const CHAT: &str = "Antigravity CLI in the chat of the terminal, in a conversation of its own, on macOS and Linux: on, or off for its own app in the terminal. It starts with your last choice";
+const CHAT: &str = "Antigravity CLI in the chat of the session, in a conversation of its own, on macOS and Linux: on, or off for its own app in the terminal. It starts with your last choice";
 const LIVE_FAST: &str =
     "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off";
 
@@ -163,7 +163,7 @@ enum SkillTopic {
 }
 #[derive(Subcommand)]
 enum DosiAction {
-    /// Print the skill that lets an agent act as Dosi, which sees your terminals and projects and acts on them.
+    /// Print the skill that lets an agent act as Dosi, which sees your sessions and projects and acts on them.
     Skill,
     /// Tell Dosi something and print what it says and does until it answers.
     Say {
@@ -179,63 +179,63 @@ enum DosiAction {
     /// Ask the person a question with choices in Dosi's conversation. Only Dosi in the Kodosi app asks this way.
     Ask {
         question: String,
-        /// One choice; repeat it for each choice. With --terminal, write the words to show, = and what to type, as Yes=y.
+        /// One choice; repeat it for each choice. With --session, write the words to show, = and what to type, as Yes=y.
         #[arg(long = "option", required = true)]
         options: Vec<String>,
         /// Let the person pick more than one choice.
         #[arg(long)]
         multiple: bool,
-        /// Type what the chosen option types, and Enter, into this terminal: its name, its ID
-        /// or the end of its ID that `kodosi terminal list` shows.
+        /// Type what the chosen option types, and Enter, into the terminal of this session: its
+        /// name, its ID or the end of its ID that `kodosi session list` shows.
         #[arg(long)]
-        terminal: Option<String>,
+        session: Option<String>,
     },
 }
 #[derive(Subcommand)]
 enum HostAction {
-    /// Stop the host that runs in the background. It refuses while terminals run, unless --force ends them.
+    /// Stop the host that runs in the background. It refuses while sessions run, unless --force ends them.
     Stop {
-        /// End the terminals that run, then stop.
+        /// End the sessions that run, then stop.
         #[arg(long)]
         force: bool,
     },
 }
 #[derive(Subcommand)]
-enum TerminalAction {
-    /// List the terminals of this computer and the terminals that you can open.
+enum SessionAction {
+    /// List the sessions of this computer and the sessions that you can open.
     List,
-    /// Show the details of one terminal.
+    /// Show the details of one session.
     Info {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
     },
-    /// Show a terminal in the Kodosi app.
+    /// Show a session in the Kodosi app.
     Show {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
     },
-    /// Print the text on the screen of a terminal.
+    /// Print the text on the terminal screen of a session.
     Read {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         /// Also print the earlier lines that scrolled away.
         #[arg(long)]
         history: bool,
-        /// Print the conversation of the terminal's agent, as its chat shows it, in place of the screen. That agent gets no message.
+        /// Print the conversation of the session's agent, as its chat shows it, in place of the screen. That agent gets no message.
         #[arg(long, conflicts_with = "history")]
         conversation: bool,
     },
-    /// Press keys in a terminal, for example enter, escape, up or ctrl-c. It stops with a message while a person types there.
+    /// Press keys in the terminal of a session, for example enter, escape, up or ctrl-c. It stops with a message while a person types there.
     Keys {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         #[arg(required = true)]
         keys: Vec<String>,
     },
-    /// Wait until the program in a terminal reaches a state.
+    /// Wait until the program in a session reaches a state.
     Wait {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         /// One or more states, separated by commas.
         #[arg(long, value_delimiter = ',', required = true)]
         until: Vec<WaitState>,
@@ -243,25 +243,25 @@ enum TerminalAction {
         #[arg(long, default_value_t = 600)]
         timeout: u64,
     },
-    /// Start a terminal on this computer, or on another computer of yours with --computer.
+    /// Start a session on this computer, or on another computer of yours with --computer.
     Start {
-        /// The name of the terminal. The default is the name of the new branch, or two words that
-        /// no other terminal has, as in the apps.
+        /// The name of the session. The default is the name of the new branch, or two words that
+        /// no other session has, as in the apps.
         #[arg(long)]
         name: Option<String>,
         /// The folder to start in. The default is your home folder.
         #[arg(long)]
         directory: Option<PathBuf>,
-        /// Start the terminal on another computer of yours, by the name that `kodosi devices list` shows. There, a relative --directory, or one that starts with ~ in quotes, is in your home.
+        /// Start the session on another computer of yours, by the name that `kodosi devices list` shows. There, a relative --directory, or one that starts with ~ in quotes, is in your home.
         #[arg(long)]
         computer: Option<String>,
-        /// Start the terminal in this project, by its name or ID.
+        /// Start the session in this project, by its name or ID.
         #[arg(long = "project", value_name = "PROJECT")]
         project: Option<String>,
-        /// Make a new branch of the repository in --directory (or the current folder), with its own folder, and start the terminal there.
+        /// Make a new branch of the repository in --directory (or the current folder), with its own folder, and start the session there.
         #[arg(long)]
         branch: Option<String>,
-        /// Start an agent in the terminal, for example claude or codex, with your last choice of account, model, effort, permissions and output.
+        /// Start an agent in the session, for example claude or codex, with your last choice of account, model, effort, permissions and output.
         #[arg(long)]
         agent: Option<String>,
         /// The agent's account, by the name that `kodosi agent list` shows.
@@ -285,10 +285,10 @@ enum TerminalAction {
         #[arg(long, requires = "agent")]
         prompt: Option<String>,
     },
-    /// Start an agent in a terminal that waits at its shell prompt.
+    /// Start an agent in a session that waits at its shell prompt.
     Run {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         /// The agent, for example claude or codex. It starts with your last choice of account, model, effort, permissions and output.
         #[arg(long)]
         agent: String,
@@ -310,34 +310,34 @@ enum TerminalAction {
         #[arg(long, help = CHAT, value_parser = on_off(), hide = !crate::agents::CHAT_SESSIONS)]
         chat: Option<bool>,
     },
-    /// Start a terminal that resumes a saved conversation of Claude Code or Copilot CLI.
+    /// Start a session that resumes a saved conversation of Claude Code or Copilot CLI.
     Resume {
         provider: Provider,
         conversation: Uuid,
         directory: PathBuf,
-        /// The name of the terminal. The default is the agent's name, with a number when another
-        /// terminal has that name.
+        /// The name of the session. The default is the agent's name, with a number when another
+        /// session has that name.
         #[arg(long)]
         name: Option<String>,
     },
-    /// Open a terminal in this window. Press Ctrl-] and then . to leave; the terminal keeps running.
+    /// Open the terminal of a session in this window. Press Ctrl-] and then . to leave; the session keeps running.
     Attach {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
     },
-    /// Send a message to the agent in a terminal. Kodosi types it with who sends it and from where. It stops with a message while that agent waits for a person's answer or a person types there.
+    /// Send a message to the agent in a session. Kodosi types it with who sends it and from where. It stops with a message while that agent waits for a person's answer or a person types there.
     Message {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         text: String,
-        /// The name of the agent that sends it, by default the agent in this terminal.
+        /// The name of the agent that sends it, by default the agent in this session.
         #[arg(long)]
         agent: Option<String>,
     },
-    /// Change the model, effort, fast mode or permissions of the agent in a terminal while it runs, with the agent's own commands. Kodosi types them when the agent waits for its next prompt.
+    /// Change the model, effort, fast mode or permissions of the agent in a session while it runs, with the agent's own commands. Kodosi types them when the agent waits for its next prompt.
     Agent {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         /// The agent's model, by the ID that `kodosi agent models` shows.
         #[arg(long)]
         model: Option<String>,
@@ -349,55 +349,55 @@ enum TerminalAction {
         #[arg(long, help = LIVE_PERMISSIONS)]
         permissions: Option<Permissions>,
     },
-    /// Type text into a terminal. It stops with a message while a person types there.
+    /// Type text into the terminal of a session. It stops with a message while a person types there.
     Input {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         text: String,
         /// Press Enter after the text.
         #[arg(long)]
         enter: bool,
     },
-    /// Paste a picture into a terminal, as a person does: Kodosi saves it on the terminal's
-    /// computer and types the path of its file. It waits until the picture arrives there.
+    /// Paste a picture into the terminal of a session, as a person does: Kodosi saves it on the
+    /// session's computer and types the path of its file. It waits until the picture arrives there.
     Picture {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         file: PathBuf,
     },
-    /// Give a terminal a new name.
+    /// Give a session a new name.
     Rename {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         name: String,
     },
-    /// End a terminal and the programs in it.
+    /// End a session and the programs in it.
     Close {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
     },
-    /// Send Ctrl-C to a terminal.
+    /// Send Ctrl-C to the terminal of a session.
     Interrupt {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
     },
-    /// Give friends full control of one of your terminals.
+    /// Give friends full control of one of your sessions.
     Share {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         #[arg(required = true)]
         friends: Vec<String>,
     },
-    /// Take a terminal back from the given friends, or from all friends.
+    /// Take a session back from the given friends, or from all friends.
     Unshare {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
         friends: Vec<String>,
     },
-    /// Leave a terminal that a friend shared with you.
+    /// Leave a session that a friend shared with you.
     Leave {
-        #[arg(help = TERMINAL)]
-        terminal: String,
+        #[arg(help = SESSION)]
+        session: String,
     },
 }
 #[derive(Subcommand)]
@@ -411,11 +411,11 @@ enum AgentAction {
 }
 #[derive(Subcommand)]
 enum AuthAction {
-    /// Sign in. Terminals on this computer work without an account.
+    /// Sign in. Sessions on this computer work without an account.
     Login,
-    /// Sign out. This ends the sharing of the terminals of this computer.
+    /// Sign out. This ends the sharing of the sessions of this computer.
     Logout,
-    /// Delete this account and its devices, friends, shared terminals and projects on the server.
+    /// Delete this account and its devices, friends, shared sessions and projects on the server.
     DeleteAccount,
 }
 #[derive(Subcommand)]
@@ -439,7 +439,7 @@ enum DeviceAction {
         /// The device: its name, its ID or the end of its ID that `kodosi devices list` shows.
         device: String,
     },
-    /// Put one of your computers to sleep. Its terminals pause until it wakes. When Kodosi may not
+    /// Put one of your computers to sleep. Its sessions pause until it wakes. When Kodosi may not
     /// wake it again, it says so.
     Sleep {
         /// The computer: its name, its ID or the end of its ID that `kodosi devices list` shows.
@@ -492,7 +492,7 @@ enum FriendAction {
     Reject { username: String },
     /// Cancel a request that you sent.
     Cancel { username: String },
-    /// Remove a friend. Terminals that you shared with this friend close for them.
+    /// Remove a friend. Sessions that you shared with this friend close for them.
     Remove { username: String },
     /// Block a person: they stop being your friend and cannot send you friend requests.
     Block { username: String },
@@ -555,10 +555,10 @@ pub async fn run_with(invocation: Vec<OsString>) -> u8 {
                 } => match terminals {
                     0 => format!("{error} Restart Kodosi to use the update."),
                     1 => format!(
-                        "{error} Restart Kodosi to use the update, when its terminal can end."
+                        "{error} Restart Kodosi to use the update, when its session can end."
                     ),
                     count => format!(
-                        "{error} Restart Kodosi to use the update, when its {count} terminals can end."
+                        "{error} Restart Kodosi to use the update, when its {count} sessions can end."
                     ),
                 },
                 Error::HostOutdated { .. } => {
@@ -642,7 +642,7 @@ fn run_acp(
     _: Option<String>,
 ) -> std::future::Ready<Result<u8>> {
     std::future::ready(Err(Error::Text(text!(
-        "The chat of a terminal follows an agent's server only on macOS and Linux."
+        "A session's chat follows an agent's server only on macOS and Linux."
     ))))
 }
 
@@ -693,7 +693,7 @@ fn internal_agy_context() -> Result<()> {
             &mut io::sink(),
         ));
     }
-    let reply = agy_session_start(this_terminal().is_some());
+    let reply = agy_session_start(this_session().is_some());
     let mut out = io::stdout().lock();
     out.write_all(reply.as_bytes())?;
     out.flush()?;
@@ -716,7 +716,7 @@ fn agy_session_start(in_kodosi: bool) -> String {
 
 #[expect(
     clippy::future_not_send,
-    reason = "terminal attach runs the Ghostty mirror on the main thread"
+    reason = "session attach runs the Ghostty mirror on the main thread"
 )]
 async fn dispatch(args: Arguments) -> Result<u8> {
     if matches!(args.command, Action::InternalTitle) {
@@ -749,13 +749,13 @@ async fn dispatch(args: Arguments) -> Result<u8> {
     if let Some(skill) = skill(&args.command) {
         return print_text(skill).map(|()| 0);
     }
-    if let Some(code) = canvas::without_terminal(&args.command, &config.data_root).await? {
+    if let Some(code) = canvas::without_session(&args.command, &config.data_root).await? {
         return Ok(code);
     }
     refuse_for_dosi(&args.command)?;
     let mut client = local_host::connect_or_start(&config.data_root, ClientKind::Command).await?;
     let mut context = Context::from_events(&client.initial_events);
-    list_terminals(&args.command, &mut client, &mut context).await;
+    list_sessions(&args.command, &mut client, &mut context).await;
     let json_output = args.json;
     if let Action::Browser { arguments } = args.command {
         return canvas::browse(arguments, &mut client, &mut context, json_output).await;
@@ -779,15 +779,15 @@ async fn dispatch(args: Arguments) -> Result<u8> {
                 .unwrap_or_default();
             output(&state, json_output, &render::keeps_awake(&state))
         }
-        Action::Terminal(TerminalAction::List) => {
-            print_status(&context, json_output, render::terminals)
+        Action::Session(SessionAction::List) => {
+            print_status(&context, json_output, render::sessions)
         }
-        Action::Terminal(TerminalAction::Wait {
-            terminal,
+        Action::Session(SessionAction::Wait {
+            session,
             until,
             timeout,
         }) => {
-            let session = context.session_id(&terminal)?;
+            let session = context.session_id(&session)?;
             wait_for(
                 &mut client,
                 &mut context,
@@ -798,12 +798,12 @@ async fn dispatch(args: Arguments) -> Result<u8> {
             )
             .await
         }
-        Action::Terminal(TerminalAction::Info { terminal }) => {
-            let entry = context.session(context.session_id(&terminal)?)?;
+        Action::Session(SessionAction::Info { session }) => {
+            let entry = context.session(context.session_id(&session)?)?;
             output(entry, json_output, &render::session(entry, &context))
         }
-        Action::Terminal(TerminalAction::Attach { terminal }) => {
-            let session = context.session_id(&terminal)?;
+        Action::Session(SessionAction::Attach { session }) => {
+            let session = context.session_id(&session)?;
             open_remote(&mut client, &mut context, session).await?;
             request(
                 &mut client,
@@ -814,26 +814,26 @@ async fn dispatch(args: Arguments) -> Result<u8> {
             .await?;
             attach_with_demand(&config.data_root, session, &mut client).await
         }
-        Action::Terminal(TerminalAction::Picture { terminal, file }) => {
-            let session = context.session_id(&terminal)?;
+        Action::Session(SessionAction::Picture { session, file }) => {
+            let session = context.session_id(&session)?;
             picture(&mut client, &mut context, session, &file, json_output).await
         }
-        Action::Terminal(TerminalAction::Share { terminal, friends }) => {
+        Action::Session(SessionAction::Share { session, friends }) => {
             share(
                 &mut client,
                 &mut context,
-                &terminal,
+                &session,
                 &friends,
                 true,
                 json_output,
             )
             .await
         }
-        Action::Terminal(TerminalAction::Unshare { terminal, friends }) => {
+        Action::Session(SessionAction::Unshare { session, friends }) => {
             share(
                 &mut client,
                 &mut context,
-                &terminal,
+                &session,
                 &friends,
                 false,
                 json_output,
@@ -929,7 +929,7 @@ async fn command(
 ) -> Result<Value> {
     let request = Uuid::now_v7().to_string();
     Ok(match action {
-        Action::Terminal(action) => terminal_command(action, &request, client, context).await?,
+        Action::Session(action) => session_command(action, &request, client, context).await?,
         Action::Agent(AgentAction::List) => json!({"type":"provider.agents","requestId":request}),
         Action::Agent(AgentAction::Models { agent }) => {
             json!({"type":"provider.agentModels","requestId":request,"agent":agent_name(&agent)?})
@@ -959,7 +959,7 @@ async fn command(
     })
 }
 
-#[expect(clippy::too_many_arguments, reason = "the choices of one new terminal")]
+#[expect(clippy::too_many_arguments, reason = "the choices of one new session")]
 async fn start_command(
     request: &str,
     client: &mut local_host::Client,
@@ -1095,14 +1095,14 @@ async fn remote_folder(
     }))
 }
 
-async fn terminal_command(
-    action: TerminalAction,
+async fn session_command(
+    action: SessionAction,
     request: &str,
     client: &mut local_host::Client,
     context: &mut Context,
 ) -> Result<Value> {
     match action {
-        TerminalAction::Start {
+        SessionAction::Start {
             name,
             directory,
             computer,
@@ -1143,7 +1143,7 @@ async fn terminal_command(
             )
             .await
         }
-        TerminalAction::Resume {
+        SessionAction::Resume {
             provider,
             conversation,
             directory,
@@ -1156,13 +1156,13 @@ async fn terminal_command(
                 json!({"type":"session.create","requestId":request,"name":name,"workingDir":path(Some(directory))?,"resume":{"provider":provider,"nativeConversationId":conversation}}),
             )
         }
-        TerminalAction::Show { terminal } => {
-            let id = context.session_id(&terminal)?;
+        SessionAction::Show { session } => {
+            let id = context.session_id(&session)?;
             Ok(json!({"type":"session.show","requestId":request,"sessionId":id}))
         }
         action => {
-            let (terminal, kind, remote, fields) = on_terminal(action)?;
-            let id = context.session_id(&terminal)?;
+            let (session, kind, remote, fields) = on_session(action)?;
+            let id = context.session_id(&session)?;
             let incarnation = context.incarnation(id)?;
             if remote {
                 open_remote(client, context, id).await?;
@@ -1176,10 +1176,10 @@ async fn terminal_command(
     }
 }
 
-fn on_terminal(action: TerminalAction) -> Result<(String, &'static str, bool, Value)> {
+fn on_session(action: SessionAction) -> Result<(String, &'static str, bool, Value)> {
     Ok(match action {
-        TerminalAction::Run {
-            terminal,
+        SessionAction::Run {
+            session,
             agent,
             account,
             model,
@@ -1197,25 +1197,25 @@ fn on_terminal(action: TerminalAction) -> Result<(String, &'static str, bool, Va
                 output,
                 [fast, chat],
             )?;
-            (terminal, "session.run", false, json!({"agent":agent}))
+            (session, "session.run", false, json!({"agent":agent}))
         }
-        TerminalAction::Read {
-            terminal,
+        SessionAction::Read {
+            session,
             history,
             conversation,
         } => (
-            terminal,
+            session,
             "session.read",
             true,
             json!({"history":history,"conversation":conversation}),
         ),
-        TerminalAction::Keys { terminal, keys } => {
+        SessionAction::Keys { session, keys } => {
             let text = keys.iter().map(|key| key_text(key));
             let text = text.collect::<Result<String>>()?;
-            (terminal, "session.input", true, json!({"text":text}))
+            (session, "session.input", true, json!({"text":text}))
         }
-        TerminalAction::Message {
-            terminal,
+        SessionAction::Message {
+            session,
             text,
             agent,
         } => {
@@ -1223,40 +1223,40 @@ fn on_terminal(action: TerminalAction) -> Result<(String, &'static str, bool, Va
                 std::env::var_os(crate::dosi::TOKEN_VARIABLE).map(|_| "Dosi".to_owned())
             });
             (
-                terminal,
+                session,
                 "session.message",
                 true,
-                json!({"text":text,"fromSessionId":this_terminal(),"agent":agent}),
+                json!({"text":text,"fromSessionId":this_session(),"agent":agent}),
             )
         }
-        TerminalAction::Agent {
-            terminal,
+        SessionAction::Agent {
+            session,
             model,
             effort,
             fast,
             permissions,
         } => (
-            terminal,
+            session,
             "session.agent",
             true,
             json!({"change":{"model":model,"effort":effort,"fast":fast,"permissions":permissions}}),
         ),
-        TerminalAction::Input {
-            terminal,
+        SessionAction::Input {
+            session,
             text,
             enter,
         } => (
-            terminal,
+            session,
             "session.input",
             true,
             json!({"text":text,"enter":enter}),
         ),
-        TerminalAction::Rename { terminal, name } => {
-            (terminal, "session.rename", false, json!({"name":name}))
+        SessionAction::Rename { session, name } => {
+            (session, "session.rename", false, json!({"name":name}))
         }
-        TerminalAction::Close { terminal } => (terminal, "session.close", true, json!({})),
-        TerminalAction::Interrupt { terminal } => (terminal, "session.interrupt", true, json!({})),
-        TerminalAction::Leave { terminal } => (terminal, "session.leave", false, json!({})),
+        SessionAction::Close { session } => (session, "session.close", true, json!({})),
+        SessionAction::Interrupt { session } => (session, "session.interrupt", true, json!({})),
+        SessionAction::Leave { session } => (session, "session.leave", false, json!({})),
         _ => return Err(Error::Invalid("unexpected command".into())),
     })
 }
@@ -1457,8 +1457,8 @@ async fn request(
     wait_answer(client, context, &operation, &request_id, json_output).await
 }
 
-async fn list_terminals(action: &Action, client: &mut local_host::Client, context: &mut Context) {
-    if context.user.is_some() && matches!(action, Action::Status | Action::Terminal(_)) {
+async fn list_sessions(action: &Action, client: &mut local_host::Client, context: &mut Context) {
+    if context.user.is_some() && matches!(action, Action::Status | Action::Session(_)) {
         drop(
             tokio::time::timeout(
                 Duration::from_secs(5),
@@ -1893,7 +1893,7 @@ impl Context {
     }
     fn session_id(&self, reference: &str) -> Result<Uuid> {
         let matches = referred(&self.sessions, ("id", "name"), reference);
-        let id = only(&matches, "terminal", reference, "kodosi terminal list")?;
+        let id = only(&matches, "session", reference, "kodosi session list")?;
         Uuid::parse_str(id).map_err(|_| Error::Stale)
     }
     fn session(&self, id: Uuid) -> Result<&Value> {
@@ -2032,7 +2032,7 @@ fn wait_outcome(until: &[WaitState], entry: Option<&Value>) -> Option<Result<Wai
     if let Some(state) = until.iter().find(|state| state.reached(entry)) {
         return Some(Ok(*state));
     }
-    let closed = || Some("The terminal closed.".to_owned());
+    let closed = || Some("The session closed.".to_owned());
     let failure = entry.map_or_else(closed, render::offline)?;
     Some(Err(Error::Other(failure)))
 }
@@ -2067,7 +2067,7 @@ async fn wait_for(
         }
     })
     .await
-    .map_err(|_| Error::Other("The terminal did not reach that state in time.".into()))?;
+    .map_err(|_| Error::Other("The session did not reach that state in time.".into()))?;
     let (state, entry) = reached?;
     let reached = json!({"state":state.name(),"session":entry});
     output(&reached, json_output, state.name())

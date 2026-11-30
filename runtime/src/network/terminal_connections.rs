@@ -312,7 +312,7 @@ async fn admitted(
         ),
     )
     .await
-    .map_err(|_| Error::Text(text!("The connection to the terminal timed out.")))?
+    .map_err(|_| Error::Text(text!("The connection to the session timed out.")))?
     .map_err(|error| {
         if let tokio_tungstenite::tungstenite::Error::Http(response) = &error
             && response.status().as_u16() == 423
@@ -325,9 +325,7 @@ async fn admitted(
         {
             tracing::warn!(%error, "terminal connection failed");
         }
-        Error::Text(text!(
-            "Kodosi could not reach the terminal connection service."
-        ))
+        Error::Text(text!("Kodosi could not reach the connection service."))
     })?;
     if let Ok(mut failure) = CONNECTION_FAILURE.lock() {
         failure.worked();

@@ -15,50 +15,50 @@ flowchart LR
 ## Runtime and host model
 
 Each computer runs one Kodosi host process built from the Rust runtime. The host manages PTY
-shells and owns that machine's terminals, device identity, encryption, and project state. Both the
+shells and owns that machine's sessions, device identity, encryption, and project state. Both the
 desktop app and the `kodosi` CLI connect to it locally, and whichever client runs first spawns the
 host if it isn't running yet.
 
-Every connected client receives live terminal and project state, so actions taken in one client
+Every connected client receives live session and project state, so actions taken in one client
 appear immediately in the others. If a client falls behind the event stream, it drops queued
 events and fetches a fresh full snapshot instead of stalling the UI. The host tracks terminal
 emulation state using Ghostty's VT library, and the apps render it with Ghostty.
 
 The desktop apps also call the runtime in their own process for the rules of the main stage: which
-terminals show, in which layout, which one the person works in, and which terminal takes the place
+sessions show, in which layout, which one the person works in, and which session takes the place
 of one that started again. The runtime decides each step from the stage that the app gives it, and
 the app keeps that stage, draws it, and saves it, so the Mac app and the Linux and Windows app
 follow one set of rules.
 
 Mobile apps (iOS and Android) embed the viewer build of the Rust runtime, which doesn't host
-terminals. They notify the runtime on foreground, background, and network transitions. Shortly
+sessions. They notify the runtime on foreground, background, and network transitions. Shortly
 after going to the background, the runtime closes all sockets and timers so the app uses no
 background connections and relies on push notifications instead; returning to the foreground
 re-establishes connections.
 
-While an agent works in one of its terminals, the host asks the operating system to hold off the
+While an agent works in one of its sessions, the host asks the operating system to hold off the
 sleep that starts by itself when nobody uses the computer, and it keeps the request for a short
 time after the last agent stops. An agent that waits for its person doesn't count. Each computer
 has a setting that keeps the request always while the computer is plugged in, or never. The request
 never stops a sleep that a person starts.
 
-The host persists terminal snapshots as they change. After Quit, the next host instance restores
+The host persists session snapshots as they change. After Quit, the next host instance restores
 them on request with their previous screen contents and the command needed to resume each agent's
-conversation. Restored terminals get a new ID that references the replaced terminal ID so remote
+conversation. Restored sessions get a new ID that references the replaced session ID so remote
 views follow automatically.
 
-Each snapshot also notes whether the terminal's agent was in the middle of a task. A host that
+Each snapshot also notes whether the session's agent was in the middle of a task. A host that
 stops to install an update leaves a note of that, and when the next host starts soon after, those
 agents continue on their own once they report that they are ready. After any other stop, the
-terminal offers to continue its agent until someone does, types, or the agent works again. The host
-tells the desktop apps whether a restart now would lose nothing while nobody uses its terminals,
+session offers to continue its agent until someone does, types, or the agent works again. The host
+tells the desktop apps whether a restart now would lose nothing while nobody uses its sessions,
 and apps that update automatically install a waiting update then.
 
-## Terminals
+## Sessions
 
 ### Streaming and connections
 
-The computer that starts a terminal owns its process, state, and output ordering. Each attached
+The computer that starts a session owns its process, state, and output ordering. Each attached
 view receives an initial checkpoint followed by ordered updates with bounded buffering. On macOS
 and Linux, a PTY hands a large write of a program over in pieces. When a piece shows that more
 follows, the host waits a moment for the rest and passes on what arrived as one update, so a view
@@ -89,15 +89,15 @@ path carries, so a still screen does not raise it. The streams' JSON messages, a
 the relay, stay in the channel.
 
 If typing or another request goes unacknowledged for too long on a remote view, the viewer flags
-the terminal as stalled and displays a reconnecting state while letting the user keep typing. The
+the session as stalled and displays a reconnecting state while letting the user keep typing. The
 host never replays input whose delivery is uncertain, and a stale view can never control a
-replacement terminal. Queued work held back during a brief drop flushes once on the next channel.
+replacement session. Queued work held back during a brief drop flushes once on the next channel.
 Terminal traffic has priority over canvas traffic: terminal output is scheduled ahead of live
 document and browser frames, and while someone is actively typing, canvas frames are throttled to
 a small slice of the link.
 
-Apps tell their host which terminals are currently visible on screen. Remote channels stay open
-only while a client is viewing the terminal or sending work to it; hidden terminals keep their
+Apps tell their host which sessions are currently visible on screen. Remote channels stay open
+only while a client is viewing the session or sending work to it; hidden sessions keep their
 last frame while receiving status and alerts through the backend.
 
 ### Sizing, input, and appearance
@@ -114,32 +114,32 @@ subscribed to color-scheme change events.
 
 ### Status and notifications
 
-The runtime determines each terminal's status (working, waiting, done, failed) from the running
+The runtime determines each session's status (working, waiting, done, failed) from the running
 program's own reports, and clients render that state. The host forwards only the agent type and
 status to the backend, never terminal text, and the backend distributes it to everyone with access.
 
-When a terminal enters a waiting, finished, or failed state, Kodosi notifies the owner once on the
+When a session enters a waiting, finished, or failed state, Kodosi notifies the owner once on the
 device they're actively using:
 
 1. Each app reports user presence (active in Kodosi, active in another app on that computer, or
    idle) to its runtime, which relays it to the backend.
-2. The host sets an unseen flag on the terminal state and sends it with the status update.
+2. The host sets an unseen flag on the session state and sends it with the status update.
 3. If the owner is actively in Kodosi, only the in-app status indicator updates. If they're in
    another desktop app, that computer's runtime displays a desktop notification. If all devices
    are idle, the backend sends a mobile push notification after a short grace delay (playing a
-   sound only for waiting terminals). During that delay, any computer whose display is still awake
+   sound only for waiting sessions). During that delay, any computer whose display is still awake
    shows its local notification first so someone who simply paused typing can answer right there.
-4. If an unseen waiting terminal still hasn't been viewed when the user steps away from all
+4. If an unseen waiting session still hasn't been viewed when the user steps away from all
    computers, it delivers to their phones then (and to any other computer that hasn't shown it
    yet). Each device displays a given unseen event at most once.
-5. Opening the terminal on any device clears the flag on the host, dismisses the notification
+5. Opening the session on any device clears the flag on the host, dismisses the notification
    everywhere, and prevents re-notifying for that state.
 
 ### Remote host calls
 
 A device can open an end-to-end encrypted channel to the host of another computer belonging to the
 same user. It works like a view's channel but reaches the host itself, which serves launcher
-queries on it (listing available agents and folders, and starting new terminals) and power calls
+queries on it (listing available agents and folders, and starting new sessions) and power calls
 (putting that computer to sleep, its stay-awake setting, and the wake calls below). The host
 treats it like another client and accepts calls only from the user's own approved devices.
 
@@ -189,7 +189,7 @@ it runs, such as the Copilot CLI settings that [PRODUCT.md](../PRODUCT.md) descr
 its plugin that Antigravity CLI loads only from its own folder, it restores when it stops, and a
 host that starts after a crash takes over whatever the previous one left.
 
-When a project chat message mentions a terminal by name, the host types it into the agent running
+When a project chat message mentions a session by name, the host types it into the agent running
 there; `kodosi` CLI commands can similarly message agents on any computer. Live changes to a
 running agent's model, effort, fast mode, or permissions are typed using the agent's own slash
 commands. The host only injects input when the agent can safely accept it, never while the agent
@@ -197,7 +197,7 @@ is waiting on a human prompt or while a person is typing.
 
 ## Chat
 
-Chat is an alternate view of a terminal alongside its raw screen. Agents feed structured events to
+Chat is an alternate view of a session alongside its raw screen. Agents feed structured events to
 the host through their native extension or server protocol:
 
 - Claude Code uses a module inside Kodosi's plugin that talks to a host socket passed via the
@@ -214,8 +214,8 @@ the host through their native extension or server protocol:
   another application on personal plans.
 
 The host turns these reports into structured chat state: user messages, agent replies, tool calls,
-pending questions, the agent's task list, and session metadata. Replies, answers, and stops flow
-back over the same channel.
+pending questions, the agent's task list, and conversation metadata. Replies, answers, and stops
+flow back over the same channel.
 
 The host keeps no copy of a conversation. When a chat links to its agent, as after the agent or the
 host starts again, the agent's extension or server reads the earlier messages back out of the
@@ -226,18 +226,18 @@ CLI take it into the running turn and read it before their next step. Claude Cod
 prompt into its own queue while it works, which its terminal shows, and gives the queued prompts to
 the model when the turn ends, while a prompt typed in its terminal joins the turn at the next step.
 
-The pictures of a message come with it from the app, and the terminal's computer keeps them as
+The pictures of a message come with it from the app, and the session's computer keeps them as
 files for as long as its host runs. Codex and Copilot CLI get the files as their own picture input,
 and Antigravity CLI gets the pictures in the prompt where its ACP server takes images. Claude Code
 takes only text from a plugin, so the message names each file in a line from Kodosi, and Claude
 Code reads the picture with its Read tool.
 
-Each chat also lists the agents of the other terminals that its agent can reach, as its host's
-terminal list has them. A message that names one with `@` reaches the agent as the person wrote it,
+Each chat also lists the agents of the other sessions that its agent can reach, as its host's
+session list has them. A message that names one with `@` reaches the agent as the person wrote it,
 followed by one short Kodosi line for each named agent: its agent kind and the command that shows
 its details. A hand-off asks the agent to continue another agent's work and to read that agent's
-conversation with `kodosi terminal read <terminal> --conversation`, which takes it from the other
-terminal's chat without a message to its agent. The host reads its own lines back out of the agent's
+conversation with `kodosi session read <session> --conversation`, which takes it from the other
+session's chat without a message to its agent. The host reads its own lines back out of the agent's
 record, so the chat shows the person's words, the named agents and the pictures apart, also after a
 restart.
 
@@ -259,11 +259,11 @@ terminal's encrypted channel, syncing an initial snapshot followed by incrementa
 
 ## Canvas
 
-The host manages each terminal's canvas: files shown by the agent, its shared browser, and on a Mac
-that shares it, the computer's screen. The canvas manifest syncs with terminal state to local clients and over the encrypted terminal channel
+The host manages each session's canvas: files shown by the agent, its shared browser, and on a Mac
+that shares it, the computer's screen. The canvas manifest syncs with session state to local clients and over the encrypted terminal channel
 to remote devices. Reading and adding files travel over the same encrypted channel.
 
-A terminal on a Git branch of its own counts the lines its branch changed since the branch started,
+A session on a Git branch of its own counts the lines its branch changed since the branch started,
 including new files that Git does not track yet, and shows the diff on its canvas when someone asks
 from any device.
 
@@ -288,7 +288,7 @@ Agents edit live documents through the same server via `kodosi doc`. The Tauri a
 ### Shared browser
 
 [browser/](../browser/) is also a standalone library. The host spawns one offscreen Kodosi Browser
-window (Chromium via prebuilt CEF) per terminal, with no visible native window on the host
+window (Chromium via prebuilt CEF) per session, with no visible native window on the host
 machine. The host downloads and updates the browser binary from a signed update feed. Host and
 browser communicate over a versioned local protocol, and a host only connects to an engine
 matching its exact protocol version. The host starts each engine with the person's privacy choices
@@ -296,7 +296,7 @@ as Chromium features, which Chromium reads only at start, so a change of choice 
 engines again and their windows open again at their last page.
 
 Devices only subscribe to browser frames while the canvas browser is actually on screen. On macOS
-viewing a local terminal, the browser renders directly into a Core Animation layer composited into
+viewing a local session, the browser renders directly into a Core Animation layer composited into
 the app window by the window server. For remote devices and other platforms, the engine encodes a
 single shared video stream whenever at least one viewer is watching. The host selects direct
 compositing or video per viewer.
@@ -310,8 +310,8 @@ the new size, hiding Chromium's placeholder flashes.
 Encoded frames and pointer/keyboard input travel over the terminal's encrypted channel, the frames
 as datagrams of the direct connection when there is one. The agent
 controls its window via `agent-browser` over a host-managed local port scoped strictly to that
-terminal's tabs. Private terminals share one persistent browser profile; shared terminals each get
-an isolated, ephemeral profile tied to the terminal's lifetime.
+session's tabs. Private sessions share one persistent browser profile; shared sessions each get
+an isolated, ephemeral profile tied to the session's lifetime.
 
 ### Screens
 
@@ -373,7 +373,7 @@ paste on a viewer gives the computer that device's text first; the helper leaves
 password managers mark as private and does not send text back to where it came from.
 
 A computer's screen belongs to its owner: only the owner's devices list it on a canvas, and the
-host refuses anyone else's pipe to it, also in a terminal shared with friends.
+host refuses anyone else's pipe to it, also in a session shared with friends.
 
 ### Video streams
 

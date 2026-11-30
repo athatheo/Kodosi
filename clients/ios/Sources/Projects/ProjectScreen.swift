@@ -150,7 +150,7 @@ struct ProjectScreen: View {
             case .tasks:
                 DockItem.projectTasks(id: section.rawValue, tasks: projects.snapshots[projectId]?.tasks ?? [], fresh: state.fresh.contains(.tasks))
             case .terminals:
-                DockItem(id: section.rawValue, title: String(localized: "Terminals"), symbol: "apple.terminal", count: terminals)
+                DockItem(id: section.rawValue, title: String(localized: "Sessions"), symbol: "apple.terminal", count: terminals)
             }
         }
         return SectionDock(items: items, selection: selection.rawValue, identifier: "projects.section") { id in
@@ -195,7 +195,7 @@ struct ProjectScreen: View {
         if model.terminals.session(id) != nil {
             terminal = TerminalRoute(sessionId: id)
         } else {
-            model.notices.show(String(localized: "This terminal is not available."))
+            model.notices.show(String(localized: "This session is not available."))
         }
         return .handled
     }

@@ -49,16 +49,16 @@ struct TerminalsHome: View {
         .overlay { emptyContent(placeholder) }
         .animation(theme.motion.fade, value: placeholder)
         .animation(theme.motion.soft, value: computers.flatMap { $0.folders.map(\.id) })
-        .tabPage("Terminals")
+        .tabPage("Sessions")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                IconButton(title: "New terminal", symbol: "plus", identifier: "terminals.new", size: 32) {
+                IconButton(title: "New session", symbol: "plus", identifier: "terminals.new", size: 32) {
                     newTerminal = NewTerminalRequest()
                 }
             }
             .sharedBackgroundVisibility(.hidden)
         }
-        .pageSearch($query, prompt: Text("Search terminals"))
+        .pageSearch($query, prompt: Text("Search sessions"))
         .refreshable { await store.refresh() }
         .navigationDestination(for: TerminalRoute.self) { route in
             TerminalScreen(sessionId: route.sessionId)
@@ -135,7 +135,7 @@ struct TerminalsHome: View {
             Button("Leave", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { prompt = .leave(session) }
         }
         if session.canClose {
-            Button("Close terminal", systemImage: "xmark.circle", role: .destructive) { prompt = .closing(session) }
+            Button("Close session", systemImage: "xmark.circle", role: .destructive) { prompt = .closing(session) }
         }
     }
 
@@ -200,7 +200,7 @@ private struct ComputerHeader: View {
             }
             if let newTerminal {
                 IconButton(
-                    title: "New terminal", symbol: "plus", identifier: "terminals.group.new.\(AccessibilityIdentifier.token(group.id))", size: 28,
+                    title: "New session", symbol: "plus", identifier: "terminals.group.new.\(AccessibilityIdentifier.token(group.id))", size: 28,
                     action: newTerminal,
                 )
                 .accessibilityValue(Text(verbatim: group.title))
@@ -249,14 +249,14 @@ private struct FolderHeader: View {
         .contentShape(Rectangle())
         .contextMenu {
             if let newTerminal {
-                Button("New terminal here", systemImage: "plus", action: newTerminal)
+                Button("New session here", systemImage: "plus", action: newTerminal)
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityActions {
             if let newTerminal {
-                Button("New terminal here", action: newTerminal)
+                Button("New session here", action: newTerminal)
             }
         }
         .accessibilityIdentifier("terminals.folder.\(AccessibilityIdentifier.token(folder.id))")

@@ -129,7 +129,7 @@ public enum DosiWords {
 
     static func target(_ target: DosiTarget) -> String {
         switch target.kind {
-        case .terminals: String(localized: "the terminals", bundle: .module)
+        case .terminals: String(localized: "the sessions", bundle: .module)
         case .projects: String(localized: "the projects", bundle: .module)
         default: target.value
         }

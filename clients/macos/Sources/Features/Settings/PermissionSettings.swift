@@ -62,7 +62,7 @@ struct PermissionsGroup: View {
     private var notificationsLine: String? {
         switch notifications {
         case nil: nil
-        case .notDetermined: String(localized: "When a terminal waits or finishes")
+        case .notDetermined: String(localized: "When an agent waits or finishes")
         case .denied: String(localized: "Off")
         default: String(localized: "On")
         }

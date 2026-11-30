@@ -22,7 +22,7 @@ struct LauncherModes: View {
                         ),
                         ModeRow.Option(
                             id: LauncherMenu.chat, label: String(localized: "Chat"),
-                            detail: String(localized: "It works in the chat of the terminal, in a conversation of its own."),
+                            detail: String(localized: "It works in the chat, in a conversation of its own."),
                             caution: false,
                         ),
                     ],

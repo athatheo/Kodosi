@@ -62,7 +62,7 @@ ListGroup {
             : qsTr("Shows its work as the agent is set up.")
     }
 
-    footer: qsTr("New terminals start with these. What you choose in the launcher changes them too.")
+    footer: qsTr("New sessions start with these. What you choose in the launcher changes them too.")
     onVisibleChanged: loadModels()
     onAgentChanged: loadModels()
 

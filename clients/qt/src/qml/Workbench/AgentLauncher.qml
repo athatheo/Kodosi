@@ -1103,7 +1103,7 @@ ColumnLayout {
                 width: parent.width
                 title: qsTr("Opens in")
                 options: [{ id: "terminal", label: qsTr("Terminal"), detail: qsTr("Its own app runs in the terminal."), caution: false },
-                    { id: "chat", label: qsTr("Chat"), detail: qsTr("It works in the chat of the terminal, in a conversation of its own."),
+                    { id: "chat", label: qsTr("Chat"), detail: qsTr("It works in the chat, in a conversation of its own."),
                         caution: false }]
                 current: root.chat ? "chat" : "terminal"
                 objectName: "launcher.view"

@@ -12,7 +12,7 @@ navigation:
   accessory key row above the keyboard adopts the terminal's theme, while the chat view follows
   the app's appearance.
 - The accessory key row never scrolls; its keys divide the available width evenly.
-- Haptics fire when one of your terminals starts waiting or finishes, and when you send a message.
+- Haptics fire when one of your sessions starts waiting or finishes, and when you send a message.
 - Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside
   what talking does, a stop key with a copper square in the place of the mic, and Send in its own
   place, whose ring fills during the pause that sends. Words that did not go out yet wait above it

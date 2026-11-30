@@ -147,11 +147,11 @@ fn remember(known: &mut VecDeque<String>, id: &str) -> bool {
 #[cfg(feature = "host")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ProviderSession {
+pub(super) struct ProviderConversation {
     pub conversation: String,
     pub agent: Agent,
     pub account: String,
-    pub session: Option<String>,
+    pub native_conversation_id: Option<String>,
     pub seen: u64,
 }
 
@@ -160,7 +160,7 @@ pub(super) struct ProviderSession {
 #[serde(rename_all = "camelCase")]
 pub(super) struct Saved {
     pub setup: AgentChoice,
-    pub sessions: Vec<ProviderSession>,
+    pub conversations: Vec<ProviderConversation>,
     pub on: bool,
 }
 
@@ -169,7 +169,7 @@ impl Default for Saved {
     fn default() -> Self {
         Self {
             setup: AgentChoice::default(),
-            sessions: Vec::new(),
+            conversations: Vec::new(),
             on: true,
         }
     }

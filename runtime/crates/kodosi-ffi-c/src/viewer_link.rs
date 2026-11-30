@@ -290,7 +290,7 @@ async fn stream_terminal(
                     Ok(Some(terminal::Frame::Control(terminal::ControlFrame::Closed { reason, final_sequence }))) => {
                         (reason, final_sequence)
                     }
-                    Ok(None) => (kodosi_runtime::text!("The connection to the terminal ended."), subscriber.next_sequence),
+                    Ok(None) => (kodosi_runtime::text!("The connection to the session ended."), subscriber.next_sequence),
                     Err(error) => (error.text(), subscriber.next_sequence),
                 };
                 state.control(

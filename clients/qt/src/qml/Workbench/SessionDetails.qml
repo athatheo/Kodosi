@@ -73,7 +73,7 @@ KPopover {
                     readOnly: root.session.isOwner !== true
                     objectName: "panel.sessionDetails.name"
                     Accessible.id: objectName
-                    Accessible.name: qsTr("Terminal name")
+                    Accessible.name: qsTr("Session name")
                     Accessible.role: readOnly ? Accessible.StaticText : Accessible.EditableText
                     onEditingFinished: {
                         if (!readOnly && text.trim().length > 0 && text.trim() !== root.session.name)
@@ -199,7 +199,7 @@ KPopover {
 
         PlainLabel {
             color: KodosiTheme.inkMuted
-            text: qsTr("The terminal keeps running. The owner can share it with you again.")
+            text: qsTr("The session keeps running. The owner can share it with you again.")
             width: 340
             wrapMode: Text.WordWrap
         }

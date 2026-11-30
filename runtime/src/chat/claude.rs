@@ -1638,7 +1638,7 @@ fn measure(chat: &mut Chat, usage: &Value) {
         if let Some(limits) =
             limits.filter(|limits| limits.as_array().is_some_and(|l| !l.is_empty()))
         {
-            facts.limits = crate::agents::claude_session(limits);
+            facts.limits = crate::agents::claude_limits(limits);
         }
         facts.cost = usage
             .pointer("/cost/usd")

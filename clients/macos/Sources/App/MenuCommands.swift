@@ -9,16 +9,16 @@ struct KodosiCommands: Commands {
                 .disabled(!dependencies.updater.started)
         }
         CommandGroup(replacing: .newItem) {
-            item("New Terminal", .newTerminal)
+            item("New Session", .newTerminal)
             item("Same Agent", .sameAgent)
             item("Quick Terminal", .quickTerminal)
             item("Resume a Conversation…", .resume)
             item("Go to…", .goTo)
         }
         CommandGroup(replacing: .saveItem) {
-            item("Close Terminal", .close)
+            item("Close Session", .close)
         }
-        CommandMenu("Terminal") {
+        CommandMenu("Session") {
             item("Details", .details)
             item("Zoom", .zoom)
             item("Minimize", .minimize)
@@ -30,12 +30,12 @@ struct KodosiCommands: Commands {
             item("My notes", .notes)
         }
         CommandMenu("Navigate") {
-            item("Previous Terminal", .previousTerminal)
-            item("Next Terminal", .nextTerminal)
-            item("Terminal on the Left", .leftTerminal)
-            item("Terminal on the Right", .rightTerminal)
-            item("Terminal Above", .upTerminal)
-            item("Terminal Below", .downTerminal)
+            item("Previous Session", .previousTerminal)
+            item("Next Session", .nextTerminal)
+            item("Session on the Left", .leftTerminal)
+            item("Session on the Right", .rightTerminal)
+            item("Session Above", .upTerminal)
+            item("Session Below", .downTerminal)
         }
         CommandGroup(replacing: .appSettings) {
             item("Settings…", .settings)

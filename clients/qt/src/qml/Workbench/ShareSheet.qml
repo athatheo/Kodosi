@@ -289,7 +289,7 @@ KPopover {
         PlainLabel {
             Layout.fillWidth: true
             visible: root.accountReady
-            text: qsTr("Everyone you share with can type, resize and close this terminal.")
+            text: qsTr("Everyone you share with gets full control of this session.")
             color: KodosiTheme.inkFaint
             font.pixelSize: KodosiTheme.fontCaption
             wrapMode: Text.WordWrap

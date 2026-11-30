@@ -20,13 +20,13 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     public async Task<Session> OwnerAsync(Guid id, Guid userId, CancellationToken ct)
     {
         var session = await AuthorizedAsync(id, userId, ct);
-        return session.OwnerUserId == userId ? session : throw ApiException.Forbidden("Only the owner can change this terminal.");
+        return session.OwnerUserId == userId ? session : throw ApiException.Forbidden("Only the owner can change this session.");
     }
 
     public async Task<Session> HostAsync(Guid id, Guid userId, string deviceId, CancellationToken ct)
     {
         var session = await OwnerAsync(id, userId, ct);
-        return session.HostDeviceId == deviceId ? session : throw ApiException.Forbidden("Only the computer that hosts this terminal can change it.");
+        return session.HostDeviceId == deviceId ? session : throw ApiException.Forbidden("Only the computer that hosts this session can change it.");
     }
 
     public async Task<SessionDto> DescribeAsync(Session session, Guid viewer, CancellationToken ct) =>
@@ -38,7 +38,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         var listed = db.Sessions.Where(x => !x.Ended && usable.Contains(x.Id)
             && (x.CloseSignature == null || (x.OwnerUserId == userId && x.HostDeviceId == deviceId)));
         var sessions = await DescribeAsync(listed, userId, Limits.SessionCatalog + 1, ct);
-        if (sessions.Count > Limits.SessionCatalog) throw ApiException.Conflict("There are too many terminals to list.");
+        if (sessions.Count > Limits.SessionCatalog) throw ApiException.Conflict("There are too many sessions to list.");
         return sessions;
     }
 
@@ -73,8 +73,8 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     public async Task<SessionDto> CreateAsync(Guid userId, ApprovedDevice device, CreateSession body, CancellationToken ct)
     {
         Limits.Id(body.Id, "Terminal ID"); Limits.Id(body.IncarnationId, "Incarnation ID");
-        if (body.RestoredFrom == body.Id) throw ApiException.Invalid("A terminal cannot replace itself.");
-        if (body.HostDeviceId != device.Id) throw ApiException.Forbidden("Only the computer that hosts a terminal can add it.");
+        if (body.RestoredFrom == body.Id) throw ApiException.Invalid("A session cannot replace itself.");
+        if (body.HostDeviceId != device.Id) throw ApiException.Forbidden("Only the computer that hosts a session can add it.");
         var existing = await db.Sessions.SingleOrDefaultAsync(x => x.Id == body.Id, ct);
         if (existing is not null)
         {
@@ -84,9 +84,9 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         }
         var live = db.Sessions.Where(x => x.OwnerUserId == userId && !x.Ended);
         if (await live.CountAsync(x => x.CloseSignature == null, ct) >= Limits.MaxSessionsPerUser)
-            throw ApiException.Conflict("You have too many terminals.");
+            throw ApiException.Conflict("You have too many sessions.");
         if (await live.CountAsync(ct) >= Limits.MaxLiveSessionsPerUser)
-            throw ApiException.Conflict("Too many of your terminals wait to close on offline computers. Remove the computers that do not come back.");
+            throw ApiException.Conflict("Too many of your sessions wait to close on offline computers. Remove the computers that do not come back.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (body.ProjectId is { } projectId)
         {
@@ -129,7 +129,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         }
         var session = await OwnerAsync(id, userId, ct); Incarnation(session, body.IncarnationId);
         if (body.Choice.History != await ProjectHistoryAsync(body.ProjectId, ct))
-            throw ApiException.Conflict("The project of this terminal changed; refresh before retrying.");
+            throw ApiException.Conflict("This session's project changed; refresh before retrying.");
         var signature = ProjectSignature(session, device, body);
         var before = await TerminalAccess.PeopleAsync(db, id, ct);
         if (session.ProjectId != body.ProjectId) await db.SessionMembers.Where(x => x.SessionId == id).ExecuteDeleteAsync(ct);
@@ -147,14 +147,14 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     public async Task<SessionDto> ShareAsync(Guid id, Guid userId, string deviceId, ShareSession body, CancellationToken ct)
     {
         var session = await HostAsync(id, userId, deviceId, ct); Match(session, body.IncarnationId, body.ExpectedRevision);
-        if (session.ProjectId is not null) throw ApiException.Conflict("This terminal is shared with its project. Remove it from the project to share it with friends.");
+        if (session.ProjectId is not null) throw ApiException.Conflict("This session is shared with its project. Remove it from the project to share it with friends.");
         if (body.UserIds is null || body.UserIds.Length > Limits.MaxSessionMembers || body.UserIds.Any(x => x == Guid.Empty || x == userId))
             throw ApiException.Invalid($"Choose up to {Limits.MaxSessionMembers} friends, excluding yourself.");
         var selected = body.UserIds.ToHashSet();
         var most = (await plans.LimitsAsync(db, userId, ct)).SharePeople;
         if (selected.Count > most) throw ApiException.OverLimit("sharePeople", most, $"You can share a terminal with at most {Limits.Count(most, "person", "people")}.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!selected.SetEquals(await LockFriendshipsAsync(userId, [.. selected], ct))) throw ApiException.Forbidden("Share a terminal only with accepted friends.");
+        if (!selected.SetEquals(await LockFriendshipsAsync(userId, [.. selected], ct))) throw ApiException.Forbidden("Share a session only with accepted friends.");
         var existing = await db.SessionMembers.Where(x => x.SessionId == id).ToListAsync(ct);
         if (selected.SetEquals(existing.Select(x => x.UserId))) return await DescribeAsync(session, userId, ct);
         var affected = existing.Select(x => x.UserId).Union(selected).Append(userId).ToArray();
@@ -170,8 +170,8 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     public async Task LeaveAsync(Guid id, Guid userId, LeaveSession body, CancellationToken ct)
     {
         var session = await AuthorizedAsync(id, userId, ct); Match(session, body.IncarnationId, body.ExpectedRevision);
-        if (session.OwnerUserId == userId) throw ApiException.Invalid("You cannot leave your own terminal.");
-        if (session.ProjectId is not null) throw ApiException.Conflict("Leave the project to leave its shared terminals.");
+        if (session.OwnerUserId == userId) throw ApiException.Invalid("You cannot leave your own session.");
+        if (session.ProjectId is not null) throw ApiException.Conflict("Leave the project to leave its shared sessions.");
         var member = await db.SessionMembers.SingleOrDefaultAsync(x => x.SessionId == id && x.UserId == userId, ct) ?? throw ApiException.Missing();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.SessionMembers.Remove(member);
@@ -258,7 +258,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     {
         var choice = body.Choice;
         if (choice.DeviceId != device.Id) throw ApiException.Forbidden("The device that sends the project must sign it.");
-        if (choice.Sequence <= session.ProjectSequence) throw ApiException.Conflict("The project of this terminal changed; refresh before retrying.");
+        if (choice.Sequence <= session.ProjectSequence) throw ApiException.Conflict("This session's project changed; refresh before retrying.");
         var signature = Limits.Base64(choice.Signature, "Project signature", IdentityWireFormat.MlDsa65SignatureLength);
         var signed = Proofs.TerminalProject(session.OwnerUserId, session.Id, session.IncarnationId, body.ProjectId, choice.History, choice.Sequence, device.Id);
         return SignatureVerifier.Verify(device.SigningPublicKey, signed, signature) ? signature : throw ApiException.Forbidden("Invalid project signature.");
@@ -268,7 +268,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     {
         if (project is null) return "";
         var newest = await db.ProjectKeyStates.AsNoTracking().Where(x => x.ProjectId == project).OrderByDescending(x => x.Version).Select(x => x.Body).FirstOrDefaultAsync(ct);
-        return newest is null ? throw ApiException.Conflict("The project of this terminal changed; refresh before retrying.") : Convert.ToHexStringLower(SHA256.HashData(newest));
+        return newest is null ? throw ApiException.Conflict("This session's project changed; refresh before retrying.") : Convert.ToHexStringLower(SHA256.HashData(newest));
     }
 
     internal static void LeaveProject(Session session)
@@ -286,9 +286,9 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     }
 
     internal static void Incarnation(Session session, Guid expected)
-    { if (expected == Guid.Empty || session.IncarnationId != expected) throw ApiException.Conflict("This terminal was replaced."); }
+    { if (expected == Guid.Empty || session.IncarnationId != expected) throw ApiException.Conflict("This session was replaced."); }
     internal static void Match(Session session, Guid incarnation, long revision)
-    { Incarnation(session, incarnation); if (session.AuthorizationRevision != revision) throw ApiException.Conflict("The sharing of this terminal changed; refresh before retrying."); }
+    { Incarnation(session, incarnation); if (session.AuthorizationRevision != revision) throw ApiException.Conflict("The sharing of this session changed; refresh before retrying."); }
 
     public sealed record SessionDto(Guid Id, Guid IncarnationId, string Name, Guid OwnerUserId, string OwnerName,
         string HostDeviceId, string HostName, Guid? ProjectId, string? ProjectName, Guid[] SharedWith, long AuthorizationRevision, bool HostOnline,

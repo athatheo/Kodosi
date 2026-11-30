@@ -5,8 +5,8 @@
 <h3 align="center">一款为你、你的编程 Agent 和好友准备的终端应用。</h3>
 
 <p align="center">
-  随时看到所有电脑上哪个 Agent 需要你，在终端旁查看它构建的内容，<br>
-  还能和好友在共享终端中一起工作。端到端加密，开源。
+  随时看到所有电脑上哪个 Agent 需要你，在会话旁查看它构建的内容，<br>
+  还能和好友在共享会话中一起工作。端到端加密，开源。
 </p>
 
 <p align="center">
@@ -36,22 +36,22 @@
 
 ### 看看哪个 Agent 需要你
 
-Claude Code、Codex 等编程 Agent 经常会暂停下来等待你的输入。Kodosi 将你所有电脑上的终端汇聚在同一个窗口中，每个终端都会清晰显示其中的 Agent 是在工作中、等待你的操作、已完成还是已失败。通知只会发送到你当前正在使用的设备，包括你的手机。各个 Agent 均直接通过自身的 CLI 运行，继续使用它们原有的设置和账号。
+Claude Code、Codex 等编程 Agent 经常会暂停下来等待你的输入。Kodosi 将你所有电脑上的会话汇聚在同一个窗口中，每个会话都会清晰显示其中的 Agent 是在工作中、等待你的操作、已完成还是已失败。通知只会发送到你当前正在使用的设备，包括你的手机。各个 Agent 均直接通过自身的 CLI 运行，继续使用它们原有的设置和账号。
 
 ### 问问有哪些事需要你处理
 
-Dosi 是专门统筹其他 Agent 的 Agent。它会检查你的各个终端，汇总哪些事项正在等你处理，并在你做出决定后直接在终端里代为回复。
+Dosi 是专门统筹其他 Agent 的 Agent。它会检查你的各个会话，汇总哪些事项正在等你处理，并在你做出决定后直接在会话里代为回复。
 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../media/dosi-still.webp">
-    <img src="../media/dosi.webp" width="900" alt="当被问到有哪些事需要处理时，Dosi 检查各个终端，汇报 checkout 正在等待批准，并询问是否允许。">
+    <img src="../media/dosi.webp" width="900" alt="当被问到有哪些事需要处理时，Dosi 检查各个会话，汇报 checkout 正在等待批准，并询问是否允许。">
   </picture>
 </p>
 
 ### 查看 Agent 构建的内容
 
-计划、网页和文档会直接在终端旁的画布上打开。你、好友以及 Agent 可以同时协作编辑实时文档。
+计划、网页和文档会直接在会话旁的画布上打开。你、好友以及 Agent 可以同时协作编辑实时文档。
 
 <p align="center">
   <picture>
@@ -62,13 +62,13 @@ Dosi 是专门统筹其他 Agent 的 Agent。它会检查你的各个终端，�
 
 ### 一起协作
 
-你可以将正在运行的终端共享给好友，也可以把终端、聊天和任务整合到同一个项目中，供大家和各自的 Agent 一起协作。
+你可以将正在运行的会话共享给好友，也可以把会话、聊天和任务整合到同一个项目中，供大家和各自的 Agent 一起协作。
 
-<p align="center"><img src="../media/project.webp" width="900" alt="一个包含共享终端以及人与 Agent 对话的项目。"></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="一个包含共享会话以及人与 Agent 对话的项目。"></p>
 
 ### 私密且开放
 
-终端和项目均采用抗量子端到端加密，后端无法读取其中的内容。Kodosi 是开源软件，你也可以自行部署服务器。
+会话和项目均采用抗量子端到端加密，后端无法读取其中的内容。Kodosi 是开源软件，你也可以自行部署服务器。
 [安全](SECURITY.md) · [自行托管](../SELF-HOSTING.md)（英文）
 
 ## 获取 Kodosi

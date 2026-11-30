@@ -118,7 +118,7 @@ Item {
             objectName: "canvas.terminal"
             Accessible.role: Accessible.Button
             Accessible.name: qsTr("Side by side")
-            Accessible.description: qsTr("Shows the terminal beside its canvas")
+            Accessible.description: qsTr("Shows the session beside its canvas")
             onClicked: root.wideChosen(false)
         }
     }

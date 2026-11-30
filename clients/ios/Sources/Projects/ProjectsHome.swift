@@ -65,9 +65,9 @@ struct ProjectsHome: View {
             }
         } message: { project in
             if projects.isOwner(of: project.id) {
-                Text("Its conversation and sharing end. Terminals keep running.")
+                Text("Its conversation and sharing end. Sessions keep running.")
             } else {
-                Text("You lose its terminals and conversation until someone invites you again.")
+                Text("You lose its sessions and conversation until someone invites you again.")
             }
         }
         .navigationDestination(for: ProjectRoute.self) { ProjectScreen(projectId: $0.projectId) }
@@ -166,7 +166,7 @@ struct ProjectsHome: View {
         case .noProjects:
             EmptyState(
                 title: "Make your first project",
-                message: "A project gathers terminals from any folder and computer, with its tasks and repositories. Invite friends when you want.",
+                message: "A project gathers sessions from any folder and computer, with its tasks and repositories. Invite friends when you want.",
             ) {
                 ProjectSigil(key: "kodosi", size: 64)
             } actions: {
@@ -184,7 +184,7 @@ struct ProjectsHome: View {
     private var facts: String {
         guard !projects.entries.isEmpty else { return "" }
         let shared = model.terminals.sessions.count { $0.projectId != nil && $0.status != .closing }
-        return "\(Counted.projects(projects.entries.count)) · " + String(localized: "\(shared) shared terminals")
+        return "\(Counted.projects(projects.entries.count)) · " + String(localized: "\(shared) shared sessions")
     }
 
     private func openCreated() {

@@ -228,7 +228,7 @@ internal static partial class ConnectionEndpoints
         }
         catch (Exception error) when (!ct.IsCancellationRequested && (error is OperationCanceledException || Failures.IsDatabaseUnavailable(error)))
         {
-            return new ApiException(503, "The server could not check this terminal; try again.");
+            return new ApiException(503, "The server could not check this session; try again.");
         }
     }
 

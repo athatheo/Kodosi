@@ -157,7 +157,7 @@ fn kodosi(words: &[String]) -> Option<Shown> {
         .collect::<Vec<_>>();
     let (group, rest) = words.split_first()?;
     match *group {
-        "terminal" => terminal(rest),
+        "session" => session(rest),
         "project" => project(rest),
         "agent" => Some(simple(DosiAction::Look, DosiTargetKind::Agent, None, None)),
         "dosi" if rest.first() == Some(&"ask") => Some(Shown::Hidden),
@@ -225,7 +225,7 @@ impl<'a> Parsed<'a> {
     }
 }
 
-fn terminal(words: &[&str]) -> Option<Shown> {
+fn session(words: &[&str]) -> Option<Shown> {
     let (verb, rest) = words.split_first()?;
     let valued = [
         "name",

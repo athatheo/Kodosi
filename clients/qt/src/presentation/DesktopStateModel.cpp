@@ -170,7 +170,7 @@ bool DesktopStateModel::stageSession(const QString& id, bool revealStage)
         return false;
     const auto effects = step(showing(id));
     if (!m_staged.contains(id)) {
-        m_error = tr("Six terminals are open. Minimize one to open another.");
+        m_error = tr("Six sessions are open. Minimize one to open another.");
         emit lastErrorChanged();
         return false;
     }

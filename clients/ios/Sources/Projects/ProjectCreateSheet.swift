@@ -31,7 +31,7 @@ struct ProjectCreateSheet: View {
                             .onSubmit(create)
                             .accessibilityLabel(Text("Project name"))
                             .accessibilityIdentifier("projects.create.name")
-                        Text("Everyone in the project shares its conversation. Your terminals in it go to your friends.")
+                        Text("Everyone in the project shares its conversation. Your sessions in it go to your friends.")
                             .appTextStyle(.caption).fontWeight(.regular)
                             .foregroundStyle(theme.colors.inkFaint)
                             .multilineTextAlignment(.center)

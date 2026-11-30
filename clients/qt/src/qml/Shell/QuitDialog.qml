@@ -33,7 +33,7 @@ KDialog {
 
     PlainLabel {
         color: KodosiTheme.inkMuted
-        text: root.restart ? qsTr("%n running programs stop.", "", root.terminals) : qsTr("%n terminals on this computer stop. They start again when Kodosi opens.", "", root.terminals)
+        text: root.restart ? qsTr("%n running programs stop.", "", root.terminals) : qsTr("%n sessions on this computer stop. They start again when Kodosi opens.", "", root.terminals)
         width: 340
         wrapMode: Text.WordWrap
     }

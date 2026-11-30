@@ -21,7 +21,7 @@ const INPUT_WINDOW: usize = 16;
 pub(super) async fn attach(root: &Path, session: Uuid) -> Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(Error::Invalid(
-            "`kodosi terminal attach` needs an interactive terminal.".into(),
+            "`kodosi session attach` needs an interactive terminal.".into(),
         ));
     }
     let mut client =

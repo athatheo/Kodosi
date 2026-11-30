@@ -93,7 +93,7 @@ private struct TerminalPrompts: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: renaming) { session in
-                RenameSheet(title: "Rename terminal", field: "Name", name: session.name, identifier: "terminal.rename") { name in
+                RenameSheet(title: "Rename session", field: "Name", name: session.name, identifier: "terminal.rename") { name in
                     model.terminals.rename(session, to: name)
                 }
             }
@@ -103,7 +103,7 @@ private struct TerminalPrompts: ViewModifier {
                 titleVisibility: .visible,
                 presenting: prompt,
             ) { current in
-                Button("Close terminal", role: .destructive) {
+                Button("Close session", role: .destructive) {
                     model.terminals.close(current.session)
                     onEnd()
                 }
@@ -128,14 +128,14 @@ private struct TerminalPrompts: ViewModifier {
                 }
                 .accessibilityIdentifier("terminal.offline.close")
             }
-            .confirmationDialog("Leave this terminal?", isPresented: leaving, titleVisibility: .visible, presenting: prompt) { current in
+            .confirmationDialog("Leave this session?", isPresented: leaving, titleVisibility: .visible, presenting: prompt) { current in
                 Button("Leave", role: .destructive) {
                     model.terminals.leave(current.session)
                     onEnd()
                 }
                 .accessibilityIdentifier("terminal.leave.confirm")
             } message: { _ in
-                Text("You lose access until the owner shares it again. The terminal keeps running.")
+                Text("You lose access until the owner shares it again. The session keeps running.")
             }
     }
 }

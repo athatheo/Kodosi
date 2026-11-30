@@ -116,7 +116,7 @@ final class TerminalStore {
     private func receiveSnapshot(_ event: RuntimeEvent) throws {
         let received: [RuntimeSession] = try event.value("sessions")
         guard Set(received.map(\.id)).count == received.count else {
-            throw RuntimeError.invalidResponse(String(localized: "Kodosi got a terminal list it cannot read."))
+            throw RuntimeError.invalidResponse(String(localized: "Kodosi got a session list it cannot read."))
         }
         revision += 1
         guard !loaded || received != sessions else { return }

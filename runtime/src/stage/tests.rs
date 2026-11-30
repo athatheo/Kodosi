@@ -103,7 +103,7 @@ fn with_canvas(id: &str) -> Value {
     json!({"id": id, "owner": "ana", "host": "mini", "showsCanvas": true})
 }
 
-/// An app in the grid with the terminals `ids` on its stage, the last one selected.
+/// An app in the grid with the sessions `ids` on its stage, the last one selected.
 fn grid_of(ids: &[&str]) -> App {
     let mut app = App::new();
     assert_eq!(app.lay_out("grid"), []);

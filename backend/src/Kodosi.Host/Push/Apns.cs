@@ -143,7 +143,7 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
             ("done", _) => "finished",
             _ => "failed",
         };
-        return (agent is null ? $"A terminal {sentence}" : $"%@ {sentence}", agent);
+        return (agent is null ? $"An agent {sentence}" : $"%@ {sentence}", agent);
     }
 
     private string Token()

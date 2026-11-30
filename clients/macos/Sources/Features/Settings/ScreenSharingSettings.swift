@@ -20,7 +20,7 @@ struct ScreenSharingGroup: View {
 
     private var footer: LocalizedStringKey {
         guard allowed else {
-            return "Your phone and your other computers can show this Mac's screen on the canvas of its terminals."
+            return "Your phone and your other computers can show this Mac's screen on the canvas of its sessions."
         }
         return """
         A separate part of Kodosi records and controls this Mac for them, so the programs in your terminals do not get these \

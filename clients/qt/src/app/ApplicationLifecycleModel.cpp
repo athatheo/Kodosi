@@ -276,8 +276,8 @@ QString ApplicationLifecycleModel::describe(const OutdatedHost& host)
                   "Stop it in its terminal and start it again.")
             .arg(host.pid);
     }
-    return tr("The earlier version of Kodosi still runs %n terminals in the background. "
-              "Restart it to use the update. Its terminals end.",
+    return tr("The earlier version of Kodosi still runs %n sessions in the background. "
+              "Restart it to use the update. Its sessions end.",
         nullptr, static_cast<int>(host.terminals));
 }
 

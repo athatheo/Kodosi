@@ -89,8 +89,8 @@ impl Error {
         match self {
             Self::Busy => text!("Kodosi is busy. Try again."),
             Self::Stopped => text!("Kodosi has stopped."),
-            Self::NotFound => text!("This terminal is not available."),
-            Self::Stale => text!("The terminal or the account changed. Try again."),
+            Self::NotFound => text!("This session is not available."),
+            Self::Stale => text!("The session or the account changed. Try again."),
             Self::Invalid(words) | Self::Other(words) => text::Text::plain(words.clone()),
             Self::Refused(text)
             | Self::NotAllowed(text)
@@ -139,7 +139,7 @@ impl From<kodosi_pty::KodosiError> for Error {
             kodosi_pty::KodosiError::Io(error) => Self::Io(error),
             error @ kodosi_pty::KodosiError::Spawn(_) => Self::Other(error.to_string()),
             kodosi_pty::KodosiError::NoFreePty => Self::Text(text!(
-                "This computer cannot open more terminals. Close a terminal and try again."
+                "This computer cannot open more sessions. Close a session and try again."
             )),
         }
     }

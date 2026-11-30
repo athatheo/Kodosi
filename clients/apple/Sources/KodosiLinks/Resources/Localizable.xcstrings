@@ -625,6 +625,58 @@
         }
       }
     },
+    "The link comes from a canvas. Open it only if you trust it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Link stammt aus einem Canvas. Öffne ihn nur, wenn du ihm vertraust."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο σύνδεσμος προέρχεται από ένα canvas. Ανοίξτε τον μόνο αν τον εμπιστεύεστε."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El enlace viene de un lienzo. Ábrelo solo si confías en él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le lien provient d'un canvas. Ouvrez-le seulement si vous lui faites confiance."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il link arriva da un canvas. Aprilo solo se ti fidi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリンクはキャンバスから来たものです。信頼できる場合にのみ開いてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 링크는 캔버스에서 왔어요. 믿을 수 있을 때만 여세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此链接来自画布。仅在你信任它时打开。"
+          }
+        }
+      }
+    },
     "The link comes from terminal output. Open it only if you trust it." : {
       "localizations" : {
         "de" : {
@@ -673,58 +725,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此链接来自终端输出。仅在你信任它时打开。"
-          }
-        }
-      }
-    },
-    "The link comes from the canvas of a terminal. Open it only if you trust it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Link stammt aus dem Canvas eines Terminals. Öffne ihn nur, wenn du ihm vertraust."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ο σύνδεσμος προέρχεται από το canvas ενός τερματικού. Ανοίξτε τον μόνο αν τον εμπιστεύεστε."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El enlace viene del lienzo de un terminal. Ábrelo solo si confías en él."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le lien provient du canvas d'un terminal. Ouvrez-le seulement si vous lui faites confiance."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il link arriva dal canvas di un terminale. Aprilo solo se ti fidi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このリンクはターミナルのキャンバスから来たものです。信頼できる場合にのみ開いてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 링크는 터미널의 캔버스에서 왔어요. 믿을 수 있을 때만 여세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此链接来自某个终端的画布。仅在你信任它时打开。"
           }
         }
       }

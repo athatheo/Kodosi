@@ -1,8 +1,8 @@
 //! Chat adapter for Antigravity CLI over the Agent Client Protocol (ACP).
 //!
 //! Antigravity CLI has no extension interface for its terminal app to report through, so its chat
-//! runs a session of its own: `kodosi acp` runs `agy acp` in the terminal and forwards raw ACP
-//! messages here; this adapter drives the session lifecycle and translates updates and permission
+//! runs a conversation of its own: `kodosi acp` runs `agy acp` in the terminal and forwards raw ACP
+//! messages here; this adapter drives the conversation lifecycle and translates updates and permission
 //! responses. Field parsing is lenient so schema changes across agent updates degrade gracefully
 //! instead of breaking chat.
 
@@ -41,7 +41,7 @@ pub(super) struct Antigravity {
     offers: Offers,
     folder: String,
     start: Value,
-    session: Option<String>,
+    conversation: Option<String>,
     starting: bool,
     turn: Option<Turn>,
     items: HashMap<String, String>,
@@ -142,9 +142,9 @@ impl Antigravity {
             };
         });
         match words(&self.start, "resume") {
-            Some(session) if self.offers.loads => {
-                let params = self.session_params(json!({"sessionId": session}));
-                self.session = Some(session);
+            Some(conversation) if self.offers.loads => {
+                let params = self.session_params(json!({"sessionId": conversation}));
+                self.conversation = Some(conversation);
                 self.call("session:load", "session/load", params);
             }
             _ => {
@@ -163,8 +163,8 @@ impl Antigravity {
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
         match (tag, result) {
             ("session", Some(result)) => {
-                if let Some(session) = words(result, "sessionId") {
-                    self.session = Some(session);
+                if let Some(conversation) = words(result, "sessionId") {
+                    self.conversation = Some(conversation);
                 }
                 self.starting = false;
                 self.finish_writing(chat);
@@ -195,27 +195,27 @@ impl Antigravity {
                     note: ChatNote::SignedOut,
                 },
             );
-            self.session = None;
+            self.conversation = None;
             self.calls.push_back(json!({"m": SIGN_IN}));
             return;
         }
         if name == "load" {
             chat.reset();
             let params = self.session_params(json!({}));
-            self.session = None;
+            self.conversation = None;
             self.starting = true;
             self.call("session:new", "session/new", params);
             return;
         }
         failed(chat, event, at);
-        self.session = None;
+        self.conversation = None;
     }
 
-    /// Applies CLI startup choices (`mode`, `model`, `effort`) that differ from the session's
+    /// Applies CLI startup choices (`mode`, `model`, `effort`) that differ from the conversation's
     /// current values and are offered by this account. Unavailable modes (such as `auto`) are
     /// ignored rather than failing startup.
     fn choose(&mut self, result: &Value) {
-        let Some(session) = self.session.clone() else {
+        let Some(conversation) = self.conversation.clone() else {
             return;
         };
         if let Some(mode) = self.start.get("mode").and_then(Value::as_str) {
@@ -226,7 +226,7 @@ impl Antigravity {
                 self.call(
                     "mode",
                     "session/set_mode",
-                    json!({"sessionId": session, "modeId": mode}),
+                    json!({"sessionId": conversation, "modeId": mode}),
                 );
             }
         }
@@ -234,29 +234,29 @@ impl Antigravity {
             && text(&option, "currentValue") != model
             && (offers(&option, &model) || self.models.contains(&model))
         {
-            self.set("option:model", &session, &option, &model);
+            self.set("option:model", &conversation, &option, &model);
             return;
         }
         self.choose_effort();
     }
 
     fn choose_effort(&mut self) {
-        if let (Some(session), Some(effort), Some(option)) = (
-            self.session.clone(),
+        if let (Some(conversation), Some(effort), Some(option)) = (
+            self.conversation.clone(),
             words(&self.start, "effort"),
             self.effort_option(),
         ) && text(&option, "currentValue") != effort
             && offers(&option, &effort)
         {
-            self.set("option:effort", &session, &option, &effort);
+            self.set("option:effort", &conversation, &option, &effort);
         }
     }
 
-    fn set(&mut self, tag: &str, session: &str, option: &Value, value: &str) {
+    fn set(&mut self, tag: &str, conversation: &str, option: &Value, value: &str) {
         self.call(
             tag,
             "session/set_config_option",
-            json!({"sessionId": session, "configId": text(option, "id"), "value": value}),
+            json!({"sessionId": conversation, "configId": text(option, "id"), "value": value}),
         );
     }
 
@@ -334,12 +334,12 @@ impl Antigravity {
     }
 
     fn cancel(&mut self) -> Option<Value> {
-        let session = self.session.clone()?;
+        let conversation = self.conversation.clone()?;
         self.turn.as_mut()?.stopped = true;
         Some(json!({
             "tag": "stop",
             "m": "session/cancel",
-            "p": {"sessionId": session},
+            "p": {"sessionId": conversation},
             "notify": true,
         }))
     }
@@ -368,9 +368,9 @@ impl Antigravity {
         let params = event.get("p").unwrap_or(&Value::Null);
         if text(event, "m") != "session/update"
             || self
-                .session
+                .conversation
                 .as_deref()
-                .is_some_and(|session| text(params, "sessionId") != session)
+                .is_some_and(|conversation| text(params, "sessionId") != conversation)
         {
             return Vec::new();
         }
@@ -409,7 +409,7 @@ impl Antigravity {
         Vec::new()
     }
 
-    /// Appends `user_message_chunk` history during session load: the person's words, and a picture
+    /// Appends `user_message_chunk` history while a conversation loads: the person's words, and a picture
     /// for each image. Ignored during an active turn because `begin()` already recorded the outgoing
     /// user message.
     fn told(&mut self, chat: &mut Chat, update: &Value, at: u64) {
@@ -706,10 +706,10 @@ impl Antigravity {
             "/effort" => self.effort_option(),
             _ => None,
         };
-        if let (Some(option), Some(session), false) =
-            (option, self.session.clone(), value.trim().is_empty())
+        if let (Some(option), Some(conversation), false) =
+            (option, self.conversation.clone(), value.trim().is_empty())
         {
-            self.set("option", &session, &option, value.trim());
+            self.set("option", &conversation, &option, value.trim());
             return;
         }
         chat.queue(line.to_owned(), None, Vec::new());
@@ -777,7 +777,7 @@ impl Agent for Antigravity {
     }
 
     fn conversation(&self) -> Option<&str> {
-        self.session.as_deref()
+        self.conversation.as_deref()
     }
 
     fn works_in(&self) -> TerminalFace {
@@ -885,7 +885,7 @@ impl Agent for Antigravity {
                 .is_none_or(|asked| asked.questions.is_empty())
         });
         let ready = self.linked && !self.starting && self.turn.is_none() && !waits;
-        let (true, Some(session)) = (ready, self.session.clone()) else {
+        let (true, Some(conversation)) = (ready, self.conversation.clone()) else {
             return commands;
         };
         let next = self
@@ -909,7 +909,7 @@ impl Agent for Antigravity {
         commands.push(json!({
             "tag": format!("prompt:{}", self.sent),
             "m": "session/prompt",
-            "p": {"sessionId": session, "prompt": prompt},
+            "p": {"sessionId": conversation, "prompt": prompt},
         }));
         self.turn = Some(Turn {
             at: crate::identity::now_ms(),

@@ -22,7 +22,7 @@ KPopover {
 
     function terminals(): var {
         return Models.Sessions.listedSessions.map(session => ({
-            id: "terminal." + session.id, group: qsTr("Terminals"), title: session.name, kind: "terminal", key: session.id,
+            id: "terminal." + session.id, group: qsTr("Sessions"), title: session.name, kind: "terminal", key: session.id,
             program: session.program, working: session.working, sign: session.sign, asks: session.asks, progress: session.progress,
             detail: [session.folderName, session.kind === "remote" ? session.hostLabel : ""].filter(part => !!part).join(" · ")
         }))
@@ -39,7 +39,7 @@ KPopover {
     function actions(): var {
         const group = qsTr("Actions")
         const list = [
-            { id: "action.terminal", group: group, title: qsTr("New terminal"), kind: "action", icon: "plus", tint: "#d98a5f" },
+            { id: "action.terminal", group: group, title: qsTr("New session"), kind: "action", icon: "plus", tint: "#d98a5f" },
             { id: "action.quickTerminal", group: group, title: qsTr("Quick terminal"), kind: "action", icon: "terminal", tint: "#d98a5f" },
             { id: "action.resume", group: group, title: qsTr("Resume a conversation"), kind: "action", icon: "history", tint: "#d9a441" }
         ]
@@ -140,7 +140,7 @@ KPopover {
                     PlainLabel {
                         id: placeholder
                         visible: query.text.length === 0
-                        text: qsTr("Go to a terminal, a project or a person")
+                        text: qsTr("Go to a session, a project or a person")
                         color: KodosiTheme.inkFaint
                         font.pixelSize: KodosiTheme.fontBody
                     }

@@ -118,7 +118,7 @@ impl Runtime {
             })
             .ok_or(Error::NotFound)?;
         let worktree = worktree
-            .ok_or_else(|| Error::Refused(text!("This terminal has no branch of its own.")))?;
+            .ok_or_else(|| Error::Refused(text!("This session has no branch of its own.")))?;
         let file = diff_file(&self.config.data_root, &worktree)
             .ok_or_else(|| Error::Invalid("The branch folder has no name.".to_owned()))?;
         Ok(async move {

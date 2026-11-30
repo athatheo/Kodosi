@@ -120,7 +120,7 @@ Item {
     }
     Accessible.id: objectName
     Accessible.role: Accessible.Pane
-    Accessible.name: qsTr("Canvas of %1").arg(session.name || qsTr("Terminal"))
+    Accessible.name: qsTr("Canvas of %1").arg(session.name || qsTr("Session"))
 
     onLoadKeyChanged: load()
     // Defer updates because onCurrentKeyChanged runs before dependent bindings (e.g. current,
@@ -166,7 +166,7 @@ Item {
     LinkDialog {
         id: linkReview
         objectName: "canvas.linkReview"
-        trust: qsTr("The link comes from the canvas of a terminal. Open it only if you trust it.")
+        trust: qsTr("The link comes from a canvas. Open it only if you trust it.")
 
         onCopyRequested: target => Models.DesktopFiles.copyText(target)
     }

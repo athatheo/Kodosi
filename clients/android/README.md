@@ -1,8 +1,8 @@
 # Kodosi for Android
 
-Native Android app for watching and controlling remote terminals, launching terminals on your
+Native Android app for watching and controlling remote sessions, launching sessions on your
 computers, and using projects, friends, and Dosi. It embeds the viewer build of the Rust runtime
-as a shared library and renders terminals from Ghostty's state without hosting local terminals.
+as a shared library and renders terminals from Ghostty's state without hosting local sessions.
 See [PRODUCT.md](PRODUCT.md) for product behavior and [DESIGN.md](DESIGN.md) for visual design.
 
 ## Prerequisites and setup
@@ -92,13 +92,13 @@ supplies `FirebaseOptions` directly and doesn't need the Google Services Gradle 
 The backend must have FCM HTTP v1 configured. After device approval, the app requests notification
 permission, registers with FCM by its Firebase installation ID, and passes that ID to the backend
 through the runtime. When FCM reports a new installation ID, WorkManager sends it to the backend
-once the phone is online. Push payloads only carry terminal IDs, agents, and states;
+once the phone is online. Push payloads only carry session IDs, agents, and states;
 human-readable names come from a bounded local cache. Never ship server service-account credentials
 in the app.
 
 ## Architecture overview
 
-Compose screens observe dedicated stores for account, terminals, projects, friends, Dosi, and
+Compose screens observe dedicated stores for account, sessions, projects, friends, Dosi, and
 canvas. `AppModel` owns the native runtime and dispatches ordered events; `CommandSink` correlates
 commands with replies and discards replies from another account. Application-scoped state survives
 Activity recreation, while Navigation3 persists lightweight navigation state only (not terminal or

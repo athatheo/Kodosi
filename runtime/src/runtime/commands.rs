@@ -38,11 +38,11 @@ const CONVERSATION_WAIT: Duration = Duration::from_secs(10);
 pub(super) const GO_ON: &str = "Continue";
 
 fn run_on_host() -> crate::text::Text {
-    text!("Start a program on the computer that hosts this terminal.")
+    text!("Start a program on the computer that hosts this session.")
 }
 #[cfg(not(feature = "host"))]
 pub(super) fn no_dosi() -> crate::text::Text {
-    text!("Dosi runs on the computer that hosts your terminals.")
+    text!("Dosi runs on the computer that hosts your sessions.")
 }
 
 impl Runtime {
@@ -169,7 +169,7 @@ impl Runtime {
             }
             #[cfg(not(feature = "host"))]
             Command::CreateSession { .. } => {
-                return Err(Error::Refused(text!("This device cannot start terminals.")));
+                return Err(Error::Refused(text!("This device cannot start sessions.")));
             }
             Command::RenameSession { .. } => self.rename(command)?,
             Command::Input { .. } => self.send_input(command)?,
@@ -227,7 +227,7 @@ impl Runtime {
             | Command::CanvasBrowse { .. }
             | Command::CanvasDocument { .. } => {
                 return Err(Error::Invalid(
-                    "Agents show files on the canvas of their own terminal.".to_owned(),
+                    "Agents show files on the canvas of their own session.".to_owned(),
                 ));
             }
             Command::Show { session_id, .. } => {
@@ -369,7 +369,7 @@ impl Runtime {
             | Command::AddAgentAccount { .. }
             | Command::ChooseAgent { .. }
             | Command::ListFolders { .. } => {
-                return Err(Error::Refused(text!("This device cannot start terminals.")));
+                return Err(Error::Refused(text!("This device cannot start sessions.")));
             }
             #[cfg(feature = "host")]
             Command::Sleep { .. } => self.sleep(command)?,
@@ -774,7 +774,7 @@ impl Runtime {
                 )
             })
             .ok_or_else(|| {
-                Error::Invalid("Use the canvas of a terminal on this computer.".to_owned())
+                Error::Invalid("Use the canvas of a session on this computer.".to_owned())
             })?;
         self.job_capacity()?;
         let command = command.clone();
@@ -928,7 +928,7 @@ impl Runtime {
         let from = from_session_id.as_deref().map(parse_id).transpose()?;
         if from == Some(id) {
             return Err(Error::Invalid(
-                "This is your own terminal. Send the message to another terminal.".to_owned(),
+                "This is your own session. Send the message to another session.".to_owned(),
             ));
         }
         let line = super::messages::message_line(&self.sender(from, agent.as_deref()), text);
@@ -1244,12 +1244,10 @@ impl Runtime {
             Command::LeaveSession { .. }
                 if self.hosts(&id) || self.remotes.get(&id).is_some_and(|entry| entry.is_owner) =>
             {
-                return Err(Error::Refused(text!("You cannot leave your own terminal.")));
+                return Err(Error::Refused(text!("You cannot leave your own session.")));
             }
             Command::HideSession { .. } if self.hosts(&id) => {
-                return Err(Error::Refused(text!(
-                    "This terminal runs on this computer."
-                )));
+                return Err(Error::Refused(text!("This session runs on this computer.")));
             }
             Command::HideSession { .. } if self.host_online(id) => {
                 return Err(Error::Text(self.computer_is(id, true)));
@@ -1270,7 +1268,7 @@ impl Runtime {
 
     fn require_owner(&self, id: Uuid) -> Result<()> {
         (self.hosts(&id) || self.remotes.get(&id).is_some_and(|entry| entry.is_owner))
-            .ok_or_else(|| Error::Refused(text!("Only the owner can change this terminal.")))
+            .ok_or_else(|| Error::Refused(text!("Only the owner can change this session.")))
     }
 
     #[cfg(feature = "host")]
@@ -2579,7 +2577,7 @@ async fn create_session(
         && (start.is_some() || agent.is_some() || resume.is_some() || prompt.is_some())
     {
         return Err(Error::Invalid(
-            "A terminal like another starts without a command, an agent, a conversation or a prompt."
+            "A session like another starts without a command, an agent, a conversation or a prompt."
                 .to_owned(),
         ));
     }
@@ -2806,7 +2804,7 @@ async fn read_conversation(
     }
     .ok_or_else(|| {
         Error::Invalid(
-            "The agent in this terminal reports no conversation to Kodosi. Read its screen without --conversation."
+            "The agent in this session reports no conversation to Kodosi. Read its screen without --conversation."
                 .to_owned(),
         )
     })

@@ -117,7 +117,7 @@ final class AppLock {
     }
 
     static func askOwner() async -> Answer {
-        let reason = String(localized: "Unlock Kodosi to see your terminals.")
+        let reason = String(localized: "Unlock Kodosi to see your sessions.")
         do {
             return try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
                 ? .proved : .refused

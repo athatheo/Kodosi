@@ -142,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             alert.messageText = restarting ? String(localized: "Restart Kodosi to update?") : String(localized: "Quit Kodosi?")
             alert.informativeText = restarting
                 ? String(localized: "\(stops) running programs stop.")
-                : String(localized: "\(local) terminals on this Mac stop. They start again when Kodosi opens.")
+                : String(localized: "\(local) sessions on this Mac stop. They start again when Kodosi opens.")
             alert.alertStyle = .warning
             alert.addButton(withTitle: String(localized: "Cancel"))
             alert.addButton(withTitle: restarting ? String(localized: "Restart") : String(localized: "Quit"))

@@ -90,8 +90,8 @@
         <translation>Δείχνει τη δουλειά του όπως είναι ρυθμισμένος ο agent.</translation>
     </message>
     <message>
-        <source>New terminals start with these. What you choose in the launcher changes them too.</source>
-        <translation>Τα νέα τερματικά ξεκινούν με αυτές τις επιλογές. Ό,τι επιλέγετε στον launcher τις αλλάζει επίσης.</translation>
+        <source>New sessions start with these. What you choose in the launcher changes them too.</source>
+        <translation>Οι νέες συνεδρίες ξεκινούν με αυτές τις επιλογές. Ό,τι επιλέγετε στον launcher τις αλλάζει επίσης.</translation>
     </message>
     <message>
         <source>Account</source>
@@ -317,8 +317,8 @@
         <translation>Συνομιλία</translation>
     </message>
     <message>
-        <source>It works in the chat of the terminal, in a conversation of its own.</source>
-        <translation>Δουλεύει στη συνομιλία του τερματικού, σε δική του συζήτηση.</translation>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>Δουλεύει στη συνομιλία, σε δική του συζήτηση.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -418,8 +418,8 @@
         <translation>Αποκλεισμός</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing terminals with each other, and each of you leaves the projects that the other owns.</source>
-        <translation>Το άτομο δεν μπορεί να σας στέλνει αιτήματα φιλίας. Αν είστε φίλοι, σταματάτε να μοιράζεστε τερματικά μεταξύ σας, και ο καθένας φεύγει από τα έργα του άλλου.</translation>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <translation>Το άτομο δεν μπορεί να σας στέλνει αιτήματα φιλίας. Αν είστε φίλοι, σταματάτε να μοιράζεστε συνεδρίες μεταξύ σας, και ο καθένας φεύγει από τα έργα του άλλου.</translation>
     </message>
 </context>
 <context>
@@ -469,8 +469,8 @@
         <translation>Οι ιστότοποι που εμφανίζονται μέσα σε μια σελίδα, όπως το YouTube ή η Google, σας αναγνωρίζουν εκεί</translation>
     </message>
     <message>
-        <source>Sites then know you in your private terminals on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>Οι ιστότοποι θα σας αναγνωρίζουν στα ιδιωτικά τερματικά σας σε αυτόν τον υπολογιστή. Τα passkeys και οι συνδέσεις που δεσμεύονται σε συσκευή μένουν στον δικό τους browser.</translation>
+        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
+        <translation>Οι ιστότοποι θα σας αναγνωρίζουν στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή. Τα passkeys και οι συνδέσεις που δεσμεύονται σε συσκευή μένουν στον δικό τους browser.</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -508,8 +508,8 @@
         <translation>Δεδομένα περιήγησης</translation>
     </message>
     <message>
-        <source>Sign-ins and site data of your private terminals</source>
-        <translation>Συνδέσεις και δεδομένα ιστοτόπων των ιδιωτικών τερματικών σας</translation>
+        <source>Sign-ins and site data of your private sessions</source>
+        <translation>Συνδέσεις και δεδομένα ιστοτόπων των ιδιωτικών συνεδριών σας</translation>
     </message>
     <message>
         <source>Remove all…</source>
@@ -524,8 +524,8 @@
         <translation>Αφαίρεση όλων</translation>
     </message>
     <message>
-        <source>Sites forget you in your private terminals on this computer. Their open pages load again.</source>
-        <translation>Οι ιστότοποι σας ξεχνούν στα ιδιωτικά τερματικά σας σε αυτόν τον υπολογιστή. Οι ανοιχτές σελίδες τους φορτώνουν ξανά.</translation>
+        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
+        <translation>Οι ιστότοποι σας ξεχνούν στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή. Οι ανοιχτές σελίδες τους φορτώνουν ξανά.</translation>
     </message>
 </context>
 <context>
@@ -547,12 +547,12 @@
         <translation>Διεύθυνση</translation>
     </message>
     <message>
-        <source>This terminal is shared, so its browser has its own sign-ins, apart from yours. Everyone in the terminal uses them.</source>
-        <translation>Αυτό το τερματικό είναι κοινόχρηστο, οπότε ο browser του έχει δικές του συνδέσεις, χωριστά από τις δικές σας. Όλοι στο τερματικό τις χρησιμοποιούν.</translation>
+        <source>This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.</source>
+        <translation>Αυτή η συνεδρία είναι κοινόχρηστη, οπότε ο browser της έχει δικές του συνδέσεις, χωριστά από τις δικές σας. Όλοι στη συνεδρία τις χρησιμοποιούν.</translation>
     </message>
     <message>
         <source>Shared</source>
-        <translation>Κοινόχρηστο</translation>
+        <translation>Σε κοινή χρήση</translation>
     </message>
     <message>
         <source>Can&apos;t show the page</source>
@@ -717,15 +717,15 @@
     </message>
     <message>
         <source>Canvas of %1</source>
-        <translation>Canvas του %1</translation>
+        <translation>Canvas της συνεδρίας %1</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>Τερματικό</translation>
+        <source>Session</source>
+        <translation>Συνεδρία</translation>
     </message>
     <message>
-        <source>The link comes from the canvas of a terminal. Open it only if you trust it.</source>
-        <translation>Ο σύνδεσμος προέρχεται από το canvas ενός τερματικού. Ανοίξτε τον μόνο αν τον εμπιστεύεστε.</translation>
+        <source>The link comes from a canvas. Open it only if you trust it.</source>
+        <translation>Ο σύνδεσμος προέρχεται από ένα canvas. Ανοίξτε τον μόνο αν τον εμπιστεύεστε.</translation>
     </message>
     <message>
         <source>Ask %1 about this</source>
@@ -850,8 +850,8 @@
         <translation>Δίπλα-δίπλα</translation>
     </message>
     <message>
-        <source>Shows the terminal beside its canvas</source>
-        <translation>Εμφανίζει το τερματικό δίπλα στο canvas του</translation>
+        <source>Shows the session beside its canvas</source>
+        <translation>Εμφανίζει τη συνεδρία δίπλα στο canvas της</translation>
     </message>
     <message>
         <source>Resize canvas</source>
@@ -962,8 +962,8 @@
         <translation>Περιμένει το %1</translation>
     </message>
     <message>
-        <source>No agent runs in this terminal</source>
-        <translation>Δεν τρέχει κανένας agent σε αυτό το τερματικό</translation>
+        <source>No agent runs in this session</source>
+        <translation>Δεν τρέχει κανένας agent σε αυτή τη συνεδρία</translation>
     </message>
     <message>
         <source>Commands</source>
@@ -1032,7 +1032,7 @@
     <name>ChatHandOff</name>
     <message>
         <source>Hand-off from %1</source>
-        <translation>Παράδοση από το %1</translation>
+        <translation>Παράδοση από τη συνεδρία %1</translation>
     </message>
 </context>
 <context>
@@ -1315,14 +1315,14 @@
     </message>
     <message>
         <source>A program in %1 asks for the text that you copied.</source>
-        <translation>Ένα πρόγραμμα στο %1 ζητά το κείμενο που αντιγράψατε.</translation>
+        <translation>Ένα πρόγραμμα στη συνεδρία «%1» ζητά το κείμενο που αντιγράψατε.</translation>
     </message>
 </context>
 <context>
     <name>CloseTerminalDialog</name>
     <message>
         <source>Close %1?</source>
-        <translation>Κλείσιμο του %1;</translation>
+        <translation>Κλείσιμο της συνεδρίας «%1»;</translation>
     </message>
     <message>
         <source>Close</source>
@@ -1336,8 +1336,8 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <source>Terminals</source>
-        <translation>Τερματικά</translation>
+        <source>Sessions</source>
+        <translation>Συνεδρίες</translation>
     </message>
     <message>
         <source>Projects</source>
@@ -1352,8 +1352,8 @@
         <translation>Ενέργειες</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>Νέο τερματικό</translation>
+        <source>New session</source>
+        <translation>Νέα συνεδρία</translation>
     </message>
     <message>
         <source>Quick terminal</source>
@@ -1372,8 +1372,8 @@
         <translation>Ρυθμίσεις</translation>
     </message>
     <message>
-        <source>Go to a terminal, a project or a person</source>
-        <translation>Μετάβαση σε τερματικό, έργο ή άτομο</translation>
+        <source>Go to a session, a project or a person</source>
+        <translation>Μετάβαση σε συνεδρία, έργο ή άτομο</translation>
     </message>
     <message>
         <source>Nothing matches.</source>
@@ -1609,8 +1609,8 @@
         <translation>Η συσκευή εγκρίθηκε.</translation>
     </message>
     <message>
-        <source>It can use your terminals and projects now.</source>
-        <translation>Μπορεί πλέον να χρησιμοποιεί τα τερματικά και τα έργα σας.</translation>
+        <source>It can use your sessions and projects now.</source>
+        <translation>Μπορεί πλέον να χρησιμοποιεί τις συνεδρίες και τα έργα σας.</translation>
     </message>
     <message>
         <source>Show a new code</source>
@@ -1621,8 +1621,8 @@
         <translation>Έγκριση της συσκευής %1;</translation>
     </message>
     <message>
-        <source>It can then use all your terminals, projects and friends. Approve it only if you hold that device.</source>
-        <translation>Θα μπορεί έπειτα να χρησιμοποιεί όλα τα τερματικά, τα έργα και τους φίλους σας. Εγκρίνετέ την μόνο αν κρατάτε αυτή τη συσκευή.</translation>
+        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
+        <translation>Θα μπορεί έπειτα να χρησιμοποιεί όλες τις συνεδρίες, τα έργα και τους φίλους σας. Εγκρίνετέ την μόνο αν κρατάτε αυτή τη συσκευή.</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1697,12 +1697,12 @@
         <translation>Το κλειδί ανάκτησης παύει να λειτουργεί. Μπορείτε να δημιουργήσετε νέο.</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>Χάνει τον λογαριασμό σας και τα τερματικά που μοιράζονται μαζί σας. Αν χάθηκε ή κλάπηκε, δημιουργήστε και νέο κλειδί ανάκτησης.</translation>
+        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>Χάνει τον λογαριασμό σας και τις συνεδρίες που μοιράζονται μαζί σας. Αν χάθηκε ή κλάπηκε, δημιουργήστε και νέο κλειδί ανάκτησης.</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you.</source>
-        <translation>Χάνει τον λογαριασμό σας και τα τερματικά που μοιράζονται μαζί σας.</translation>
+        <source>It loses your account and the sessions shared with you.</source>
+        <translation>Χάνει τον λογαριασμό σας και τις συνεδρίες που μοιράζονται μαζί σας.</translation>
     </message>
 </context>
 <context>
@@ -1948,8 +1948,8 @@
 <context>
     <name>DosiShelf</name>
     <message>
-        <source>New terminal</source>
-        <translation>Νέο τερματικό</translation>
+        <source>New session</source>
+        <translation>Νέα συνεδρία</translation>
     </message>
     <message>
         <source>New project</source>
@@ -1963,10 +1963,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n more terminals</source>
+        <source>%n more sessions</source>
         <translation>
-            <numerusform>%n ακόμη τερματικό</numerusform>
-            <numerusform>%n ακόμη τερματικά</numerusform>
+            <numerusform>%n ακόμη συνεδρία</numerusform>
+            <numerusform>%n ακόμη συνεδρίες</numerusform>
         </translation>
     </message>
 </context>
@@ -2052,8 +2052,8 @@
         <translation>Κάνε μου μια σύνοψη των έργων μου</translation>
     </message>
     <message>
-        <source>Tell me when my terminals finish</source>
-        <translation>Πες μου όταν τελειώσουν τα τερματικά μου</translation>
+        <source>Tell me when my agents finish</source>
+        <translation>Πες μου όταν τελειώσουν οι agents μου</translation>
     </message>
 </context>
 <context>
@@ -2096,7 +2096,7 @@
     </message>
     <message>
         <source>typed in %1</source>
-        <translation>πληκτρολόγησε στο %1</translation>
+        <translation>πληκτρολόγησε στη συνεδρία %1</translation>
     </message>
     <message>
         <source>typing in</source>
@@ -2104,7 +2104,7 @@
     </message>
     <message>
         <source>typing in %1</source>
-        <translation>πληκτρολογεί στο %1</translation>
+        <translation>πληκτρολογεί στη συνεδρία %1</translation>
     </message>
     <message>
         <source>typed</source>
@@ -2128,7 +2128,7 @@
     </message>
     <message>
         <source>pressed keys in %1</source>
-        <translation>πάτησε πλήκτρα στο %1</translation>
+        <translation>πάτησε πλήκτρα στη συνεδρία %1</translation>
     </message>
     <message>
         <source>pressing keys in</source>
@@ -2136,7 +2136,7 @@
     </message>
     <message>
         <source>pressing keys in %1</source>
-        <translation>πατά πλήκτρα στο %1</translation>
+        <translation>πατά πλήκτρα στη συνεδρία %1</translation>
     </message>
     <message>
         <source>pressed</source>
@@ -2395,8 +2395,8 @@
         <translation>χρησιμοποιεί %1</translation>
     </message>
     <message>
-        <source>the terminals</source>
-        <translation>τερματικά</translation>
+        <source>the sessions</source>
+        <translation>συνεδρίες</translation>
     </message>
     <message>
         <source>the projects</source>
@@ -2557,8 +2557,8 @@
         <translation>Το Kodosi δεν μπορεί να διαβάσει τη σύνδεσή σας στο %1.</translation>
     </message>
     <message>
-        <source>Your terminals work without an account.</source>
-        <translation>Τα τερματικά σας λειτουργούν χωρίς λογαριασμό.</translation>
+        <source>Your sessions work without an account.</source>
+        <translation>Οι συνεδρίες σας λειτουργούν χωρίς λογαριασμό.</translation>
     </message>
     <message>
         <source>Sign out…</source>
@@ -2625,12 +2625,12 @@
         <translation>Το κλείσιμο του παραθύρου τερματίζει το Kodosi.</translation>
     </message>
     <message>
-        <source>Your terminals keep running, and Kodosi stays in the system tray.</source>
-        <translation>Τα τερματικά σας συνεχίζουν να τρέχουν και το Kodosi μένει στο system tray.</translation>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν και το Kodosi μένει στο system tray.</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open Kodosi again to see them.</source>
-        <translation>Τα τερματικά σας συνεχίζουν να τρέχουν. Ανοίξτε ξανά το Kodosi για να τα δείτε.</translation>
+        <source>Your sessions keep running. Open Kodosi again to see them.</source>
+        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν. Ανοίξτε ξανά το Kodosi για να τις δείτε.</translation>
     </message>
     <message>
         <source>Update automatically</source>
@@ -2649,8 +2649,8 @@
         <translation>Ειδοποιήσεις</translation>
     </message>
     <message>
-        <source>When a terminal waits for you, finishes or fails</source>
-        <translation>Όταν ένα τερματικό σας περιμένει, τελειώνει ή αποτυγχάνει</translation>
+        <source>When an agent waits for you, finishes or fails</source>
+        <translation>Όταν ένας agent σας περιμένει, τελειώνει ή αποτυγχάνει</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
@@ -2669,12 +2669,12 @@
         <translation>Έξοδος από το Kodosi</translation>
     </message>
     <message>
-        <source>Your terminals keep running in the kodosi host command.</source>
-        <translation>Τα τερματικά σας συνεχίζουν να τρέχουν στην εντολή kodosi host.</translation>
+        <source>Your sessions keep running in the kodosi host command.</source>
+        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν στην εντολή kodosi host.</translation>
     </message>
     <message>
-        <source>Terminals stop. They start again when Kodosi opens.</source>
-        <translation>Τα τερματικά σταματούν. Ξεκινούν ξανά όταν ανοίξει το Kodosi.</translation>
+        <source>Sessions stop. They start again when Kodosi opens.</source>
+        <translation>Οι συνεδρίες σταματούν. Ξεκινούν ξανά όταν ανοίξει το Kodosi.</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2729,8 +2729,8 @@
         <translation>Αυτά τα έργα κλείνουν για όλους όσους είναι μέσα: %1.</translation>
     </message>
     <message>
-        <source>The terminals on this computer keep running. You cannot undo this.</source>
-        <translation>Τα τερματικά σε αυτόν τον υπολογιστή συνεχίζουν να τρέχουν. Δεν μπορείτε να το αναιρέσετε.</translation>
+        <source>The sessions on this computer keep running. You cannot undo this.</source>
+        <translation>Οι συνεδρίες σε αυτόν τον υπολογιστή συνεχίζουν να τρέχουν. Δεν μπορείτε να το αναιρέσετε.</translation>
     </message>
 </context>
 <context>
@@ -2802,8 +2802,8 @@
         <translation>Πιο πρόσφατα</translation>
     </message>
     <message>
-        <source>Resume in a new terminal</source>
-        <translation>Συνέχιση σε νέο τερματικό</translation>
+        <source>Resume in a new session</source>
+        <translation>Συνέχιση σε νέα συνεδρία</translation>
     </message>
 </context>
 <context>
@@ -3003,8 +3003,8 @@
         <translation>Ύπνος</translation>
     </message>
     <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>Τα τερματικά του σταματούν προσωρινά μέχρι να ξυπνήσει.</translation>
+        <source>Its sessions pause until it wakes.</source>
+        <translation>Οι συνεδρίες του σταματούν προσωρινά μέχρι να ξυπνήσει.</translation>
     </message>
 </context>
 <context>
@@ -3105,12 +3105,12 @@
 <context>
     <name>PeopleView</name>
     <message>
-        <source>Friends can join your terminals</source>
-        <translation>Οι φίλοι μπορούν να μπουν στα τερματικά σας</translation>
+        <source>Friends can join your sessions</source>
+        <translation>Οι φίλοι μπορούν να συμμετέχουν στις συνεδρίες σας</translation>
     </message>
     <message>
-        <source>Add a friend by name. You choose each terminal that you share.</source>
-        <translation>Προσθέστε έναν φίλο με το όνομά του. Επιλέγετε εσείς κάθε τερματικό που μοιράζεστε.</translation>
+        <source>Add a friend by name. You choose each session that you share.</source>
+        <translation>Προσθέστε έναν φίλο με το όνομά του. Επιλέγετε εσείς κάθε συνεδρία που μοιράζεστε.</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -3252,8 +3252,8 @@
         <translation>Αφαίρεση</translation>
     </message>
     <message>
-        <source>You stop sharing terminals with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
-        <translation>Σταματάτε να μοιράζεστε τερματικά μεταξύ σας, και ο καθένας φεύγει από τα έργα του άλλου. Το Kodosi δεν αναιρεί τις εντολές που έχει ήδη εκτελέσει.</translation>
+        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <translation>Σταματάτε να μοιράζεστε συνεδρίες μεταξύ σας, και ο καθένας φεύγει από τα έργα του άλλου. Το Kodosi δεν αναιρεί τις εντολές που έχει ήδη εκτελέσει.</translation>
     </message>
 </context>
 <context>
@@ -3281,15 +3281,15 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>%n τερματικό</numerusform>
-            <numerusform>%n τερματικά</numerusform>
+            <numerusform>%n συνεδρία</numerusform>
+            <numerusform>%n συνεδρίες</numerusform>
         </translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>Τερματικά</translation>
+        <source>Sessions</source>
+        <translation>Συνεδρίες</translation>
     </message>
     <message>
         <source>Tasks</source>
@@ -3367,8 +3367,8 @@
         <translation>Αποχώρηση από το έργο…</translation>
     </message>
     <message>
-        <source>%1 shares terminals here with friends only.</source>
-        <translation>Τα τερματικά του χρήστη %1 εδώ είναι μόνο για φίλους.</translation>
+        <source>%1 shares sessions here with friends only.</source>
+        <translation>Οι συνεδρίες του χρήστη %1 εδώ είναι μόνο για φίλους.</translation>
     </message>
     <message>
         <source>Request sent</source>
@@ -3379,36 +3379,36 @@
         <translation>Προσθήκη φίλου</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>Τερματικό</translation>
+        <source>Session</source>
+        <translation>Συνεδρία</translation>
     </message>
     <message>
         <source>%1 on %2</source>
         <translation>%1 στο %2</translation>
     </message>
     <message>
-        <source>Add terminal</source>
-        <translation>Προσθήκη τερματικού</translation>
+        <source>Add session</source>
+        <translation>Προσθήκη συνεδρίας</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>Νέο τερματικό</translation>
+        <source>New session</source>
+        <translation>Νέα συνεδρία</translation>
     </message>
     <message>
         <source>Share one of mine</source>
-        <translation>Κοινή χρήση ενός δικού μου</translation>
+        <translation>Κοινή χρήση μίας δικής μου</translation>
     </message>
     <message>
-        <source>No terminals here yet</source>
-        <translation>Δεν υπάρχουν ακόμη τερματικά εδώ</translation>
+        <source>No sessions here yet</source>
+        <translation>Δεν υπάρχουν ακόμη συνεδρίες εδώ</translation>
     </message>
     <message>
         <source>Add one. Your friends in the project get full control.</source>
-        <translation>Προσθέστε ένα. Οι φίλοι σας στο έργο αποκτούν πλήρη έλεγχο.</translation>
+        <translation>Προσθέστε μία. Οι φίλοι σας στο έργο αποκτούν πλήρη έλεγχο.</translation>
     </message>
     <message>
-        <source>Open a terminal</source>
-        <translation>Άνοιγμα τερματικού</translation>
+        <source>Open a session</source>
+        <translation>Ανοίξτε μια συνεδρία</translation>
     </message>
     <message>
         <source>The project did not load</source>
@@ -3459,12 +3459,12 @@
         <translation>Αποχώρηση</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The terminals keep running.</source>
-        <translation>Το Kodosi διαγράφει τη συζήτηση και τις εργασίες για όλους. Τα τερματικά συνεχίζουν να τρέχουν.</translation>
+        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
+        <translation>Το Kodosi διαγράφει τη συζήτηση και τις εργασίες για όλους. Οι συνεδρίες συνεχίζουν να τρέχουν.</translation>
     </message>
     <message>
-        <source>You lose its terminals, conversation and tasks.</source>
-        <translation>Χάνετε τα τερματικά, τη συζήτηση και τις εργασίες του.</translation>
+        <source>You lose its sessions, conversation and tasks.</source>
+        <translation>Χάνετε τις συνεδρίες, τη συζήτηση και τις εργασίες του.</translation>
     </message>
 </context>
 <context>
@@ -3510,16 +3510,16 @@
         <translation>Αυτό είναι το %1</translation>
     </message>
     <message>
-        <source>Add a terminal. Everyone here can use it.</source>
-        <translation>Προσθέστε ένα τερματικό. Όλοι εδώ μπορούν να το χρησιμοποιήσουν.</translation>
+        <source>Add a session. Everyone here can use it.</source>
+        <translation>Προσθέστε μια συνεδρία. Όλοι εδώ μπορούν να τη χρησιμοποιήσουν.</translation>
     </message>
     <message>
         <source>Bring an agent. It reads and writes here.</source>
         <translation>Φέρτε έναν agent. Διαβάζει και γράφει εδώ.</translation>
     </message>
     <message>
-        <source>Type @ to mention a person or a terminal.</source>
-        <translation>Πληκτρολογήστε @ για να αναφέρετε ένα άτομο ή ένα τερματικό.</translation>
+        <source>Type @ to mention a person or a session.</source>
+        <translation>Πληκτρολογήστε @ για να αναφέρετε ένα άτομο ή μια συνεδρία.</translation>
     </message>
     <message>
         <source>Earlier</source>
@@ -3585,8 +3585,8 @@
         <translation>Πιο πρόσφατα</translation>
     </message>
     <message>
-        <source>Mention someone or a terminal</source>
-        <translation>Αναφέρετε κάποιον ή ένα τερματικό</translation>
+        <source>Mention someone or a session</source>
+        <translation>Αναφέρετε κάποιον ή μια συνεδρία</translation>
     </message>
     <message>
         <source>Message the project</source>
@@ -3838,10 +3838,10 @@
         <translation>Έξοδος</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals on this computer stop. They start again when Kodosi opens.</source>
+        <source>%n sessions on this computer stop. They start again when Kodosi opens.</source>
         <translation>
-            <numerusform>%n τερματικό σε αυτόν τον υπολογιστή σταματά. Ξεκινά ξανά όταν ανοίξει το Kodosi.</numerusform>
-            <numerusform>%n τερματικά σε αυτόν τον υπολογιστή σταματούν. Ξεκινούν ξανά όταν ανοίξει το Kodosi.</numerusform>
+            <numerusform>%n συνεδρία σε αυτόν τον υπολογιστή σταματά. Ξεκινά ξανά όταν ανοίξει το Kodosi.</numerusform>
+            <numerusform>%n συνεδρίες σε αυτόν τον υπολογιστή σταματούν. Ξεκινούν ξανά όταν ανοίξει το Kodosi.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3956,15 +3956,15 @@
     <name>SessionDetails</name>
     <message>
         <source>Shared with project %1</source>
-        <translation>Κοινόχρηστο στο έργο %1</translation>
+        <translation>Σε κοινή χρήση με το έργο %1</translation>
     </message>
     <message>
         <source>Shared with %1</source>
-        <translation>Κοινόχρηστο με %1</translation>
+        <translation>Σε κοινή χρήση με %1</translation>
     </message>
     <message>
         <source>Shared with %1 people</source>
-        <translation>Κοινόχρηστο με %1 άτομα</translation>
+        <translation>Σε κοινή χρήση με %1 άτομα</translation>
     </message>
     <message>
         <source>Shared by %1</source>
@@ -3976,11 +3976,11 @@
     </message>
     <message>
         <source>Not shared</source>
-        <translation>Δεν είναι κοινόχρηστο</translation>
+        <translation>Χωρίς κοινή χρήση</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>Όνομα τερματικού</translation>
+        <source>Session name</source>
+        <translation>Όνομα συνεδρίας</translation>
     </message>
     <message>
         <source>Close</source>
@@ -4023,8 +4023,8 @@
         <translation>Αποχώρηση</translation>
     </message>
     <message>
-        <source>The terminal keeps running. The owner can share it with you again.</source>
-        <translation>Το τερματικό συνεχίζει να τρέχει. Ο κάτοχος μπορεί να το μοιραστεί ξανά μαζί σας.</translation>
+        <source>The session keeps running. The owner can share it with you again.</source>
+        <translation>Η συνεδρία συνεχίζει να τρέχει. Ο κάτοχος μπορεί να τη μοιραστεί ξανά μαζί σας.</translation>
     </message>
 </context>
 <context>
@@ -4078,7 +4078,7 @@
     </message>
     <message>
         <source>Shared</source>
-        <translation>Κοινόχρηστο</translation>
+        <translation>Σε κοινή χρήση</translation>
     </message>
     <message>
         <source>Share</source>
@@ -4129,23 +4129,23 @@
         <translation>Η ταυτότητα του ατόμου άλλαξε. Ορίστε το πρώτα ως αξιόπιστο στους Φίλους.</translation>
     </message>
     <message>
-        <source>Everyone you share with can type, resize and close this terminal.</source>
-        <translation>Όλοι με όσους το μοιράζεστε μπορούν να πληκτρολογούν, να αλλάζουν το μέγεθος και να κλείνουν αυτό το τερματικό.</translation>
+        <source>Everyone you share with gets full control of this session.</source>
+        <translation>Όλοι με όσους μοιράζεστε αυτή τη συνεδρία αποκτούν πλήρη έλεγχό της.</translation>
     </message>
 </context>
 <context>
     <name>Sidebar</name>
     <message>
         <source>Pinned</source>
-        <translation>Καρφιτσωμένα</translation>
+        <translation>Καρφιτσωμένες</translation>
     </message>
     <message>
         <source>Needs your approval</source>
         <translation>Χρειάζεται την έγκρισή σας</translation>
     </message>
     <message>
-        <source>Projects and terminals</source>
-        <translation>Έργα και τερματικά</translation>
+        <source>Projects and sessions</source>
+        <translation>Έργα και συνεδρίες</translation>
     </message>
     <message>
         <source>Show sidebar</source>
@@ -4160,8 +4160,8 @@
         <translation>Νέο (%1)</translation>
     </message>
     <message>
-        <source>Back to terminals and projects</source>
-        <translation>Πίσω στα τερματικά και τα έργα</translation>
+        <source>Back to sessions and projects</source>
+        <translation>Πίσω στις συνεδρίες και τα έργα</translation>
     </message>
     <message>
         <source>Grid view</source>
@@ -4220,8 +4220,8 @@
         <translation>Υπάρχουν κι άλλα έργα. Βρείτε τα με το «Μετάβαση σε…».</translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>Τερματικά</translation>
+        <source>Sessions</source>
+        <translation>Συνεδρίες</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4240,24 +4240,24 @@
         <translation>%1 στο %2</translation>
     </message>
     <message>
-        <source>New terminal on a new branch in %1</source>
-        <translation>Νέο τερματικό σε νέο branch στο %1</translation>
+        <source>New session on a new branch in %1</source>
+        <translation>Νέα συνεδρία σε νέο branch στο %1</translation>
     </message>
     <message>
-        <source>New terminal on a new branch</source>
-        <translation>Νέο τερματικό σε νέο branch</translation>
+        <source>New session on a new branch</source>
+        <translation>Νέα συνεδρία σε νέο branch</translation>
     </message>
     <message>
         <source>New %1 in %2</source>
         <translation>Εκκίνηση %1 στο %2</translation>
     </message>
     <message>
-        <source>New terminal in %1</source>
-        <translation>Νέο τερματικό στο %1</translation>
+        <source>New session in %1</source>
+        <translation>Νέα συνεδρία στο %1</translation>
     </message>
     <message>
-        <source>Close terminals</source>
-        <translation>Κλείσιμο τερματικών</translation>
+        <source>Close sessions</source>
+        <translation>Κλείσιμο συνεδριών</translation>
     </message>
     <message>
         <source>Remote computer</source>
@@ -4268,8 +4268,8 @@
         <translation>Εκτός σύνδεσης</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>Όνομα τερματικού</translation>
+        <source>Session name</source>
+        <translation>Όνομα συνεδρίας</translation>
     </message>
     <message>
         <source>Shared by %1</source>
@@ -4280,8 +4280,8 @@
         <translation>Ελαχιστοποίηση</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>Κλείσιμο τερματικού</translation>
+        <source>Close session</source>
+        <translation>Κλείσιμο συνεδρίας</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -4340,8 +4340,8 @@
         <translation>Όνομα branch</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a terminal starts there.</source>
-        <translation>Το branch αποκτά δικό του φάκελο και ένα τερματικό ξεκινά εκεί.</translation>
+        <source>The branch gets its own folder, and a session starts there.</source>
+        <translation>Το branch αποκτά δικό του φάκελο και μια συνεδρία ξεκινά εκεί.</translation>
     </message>
     <message>
         <source>Start</source>
@@ -4394,15 +4394,15 @@
         <translation>Αποσύνδεση</translation>
     </message>
     <message>
-        <source>Sharing stops. The terminals on this computer keep running.</source>
-        <translation>Η κοινή χρήση σταματά. Τα τερματικά σε αυτόν τον υπολογιστή συνεχίζουν να τρέχουν.</translation>
+        <source>Sharing stops. The sessions on this computer keep running.</source>
+        <translation>Η κοινή χρήση σταματά. Οι συνεδρίες σε αυτόν τον υπολογιστή συνεχίζουν να τρέχουν.</translation>
     </message>
 </context>
 <context>
     <name>StageOverview</name>
     <message>
-        <source>The terminals did not load</source>
-        <translation>Τα τερματικά δεν φορτώθηκαν</translation>
+        <source>The sessions did not load</source>
+        <translation>Οι συνεδρίες δεν φορτώθηκαν</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4440,8 +4440,8 @@
         <translation>Επανεκκίνηση του Kodosi</translation>
     </message>
     <message>
-        <source>Restart it and end its terminals</source>
-        <translation>Επανεκκίνηση και κλείσιμο των τερματικών του</translation>
+        <source>Restart it and end its sessions</source>
+        <translation>Επανεκκίνηση και κλείσιμο των συνεδριών του</translation>
     </message>
 </context>
 <context>
@@ -4504,8 +4504,8 @@
         <translation>Προσθήκη αρχείου…</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>Τερματικό</translation>
+        <source>Session</source>
+        <translation>Συνεδρία</translation>
     </message>
     <message>
         <source>Share…</source>
@@ -4725,8 +4725,8 @@
         <translation>Εφαρμογή</translation>
     </message>
     <message>
-        <source>A terminal on a new branch gets its own folder. Kodosi removes a folder with no changes when its terminal ends.</source>
-        <translation>Ένα τερματικό σε νέο branch αποκτά δικό του φάκελο. Το Kodosi αφαιρεί έναν φάκελο χωρίς αλλαγές όταν τελειώνει το τερματικό του.</translation>
+        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
+        <translation>Μια συνεδρία σε νέο branch αποκτά δικό της φάκελο. Το Kodosi αφαιρεί έναν φάκελο χωρίς αλλαγές όταν τελειώνει η συνεδρία του.</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -4744,34 +4744,34 @@
 <context>
     <name>TerminalStage</name>
     <message>
-        <source>Terminal stage, %1</source>
-        <translation>Χώρος τερματικών, %1</translation>
+        <source>Session stage, %1</source>
+        <translation>Χώρος συνεδριών, %1</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>%n τερματικό</numerusform>
-            <numerusform>%n τερματικά</numerusform>
+            <numerusform>%n συνεδρία</numerusform>
+            <numerusform>%n συνεδρίες</numerusform>
         </translation>
     </message>
     <message>
-        <source>Scroll for more terminals</source>
-        <translation>Κύλιση για περισσότερα τερματικά</translation>
+        <source>Scroll for more sessions</source>
+        <translation>Κύλιση για περισσότερες συνεδρίες</translation>
     </message>
     <message>
-        <source>Terminal grid, %1</source>
-        <translation>Πλέγμα τερματικών, %1</translation>
+        <source>Session grid, %1</source>
+        <translation>Πλέγμα συνεδριών, %1</translation>
     </message>
     <message>
-        <source>Terminal grid scroll bar</source>
-        <translation>Γραμμή κύλισης πλέγματος τερματικών</translation>
+        <source>Session grid scroll bar</source>
+        <translation>Γραμμή κύλισης πλέγματος συνεδριών</translation>
     </message>
 </context>
 <context>
     <name>TerminalTile</name>
     <message>
-        <source>Terminal</source>
-        <translation>Τερματικό</translation>
+        <source>Session</source>
+        <translation>Συνεδρία</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4786,24 +4786,24 @@
         <translation>Εκτός σύνδεσης</translation>
     </message>
     <message>
-        <source>This terminal is not available now.</source>
-        <translation>Αυτό το τερματικό δεν είναι διαθέσιμο τώρα.</translation>
+        <source>This session is not available now.</source>
+        <translation>Αυτή η συνεδρία δεν είναι διαθέσιμη τώρα.</translation>
     </message>
     <message>
-        <source>%1 terminal</source>
-        <translation>Τερματικό %1</translation>
+        <source>%1 session</source>
+        <translation>Συνεδρία %1</translation>
     </message>
     <message>
-        <source>Renames the terminal</source>
-        <translation>Μετονομάζει το τερματικό</translation>
+        <source>Renames the session</source>
+        <translation>Μετονομάζει τη συνεδρία</translation>
     </message>
     <message>
         <source>Rename</source>
         <translation>Μετονομασία</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>Όνομα τερματικού</translation>
+        <source>Session name</source>
+        <translation>Όνομα συνεδρίας</translation>
     </message>
     <message>
         <source>%1 on %2</source>
@@ -4814,12 +4814,16 @@
         <translation>Συνομιλία</translation>
     </message>
     <message>
+        <source>Terminal</source>
+        <translation>Τερματικό</translation>
+    </message>
+    <message>
         <source>Actions</source>
         <translation>Ενέργειες</translation>
     </message>
     <message>
-        <source>Terminal action failed</source>
-        <translation>Η ενέργεια τερματικού απέτυχε</translation>
+        <source>Session action failed</source>
+        <translation>Η ενέργεια συνεδρίας απέτυχε</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -4834,12 +4838,12 @@
         <translation>Ζουμ</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>Κλείσιμο τερματικού</translation>
+        <source>Close session</source>
+        <translation>Κλείσιμο συνεδρίας</translation>
     </message>
     <message>
-        <source>The terminal closed.</source>
-        <translation>Το τερματικό έκλεισε.</translation>
+        <source>The session closed.</source>
+        <translation>Η συνεδρία έκλεισε.</translation>
     </message>
     <message>
         <source>Picture sent to %1</source>
@@ -4858,12 +4862,12 @@
         <translation>Γίνεται σύνδεση</translation>
     </message>
     <message>
-        <source>Connecting terminal</source>
-        <translation>Σύνδεση τερματικού</translation>
+        <source>Connecting to the session</source>
+        <translation>Γίνεται σύνδεση με τη συνεδρία</translation>
     </message>
     <message>
-        <source>The terminal opens when its computer is back.</source>
-        <translation>Το τερματικό θα ανοίξει όταν επιστρέψει ο υπολογιστής του.</translation>
+        <source>The session opens when its computer is back.</source>
+        <translation>Η συνεδρία θα ανοίξει όταν επιστρέψει ο υπολογιστής της.</translation>
     </message>
     <message>
         <source>Waking…</source>
@@ -4874,20 +4878,20 @@
         <translation>Αφύπνιση</translation>
     </message>
     <message>
-        <source>The terminal opens when the connection is back.</source>
-        <translation>Το τερματικό θα ανοίξει όταν επανέλθει η σύνδεση.</translation>
+        <source>The session opens when the connection is back.</source>
+        <translation>Η συνεδρία θα ανοίξει όταν επανέλθει η σύνδεση.</translation>
     </message>
     <message>
-        <source>This terminal is not available</source>
-        <translation>Αυτό το τερματικό δεν είναι διαθέσιμο</translation>
+        <source>This session is not available</source>
+        <translation>Αυτή η συνεδρία δεν είναι διαθέσιμη</translation>
     </message>
     <message>
         <source>Try again</source>
         <translation>Δοκιμάστε ξανά</translation>
     </message>
     <message>
-        <source>The terminal could not connect again.</source>
-        <translation>Το τερματικό δεν μπόρεσε να επανασυνδεθεί.</translation>
+        <source>The session could not connect again.</source>
+        <translation>Η συνεδρία δεν μπόρεσε να επανασυνδεθεί.</translation>
     </message>
     <message>
         <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
@@ -5196,10 +5200,10 @@
         <translation>Η εντολή `kodosi host` (διεργασία %1) τρέχει την προηγούμενη έκδοση. Σταματήστε την στο τερματικό της και ξεκινήστε την ξανά.</translation>
     </message>
     <message numerus="yes">
-        <source>The earlier version of Kodosi still runs %n terminals in the background. Restart it to use the update. Its terminals end.</source>
+        <source>The earlier version of Kodosi still runs %n sessions in the background. Restart it to use the update. Its sessions end.</source>
         <translation>
-            <numerusform>Η προηγούμενη έκδοση του Kodosi τρέχει ακόμη %n τερματικό στο παρασκήνιο. Κάντε επανεκκίνηση για να χρησιμοποιήσετε την ενημέρωση. Το τερματικό της θα κλείσει.</numerusform>
-            <numerusform>Η προηγούμενη έκδοση του Kodosi τρέχει ακόμη %n τερματικά στο παρασκήνιο. Κάντε επανεκκίνηση για να χρησιμοποιήσετε την ενημέρωση. Τα τερματικά της θα κλείσουν.</numerusform>
+            <numerusform>Η προηγούμενη έκδοση του Kodosi τρέχει ακόμη %n συνεδρία στο παρασκήνιο. Κάντε επανεκκίνηση για να χρησιμοποιήσετε την ενημέρωση. Η συνεδρία της θα κλείσει.</numerusform>
+            <numerusform>Η προηγούμενη έκδοση του Kodosi τρέχει ακόμη %n συνεδρίες στο παρασκήνιο. Κάντε επανεκκίνηση για να χρησιμοποιήσετε την ενημέρωση. Οι συνεδρίες της θα κλείσουν.</numerusform>
         </translation>
     </message>
     <message>
@@ -5377,8 +5381,8 @@
 <context>
     <name>kodosi::DesktopStateModel</name>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>Είναι ανοιχτά έξι τερματικά. Ελαχιστοποιήστε ένα για να ανοίξετε άλλο.</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>Είναι ανοιχτές έξι συνεδρίες. Ελαχιστοποιήστε μία για να ανοίξετε άλλη.</translation>
     </message>
     <message>
         <source>Kodosi could not save the window preferences.</source>
@@ -5400,8 +5404,8 @@
         <translation>Το Kodosi συνεχίζει να λειτουργεί</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>Τα τερματικά σας συνεχίζουν να τρέχουν. Ανοίξτε ή κλείστε το Kodosi από το system tray.</translation>
+        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
+        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν. Ανοίξτε ή κλείστε το Kodosi από το system tray.</translation>
     </message>
 </context>
 <context>
@@ -5502,8 +5506,8 @@
         <translation>Το Kodosi ξεκινά ακόμη.</translation>
     </message>
     <message>
-        <source>Terminals could not start.</source>
-        <translation>Τα τερματικά δεν μπόρεσαν να ξεκινήσουν.</translation>
+        <source>Sessions could not start.</source>
+        <translation>Οι συνεδρίες δεν μπόρεσαν να ξεκινήσουν.</translation>
     </message>
     <message>
         <source>The command is too large.</source>
@@ -5534,8 +5538,8 @@
         <translation>Αποσύνδεση τερματικού</translation>
     </message>
     <message>
-        <source>The terminal subscription is invalid.</source>
-        <translation>Η συνδρομή τερματικού δεν είναι έγκυρη.</translation>
+        <source>The session subscription is invalid.</source>
+        <translation>Η συνδρομή συνεδρίας δεν είναι έγκυρη.</translation>
     </message>
     <message>
         <source>The terminal input target is invalid.</source>
@@ -5561,16 +5565,16 @@
 <context>
     <name>kodosi::SessionActionsModel</name>
     <message>
-        <source>The terminal link is invalid.</source>
-        <translation>Ο σύνδεσμος τερματικού δεν είναι έγκυρος.</translation>
+        <source>The session link is invalid.</source>
+        <translation>Ο σύνδεσμος συνεδρίας δεν είναι έγκυρος.</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>Αυτό το τερματικό δεν είναι πλέον διαθέσιμο.</translation>
+        <source>This session is no longer available.</source>
+        <translation>Αυτή η συνεδρία δεν είναι πλέον διαθέσιμη.</translation>
     </message>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>Είναι ανοιχτά έξι τερματικά. Ελαχιστοποιήστε ένα για να ανοίξετε άλλο.</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>Είναι ανοιχτές έξι συνεδρίες. Ελαχιστοποιήστε μία για να ανοίξετε άλλη.</translation>
     </message>
     <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
@@ -5581,27 +5585,27 @@
         <translation>Επιλέξτε έναν υποστηριζόμενο πάροχο.</translation>
     </message>
     <message>
-        <source>You cannot do this in the selected terminal.</source>
-        <translation>Δεν μπορείτε να το κάνετε αυτό στο επιλεγμένο τερματικό.</translation>
+        <source>You cannot do this in the selected session.</source>
+        <translation>Δεν μπορείτε να το κάνετε αυτό στην επιλεγμένη συνεδρία.</translation>
     </message>
     <message>
-        <source>Sign in before you share a terminal.</source>
-        <translation>Συνδεθείτε πριν μοιραστείτε ένα τερματικό.</translation>
+        <source>Sign in before you share a session.</source>
+        <translation>Συνδεθείτε πριν μοιραστείτε μια συνεδρία.</translation>
     </message>
     <message>
-        <source>Too many terminal links wait to open.</source>
-        <translation>Πάρα πολλοί σύνδεσμοι τερματικών περιμένουν να ανοίξουν.</translation>
+        <source>Too many session links wait to open.</source>
+        <translation>Πάρα πολλοί σύνδεσμοι συνεδριών περιμένουν να ανοίξουν.</translation>
     </message>
     <message>
-        <source>Sign in to open the linked terminal.</source>
-        <translation>Συνδεθείτε για να ανοίξετε το συνδεδεμένο τερματικό.</translation>
+        <source>Sign in to open the linked session.</source>
+        <translation>Συνδεθείτε για να ανοίξετε τη συνεδρία του συνδέσμου.</translation>
     </message>
 </context>
 <context>
     <name>kodosi::SessionCatalogModel</name>
     <message>
         <source>Shared</source>
-        <translation>Κοινόχρηστο</translation>
+        <translation>Σε κοινή χρήση</translation>
     </message>
     <message>
         <source>This computer</source>
@@ -5651,8 +5655,8 @@
 <context>
     <name>kodosi::ShortcutsModel</name>
     <message>
-        <source>New terminal</source>
-        <translation>Νέο τερματικό</translation>
+        <source>New session</source>
+        <translation>Νέα συνεδρία</translation>
     </message>
     <message>
         <source>Same agent</source>
@@ -5667,8 +5671,8 @@
         <translation>Συνέχιση συζήτησης</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>Κλείσιμο τερματικού</translation>
+        <source>Close session</source>
+        <translation>Κλείσιμο συνεδρίας</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -5683,32 +5687,32 @@
         <translation>Λεπτομέρειες</translation>
     </message>
     <message>
-        <source>Previous terminal</source>
-        <translation>Προηγούμενο τερματικό</translation>
+        <source>Previous session</source>
+        <translation>Προηγούμενη συνεδρία</translation>
     </message>
     <message>
-        <source>Next terminal</source>
-        <translation>Επόμενο τερματικό</translation>
+        <source>Next session</source>
+        <translation>Επόμενη συνεδρία</translation>
     </message>
     <message>
-        <source>Terminal on the left</source>
-        <translation>Τερματικό αριστερά</translation>
+        <source>Session on the left</source>
+        <translation>Συνεδρία αριστερά</translation>
     </message>
     <message>
-        <source>Terminal on the right</source>
-        <translation>Τερματικό δεξιά</translation>
+        <source>Session on the right</source>
+        <translation>Συνεδρία δεξιά</translation>
     </message>
     <message>
-        <source>Terminal above</source>
-        <translation>Τερματικό από πάνω</translation>
+        <source>Session above</source>
+        <translation>Συνεδρία από πάνω</translation>
     </message>
     <message>
-        <source>Terminal below</source>
-        <translation>Τερματικό από κάτω</translation>
+        <source>Session below</source>
+        <translation>Συνεδρία από κάτω</translation>
     </message>
     <message>
-        <source>Terminal 1 to 9</source>
-        <translation>Τερματικό 1 έως 9</translation>
+        <source>Session 1 to 9</source>
+        <translation>Συνεδρία 1 έως 9</translation>
     </message>
     <message>
         <source>Go to</source>
@@ -5808,35 +5812,35 @@
 <context>
     <name>kodosi::TerminalNotifications</name>
     <message>
-        <source>Terminal</source>
-        <translation>Τερματικό</translation>
+        <source>Session</source>
+        <translation>Συνεδρία</translation>
     </message>
 </context>
 <context>
     <name>kodosi::TerminalSurfaceController</name>
     <message>
-        <source>The selected terminal is invalid.</source>
-        <translation>Το επιλεγμένο τερματικό δεν είναι έγκυρο.</translation>
+        <source>The selected session is invalid.</source>
+        <translation>Η επιλεγμένη συνεδρία δεν είναι έγκυρη.</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>Αυτό το τερματικό δεν είναι πλέον διαθέσιμο.</translation>
+        <source>This session is no longer available.</source>
+        <translation>Αυτή η συνεδρία δεν είναι πλέον διαθέσιμη.</translation>
     </message>
     <message>
-        <source>This terminal can no longer be shown.</source>
-        <translation>Αυτό το τερματικό δεν μπορεί πλέον να εμφανιστεί.</translation>
+        <source>This session can no longer be shown.</source>
+        <translation>Αυτή η συνεδρία δεν μπορεί πλέον να εμφανιστεί.</translation>
     </message>
     <message>
-        <source>The terminal could not connect (%1).</source>
-        <translation>Το τερματικό δεν μπόρεσε να συνδεθεί (%1).</translation>
+        <source>The session could not connect (%1).</source>
+        <translation>Η συνεδρία δεν μπόρεσε να συνδεθεί (%1).</translation>
     </message>
     <message>
-        <source>This terminal was replaced or closed.</source>
-        <translation>Αυτό το τερματικό αντικαταστάθηκε ή έκλεισε.</translation>
+        <source>This session was replaced or closed.</source>
+        <translation>Αυτή η συνεδρία αντικαταστάθηκε ή έκλεισε.</translation>
     </message>
     <message>
-        <source>The terminal could not connect.</source>
-        <translation>Το τερματικό δεν μπόρεσε να συνδεθεί.</translation>
+        <source>The session could not connect.</source>
+        <translation>Η συνεδρία δεν μπόρεσε να συνδεθεί.</translation>
     </message>
     <message>
         <source>The terminal&apos;s screen did not arrive in time.</source>
@@ -5870,8 +5874,8 @@
         <translation>Το Kodosi δεν μπόρεσε να κρατήσει την εικόνα για επικόλληση.</translation>
     </message>
     <message>
-        <source>Kodosi could not open the terminal link.</source>
-        <translation>Το Kodosi δεν μπόρεσε να ανοίξει τον σύνδεσμο του τερματικού.</translation>
+        <source>Kodosi could not open the link.</source>
+        <translation>Το Kodosi δεν μπόρεσε να ανοίξει τον σύνδεσμο.</translation>
     </message>
 </context>
 <context>

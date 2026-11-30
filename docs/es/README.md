@@ -5,8 +5,8 @@
 <h3 align="center">Una app de terminal para ti, tus agentes de programación y tus amigos.</h3>
 
 <p align="center">
-  Comprueba qué agente te necesita en todos tus ordenadores, mira lo que crea junto a su terminal<br>
-  y trabaja en terminales compartidos con tus amigos. Cifrado de extremo a extremo y de código abierto.
+  Comprueba qué agente te necesita en todos tus ordenadores, mira lo que crea junto a su sesión<br>
+  y trabaja en sesiones compartidas con tus amigos. Cifrado de extremo a extremo y de código abierto.
 </p>
 
 <p align="center">
@@ -37,26 +37,26 @@
 ### Mira qué agente te necesita
 
 Claude Code, Codex y otros agentes de programación se detienen con frecuencia a esperar tu
-respuesta. Kodosi reúne los terminales de todos tus ordenadores en una sola ventana, y cada uno
+respuesta. Kodosi reúne las sesiones de todos tus ordenadores en una sola ventana, y cada una
 muestra si su agente está trabajando, esperándote, ha terminado o ha fallado. Las notificaciones
 llegan al dispositivo que estés usando en ese momento, incluido tu teléfono. Tus agentes se
 ejecutan directamente a través de sus propias CLI, con sus propios ajustes y cuentas.
 
 ### Pregunta qué te necesita
 
-Dosi es un agente para tus otros agentes. Revisa tus terminales, resume qué está esperando tu
-atención y responde en el terminal en cuanto decides qué hacer.
+Dosi es un agente para tus otros agentes. Revisa tus sesiones, resume qué está esperando tu
+atención y responde en la sesión en cuanto decides qué hacer.
 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../media/dosi-still.webp">
-    <img src="../media/dosi.webp" width="900" alt="Cuando le preguntas qué necesita atención, Dosi revisa los terminales, informa de que checkout espera aprobación y pregunta si debe permitirla.">
+    <img src="../media/dosi.webp" width="900" alt="Cuando le preguntas qué necesita atención, Dosi revisa las sesiones, informa de que checkout espera aprobación y pregunta si debe permitirla.">
   </picture>
 </p>
 
 ### Mira lo que crea tu agente
 
-Los planes, páginas web y documentos se abren en un lienzo justo al lado del terminal. Tú, tus
+Los planes, páginas web y documentos se abren en un lienzo justo al lado de la sesión. Tú, tus
 amigos y el agente podéis editar documentos en directo a la vez.
 
 <p align="center">
@@ -68,14 +68,14 @@ amigos y el agente podéis editar documentos en directo a la vez.
 
 ### Trabaja en equipo
 
-Comparte un terminal en marcha con un amigo, o reúne terminales, un chat y tareas en un proyecto
+Comparte una sesión en marcha con un amigo, o reúne sesiones, un chat y tareas en un proyecto
 para personas y sus agentes.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con un terminal compartido y una conversación entre personas y agentes."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con una sesión compartida y una conversación entre personas y agentes."></p>
 
 ### Privado y abierto
 
-Los terminales y los proyectos usan cifrado poscuántico de extremo a extremo, por lo que el
+Las sesiones y los proyectos usan cifrado poscuántico de extremo a extremo, por lo que el
 servidor no puede leerlos. Kodosi es de código abierto y puedes ejecutar el servidor por tu
 cuenta.
 [Seguridad](SECURITY.md) · [Alojamiento propio](../SELF-HOSTING.md) (en inglés)

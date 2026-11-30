@@ -29,7 +29,7 @@ private enum BlockConfirmation {
 
     static var message: Text {
         Text("""
-        They cannot send you friend requests. If you are friends, you stop sharing terminals with each other, \
+        They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, \
         and each of you leaves the projects that the other owns.
         """, bundle: .module)
     }

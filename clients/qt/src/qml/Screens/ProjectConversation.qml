@@ -137,9 +137,9 @@ Item {
                 }
                 Repeater {
                     model: [
-                        { icon: "terminal", tint: "#d97757", text: qsTr("Add a terminal. Everyone here can use it.") },
+                        { icon: "terminal", tint: "#d97757", text: qsTr("Add a session. Everyone here can use it.") },
                         { icon: "agent", tint: "#8660d9", text: qsTr("Bring an agent. It reads and writes here.") },
-                        { icon: "at", tint: "#4f9bb0", text: qsTr("Type @ to mention a person or a terminal.") }
+                        { icon: "at", tint: "#4f9bb0", text: qsTr("Type @ to mention a person or a session.") }
                     ]
                     delegate: RowLayout {
                         id: step
@@ -482,7 +482,7 @@ Item {
                     Layout.alignment: Qt.AlignBottom
                     size: 30
                     glyph: "at"
-                    Accessible.name: qsTr("Mention someone or a terminal")
+                    Accessible.name: qsTr("Mention someone or a session")
                     objectName: "project.message.mention"
                     Accessible.id: objectName
                     onClicked: {

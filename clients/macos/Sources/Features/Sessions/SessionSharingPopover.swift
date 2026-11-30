@@ -78,7 +78,7 @@ struct SessionSharingPopover: View {
                 }
                 .buttonStyle(.kodosi(.primary, size: .large)).disabled(saving || !changed)
                 .accessibilityIdentifier("sharing.save")
-                Text("Everyone you share with can type, resize and close this terminal.")
+                Text("Everyone you share with gets full control of this session.")
                     .appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
                     .fixedSize(horizontal: false, vertical: true)
             }

@@ -358,7 +358,7 @@ Item {
                 }
             }
             Tag {
-                readonly property string explanation: qsTr("This terminal is shared, so its browser has its own sign-ins, apart from yours. Everyone in the terminal uses them.")
+                readonly property string explanation: qsTr("This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.")
 
                 visible: root.browser.ownSignIns === true
                 text: qsTr("Shared")

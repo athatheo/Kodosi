@@ -139,7 +139,7 @@ KPopover {
                     Accessible.id: objectName
                     Accessible.name: text
                     objectName: "startup.restartHost"
-                    text: Models.ApplicationLifecycle.hostTerminals === 0 ? qsTr("Restart Kodosi") : qsTr("Restart it and end its terminals")
+                    text: Models.ApplicationLifecycle.hostTerminals === 0 ? qsTr("Restart Kodosi") : qsTr("Restart it and end its sessions")
                     variant: KButton.Primary
                     visible: root.outdated && !Models.ApplicationLifecycle.hostForeground
 

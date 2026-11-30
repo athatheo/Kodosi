@@ -87,7 +87,7 @@ struct HistoryView: View {
                 }
                 Spacer()
                 Button { resume(browser) } label: {
-                    Label(resuming ? String(localized: "Starting…") : String(localized: "Resume in a new terminal"), systemImage: "play.fill")
+                    Label(resuming ? String(localized: "Starting…") : String(localized: "Resume in a new session"), systemImage: "play.fill")
                         .shimmer(resuming)
                 }
                 .buttonStyle(.kodosi(.primary, size: .large)).disabled(browser.selected == nil || resuming)

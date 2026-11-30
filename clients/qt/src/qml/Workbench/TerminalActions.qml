@@ -138,7 +138,7 @@ KMenu {
         leftPadding: 10
         topPadding: 4
         bottomPadding: 2
-        text: qsTr("Terminal")
+        text: qsTr("Session")
         color: KodosiTheme.inkFaint
         font.pixelSize: KodosiTheme.fontCaption
         font.weight: Font.Medium

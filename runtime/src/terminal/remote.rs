@@ -376,7 +376,7 @@ async fn wait_for<T>(
         .await
         .map_err(|_| {
             Error::Text(text!(
-                "The remote terminal did not confirm the request, and Kodosi did not send it again."
+                "The session's computer did not confirm the request, and Kodosi did not send it again."
             ))
         })?
         .map_err(|_| Error::Stopped)?
@@ -1395,7 +1395,7 @@ impl RemoteActor {
         {
             fatal = result.as_ref().err().map(|error| {
                 text!(
-                    "The remote terminal did not confirm the control ({error}), and Kodosi did not send it again.",
+                    "The session's computer did not confirm the control ({error}), and Kodosi did not send it again.",
                     error = error.text()
                 )
             });
@@ -1573,7 +1573,7 @@ impl RemoteActor {
         }
         if self.pictures.len() >= PICTURES_WAITING {
             return Err(Error::Refused(text!(
-                "Kodosi still sends earlier pictures to this terminal. Paste this one in a moment."
+                "Kodosi still sends earlier pictures to this session. Paste this one in a moment."
             )));
         }
         self.pictures.push_back(picture);
@@ -1646,7 +1646,7 @@ impl RemoteActor {
             timer.as_mut().reset(at);
         }
         let outcome = tokio::select! {
-            () = self.cancellation.cancelled() => return Step::Stop(text!("Disconnected from the remote terminal.")),
+            () = self.cancellation.cancelled() => return Step::Stop(text!("Disconnected from the session.")),
             result = async { match self.in_flight.as_mut() { Some(active) => active.result.as_mut().await, None => std::future::pending().await } } => self.finish_control(result),
             result = async { match self.sending.as_mut() { Some(sending) => sending.result.as_mut().await, None => std::future::pending().await } } => {
                 if let Some(sending) = self.sending.take() {
@@ -1697,7 +1697,7 @@ impl RemoteActor {
                     drop(reply.send(self.wait_picture(picture)));
                     Ok(())
                 }
-                None => return Step::Stop(text!("Disconnected from the remote terminal.")),
+                None => return Step::Stop(text!("Disconnected from the session.")),
                 }
             }
             Some(()) = self.leaving.next() => Ok(()),
@@ -1725,7 +1725,7 @@ impl RemoteActor {
         let mut ended = false;
         let reason = loop {
             if self.cancellation.is_cancelled() {
-                break text!("Disconnected from the remote terminal.");
+                break text!("Disconnected from the session.");
             }
             match self.step(timer.as_mut()).await {
                 Step::Next => {}
@@ -1737,11 +1737,11 @@ impl RemoteActor {
                 Step::Stop(reason) => break reason,
                 Step::Ended => {
                     ended = true;
-                    break text!("The host stopped this terminal.");
+                    break text!("The host stopped this session.");
                 }
             }
             if self.link == Link::Lost && self.subscribers.is_empty() {
-                break text!("Disconnected from the remote terminal.");
+                break text!("Disconnected from the session.");
             }
         };
         self.cancellation.cancel();

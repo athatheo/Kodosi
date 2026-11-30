@@ -433,7 +433,7 @@ ColumnLayout {
                 visible: offer.phase === "approved"
                 color: KodosiTheme.inkMuted
                 horizontalAlignment: Text.AlignHCenter
-                text: qsTr("It can use your terminals and projects now.")
+                text: qsTr("It can use your sessions and projects now.")
                 wrapMode: Text.WordWrap
             }
             PlainLabel {
@@ -472,7 +472,7 @@ ColumnLayout {
 
         PlainLabel {
             color: KodosiTheme.inkMuted
-            text: qsTr("It can then use all your terminals, projects and friends. Approve it only if you hold that device.")
+            text: qsTr("It can then use all your sessions, projects and friends. Approve it only if you hold that device.")
             width: 380
             wrapMode: Text.WordWrap
         }
@@ -576,8 +576,8 @@ ColumnLayout {
             width: 340
             color: KodosiTheme.inkMuted
             text: revoke.removesRecoveryKey ? qsTr("The recovery key stops working. You can make a new one.")
-                : Models.Devices.hasRecoveryKey ? qsTr("It loses your account and the terminals shared with you. If it was lost or stolen, also make a new recovery key.")
-                : qsTr("It loses your account and the terminals shared with you.")
+                : Models.Devices.hasRecoveryKey ? qsTr("It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.")
+                : qsTr("It loses your account and the sessions shared with you.")
             wrapMode: Text.WordWrap
         }
     }

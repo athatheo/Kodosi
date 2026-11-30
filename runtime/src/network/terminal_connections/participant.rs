@@ -197,7 +197,7 @@ pub(super) async fn connect(
         }
         if !cancel.is_cancelled() {
             let reason = result.err().map_or_else(
-                || text!("The connection to the terminal ended."),
+                || text!("The connection to the session ended."),
                 |error| error.text(),
             );
             let _outcome = updates_tx.try_send(RemoteUpdate::Closed {
@@ -533,9 +533,7 @@ impl<T: Transport> Viewer<T> {
     fn expire(&mut self) -> Result<()> {
         let now = tokio::time::Instant::now();
         if self.heard.elapsed() >= CHANNEL_SILENCE {
-            return Err(Error::Text(text!(
-                "The terminal's computer did not answer."
-            )));
+            return Err(Error::Text(text!("The session's computer did not answer.")));
         }
         let expired = self
             .pending
@@ -546,7 +544,7 @@ impl<T: Transport> Viewer<T> {
         for id in expired {
             if let Some(pending) = self.pending.remove(&id) {
                 drop(pending.reply.send(Err(Error::Text(text!(
-                    "The terminal's computer did not confirm the operation, and Kodosi did not send it again."
+                    "The session's computer did not confirm the operation, and Kodosi did not send it again."
                 )))));
             }
         }

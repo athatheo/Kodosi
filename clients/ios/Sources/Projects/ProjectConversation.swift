@@ -131,7 +131,7 @@ struct ProjectConversation: View {
             ) { screen.showsInfo = true })
         }
         steps.append(ProjectWelcome.Step(
-            title: "Add a terminal", symbol: "apple.terminal", tint: TileTint.graphite,
+            title: "Add a session", symbol: "apple.terminal", tint: TileTint.graphite,
             done: model.terminals.sessions.contains { $0.projectId == projectId },
         ) { show(.terminals, in: screen) })
         steps.append(ProjectWelcome.Step(

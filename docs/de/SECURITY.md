@@ -2,7 +2,7 @@
 
 [English](../SECURITY.md) · **Deutsch** · [Ελληνικά](../el/SECURITY.md) · [Español](../es/SECURITY.md) · [Français](../fr/SECURITY.md) · [Italiano](../it/SECURITY.md) · [日本語](../ja/SECURITY.md) · [한국어](../ko/SECURITY.md) · [简体中文](../zh-Hans/SECURITY.md)
 
-Terminal-Datenverkehr und Projektinhalte werden von deinen Geräten Ende-zu-Ende-verschlüsselt, und
+Session-Datenverkehr und Projektinhalte werden von deinen Geräten Ende-zu-Ende-verschlüsselt, und
 private Schlüssel verlassen deine Geräte nie unverschlüsselt. Das Backend vermittelt Verbindungen
 und speichert verschlüsselte Projektdaten; es führt niemals Befehle aus und sieht nie ihren
 Klartext. Das vollständige Bedrohungsmodell, die kryptografischen Verfahren und bekannte
@@ -11,41 +11,41 @@ Design noch die Implementierung wurden bisher von einer unabhängigen Stelle gep
 
 ## Was Teilen erlaubt
 
-Wenn du ein Terminal teilst, erhalten die Empfänger die volle Kontrolle mit deinen
-Betriebssystemrechten auf diesem Computer. Teilst du ein Terminal in ein Projekt, können alle deine
-Freunde in diesem Projekt darauf zugreifen, auch diejenigen, die später beitreten. Da ein geteiltes
-Terminal unter deinem Konto läuft, kann jede Person darin auch `kodosi` als du ausführen sowie
-Dateien auf diesem Computer lesen und ändern. Teile Terminals daher nur mit Personen, denen du
+Wenn du eine Session teilst, erhalten die Empfänger die volle Kontrolle mit deinen
+Betriebssystemrechten auf diesem Computer. Teilst du eine Session in ein Projekt, können alle deine
+Freunde in diesem Projekt darauf zugreifen, auch diejenigen, die später beitreten. Da eine geteilte
+Session unter deinem Konto läuft, kann jede Person darin auch `kodosi` als du ausführen sowie
+Dateien auf diesem Computer lesen und ändern. Teile Sessions daher nur mit Personen, denen du
 diesen Computer anvertraust.
 
-Kodosi schränkt nicht ein, was Beteiligte oder ihre Agents in einem geteilten Terminal oder Projekt
-tun können. Wenn du einen Freund entfernst, wird der Zugriff auf deine Terminals sofort entzogen,
+Kodosi schränkt nicht ein, was Beteiligte oder ihre Agents in einer geteilten Session oder einem Projekt
+tun können. Wenn du einen Freund entfernst, wird der Zugriff auf deine Sessions sofort entzogen,
 und ihr werdet gegenseitig aus den Projekten des jeweils anderen entfernt. Das Blockieren einer
 Person hat dieselbe Wirkung und verhindert künftige Freundschaftsanfragen.
 
-Bevor jemand Neues Zugang zu deinen Terminals oder Projekten bekommt, fragt Kodosi dich in der App
+Bevor jemand Neues Zugang zu deinen Sessions oder Projekten bekommt, fragt Kodosi dich in der App
 des Geräts, auf dem die Änderung beginnt, auch wenn der Befehl `kodosi` sie anfordert, zum Beispiel
-für einen Agent. Das schützt vor Versehen und vor Agents; wer in einem Terminal tippt, das du
+für einen Agent. Das schützt vor Versehen und vor Agents; wer in einer Session tippt, die du
 geteilt hast, handelt als du und kann diese Frage umgehen.
 
-Jedes deiner freigegebenen Geräte kann alle deine Terminals steuern, bestimmen, mit wem sie geteilt
-sind, neue Terminals auf deinen anderen Computern mit laufendem Kodosi starten und Dosi auf diesen
+Jedes deiner freigegebenen Geräte kann alle deine Sessions steuern, bestimmen, mit wem sie geteilt
+sind, neue Sessions auf deinen anderen Computern mit laufendem Kodosi starten und Dosi auf diesen
 Computern schreiben (wo Dosi mit demselben lokalen Zugriff handelt wie bei direkter Nutzung am
-Computer). Das Entfernen eines Geräts entzieht ihm den Zugriff auf deine Terminals und auf Dosi.
+Computer). Das Entfernen eines Geräts entzieht ihm den Zugriff auf deine Sessions und auf Dosi.
 
 ### Canvas und geteilter Browser
 
-Alle Personen mit Zugriff auf ein Terminal können Dateien auf dessen Canvas ansehen und bearbeiten
+Alle Personen mit Zugriff auf eine Session können Dateien auf deren Canvas ansehen und bearbeiten
 sowie den geteilten Browser nutzen. Melde dich in einem geteilten Browser daher nur bei Konten an,
-die alle Beteiligten verwenden dürfen. Geteilte Terminals greifen niemals auf deine gespeicherten
-Browser-Anmeldungen aus privaten Terminals zurück. Canvas-Dateien sind reguläre Dateien auf dem
+die alle Beteiligten verwenden dürfen. Geteilte Sessions greifen niemals auf deine gespeicherten
+Browser-Anmeldungen aus privaten Sessions zurück. Canvas-Dateien sind reguläre Dateien auf dem
 Host-Computer.
 
 HTML-Seiten und Live-Dokumentansichten laufen in einem isolierten Frame ohne Netzwerkzugriff, ohne
 Dateizugriff und ohne dauerhaften Speicher. Solange ein geteilter Browser aktiv ist, binden sein
 Debug-Port und der Treiber-Port jedes Fensters an `127.0.0.1` oder `::1`, sodass andere lokale
 Betriebssystemkonten auf demselben Computer sie erreichen können. Websites im geteilten Browser
-können pro Aktion einer Person oder eines Agents höchstens einen Download im Ordner des Terminals
+können pro Aktion einer Person oder eines Agents höchstens einen Download im Ordner der Session
 speichern und erhalten nur dann Zugriff auf deine Zwischenablage, wenn du ausdrücklich kopierst.
 
 Unter Linux rendert Kodosi Seiten nur dort, wo die Chromium-Sandbox laufen kann. Für Ubuntu liefert
@@ -95,14 +95,14 @@ ihre Cookies nicht und kann dich deshalb nicht über die Websites hinweg erkenne
 
 Wenn du in den Kodosi-Einstellungen eines Computers das Teilen des Bildschirms einschaltest, kann
 jedes deiner freigegebenen Geräte den ganzen Bildschirm dieses Computers sehen und steuern, nicht
-nur seine Terminals, und zwar im Canvas seiner Terminals. Freunde sehen ihn nie, auch nicht in einem
-Terminal, das du mit ihnen teilst, und Video, Eingaben und der Text der Zwischenablage werden
-Ende-zu-Ende-verschlüsselt übertragen wie die Terminals selbst. Ein separater Teil von Kodosi
+nur seine Sessions, und zwar im Canvas seiner Sessions. Freunde sehen ihn nie, auch nicht in einer
+Session, die du mit ihnen teilst, und Video, Eingaben und der Text der Zwischenablage werden
+Ende-zu-Ende-verschlüsselt übertragen wie die Sessions selbst. Ein separater Teil von Kodosi
 übernimmt die Aufnahme und die Eingaben. Auf einem Mac hat dieser Teil die Berechtigungen für
 Bildschirmaufnahme und Bedienungshilfen, die das braucht, damit die Programme in deinen Terminals
 sie nicht bekommen. Unter Linux erlaubt der Desktop Kodosi das Teilen über sein Portal zur
 Bildschirmfreigabe und zeigt einen eigenen Hinweis an, während der Bildschirm geteilt wird. Ein
-Desktop unter X11 hat kein solches Portal und lässt jedes Programm deiner Sitzung den Bildschirm
+Desktop unter X11 hat kein solches Portal und lässt jedes Programm auf dem Desktop den Bildschirm
 sehen und bedienen; dort genügt es, das Teilen in Kodosi einzuschalten. Solange jemand zusieht,
 zeigt die Menüleiste oder der Infobereich des Computers, welche Geräte zusehen. Wenn du das Teilen
 ausschaltest oder dort auf **Teilen beenden** klickst, endet jede Ansicht.
@@ -125,7 +125,7 @@ Bildschirm bleibt gesperrt: Zuschauer sehen, dass er gesperrt ist, aber nicht, w
 ## Direkte Verbindungen
 
 Wenn sich zwei deiner eigenen Geräte direkt erreichen können, im selben lokalen Netzwerk oder per
-NAT-Traversal, läuft der Terminal-Datenverkehr mit derselben Ende-zu-Ende-Verschlüsselung direkt
+NAT-Traversal, läuft der Session-Datenverkehr mit derselben Ende-zu-Ende-Verschlüsselung direkt
 zwischen ihnen statt über den Relay-Server. Beide Geräte sehen dabei gegenseitig ihre IP-Adressen.
 Können sie sich nicht erreichen, läuft der Datenverkehr mit derselben Verschlüsselung per UDP über
 den Relay-Server, und keines der Geräte sieht die IP-Adresse des anderen.
@@ -133,13 +133,13 @@ den Relay-Server, und keines der Geräte sieht die IP-Adresse des anderen.
 Um die eigene öffentliche Adresse zu ermitteln, fragt Kodosi den Kodosi-Server ab,
 der diese IP-Adresse ohnehin sieht. Solange ein Gerät eine dieser Verbindungen sucht oder hält (sowie eine
 Minute danach), hält es einen einzelnen UDP-Port offen und akzeptiert dort ausschließlich
-Verbindungen von Geräten, die eines deiner Terminals ansehen. Terminals, die mit anderen Personen geteilt
+Verbindungen von Geräten, die eine deiner Sessions ansehen. Sessions, die mit anderen Personen geteilt
 sind, laufen immer über den Relay-Server, sodass andere Nutzer deine IP-Adressen nie sehen.
 
 ## Was der Dienst sieht
 
-Das Backend sieht Konto- und Gerätedaten, Projektmitgliedschaften, Projekt- und Terminal-Metadaten,
-den Agent-Typ und den gemeldeten Status jedes Terminals (etwa ob es arbeitet oder auf eine Freigabe
+Das Backend sieht Konto- und Gerätedaten, Projektmitgliedschaften, Projekt- und Session-Metadaten,
+den Agent-Typ und den gemeldeten Status jeder Session (etwa ob sie arbeitet oder auf eine Freigabe
 wartet, niemals jedoch Terminaltext), ob du diesen Status bereits gesehen hast, Routing-Header,
 Zeitpunkte sowie die Größen der Chiffretexte (außer bei Datenverkehr über eine direkte
 Peer-to-Peer-Verbindung). Außerdem sieht es den Aktivitätsstatus jedes Geräts (in Kodosi, in einer
@@ -152,8 +152,8 @@ und das Backend bewahrt nur den Chiffretext auf. Wenn du dein Konto löschst, we
 gelöscht.
 
 Mobile Push-Mitteilungen laufen über APNs von Apple oder FCM von Google. Diese Anbieter sehen die
-IDs von wartenden, fertigen oder fehlgeschlagenen Terminals sowie deren Agent-Typ und Status,
-niemals aber Terminalnamen oder Inhalte.
+IDs von wartenden, fertigen oder fehlgeschlagenen Sessions sowie deren Agent-Typ und Status,
+niemals aber Session-Namen oder Inhalte.
 
 Die Verschlüsselung verbirgt diese Metadaten nicht und schützt nicht vor Serverausfällen. Das
 Entfernen eines Geräts beendet dessen Zugriff ab diesem Zeitpunkt; geht ein Gerät verloren oder

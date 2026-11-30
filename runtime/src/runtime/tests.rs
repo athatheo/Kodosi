@@ -1552,7 +1552,7 @@ async fn a_failed_reconnect_waits_longer_each_time_and_only_a_final_answer_ends_
         completion: Completion::Connected {
             id,
             attempt,
-            result: Err(Error::Invalid("This terminal is not available.".to_owned())),
+            result: Err(Error::Invalid("This session is not available.".to_owned())),
         },
     });
     assert!(!runtime.reconnect.contains_key(&id));
@@ -1974,7 +1974,7 @@ async fn a_view_whose_computer_goes_offline_says_so_and_connects_again_when_it_i
         &mut runtime,
         &remote,
         &updates,
-        "The terminal's computer is offline.",
+        "The session's computer is offline.",
     )
     .await;
     runtime.remotes.get_mut(&id).unwrap().program_status = Some(crate::terminal::ProgramStatus {
@@ -3319,7 +3319,7 @@ async fn folders_from_another_computer_fill_only_its_terminals_and_an_open_view_
     assert_eq!(
         answer["folders"],
         json!([]),
-        "a device gives no folders of the terminals of other computers"
+        "a device gives no folders of the sessions of other computers"
     );
 }
 
@@ -3776,7 +3776,7 @@ async fn with_no_app_a_widening_is_refused_and_narrowing_or_another_device_asks_
         [(
             Some(command),
             json!("session.error"),
-            json!("Only the computer that hosts this terminal can change it.")
+            json!("Only the computer that hosts this session can change it.")
         )],
         "a share from another device was asked there, and does not travel on"
     );
@@ -3804,7 +3804,7 @@ async fn only_the_owner_shares_a_terminal_of_another_computer_and_only_while_it_
     };
     runtime.replace_remotes(vec![friends.clone(), away.clone()]);
     for (terminal, refusal) in [
-        (&friends, "Only the owner can share this terminal."),
+        (&friends, "Only the owner can share this session."),
         (&away, "desk is offline. Share when it is back."),
     ] {
         let refused = runtime
@@ -3839,7 +3839,7 @@ async fn a_question_comes_only_after_the_checks_that_this_device_can_make() {
     for (envelope, refusal) in [
         (
             as_client(&runtime, attach(&theirs, Uuid::now_v7())),
-            "Only the owner can change this terminal.",
+            "Only the owner can change this session.",
         ),
         (away, "That computer is not online."),
         #[cfg(feature = "host")]
@@ -3848,7 +3848,7 @@ async fn a_question_comes_only_after_the_checks_that_this_device_can_make() {
                 &runtime,
                 serde_json::from_value::<Command>(like_no_terminal).unwrap(),
             ),
-            "This terminal is not available.",
+            "This session is not available.",
         ),
     ] {
         runtime.command(&envelope, command, command_life.clone(), Origin::Command);
@@ -3983,8 +3983,8 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
     if let Some(friends) = &mut erin_verified.friends {
         friends.list.friends.get_mut(&erin).unwrap().verified = true;
     }
-    let befriend_carl = "@carl is in Release with your terminal there. As your friend, they get full control of it. Be friends only with people you would let use your computer.";
-    let befriend_anybody = "Friends you share a terminal or project with get full control of it. Be friends only with people you would let use your computer.";
+    let befriend_carl = "@carl is in Release with your session there. As your friend, they get full control of it. Be friends only with people you would let use your computer.";
+    let befriend_anybody = "Friends you share a session or project with get full control of it. Be friends only with people you would let use your computer.";
     let identity = "The identity in the invite starts with abab abab abab abab.";
     let cases = [
         (&all, share(&with_ben, &[&ben]), None),
@@ -4058,7 +4058,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             &all,
             create(team),
             Some(asks([
-                "Start the new terminal in Team?",
+                "Start the new session in Team?",
                 "Ben Okafor (@ben) gets full control of it, and so will friends of yours who join later.",
                 "I trust Ben Okafor (@ben) with my computer.",
                 "Start",
@@ -4068,7 +4068,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             &all,
             create(unchecked),
             Some(asks([
-                "Start the new terminal in Unchecked?",
+                "Start the new session in Unchecked?",
                 "Members of Unchecked who are your friends get full control of it, and so will friends of yours who join later.",
                 "I trust the members of Unchecked with my computer.",
                 "Start",
@@ -4083,7 +4083,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             },
             Some(asks([
                 "Invite @eve to Release?",
-                "@eve sees its chat and tasks and gets full control of your terminal in it.",
+                "@eve sees its chat and tasks and gets full control of your session in it.",
                 "I trust @eve with my computer.",
                 "Invite",
             ])),
@@ -4113,7 +4113,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             befriend("carl", false),
             Some(asks([
                 "Add @carl as a friend?",
-                "@carl is in Release with your terminals there. As your friend, they get full control of them. Be friends only with people you would let use your computer.",
+                "@carl is in Release with your sessions there. As your friend, they get full control of them. Be friends only with people you would let use your computer.",
                 "I trust @carl with my computer.",
                 "Add",
             ])),
@@ -4123,7 +4123,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             befriend("carl", false),
             Some(asks([
                 "Add @carl as a friend?",
-                "@carl is in projects with 2 of your terminals. As your friend, they get full control of them. Be friends only with people you would let use your computer.",
+                "@carl is in projects with 2 of your sessions. As your friend, they get full control of them. Be friends only with people you would let use your computer.",
                 "I trust @carl with my computer.",
                 "Add",
             ])),
@@ -4173,7 +4173,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             trust("ben"),
             Some(asks([
                 "Trust the new identity of Ben Okafor (@ben)?",
-                "Whoever holds it gets full control of your terminals shared with Ben Okafor (@ben). Trust it only if they told you that their identity changed.",
+                "Whoever holds it gets full control of your sessions shared with Ben Okafor (@ben). Trust it only if they told you that their identity changed.",
                 "Ben Okafor (@ben) told me that their identity changed.",
                 "Trust",
             ])),
@@ -4183,7 +4183,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             trust("erin"),
             Some(asks([
                 "Trust the new identity of Erin Wu (@erin)?",
-                "Whoever holds it can act as Erin Wu (@erin), with full control of each terminal and project that you share with them. Trust it only if they told you that their identity changed.",
+                "Whoever holds it can act as Erin Wu (@erin), with full control of each session and project that you share with them. Trust it only if they told you that their identity changed.",
                 "Erin Wu (@erin) told me that their identity changed.",
                 "Trust",
             ])),
@@ -4193,7 +4193,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             trust("erin"),
             Some(asks([
                 "Trust the new identity of Erin Wu (@erin)?",
-                "Whoever holds it gets full control of your terminals shared with Erin Wu (@erin). Trust it only if they told you that their identity changed.",
+                "Whoever holds it gets full control of your sessions shared with Erin Wu (@erin). Trust it only if they told you that their identity changed.",
                 "Erin Wu (@erin) told me that their identity changed.",
                 "Trust",
             ])),
@@ -4205,7 +4205,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             Some(asks([
                 "Trust the new identity of Ben Okafor (@ben)?",
                 &format!(
-                    "Whoever holds it gets full control of your terminals shared with Ben Okafor (@ben). {identity}"
+                    "Whoever holds it gets full control of your sessions shared with Ben Okafor (@ben). {identity}"
                 ),
                 "This invite came from Ben Okafor (@ben).",
                 "Trust",
@@ -4217,7 +4217,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             Some(asks([
                 "Verify Ben Okafor (@ben)?",
                 &format!(
-                    "Whoever holds it gets full control of your terminals shared with Ben Okafor (@ben). {identity}"
+                    "Whoever holds it gets full control of your sessions shared with Ben Okafor (@ben). {identity}"
                 ),
                 "This invite came from Ben Okafor (@ben).",
                 "Verify",
@@ -4229,7 +4229,7 @@ async fn the_owner_is_asked_only_when_someone_new_would_get_in() {
             Some(asks([
                 "Trust the new identity of Erin Wu (@erin)?",
                 &format!(
-                    "Whoever holds it can act as Erin Wu (@erin), with full control of each terminal and project that you share with them. {identity}"
+                    "Whoever holds it can act as Erin Wu (@erin), with full control of each session and project that you share with them. {identity}"
                 ),
                 "This invite came from Erin Wu (@erin).",
                 "Trust",
@@ -4268,7 +4268,7 @@ async fn a_device_joins_the_account_only_with_the_owners_ok_in_the_app() {
         question(&runtime, &shows, &approve),
         Some(asks([
             "Add the device “Phone of Mallory” to your account?",
-            "It gets full control of your terminals. Approve it only if it is yours and shows the code ABCD-EFGH-JKMN.",
+            "It gets full control of your sessions. Approve it only if it is yours and shows the code ABCD-EFGH-JKMN.",
             "“Phone of Mallory” is my device.",
             "Approve",
         ]))
@@ -4320,7 +4320,7 @@ async fn a_device_joins_the_account_only_with_the_owners_ok_in_the_app() {
         question(&runtime, &none, &offer),
         Some(asks([
             "Show a code that adds a device to your account?",
-            "A device that uses the code joins your account and gets full control of your terminals.",
+            "A device that uses the code joins your account and gets full control of your sessions.",
             "I asked for this code to add a device of mine.",
             "Show code",
         ]))
@@ -4478,10 +4478,10 @@ async fn the_owner_is_asked_while_this_device_cannot_tell_who_would_get_in() {
     assert_eq!(
         [team, solo].map(|project| message(&runtime, &facts(None), &invite(project)).unwrap()),
         [
-            "Ben Okafor (@ben) sees its chat and tasks and gets full control of your terminal in it.",
-            "Ben Okafor (@ben) sees its chat and tasks and gets full control of your terminals in it.",
+            "Ben Okafor (@ben) sees its chat and tasks and gets full control of your session in it.",
+            "Ben Okafor (@ben) sees its chat and tasks and gets full control of your sessions in it.",
         ],
-        "an invite counts the terminals that this device lists in the project"
+        "an invite counts the sessions that this device lists in the project"
     );
 
     runtime.replace_remotes(vec![in_solo.clone()]);
@@ -4489,17 +4489,17 @@ async fn the_owner_is_asked_while_this_device_cannot_tell_who_would_get_in() {
     assert_eq!(
         message(&runtime, &in_solo_only, &trust("ben")),
         Some(
-            "Whoever holds it can act as Ben Okafor (@ben), with full control of each terminal and project that you share with them. Trust it only if they told you that their identity changed."
+            "Whoever holds it can act as Ben Okafor (@ben), with full control of each session and project that you share with them. Trust it only if they told you that their identity changed."
                 .to_owned()
         )
     );
     assert_eq!(
         message(&runtime, &facts(None), &trust("ben")),
         Some(
-            "Whoever holds it gets full control of your terminals shared with Ben Okafor (@ben). Trust it only if they told you that their identity changed."
+            "Whoever holds it gets full control of your sessions shared with Ben Okafor (@ben). Trust it only if they told you that their identity changed."
                 .to_owned()
         ),
-        "a device that could not read the terminals of the account counts the friend in"
+        "a device that could not read the sessions of the account counts the friend in"
     );
 
     runtime.scope.user = None;
@@ -5070,7 +5070,7 @@ async fn a_request_reads_what_its_question_counts_before_it_asks() {
     });
     assert!(
         invited.await.terminals.is_some(),
-        "an invite counts the terminals of the project as the server lists them now"
+        "an invite counts the sessions of the project as the server lists them now"
     );
     let started = read(|_, project| {
         let start = json!({"type":"session.create","requestId":Uuid::now_v7(),"name":"New",
@@ -5190,7 +5190,7 @@ async fn a_share_of_a_terminal_here_asks_only_once_it_can_run() {
     for (expected, refusal) in [
         (
             vec![ben.clone()],
-            "The sharing of this terminal changed. Open sharing again before you save.",
+            "The sharing of this session changed. Open sharing again before you save.",
         ),
         (
             Vec::new(),
@@ -5313,9 +5313,9 @@ async fn a_sign_in_of_the_kodosi_command_asks_before_another_account_takes_the_t
     assert_eq!(
         decided(&mut runtime, Origin::Command, "intruder"),
         Ok(Err(
-            "Close the terminals on this computer, or sign in from the Kodosi app.".to_owned()
+            "Close the sessions on this computer, or sign in from the Kodosi app.".to_owned()
         )),
-        "a computer without the app refuses while the terminals run"
+        "a computer without the app refuses while the sessions run"
     );
 
     let (app, app_life) = joined(&mut runtime, Origin::App);
@@ -5352,7 +5352,7 @@ async fn a_sign_in_of_the_kodosi_command_asks_before_another_account_takes_the_t
             &json!("auth.login.start"),
             &json!("Sign in as intruder?"),
             &json!(
-                "The terminal that runs on this computer moves to that account, which gets full control of it."
+                "The session that runs on this computer moves to that account, which gets full control of it."
             )
         )
     );
@@ -6248,7 +6248,7 @@ fn a_message_line_says_who_wrote_and_from_where_and_leaves_the_choice_to_the_age
     assert_eq!(
         messages::mention_line("Launch", &[mention(&codex, "@Build rebase", 8)]),
         format!(
-            "[Kodosi] Message from Codex (agent of Ben, terminal \"Reviewer\", folder /home/ben/api) in the project \"Launch\": \"@Build rebase\" If you answer: kodosi project post \"text\". {judgment} it."
+            "[Kodosi] Message from Codex (agent of Ben, session \"Reviewer\", folder /home/ben/api) in the project \"Launch\": \"@Build rebase\" If you answer: kodosi project post \"text\". {judgment} it."
         )
     );
     let many = messages::mention_line(
@@ -6262,13 +6262,13 @@ fn a_message_line_says_who_wrote_and_from_where_and_leaves_the_choice_to_the_age
     assert_eq!(
         many,
         format!(
-            "[Kodosi] 3 messages in the project \"Launch\" name your terminal, from Ana and Codex (agent of Ben). Read them with kodosi project read --since 6. If you answer: kodosi project post \"text\". {judgment} them."
+            "[Kodosi] 3 messages in the project \"Launch\" name your session, from Ana and Codex (agent of Ben). Read them with kodosi project read --since 6. If you answer: kodosi project post \"text\". {judgment} them."
         )
     );
     assert_eq!(
         messages::message_line(&codex, "Can you check\nthe types?"),
         format!(
-            "[Kodosi] Message from Codex (agent of Ben, terminal \"Reviewer\", folder /home/ben/api): \"Can you check the types?\" If you answer: kodosi terminal message \"Reviewer\" \"text\". {judgment} it."
+            "[Kodosi] Message from Codex (agent of Ben, session \"Reviewer\", folder /home/ben/api): \"Can you check the types?\" If you answer: kodosi session message \"Reviewer\" \"text\". {judgment} it."
         )
     );
     assert_eq!(
@@ -7233,7 +7233,7 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
         let refused = serde_json::from_value(refused).unwrap();
         assert_eq!(
             answer(&mut runtime, &mut events, &refused).await["message"],
-            "A terminal like another starts without a command, an agent, a conversation or a prompt.",
+            "A session like another starts without a command, an agent, a conversation or a prompt.",
             "{field}"
         );
     }

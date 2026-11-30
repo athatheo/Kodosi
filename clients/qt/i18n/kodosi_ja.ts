@@ -90,8 +90,8 @@
         <translation>エージェントの設定どおりに作業を表示します。</translation>
     </message>
     <message>
-        <source>New terminals start with these. What you choose in the launcher changes them too.</source>
-        <translation>新しいターミナルはこの設定で始まります。ランチャーで選んだ内容もここに反映されます。</translation>
+        <source>New sessions start with these. What you choose in the launcher changes them too.</source>
+        <translation>新しいセッションはこの設定で始まります。ランチャーで選んだ内容もここに反映されます。</translation>
     </message>
     <message>
         <source>Account</source>
@@ -317,8 +317,8 @@
         <translation>チャット</translation>
     </message>
     <message>
-        <source>It works in the chat of the terminal, in a conversation of its own.</source>
-        <translation>ターミナルのチャットで、専用の会話の中で動きます。</translation>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>チャットで、専用の会話の中で動きます。</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -418,8 +418,8 @@
         <translation>ブロック</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing terminals with each other, and each of you leaves the projects that the other owns.</source>
-        <translation>この人はあなたにフレンドリクエストを送れなくなります。フレンドの場合は、お互いにターミナルを共有しなくなり、それぞれ相手が所有するプロジェクトから退出します。</translation>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <translation>この人はあなたにフレンドリクエストを送れなくなります。フレンドの場合は、お互いにセッションを共有しなくなり、それぞれ相手が所有するプロジェクトから退出します。</translation>
     </message>
 </context>
 <context>
@@ -469,8 +469,8 @@
         <translation>ページ内に表示される YouTube や Google などのサイトが、そこであなたを識別します</translation>
     </message>
     <message>
-        <source>Sites then know you in your private terminals on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>このコンピュータのプライベートなターミナルで、サイトにサインインした状態になります。パスキーやデバイスに紐づくサインインは、元のブラウザに残ります。</translation>
+        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
+        <translation>このコンピュータのプライベートなセッションで、サイトにサインインした状態になります。パスキーやデバイスに紐づくサインインは、元のブラウザに残ります。</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -507,8 +507,8 @@
         <translation>閲覧データ</translation>
     </message>
     <message>
-        <source>Sign-ins and site data of your private terminals</source>
-        <translation>プライベートなターミナルのサインイン情報とサイトデータ</translation>
+        <source>Sign-ins and site data of your private sessions</source>
+        <translation>プライベートなセッションのサインイン情報とサイトデータ</translation>
     </message>
     <message>
         <source>Remove all…</source>
@@ -523,8 +523,8 @@
         <translation>すべて削除</translation>
     </message>
     <message>
-        <source>Sites forget you in your private terminals on this computer. Their open pages load again.</source>
-        <translation>このコンピュータのプライベートなターミナルで、サイトからサインアウトした状態になります。開いているページは再読み込みされます。</translation>
+        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
+        <translation>このコンピュータのプライベートなセッションで、サイトからサインアウトした状態になります。開いているページは再読み込みされます。</translation>
     </message>
 </context>
 <context>
@@ -546,8 +546,8 @@
         <translation>アドレス</translation>
     </message>
     <message>
-        <source>This terminal is shared, so its browser has its own sign-ins, apart from yours. Everyone in the terminal uses them.</source>
-        <translation>このターミナルは共有されているため、ブラウザにはあなたとは別のサインイン情報があります。ターミナルの全員がそれを使います。</translation>
+        <source>This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.</source>
+        <translation>このセッションは共有されているため、ブラウザにはあなたとは別のサインイン情報があります。セッションの全員がそれを使います。</translation>
     </message>
     <message>
         <source>Shared</source>
@@ -719,12 +719,12 @@
         <translation>%1 のキャンバス</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>ターミナル</translation>
+        <source>Session</source>
+        <translation>セッション</translation>
     </message>
     <message>
-        <source>The link comes from the canvas of a terminal. Open it only if you trust it.</source>
-        <translation>このリンクはターミナルのキャンバスから来たものです。信頼できる場合にのみ開いてください。</translation>
+        <source>The link comes from a canvas. Open it only if you trust it.</source>
+        <translation>このリンクはキャンバスから来たものです。信頼できる場合にのみ開いてください。</translation>
     </message>
     <message>
         <source>Ask %1 about this</source>
@@ -849,8 +849,8 @@
         <translation>並べて表示</translation>
     </message>
     <message>
-        <source>Shows the terminal beside its canvas</source>
-        <translation>ターミナルをキャンバスの横に表示します</translation>
+        <source>Shows the session beside its canvas</source>
+        <translation>セッションをキャンバスの横に表示します</translation>
     </message>
     <message>
         <source>Resize canvas</source>
@@ -959,8 +959,8 @@
         <translation>%1 を待っています</translation>
     </message>
     <message>
-        <source>No agent runs in this terminal</source>
-        <translation>このターミナルではエージェントが動いていません</translation>
+        <source>No agent runs in this session</source>
+        <translation>このセッションではエージェントが動いていません</translation>
     </message>
     <message>
         <source>Commands</source>
@@ -1317,8 +1317,8 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <source>Terminals</source>
-        <translation>ターミナル</translation>
+        <source>Sessions</source>
+        <translation>セッション</translation>
     </message>
     <message>
         <source>Projects</source>
@@ -1333,8 +1333,8 @@
         <translation>アクション</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>新しいターミナル</translation>
+        <source>New session</source>
+        <translation>新しいセッション</translation>
     </message>
     <message>
         <source>Quick terminal</source>
@@ -1353,8 +1353,8 @@
         <translation>設定</translation>
     </message>
     <message>
-        <source>Go to a terminal, a project or a person</source>
-        <translation>ターミナル、プロジェクト、人に移動</translation>
+        <source>Go to a session, a project or a person</source>
+        <translation>セッション、プロジェクト、人に移動</translation>
     </message>
     <message>
         <source>Nothing matches.</source>
@@ -1590,8 +1590,8 @@
         <translation>デバイスが承認されました。</translation>
     </message>
     <message>
-        <source>It can use your terminals and projects now.</source>
-        <translation>これで、あなたのターミナルとプロジェクトを使えます。</translation>
+        <source>It can use your sessions and projects now.</source>
+        <translation>これで、あなたのセッションとプロジェクトを使えます。</translation>
     </message>
     <message>
         <source>Show a new code</source>
@@ -1602,8 +1602,8 @@
         <translation>%1 を承認しますか？</translation>
     </message>
     <message>
-        <source>It can then use all your terminals, projects and friends. Approve it only if you hold that device.</source>
-        <translation>承認すると、そのデバイスはあなたのすべてのターミナル、プロジェクト、フレンドを使えるようになります。そのデバイスが手元にある場合にだけ承認してください。</translation>
+        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
+        <translation>承認すると、そのデバイスはあなたのすべてのセッション、プロジェクト、フレンドを使えるようになります。そのデバイスが手元にある場合にだけ承認してください。</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1678,12 +1678,12 @@
         <translation>リカバリーキーは使えなくなります。新しいキーを作成できます。</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>アカウントと共有されたターミナルにアクセスできなくなります。紛失や盗難の場合は、新しいリカバリーキーも作成してください。</translation>
+        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>アカウントと共有されたセッションにアクセスできなくなります。紛失や盗難の場合は、新しいリカバリーキーも作成してください。</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you.</source>
-        <translation>アカウントと共有されたターミナルにアクセスできなくなります。</translation>
+        <source>It loses your account and the sessions shared with you.</source>
+        <translation>アカウントと共有されたセッションにアクセスできなくなります。</translation>
     </message>
 </context>
 <context>
@@ -1929,8 +1929,8 @@
 <context>
     <name>DosiShelf</name>
     <message>
-        <source>New terminal</source>
-        <translation>新しいターミナル</translation>
+        <source>New session</source>
+        <translation>新しいセッション</translation>
     </message>
     <message>
         <source>New project</source>
@@ -1943,9 +1943,9 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n more terminals</source>
+        <source>%n more sessions</source>
         <translation>
-            <numerusform>ほか %n 個のターミナル</numerusform>
+            <numerusform>ほか %n 件のセッション</numerusform>
         </translation>
     </message>
 </context>
@@ -2031,8 +2031,8 @@
         <translation>プロジェクトの状況をまとめて</translation>
     </message>
     <message>
-        <source>Tell me when my terminals finish</source>
-        <translation>ターミナルが終わったら教えて</translation>
+        <source>Tell me when my agents finish</source>
+        <translation>エージェントの作業が終わったら教えて</translation>
     </message>
 </context>
 <context>
@@ -2374,8 +2374,8 @@
         <translation>%1 を使用中</translation>
     </message>
     <message>
-        <source>the terminals</source>
-        <translation>すべてのターミナル</translation>
+        <source>the sessions</source>
+        <translation>すべてのセッション</translation>
     </message>
     <message>
         <source>the projects</source>
@@ -2536,8 +2536,8 @@
         <translation>Kodosi は %1 のサインイン情報を読み込めません。</translation>
     </message>
     <message>
-        <source>Your terminals work without an account.</source>
-        <translation>ターミナルはアカウントなしでも使えます。</translation>
+        <source>Your sessions work without an account.</source>
+        <translation>セッションはアカウントなしでも使えます。</translation>
     </message>
     <message>
         <source>Sign out…</source>
@@ -2604,12 +2604,12 @@
         <translation>ウィンドウを閉じると Kodosi が終了します。</translation>
     </message>
     <message>
-        <source>Your terminals keep running, and Kodosi stays in the system tray.</source>
-        <translation>ターミナルは実行を続け、Kodosi はシステムトレイに残ります。</translation>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>セッションは実行を続け、Kodosi はシステムトレイに残ります。</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open Kodosi again to see them.</source>
-        <translation>ターミナルは実行を続けます。もう一度 Kodosi を開くと表示されます。</translation>
+        <source>Your sessions keep running. Open Kodosi again to see them.</source>
+        <translation>セッションは実行を続けます。もう一度 Kodosi を開くと表示されます。</translation>
     </message>
     <message>
         <source>Update automatically</source>
@@ -2628,8 +2628,8 @@
         <translation>通知</translation>
     </message>
     <message>
-        <source>When a terminal waits for you, finishes or fails</source>
-        <translation>ターミナルが待っているとき、完了したとき、失敗したとき</translation>
+        <source>When an agent waits for you, finishes or fails</source>
+        <translation>エージェントが待っているとき、完了したとき、失敗したとき</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
@@ -2648,12 +2648,12 @@
         <translation>Kodosi を終了</translation>
     </message>
     <message>
-        <source>Your terminals keep running in the kodosi host command.</source>
-        <translation>ターミナルは kodosi host コマンドで実行を続けます。</translation>
+        <source>Your sessions keep running in the kodosi host command.</source>
+        <translation>セッションは kodosi host コマンドで実行を続けます。</translation>
     </message>
     <message>
-        <source>Terminals stop. They start again when Kodosi opens.</source>
-        <translation>ターミナルは停止します。Kodosi を開くと再び起動します。</translation>
+        <source>Sessions stop. They start again when Kodosi opens.</source>
+        <translation>セッションは停止します。Kodosi を開くと再び開始されます。</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2708,8 +2708,8 @@
         <translation>次のプロジェクトは全員に対して閉じられます：%1。</translation>
     </message>
     <message>
-        <source>The terminals on this computer keep running. You cannot undo this.</source>
-        <translation>このコンピュータのターミナルは実行を続けます。この操作は元に戻せません。</translation>
+        <source>The sessions on this computer keep running. You cannot undo this.</source>
+        <translation>このコンピュータのセッションは実行を続けます。この操作は元に戻せません。</translation>
     </message>
 </context>
 <context>
@@ -2780,8 +2780,8 @@
         <translation>最新</translation>
     </message>
     <message>
-        <source>Resume in a new terminal</source>
-        <translation>新しいターミナルで再開</translation>
+        <source>Resume in a new session</source>
+        <translation>新しいセッションで再開</translation>
     </message>
 </context>
 <context>
@@ -2981,8 +2981,8 @@
         <translation>スリープ</translation>
     </message>
     <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>スリープが解除されるまで、そのターミナルは一時停止します。</translation>
+        <source>Its sessions pause until it wakes.</source>
+        <translation>スリープが解除されるまで、そのセッションは一時停止します。</translation>
     </message>
 </context>
 <context>
@@ -3083,12 +3083,12 @@
 <context>
     <name>PeopleView</name>
     <message>
-        <source>Friends can join your terminals</source>
-        <translation>フレンドはあなたのターミナルに参加できます</translation>
+        <source>Friends can join your sessions</source>
+        <translation>フレンドはあなたのセッションに参加できます</translation>
     </message>
     <message>
-        <source>Add a friend by name. You choose each terminal that you share.</source>
-        <translation>名前でフレンドを追加します。共有するターミナルは 1 つずつ選べます。</translation>
+        <source>Add a friend by name. You choose each session that you share.</source>
+        <translation>名前でフレンドを追加します。共有するセッションは 1 つずつ選べます。</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -3229,8 +3229,8 @@
         <translation>削除</translation>
     </message>
     <message>
-        <source>You stop sharing terminals with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
-        <translation>お互いにターミナルを共有しなくなり、それぞれ相手が所有するプロジェクトから退出します。相手がすでに実行したコマンドを Kodosi が元に戻すことはありません。</translation>
+        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <translation>お互いにセッションを共有しなくなり、それぞれ相手が所有するプロジェクトから退出します。相手がすでに実行したコマンドを Kodosi が元に戻すことはありません。</translation>
     </message>
 </context>
 <context>
@@ -3257,14 +3257,14 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>ターミナル %n 個</numerusform>
+            <numerusform>セッション %n 件</numerusform>
         </translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>ターミナル</translation>
+        <source>Sessions</source>
+        <translation>セッション</translation>
     </message>
     <message>
         <source>Tasks</source>
@@ -3341,8 +3341,8 @@
         <translation>プロジェクトから退出…</translation>
     </message>
     <message>
-        <source>%1 shares terminals here with friends only.</source>
-        <translation>%1 さんはここのターミナルをフレンドとだけ共有しています。</translation>
+        <source>%1 shares sessions here with friends only.</source>
+        <translation>%1 さんはここのセッションをフレンドとだけ共有しています。</translation>
     </message>
     <message>
         <source>Request sent</source>
@@ -3353,36 +3353,36 @@
         <translation>フレンドを追加</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>ターミナル</translation>
+        <source>Session</source>
+        <translation>セッション</translation>
     </message>
     <message>
         <source>%1 on %2</source>
         <translation>%2 の %1</translation>
     </message>
     <message>
-        <source>Add terminal</source>
-        <translation>ターミナルを追加</translation>
+        <source>Add session</source>
+        <translation>セッションを追加</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>新しいターミナル</translation>
+        <source>New session</source>
+        <translation>新しいセッション</translation>
     </message>
     <message>
         <source>Share one of mine</source>
-        <translation>自分のターミナルを共有</translation>
+        <translation>自分のセッションを共有</translation>
     </message>
     <message>
-        <source>No terminals here yet</source>
-        <translation>ここにはまだターミナルがありません</translation>
+        <source>No sessions here yet</source>
+        <translation>ここにはまだセッションがありません</translation>
     </message>
     <message>
         <source>Add one. Your friends in the project get full control.</source>
         <translation>追加しましょう。プロジェクトにいるフレンドがフル操作できます。</translation>
     </message>
     <message>
-        <source>Open a terminal</source>
-        <translation>ターミナルを開く</translation>
+        <source>Open a session</source>
+        <translation>セッションを開く</translation>
     </message>
     <message>
         <source>The project did not load</source>
@@ -3433,12 +3433,12 @@
         <translation>退出</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The terminals keep running.</source>
-        <translation>Kodosi は全員の会話とタスクを削除します。ターミナルは実行を続けます。</translation>
+        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi は全員の会話とタスクを削除します。セッションは実行を続けます。</translation>
     </message>
     <message>
-        <source>You lose its terminals, conversation and tasks.</source>
-        <translation>そのプロジェクトのターミナル、会話、タスクにアクセスできなくなります。</translation>
+        <source>You lose its sessions, conversation and tasks.</source>
+        <translation>そのプロジェクトのセッション、会話、タスクにアクセスできなくなります。</translation>
     </message>
 </context>
 <context>
@@ -3484,16 +3484,16 @@
         <translation>ここは %1 です</translation>
     </message>
     <message>
-        <source>Add a terminal. Everyone here can use it.</source>
-        <translation>ターミナルを追加しましょう。ここにいる全員が使えます。</translation>
+        <source>Add a session. Everyone here can use it.</source>
+        <translation>セッションを追加しましょう。ここにいる全員が使えます。</translation>
     </message>
     <message>
         <source>Bring an agent. It reads and writes here.</source>
         <translation>エージェントを呼びましょう。ここで読み書きします。</translation>
     </message>
     <message>
-        <source>Type @ to mention a person or a terminal.</source>
-        <translation>@ を入力すると、人やターミナルをメンションできます。</translation>
+        <source>Type @ to mention a person or a session.</source>
+        <translation>@ を入力すると、人やセッションをメンションできます。</translation>
     </message>
     <message>
         <source>Earlier</source>
@@ -3558,8 +3558,8 @@
         <translation>最新</translation>
     </message>
     <message>
-        <source>Mention someone or a terminal</source>
-        <translation>人やターミナルをメンション</translation>
+        <source>Mention someone or a session</source>
+        <translation>人やセッションをメンション</translation>
     </message>
     <message>
         <source>Message the project</source>
@@ -3811,9 +3811,9 @@
         <translation>終了</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals on this computer stop. They start again when Kodosi opens.</source>
+        <source>%n sessions on this computer stop. They start again when Kodosi opens.</source>
         <translation>
-            <numerusform>このコンピュータのターミナル %n 個が停止します。Kodosi を開くと再び起動します。</numerusform>
+            <numerusform>このコンピュータのセッション %n 件が停止します。Kodosi を開くと再び開始されます。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3950,8 +3950,8 @@
         <translation>共有なし</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>ターミナル名</translation>
+        <source>Session name</source>
+        <translation>セッション名</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3994,8 +3994,8 @@
         <translation>退出</translation>
     </message>
     <message>
-        <source>The terminal keeps running. The owner can share it with you again.</source>
-        <translation>ターミナルは実行を続けます。オーナーは再びあなたと共有できます。</translation>
+        <source>The session keeps running. The owner can share it with you again.</source>
+        <translation>セッションは実行を続けます。オーナーは再びあなたと共有できます。</translation>
     </message>
 </context>
 <context>
@@ -4100,8 +4100,8 @@
         <translation>相手の ID が変わりました。先にフレンドで信頼してください。</translation>
     </message>
     <message>
-        <source>Everyone you share with can type, resize and close this terminal.</source>
-        <translation>共有した相手は全員、このターミナルに入力、サイズ変更、終了ができます。</translation>
+        <source>Everyone you share with gets full control of this session.</source>
+        <translation>共有した相手は全員、このセッションをフル操作できます。</translation>
     </message>
 </context>
 <context>
@@ -4115,8 +4115,8 @@
         <translation>承認が必要</translation>
     </message>
     <message>
-        <source>Projects and terminals</source>
-        <translation>プロジェクトとターミナル</translation>
+        <source>Projects and sessions</source>
+        <translation>プロジェクトとセッション</translation>
     </message>
     <message>
         <source>Show sidebar</source>
@@ -4131,8 +4131,8 @@
         <translation>新規 (%1)</translation>
     </message>
     <message>
-        <source>Back to terminals and projects</source>
-        <translation>ターミナルとプロジェクトに戻る</translation>
+        <source>Back to sessions and projects</source>
+        <translation>セッションとプロジェクトに戻る</translation>
     </message>
     <message>
         <source>Grid view</source>
@@ -4191,8 +4191,8 @@
         <translation>ほかにもプロジェクトがあります。「移動…」で探せます。</translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>ターミナル</translation>
+        <source>Sessions</source>
+        <translation>セッション</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4211,24 +4211,24 @@
         <translation>%2 の %1</translation>
     </message>
     <message>
-        <source>New terminal on a new branch in %1</source>
-        <translation>%1 の新しいブランチでターミナルを開く</translation>
+        <source>New session on a new branch in %1</source>
+        <translation>%1 の新しいブランチでセッションを開始</translation>
     </message>
     <message>
-        <source>New terminal on a new branch</source>
-        <translation>新しいブランチでターミナルを開く</translation>
+        <source>New session on a new branch</source>
+        <translation>新しいブランチでセッションを開始</translation>
     </message>
     <message>
         <source>New %1 in %2</source>
         <translation>%2 で %1 を起動</translation>
     </message>
     <message>
-        <source>New terminal in %1</source>
-        <translation>%1 で新しいターミナルを開く</translation>
+        <source>New session in %1</source>
+        <translation>%1 で新しいセッションを開始</translation>
     </message>
     <message>
-        <source>Close terminals</source>
-        <translation>ターミナルを閉じる</translation>
+        <source>Close sessions</source>
+        <translation>セッションを閉じる</translation>
     </message>
     <message>
         <source>Remote computer</source>
@@ -4239,8 +4239,8 @@
         <translation>オフライン</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>ターミナル名</translation>
+        <source>Session name</source>
+        <translation>セッション名</translation>
     </message>
     <message>
         <source>Shared by %1</source>
@@ -4251,8 +4251,8 @@
         <translation>最小化</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>ターミナルを閉じる</translation>
+        <source>Close session</source>
+        <translation>セッションを閉じる</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -4311,8 +4311,8 @@
         <translation>ブランチ名</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a terminal starts there.</source>
-        <translation>ブランチ専用のフォルダが作られ、そこでターミナルが起動します。</translation>
+        <source>The branch gets its own folder, and a session starts there.</source>
+        <translation>ブランチ専用のフォルダが作られ、そこでセッションが開始されます。</translation>
     </message>
     <message>
         <source>Start</source>
@@ -4365,15 +4365,15 @@
         <translation>サインアウト</translation>
     </message>
     <message>
-        <source>Sharing stops. The terminals on this computer keep running.</source>
-        <translation>共有は停止します。このコンピュータのターミナルは実行を続けます。</translation>
+        <source>Sharing stops. The sessions on this computer keep running.</source>
+        <translation>共有は停止します。このコンピュータのセッションは実行を続けます。</translation>
     </message>
 </context>
 <context>
     <name>StageOverview</name>
     <message>
-        <source>The terminals did not load</source>
-        <translation>ターミナルを読み込めませんでした</translation>
+        <source>The sessions did not load</source>
+        <translation>セッションを読み込めませんでした</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4411,8 +4411,8 @@
         <translation>Kodosi を再起動</translation>
     </message>
     <message>
-        <source>Restart it and end its terminals</source>
-        <translation>再起動してターミナルを終了</translation>
+        <source>Restart it and end its sessions</source>
+        <translation>再起動してセッションを終了</translation>
     </message>
 </context>
 <context>
@@ -4475,8 +4475,8 @@
         <translation>ファイルを追加…</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>ターミナル</translation>
+        <source>Session</source>
+        <translation>セッション</translation>
     </message>
     <message>
         <source>Share…</source>
@@ -4696,8 +4696,8 @@
         <translation>適用</translation>
     </message>
     <message>
-        <source>A terminal on a new branch gets its own folder. Kodosi removes a folder with no changes when its terminal ends.</source>
-        <translation>新しいブランチのターミナルには専用のフォルダが作られます。ターミナルが終了したとき、変更のないフォルダは Kodosi が削除します。</translation>
+        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
+        <translation>新しいブランチのセッションには専用のフォルダが作られます。セッションが終了したとき、変更のないフォルダは Kodosi が削除します。</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -4715,33 +4715,33 @@
 <context>
     <name>TerminalStage</name>
     <message>
-        <source>Terminal stage, %1</source>
-        <translation>ターミナルステージ、%1</translation>
+        <source>Session stage, %1</source>
+        <translation>セッションステージ、%1</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>ターミナル %n 個</numerusform>
+            <numerusform>セッション %n 件</numerusform>
         </translation>
     </message>
     <message>
-        <source>Scroll for more terminals</source>
-        <translation>スクロールしてほかのターミナルを表示</translation>
+        <source>Scroll for more sessions</source>
+        <translation>スクロールしてほかのセッションを表示</translation>
     </message>
     <message>
-        <source>Terminal grid, %1</source>
-        <translation>ターミナルグリッド、%1</translation>
+        <source>Session grid, %1</source>
+        <translation>セッショングリッド、%1</translation>
     </message>
     <message>
-        <source>Terminal grid scroll bar</source>
-        <translation>ターミナルグリッドのスクロールバー</translation>
+        <source>Session grid scroll bar</source>
+        <translation>セッショングリッドのスクロールバー</translation>
     </message>
 </context>
 <context>
     <name>TerminalTile</name>
     <message>
-        <source>Terminal</source>
-        <translation>ターミナル</translation>
+        <source>Session</source>
+        <translation>セッション</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4756,24 +4756,24 @@
         <translation>オフライン</translation>
     </message>
     <message>
-        <source>This terminal is not available now.</source>
-        <translation>このターミナルは現在利用できません。</translation>
+        <source>This session is not available now.</source>
+        <translation>このセッションは現在利用できません。</translation>
     </message>
     <message>
-        <source>%1 terminal</source>
-        <translation>%1 ターミナル</translation>
+        <source>%1 session</source>
+        <translation>%1 セッション</translation>
     </message>
     <message>
-        <source>Renames the terminal</source>
-        <translation>ターミナルの名前を変更します</translation>
+        <source>Renames the session</source>
+        <translation>セッションの名前を変更します</translation>
     </message>
     <message>
         <source>Rename</source>
         <translation>名前を変更</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>ターミナル名</translation>
+        <source>Session name</source>
+        <translation>セッション名</translation>
     </message>
     <message>
         <source>%1 on %2</source>
@@ -4784,12 +4784,16 @@
         <translation>チャット</translation>
     </message>
     <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
         <source>Actions</source>
         <translation>アクション</translation>
     </message>
     <message>
-        <source>Terminal action failed</source>
-        <translation>ターミナルの操作に失敗しました</translation>
+        <source>Session action failed</source>
+        <translation>セッションの操作に失敗しました</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -4804,12 +4808,12 @@
         <translation>ズーム</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>ターミナルを閉じる</translation>
+        <source>Close session</source>
+        <translation>セッションを閉じる</translation>
     </message>
     <message>
-        <source>The terminal closed.</source>
-        <translation>ターミナルが閉じました。</translation>
+        <source>The session closed.</source>
+        <translation>セッションが閉じました。</translation>
     </message>
     <message>
         <source>Picture sent to %1</source>
@@ -4828,12 +4832,12 @@
         <translation>接続中</translation>
     </message>
     <message>
-        <source>Connecting terminal</source>
-        <translation>ターミナルに接続中</translation>
+        <source>Connecting to the session</source>
+        <translation>セッションに接続中</translation>
     </message>
     <message>
-        <source>The terminal opens when its computer is back.</source>
-        <translation>コンピュータがオンラインに戻ると、ターミナルが開きます。</translation>
+        <source>The session opens when its computer is back.</source>
+        <translation>コンピュータがオンラインに戻ると、セッションが開きます。</translation>
     </message>
     <message>
         <source>Waking…</source>
@@ -4844,20 +4848,20 @@
         <translation>スリープ解除</translation>
     </message>
     <message>
-        <source>The terminal opens when the connection is back.</source>
-        <translation>接続が戻ると、ターミナルが開きます。</translation>
+        <source>The session opens when the connection is back.</source>
+        <translation>接続が戻ると、セッションが開きます。</translation>
     </message>
     <message>
-        <source>This terminal is not available</source>
-        <translation>このターミナルは利用できません</translation>
+        <source>This session is not available</source>
+        <translation>このセッションは利用できません</translation>
     </message>
     <message>
         <source>Try again</source>
         <translation>再試行</translation>
     </message>
     <message>
-        <source>The terminal could not connect again.</source>
-        <translation>ターミナルに再接続できませんでした。</translation>
+        <source>The session could not connect again.</source>
+        <translation>セッションに再接続できませんでした。</translation>
     </message>
     <message>
         <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
@@ -5159,9 +5163,9 @@
         <translation>`kodosi host` コマンド（プロセス %1）が以前のバージョンで動いています。そのターミナルで停止してから、もう一度起動してください。</translation>
     </message>
     <message numerus="yes">
-        <source>The earlier version of Kodosi still runs %n terminals in the background. Restart it to use the update. Its terminals end.</source>
+        <source>The earlier version of Kodosi still runs %n sessions in the background. Restart it to use the update. Its sessions end.</source>
         <translation>
-            <numerusform>以前の Kodosi がバックグラウンドで %n 個のターミナルを実行中です。アップデートを使うには再起動してください。それらのターミナルは終了します。</numerusform>
+            <numerusform>以前の Kodosi がバックグラウンドで %n 件のセッションを実行中です。アップデートを使うには再起動してください。それらのセッションは終了します。</numerusform>
         </translation>
     </message>
     <message>
@@ -5338,8 +5342,8 @@
 <context>
     <name>kodosi::DesktopStateModel</name>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>ターミナルが 6 個開いています。別のターミナルを開くには、1 つを最小化してください。</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>セッションが 6 つ開いています。別のセッションを開くには、1 つを最小化してください。</translation>
     </message>
     <message>
         <source>Kodosi could not save the window preferences.</source>
@@ -5361,8 +5365,8 @@
         <translation>Kodosi は実行を続けています</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>ターミナルは実行を続けます。システムトレイから Kodosi を開いたり終了したりできます。</translation>
+        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
+        <translation>セッションは実行を続けます。システムトレイから Kodosi を開いたり終了したりできます。</translation>
     </message>
 </context>
 <context>
@@ -5463,8 +5467,8 @@
         <translation>Kodosi はまだ起動中です。</translation>
     </message>
     <message>
-        <source>Terminals could not start.</source>
-        <translation>ターミナルを起動できませんでした。</translation>
+        <source>Sessions could not start.</source>
+        <translation>セッションを開始できませんでした。</translation>
     </message>
     <message>
         <source>The command is too large.</source>
@@ -5495,8 +5499,8 @@
         <translation>ターミナルの切断</translation>
     </message>
     <message>
-        <source>The terminal subscription is invalid.</source>
-        <translation>ターミナルのサブスクリプションが無効です。</translation>
+        <source>The session subscription is invalid.</source>
+        <translation>セッションのサブスクリプションが無効です。</translation>
     </message>
     <message>
         <source>The terminal input target is invalid.</source>
@@ -5522,16 +5526,16 @@
 <context>
     <name>kodosi::SessionActionsModel</name>
     <message>
-        <source>The terminal link is invalid.</source>
-        <translation>ターミナルのリンクが無効です。</translation>
+        <source>The session link is invalid.</source>
+        <translation>セッションのリンクが無効です。</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>このターミナルはもう利用できません。</translation>
+        <source>This session is no longer available.</source>
+        <translation>このセッションはもう利用できません。</translation>
     </message>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>ターミナルが 6 個開いています。別のターミナルを開くには、1 つを最小化してください。</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>セッションが 6 つ開いています。別のセッションを開くには、1 つを最小化してください。</translation>
     </message>
     <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
@@ -5542,20 +5546,20 @@
         <translation>対応しているプロバイダーを選んでください。</translation>
     </message>
     <message>
-        <source>You cannot do this in the selected terminal.</source>
-        <translation>選択したターミナルではこの操作はできません。</translation>
+        <source>You cannot do this in the selected session.</source>
+        <translation>選択したセッションではこの操作はできません。</translation>
     </message>
     <message>
-        <source>Sign in before you share a terminal.</source>
-        <translation>ターミナルを共有する前にサインインしてください。</translation>
+        <source>Sign in before you share a session.</source>
+        <translation>セッションを共有する前にサインインしてください。</translation>
     </message>
     <message>
-        <source>Too many terminal links wait to open.</source>
-        <translation>開くのを待っているターミナルのリンクが多すぎます。</translation>
+        <source>Too many session links wait to open.</source>
+        <translation>開くのを待っているセッションのリンクが多すぎます。</translation>
     </message>
     <message>
-        <source>Sign in to open the linked terminal.</source>
-        <translation>リンク先のターミナルを開くにはサインインしてください。</translation>
+        <source>Sign in to open the linked session.</source>
+        <translation>リンク先のセッションを開くにはサインインしてください。</translation>
     </message>
 </context>
 <context>
@@ -5612,8 +5616,8 @@
 <context>
     <name>kodosi::ShortcutsModel</name>
     <message>
-        <source>New terminal</source>
-        <translation>新しいターミナル</translation>
+        <source>New session</source>
+        <translation>新しいセッション</translation>
     </message>
     <message>
         <source>Same agent</source>
@@ -5628,8 +5632,8 @@
         <translation>会話を再開</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>ターミナルを閉じる</translation>
+        <source>Close session</source>
+        <translation>セッションを閉じる</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -5644,32 +5648,32 @@
         <translation>詳細</translation>
     </message>
     <message>
-        <source>Previous terminal</source>
-        <translation>前のターミナル</translation>
+        <source>Previous session</source>
+        <translation>前のセッション</translation>
     </message>
     <message>
-        <source>Next terminal</source>
-        <translation>次のターミナル</translation>
+        <source>Next session</source>
+        <translation>次のセッション</translation>
     </message>
     <message>
-        <source>Terminal on the left</source>
-        <translation>左のターミナル</translation>
+        <source>Session on the left</source>
+        <translation>左のセッション</translation>
     </message>
     <message>
-        <source>Terminal on the right</source>
-        <translation>右のターミナル</translation>
+        <source>Session on the right</source>
+        <translation>右のセッション</translation>
     </message>
     <message>
-        <source>Terminal above</source>
-        <translation>上のターミナル</translation>
+        <source>Session above</source>
+        <translation>上のセッション</translation>
     </message>
     <message>
-        <source>Terminal below</source>
-        <translation>下のターミナル</translation>
+        <source>Session below</source>
+        <translation>下のセッション</translation>
     </message>
     <message>
-        <source>Terminal 1 to 9</source>
-        <translation>ターミナル 1〜9</translation>
+        <source>Session 1 to 9</source>
+        <translation>セッション 1〜9</translation>
     </message>
     <message>
         <source>Go to</source>
@@ -5768,35 +5772,35 @@
 <context>
     <name>kodosi::TerminalNotifications</name>
     <message>
-        <source>Terminal</source>
-        <translation>ターミナル</translation>
+        <source>Session</source>
+        <translation>セッション</translation>
     </message>
 </context>
 <context>
     <name>kodosi::TerminalSurfaceController</name>
     <message>
-        <source>The selected terminal is invalid.</source>
-        <translation>選択したターミナルは無効です。</translation>
+        <source>The selected session is invalid.</source>
+        <translation>選択したセッションは無効です。</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>このターミナルはもう利用できません。</translation>
+        <source>This session is no longer available.</source>
+        <translation>このセッションはもう利用できません。</translation>
     </message>
     <message>
-        <source>This terminal can no longer be shown.</source>
-        <translation>このターミナルはもう表示できません。</translation>
+        <source>This session can no longer be shown.</source>
+        <translation>このセッションはもう表示できません。</translation>
     </message>
     <message>
-        <source>The terminal could not connect (%1).</source>
-        <translation>ターミナルに接続できませんでした（%1）。</translation>
+        <source>The session could not connect (%1).</source>
+        <translation>セッションに接続できませんでした（%1）。</translation>
     </message>
     <message>
-        <source>This terminal was replaced or closed.</source>
-        <translation>このターミナルは置き換えられたか、閉じられました。</translation>
+        <source>This session was replaced or closed.</source>
+        <translation>このセッションは置き換えられたか、閉じられました。</translation>
     </message>
     <message>
-        <source>The terminal could not connect.</source>
-        <translation>ターミナルに接続できませんでした。</translation>
+        <source>The session could not connect.</source>
+        <translation>セッションに接続できませんでした。</translation>
     </message>
     <message>
         <source>The terminal&apos;s screen did not arrive in time.</source>
@@ -5830,8 +5834,8 @@
         <translation>Kodosi は貼り付ける画像を保持できませんでした。</translation>
     </message>
     <message>
-        <source>Kodosi could not open the terminal link.</source>
-        <translation>Kodosi はターミナルのリンクを開けませんでした。</translation>
+        <source>Kodosi could not open the link.</source>
+        <translation>Kodosi はリンクを開けませんでした。</translation>
     </message>
 </context>
 <context>

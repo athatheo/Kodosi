@@ -253,7 +253,7 @@ extension AppDependencies {
         guard event.type == "sessions.snapshot" else { return }
         let received: [RuntimeSession] = try event.value("sessions")
         guard Set(received.map(\.id)).count == received.count else {
-            throw RuntimeError.invalidResponse(String(localized: "Kodosi got a terminal list it cannot read."))
+            throw RuntimeError.invalidResponse(String(localized: "Kodosi got a session list it cannot read."))
         }
         guard received != sessions else { return }
         let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })

@@ -11,9 +11,9 @@ and validation rules.
 | Network attacker | Read, modify, drop, and replay traffic | Reading or tampering with terminal traffic or project content |
 | Backend operator or database leak | Same as above, plus read all stored records | Reading plaintext content; silently adding devices or swapping a member's identity |
 | Identity provider (OIDC) | Sign in as any account | Approving a new device from sign-in alone |
-| Unrelated account | Call public API endpoints | Accessing anyone else's terminals or projects |
-| Removed device or member | Retain data it already decrypted | Receiving future project keys or new terminal access |
-| Friend or project member | Full access to shared terminals and projects | Nothing: sharing intentionally grants full control |
+| Unrelated account | Call public API endpoints | Accessing anyone else's sessions or projects |
+| Removed device or member | Retain data it already decrypted | Receiving future project keys or new session access |
+| Friend or project member | Full access to shared sessions and projects | Nothing: sharing intentionally grants full control |
 
 Confidentiality should hold as long as either ML-KEM-768 or X25519 remains unbroken. Kodosi does
 not hide metadata, provide forward secrecy for project content, protect against a compromised
@@ -91,21 +91,21 @@ authenticates them with their device keys, is then their only encryption.
 Traffic keys rekey after 2^24 frames or one hour, and reconnections perform a fresh key exchange.
 The viewer verifies the host device's approved public key. The host only admits verified,
 non-recovery devices belonging to authorized accounts, and re-checks authorization whenever sharing
-or device lists change. For project terminals, the host only admits friends of the terminal owner
+or device lists change. For project sessions, the host only admits friends of the session owner
 whose friend record matches the identity recorded in the project's key state. Live document edits
 and shared browser input travel inside this channel, as does canvas video on the relay, leaving the
 backend with only timing and frame sizes.
 
 ### Remote host calls
 A device opens the same encrypted channel to another computer on its own account to query agents
-and folders, launch a terminal, or change who a terminal on that computer is shared with. The
+and folders, launch a session, or change who a session on that computer is shared with. The
 caller pins the host's approved key, and the host accepts only verified, non-recovery devices from
 its own account and restricts requests to those operations. A sharing change still runs the host's
 own checks and is written by the host, so the backend never learns of a person before the host has
 chosen them.
 
-### Terminal project assignments
-Adding a terminal to a project or removing it from one is signed by the acting device with a
+### Session project assignments
+Adding a session to a project or removing it from one is signed by the acting device with a
 monotonic sequence number and the hash of the latest project key state it has seen. The host only
 applies an assignment signed by an approved device of its owner, with a strictly newer sequence
 number, and whose referenced key state appears in the project's verified history.
@@ -134,9 +134,9 @@ A person's notes are content of a project that only they belong to: one item for
 pages, one per page, and one per week of days. Each item's ID is a hash of the project ID and the
 unit's name, so two devices that create the same unit while apart write the same item.
 
-### Terminal status
-Each terminal's agent type and reported state are sent to the backend unencrypted, accepted only
-from that terminal's host. Terminal titles and contents remain encrypted.
+### Session status
+Each session's agent type and reported state are sent to the backend unencrypted, accepted only
+from that session's host. Terminal titles and contents remain encrypted.
 
 ## Known limitations
 
@@ -150,8 +150,8 @@ from that terminal's host. Terminal titles and contents remain encrypted.
 5. Typed link codes don't use a PAKE; a malicious backend can attempt an offline brute-force
    attack with roughly 2^80 work within the 10-minute window.
 6. The backend can withhold or reorder project items (their ordering isn't signed), withhold or
-   forge terminal status reports, withhold terminal-project updates or newer key states, or
-   substitute another terminal on the same host as the replacement target after a restart.
+   forge session status reports, withhold session-project updates or newer key states, or
+   substitute another session on the same host as the replacement target after a restart.
 7. Project keys don't auto-rotate by message volume; a single epoch key should encrypt fewer than
    2^32 records.
 8. Key-state timestamps are set by their author; devices only reject timestamps in the future.

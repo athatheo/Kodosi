@@ -25,7 +25,7 @@ Item {
         anchors.centerIn: parent
         width: Math.min(420, parent.width - 48)
         visible: root.failed
-        title: qsTr("The terminals did not load")
+        title: qsTr("The sessions did not load")
         message: Models.Sessions.authorityError
         art: Well {
             width: 52

@@ -3,9 +3,9 @@
 See [PRODUCT.md](../../PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
 the visual system.
 
-The Android app watches, answers, and controls terminals running on your computers or shared by
-friends, launches new terminals on your computers, and joins projects. Starting an agent inside an
-existing idle terminal and viewing provider conversation history remain desktop-only. Requires
+The Android app watches, answers, and controls sessions running on your computers or shared by
+friends, launches new sessions on your computers, and joins projects. Starting an agent inside an
+existing idle session and viewing provider conversation history remain desktop-only. Requires
 Android 15 or newer.
 
 ## Sign-in and device linking
@@ -16,15 +16,15 @@ entering or scanning a verification code on an existing approved device, enterin
 or starting fresh. Scanning with the system camera can only start enrolling a new device; approving
 another device always starts inside Kodosi. Connection failures explain the cause and offer Retry.
 
-## Terminals
+## Sessions
 
-The **Terminals** tab groups terminals by computer and folder (your own computers first, then each
+The **Sessions** tab groups sessions by computer and folder (your own computers first, then each
 friend's), displaying each agent's icon and status indicator. The tab badge counts waiting
-terminals you can answer. Tapping the name of one of your computers opens its page.
+sessions you can answer. Tapping the name of one of your computers opens its page.
 
 Tapping `+` launches a shell or agent on any of your online computers running Kodosi, letting you
 pick account, model, effort, fast mode, permissions, verbosity, folder, and initial prompt. You can
-also launch directly inside a project, and the new terminal opens once it starts.
+also launch directly inside a project, and the new session opens once it starts.
 
 Inside a terminal, the phone only sets terminal dimensions while focused, clamping to at least 10
 rows. When screen space is tighter, the viewport follows the bottom rows (or tracks down to the
@@ -36,7 +36,7 @@ to send a paste plus Return on tap. While an agent is waiting, quick-answer butt
 of a task goes on with one tap. Hardware keyboards type directly into the
 terminal, and landscape mode hides the header while typing.
 
-Terminals with chat-capable agents support toggling between the terminal screen and chat view in
+Sessions with chat-capable agents support toggling between the terminal screen and chat view in
 the header, opening on whichever view the agent uses. Dragging scrolls the terminal (or sends
 scroll-wheel events when a program enables mouse reporting). Text selection, copy/paste (including
 images), shared link rules, header renaming, live agent setting changes (with a notice when
@@ -57,7 +57,7 @@ stop, or tap the words to change them, and words that did not go out stay in the
 turns into text on the device, so no audio leaves it, and replies stay text. A device that can't
 turn speech into text in any of your languages shows no mic key.
 
-From a terminal's menu, its owner shares it with friends or with a project, and everyone else sees
+From a session's menu, its owner shares it with friends or with a project, and everyone else sees
 who shared it with them. A change that lets someone new in waits for the owner's OK in a dialog,
 one question at a time; when the owner says no, the change ends without a message.
 
@@ -73,9 +73,9 @@ copy, removing items, or asking the agent about selected content. Documents, spr
 presentations, PDFs, and text files edit live, images support zoom, and the shared browser
 provides tabs, history, an address bar, named remote cursors, keyboard input, and downloads.
 
-On a terminal of one of your Macs, the canvas can show that Mac's screen, with a picker for its
+On a session of one of your Macs, the canvas can show that Mac's screen, with a picker for its
 displays and windows. One finger taps, drags, and scrolls as in the shared browser, and two fingers
-zoom and move the view. The zoom stays with each terminal, and turning the phone keeps the picture
+zoom and move the view. The zoom stays with each session, and turning the phone keeps the picture
 playing. When another device controls the screen, the phone shows what that device shows until you
 act on it. Text copied on the Mac lands on the phone's clipboard, and a paste on the phone gives the
 Mac the phone's clipboard first.
@@ -91,9 +91,9 @@ again once it cools down.
 
 ## Projects, friends, and Dosi
 
-Projects combine chat, tasks, linked repositories, members, and terminals. You can start a terminal
+Projects combine chat, tasks, linked repositories, members, and sessions. You can start a session
 in a project or add one of your own from any computer. Wide screens show the chat alongside tasks,
-repositories, or terminals.
+repositories, or sessions.
 
 **Friends** (opened from Settings, with a badge for pending requests) manages friend requests,
 verified friends, trust verification, and blocked users. It generates QR codes for your invite and
@@ -107,8 +107,8 @@ queue until it returns, and you can stop a turn, cancel a queued message, or sta
 
 ## Three keys on a phone
 
-The bar of a phone has room for three keys without crowding: **Terminals**, one place that you
-choose, and **More**. Dosi stands beside Terminals at first, and a setting puts Projects, My notes
+The bar of a phone has room for three keys without crowding: **Sessions**, one place that you
+choose, and **More**. Dosi stands beside Sessions at first, and a setting puts Projects, My notes
 or My machines there instead. The page of More lists the places with no key, with Settings after
 them, and Back returns to it from each. A tablet or another wide window shows each place in its
 rail and has no More.
@@ -126,14 +126,14 @@ tablet with a pen, the pen draws where the page is empty, and a finger scrolls t
 and choose when it stays awake, with the agents on it. The page also opens from Settings.
 
 **Settings** covers linked devices, recovery key management, theme, terminal font size, the place
-beside Terminals in a phone's bar, whether terminal lists lead with the agent summary before the
-terminal name, keep-screen-on, document viewers, notifications, app lock, language, open-source
+beside Sessions in a phone's bar, whether session lists lead with the agent summary before the
+session name, keep-screen-on, document viewers, notifications, app lock, language, open-source
 licenses, legal/support links, sign-out, and account deletion.
 
-Push notifications fire when none of your devices are active. Terminal and computer names come
+Push notifications fire when none of your devices are active. Session and computer names come
 from a local bounded cache (falling back to generic labels when uncached). Waiting alerts use a
 high-priority channel while done/failed alerts use a quiet channel, grouped per computer. Tapping
-a notification opens that terminal after sign-in and app lock, and viewing a terminal on any
+a notification opens that session after sign-in and app lock, and viewing a session on any
 device clears its notification automatically.
 
 App lock prompts for biometrics or device credentials on launch and after one minute away, hides

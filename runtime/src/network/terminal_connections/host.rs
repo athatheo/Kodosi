@@ -553,7 +553,7 @@ async fn admit(
     if !allowed(network, publication, credentials, user).await {
         return Err(refuse(
             "access",
-            text!("This terminal is not shared with you."),
+            text!("This session is not shared with you."),
         ));
     }
     if crate::identity::recovery::is_recovery_device(device) {
@@ -562,7 +562,7 @@ async fn admit(
     if viewers.lock().is_ok_and(|viewers| viewers.len() >= VIEWERS) {
         return Err(refuse(
             "busy",
-            text!("Too many devices are connected to this terminal."),
+            text!("Too many devices are connected to this session."),
         ));
     }
     let approved = |identity: &crate::identity::pins::VerifiedIdentity| {
@@ -585,11 +585,11 @@ async fn admit(
         Ok(_) => Err(refuse("access", text!("This device is not approved."))),
         Err(Error::Trust(_)) => Err(refuse(
             "access",
-            text!("The owner of this terminal must trust your identity in Friends first."),
+            text!("The owner of this session must trust your identity in Friends first."),
         )),
         Err(_) => Err(refuse(
             "busy",
-            text!("The terminal's computer could not check this device. Try again."),
+            text!("The session's computer could not check this device. Try again."),
         )),
     }
 }
@@ -1201,7 +1201,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             Err(broadcast::error::RecvError::Closed) => {
                 return Some(End {
                     final_sequence: self.next_sequence,
-                    reason: text!("The terminal closed."),
+                    reason: text!("The session closed."),
                 });
             }
         }
@@ -1249,7 +1249,7 @@ impl<'a, T: Transport> Stream<'a, T> {
                 }
                 if self.heartbeat.wrapping_sub(heartbeat) > LATE_HEARTBEATS {
                     return Err(Error::Text(text!(
-                        "Terminal input arrived too late, and the terminal's computer did not use it."
+                        "Your typing arrived too late, and the session's computer did not use it."
                     )));
                 }
                 self.input_offset += bytes.len() as u64;
@@ -1279,10 +1279,10 @@ impl<'a, T: Transport> Stream<'a, T> {
                         .run_until_cancelled(tokio::time::timeout(CONTROL_TIMEOUT, response))
                         .await;
                     let result = match confirmed {
-                        None => Err(text!("This terminal connection is no longer authorized.")),
+                        None => Err(text!("This connection to the session is no longer authorized.")),
                         Some(Ok(Ok(result))) => result,
                         Some(_) => Err(text!(
-                            "The terminal did not confirm the operation, and Kodosi did not send it again."
+                            "The session did not confirm the operation, and Kodosi did not send it again."
                         )),
                     };
                     match result {
@@ -1334,7 +1334,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             let known = match tokio::time::timeout(CONTROL_TIMEOUT, reply).await {
                 Ok(Ok(Ok(answer))) => Ok(answer.get("missing") != Some(&Value::Bool(true))),
                 Ok(Ok(Err(message))) => Err(message),
-                _ => Err(text!("The terminal did not take the picture.")),
+                _ => Err(text!("The session did not take the picture.")),
             };
             (offer, known)
         }));
@@ -1394,7 +1394,7 @@ impl<'a, T: Transport> Stream<'a, T> {
             let pasted = match tokio::time::timeout(CONTROL_TIMEOUT, reply).await {
                 Ok(Ok(Ok(_))) => Ok(true),
                 Ok(Ok(Err(message))) => Err(message),
-                _ => Err(text!("The terminal did not take the picture.")),
+                _ => Err(text!("The session did not take the picture.")),
             };
             drop(memory);
             (offer, pasted)

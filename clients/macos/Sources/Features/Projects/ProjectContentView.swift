@@ -91,10 +91,10 @@ private struct ProjectTerminals: View {
             if let current {
                 pair(current)
             } else if sessions.isEmpty {
-                EmptyState(title: "No terminals here yet", message: "Add one. Your friends in the project get full control.") {
+                EmptyState(title: "No sessions here yet", message: "Add one. Your friends in the project get full control.") {
                     TerminalGhost()
                 } actions: {
-                    Button { deps.openLauncher(projectId: projectId) } label: { Label("New terminal", systemImage: "plus") }
+                    Button { deps.openLauncher(projectId: projectId) } label: { Label("New session", systemImage: "plus") }
                         .buttonStyle(.kodosi(.primary)).accessibilityIdentifier("project.terminal.new")
                     if !mine.isEmpty {
                         Menu {
@@ -107,7 +107,7 @@ private struct ProjectTerminals: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("Open a terminal").appTextStyle(.title).foregroundStyle(theme.colors.ink)
+                        Text("Open a session").appTextStyle(.title).foregroundStyle(theme.colors.ink)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 12)], alignment: .leading, spacing: 12) {
                             ForEach(sessions) { session in
                                 TerminalCard(session: session, rested: session.canOpen ? .awake : .asleep) {
@@ -249,10 +249,10 @@ private struct ProjectTerminals: View {
                 .frame(width: 28, height: 28).contentShape(Circle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.9))
-        .help("Add a terminal").accessibilityLabel(Text("Add terminal")).accessibilityIdentifier("project.terminal.add")
+        .help("Add a session").accessibilityLabel(Text("Add session")).accessibilityIdentifier("project.terminal.add")
         .kodosiPopover(isPresented: $adding, arrowEdge: .bottom, alignment: .leading) {
             VStack(alignment: .leading, spacing: 2) {
-                PanelMenuRow(Text("New terminal"), icon: .symbol("plus"), identifier: "project.terminal.add.new") {
+                PanelMenuRow(Text("New session"), icon: .symbol("plus"), identifier: "project.terminal.add.new") {
                     deps.openLauncher(projectId: projectId)
                 }
                 if !mine.isEmpty {

@@ -593,7 +593,7 @@ impl Runtime {
         };
         if !entry.is_owner {
             return Err(Error::Refused(text!(
-                "Only the owner can share this terminal."
+                "Only the owner can share this session."
             )));
         }
         if !self.host_online(id) {
@@ -658,7 +658,7 @@ impl Runtime {
             Command::OfferDevice { .. } if origin == Origin::Command => Ok(Gate::ask(Question {
                 title: text!("Show a code that adds a device to your account?"),
                 message: text!(
-                    "A device that uses the code joins your account and gets full control of your terminals."
+                    "A device that uses the code joins your account and gets full control of your sessions."
                 ),
                 consent: text!("I asked for this code to add a device of mine."),
                 confirm: text!("Show code"),
@@ -667,7 +667,7 @@ impl Runtime {
                 Ok(Gate::ask(Question {
                     title: text!("Make a new recovery key?"),
                     message: text!(
-                        "With the key and your sign-in, a device can join your account and get full control of your terminals. Your earlier key stops working."
+                        "With the key and your sign-in, a device can join your account and get full control of your sessions. Your earlier key stops working."
                     ),
                     consent: text!("I asked for a new recovery key."),
                     confirm: text!("Make key"),
@@ -722,8 +722,8 @@ impl Runtime {
         };
         Ok(Gate::ask(Question {
             title: text!(
-                "Share “{terminal}” with {people}?",
-                terminal = shown(&terminal.name),
+                "Share “{session}” with {people}?",
+                session = shown(&terminal.name),
                 people = people.clone()
             ),
             message,
@@ -819,8 +819,8 @@ impl Runtime {
         }
         Ok(Gate::ask(Question {
             title: text!(
-                "Share “{terminal}” with {project}?",
-                terminal = shown(&terminal.name),
+                "Share “{session}” with {project}?",
+                session = shown(&terminal.name),
                 project = label
             ),
             message,
@@ -860,7 +860,7 @@ impl Runtime {
             ),
         };
         Ok(Gate::ask(Question {
-            title: text!("Start the new terminal in {project}?", project = label),
+            title: text!("Start the new session in {project}?", project = label),
             message,
             consent,
             confirm: text!("Start"),
@@ -908,15 +908,15 @@ impl Runtime {
         );
         let message = match terminals {
             0 => text!(
-                "{person} sees its chat and tasks and gets full control of your terminals in it.",
+                "{person} sees its chat and tasks and gets full control of your sessions in it.",
                 person = &person
             ),
             1 => text!(
-                "{person} sees its chat and tasks and gets full control of your terminal in it.",
+                "{person} sees its chat and tasks and gets full control of your session in it.",
                 person = &person
             ),
             count => text!(
-                "{person} sees its chat and tasks and gets full control of your {count} terminals in it.",
+                "{person} sees its chat and tasks and gets full control of your {count} sessions in it.",
                 person = &person,
                 count = count
             ),
@@ -968,19 +968,19 @@ impl Runtime {
         }
         let person = self.friend_named(facts, &handle);
         let reach = match projects.as_slice() {
-            [] => text!("Friends you share a terminal or project with get full control of it."),
+            [] => text!("Friends you share a session or project with get full control of it."),
             [project] if terminals == 1 => text!(
-                "{person} is in {project} with your terminal there. As your friend, they get full control of it.",
+                "{person} is in {project} with your session there. As your friend, they get full control of it.",
                 person = &person,
                 project = self.project_label(&project.to_string())
             ),
             [project] => text!(
-                "{person} is in {project} with your terminals there. As your friend, they get full control of them.",
+                "{person} is in {project} with your sessions there. As your friend, they get full control of them.",
                 person = &person,
                 project = self.project_label(&project.to_string())
             ),
             _ => text!(
-                "{person} is in projects with {count} of your terminals. As your friend, they get full control of them.",
+                "{person} is in projects with {count} of your sessions. As your friend, they get full control of them.",
                 person = &person,
                 count = terminals
             ),
@@ -1089,12 +1089,12 @@ impl Runtime {
     fn holder(&self, facts: &Facts, user: Option<&str>, person: &str) -> Text {
         if user.is_none_or(|user| self.reached(facts, |shared| shared == user)) {
             text!(
-                "Whoever holds it gets full control of your terminals shared with {person}.",
+                "Whoever holds it gets full control of your sessions shared with {person}.",
                 person = person
             )
         } else {
             text!(
-                "Whoever holds it can act as {person}, with full control of each terminal and project that you share with them.",
+                "Whoever holds it can act as {person}, with full control of each session and project that you share with them.",
                 person = person
             )
         }
@@ -1392,7 +1392,7 @@ impl Runtime {
         }
         let refusal = if self.apps().next().is_none() {
             Some(text!(
-                "Close the terminals on this computer, or sign in from the Kodosi app."
+                "Close the sessions on this computer, or sign in from the Kodosi app."
             ))
         } else if self.approvals.len() >= MOST_APPROVALS {
             Some(text!(
@@ -1412,11 +1412,11 @@ impl Runtime {
         };
         let message = if running == 1 {
             text!(
-                "The terminal that runs on this computer moves to that account, which gets full control of it."
+                "The session that runs on this computer moves to that account, which gets full control of it."
             )
         } else {
             text!(
-                "The {count} terminals that run on this computer move to that account, which gets full control of them.",
+                "The {count} sessions that run on this computer move to that account, which gets full control of them.",
                 count = running
             )
         };
@@ -1553,10 +1553,10 @@ fn device_gate(code: &str, facts: &Facts) -> Result<Gate> {
         }
     };
     let message = typed_code(code).map_or_else(
-        || text!("It gets full control of your terminals. Approve it only if it is yours."),
+        || text!("It gets full control of your sessions. Approve it only if it is yours."),
         |code| {
             text!(
-                "It gets full control of your terminals. Approve it only if it is yours and shows the code {code}.",
+                "It gets full control of your sessions. Approve it only if it is yours and shows the code {code}.",
                 code = code
             )
         },

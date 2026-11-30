@@ -9,9 +9,9 @@ use super::{ChatMention, ChatPeer, ChatPicture};
 use crate::agents::Agent;
 
 const NAMED: &str = "[Kodosi] @";
-const DETAILS: &str = " in a Kodosi terminal. Details: kodosi terminal info \"";
+const DETAILS: &str = " in a Kodosi session. Details: kodosi session info \"";
 const HANDED: &str = "[Kodosi] Hand-off: continue the work of @";
-const READ_IT: &str = " in a Kodosi terminal. Read its conversation: kodosi terminal read \"";
+const READ_IT: &str = " in a Kodosi session. Read its conversation: kodosi session read \"";
 const READ_END: &str = "\" --conversation";
 const PICTURE: &str = "[Kodosi] The person sent a picture. Read this file to see it: ";
 
