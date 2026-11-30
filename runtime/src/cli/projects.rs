@@ -420,8 +420,8 @@ async fn show_context(
         .filter(|session| session["projectId"].as_str() == Some(project))
         .collect::<Vec<_>>();
     print_json(&json!({
-        "project":event["project"],"members":event["members"],"terminals":sessions,
-        "currentTerminalId":this_session(),"tasks":snapshot.tasks,
+        "project":event["project"],"members":event["members"],"sessions":sessions,
+        "currentSessionId":this_session(),"tasks":snapshot.tasks,
         "repositories":snapshot.repositories,"sequence":snapshot.sequence
     }))
 }
