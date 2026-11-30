@@ -6,11 +6,11 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.tooling.ComposeStackTraceMode
 import com.kodosi.mobile.notifications.FirebaseConfiguration
-import com.kodosi.mobile.terminals.TerminalNotifications
+import com.kodosi.mobile.sessions.SessionNotifications
 
 class KodosiApplication : Application() {
     val preferences: AppPreferences by lazy { AppPreferences(this) }
-    val notifications: TerminalNotifications by lazy { TerminalNotifications(this, preferences) }
+    val notifications: SessionNotifications by lazy { SessionNotifications(this, preferences) }
     private val made = lazy { AppModel(this, preferences, notifications) }
     val model: AppModel by made
 

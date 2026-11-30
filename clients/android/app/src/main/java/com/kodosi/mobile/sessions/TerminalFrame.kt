@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import com.kodosi.mobile.ui.LinkPolicy
 import java.nio.ByteBuffer

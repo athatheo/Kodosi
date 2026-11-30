@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import com.kodosi.mobile.account.byName
 
@@ -18,7 +18,7 @@ fun RuntimeSession.sign(unseen: Boolean = attention): StatusForm? = when (waitSt
     else -> if (unseen) StatusForm.CHANGED else null
 }
 
-data class TerminalGroup(val place: Place, val sessions: List<RuntimeSession>) {
+data class SessionGroup(val place: Place, val sessions: List<RuntimeSession>) {
     sealed interface Place {
         val id: String
         val name: String
@@ -31,8 +31,8 @@ data class TerminalGroup(val place: Place, val sessions: List<RuntimeSession>) {
     val away: Boolean get() = sessions.isNotEmpty() && sessions.all { it.hostOffline }
 }
 
-object TerminalCatalog {
-    fun groups(sessions: List<RuntimeSession>, unknownComputer: String, sharedWithYou: String): List<TerminalGroup> {
+object SessionCatalog {
+    fun groups(sessions: List<RuntimeSession>, unknownComputer: String, sharedWithYou: String): List<SessionGroup> {
         val computers = LinkedHashMap<String, Pair<String, MutableList<RuntimeSession>>>()
         val friends = LinkedHashMap<String, Pair<String, MutableList<RuntimeSession>>>()
         for (session in sessions) {
@@ -45,10 +45,10 @@ object TerminalCatalog {
             }
         }
         return sorted(computers).map { (id, entry) ->
-            TerminalGroup(TerminalGroup.Place.Computer(id, entry.first), entry.second)
+            SessionGroup(SessionGroup.Place.Computer(id, entry.first), entry.second)
         } +
             sorted(friends).map { (id, entry) ->
-                TerminalGroup(TerminalGroup.Place.Friend(id, entry.first), entry.second)
+                SessionGroup(SessionGroup.Place.Friend(id, entry.first), entry.second)
             }
     }
 

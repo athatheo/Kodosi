@@ -18,7 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.account.SignInStage
 import com.kodosi.mobile.people.PeopleStore
-import com.kodosi.mobile.terminals.TerminalNotifications
+import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.ui.KodosiTheme
 import kotlinx.coroutines.launch
 
@@ -115,12 +115,12 @@ class MainActivity : ComponentActivity() {
             model.deviceJoin.value = code
             intent.data = null
         }
-        val terminal = intent.getStringExtra(TerminalNotifications.TERMINAL)
-        val account = intent.getStringExtra(TerminalNotifications.ACCOUNT)
+        val terminal = intent.getStringExtra(SessionNotifications.TERMINAL)
+        val account = intent.getStringExtra(SessionNotifications.ACCOUNT)
         if (terminal != null && account != null) {
-            model.terminalTarget.value = AppModel.TerminalTarget(terminal, account)
-            intent.removeExtra(TerminalNotifications.TERMINAL)
-            intent.removeExtra(TerminalNotifications.ACCOUNT)
+            model.sessionTarget.value = AppModel.SessionTarget(terminal, account)
+            intent.removeExtra(SessionNotifications.TERMINAL)
+            intent.removeExtra(SessionNotifications.ACCOUNT)
         }
     }
 

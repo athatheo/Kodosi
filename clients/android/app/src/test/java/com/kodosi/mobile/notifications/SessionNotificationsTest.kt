@@ -6,8 +6,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import com.kodosi.mobile.AppPreferences
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.RuntimeSession
-import com.kodosi.mobile.terminals.TerminalNotifications
+import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.sessions.SessionNotifications
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
-class TerminalNotificationsTest {
+class SessionNotificationsTest {
     private val application: Application = RuntimeEnvironment.getApplication()
     private val preferences = AppPreferences(application)
     private val manager = application.getSystemService(NotificationManager::class.java)
@@ -38,17 +38,17 @@ class TerminalNotificationsTest {
 
     @Test
     fun aColdReceiverUsesOnlyItsAccountCacheForTheTextAndTheTap() {
-        TerminalNotifications(application, preferences).observe(listOf(review), "ana")
-        val receiver = TerminalNotifications(application, preferences)
-        receiver.receive(PushedTerminal.list("${review.id}:claude:blocked:permission:1"))
+        SessionNotifications(application, preferences).observe(listOf(review), "ana")
+        val receiver = SessionNotifications(application, preferences)
+        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1"))
 
         val notification = terminal(review.id)!!
         assertEquals("Review", notification.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(notification.extras.getString(Notification.EXTRA_TEXT)!!.contains("Work computer"))
         assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
         val target = shadowOf(notification.contentIntent).savedIntent
-        assertEquals("ana", target.getStringExtra(TerminalNotifications.ACCOUNT))
-        assertEquals(review.id, target.getStringExtra(TerminalNotifications.TERMINAL))
+        assertEquals("ana", target.getStringExtra(SessionNotifications.ACCOUNT))
+        assertEquals(review.id, target.getStringExtra(SessionNotifications.TERMINAL))
         receiver.showing(review.id)
         assertTrue(manager.activeNotifications.isEmpty())
     }
@@ -56,26 +56,26 @@ class TerminalNotificationsTest {
     @Test
     fun eachListPostsOnlyNewOrChangedTerminalsAndTakesBackTheOthers() {
         val receiver = signedIn()
-        receiver.receive(PushedTerminal.list("${review.id}:claude:blocked:permission:1 ${build.id}:codex:done::0"))
+        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1 ${build.id}:codex:done::0"))
         val waiting = terminal(review.id)!!
         val done = terminal(build.id)!!
 
-        receiver.receive(PushedTerminal.list("${review.id}:claude:blocked:permission:0 ${build.id}:codex:error::0"))
+        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:0 ${build.id}:codex:error::0"))
         assertSame(waiting, terminal(review.id))
         assertNotSame(done, terminal(build.id))
 
-        receiver.receive(PushedTerminal.list("${review.id}:claude:blocked:question:1"))
+        receiver.receive(PushedSession.list("${review.id}:claude:blocked:question:1"))
         assertNotSame(waiting, terminal(review.id))
         assertNull(terminal(build.id))
 
-        receiver.receive(PushedTerminal.list(""))
+        receiver.receive(PushedSession.list(""))
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
     @Test
     fun aTerminalThatIsSeenElsewhereOrGoneLosesItsNotification() {
         val receiver = signedIn(review.copy(attention = true), build.copy(attention = true))
-        receiver.receive(PushedTerminal.list("${review.id}:claude:blocked:permission:1 ${build.id}:claude:done::0"))
+        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1 ${build.id}:claude:done::0"))
 
         receiver.observe(listOf(review, build.copy(attention = true)), "ana")
         assertNull(terminal(review.id))
@@ -87,11 +87,11 @@ class TerminalNotificationsTest {
     fun disabledNotificationsStaySilentAndAppLockHidesTheirContent() {
         val receiver = signedIn()
         preferences.update { it.copy(notifications = false) }
-        receiver.receive(PushedTerminal.list("${review.id}:claude:blocked:permission:1"))
+        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1"))
         assertTrue(manager.activeNotifications.isEmpty())
 
         preferences.update { it.copy(notifications = true, lock = true) }
-        receiver.receive(PushedTerminal.list("${review.id}:claude:blocked:permission:1"))
+        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1"))
         assertEquals(Notification.VISIBILITY_SECRET, terminal(review.id)!!.visibility)
     }
 
@@ -99,22 +99,22 @@ class TerminalNotificationsTest {
     fun changingAccountsCannotReuseThePreviousPersonsTerminalNames() {
         val receiver = signedIn()
         receiver.account("bob")
-        receiver.receive(PushedTerminal.list("${review.id}:claude:blocked:permission:1"))
+        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1"))
 
         val notification = terminal(review.id)!!
         assertEquals(
-            application.getString(R.string.terminal_notification_title),
+            application.getString(R.string.session_notification_title),
             notification.extras.getString(Notification.EXTRA_TITLE)
         )
         assertFalse(notification.extras.getString(Notification.EXTRA_TEXT)!!.contains("Work computer"))
         receiver.account(null)
-        receiver.receive(PushedTerminal.list("${review.id}:claude:blocked:permission:1"))
+        receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1"))
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
     private val Notification.isSummary: Boolean get() = flags and Notification.FLAG_GROUP_SUMMARY != 0
 
-    private fun signedIn(vararg sessions: RuntimeSession) = TerminalNotifications(application, preferences).also {
+    private fun signedIn(vararg sessions: RuntimeSession) = SessionNotifications(application, preferences).also {
         it.observe(sessions.toList().ifEmpty { listOf(review, build) }, "ana")
     }
 

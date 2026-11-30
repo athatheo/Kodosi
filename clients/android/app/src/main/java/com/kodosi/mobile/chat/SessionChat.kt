@@ -46,7 +46,7 @@ data class ChatView(
     }
 }
 
-class TerminalChat internal constructor(
+class SessionChat internal constructor(
     private val store: CanvasStore,
     val session: String,
     private val unreadable: (String) -> Unit

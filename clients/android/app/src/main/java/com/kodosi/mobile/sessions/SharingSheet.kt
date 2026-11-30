@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
@@ -126,7 +126,7 @@ fun SharingSheet(model: AppModel, session: RuntimeSession, dismiss: () -> Unit, 
                 )
                 Column(Modifier.weight(1f).padding(start = 11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        if (session.isOwner) stringResource(R.string.share_terminal, session.name) else session.name,
+                        if (session.isOwner) stringResource(R.string.share_session, session.name) else session.name,
                         style = KodosiType.headline,
                         color = colors.ink,
                         maxLines = 1,

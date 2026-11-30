@@ -28,7 +28,7 @@ import com.kodosi.mobile.ui.TileTint
 
 /** A place of the app. Each has its own pages, and `kind` names its first page. */
 internal enum class Place(val kind: String, @StringRes val title: Int, val symbol: AppSymbol, val tint: Color) {
-    TERMINALS("terminals", R.string.terminals, AppSymbol.TERMINAL, TileTint.graphite),
+    SESSIONS("terminals", R.string.sessions, AppSymbol.TERMINAL, TileTint.graphite),
     PROJECTS("projects", R.string.projects, AppSymbol.PROJECTS, TileTint.blue),
     DOSI("dosi", R.string.dosi, AppSymbol.DOSI, TileTint.orange),
     MACHINES("machines", R.string.my_machines, AppSymbol.DISPLAY, TileTint.teal),

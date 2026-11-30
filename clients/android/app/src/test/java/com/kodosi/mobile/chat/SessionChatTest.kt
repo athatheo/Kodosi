@@ -25,7 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class TerminalChatTest {
+class SessionChatTest {
     private val sent = SentCommands()
     private val store = CanvasStore(sent.sink, TestWords)
     private val chat = store.chat("terminal")

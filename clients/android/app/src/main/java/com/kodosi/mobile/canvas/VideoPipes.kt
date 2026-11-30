@@ -5,7 +5,7 @@ import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
 import com.kodosi.mobile.runtime.VideoRuntime
 import com.kodosi.mobile.runtime.VideoSink
-import com.kodosi.mobile.terminals.RuntimeSession
+import com.kodosi.mobile.sessions.RuntimeSession
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor

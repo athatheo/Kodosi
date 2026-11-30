@@ -6,15 +6,15 @@ import android.app.NotificationManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kodosi.mobile.AppPreferences
-import com.kodosi.mobile.terminals.RuntimeSession
-import com.kodosi.mobile.terminals.TerminalNotifications
+import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.sessions.SessionNotifications
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class TerminalNotificationTest {
+class SessionNotificationTest {
     @Test
     fun aColdReceiverPostsAndClearsAPrivateWaitingNotification() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -33,13 +33,13 @@ class TerminalNotificationTest {
             isOwner = true,
             hostName = "Disposable computer"
         )
-        val receiver = TerminalNotifications(context, preferences)
+        val receiver = SessionNotifications(context, preferences)
         instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.POST_NOTIFICATIONS)
         try {
             preferences.update { it.copy(notifications = true, lock = true) }
             receiver.observe(listOf(session), "native-notification-fixture")
-            val cold = TerminalNotifications(context, preferences)
-            cold.receive(PushedTerminal.list("${session.id}:claude:blocked:permission:1"))
+            val cold = SessionNotifications(context, preferences)
+            cold.receive(PushedSession.list("${session.id}:claude:blocked:permission:1"))
             val deadline = System.nanoTime() + 5_000_000_000L
             while (manager.activeNotifications.isEmpty() && System.nanoTime() < deadline) Thread.sleep(25)
             val notification = manager.activeNotifications.single { it.tag == session.id }.notification

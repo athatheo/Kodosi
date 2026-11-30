@@ -58,8 +58,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.AgentKind
-import com.kodosi.mobile.terminals.StatusForm
+import com.kodosi.mobile.sessions.AgentKind
+import com.kodosi.mobile.sessions.StatusForm
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -76,7 +76,7 @@ import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.well
 
 @Composable
-internal fun ChatAskCard(chat: TerminalChat, view: ChatView, ask: ChatAsk, agent: AgentKind) {
+internal fun ChatAskCard(chat: SessionChat, view: ChatView, ask: ChatAsk, agent: AgentKind) {
     val colors = KodosiTheme.colors
     val body = ask.body
     Box(
@@ -181,7 +181,7 @@ private fun PermissionBody(tool: ChatTool, whole: String?) {
 }
 
 @Composable
-private fun PermissionKeys(chat: TerminalChat, view: ChatView, ask: ChatAsk, always: AskAlways?) {
+private fun PermissionKeys(chat: SessionChat, view: ChatView, ask: ChatAsk, always: AskAlways?) {
     val colors = KodosiTheme.colors
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AnswerKey(
@@ -227,7 +227,7 @@ private fun PermissionKeys(chat: TerminalChat, view: ChatView, ask: ChatAsk, alw
 }
 
 @Composable
-private fun PlanKeys(chat: TerminalChat, view: ChatView, ask: ChatAsk, choices: List<PlanChoice>) {
+private fun PlanKeys(chat: SessionChat, view: ChatView, ask: ChatAsk, choices: List<PlanChoice>) {
     Keys(stacked = LocalConfiguration.current.smallestScreenWidthDp < 600) { modifier ->
         choices.forEachIndexed { index, choice ->
             AnswerKey(
@@ -280,7 +280,7 @@ private fun planLabel(choice: PlanChoice): String = stringResource(
 
 @Composable
 private fun AnswerKey(
-    chat: TerminalChat,
+    chat: SessionChat,
     view: ChatView,
     ask: ChatAsk,
     answer: ChatAnswer,
@@ -306,7 +306,7 @@ private fun AnswerKey(
 
 @Composable
 private fun Questions(
-    chat: TerminalChat,
+    chat: SessionChat,
     view: ChatView,
     ask: ChatAsk,
     questions: List<ChatQuestion>,

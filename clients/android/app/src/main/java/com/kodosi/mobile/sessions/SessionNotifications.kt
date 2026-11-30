@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -15,13 +15,13 @@ import androidx.core.net.toUri
 import com.kodosi.mobile.AppPreferences
 import com.kodosi.mobile.MainActivity
 import com.kodosi.mobile.R
-import com.kodosi.mobile.notifications.PushedTerminal
+import com.kodosi.mobile.notifications.PushedSession
 import com.kodosi.mobile.runtime.RuntimeJson
 import kotlinx.serialization.Serializable
 
-class TerminalNotifications(private val application: Context, private val preferences: AppPreferences) {
+class SessionNotifications(private val application: Context, private val preferences: AppPreferences) {
     @Serializable
-    private data class Terminal(
+    private data class NotifiedSession(
         val id: String,
         val name: String,
         val computer: String?,
@@ -30,7 +30,7 @@ class TerminalNotifications(private val application: Context, private val prefer
     )
 
     @Serializable
-    private data class Cache(val user: String? = null, val terminals: List<Terminal> = emptyList())
+    private data class Cache(val user: String? = null, val terminals: List<NotifiedSession> = emptyList())
 
     private class Post(val id: String, val status: ProgramStatus, val notification: Notification)
 
@@ -85,7 +85,7 @@ class TerminalNotifications(private val application: Context, private val prefer
                 Cache(
                     user,
                     sessions.asSequence().filter { it.isOwner }.take(512).map {
-                        Terminal(it.id, plain(it.name), it.hostDeviceId, it.hostName?.let(::plain), it.hidden)
+                        NotifiedSession(it.id, plain(it.name), it.hostDeviceId, it.hostName?.let(::plain), it.hidden)
                     }.toList()
                 )
             )
@@ -98,7 +98,7 @@ class TerminalNotifications(private val application: Context, private val prefer
     }
 
     @Synchronized
-    fun receive(pushed: List<PushedTerminal>) {
+    fun receive(pushed: List<PushedSession>) {
         val current = cache
         val user = current.user ?: return
         val listed = pushed.mapTo(HashSet()) { it.terminal }
@@ -136,7 +136,7 @@ class TerminalNotifications(private val application: Context, private val prefer
         }
     }
 
-    private fun notification(entry: PushedTerminal, user: String, terminal: Terminal?): Notification {
+    private fun notification(entry: PushedSession, user: String, terminal: NotifiedSession?): Notification {
         val context = application
         val waiting = entry.status.state == ProgramStatus.State.BLOCKED
         val label = when (entry.status.state) {
@@ -169,7 +169,7 @@ class TerminalNotifications(private val application: Context, private val prefer
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return Notification.Builder(context, if (waiting) WAITING else ENDED)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(terminal?.name ?: context.getString(R.string.terminal_notification_title))
+            .setContentTitle(terminal?.name ?: context.getString(R.string.session_notification_title))
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setContentIntent(pending(open))

@@ -45,8 +45,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.Refused
-import com.kodosi.mobile.terminals.RuntimeSession
-import com.kodosi.mobile.terminals.TerminalCard
+import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.sessions.SessionCard
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
@@ -523,7 +523,7 @@ private fun FriendCard(
                         )
                     }
                     Text(
-                        pluralStringResource(R.plurals.terminal_count, shared.size, shared.size),
+                        pluralStringResource(R.plurals.session_count, shared.size, shared.size),
                         style = KodosiType.footnote,
                         color = colors.inkMuted
                     )
@@ -580,9 +580,9 @@ fun FriendScreen(model: AppModel, id: String, back: () -> Unit, terminal: (Strin
                     }, enabled = !trusting) { Text(stringResource(R.string.trust_identity)) }
                 }
             }
-            item { SectionTitle(stringResource(R.string.terminals)) }
+            item { SectionTitle(stringResource(R.string.sessions)) }
             items(terminals.sessions.filter { it.ownerUserId == id && !it.hidden }, key = { it.id }) { session ->
-                TerminalCard(
+                SessionCard(
                     session,
                     account.online,
                     summaryFirst = preferences.summaryFirst,

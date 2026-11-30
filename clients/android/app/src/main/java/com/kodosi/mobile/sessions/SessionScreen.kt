@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import android.content.res.Configuration
 import android.view.View
@@ -81,7 +81,7 @@ import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.account.ComputerPower
 import com.kodosi.mobile.canvas.readPickedFile
-import com.kodosi.mobile.chat.TerminalChatView
+import com.kodosi.mobile.chat.SessionChatView
 import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.ui.ActionIcon
@@ -124,7 +124,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun TerminalScreen(
+fun SessionScreen(
     model: AppModel,
     sessionId: String,
     online: Boolean,
@@ -150,7 +150,7 @@ fun TerminalScreen(
     var selected by remember { mutableStateOf(false) }
     BackHandler(selected) { view?.endSelection() }
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
-    val chatting = session?.shownFace == TerminalFace.CHAT
+    val chatting = session?.shownFace == SessionFace.CHAT
     val chatShown = chatting && session?.isConnected == true
     val news by model.canvas.news.collectAsStateWithLifecycle()
     var composing by rememberSaveable(sessionId) { mutableStateOf(false) }
@@ -233,11 +233,11 @@ fun TerminalScreen(
                         composing = false
                         focus.clearFocus()
                         keyboard?.hide()
-                        model.terminals.pick(if (shown) TerminalFace.CHAT else TerminalFace.TERMINAL, sessionId)
+                        model.terminals.pick(if (shown) SessionFace.CHAT else SessionFace.TERMINAL, sessionId)
                     }
                 }
                 if (session?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
-                TerminalActions(
+                SessionActions(
                     model,
                     session,
                     view.takeUnless { chatShown },
@@ -255,7 +255,7 @@ fun TerminalScreen(
             }
         }
         if (chatShown && session != null) {
-            TerminalChatView(model, session, terminal, canvas, Modifier.weight(1f).fillMaxWidth())
+            SessionChatView(model, session, terminal, canvas, Modifier.weight(1f).fillMaxWidth())
         } else {
             Box(
                 Modifier
@@ -306,9 +306,9 @@ fun TerminalScreen(
                 )
                 KodosiTheme(dark = look == TerminalLook.DARK) {
                     if (session == null) {
-                        StateCard(stringResource(R.string.terminal_ended), null, working = false) {
+                        StateCard(stringResource(R.string.session_ended), null, working = false) {
                             KodosiButton(
-                                stringResource(R.string.back_to_terminals),
+                                stringResource(R.string.back_to_sessions),
                                 onClick = back,
                                 kind = ButtonKind.SECONDARY
                             )
@@ -363,7 +363,7 @@ fun TerminalScreen(
                     if (landscape) {
                         ActionIcon(AppSymbol.COMPOSE, R.string.compose, { composing = true })
                         ActionIcon(AppSymbol.HIDE_KEYBOARD, R.string.hide_keyboard, { keyboard?.hide() })
-                        TerminalActions(model, session, view, back, canvas, {
+                        SessionActions(model, session, view, back, canvas, {
                             renaming = true
                         }, { sharing = true }, { closing = true })
                     }
@@ -433,9 +433,9 @@ fun TerminalScreen(
     }
     if (closing && session != null) {
         ConfirmDialog(
-            stringResource(R.string.close_terminal),
-            stringResource(R.string.close_terminal_message),
-            stringResource(R.string.close_terminal),
+            stringResource(R.string.close_session),
+            stringResource(R.string.close_session_message),
+            stringResource(R.string.close_session),
             { closing = false },
             {
                 scope.launch {
@@ -506,7 +506,7 @@ private fun CanvasNotice(session: RuntimeSession, key: String, open: () -> Unit,
 }
 
 @Composable
-private fun TerminalActions(
+private fun SessionActions(
     model: AppModel,
     session: RuntimeSession?,
     view: TerminalView?,
@@ -519,7 +519,7 @@ private fun TerminalActions(
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     Box {
-        ActionIcon(AppSymbol.SETTINGS, R.string.terminal_actions, { menu = true }, open = menu)
+        ActionIcon(AppSymbol.SETTINGS, R.string.session_actions, { menu = true }, open = menu)
         KodosiMenu(menu, { menu = false }) {
             if (session?.canControl == true && session.programLive != null) {
                 AgentSettingsSection(model, session)
@@ -550,12 +550,12 @@ private fun TerminalActions(
                     menu = false
                     scope.launch { model.runAction { model.terminals.act("session.interrupt", session) } }
                 })
-                KodosiMenuItem(text = { Text(stringResource(R.string.close_terminal)) }, onClick = {
+                KodosiMenuItem(text = { Text(stringResource(R.string.close_session)) }, onClick = {
                     menu = false
                     close()
                 })
                 if (session.hostOffline) {
-                    KodosiMenuItem(text = { Text(stringResource(R.string.hide_terminal)) }, onClick = {
+                    KodosiMenuItem(text = { Text(stringResource(R.string.hide_session)) }, onClick = {
                         menu = false
                         scope.launch {
                             model.runAction {
@@ -566,7 +566,7 @@ private fun TerminalActions(
                     })
                 }
             } else if (session != null) {
-                KodosiMenuItem(text = { Text(stringResource(R.string.leave_terminal)) }, onClick = {
+                KodosiMenuItem(text = { Text(stringResource(R.string.leave_session)) }, onClick = {
                     menu = false
                     scope.launch {
                         model.runAction {
@@ -725,12 +725,7 @@ private fun Header(
     }
 }
 
-private data class TerminalCover(
-    val title: String,
-    val message: String?,
-    val working: Boolean,
-    val action: CoverAction?
-)
+private data class SessionCover(val title: String, val message: String?, val working: Boolean, val action: CoverAction?)
 
 private enum class CoverAction { CONNECT, RECONNECT, RETRY, WAKE, WAKING }
 
@@ -742,24 +737,24 @@ private fun coverOf(
     state: TerminalConnection.State,
     opened: OpenResult?,
     power: ComputerPower?
-): TerminalCover? {
-    val connecting = TerminalCover(stringResource(R.string.connecting), null, working = true, action = null)
-    val unavailable = stringResource(R.string.terminal_not_available)
+): SessionCover? {
+    val connecting = SessionCover(stringResource(R.string.connecting), null, working = true, action = null)
+    val unavailable = stringResource(R.string.session_not_available)
     return when {
         !session.isConnected -> when {
             session.connectionState == RuntimeSession.Connection.BLOCKED ->
-                TerminalCover(statusLabel(session), session.message, working = false, action = null)
+                SessionCover(statusLabel(session), session.message, working = false, action = null)
 
-            session.unreachable(online) -> TerminalCover(
+            session.unreachable(online) -> SessionCover(
                 stringResource(R.string.offline),
-                stringResource(R.string.terminal_opens_when_connection_back),
+                stringResource(R.string.session_opens_when_connection_back),
                 working = false,
                 action = CoverAction.RECONNECT
             )
 
-            session.status == RuntimeSession.Status.OFFLINE -> TerminalCover(
+            session.status == RuntimeSession.Status.OFFLINE -> SessionCover(
                 statusLabel(session),
-                power?.problem ?: stringResource(R.string.terminal_opens_when_back),
+                power?.problem ?: stringResource(R.string.session_opens_when_back),
                 working = power?.waking == true,
                 action = when {
                     power?.waking == true -> CoverAction.WAKING
@@ -769,7 +764,7 @@ private fun coverOf(
             )
 
             session.connectionState == RuntimeSession.Connection.OFFLINE &&
-                (opened != null || session.message != null || !session.canOpen) -> TerminalCover(
+                (opened != null || session.message != null || !session.canOpen) -> SessionCover(
                 statusLabel(session),
                 opened?.failure ?: session.message,
                 working = false,
@@ -787,20 +782,20 @@ private fun coverOf(
             TerminalConnection.State.Connecting -> connecting
 
             is TerminalConnection.State.Closed ->
-                TerminalCover(
+                SessionCover(
                     unavailable,
-                    state.reason ?: stringResource(R.string.terminal_closed),
+                    state.reason ?: stringResource(R.string.session_closed),
                     false,
                     CoverAction.RETRY
                 )
 
-            is TerminalConnection.State.Failed -> TerminalCover(unavailable, state.message, false, CoverAction.RETRY)
+            is TerminalConnection.State.Failed -> SessionCover(unavailable, state.message, false, CoverAction.RETRY)
         }
     }
 }
 
 @Composable
-private fun CoverLayer(cover: TerminalCover?, connect: () -> Unit, reconnect: () -> Unit, wake: () -> Unit) {
+private fun CoverLayer(cover: SessionCover?, connect: () -> Unit, reconnect: () -> Unit, wake: () -> Unit) {
     val fading = fade<Float>()
     AnimatedContent(
         cover,

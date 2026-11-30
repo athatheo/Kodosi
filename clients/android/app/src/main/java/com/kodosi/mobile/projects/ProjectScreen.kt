@@ -63,9 +63,9 @@ import com.kodosi.mobile.people.Person
 import com.kodosi.mobile.people.ReportDialog
 import com.kodosi.mobile.runtime.Refused
 import com.kodosi.mobile.runtime.fields
-import com.kodosi.mobile.terminals.AgentKind
-import com.kodosi.mobile.terminals.RuntimeSession
-import com.kodosi.mobile.terminals.TerminalCard
+import com.kodosi.mobile.sessions.AgentKind
+import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.sessions.SessionCard
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
@@ -184,7 +184,7 @@ fun ProjectScreen(
         val sections = listOf(
             DockItem(stringResource(R.string.conversation), AppSymbol.CHAT),
             DockItem(stringResource(R.string.tasks), AppSymbol.TASKS, snapshot?.tasks?.count { !it.closed } ?: 0),
-            DockItem(stringResource(R.string.terminals), AppSymbol.TERMINAL),
+            DockItem(stringResource(R.string.sessions), AppSymbol.TERMINAL),
             DockItem(stringResource(R.string.repositories), AppSymbol.REPOSITORY)
         )
         val fading = fade<Float>()
@@ -474,7 +474,7 @@ private fun MessageRow(
                             }
                         })
                         message.terminalId?.let { id ->
-                            KodosiMenuItem(text = { Text(stringResource(R.string.terminals)) }, onClick = {
+                            KodosiMenuItem(text = { Text(stringResource(R.string.sessions)) }, onClick = {
                                 actions = false
                                 terminal(id)
                             })
@@ -539,13 +539,13 @@ private fun ProjectWork(
 ) {
     when (section) {
         1 -> ProjectTasks(model, projectId, snapshot, loading)
-        2 -> ProjectTerminals(model, projectId, terminal, start)
+        2 -> ProjectSessions(model, projectId, terminal, start)
         3 -> ProjectRepositories(model, projectId, snapshot, loading)
     }
 }
 
 @Composable
-private fun ProjectTerminals(model: AppModel, projectId: String, terminal: (String) -> Unit, start: (String) -> Unit) {
+private fun ProjectSessions(model: AppModel, projectId: String, terminal: (String) -> Unit, start: (String) -> Unit) {
     val terminals by model.terminals.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
@@ -594,15 +594,15 @@ private fun ProjectTerminals(model: AppModel, projectId: String, terminal: (Stri
         item(key = "actions") {
             Column {
                 FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
-                    KodosiTextButton(onClick = { start(projectId) }) { Text(stringResource(R.string.new_terminal)) }
+                    KodosiTextButton(onClick = { start(projectId) }) { Text(stringResource(R.string.new_session)) }
                     if (mine.isNotEmpty()) {
                         Box {
                             KodosiTextButton(onClick = { choosing = true }, enabled = account.online && !adding) {
-                                Text(stringResource(R.string.add_my_terminal))
+                                Text(stringResource(R.string.add_my_session))
                             }
                             KodosiMenu(choosing, { choosing = false }) {
                                 mine.forEach { session ->
-                                    KodosiMenuItem(text = { MyTerminal(session) }, onClick = {
+                                    KodosiMenuItem(text = { MySession(session) }, onClick = {
                                         choosing = false
                                         add(session)
                                     })
@@ -628,7 +628,7 @@ private fun ProjectTerminals(model: AppModel, projectId: String, terminal: (Stri
             )
         }
         items(sessions, key = { it.id }) { session ->
-            TerminalCard(
+            SessionCard(
                 session,
                 account.online,
                 summaryFirst = preferences.summaryFirst,
@@ -639,8 +639,8 @@ private fun ProjectTerminals(model: AppModel, projectId: String, terminal: (Stri
         if (sessions.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    stringResource(R.string.no_terminals_yet),
-                    stringResource(R.string.project_terminals_caption),
+                    stringResource(R.string.no_sessions_yet),
+                    stringResource(R.string.project_sessions_caption),
                     AppSymbol.TERMINAL
                 )
             }
@@ -661,7 +661,7 @@ private fun FriendOnlyNote(name: String, asked: Boolean, add: () -> Unit, modifi
     ) {
         Glyph(R.drawable.ic_person, colors.inkMuted, 16.dp)
         Text(
-            stringResource(R.string.friend_only_terminals, name),
+            stringResource(R.string.friend_only_sessions, name),
             Modifier.weight(1f).padding(vertical = 12.dp),
             style = KodosiType.footnote,
             color = colors.ink
@@ -675,7 +675,7 @@ private fun FriendOnlyNote(name: String, asked: Boolean, add: () -> Unit, modifi
 }
 
 @Composable
-private fun MyTerminal(session: RuntimeSession) {
+private fun MySession(session: RuntimeSession) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         AgentMark(session.agent, 24.dp, account = session.programAccount)
         Column {

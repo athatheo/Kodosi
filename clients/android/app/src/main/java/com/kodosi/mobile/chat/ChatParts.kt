@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.StatusForm
+import com.kodosi.mobile.sessions.StatusForm
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.KodosiTheme

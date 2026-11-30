@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable

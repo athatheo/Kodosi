@@ -32,12 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
-import com.kodosi.mobile.terminals.AgentKind
-import com.kodosi.mobile.terminals.AgentSettingsSection
-import com.kodosi.mobile.terminals.RuntimeSession
-import com.kodosi.mobile.terminals.TerminalFace
-import com.kodosi.mobile.terminals.changesAgent
-import com.kodosi.mobile.terminals.rememberAgentModels
+import com.kodosi.mobile.sessions.AgentKind
+import com.kodosi.mobile.sessions.AgentSettingsSection
+import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.sessions.SessionFace
+import com.kodosi.mobile.sessions.changesAgent
+import com.kodosi.mobile.sessions.rememberAgentModels
 import com.kodosi.mobile.ui.LinkOpener
 import com.kodosi.mobile.ui.LocalLinkOpener
 import kotlinx.coroutines.launch
@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
  * and so does the name of a file that the canvas shows.
  */
 @Composable
-fun TerminalChatView(
+fun SessionChatView(
     model: AppModel,
     session: RuntimeSession,
     openTerminal: (String) -> Unit,
@@ -64,7 +64,7 @@ fun TerminalChatView(
     val opening by rememberUpdatedState(openTerminal)
     val peerTerminals = view.peers.filter { peer -> catalog.sessions.any { it.id == peer.terminal } }
         .distinctBy { it.name }.associate { it.name to it.terminal }
-    val terminals = remember(peerTerminals) { MentionTerminals(peerTerminals) { opening(it) } }
+    val terminals = remember(peerTerminals) { MentionSessions(peerTerminals) { opening(it) } }
     val scope = rememberCoroutineScope()
     LifecycleResumeEffect(chat) {
         val watching = scope.launch { chat.watch() }
@@ -158,7 +158,7 @@ fun TerminalChatView(
                     },
                     showTerminal = {
                         hideKeyboard()
-                        model.terminals.pick(TerminalFace.TERMINAL, session.id)
+                        model.terminals.pick(SessionFace.TERMINAL, session.id)
                     },
                     changesAgent = session.changesAgent(),
                     goOn = if (session.offersContinue) {

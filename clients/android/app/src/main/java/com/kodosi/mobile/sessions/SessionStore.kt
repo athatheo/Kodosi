@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.InvalidEvent
@@ -14,7 +14,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
-data class TerminalsState(
+data class SessionsState(
     val sessions: List<RuntimeSession> = emptyList(),
     val loaded: Boolean = false,
     val listed: Boolean = false
@@ -22,9 +22,9 @@ data class TerminalsState(
 
 data class OpenResult(val failure: String?)
 
-class TerminalStore(private val commands: CommandSink) {
-    val state: StateFlow<TerminalsState>
-        field = MutableStateFlow(TerminalsState())
+class SessionStore(private val commands: CommandSink) {
+    val state: StateFlow<SessionsState>
+        field = MutableStateFlow(SessionsState())
 
     val openResults: StateFlow<Map<String, OpenResult>>
         field = MutableStateFlow(emptyMap())
@@ -41,7 +41,7 @@ class TerminalStore(private val commands: CommandSink) {
     }
 
     fun reset() {
-        state.value = TerminalsState()
+        state.value = SessionsState()
         openResults.value = emptyMap()
         opening.clear()
         listing = null
@@ -98,12 +98,12 @@ class TerminalStore(private val commands: CommandSink) {
         return result
     }
 
-    fun pick(face: TerminalFace, sessionId: String) {
+    fun pick(face: SessionFace, sessionId: String) {
         commands.perform(
             "session.face",
             mapOf(
                 "sessionId" to JsonPrimitive(sessionId),
-                "face" to RuntimeJson.encodeToJsonElement(TerminalFace.serializer(), face)
+                "face" to RuntimeJson.encodeToJsonElement(SessionFace.serializer(), face)
             )
         )
     }

@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import android.annotation.SuppressLint
 import android.content.ClipData

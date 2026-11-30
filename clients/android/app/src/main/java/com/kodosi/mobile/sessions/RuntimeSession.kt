@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import com.kodosi.mobile.canvas.Canvas
 import kotlinx.serialization.SerialName
@@ -77,9 +77,9 @@ data class RuntimeSession(
     val restoredFrom: String? = null,
     val canvas: Canvas? = null,
     // Preferred face reported by the agent (chat vs terminal), or null if none.
-    val face: TerminalFace? = null,
+    val face: SessionFace? = null,
     /** The face that this device shows: the person's pick while it holds, else where the agent works. */
-    val shownFace: TerminalFace = TerminalFace.TERMINAL,
+    val shownFace: SessionFace = SessionFace.TERMINAL,
     /** How many helpers of the terminal's agent are working now. */
     val helpers: Int = 0,
     // Terminal color theme chosen by the host computer for all viewers.
@@ -161,7 +161,7 @@ fun lastName(path: String): String =
     path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { path }
 
 @Serializable
-enum class TerminalFace {
+enum class SessionFace {
     @SerialName("terminal")
     TERMINAL,
 

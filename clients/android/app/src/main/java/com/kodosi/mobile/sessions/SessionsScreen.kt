@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -71,8 +71,8 @@ import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 
 @Composable
-fun TerminalsScreen(
-    store: TerminalStore,
+fun SessionsScreen(
+    store: SessionStore,
     onlineHosts: Set<String>,
     power: Map<String, ComputerPower>,
     wake: (String) -> Unit,
@@ -80,14 +80,14 @@ fun TerminalsScreen(
     summaryFirst: Boolean,
     open: (String) -> Unit,
     computer: (String) -> Unit,
-    start: (NewTerminalRequest) -> Unit
+    start: (NewSessionRequest) -> Unit
 ) {
     val colors = KodosiTheme.colors
     val state by store.state.collectAsStateWithLifecycle()
     val query = rememberTextFieldState()
     var folded by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    val sessions = TerminalCatalog.matching(state.sessions.filter { !it.hidden }, query.text.toString())
-    val groups = TerminalCatalog.groups(
+    val sessions = SessionCatalog.matching(state.sessions.filter { !it.hidden }, query.text.toString())
+    val groups = SessionCatalog.groups(
         sessions,
         stringResource(R.string.remote_computer),
         stringResource(R.string.shared_with_you)
@@ -99,22 +99,22 @@ fun TerminalsScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    stringResource(R.string.terminals),
+                    stringResource(R.string.sessions),
                     style = KodosiType.large,
                     color = colors.ink,
                     modifier = Modifier.weight(1f).padding(top = 24.dp, bottom = 14.dp).semantics { heading() }
                 )
-                ActionIcon(AppSymbol.ADD, R.string.new_terminal, { start(NewTerminalRequest()) })
+                ActionIcon(AppSymbol.ADD, R.string.new_session, { start(NewSessionRequest()) })
             }
         }
         item { SearchField(query) }
         for (group in groups) {
-            val own = group.place is TerminalGroup.Place.Computer
+            val own = group.place is SessionGroup.Place.Computer
             item(key = "group-$own-${group.place.id}") {
                 GroupHeader(
                     group,
                     if (own && group.place.id in onlineHosts) {
-                        { start(NewTerminalRequest(computer = group.place.id)) }
+                        { start(NewSessionRequest(computer = group.place.id)) }
                     } else {
                         null
                     },
@@ -140,7 +140,7 @@ fun TerminalsScreen(
                         )
                     }
                 }
-                for ((folder, entries) in TerminalCatalog.folders(terminals)) {
+                for ((folder, entries) in SessionCatalog.folders(terminals)) {
                     val key = "${group.place.id}/$host/$folder"
                     if (folder != null) {
                         item(key = "folder-$key") {
@@ -149,7 +149,7 @@ fun TerminalsScreen(
                                     .combinedClickable(
                                         onClick = { folded = if (key in folded) folded - key else folded + key },
                                         onLongClick = if (own && host in onlineHosts) {
-                                            { start(NewTerminalRequest(host, folder)) }
+                                            { start(NewSessionRequest(host, folder)) }
                                         } else {
                                             null
                                         }
@@ -172,7 +172,7 @@ fun TerminalsScreen(
                     }
                     if (key !in folded || query.text.isNotBlank()) {
                         items(entries, key = { it.id }) { session ->
-                            TerminalCard(
+                            SessionCard(
                                 session,
                                 online,
                                 summaryFirst = summaryFirst,
@@ -203,7 +203,7 @@ fun TerminalsScreen(
                         modifier = Modifier.fillMaxWidth().padding(top = 40.dp)
                     )
 
-                    else -> EmptyTerminals()
+                    else -> EmptySessions()
                 }
             }
         }
@@ -214,7 +214,7 @@ fun TerminalsScreen(
 private fun SearchField(query: TextFieldState) {
     KodosiField(
         query,
-        placeholder = stringResource(R.string.search_terminals),
+        placeholder = stringResource(R.string.search_sessions),
         lineLimits = TextFieldLineLimits.SingleLine,
         modifier = Modifier.fillMaxWidth(),
         leading = {
@@ -225,7 +225,7 @@ private fun SearchField(query: TextFieldState) {
 
 @Composable
 private fun GroupHeader(
-    group: TerminalGroup,
+    group: SessionGroup,
     start: (() -> Unit)?,
     power: ComputerPower?,
     open: (() -> Unit)?,
@@ -243,7 +243,7 @@ private fun GroupHeader(
                 .then(if (open != null) Modifier.clickable(onClick = open) else Modifier)
                 .semantics(mergeDescendants = true) { heading() }
         ) {
-            val glyph = if (group.place is TerminalGroup.Place.Friend) R.drawable.ic_person else R.drawable.ic_laptop
+            val glyph = if (group.place is SessionGroup.Place.Friend) R.drawable.ic_person else R.drawable.ic_laptop
             Glyph(glyph, if (group.away) colors.inkFaint else colors.inkMuted, 18.dp)
             Spacer(Modifier.width(7.dp))
             Text(
@@ -267,12 +267,12 @@ private fun GroupHeader(
         } else if (power?.canWake == true) {
             KodosiTextButton(onClick = wake) { Text(stringResource(R.string.wake_computer)) }
         }
-        if (start != null) ActionIcon(AppSymbol.ADD, R.string.new_terminal, start)
+        if (start != null) ActionIcon(AppSymbol.ADD, R.string.new_session, start)
     }
 }
 
 @Composable
-fun TerminalCard(
+fun SessionCard(
     session: RuntimeSession,
     online: Boolean,
     summaryFirst: Boolean,
@@ -307,7 +307,7 @@ fun TerminalCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                TerminalCaption(session, online, detail, showsFolder)
+                SessionCaption(session, online, detail, showsFolder)
             }
             Spacer(Modifier.width(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -344,7 +344,7 @@ internal fun RuntimeSession.cardLines(online: Boolean, summaryFirst: Boolean): P
 }
 
 @Composable
-fun TerminalCaption(
+fun SessionCaption(
     session: RuntimeSession,
     online: Boolean,
     detail: String? = session.activity,
@@ -411,23 +411,23 @@ fun agentLabel(kind: AgentKind): String = when (kind) {
 }
 
 @Composable
-private fun EmptyTerminals() {
+private fun EmptySessions() {
     val colors = KodosiTheme.colors
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 64.dp)
     ) {
-        TerminalsArt()
+        SessionsArt()
         Spacer(Modifier.size(6.dp))
         Text(
-            stringResource(R.string.terminals_empty_title),
+            stringResource(R.string.sessions_empty_title),
             style = KodosiType.headline,
             color = colors.ink,
             textAlign = TextAlign.Center
         )
         Text(
-            stringResource(R.string.terminals_empty_message),
+            stringResource(R.string.sessions_empty_message),
             style = KodosiType.callout,
             color = colors.inkMuted,
             textAlign = TextAlign.Center,
@@ -437,7 +437,7 @@ private fun EmptyTerminals() {
 }
 
 @Composable
-private fun TerminalsArt() {
+private fun SessionsArt() {
     val colors = DarkColors
     val shape = RoundedCornerShape(Radius.tile)
     Box(Modifier.size(142.dp, 98.dp)) {

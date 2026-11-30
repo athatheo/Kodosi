@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -118,7 +118,7 @@ class TerminalConnectionTest {
                 Ffi.OK
             }
         }
-        private val store = TerminalStore(commands).apply {
+        private val store = SessionStore(commands).apply {
             receive(
                 RuntimeEvent.parse(
                     """

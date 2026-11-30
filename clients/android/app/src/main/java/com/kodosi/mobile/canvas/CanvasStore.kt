@@ -1,6 +1,6 @@
 package com.kodosi.mobile.canvas
 
-import com.kodosi.mobile.chat.TerminalChat
+import com.kodosi.mobile.chat.SessionChat
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
 import com.kodosi.mobile.runtime.RuntimeFailure
@@ -10,7 +10,7 @@ import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.value
-import com.kodosi.mobile.terminals.RuntimeSession
+import com.kodosi.mobile.sessions.RuntimeSession
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +22,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
 
     private val cache = LinkedHashMap<Cached, ByteArray>(16, 0.75f, true)
     private val links = mutableSetOf<DocumentLink>()
-    private val chats = mutableMapOf<String, TerminalChat>()
+    private val chats = mutableMapOf<String, SessionChat>()
     private val opened = mutableMapOf<String, Long>()
 
     // The terminals whose browser this device woke since it fell asleep.
@@ -37,7 +37,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
 
     fun reset() {
         generation++
-        chats.values.forEach(TerminalChat::close)
+        chats.values.forEach(SessionChat::close)
         chats.clear()
         links.toList().forEach(DocumentLink::close)
         cache.clear()
@@ -83,8 +83,8 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         .also { links.add(it) }
 
     // Keep each terminal's chat (and draft input) alive in the store for the life of the session.
-    fun chat(session: String): TerminalChat =
-        chats.getOrPut(session) { TerminalChat(this, session) { unreadableChatFrame(it) } }
+    fun chat(session: String): SessionChat =
+        chats.getOrPut(session) { SessionChat(this, session) { unreadableChatFrame(it) } }
 
     suspend fun ask(session: String, request: JsonObject): JsonObject =
         commands.request("canvas.request", fields("sessionId" to session, "request" to request)).value("answer")

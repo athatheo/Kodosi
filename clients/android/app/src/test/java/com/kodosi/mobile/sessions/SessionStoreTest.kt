@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import com.kodosi.mobile.runtime.SentCommands
 import com.kodosi.mobile.runtime.string
@@ -7,9 +7,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class TerminalStoreTest {
+class SessionStoreTest {
     private val sent = SentCommands()
-    private val store = TerminalStore(sent.sink)
+    private val store = SessionStore(sent.sink)
 
     @Test
     fun streamsOnlyTheTerminalThatShows() {

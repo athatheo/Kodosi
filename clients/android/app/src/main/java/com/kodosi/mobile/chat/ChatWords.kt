@@ -15,9 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.kodosi.mobile.R
-import com.kodosi.mobile.terminals.AgentModel
-import com.kodosi.mobile.terminals.AgentPermissions
-import com.kodosi.mobile.terminals.label
+import com.kodosi.mobile.sessions.AgentModel
+import com.kodosi.mobile.sessions.AgentPermissions
+import com.kodosi.mobile.sessions.label
 import com.kodosi.mobile.ui.AppSymbol
 import java.time.Instant
 import java.time.ZoneId

@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.Ffi
@@ -35,7 +35,7 @@ class TerminalConnection(
     val sessionId: String,
     private val runtime: TerminalRuntime,
     private val commands: CommandSink,
-    private val store: TerminalStore,
+    private val store: SessionStore,
     private val scope: CoroutineScope,
     private val words: TerminalWords
 ) {

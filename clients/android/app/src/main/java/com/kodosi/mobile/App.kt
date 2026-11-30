@@ -80,13 +80,13 @@ import com.kodosi.mobile.people.FriendScreen
 import com.kodosi.mobile.people.PeopleScreen
 import com.kodosi.mobile.projects.ProjectScreen
 import com.kodosi.mobile.projects.ProjectsScreen
+import com.kodosi.mobile.sessions.NewSessionRequest
+import com.kodosi.mobile.sessions.NewSessionSheet
+import com.kodosi.mobile.sessions.SessionScreen
+import com.kodosi.mobile.sessions.SessionsScreen
 import com.kodosi.mobile.settings.LicensesScreen
 import com.kodosi.mobile.settings.SettingsScreen
 import com.kodosi.mobile.sharing.SharingQuestion
-import com.kodosi.mobile.terminals.NewTerminalRequest
-import com.kodosi.mobile.terminals.NewTerminalSheet
-import com.kodosi.mobile.terminals.TerminalScreen
-import com.kodosi.mobile.terminals.TerminalsScreen
 import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiNavigation
@@ -204,10 +204,10 @@ private fun Home(model: AppModel) {
     val colors = KodosiTheme.colors
     val adaptive = currentWindowAdaptiveInfoV2()
     val compact = !adaptive.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-    var chosen by rememberSaveable { mutableIntStateOf(Place.TERMINALS.ordinal) }
+    var chosen by rememberSaveable { mutableIntStateOf(Place.SESSIONS.ordinal) }
     // A wide window has a key for each place and opens My notes from its Settings, so it shows neither as a place.
     val place = Place.entries[chosen].takeUnless { !compact && (it == Place.MORE || it == Place.NOTES) }
-        ?: Place.TERMINALS
+        ?: Place.SESSIONS
     val tab = place.ordinal
     // How the place in view came: 1 from the page that lists it, -1 back to that page, 0 by its own key.
     var step by remember { mutableIntStateOf(0) }
@@ -238,7 +238,7 @@ private fun Home(model: AppModel) {
     val people by model.people.state.collectAsStateWithLifecycle()
     val dosi by model.dosi.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
-    val target by model.terminalTarget.collectAsStateWithLifecycle()
+    val target by model.sessionTarget.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         model.updatePush(force = true)
@@ -312,11 +312,11 @@ private fun Home(model: AppModel) {
             }
         )
     }
-    var starting by remember { mutableStateOf<NewTerminalRequest?>(null) }
+    var starting by remember { mutableStateOf<NewSessionRequest?>(null) }
     val waiting = terminals.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
     val count: (Place) -> Int = {
         when (it) {
-            Place.TERMINALS -> waiting
+            Place.SESSIONS -> waiting
 
             Place.PROJECTS -> projects.badge
 
@@ -332,11 +332,11 @@ private fun Home(model: AppModel) {
         val requested = target ?: return@LaunchedEffect
         val shown = model.resolve(requested)
         starting = null
-        show(Place.TERMINALS)
-        val entries = stacks[Place.TERMINALS.ordinal]
+        show(Place.SESSIONS)
+        val entries = stacks[Place.SESSIONS.ordinal]
         while (entries.size > 1) entries.removeAt(entries.lastIndex)
-        shown?.let { openTerminal(it.id, Place.TERMINALS.ordinal) }
-        if (model.terminalTarget.value == requested) model.terminalTarget.value = null
+        shown?.let { openTerminal(it.id, Place.SESSIONS.ordinal) }
+        if (model.sessionTarget.value == requested) model.sessionTarget.value = null
     }
     fun showFriends() {
         show(Place.SETTINGS)
@@ -359,9 +359,9 @@ private fun Home(model: AppModel) {
     // A narrow bar has room for three keys. Its last key opens the page that lists the places with no key.
     val companion = Place.companion(preferences.barCompanion)
     val keys = if (compact) {
-        listOf(Place.TERMINALS, companion, Place.MORE)
+        listOf(Place.SESSIONS, companion, Place.MORE)
     } else {
-        listOf(Place.TERMINALS, Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.SETTINGS)
+        listOf(Place.SESSIONS, Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.SETTINGS)
     }
     val rest = listOf(Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.NOTES).filter { it != companion }
     // The first page of a place with no key goes back to the page that lists it.
@@ -390,7 +390,7 @@ private fun Home(model: AppModel) {
             entryProvider = entryProvider {
                 entry<Destination> { destination ->
                     when (destination.kind) {
-                        "terminals" -> TerminalsScreen(
+                        "terminals" -> SessionsScreen(
                             model.terminals,
                             account.computers.map {
                                 it.deviceId
@@ -416,7 +416,7 @@ private fun Home(model: AppModel) {
 
                         "project" -> ProjectScreen(model, destination.id, back, terminal) {
                             starting =
-                                NewTerminalRequest(project = it)
+                                NewSessionRequest(project = it)
                         }
 
                         "friends" -> PeopleScreen(
@@ -438,7 +438,7 @@ private fun Home(model: AppModel) {
                                     stack.add(Destination("project", it.id))
                                 }
 
-                                "terminals" -> show(Place.TERMINALS)
+                                "terminals" -> show(Place.SESSIONS)
 
                                 "projects" -> show(Place.PROJECTS)
 
@@ -462,10 +462,10 @@ private fun Home(model: AppModel) {
 
                         // My notes are a place of the bar, or a page over the place in view that Back lowers.
                         "notes" -> NotesScreen(model) {
-                            if (stack.size > 1) stack.remove(destination) else show(Place.TERMINALS)
+                            if (stack.size > 1) stack.remove(destination) else show(Place.SESSIONS)
                         }
 
-                        "terminal" -> TerminalScreen(
+                        "terminal" -> SessionScreen(
                             model,
                             destination.id,
                             account.online,
@@ -542,7 +542,7 @@ private fun Home(model: AppModel) {
     }
     if (notesOnDesk) NotesDesk(model) { notesOnDesk = false }
     starting?.let { request ->
-        NewTerminalSheet(model, request, dismiss = { starting = null }, started = terminal)
+        NewSessionSheet(model, request, dismiss = { starting = null }, started = terminal)
     }
     val approvals by model.sharing.waiting.collectAsStateWithLifecycle()
     approvals.firstOrNull()?.let { approval ->

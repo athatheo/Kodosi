@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding

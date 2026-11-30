@@ -16,7 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class MessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val pushed = message.data["pushed"] ?: return
-        (application as KodosiApplication).notifications.receive(PushedTerminal.list(pushed))
+        (application as KodosiApplication).notifications.receive(PushedSession.list(pushed))
     }
 
     override fun onRegistered(installationId: String) {

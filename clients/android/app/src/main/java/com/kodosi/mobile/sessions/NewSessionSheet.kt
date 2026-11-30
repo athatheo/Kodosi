@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -111,13 +111,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
-data class NewTerminalRequest(val computer: String? = null, val folder: String? = null, val project: String? = null)
+data class NewSessionRequest(val computer: String? = null, val folder: String? = null, val project: String? = null)
 
 private enum class LaunchStep { OFFLINE, NO_COMPUTER, FOLDERS, PROGRAMS }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewTerminalSheet(model: AppModel, request: NewTerminalRequest, dismiss: () -> Unit, started: (String) -> Unit) {
+fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> Unit, started: (String) -> Unit) {
     val colors = KodosiTheme.colors
     val account by model.account.state.collectAsStateWithLifecycle()
     val terminals by model.terminals.state.collectAsStateWithLifecycle()
@@ -185,7 +185,7 @@ fun NewTerminalSheet(model: AppModel, request: NewTerminalRequest, dismiss: () -
                     ) {
                         if (folders) ActionIcon(AppSymbol.BACK, R.string.back, { browsing = false })
                         Text(
-                            stringResource(if (folders) R.string.folder else R.string.new_terminal),
+                            stringResource(if (folders) R.string.folder else R.string.new_session),
                             style = KodosiType.title,
                             color = colors.ink
                         )
@@ -208,7 +208,7 @@ fun NewTerminalSheet(model: AppModel, request: NewTerminalRequest, dismiss: () -
                 when {
                     shown == LaunchStep.OFFLINE -> EmptyState(
                         stringResource(R.string.offline),
-                        stringResource(R.string.terminal_opens_when_connection_back),
+                        stringResource(R.string.session_opens_when_connection_back),
                         AppSymbol.COMPUTER
                     ) {
                         KodosiButton(stringResource(R.string.try_again), onClick = model.account::retryConnection)
@@ -323,7 +323,7 @@ fun NewTerminalSheet(model: AppModel, request: NewTerminalRequest, dismiss: () -
                             }
                         }
                         val startTitle = if (agent == null) {
-                            stringResource(R.string.open_terminal)
+                            stringResource(R.string.open_session)
                         } else {
                             stringResource(R.string.start_agent, agentLabel(AgentKind.of(agent.agent)))
                         }
@@ -340,7 +340,7 @@ fun NewTerminalSheet(model: AppModel, request: NewTerminalRequest, dismiss: () -
                                             prompt.text.toString(),
                                             request.project
                                         )?.let { id ->
-                                            if (inChat) model.terminals.pick(TerminalFace.CHAT, id)
+                                            if (inChat) model.terminals.pick(SessionFace.CHAT, id)
                                             model.preferences.launched(launcher.computer, folder)
                                             dismiss()
                                             started(id)

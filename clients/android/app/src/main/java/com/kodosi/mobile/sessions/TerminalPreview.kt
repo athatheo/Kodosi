@@ -1,4 +1,4 @@
-package com.kodosi.mobile.terminals
+package com.kodosi.mobile.sessions
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
