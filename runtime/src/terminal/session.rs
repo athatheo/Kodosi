@@ -213,6 +213,7 @@ impl TerminalSession {
         let (completed, completion) = watch::channel(None);
         let input_budget = Arc::new(Semaphore::new(MAX_PENDING_BYTES));
         let canvas_state = canvas.state();
+        let screen_available = canvas.screen_availability();
         let session = Self {
             incarnation_id,
             canvas: canvas.clone(),
@@ -270,6 +271,7 @@ impl TerminalSession {
             canvas,
             canvas_state,
             canvas_due: false,
+            screen_available,
             chat_linked: chat.linked(),
             published_chat: (None, 0),
             chat,
@@ -817,6 +819,8 @@ struct LocalActor {
     /// A canvas change that the viewers did not get yet. Waiting for a change marks it as seen in
     /// `canvas_state`, so this keeps it until the next upkeep publishes it.
     canvas_due: bool,
+    /// Whether this computer can share its screen, which the metadata tells the viewers.
+    screen_available: watch::Receiver<bool>,
     chat: ChatHandle,
     chat_linked: watch::Receiver<Option<ChatAgent>>,
     published_chat: (Option<TerminalFace>, u8),
@@ -886,6 +890,7 @@ impl LocalActor {
             status: self.status.summary(),
             context: self.published_context.clone(),
             canvas: self.canvas.current().map(Box::new),
+            screen_available: *self.screen_available.borrow(),
             face: self.face(),
             helpers: self.helpers(),
             look: self.look,
@@ -988,6 +993,13 @@ impl LocalActor {
             .is_err();
         if !self.canvas_due {
             self.canvas_state.mark_unchanged();
+        }
+    }
+
+    fn publish_screen(&mut self) {
+        if self.screen_available.has_changed().unwrap_or(false) {
+            self.screen_available.mark_unchanged();
+            self.metadata_dirty = true;
         }
     }
 
@@ -1420,6 +1432,7 @@ impl LocalActor {
         self.publish_status();
         self.publish_context();
         self.publish_canvas();
+        self.publish_screen();
         self.publish_chat();
         if !titles_look_same(self.title.as_deref(), self.published_title.as_deref())
             && self

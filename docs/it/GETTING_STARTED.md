@@ -287,7 +287,8 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   - Su Linux, la condivisione funziona con KDE Plasma 6 e GNOME su Wayland, e con qualsiasi desktop
     su X11, come Xfce, anche uno che raggiungi tramite RDP o VNC. Su KDE e su X11 basta attivare la
     condivisione; GNOME chiede una sola volta se Kodosi può condividere lo schermo e ricorda la tua
-    risposta.
+    risposta. Un server senza desktop non ha uno schermo da condividere, quindi i tuoi altri
+    dispositivi non lo offrono.
   - Windows non richiede alcuna autorizzazione. Kodosi non può controllare i programmi eseguiti come
     amministratore, e lo schermo appare bloccato mentre Windows chiede l'approvazione di un
     amministratore. L'icona che indica chi sta guardando può restare nascosta dietro il ^ nella

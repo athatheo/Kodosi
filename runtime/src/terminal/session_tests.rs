@@ -11,6 +11,19 @@ async fn shell(
     mpsc::Receiver<SessionChange>,
     tempfile::TempDir,
 ) {
+    let services =
+        crate::canvas::CanvasServices::new(&std::env::temp_dir(), true, watch::channel(None).1);
+    shell_with(script, services).await
+}
+
+async fn shell_with(
+    script: &str,
+    services: crate::canvas::CanvasServices,
+) -> (
+    TerminalSession,
+    mpsc::Receiver<SessionChange>,
+    tempfile::TempDir,
+) {
     let root = tempfile::tempdir().expect("temporary cwd");
     let directory = kodosi_os::fs::canonicalize(root.path()).expect("canonical cwd");
     let (changes, receiver) = mpsc::channel(128);
@@ -24,11 +37,7 @@ async fn shell(
         None,
         Vec::new(),
         Default::default(),
-        CanvasHandle::spawn(
-            Uuid::now_v7(),
-            &std::env::temp_dir(),
-            crate::canvas::CanvasServices::new(&std::env::temp_dir(), true, watch::channel(None).1),
-        ),
+        CanvasHandle::spawn(Uuid::now_v7(), &std::env::temp_dir(), services),
         TerminalChat::alone(),
         watch::channel(TerminalLook::Dark).1,
         directory.join("pictures"),
@@ -631,6 +640,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         canvas: canvas.clone(),
         canvas_state: canvas.state(),
         canvas_due: false,
+        screen_available: watch::channel(false).1,
         chat_linked: chat.linked(),
         published_chat: (None, 0),
         chat,
@@ -1219,6 +1229,29 @@ async fn metadata_notifications_follow_changes_not_idle_time() {
             .as_deref(),
         Some("Changed title")
     );
+    session.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_viewers_learn_when_the_check_finds_that_this_computer_can_share_its_screen() {
+    let services =
+        crate::canvas::CanvasServices::new(&std::env::temp_dir(), true, watch::channel(None).1);
+    let screen = services.screen.clone();
+    let (session, _changes, _root) = shell_with("exec /bin/cat", services).await;
+    let _subscription = session.subscribe().await.unwrap();
+    let mut output = session.output();
+    screen.found(true);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            match output.recv().await {
+                Ok(PublishedFrame::Metadata(metadata)) if metadata.screen_available => break,
+                Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(error) => panic!("{error}"),
+            }
+        }
+    })
+    .await
+    .expect("metadata that says the computer can share its screen");
     session.close().await.unwrap();
 }
 

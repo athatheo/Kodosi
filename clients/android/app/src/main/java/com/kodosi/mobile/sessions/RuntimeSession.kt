@@ -63,6 +63,8 @@ data class RuntimeSession(
     val connectionState: Connection,
     val stalled: Boolean = false,
     val direct: Boolean = false,
+    /** Only its owner's other devices offer the computer's screen, and only when that computer can share it. */
+    val showsScreen: Boolean = false,
     @SerialName("working")
     val isWorking: Boolean,
     @SerialName("waiting")
@@ -89,9 +91,6 @@ data class RuntimeSession(
     /** What the terminal's branch folder changed since its branch started. */
     val changes: BranchChanges? = null
 ) {
-    // Only its owner's devices see a computer's screen.
-    val showsScreen: Boolean get() = isOwner && kind == Kind.REMOTE
-
     @Serializable
     enum class Kind {
         @SerialName("local")

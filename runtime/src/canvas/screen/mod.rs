@@ -30,6 +30,8 @@ pub(crate) struct ScreenHost(Arc<Shared>);
 
 struct Shared {
     allowed: watch::Sender<bool>,
+    /// Whether this computer can share its screen, as the last check found.
+    available: watch::Sender<bool>,
     saver: Saver,
     /// `None` where Kodosi Screen did not come with the app.
     screens: Option<Screens>,
@@ -45,7 +47,7 @@ impl ScreenHost {
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
         let saver = Saver::file(file, "whether the screen is shared");
-        Self(Arc::new_cyclic(|host: &Weak<Shared>| {
+        let host = Self(Arc::new_cyclic(|host: &Weak<Shared>| {
             let host = Weak::clone(host);
             let screens = Screens::new(data_root, owner, move || {
                 if let Some(host) = host.upgrade() {
@@ -54,15 +56,30 @@ impl ScreenHost {
             });
             Shared {
                 allowed: watch::channel(setting.allowed && screens.is_some()).0,
+                available: watch::channel(false).0,
                 saver,
                 screens,
             }
-        }))
+        }));
+        if host.0.screens.is_some() {
+            tokio::spawn(watch_desktop(Arc::downgrade(&host.0)));
+        }
+        host
     }
 
     /// Whether Kodosi Screen came with the app and the desktop lets it share the screen.
     pub(crate) async fn available(&self) -> bool {
-        self.0.screens.is_some() && desktop_shares().await
+        let available = self.0.screens.is_some() && desktop_shares().await;
+        self.0
+            .available
+            .send_if_modified(|now| std::mem::replace(now, available) != available);
+        available
+    }
+
+    /// Whether this computer can share its screen, as the last check found. Its owner's other
+    /// devices offer the screen only then, so a server without a desktop never offers it.
+    pub(crate) fn availability(&self) -> watch::Receiver<bool> {
+        self.0.available.subscribe()
     }
 
     pub(crate) fn allowed(&self) -> watch::Receiver<bool> {
@@ -138,6 +155,14 @@ impl ScreenHost {
     async fn screens(&self) -> Result<Screens, Text> {
         self.check().await?;
         self.0.screens.clone().ok_or_else(off)
+    }
+}
+
+#[cfg(all(test, unix))]
+impl ScreenHost {
+    /// As if the check of the desktop found whether this computer can share its screen.
+    pub(crate) fn found(&self, available: bool) {
+        self.0.available.send_replace(available);
     }
 }
 
@@ -227,6 +252,28 @@ async fn desktop_shares() -> bool {
 #[cfg(not(target_os = "linux"))]
 fn desktop_shares() -> std::future::Ready<bool> {
     std::future::ready(true)
+}
+
+/// How often Kodosi checks again whether the desktop lets Kodosi Screen share it.
+#[cfg(target_os = "linux")]
+const DESKTOP_CHECK: std::time::Duration = std::time::Duration::from_mins(1);
+
+/// Checks whether the desktop lets Kodosi Screen share it, and again each minute: the person can
+/// sign in to the desktop after Kodosi started, or end it while Kodosi runs.
+#[cfg(target_os = "linux")]
+async fn watch_desktop(host: Weak<Shared>) {
+    while let Some(shared) = host.upgrade() {
+        ScreenHost(shared).available().await;
+        tokio::time::sleep(DESKTOP_CHECK).await;
+    }
+}
+
+/// A Mac and Windows keep their desktop while Kodosi runs.
+#[cfg(not(target_os = "linux"))]
+async fn watch_desktop(host: Weak<Shared>) {
+    if let Some(shared) = host.upgrade() {
+        ScreenHost(shared).available().await;
+    }
 }
 
 fn off() -> Text {

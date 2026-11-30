@@ -252,7 +252,7 @@ private struct SessionActions: View {
                     canvasPlace.show(session, .browser)
                 }
                 .closesFlyout($flyout)
-                if session.showsScreen {
+                if session.showsScreen == true {
                     PanelMenuRow(Text("Open Screen"), icon: .symbol(CanvasSymbol.screen), identifier: "\(stageId).screen") {
                         deps.openScreen(of: session)
                         canvasPlace.show(session, .screen)

@@ -2094,6 +2094,7 @@ impl Runtime {
                     connection_state: ConnectionState::Local,
                     stalled: false,
                     direct: false,
+                    shows_screen: false,
                     hidden: false,
                     message: None,
                     project_id: project_id.clone(),

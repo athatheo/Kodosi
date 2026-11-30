@@ -3976,6 +3976,9 @@ impl Runtime {
             connection_state,
             stalled: self.stalls(remote.id),
             direct: self.goes_direct(remote.id),
+            shows_screen: previous
+                .filter(|_| live)
+                .is_some_and(|entry| entry.shows_screen),
             hidden: remote.hidden && !remote.online,
             message: self
                 .remotes
@@ -4265,6 +4268,7 @@ impl Runtime {
                     entry.program_status = metadata.status;
                     entry.context = metadata.context;
                     let owner = entry.is_owner;
+                    entry.shows_screen = owner && metadata.screen_available;
                     entry.canvas = metadata.canvas.map(|canvas| crate::canvas::Canvas {
                         screen: canvas.screen.filter(|_| owner),
                         ..*canvas

@@ -188,6 +188,11 @@ impl CanvasHandle {
         self.state.clone()
     }
 
+    /// Whether this computer can share its screen, as the last check found.
+    pub(crate) fn screen_availability(&self) -> watch::Receiver<bool> {
+        self.screen.availability()
+    }
+
     pub(crate) fn current(&self) -> Option<Canvas> {
         Some(self.state.borrow().clone()).filter(|canvas| !canvas.is_empty())
     }

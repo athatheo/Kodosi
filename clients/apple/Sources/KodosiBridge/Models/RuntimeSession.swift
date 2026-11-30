@@ -114,6 +114,9 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     /// This device's connection to the terminal's computer goes straight between the two devices,
     /// not through the service.
     public let direct: Bool?
+    /// Only its owner's other devices offer the computer's screen, and only when that computer can
+    /// share it.
+    public let showsScreen: Bool?
     public let message: String?
     public let projectId: String?
     public let projectName: String?
@@ -210,11 +213,6 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
 
     public var otherComputer: String? {
         kind == .local ? nil : hostLabel
-    }
-
-    /// Only its owner's devices see a computer's screen, and the computer itself has no need to.
-    public var showsScreen: Bool {
-        isOwner && kind == .remote
     }
 
     public var pathLabel: String? {

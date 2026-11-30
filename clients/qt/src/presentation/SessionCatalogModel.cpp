@@ -359,7 +359,8 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
         { QStringLiteral("helpers"), s->helpers },
         { QStringLiteral("offersContinue"), s->stopped && p.canType && !s->working },
         { QStringLiteral("added"), s->added }, { QStringLiteral("removed"), s->removed },
-        { QStringLiteral("isOwner"), s->isOwner }, { QStringLiteral("hostDeviceId"), local ? QString {} : s->hostDeviceId },
+        { QStringLiteral("isOwner"), s->isOwner }, { QStringLiteral("showsScreen"), s->showsScreen },
+        { QStringLiteral("hostDeviceId"), local ? QString {} : s->hostDeviceId },
         { QStringLiteral("sharedWith"), s->sharedWith }, { QStringLiteral("canControl"), p.canType },
         { QStringLiteral("canClose"), p.canType || (!local && p.away) }, { QStringLiteral("hidden"), s->hidden },
         { QStringLiteral("canvas"), s->canvas.isEmpty() ? QVariant {} : QVariant(s->canvas) } };
@@ -445,6 +446,10 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
     if (!direct.isUndefined() && !direct.isBool())
         return std::nullopt;
     s.direct = direct.toBool();
+    const auto showsScreen = o.value(QStringLiteral("showsScreen"));
+    if (!showsScreen.isUndefined() && !showsScreen.isBool())
+        return std::nullopt;
+    s.showsScreen = showsScreen.toBool();
     const auto stopped = o.value(QStringLiteral("stopped"));
     if (!stopped.isUndefined() && !stopped.isBool())
         return std::nullopt;
