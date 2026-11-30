@@ -829,7 +829,7 @@ ColumnLayout {
                         Accessible.id: objectName
                         Accessible.name: qsTr("Model and effort")
                         Accessible.description: [modelKey.title].concat(root.fast ? [qsTr("Fast mode")] : []).join(", ")
-                        glyph: KIcon { width: KodosiTheme.scaled(11); height: KodosiTheme.scaled(11); name: "agent"; solid: true; color: Identity.kindTint(root.agentId) }
+                        glyph: KIcon { width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "agent"; color: Identity.kindTint(root.agentId) }
                         accessoryShown: root.effortLevel >= 0 || root.fast
                         accessory: Row {
                             spacing: 5

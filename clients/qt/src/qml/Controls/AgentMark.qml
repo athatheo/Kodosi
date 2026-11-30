@@ -87,12 +87,18 @@ Item {
         visible: root.kind === "shell"
         spacing: root.size * 0.03
 
-        KIcon {
+        Item {
             visible: !root.asRoot
             width: root.size * 0.44
             height: width
-            name: "prompt"
-            color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
+
+            KIcon {
+                anchors.centerIn: parent
+                width: root.size * 0.7
+                height: width
+                name: "chevron-right"
+                color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
+            }
         }
         Text {
             visible: root.asRoot
