@@ -96,6 +96,8 @@
     <string name="settings">Impostazioni</string>
     <string name="dosi">Dosi</string>
     <string name="my_notes">Le mie note</string>
+    <string name="my_machines">I miei computer</string>
+    <string name="next_to_terminals">Accanto a Terminali</string>
     <string name="new_terminal">Nuovo terminale</string>
     <string name="new_project">Nuovo progetto</string>
     <string name="new_task">Nuova attività</string>

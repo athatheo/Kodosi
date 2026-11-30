@@ -58,6 +58,21 @@ private extension TerminalAppearance.TextSize {
     }
 }
 
+/// Which of the app's places stands beside Terminals in the bar of a narrow screen.
+struct BarSection: View {
+    @AppStorage(BarCompanion.storageKey) private var companion = BarCompanion.dosi
+
+    var body: some View {
+        ListGroup {
+            ListRow(String(localized: "Next to Terminals"), symbol: "dock.rectangle", tint: TileTint.graphite) {
+                MenuPicker(title: "Next to Terminals", selection: $companion, values: BarCompanion.allCases, label: \.title,
+                           identifier: "settings.bar")
+            }
+        }
+        .sensoryFeedback(.selection, trigger: companion)
+    }
+}
+
 struct NotificationsSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL

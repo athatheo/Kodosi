@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 @Composable
-fun DosiScreen(model: AppModel, target: (String, String) -> Unit) {
+fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) -> Unit) {
     val state by model.dosi.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     val computers = account.computers.map { DosiComputer(it.deviceId, it.label) }.toMutableList()
@@ -111,7 +111,7 @@ fun DosiScreen(model: AppModel, target: (String, String) -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
-        PageHeader(stringResource(R.string.dosi), actions = {
+        PageHeader(stringResource(R.string.dosi), back, actions = {
             if (state.busy) ActionIcon(AppSymbol.STOP, R.string.stop, model.dosi::stop)
             ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
         })

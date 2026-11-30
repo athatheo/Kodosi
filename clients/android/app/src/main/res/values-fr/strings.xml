@@ -96,6 +96,8 @@
     <string name="settings">Réglages</string>
     <string name="dosi">Dosi</string>
     <string name="my_notes">Mes notes</string>
+    <string name="my_machines">Mes machines</string>
+    <string name="next_to_terminals">À côté de Terminaux</string>
     <string name="new_terminal">Nouveau terminal</string>
     <string name="new_project">Nouveau projet</string>
     <string name="new_task">Nouvelle tâche</string>

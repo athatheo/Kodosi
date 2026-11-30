@@ -103,6 +103,7 @@ enum class AppSymbol {
     BROWSER,
     DISPLAY,
     WINDOW,
+    DOCK,
     SHRINK,
     LOCK,
     FORWARD,
@@ -353,6 +354,11 @@ private class SymbolPainter(private val symbol: AppSymbol) : androidx.compose.ui
             AppSymbol.WINDOW -> {
                 rect(2f, 4f, 20f, 16f, 2f)
                 path(2f, 9f, 22f, 9f)
+            }
+
+            AppSymbol.DOCK -> {
+                rect(2f, 4f, 20f, 16f, 2f)
+                path(2f, 15f, 22f, 15f)
             }
 
             AppSymbol.SHRINK -> {

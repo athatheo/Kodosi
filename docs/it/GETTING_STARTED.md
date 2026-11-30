@@ -106,10 +106,11 @@ scuri anche quando Kodosi usa la modalità chiara, attiva **Mantieni i terminali
 ### Le mie note
 
 Dopo aver effettuato l'accesso, premi ⌘P oppure scegli **Le mie note** dal menu accanto al tuo
-account per aprire il tuo taccuino sopra la finestra. Su iPhone, iPad e Android è la prima riga
-delle **Impostazioni**. Le tue note sono soltanto tue: sono crittografate end-to-end, restano
-sincronizzate sui tuoi dispositivi e nessuna delle persone con cui condividi un terminale o un
-progetto può vederle.
+account per aprire il tuo taccuino sopra la finestra. Su un telefono si trova in **Altro**; per
+tenerlo nella barra accanto a **Terminali**, sceglilo in **Impostazioni › Accanto a Terminali**. Su
+un iPad o un tablet Android è la prima riga delle **Impostazioni**. Le tue note sono soltanto tue:
+sono crittografate end-to-end, restano sincronizzate sui tuoi dispositivi e nessuna delle persone
+con cui condividi un terminale o un progetto può vederle.
 
 - **Giorni** ha una pagina per ogni giorno. Scrivi sulla prima riga a cosa serve la giornata e sotto
   le tue attività, e passa da un giorno all'altro con la riga della settimana in basso. Le attività
@@ -365,9 +366,10 @@ tornare in sospensione qualche minuto dopo che i suoi agenti si sono fermati. Un
 la tua risposta non lo tiene attivo. Per cambiarlo, scegli **I miei computer** dal menu accanto al
 tuo account, seleziona il computer e imposta **Resta attivo**: **Mentre gli agenti lavorano**,
 **Sempre** o **Mai**. Un clic destro su un computer nella barra laterale offre **Impostazioni del
-computer**, che apre **I miei computer** su quel computer. Su un telefono, tocca il computer per
-aprire la sua pagina. **Sempre** tiene attivo un computer solo finché è collegato alla corrente; a
-batteria, resta attivo mentre gli agenti lavorano. Puoi sempre sospendere un computer tu.
+computer**, che apre **I miei computer** su quel computer. Su un telefono, **I miei computer** si
+trova in **Altro**: tocca un computer per aprire la sua pagina. **Sempre** tiene attivo un computer
+solo finché è collegato alla corrente; a batteria, resta attivo mentre gli agenti lavorano. Puoi
+sempre sospendere un computer tu.
 
 Per sospendere un altro dei tuoi computer, fai clic su **Sospendi…** su di esso, in **I miei
 computer** (su un telefono, nella sua pagina). I suoi terminali restano in pausa finché non si

@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppLanguage
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.BuildConfig
+import com.kodosi.mobile.Place
 import com.kodosi.mobile.R
 import com.kodosi.mobile.account.AppLock
 import com.kodosi.mobile.account.Device
@@ -83,6 +84,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     model: AppModel,
+    back: (() -> Unit)?,
+    // A narrow window opens My notes from its bar, and has the setting of that bar here.
+    narrow: Boolean,
     notes: () -> Unit,
     friends: () -> Unit,
     licenses: () -> Unit,
@@ -116,7 +120,7 @@ fun SettingsScreen(
         }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        PageHeader(stringResource(R.string.settings))
+        PageHeader(stringResource(R.string.settings), back)
         LazyColumn(
             Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -160,11 +164,13 @@ fun SettingsScreen(
             }
             item {
                 ListGroup {
-                    ListButton(notes) {
-                        ListLine(stringResource(R.string.my_notes), leading = {
-                            IconTile(AppSymbol.PENCIL, TileTint.orange)
-                        }) {
-                            AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint)
+                    if (!narrow) {
+                        ListButton(notes) {
+                            ListLine(stringResource(R.string.my_notes), leading = {
+                                IconTile(Place.NOTES.symbol, Place.NOTES.tint)
+                            }) {
+                                AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint)
+                            }
                         }
                     }
                     ListButton(friends) {
@@ -414,6 +420,20 @@ fun SettingsScreen(
                     SwitchRow(stringResource(R.string.document_dark), preferences.documentDark, { on ->
                         model.preferences.update { it.copy(documentDark = on) }
                     }, leading = { IconTile(AppSymbol.APPEARANCE, TileTint.graphite) })
+                }
+            }
+            if (narrow) {
+                item {
+                    ListGroup {
+                        MenuPicker(
+                            stringResource(R.string.next_to_terminals),
+                            stringResource(Place.companion(preferences.barCompanion).title),
+                            Place.companions.map { it.kind to stringResource(it.title) },
+                            leading = { IconTile(AppSymbol.DOCK, TileTint.graphite) }
+                        ) { kind ->
+                            model.preferences.update { it.copy(barCompanion = kind) }
+                        }
+                    }
                 }
             }
             item {

@@ -18,7 +18,9 @@ data class Preferences(
     val documentDark: Boolean = true,
     val closedCanvas: Set<String> = emptySet(),
     val notifications: Boolean = true,
-    val summaryFirst: Boolean = false
+    val summaryFirst: Boolean = false,
+    /** The place beside Terminals in the bar of a narrow window: dosi, projects, notes or machines. */
+    val barCompanion: String = "dosi"
 ) {
     fun closedCanvasParts(session: String, canvas: Canvas?): Set<String> =
         canvas?.partChanges().orEmpty().filter { (part, changed) -> "$session/$part/$changed" in closedCanvas }.keys
@@ -38,7 +40,8 @@ class AppPreferences(context: Context) {
                 saved.getBoolean("documentDark", true),
                 saved.getStringSet("canvas/closed", emptySet()).orEmpty().toSet(),
                 saved.getBoolean("notifications", true),
-                saved.getBoolean("summaryFirst", false)
+                saved.getBoolean("summaryFirst", false),
+                saved.getString("barCompanion", "dosi").orEmpty()
             )
         )
     val browserHistory: StateFlow<List<BrowserPage>>
@@ -114,6 +117,7 @@ class AppPreferences(context: Context) {
             putStringSet("canvas/closed", next.closedCanvas)
             putBoolean("notifications", next.notifications)
             putBoolean("summaryFirst", next.summaryFirst)
+            putString("barCompanion", next.barCompanion)
         }
         state.value = next
     }

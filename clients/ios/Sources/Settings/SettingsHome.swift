@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var account: AccountStore {
         model.account
@@ -14,7 +15,9 @@ struct SettingsHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 AccountHeader()
-                NotesSection()
+                if sizeClass == .regular {
+                    NotesSection()
+                }
                 FriendsSection()
                 DevicesSection()
                 if account.localDeviceEnrolled {
@@ -24,6 +27,9 @@ struct SettingsHome: View {
                 DocumentsSection()
                 NotificationsSection()
                 PrivacySection()
+                if sizeClass != .regular {
+                    BarSection()
+                }
                 LanguageSection()
                 AboutSection()
                 AccountDeletion()

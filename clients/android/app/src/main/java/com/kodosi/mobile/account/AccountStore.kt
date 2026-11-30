@@ -70,6 +70,11 @@ data class AccountState(
         it.deviceId in onlineHosts && it.deviceId != selfDeviceId &&
             !it.recoveryKey
     }.sortedWith(byName(Device::label, Device::deviceId))
+
+    /** Each computer of the person that is online or that said how it wakes. */
+    val machines: List<Device> get() = devices.filter {
+        it.deviceId != selfDeviceId && !it.recoveryKey && (it.deviceId in onlineHosts || it.deviceId in power)
+    }.sortedWith(byName(Device::label, Device::deviceId))
     val asleep: List<Device> get() = devices.filter { device ->
         power[device.deviceId]?.let { it.canWake || it.waking } == true
     }.sortedWith(byName(Device::label, Device::deviceId))

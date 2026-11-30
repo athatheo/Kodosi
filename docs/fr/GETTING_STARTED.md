@@ -107,10 +107,12 @@ terminaux sombres** dans **Réglages › Terminal**.
 ### Mes notes
 
 Une fois connecté, appuyez sur ⌘P ou choisissez **Mes notes** dans le menu à côté de votre compte
-pour ouvrir votre propre carnet par-dessus la fenêtre. Sur iPhone, iPad et Android, c'est la
-première ligne des **Réglages**. Vos notes n'appartiennent qu'à vous : elles sont chiffrées de bout
-en bout, restent synchronisées sur vos appareils, et aucune des personnes avec qui vous partagez un
-terminal ou un projet ne peut les voir.
+pour ouvrir votre propre carnet par-dessus la fenêtre. Sur un téléphone, il se trouve dans **Plus**
+; pour le garder dans la barre à côté de **Terminaux**, choisissez-le dans **Réglages › À côté de
+Terminaux**. Sur un iPad ou une tablette Android, c'est la première ligne des **Réglages**. Vos
+notes n'appartiennent qu'à vous : elles sont chiffrées de bout en bout, restent synchronisées sur
+vos appareils, et aucune des personnes avec qui vous partagez un terminal ou un projet ne peut les
+voir.
 
 - **Jours** contient une page par jour. Écrivez sur la première ligne à quoi sert la journée et vos
   tâches en dessous, et passez d'un jour à l'autre avec la rangée de la semaine, en bas. Les tâches
@@ -376,9 +378,10 @@ Un agent qui attend votre réponse ne le garde pas éveillé. Pour changer cela,
 machines** dans le menu à côté de votre compte, sélectionnez l'ordinateur et réglez **Rester
 éveillé** : **Pendant le travail des agents**, **Toujours** ou **Jamais**. Un clic droit sur un
 ordinateur dans la barre latérale propose **Réglages de la machine**, qui ouvre **Mes machines** sur
-cet ordinateur. Sur un téléphone, touchez l'ordinateur pour ouvrir sa page. **Toujours** ne garde un
-ordinateur éveillé que lorsqu'il est branché ; sur batterie, il reste éveillé pendant le travail des
-agents. Vous pouvez toujours mettre un ordinateur en veille vous-même.
+cet ordinateur. Sur un téléphone, **Mes machines** se trouve dans **Plus** : touchez un ordinateur
+pour ouvrir sa page. **Toujours** ne garde un ordinateur éveillé que lorsqu'il est branché ; sur
+batterie, il reste éveillé pendant le travail des agents. Vous pouvez toujours mettre un ordinateur
+en veille vous-même.
 
 Pour mettre en veille un autre de vos ordinateurs, cliquez sur **Mettre en veille…** sur celui-ci,
 dans **Mes machines** (sur un téléphone, sur sa page). Ses terminaux sont en pause jusqu'à son

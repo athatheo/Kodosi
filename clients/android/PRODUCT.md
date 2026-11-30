@@ -105,21 +105,30 @@ block or report users from their profile, request, project member list, or chat 
 computer, or the one that answered last, which is the default). Messages for an offline computer
 queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
 
+## Three keys on a phone
+
+The bar of a phone has room for three keys without crowding: **Terminals**, one place that you
+choose, and **More**. Dosi stands beside Terminals at first, and a setting puts Projects, My notes
+or My machines there instead. The page of More lists the places with no key, with Settings after
+them, and Back returns to it from each. A tablet or another wide window shows each place in its
+rail and has no More.
+
 ## My notes
 
-**My notes** is the first row of Settings. On a phone it opens as a page that fills the screen, and
-Back lowers it. On a tablet or another wide window it rises as a sheet over the app, and Back or a
-tap beside the sheet lowers it. On a tablet with a pen, the pen draws where the page is empty, and
-a finger scrolls the page.
+On a phone, **My notes** is a place of the bar when you choose it there, and else a page from More
+that fills the screen until Back lowers it. On a tablet or another wide window it is the first row
+of Settings and rises as a sheet over the app, and Back or a tap beside the sheet lowers it. On a
+tablet with a pen, the pen draws where the page is empty, and a finger scrolls the page.
 
 ## Settings, notifications, and security
 
-**Settings** covers linked devices (each of your computers opens a page to wake it, test its wake,
-put it to sleep and choose when it stays awake, with the agents on it), recovery key management,
-theme, terminal font size,
-whether terminal lists lead with the agent summary before the terminal name, keep-screen-on,
-document viewers, notifications, app lock, language, open-source licenses, legal/support links,
-sign-out, and account deletion.
+**My machines** lists your computers. Each opens a page to wake it, check its wake, put it to sleep
+and choose when it stays awake, with the agents on it. The page also opens from Settings.
+
+**Settings** covers linked devices, recovery key management, theme, terminal font size, the place
+beside Terminals in a phone's bar, whether terminal lists lead with the agent summary before the
+terminal name, keep-screen-on, document viewers, notifications, app lock, language, open-source
+licenses, legal/support links, sign-out, and account deletion.
 
 Push notifications fire when none of your devices are active. Terminal and computer names come
 from a local bounded cache (falling back to generic labels when uncached). Waiting alerts use a

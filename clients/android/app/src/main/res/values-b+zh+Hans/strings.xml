@@ -96,6 +96,8 @@
     <string name="settings">设置</string>
     <string name="dosi">Dosi</string>
     <string name="my_notes">我的笔记</string>
+    <string name="my_machines">我的电脑</string>
+    <string name="next_to_terminals">终端旁边</string>
     <string name="new_terminal">新建终端</string>
     <string name="new_project">新建项目</string>
     <string name="new_task">新建任务</string>
