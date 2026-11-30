@@ -300,7 +300,8 @@ private fun ProseMark(mark: ProseBlock.Mark?, number: Long, digits: Int, level: 
                     AppSymbol.CHECKED_BOX,
                     sign,
                     description = stringResource(R.string.completed),
-                    tint = colors.inkMuted
+                    tint = colors.inkMuted,
+                    solid = true
                 )
 
                 ProseBlock.Mark.TODO -> AppIcon(

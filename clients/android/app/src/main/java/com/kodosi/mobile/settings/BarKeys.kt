@@ -49,11 +49,11 @@ internal fun BarKeys(layout: BarLayout, change: (BarLayout) -> Unit) {
             Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).semantics { contentDescription = sessions },
             contentAlignment = Alignment.Center
         ) {
-            AppIcon(Place.SESSIONS.symbol, Modifier.size(20.dp), tint = colors.inkFaint)
+            AppIcon(Place.SESSIONS.key, Modifier.size(20.dp), tint = colors.inkFaint)
         }
         layout.slots.forEachIndexed { slot, place ->
             BarKey(
-                place?.symbol ?: AppSymbol.ADD,
+                place?.key ?: AppSymbol.ADD,
                 place?.let {
                     stringResource(it.title)
                 } ?: none,
@@ -67,7 +67,7 @@ internal fun BarKeys(layout: BarLayout, change: (BarLayout) -> Unit) {
                 }
             }
         }
-        BarKey(layout.last.symbol, stringResource(layout.last.title), true) { choose ->
+        BarKey(layout.last.key, stringResource(layout.last.title), true) { choose ->
             listOf(Place.MORE, Place.SETTINGS).forEach { last ->
                 Choice(last.symbol, stringResource(last.title), last == layout.last) {
                     choose { change(layout.copy(endsWithSettings = last == Place.SETTINGS)) }

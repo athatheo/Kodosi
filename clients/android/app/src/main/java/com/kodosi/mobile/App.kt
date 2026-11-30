@@ -523,7 +523,7 @@ private fun Home(model: AppModel) {
     val items = keys.map {
         // The last key of a narrow bar counts for the places that its page lists.
         val listed = if (compact && it == layout.last) rest + Place.SETTINGS else listOf(it)
-        NavigationItem(stringResource(it.title), it.symbol, listed.distinct().sumOf(count))
+        NavigationItem(stringResource(it.title), it.key, listed.distinct().sumOf(count))
     }
     val selection = keys.indexOf(place).takeIf { it >= 0 } ?: keys.lastIndex
     // While a page scrolls down, a narrow bar shrinks to the icon of the place in view. It opens again when the

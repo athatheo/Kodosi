@@ -32,6 +32,10 @@ To use an emulator, also install `emulator` and an ARM64 system image.
 stores its cache and daemons in `.tools/gradle/` inside the main checkout so worktrees share them.
 `just android-run` installs and launches the app on the connected device or emulator via `adb`.
 
+The app's icons come from [`clients/icons/svg`](../icons/README.md). After an icon changes there, or
+when the app needs another one, run `python3 clients/android/scripts/generate-icons.py` and commit
+what it writes.
+
 Debug builds point to a [local backend](../../docs/DEVELOPMENT.md#run-the-backend) at
 `127.0.0.1:5180` and the disposable Keycloak from `sign-in/keycloak.sh` at `127.0.0.1:8284`
 (overridable via `KODOSI__BACKEND__API` and `KODOSI__AUTH__ISSUER` at build time). On an emulator,

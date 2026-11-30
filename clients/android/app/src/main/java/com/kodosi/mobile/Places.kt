@@ -26,17 +26,26 @@ import com.kodosi.mobile.ui.ListLine
 import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.TileTint
 
-/** A place of the app. Each has its own pages, and `kind` names its first page. */
-internal enum class Place(val kind: String, @StringRes val title: Int, val symbol: AppSymbol, val tint: Color) {
-    SESSIONS("terminals", R.string.sessions, AppSymbol.TERMINAL, TileTint.graphite),
-    PROJECTS("projects", R.string.projects, AppSymbol.PROJECTS, TileTint.blue),
-    DOSI("dosi", R.string.dosi, AppSymbol.DOSI, TileTint.orange),
-    MACHINES("machines", R.string.my_machines, AppSymbol.DISPLAY, TileTint.teal),
-    NOTES("notes", R.string.my_notes, AppSymbol.PENCIL, TileTint.orange),
-    SETTINGS("settings", R.string.settings, AppSymbol.SETTINGS, TileTint.graphite),
+/**
+ * A place of the app. Each has its own pages, and `kind` names its first page. `key` is its icon in the bar and the
+ * rail, and `symbol` its icon in a list.
+ */
+internal enum class Place(
+    val kind: String,
+    @StringRes val title: Int,
+    val key: AppSymbol,
+    val symbol: AppSymbol,
+    val tint: Color
+) {
+    SESSIONS("terminals", R.string.sessions, AppSymbol.PLACE_SESSIONS, AppSymbol.TERMINAL, TileTint.graphite),
+    PROJECTS("projects", R.string.projects, AppSymbol.PLACE_PROJECTS, AppSymbol.PROJECTS, TileTint.blue),
+    DOSI("dosi", R.string.dosi, AppSymbol.PLACE_DOSI, AppSymbol.DOSI, TileTint.orange),
+    MACHINES("machines", R.string.my_machines, AppSymbol.PLACE_MACHINES, AppSymbol.COMPUTER, TileTint.teal),
+    NOTES("notes", R.string.my_notes, AppSymbol.PLACE_NOTES, AppSymbol.NOTES, TileTint.orange),
+    SETTINGS("settings", R.string.settings, AppSymbol.PLACE_SETTINGS, AppSymbol.SETTINGS, TileTint.graphite),
 
     /** The page that lists the places with no key in the bar of a narrow window, and Settings after them. */
-    MORE("more", R.string.more, AppSymbol.MORE, TileTint.graphite)
+    MORE("more", R.string.more, AppSymbol.PLACE_MORE, AppSymbol.MORE, TileTint.graphite)
 }
 
 /**
