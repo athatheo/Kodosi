@@ -395,6 +395,7 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/HelperMarks.qml
         qml/Controls/IconTile.qml
         qml/Controls/IconWell.qml
+        qml/Controls/Initials.qml
         qml/Controls/KButton.qml
         qml/Controls/KFocusIndicator.qml
         qml/Controls/KDialog.qml
@@ -561,6 +562,11 @@ qt_add_lrelease(
     QM_FILES_OUTPUT_VARIABLE KODOSI_QM_FILES
     LRELEASE_TARGET kodosi-translations-release
     NO_GLOBAL_TARGET
+)
+qt_add_resources(kodosi-qt kodosi-fonts
+    PREFIX /kodosi/fonts
+    BASE "${KODOSI_RUNTIME_ROOT}/clients/fonts"
+    FILES "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Heavy.otf"
 )
 qt_add_resources(kodosi-qt kodosi-translations
     PREFIX /i18n

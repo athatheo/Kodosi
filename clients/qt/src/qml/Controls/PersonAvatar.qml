@@ -34,12 +34,10 @@ Item {
         border.width: 1
         border.color: Qt.rgba(1, 1, 1, 0.16)
     }
-    Text {
+    Initials {
         anchors.centerIn: parent
+        circle: root.size
         text: Identity.initials(root.name)
         color: root.isSelf ? KodosiTheme.accentInk : "#ffffff"
-        font.pixelSize: Math.round(root.size * 0.38)
-        font.weight: Font.DemiBold
-        textFormat: Text.PlainText
     }
 }
