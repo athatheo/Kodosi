@@ -1060,7 +1060,7 @@ void TerminalView::activateLink(const QString& link)
     switch (decision.action) {
     case LinkDecision::Action::Open:
         if (!QDesktopServices::openUrl(decision.url)) {
-            emit operationError(tr("Kodosi could not open the terminal link."));
+            emit operationError(tr("Kodosi could not open the link."));
         }
         return;
     case LinkDecision::Action::Ask:

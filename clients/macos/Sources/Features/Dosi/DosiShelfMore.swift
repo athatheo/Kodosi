@@ -108,7 +108,7 @@ struct DosiMoreTerminals: View {
     var body: some View {
         DosiMoreChip(
             count: sessions.count, needs: needs, selected: sessions.contains { selected($0) },
-            label: Text("\(sessions.count) more terminals"), identifier: "dosi.marks.more", glints: glints, glintDelay: glintDelay,
+            label: Text("\(sessions.count) more sessions"), identifier: "dosi.marks.more", glints: glints, glintDelay: glintDelay,
         ) {
             DosiMoreList(count: sessions.count) {
                 ForEach(sessions.enumerated(), id: \.element.id) { index, session in

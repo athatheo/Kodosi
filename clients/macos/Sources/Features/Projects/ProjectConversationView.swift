@@ -116,7 +116,7 @@ struct ProjectConversationView: View {
                     ProjectWelcome(name: detail.project.name, key: projectId, steps: [
                         ProjectWelcome.Step(title: "Invite people", symbol: "person.badge.plus", tint: TileTint.blue,
                                             done: detail.members.count > 1) { workspace.peopleVisible = true },
-                        ProjectWelcome.Step(title: "Add a terminal", symbol: "apple.terminal", tint: TileTint.graphite,
+                        ProjectWelcome.Step(title: "Add a session", symbol: "apple.terminal", tint: TileTint.graphite,
                                             done: !deps.projectSessions(projectId).isEmpty) { deps.openLauncher(projectId: projectId) },
                         ProjectWelcome.Step(title: copied ? "Copied. Paste it to your agent" : "Bring an agent in", symbol: "sparkles",
                                             tint: TileTint.orange, done: copied, action: copyInvite),

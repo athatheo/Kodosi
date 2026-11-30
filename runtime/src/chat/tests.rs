@@ -1762,7 +1762,7 @@ async fn an_agent_learns_who_a_message_names_and_the_chat_shows_the_words_alone(
     assert_eq!(
         said,
         format!(
-            "{words}\n\n[Kodosi] @Timber Elk is Copilot CLI in a Kodosi terminal. Details: kodosi terminal info \"Timber Elk\""
+            "{words}\n\n[Kodosi] @Timber Elk is Copilot CLI in a Kodosi session. Details: kodosi session info \"Timber Elk\""
         )
     );
     assert_eq!(
@@ -1847,7 +1847,7 @@ async fn a_hand_off_gives_the_agent_the_work_of_another_and_the_chat_shows_whose
     let said = prompted(&chat).await;
     assert_eq!(
         said,
-        "[Kodosi] Hand-off: continue the work of @Timber Elk, Copilot CLI in a Kodosi terminal. Read its conversation: kodosi terminal read \"Timber Elk\" --conversation",
+        "[Kodosi] Hand-off: continue the work of @Timber Elk, Copilot CLI in a Kodosi session. Read its conversation: kodosi session read \"Timber Elk\" --conversation",
         "the work of the agent itself is no hand-off"
     );
     assert_eq!(

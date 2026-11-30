@@ -26,8 +26,8 @@ Item {
         anchors.centerIn: parent
         width: Math.min(420, parent.width - 48)
         visible: !root.accountReady
-        title: qsTr("Friends can join your terminals")
-        message: qsTr("Add a friend by name. You choose each terminal that you share.")
+        title: qsTr("Friends can join your sessions")
+        message: qsTr("Add a friend by name. You choose each session that you share.")
         art: Row {
             spacing: -10
             PersonAvatar { name: "M"; key: "people-a"; size: 44; ring: KodosiTheme.surface }
@@ -495,7 +495,7 @@ Item {
         PlainLabel {
             width: 340
             color: KodosiTheme.inkMuted
-            text: qsTr("You stop sharing terminals with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.")
+            text: qsTr("You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.")
             wrapMode: Text.WordWrap
         }
     }

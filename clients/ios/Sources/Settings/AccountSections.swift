@@ -30,7 +30,7 @@ struct AccountHeader: View {
             Button("Sign out", role: .destructive) { account.signOut() }
                 .accessibilityIdentifier("settings.account.confirmSignOut")
         } message: {
-            Text("Terminals on your computers keep running. Sign in again to use them here.")
+            Text("Sessions on your computers keep running. Sign in again to use them here.")
         }
     }
 
@@ -170,7 +170,7 @@ struct AccountDeletion: View {
     private var summary: String {
         account.deletionSummary(
             projects: model.projects.entries,
-            terminals: String(localized: "Terminals on your computers keep running. You cannot undo this."),
+            terminals: String(localized: "Sessions on your computers keep running. You cannot undo this."),
         )
     }
 }

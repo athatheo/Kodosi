@@ -58,7 +58,7 @@ fn a_claim_takes_only_a_task_that_nobody_else_has() {
     assert_eq!(
         task.claim("ana", "Ana".into(), Some("two".into()), live)
             .map_err(|refusal| refusal.to_string()),
-        Err("You have this task in another terminal. Release it there first.".to_owned())
+        Err("You have this task in another session. Release it there first.".to_owned())
     );
     task.claim("ana", "Ana".into(), Some("one".into()), live)
         .unwrap();

@@ -51,7 +51,7 @@ bool TerminalSurfaceController::bind(
         emit attachmentRejected(
             view,
             sessionId,
-            tr("The selected terminal is invalid."));
+            tr("The selected session is invalid."));
         return false;
     }
     const auto currentIncarnation = m_sessions.incarnationForSession(sessionId);
@@ -61,14 +61,14 @@ bool TerminalSurfaceController::bind(
         emit attachmentRejected(
             view,
             sessionId,
-            tr("This terminal is no longer available."));
+            tr("This session is no longer available."));
         return false;
     }
     if (presentation && !presentation->canAttach) {
         emit attachmentRejected(
             view,
             sessionId,
-            tr("This terminal can no longer be shown."));
+            tr("This session can no longer be shown."));
         return false;
     }
     const auto found = std::ranges::find_if(m_bindings, [&](const Binding& binding) {
@@ -143,7 +143,7 @@ bool TerminalSurfaceController::bind(
                 binding->attached = false;
                 scheduleRemoteRetry(
                     *binding,
-                    tr("The terminal could not connect (%1).").arg(result));
+                    tr("The session could not connect (%1).").arg(result));
             });
         connect(view, &TerminalView::terminalClosed, this, [this, view] {
             const auto binding = std::ranges::find_if(
@@ -190,7 +190,7 @@ bool TerminalSurfaceController::retry(
         emit attachmentRejected(
             view,
             sessionId,
-            tr("This terminal is no longer available."));
+            tr("This session is no longer available."));
         return false;
     }
     const auto found = std::ranges::find_if(m_bindings, [&](const Binding& binding) {
@@ -292,7 +292,7 @@ void TerminalSurfaceController::reconcile()
             emit attachmentRejected(
                 binding->view.data(),
                 binding->sessionId,
-                tr("This terminal was replaced or closed."));
+                tr("This session was replaced or closed."));
             disconnect(binding->readinessConnection);
             binding = m_bindings.erase(binding);
             continue;
@@ -395,7 +395,7 @@ void TerminalSurfaceController::tryAttach(Binding& binding)
     if (!binding.attached) {
         scheduleRemoteRetry(
             binding,
-            tr("The terminal could not connect."));
+            tr("The session could not connect."));
     } else if (sharedSubscription && !binding.view->terminalReady()) {
         armCheckpointTimeout(binding);
     }

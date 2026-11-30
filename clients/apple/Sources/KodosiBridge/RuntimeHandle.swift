@@ -119,7 +119,7 @@ public final class RuntimeHandle: Sendable {
         let snapshot = handleSlot.tombstone()
         let pendingTerminalConnections = terminalSubscriptions.removeAll()
         for pending in pendingTerminalConnections {
-            pending(false, String(localized: "Kodosi stopped before the terminal connected.", bundle: .module))
+            pending(false, String(localized: "Kodosi stopped before the session connected.", bundle: .module))
         }
 
         guard let snapshot else {
@@ -192,7 +192,7 @@ public final class RuntimeHandle: Sendable {
         }
         removal.pendingCompletion?(
             false,
-            String(localized: "The terminal connection was cancelled.", bundle: .module),
+            String(localized: "The connection to the session was cancelled.", bundle: .module),
         )
         guard let generation = handleSlot.currentGeneration() else { return }
         disconnectRustTerminal(
@@ -261,7 +261,7 @@ public final class RuntimeHandle: Sendable {
         let failureMessage = message
             ?? (succeeded
                 ? nil
-                : String(localized: "The terminal could not connect (\(result)).", bundle: .module))
+                : String(localized: "The session could not connect (\(result)).", bundle: .module))
         completion(succeeded, failureMessage)
     }
 
@@ -437,7 +437,7 @@ public extension RuntimeHandle {
                     subscriptionId: subscriptionId,
                     subscriptionGeneration: subscriptionGeneration,
                     result: result,
-                    message: String(localized: "The terminal could not connect (\(result)).", bundle: .module),
+                    message: String(localized: "The session could not connect (\(result)).", bundle: .module),
                 )
             } else {
                 Logger.terminal.error("terminal_connect aborted after runtime restart for \(sessionId)")
@@ -446,7 +446,7 @@ public extension RuntimeHandle {
                     subscriptionId: subscriptionId,
                     subscriptionGeneration: subscriptionGeneration,
                     result: Int32(KODOSI_FFI_RUNTIME_STOPPED),
-                    message: String(localized: "Kodosi started again before the terminal connected.", bundle: .module),
+                    message: String(localized: "Kodosi started again before the session connected.", bundle: .module),
                 )
             }
             return

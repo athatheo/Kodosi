@@ -159,10 +159,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n more terminals</source>
+        <source>%n more sessions</source>
         <translation>
-            <numerusform>%n more terminal</numerusform>
-            <numerusform>%n more terminals</numerusform>
+            <numerusform>%n more session</numerusform>
+            <numerusform>%n more sessions</numerusform>
         </translation>
     </message>
 </context>
@@ -196,10 +196,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>%n terminal</numerusform>
-            <numerusform>%n terminals</numerusform>
+            <numerusform>%n session</numerusform>
+            <numerusform>%n sessions</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -223,10 +223,10 @@
 <context>
     <name>QuitDialog</name>
     <message numerus="yes">
-        <source>%n terminals on this computer stop. They start again when Kodosi opens.</source>
+        <source>%n sessions on this computer stop. They start again when Kodosi opens.</source>
         <translation>
-            <numerusform>%n terminal on this computer stops. It starts again when Kodosi opens.</numerusform>
-            <numerusform>%n terminals on this computer stop. They start again when Kodosi opens.</numerusform>
+            <numerusform>%n session on this computer stops. It starts again when Kodosi opens.</numerusform>
+            <numerusform>%n sessions on this computer stop. They start again when Kodosi opens.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -240,10 +240,10 @@
 <context>
     <name>TerminalStage</name>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>%n terminal</numerusform>
-            <numerusform>%n terminals</numerusform>
+            <numerusform>%n session</numerusform>
+            <numerusform>%n sessions</numerusform>
         </translation>
     </message>
 </context>
@@ -302,10 +302,10 @@
 <context>
     <name>kodosi::ApplicationLifecycleModel</name>
     <message numerus="yes">
-        <source>The earlier version of Kodosi still runs %n terminals in the background. Restart it to use the update. Its terminals end.</source>
+        <source>The earlier version of Kodosi still runs %n sessions in the background. Restart it to use the update. Its sessions end.</source>
         <translation>
-            <numerusform>The earlier version of Kodosi still runs %n terminal in the background. Restart it to use the update. Its terminal ends.</numerusform>
-            <numerusform>The earlier version of Kodosi still runs %n terminals in the background. Restart it to use the update. Its terminals end.</numerusform>
+            <numerusform>The earlier version of Kodosi still runs %n session in the background. Restart it to use the update. Its session ends.</numerusform>
+            <numerusform>The earlier version of Kodosi still runs %n sessions in the background. Restart it to use the update. Its sessions end.</numerusform>
         </translation>
     </message>
 </context>

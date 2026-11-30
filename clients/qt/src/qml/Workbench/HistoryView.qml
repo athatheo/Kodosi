@@ -341,7 +341,7 @@ KPopover {
                 iconName: "play"
                 enabled: !root.history.busy && root.selectedId.length > 0
                 objectName: "panel.history.start"
-                text: qsTr("Resume in a new terminal")
+                text: qsTr("Resume in a new session")
 
                 onClicked: {
                     const selected = root.history.selectedConversation;

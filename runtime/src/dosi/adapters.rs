@@ -7,7 +7,7 @@ use crate::agents::Agent;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Event {
-    Session(String),
+    Conversation(String),
     TextDelta {
         block: String,
         text: String,
@@ -48,7 +48,7 @@ pub(super) struct Launch {
 }
 
 pub(super) struct Choice<'a> {
-    pub session: Option<&'a str>,
+    pub conversation: Option<&'a str>,
     pub resume: bool,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
@@ -155,7 +155,7 @@ impl Claude {
         ]
         .map(str::to_owned)
         .to_vec();
-        if let Some(session) = choice.session {
+        if let Some(conversation) = choice.conversation {
             arguments.push(
                 if choice.resume {
                     "--resume"
@@ -164,7 +164,7 @@ impl Claude {
                 }
                 .to_owned(),
             );
-            arguments.push(session.to_owned());
+            arguments.push(conversation.to_owned());
         }
         if let Some(model) = choice.model {
             arguments.extend(["--model".to_owned(), model.to_owned()]);
@@ -182,7 +182,10 @@ impl Claude {
         let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
         match value.get("type").and_then(Value::as_str) {
             Some("system") if value.get("subtype").and_then(Value::as_str) == Some("init") => {
-                text("session_id").map(Event::Session).into_iter().collect()
+                text("session_id")
+                    .map(Event::Conversation)
+                    .into_iter()
+                    .collect()
             }
             Some("stream_event") => self.stream(value.get("event").unwrap_or_default()),
             Some("assistant") => self.assistant(value.get("message").unwrap_or_default()),
@@ -368,8 +371,8 @@ pub(super) struct Codex {
 impl Codex {
     fn launch(choice: &Choice<'_>, message: &str) -> Launch {
         let mut arguments = vec!["exec".to_owned()];
-        if let Some(session) = choice.session.filter(|_| choice.resume) {
-            arguments.extend(["resume".to_owned(), session.to_owned()]);
+        if let Some(conversation) = choice.conversation.filter(|_| choice.resume) {
+            arguments.extend(["resume".to_owned(), conversation.to_owned()]);
         }
         arguments.extend(
             [
@@ -400,7 +403,10 @@ impl Codex {
                 .map(str::to_owned)
         };
         match value.get("type").and_then(Value::as_str) {
-            Some("thread.started") => text("/thread_id").map(Event::Session).into_iter().collect(),
+            Some("thread.started") => text("/thread_id")
+                .map(Event::Conversation)
+                .into_iter()
+                .collect(),
             Some("item.started") => self.item(value.get("item").unwrap_or_default(), false),
             Some("item.completed") => self.item(value.get("item").unwrap_or_default(), true),
             Some("turn.completed") => {

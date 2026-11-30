@@ -409,7 +409,7 @@ fn claude(report: &Value) -> Vec<UsageLimit> {
 }
 
 /// Parses the rate-limit windows reported live by a running Claude Code session.
-pub(crate) fn claude_session(windows: &Value) -> Vec<UsageLimit> {
+pub(crate) fn claude_limits(windows: &Value) -> Vec<UsageLimit> {
     let limits = windows
         .as_array()
         .into_iter()
@@ -477,7 +477,7 @@ fn copilot(result: &Value) -> Vec<UsageLimit> {
 }
 
 /// Parses the plan quota reported live by a running Copilot CLI session.
-pub(crate) fn copilot_session(quota: &Value) -> Vec<UsageLimit> {
+pub(crate) fn copilot_limits(quota: &Value) -> Vec<UsageLimit> {
     let resets_at_ms = quota.get("resetDateEpochMs").and_then(Value::as_u64);
     upcoming(copilot_plan(quota, resets_at_ms), crate::identity::now_ms())
 }

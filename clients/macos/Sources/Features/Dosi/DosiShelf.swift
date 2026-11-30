@@ -59,7 +59,7 @@ struct DosiShelf: View {
             } more: { hidden, order in
                 DosiMoreTerminals(sessions: hidden, order: order, needs: hidden.contains { need($0) <= 1 }).transition(Self.chip)
             } trailing: {
-                DosiAddMark(title: "New terminal", identifier: "dosi.marks.new") { deps.openLauncher() }
+                DosiAddMark(title: "New session", identifier: "dosi.marks.new") { deps.openLauncher() }
                     .fold(FoldPart.newTerminal)
             }
             if !projects.isEmpty {

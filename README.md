@@ -5,8 +5,8 @@
 <h3 align="center">A terminal app for you, your coding agents, and your friends.</h3>
 
 <p align="center">
-  See which agent needs you across all your computers, view what it builds beside its terminal,<br>
-  and work in shared terminals with friends. End-to-end encrypted and open source.
+  See which agent needs you across all your computers, view what it builds beside its session,<br>
+  and work in shared sessions with friends. End-to-end encrypted and open source.
 </p>
 
 <p align="center">
@@ -37,26 +37,26 @@
 ### See which agent needs you
 
 Claude Code, Codex, and other coding agents regularly pause and wait for input. Kodosi puts the
-terminals from all your computers in one window, and each one shows whether its agent is working,
+sessions from all your computers in one window, and each one shows whether its agent is working,
 waiting for you, done, or failed. Notifications go to whichever device you're currently using,
 including your phone. Your agents run directly through their own CLIs, with their own settings
 and accounts.
 
 ### Ask what needs you
 
-Dosi is an agent for your other agents. It checks your terminals, summarizes what's waiting on
-you, and responds in the terminal once you decide what to do.
+Dosi is an agent for your other agents. It checks your sessions, summarizes what's waiting on
+you, and responds in the session once you decide what to do.
 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/dosi-still.webp">
-    <img src="docs/media/dosi.webp" width="900" alt="When asked what needs attention, Dosi checks the terminals, reports that checkout is waiting for approval, and asks whether to allow it.">
+    <img src="docs/media/dosi.webp" width="900" alt="When asked what needs attention, Dosi checks the sessions, reports that checkout is waiting for approval, and asks whether to allow it.">
   </picture>
 </p>
 
 ### See what your agent builds
 
-Plans, web pages, and documents open on a canvas right beside the terminal. You, your friends,
+Plans, web pages, and documents open on a canvas right beside the session. You, your friends,
 and the agent can edit live documents together at the same time.
 
 <p align="center">
@@ -68,14 +68,14 @@ and the agent can edit live documents together at the same time.
 
 ### Work together
 
-Share a live terminal with a friend, or put terminals, a chat, and tasks together in a project
+Share a live session with a friend, or put sessions, a chat, and tasks together in a project
 for people and their agents.
 
-<p align="center"><img src="docs/media/project.webp" width="900" alt="A project with a shared terminal and a conversation between people and agents."></p>
+<p align="center"><img src="docs/media/project.webp" width="900" alt="A project with a shared session and a conversation between people and agents."></p>
 
 ### Private and open
 
-Terminals and projects use post-quantum end-to-end encryption, so the backend can't read them.
+Sessions and projects use post-quantum end-to-end encryption, so the backend can't read them.
 Kodosi is open source, and you can run the server yourself.
 [Security](docs/SECURITY.md) · [Self-hosting](docs/SELF-HOSTING.md)
 

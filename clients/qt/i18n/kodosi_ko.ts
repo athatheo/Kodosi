@@ -90,8 +90,8 @@
         <translation>에이전트 설정대로 작업을 보여줘요.</translation>
     </message>
     <message>
-        <source>New terminals start with these. What you choose in the launcher changes them too.</source>
-        <translation>새 터미널은 이 설정으로 시작해요. 런처에서 고른 것도 여기에 반영돼요.</translation>
+        <source>New sessions start with these. What you choose in the launcher changes them too.</source>
+        <translation>새 세션은 이 설정으로 시작해요. 런처에서 고른 것도 여기에 반영돼요.</translation>
     </message>
     <message>
         <source>Account</source>
@@ -317,8 +317,8 @@
         <translation>채팅</translation>
     </message>
     <message>
-        <source>It works in the chat of the terminal, in a conversation of its own.</source>
-        <translation>터미널의 채팅에서 자체 대화로 작업합니다.</translation>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>채팅에서 자체 대화로 작업합니다.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -418,8 +418,8 @@
         <translation>차단</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing terminals with each other, and each of you leaves the projects that the other owns.</source>
-        <translation>이 사람은 나에게 친구 요청을 보낼 수 없어요. 친구라면 서로 터미널을 더 이상 공유하지 않고, 각자 상대가 만든 프로젝트에서 나가요.</translation>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <translation>이 사람은 나에게 친구 요청을 보낼 수 없어요. 친구라면 서로 세션을 더 이상 공유하지 않고, 각자 상대가 만든 프로젝트에서 나가요.</translation>
     </message>
 </context>
 <context>
@@ -469,8 +469,8 @@
         <translation>페이지 안에 표시되는 YouTube나 Google 같은 사이트가 그곳에서 사용자를 알아봐요</translation>
     </message>
     <message>
-        <source>Sites then know you in your private terminals on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>그러면 이 컴퓨터의 비공개 터미널에서도 사이트에 로그인된 상태가 돼요. 패스키와 기기에 묶인 로그인은 원래 브라우저에 남아요.</translation>
+        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
+        <translation>그러면 이 컴퓨터의 비공개 세션에서도 사이트에 로그인된 상태가 돼요. 패스키와 기기에 묶인 로그인은 원래 브라우저에 남아요.</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -507,8 +507,8 @@
         <translation>브라우징 데이터</translation>
     </message>
     <message>
-        <source>Sign-ins and site data of your private terminals</source>
-        <translation>비공개 터미널의 로그인 정보와 사이트 데이터</translation>
+        <source>Sign-ins and site data of your private sessions</source>
+        <translation>비공개 세션의 로그인 정보와 사이트 데이터</translation>
     </message>
     <message>
         <source>Remove all…</source>
@@ -523,8 +523,8 @@
         <translation>모두 제거</translation>
     </message>
     <message>
-        <source>Sites forget you in your private terminals on this computer. Their open pages load again.</source>
-        <translation>이 컴퓨터의 비공개 터미널에서 사이트 로그인이 풀려요. 열린 페이지는 다시 불러와요.</translation>
+        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
+        <translation>이 컴퓨터의 비공개 세션에서 사이트 로그인이 풀려요. 열린 페이지는 다시 불러와요.</translation>
     </message>
 </context>
 <context>
@@ -546,8 +546,8 @@
         <translation>주소</translation>
     </message>
     <message>
-        <source>This terminal is shared, so its browser has its own sign-ins, apart from yours. Everyone in the terminal uses them.</source>
-        <translation>이 터미널은 공유되어 있어서 브라우저에 내 것과 별개인 로그인 정보가 있어요. 터미널의 모든 사람이 이 정보를 사용해요.</translation>
+        <source>This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.</source>
+        <translation>이 세션은 공유되어 있어서 브라우저에 내 것과 별개인 로그인 정보가 있어요. 세션에 있는 모든 사람이 이 정보를 사용해요.</translation>
     </message>
     <message>
         <source>Shared</source>
@@ -719,12 +719,12 @@
         <translation>%1의 캔버스</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>터미널</translation>
+        <source>Session</source>
+        <translation>세션</translation>
     </message>
     <message>
-        <source>The link comes from the canvas of a terminal. Open it only if you trust it.</source>
-        <translation>이 링크는 터미널의 캔버스에서 왔어요. 믿을 수 있을 때만 여세요.</translation>
+        <source>The link comes from a canvas. Open it only if you trust it.</source>
+        <translation>이 링크는 캔버스에서 왔어요. 믿을 수 있을 때만 여세요.</translation>
     </message>
     <message>
         <source>Ask %1 about this</source>
@@ -849,8 +849,8 @@
         <translation>나란히 보기</translation>
     </message>
     <message>
-        <source>Shows the terminal beside its canvas</source>
-        <translation>터미널을 캔버스 옆에 보여 줘요</translation>
+        <source>Shows the session beside its canvas</source>
+        <translation>세션을 캔버스 옆에 보여 줘요</translation>
     </message>
     <message>
         <source>Resize canvas</source>
@@ -959,8 +959,8 @@
         <translation>%1을(를) 기다리는 중</translation>
     </message>
     <message>
-        <source>No agent runs in this terminal</source>
-        <translation>이 터미널에서 실행 중인 에이전트가 없어요</translation>
+        <source>No agent runs in this session</source>
+        <translation>이 세션에서 실행 중인 에이전트가 없어요</translation>
     </message>
     <message>
         <source>Commands</source>
@@ -1317,8 +1317,8 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <source>Terminals</source>
-        <translation>터미널</translation>
+        <source>Sessions</source>
+        <translation>세션</translation>
     </message>
     <message>
         <source>Projects</source>
@@ -1333,8 +1333,8 @@
         <translation>동작</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>새 터미널</translation>
+        <source>New session</source>
+        <translation>새 세션</translation>
     </message>
     <message>
         <source>Quick terminal</source>
@@ -1353,8 +1353,8 @@
         <translation>설정</translation>
     </message>
     <message>
-        <source>Go to a terminal, a project or a person</source>
-        <translation>터미널, 프로젝트 또는 사람으로 이동</translation>
+        <source>Go to a session, a project or a person</source>
+        <translation>세션, 프로젝트 또는 사람으로 이동</translation>
     </message>
     <message>
         <source>Nothing matches.</source>
@@ -1590,8 +1590,8 @@
         <translation>기기가 승인됐어요.</translation>
     </message>
     <message>
-        <source>It can use your terminals and projects now.</source>
-        <translation>이제 내 터미널과 프로젝트를 쓸 수 있어요.</translation>
+        <source>It can use your sessions and projects now.</source>
+        <translation>이제 내 세션과 프로젝트를 쓸 수 있어요.</translation>
     </message>
     <message>
         <source>Show a new code</source>
@@ -1602,8 +1602,8 @@
         <translation>%1을(를) 승인할까요?</translation>
     </message>
     <message>
-        <source>It can then use all your terminals, projects and friends. Approve it only if you hold that device.</source>
-        <translation>승인하면 그 기기가 내 모든 터미널, 프로젝트, 친구를 쓸 수 있어요. 그 기기를 직접 가지고 있을 때만 승인하세요.</translation>
+        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
+        <translation>승인하면 그 기기가 내 모든 세션, 프로젝트, 친구를 쓸 수 있어요. 그 기기를 직접 가지고 있을 때만 승인하세요.</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1678,12 +1678,12 @@
         <translation>복구 키를 더는 쓸 수 없어요. 새 키를 만들 수 있어요.</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>이 기기는 내 계정과 공유받은 터미널에 더 이상 접근할 수 없어요. 분실이나 도난이라면 새 복구 키도 만드세요.</translation>
+        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>이 기기는 내 계정과 공유받은 세션에 더 이상 접근할 수 없어요. 분실이나 도난이라면 새 복구 키도 만드세요.</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you.</source>
-        <translation>이 기기는 내 계정과 공유받은 터미널에 더 이상 접근할 수 없어요.</translation>
+        <source>It loses your account and the sessions shared with you.</source>
+        <translation>이 기기는 내 계정과 공유받은 세션에 더 이상 접근할 수 없어요.</translation>
     </message>
 </context>
 <context>
@@ -1929,8 +1929,8 @@
 <context>
     <name>DosiShelf</name>
     <message>
-        <source>New terminal</source>
-        <translation>새 터미널</translation>
+        <source>New session</source>
+        <translation>새 세션</translation>
     </message>
     <message>
         <source>New project</source>
@@ -1943,9 +1943,9 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n more terminals</source>
+        <source>%n more sessions</source>
         <translation>
-            <numerusform>터미널 %n개 더</numerusform>
+            <numerusform>세션 %n개 더</numerusform>
         </translation>
     </message>
 </context>
@@ -2031,8 +2031,8 @@
         <translation>내 프로젝트들을 요약해 줘</translation>
     </message>
     <message>
-        <source>Tell me when my terminals finish</source>
-        <translation>터미널이 끝나면 알려 줘</translation>
+        <source>Tell me when my agents finish</source>
+        <translation>에이전트 작업이 끝나면 알려 줘</translation>
     </message>
 </context>
 <context>
@@ -2374,8 +2374,8 @@
         <translation>%1 사용 중</translation>
     </message>
     <message>
-        <source>the terminals</source>
-        <translation>모든 터미널</translation>
+        <source>the sessions</source>
+        <translation>모든 세션</translation>
     </message>
     <message>
         <source>the projects</source>
@@ -2536,8 +2536,8 @@
         <translation>Kodosi가 %1에 있는 로그인 정보를 읽을 수 없어요.</translation>
     </message>
     <message>
-        <source>Your terminals work without an account.</source>
-        <translation>터미널은 계정 없이도 쓸 수 있어요.</translation>
+        <source>Your sessions work without an account.</source>
+        <translation>세션은 계정 없이도 쓸 수 있어요.</translation>
     </message>
     <message>
         <source>Sign out…</source>
@@ -2604,12 +2604,12 @@
         <translation>창을 닫으면 Kodosi가 종료돼요.</translation>
     </message>
     <message>
-        <source>Your terminals keep running, and Kodosi stays in the system tray.</source>
-        <translation>터미널은 계속 실행되고, Kodosi는 시스템 트레이에 남아요.</translation>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>세션은 계속 실행되고, Kodosi는 시스템 트레이에 남아요.</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open Kodosi again to see them.</source>
-        <translation>터미널은 계속 실행돼요. Kodosi를 다시 열면 볼 수 있어요.</translation>
+        <source>Your sessions keep running. Open Kodosi again to see them.</source>
+        <translation>세션은 계속 실행돼요. Kodosi를 다시 열면 볼 수 있어요.</translation>
     </message>
     <message>
         <source>Update automatically</source>
@@ -2628,8 +2628,8 @@
         <translation>알림</translation>
     </message>
     <message>
-        <source>When a terminal waits for you, finishes or fails</source>
-        <translation>터미널이 기다리거나 끝나거나 실패할 때</translation>
+        <source>When an agent waits for you, finishes or fails</source>
+        <translation>에이전트가 기다리거나 끝나거나 실패할 때</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
@@ -2648,12 +2648,12 @@
         <translation>Kodosi 종료</translation>
     </message>
     <message>
-        <source>Your terminals keep running in the kodosi host command.</source>
-        <translation>터미널은 kodosi host 명령에서 계속 실행돼요.</translation>
+        <source>Your sessions keep running in the kodosi host command.</source>
+        <translation>세션은 kodosi host 명령에서 계속 실행돼요.</translation>
     </message>
     <message>
-        <source>Terminals stop. They start again when Kodosi opens.</source>
-        <translation>터미널이 멈춰요. Kodosi를 열면 다시 시작돼요.</translation>
+        <source>Sessions stop. They start again when Kodosi opens.</source>
+        <translation>세션이 멈춰요. Kodosi를 열면 다시 시작돼요.</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2708,8 +2708,8 @@
         <translation>다음 프로젝트는 모든 참여자에게 닫혀요: %1.</translation>
     </message>
     <message>
-        <source>The terminals on this computer keep running. You cannot undo this.</source>
-        <translation>이 컴퓨터의 터미널은 계속 실행돼요. 되돌릴 수 없어요.</translation>
+        <source>The sessions on this computer keep running. You cannot undo this.</source>
+        <translation>이 컴퓨터의 세션은 계속 실행돼요. 되돌릴 수 없어요.</translation>
     </message>
 </context>
 <context>
@@ -2780,8 +2780,8 @@
         <translation>최신</translation>
     </message>
     <message>
-        <source>Resume in a new terminal</source>
-        <translation>새 터미널에서 이어가기</translation>
+        <source>Resume in a new session</source>
+        <translation>새 세션에서 이어가기</translation>
     </message>
 </context>
 <context>
@@ -2981,8 +2981,8 @@
         <translation>잠자기</translation>
     </message>
     <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>깨어날 때까지 그 컴퓨터의 터미널이 일시 정지돼요.</translation>
+        <source>Its sessions pause until it wakes.</source>
+        <translation>깨어날 때까지 그 컴퓨터의 세션이 일시 정지돼요.</translation>
     </message>
 </context>
 <context>
@@ -3083,12 +3083,12 @@
 <context>
     <name>PeopleView</name>
     <message>
-        <source>Friends can join your terminals</source>
-        <translation>친구는 내 터미널에 참여할 수 있어요</translation>
+        <source>Friends can join your sessions</source>
+        <translation>친구는 내 세션에 참여할 수 있어요</translation>
     </message>
     <message>
-        <source>Add a friend by name. You choose each terminal that you share.</source>
-        <translation>이름으로 친구를 추가하세요. 공유할 터미널은 하나씩 직접 골라요.</translation>
+        <source>Add a friend by name. You choose each session that you share.</source>
+        <translation>이름으로 친구를 추가하세요. 공유할 세션은 하나씩 직접 골라요.</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -3229,8 +3229,8 @@
         <translation>제거</translation>
     </message>
     <message>
-        <source>You stop sharing terminals with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
-        <translation>서로 터미널을 더 이상 공유하지 않고, 각자 상대가 만든 프로젝트에서 나가요. 상대가 이미 실행한 명령은 Kodosi가 되돌리지 않아요.</translation>
+        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <translation>서로 세션을 더 이상 공유하지 않고, 각자 상대가 만든 프로젝트에서 나가요. 상대가 이미 실행한 명령은 Kodosi가 되돌리지 않아요.</translation>
     </message>
 </context>
 <context>
@@ -3257,14 +3257,14 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>터미널 %n개</numerusform>
+            <numerusform>세션 %n개</numerusform>
         </translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>터미널</translation>
+        <source>Sessions</source>
+        <translation>세션</translation>
     </message>
     <message>
         <source>Tasks</source>
@@ -3341,8 +3341,8 @@
         <translation>프로젝트 나가기…</translation>
     </message>
     <message>
-        <source>%1 shares terminals here with friends only.</source>
-        <translation>%1 님은 여기의 터미널을 친구와만 공유합니다.</translation>
+        <source>%1 shares sessions here with friends only.</source>
+        <translation>%1 님은 여기의 세션을 친구와만 공유합니다.</translation>
     </message>
     <message>
         <source>Request sent</source>
@@ -3353,36 +3353,36 @@
         <translation>친구 추가</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>터미널</translation>
+        <source>Session</source>
+        <translation>세션</translation>
     </message>
     <message>
         <source>%1 on %2</source>
         <translation>%2의 %1</translation>
     </message>
     <message>
-        <source>Add terminal</source>
-        <translation>터미널 추가</translation>
+        <source>Add session</source>
+        <translation>세션 추가</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>새 터미널</translation>
+        <source>New session</source>
+        <translation>새 세션</translation>
     </message>
     <message>
         <source>Share one of mine</source>
-        <translation>내 터미널 공유</translation>
+        <translation>내 세션 공유</translation>
     </message>
     <message>
-        <source>No terminals here yet</source>
-        <translation>아직 여기에 터미널이 없어요</translation>
+        <source>No sessions here yet</source>
+        <translation>아직 여기에 세션이 없어요</translation>
     </message>
     <message>
         <source>Add one. Your friends in the project get full control.</source>
-        <translation>터미널을 추가해 보세요. 프로젝트에 있는 친구들이 전체 권한을 가져요.</translation>
+        <translation>세션을 추가해 보세요. 프로젝트에 있는 친구들이 전체 권한을 가져요.</translation>
     </message>
     <message>
-        <source>Open a terminal</source>
-        <translation>터미널 열기</translation>
+        <source>Open a session</source>
+        <translation>세션 열기</translation>
     </message>
     <message>
         <source>The project did not load</source>
@@ -3433,12 +3433,12 @@
         <translation>나가기</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The terminals keep running.</source>
-        <translation>Kodosi가 모두의 대화와 작업을 삭제해요. 터미널은 계속 실행돼요.</translation>
+        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi가 모두의 대화와 작업을 삭제해요. 세션은 계속 실행돼요.</translation>
     </message>
     <message>
-        <source>You lose its terminals, conversation and tasks.</source>
-        <translation>이 프로젝트의 터미널, 대화, 작업에 접근할 수 없게 돼요.</translation>
+        <source>You lose its sessions, conversation and tasks.</source>
+        <translation>이 프로젝트의 세션, 대화, 작업에 접근할 수 없게 돼요.</translation>
     </message>
 </context>
 <context>
@@ -3484,16 +3484,16 @@
         <translation>여기는 %1입니다</translation>
     </message>
     <message>
-        <source>Add a terminal. Everyone here can use it.</source>
-        <translation>터미널을 추가하세요. 여기 있는 모두가 쓸 수 있어요.</translation>
+        <source>Add a session. Everyone here can use it.</source>
+        <translation>세션을 추가하세요. 여기 있는 모두가 쓸 수 있어요.</translation>
     </message>
     <message>
         <source>Bring an agent. It reads and writes here.</source>
         <translation>에이전트를 부르세요. 여기서 읽고 써요.</translation>
     </message>
     <message>
-        <source>Type @ to mention a person or a terminal.</source>
-        <translation>@를 입력해 사람이나 터미널을 멘션하세요.</translation>
+        <source>Type @ to mention a person or a session.</source>
+        <translation>@를 입력해 사람이나 세션을 멘션하세요.</translation>
     </message>
     <message>
         <source>Earlier</source>
@@ -3558,8 +3558,8 @@
         <translation>최신</translation>
     </message>
     <message>
-        <source>Mention someone or a terminal</source>
-        <translation>사람이나 터미널 멘션</translation>
+        <source>Mention someone or a session</source>
+        <translation>사람이나 세션 멘션</translation>
     </message>
     <message>
         <source>Message the project</source>
@@ -3811,9 +3811,9 @@
         <translation>종료</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals on this computer stop. They start again when Kodosi opens.</source>
+        <source>%n sessions on this computer stop. They start again when Kodosi opens.</source>
         <translation>
-            <numerusform>이 컴퓨터의 터미널 %n개가 멈춰요. Kodosi를 열면 다시 시작돼요.</numerusform>
+            <numerusform>이 컴퓨터의 세션 %n개가 멈춰요. Kodosi를 열면 다시 시작돼요.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3950,8 +3950,8 @@
         <translation>공유 안 함</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>터미널 이름</translation>
+        <source>Session name</source>
+        <translation>세션 이름</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3994,8 +3994,8 @@
         <translation>나가기</translation>
     </message>
     <message>
-        <source>The terminal keeps running. The owner can share it with you again.</source>
-        <translation>터미널은 계속 실행돼요. 소유자가 다시 공유할 수 있어요.</translation>
+        <source>The session keeps running. The owner can share it with you again.</source>
+        <translation>세션은 계속 실행돼요. 소유자가 다시 공유할 수 있어요.</translation>
     </message>
 </context>
 <context>
@@ -4100,8 +4100,8 @@
         <translation>상대의 신원이 바뀌었어요. 먼저 친구에서 신뢰하세요.</translation>
     </message>
     <message>
-        <source>Everyone you share with can type, resize and close this terminal.</source>
-        <translation>공유한 사람은 모두 이 터미널에 입력하고, 크기를 바꾸고, 닫을 수 있어요.</translation>
+        <source>Everyone you share with gets full control of this session.</source>
+        <translation>공유한 사람은 모두 이 세션에 대한 전체 권한을 가져요.</translation>
     </message>
 </context>
 <context>
@@ -4115,8 +4115,8 @@
         <translation>승인 필요</translation>
     </message>
     <message>
-        <source>Projects and terminals</source>
-        <translation>프로젝트와 터미널</translation>
+        <source>Projects and sessions</source>
+        <translation>프로젝트와 세션</translation>
     </message>
     <message>
         <source>Show sidebar</source>
@@ -4131,8 +4131,8 @@
         <translation>새로 만들기 (%1)</translation>
     </message>
     <message>
-        <source>Back to terminals and projects</source>
-        <translation>터미널과 프로젝트로 돌아가기</translation>
+        <source>Back to sessions and projects</source>
+        <translation>세션과 프로젝트로 돌아가기</translation>
     </message>
     <message>
         <source>Grid view</source>
@@ -4191,8 +4191,8 @@
         <translation>다른 프로젝트도 있어요. &apos;이동…&apos;으로 찾아보세요.</translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>터미널</translation>
+        <source>Sessions</source>
+        <translation>세션</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4211,24 +4211,24 @@
         <translation>%2의 %1</translation>
     </message>
     <message>
-        <source>New terminal on a new branch in %1</source>
-        <translation>%1의 새 브랜치에서 터미널 열기</translation>
+        <source>New session on a new branch in %1</source>
+        <translation>%1의 새 브랜치에서 세션 시작</translation>
     </message>
     <message>
-        <source>New terminal on a new branch</source>
-        <translation>새 브랜치에서 터미널 열기</translation>
+        <source>New session on a new branch</source>
+        <translation>새 브랜치에서 세션 시작</translation>
     </message>
     <message>
         <source>New %1 in %2</source>
         <translation>%2에서 %1 시작</translation>
     </message>
     <message>
-        <source>New terminal in %1</source>
-        <translation>%1에서 새 터미널 열기</translation>
+        <source>New session in %1</source>
+        <translation>%1에서 새 세션 시작</translation>
     </message>
     <message>
-        <source>Close terminals</source>
-        <translation>터미널 닫기</translation>
+        <source>Close sessions</source>
+        <translation>세션 닫기</translation>
     </message>
     <message>
         <source>Remote computer</source>
@@ -4239,8 +4239,8 @@
         <translation>오프라인</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>터미널 이름</translation>
+        <source>Session name</source>
+        <translation>세션 이름</translation>
     </message>
     <message>
         <source>Shared by %1</source>
@@ -4251,8 +4251,8 @@
         <translation>최소화</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>터미널 닫기</translation>
+        <source>Close session</source>
+        <translation>세션 닫기</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -4311,8 +4311,8 @@
         <translation>브랜치 이름</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a terminal starts there.</source>
-        <translation>브랜치에 전용 폴더가 생기고, 거기서 터미널이 시작돼요.</translation>
+        <source>The branch gets its own folder, and a session starts there.</source>
+        <translation>브랜치에 전용 폴더가 생기고, 거기서 세션이 시작돼요.</translation>
     </message>
     <message>
         <source>Start</source>
@@ -4365,15 +4365,15 @@
         <translation>로그아웃</translation>
     </message>
     <message>
-        <source>Sharing stops. The terminals on this computer keep running.</source>
-        <translation>공유가 중지돼요. 이 컴퓨터의 터미널은 계속 실행돼요.</translation>
+        <source>Sharing stops. The sessions on this computer keep running.</source>
+        <translation>공유가 중지돼요. 이 컴퓨터의 세션은 계속 실행돼요.</translation>
     </message>
 </context>
 <context>
     <name>StageOverview</name>
     <message>
-        <source>The terminals did not load</source>
-        <translation>터미널을 불러오지 못했어요</translation>
+        <source>The sessions did not load</source>
+        <translation>세션을 불러오지 못했어요</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4411,8 +4411,8 @@
         <translation>Kodosi 다시 시작</translation>
     </message>
     <message>
-        <source>Restart it and end its terminals</source>
-        <translation>다시 시작하고 터미널 종료</translation>
+        <source>Restart it and end its sessions</source>
+        <translation>다시 시작하고 세션 종료</translation>
     </message>
 </context>
 <context>
@@ -4475,8 +4475,8 @@
         <translation>파일 추가…</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>터미널</translation>
+        <source>Session</source>
+        <translation>세션</translation>
     </message>
     <message>
         <source>Share…</source>
@@ -4696,8 +4696,8 @@
         <translation>적용</translation>
     </message>
     <message>
-        <source>A terminal on a new branch gets its own folder. Kodosi removes a folder with no changes when its terminal ends.</source>
-        <translation>새 브랜치의 터미널에는 전용 폴더가 생겨요. 터미널이 끝날 때 변경 사항이 없는 폴더는 Kodosi가 지워요.</translation>
+        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
+        <translation>새 브랜치의 세션에는 전용 폴더가 생겨요. 세션이 끝날 때 변경 사항이 없는 폴더는 Kodosi가 지워요.</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -4715,33 +4715,33 @@
 <context>
     <name>TerminalStage</name>
     <message>
-        <source>Terminal stage, %1</source>
-        <translation>터미널 스테이지, %1</translation>
+        <source>Session stage, %1</source>
+        <translation>세션 스테이지, %1</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>터미널 %n개</numerusform>
+            <numerusform>세션 %n개</numerusform>
         </translation>
     </message>
     <message>
-        <source>Scroll for more terminals</source>
-        <translation>스크롤해서 터미널 더 보기</translation>
+        <source>Scroll for more sessions</source>
+        <translation>스크롤해서 세션 더 보기</translation>
     </message>
     <message>
-        <source>Terminal grid, %1</source>
-        <translation>터미널 격자, %1</translation>
+        <source>Session grid, %1</source>
+        <translation>세션 격자, %1</translation>
     </message>
     <message>
-        <source>Terminal grid scroll bar</source>
-        <translation>터미널 격자 스크롤 막대</translation>
+        <source>Session grid scroll bar</source>
+        <translation>세션 격자 스크롤 막대</translation>
     </message>
 </context>
 <context>
     <name>TerminalTile</name>
     <message>
-        <source>Terminal</source>
-        <translation>터미널</translation>
+        <source>Session</source>
+        <translation>세션</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4756,24 +4756,24 @@
         <translation>오프라인</translation>
     </message>
     <message>
-        <source>This terminal is not available now.</source>
-        <translation>이 터미널은 지금 사용할 수 없어요.</translation>
+        <source>This session is not available now.</source>
+        <translation>이 세션은 지금 사용할 수 없어요.</translation>
     </message>
     <message>
-        <source>%1 terminal</source>
-        <translation>%1 터미널</translation>
+        <source>%1 session</source>
+        <translation>%1 세션</translation>
     </message>
     <message>
-        <source>Renames the terminal</source>
-        <translation>터미널 이름을 바꿔요</translation>
+        <source>Renames the session</source>
+        <translation>세션 이름을 바꿔요</translation>
     </message>
     <message>
         <source>Rename</source>
         <translation>이름 변경</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>터미널 이름</translation>
+        <source>Session name</source>
+        <translation>세션 이름</translation>
     </message>
     <message>
         <source>%1 on %2</source>
@@ -4784,12 +4784,16 @@
         <translation>채팅</translation>
     </message>
     <message>
+        <source>Terminal</source>
+        <translation>터미널</translation>
+    </message>
+    <message>
         <source>Actions</source>
         <translation>동작</translation>
     </message>
     <message>
-        <source>Terminal action failed</source>
-        <translation>터미널 동작을 실행하지 못했어요</translation>
+        <source>Session action failed</source>
+        <translation>세션 동작을 실행하지 못했어요</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -4804,12 +4808,12 @@
         <translation>확대/축소</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>터미널 닫기</translation>
+        <source>Close session</source>
+        <translation>세션 닫기</translation>
     </message>
     <message>
-        <source>The terminal closed.</source>
-        <translation>터미널이 닫혔어요.</translation>
+        <source>The session closed.</source>
+        <translation>세션이 닫혔어요.</translation>
     </message>
     <message>
         <source>Picture sent to %1</source>
@@ -4828,12 +4832,12 @@
         <translation>연결 중</translation>
     </message>
     <message>
-        <source>Connecting terminal</source>
-        <translation>터미널 연결 중</translation>
+        <source>Connecting to the session</source>
+        <translation>세션에 연결 중</translation>
     </message>
     <message>
-        <source>The terminal opens when its computer is back.</source>
-        <translation>컴퓨터가 다시 온라인이 되면 터미널이 열려요.</translation>
+        <source>The session opens when its computer is back.</source>
+        <translation>컴퓨터가 다시 온라인이 되면 세션이 열려요.</translation>
     </message>
     <message>
         <source>Waking…</source>
@@ -4844,20 +4848,20 @@
         <translation>깨우기</translation>
     </message>
     <message>
-        <source>The terminal opens when the connection is back.</source>
-        <translation>연결이 돌아오면 터미널이 열려요.</translation>
+        <source>The session opens when the connection is back.</source>
+        <translation>연결이 돌아오면 세션이 열려요.</translation>
     </message>
     <message>
-        <source>This terminal is not available</source>
-        <translation>이 터미널을 사용할 수 없어요</translation>
+        <source>This session is not available</source>
+        <translation>이 세션을 사용할 수 없어요</translation>
     </message>
     <message>
         <source>Try again</source>
         <translation>다시 시도</translation>
     </message>
     <message>
-        <source>The terminal could not connect again.</source>
-        <translation>터미널에 다시 연결하지 못했어요.</translation>
+        <source>The session could not connect again.</source>
+        <translation>세션에 다시 연결하지 못했어요.</translation>
     </message>
     <message>
         <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
@@ -5159,9 +5163,9 @@
         <translation>`kodosi host` 명령(프로세스 %1)이 이전 버전으로 실행 중이에요. 해당 터미널에서 멈춘 뒤 다시 시작하세요.</translation>
     </message>
     <message numerus="yes">
-        <source>The earlier version of Kodosi still runs %n terminals in the background. Restart it to use the update. Its terminals end.</source>
+        <source>The earlier version of Kodosi still runs %n sessions in the background. Restart it to use the update. Its sessions end.</source>
         <translation>
-            <numerusform>이전 버전의 Kodosi가 백그라운드에서 터미널 %n개를 실행 중이에요. 업데이트를 쓰려면 다시 시작하세요. 해당 터미널은 종료돼요.</numerusform>
+            <numerusform>이전 버전의 Kodosi가 백그라운드에서 세션 %n개를 실행 중이에요. 업데이트를 쓰려면 다시 시작하세요. 해당 세션은 종료돼요.</numerusform>
         </translation>
     </message>
     <message>
@@ -5338,8 +5342,8 @@
 <context>
     <name>kodosi::DesktopStateModel</name>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>터미널 6개가 열려 있어요. 다른 터미널을 열려면 하나를 최소화하세요.</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>세션 6개가 열려 있어요. 다른 세션을 열려면 하나를 최소화하세요.</translation>
     </message>
     <message>
         <source>Kodosi could not save the window preferences.</source>
@@ -5361,8 +5365,8 @@
         <translation>Kodosi가 계속 실행 중이에요</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>터미널은 계속 실행돼요. 시스템 트레이에서 Kodosi를 열거나 종료하세요.</translation>
+        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
+        <translation>세션은 계속 실행돼요. 시스템 트레이에서 Kodosi를 열거나 종료하세요.</translation>
     </message>
 </context>
 <context>
@@ -5463,8 +5467,8 @@
         <translation>Kodosi가 아직 시작 중이에요.</translation>
     </message>
     <message>
-        <source>Terminals could not start.</source>
-        <translation>터미널을 시작하지 못했어요.</translation>
+        <source>Sessions could not start.</source>
+        <translation>세션을 시작하지 못했어요.</translation>
     </message>
     <message>
         <source>The command is too large.</source>
@@ -5495,8 +5499,8 @@
         <translation>터미널 연결 해제</translation>
     </message>
     <message>
-        <source>The terminal subscription is invalid.</source>
-        <translation>터미널 구독이 올바르지 않아요.</translation>
+        <source>The session subscription is invalid.</source>
+        <translation>세션 구독이 올바르지 않아요.</translation>
     </message>
     <message>
         <source>The terminal input target is invalid.</source>
@@ -5522,16 +5526,16 @@
 <context>
     <name>kodosi::SessionActionsModel</name>
     <message>
-        <source>The terminal link is invalid.</source>
-        <translation>터미널 링크가 올바르지 않아요.</translation>
+        <source>The session link is invalid.</source>
+        <translation>세션 링크가 올바르지 않아요.</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>이 터미널은 더 이상 사용할 수 없어요.</translation>
+        <source>This session is no longer available.</source>
+        <translation>이 세션은 더 이상 사용할 수 없어요.</translation>
     </message>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>터미널 6개가 열려 있어요. 다른 터미널을 열려면 하나를 최소화하세요.</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>세션 6개가 열려 있어요. 다른 세션을 열려면 하나를 최소화하세요.</translation>
     </message>
     <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
@@ -5542,20 +5546,20 @@
         <translation>지원되는 제공자를 고르세요.</translation>
     </message>
     <message>
-        <source>You cannot do this in the selected terminal.</source>
-        <translation>선택한 터미널에서는 이 작업을 할 수 없어요.</translation>
+        <source>You cannot do this in the selected session.</source>
+        <translation>선택한 세션에서는 이 작업을 할 수 없어요.</translation>
     </message>
     <message>
-        <source>Sign in before you share a terminal.</source>
-        <translation>터미널을 공유하기 전에 로그인하세요.</translation>
+        <source>Sign in before you share a session.</source>
+        <translation>세션을 공유하기 전에 로그인하세요.</translation>
     </message>
     <message>
-        <source>Too many terminal links wait to open.</source>
-        <translation>열기를 기다리는 터미널 링크가 너무 많아요.</translation>
+        <source>Too many session links wait to open.</source>
+        <translation>열기를 기다리는 세션 링크가 너무 많아요.</translation>
     </message>
     <message>
-        <source>Sign in to open the linked terminal.</source>
-        <translation>링크된 터미널을 열려면 로그인하세요.</translation>
+        <source>Sign in to open the linked session.</source>
+        <translation>링크된 세션을 열려면 로그인하세요.</translation>
     </message>
 </context>
 <context>
@@ -5612,8 +5616,8 @@
 <context>
     <name>kodosi::ShortcutsModel</name>
     <message>
-        <source>New terminal</source>
-        <translation>새 터미널</translation>
+        <source>New session</source>
+        <translation>새 세션</translation>
     </message>
     <message>
         <source>Same agent</source>
@@ -5628,8 +5632,8 @@
         <translation>대화 이어가기</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>터미널 닫기</translation>
+        <source>Close session</source>
+        <translation>세션 닫기</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -5644,32 +5648,32 @@
         <translation>세부 정보</translation>
     </message>
     <message>
-        <source>Previous terminal</source>
-        <translation>이전 터미널</translation>
+        <source>Previous session</source>
+        <translation>이전 세션</translation>
     </message>
     <message>
-        <source>Next terminal</source>
-        <translation>다음 터미널</translation>
+        <source>Next session</source>
+        <translation>다음 세션</translation>
     </message>
     <message>
-        <source>Terminal on the left</source>
-        <translation>왼쪽 터미널</translation>
+        <source>Session on the left</source>
+        <translation>왼쪽 세션</translation>
     </message>
     <message>
-        <source>Terminal on the right</source>
-        <translation>오른쪽 터미널</translation>
+        <source>Session on the right</source>
+        <translation>오른쪽 세션</translation>
     </message>
     <message>
-        <source>Terminal above</source>
-        <translation>위쪽 터미널</translation>
+        <source>Session above</source>
+        <translation>위쪽 세션</translation>
     </message>
     <message>
-        <source>Terminal below</source>
-        <translation>아래쪽 터미널</translation>
+        <source>Session below</source>
+        <translation>아래쪽 세션</translation>
     </message>
     <message>
-        <source>Terminal 1 to 9</source>
-        <translation>터미널 1~9</translation>
+        <source>Session 1 to 9</source>
+        <translation>세션 1~9</translation>
     </message>
     <message>
         <source>Go to</source>
@@ -5768,35 +5772,35 @@
 <context>
     <name>kodosi::TerminalNotifications</name>
     <message>
-        <source>Terminal</source>
-        <translation>터미널</translation>
+        <source>Session</source>
+        <translation>세션</translation>
     </message>
 </context>
 <context>
     <name>kodosi::TerminalSurfaceController</name>
     <message>
-        <source>The selected terminal is invalid.</source>
-        <translation>선택한 터미널이 올바르지 않아요.</translation>
+        <source>The selected session is invalid.</source>
+        <translation>선택한 세션이 올바르지 않아요.</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>이 터미널은 더 이상 사용할 수 없어요.</translation>
+        <source>This session is no longer available.</source>
+        <translation>이 세션은 더 이상 사용할 수 없어요.</translation>
     </message>
     <message>
-        <source>This terminal can no longer be shown.</source>
-        <translation>이 터미널은 더 이상 표시할 수 없어요.</translation>
+        <source>This session can no longer be shown.</source>
+        <translation>이 세션은 더 이상 표시할 수 없어요.</translation>
     </message>
     <message>
-        <source>The terminal could not connect (%1).</source>
-        <translation>터미널에 연결하지 못했어요(%1).</translation>
+        <source>The session could not connect (%1).</source>
+        <translation>세션에 연결하지 못했어요(%1).</translation>
     </message>
     <message>
-        <source>This terminal was replaced or closed.</source>
-        <translation>이 터미널은 교체되었거나 닫혔어요.</translation>
+        <source>This session was replaced or closed.</source>
+        <translation>이 세션은 교체되었거나 닫혔어요.</translation>
     </message>
     <message>
-        <source>The terminal could not connect.</source>
-        <translation>터미널에 연결하지 못했어요.</translation>
+        <source>The session could not connect.</source>
+        <translation>세션에 연결하지 못했어요.</translation>
     </message>
     <message>
         <source>The terminal&apos;s screen did not arrive in time.</source>
@@ -5830,8 +5834,8 @@
         <translation>Kodosi가 붙여넣을 이미지를 보관하지 못했어요.</translation>
     </message>
     <message>
-        <source>Kodosi could not open the terminal link.</source>
-        <translation>Kodosi가 터미널 링크를 열지 못했어요.</translation>
+        <source>Kodosi could not open the link.</source>
+        <translation>Kodosi가 링크를 열지 못했어요.</translation>
     </message>
 </context>
 <context>

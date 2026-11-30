@@ -13,7 +13,7 @@ KDialog {
 
     PlainLabel {
         color: KodosiTheme.inkMuted
-        text: qsTr("Sharing stops. The terminals on this computer keep running.")
+        text: qsTr("Sharing stops. The sessions on this computer keep running.")
         width: 340
         wrapMode: Text.WordWrap
     }

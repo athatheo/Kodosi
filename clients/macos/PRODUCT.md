@@ -6,14 +6,14 @@ matches its behavior.
 
 ## Window and navigation
 
-The app lives in a single window. A sidebar lists your terminals grouped by computer and folder,
-followed by shared terminals from friends, and then projects. The main stage shows one terminal at
-a time or all open terminals as a grid, and the app remembers which. A keyboard command palette
-(**Go to**) jumps to any terminal, project, person, or action.
+The app lives in a single window. A sidebar lists your sessions grouped by computer and folder,
+followed by shared sessions from friends, and then projects. The main stage shows one session at
+a time or all open sessions as a grid, and the app remembers which. A keyboard command palette
+(**Go to**) jumps to any session, project, person, or action.
 
 **My notes** is the first entry of the sidebar's menu, and a shortcut of its own raises the page
 over the window and lowers it again. When the page goes down, the keyboard is back where it was, so
-a prompt that you copied from the page pastes into your terminal with the next key.
+a prompt that you copied from the page pastes into your session with the next key.
 
 **My machines**, in the sidebar's menu and behind a right click on one of your computers in the
 sidebar, is the one place for a computer of yours: what it is, when it stays awake, if it wakes from
@@ -22,23 +22,23 @@ Sleep while it is awake. The page says little: a check when a wake was tried and
 only for the one thing that you must change. Settings lists your devices only to add and remove
 them.
 
-## Starting and controlling terminals
+## Starting and controlling sessions
 
-The launcher represents the terminal about to open: choose the host computer, folder, agent
+The launcher represents the session about to open: choose the host computer, folder, agent
 (along with its account and options), and an optional first prompt. Each agent remembers its last
 options for the next launch, and you can edit those defaults in Settings. Quick Terminal, Same
-Agent, and a folder's `+` button bypass the launcher to open a terminal immediately.
+Agent, and a folder's `+` button bypass the launcher to open a session immediately.
 
-Each terminal's header holds its controls: adjust the running agent, share the terminal, toggle its
-canvas, and rename it. A terminal on its own branch shows how many lines the branch changed, and
+Each session's header holds its controls: adjust the running agent, share the session, toggle its
+canvas, and rename it. A session on its own branch shows how many lines the branch changed, and
 clicking the count shows the diff on the canvas. When a restart stopped its agent in the middle of a
 task, the header offers to continue it.
 
-A terminal supports both a terminal screen view and a chat view. It opens in whichever view its
+A session supports both a terminal screen view and a chat view. It opens in whichever view its
 agent works in, the header switches between them, the terminal screen stays live while chat is
 shown, and you can switch the agent's model from either view. The answer that ends a turn has a
 key under it that copies it whole, as written, and pointing at a message of yours shows that key
-beside it. Typing `@` lists your other running agents to mention, and dropping a terminal from the sidebar or its
+beside it. Typing `@` lists your other running agents to mention, and dropping a session from the sidebar or its
 header onto a chat asks whether to mention its agent or hand its work over. Pasting a picture into
 the message field, or dropping one on the chat, adds it to your next message.
 
@@ -53,18 +53,18 @@ your languages shows no mic key.
 
 ## Canvas, projects, and Dosi
 
-The canvas opens beside its terminal and can expand to take over the main stage while keeping the
-terminal live in a small corner tile.
+The canvas opens beside its session and can expand to take over the main stage while keeping the
+session live in a small corner tile.
 
-On a terminal of another of your Macs, the canvas can show that Mac's screen: pick a display or a
+On a session of another of your Macs, the canvas can show that Mac's screen: pick a display or a
 window, pinch to zoom, and point, click, and type there. The Mac's pointer shape becomes your own
 while it is over the screen. App shortcuts stay with Kodosi, as in a terminal. Text copied there is
 on your clipboard too, and pasting there brings your clipboard along.
 
-Each project puts its chat alongside its work: terminals, tasks, and linked repositories.
+Each project puts its chat alongside its work: sessions, tasks, and linked repositories.
 
 Dosi lives at the bottom of the sidebar, which widens to hold the conversation. If Dosi asks a
-question about a specific terminal, that prompt also appears directly on the terminal.
+question about a specific session, that prompt also appears directly on the session.
 
 ## Shortcuts, permissions, and trust
 
@@ -80,10 +80,10 @@ each account, and the switch waits for the answer: on **Don't Allow** it goes ba
 off takes back every answer.
 
 The app can preview an agent's saved provider conversations read-only without modifying them, and
-resume any conversation in a new terminal via the provider's CLI.
+resume any conversation in a new session via the provider's CLI.
 
 Kodosi asks before someone becomes a friend, since friends get full interactive control over any
-terminal you share with them, and before any other change lets someone new into your terminals or
+session you share with them, and before any other change lets someone new into your sessions or
 projects. The question appears as a sheet on Kodosi's front window, or on its own while no window
 is open. While you work in another app, Kodosi bounces its Dock icon and waits instead of taking
 the focus.

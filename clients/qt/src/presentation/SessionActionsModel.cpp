@@ -88,11 +88,11 @@ bool SessionActionsModel::activateSession(const QString& id, bool inProject)
         if (opening(id))
             return true;
         if (QUuid(id).isNull()) {
-            m_workspace.setError(tr("The terminal link is invalid."));
+            m_workspace.setError(tr("The session link is invalid."));
             return false;
         }
         if (!m_desktop.hasRoom(id)) {
-            m_workspace.setError(tr("Six terminals are open. Minimize one to open another."));
+            m_workspace.setError(tr("Six sessions are open. Minimize one to open another."));
             if (m_activeLink && m_activeLink->sessionId == id)
                 m_activeLink.reset();
             return false;
@@ -106,7 +106,7 @@ bool SessionActionsModel::activateSession(const QString& id, bool inProject)
     if (!session || session->connectionState == QStringLiteral("blocked")
         || session->status == QStringLiteral("closing")) {
         m_workspace.setError(
-            session && !session->message.isEmpty() ? session->message : tr("This terminal is no longer available."));
+            session && !session->message.isEmpty() ? session->message : tr("This session is no longer available."));
         return false;
     }
     if (m_desktop.hasRoom(id) && session->kind == QStringLiteral("remote") && !opening(id) && !openRemote(id, true))
@@ -297,7 +297,7 @@ bool SessionActionsModel::openQuick(const QString& like)
     if (m_typeAhead.holding())
         return false;
     if (!m_desktop.hasRoom(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
-        m_workspace.setError(tr("Six terminals are open. Minimize one to open another."));
+        m_workspace.setError(tr("Six sessions are open. Minimize one to open another."));
         return false;
     }
     const auto selected = m_sessions.session(m_desktop.selectedSessionId());
@@ -355,7 +355,7 @@ bool SessionActionsModel::command(
     if (!m_sessions.hasAuthoritativeSnapshot() || !session
         || session->connectionState == QStringLiteral("blocked")
         || (ownerOnly && !session->isOwner)) {
-        m_workspace.setError(tr("You cannot do this in the selected terminal."));
+        m_workspace.setError(tr("You cannot do this in the selected session."));
         return false;
     }
     values.insert(QStringLiteral("sessionId"), id);
@@ -416,7 +416,7 @@ bool SessionActionsModel::share(
     const QString& id, const QStringList& users, const QStringList& expectedUsers)
 {
     if (!m_workspace.account().signedIn()) {
-        m_workspace.setError(tr("Sign in before you share a terminal."));
+        m_workspace.setError(tr("Sign in before you share a session."));
         return false;
     }
     return command(QStringLiteral("session.share"), id,
@@ -462,7 +462,7 @@ void SessionActionsModel::route(const DeepLinkDestination& destination)
             m_links, [&](const auto& link) { return link.sessionId == destination.sessionId; }))
         return;
     if (m_links.size() >= 32) {
-        m_workspace.setError(tr("Too many terminal links wait to open."));
+        m_workspace.setError(tr("Too many session links wait to open."));
         return;
     }
     m_links.append(destination);
@@ -489,7 +489,7 @@ void SessionActionsModel::activatePendingLink()
     if (m_workspace.account().finalizing())
         return;
     if (!m_workspace.account().signedIn()) {
-        m_workspace.setError(tr("Sign in to open the linked terminal."));
+        m_workspace.setError(tr("Sign in to open the linked session."));
         m_desktop.setActiveView(DesktopStateModel::Settings);
         return;
     }

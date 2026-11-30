@@ -43,7 +43,7 @@ while IFS= read -r line; do
       echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
       ;;
     *'"content":"slow'*)
-      echo '{"type":"assistant","message":{"id":"m2","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"kodosi terminal read api"}}]}}'
+      echo '{"type":"assistant","message":{"id":"m2","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"kodosi session read api"}}]}}'
       ;;
     *'"type":"user"'*)
       echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}'
@@ -627,7 +627,7 @@ async fn a_terminal_answer_types_its_keys_and_own_words_go_to_dosi() {
     assert_eq!(rig.snapshot()["state"], "working");
     rig.idle().await;
     let input = rig.file("input");
-    assert!(input.contains(r#"with Yes. Kodosi typed \"y\" and Enter in the terminal notes."#));
+    assert!(input.contains(r#"with Yes. Kodosi typed \"y\" and Enter in the session notes."#));
     assert!(input.contains(r#"in their own words: \"Wait for the review\". Kodosi typed nothing"#));
     let items = rig.items();
     rig.engine.shutdown();

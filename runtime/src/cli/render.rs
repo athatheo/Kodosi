@@ -3,17 +3,17 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 pub(super) fn status(context: &Context) -> String {
-    format!("{}\n{}", account(context), terminals(context))
+    format!("{}\n{}", account(context), sessions(context))
 }
 
-pub(super) fn terminals(context: &Context) -> String {
+pub(super) fn sessions(context: &Context) -> String {
     let listed = context
         .sessions
         .iter()
         .filter(|session| session["hidden"] != true)
         .collect::<Vec<_>>();
     if listed.is_empty() {
-        return "No terminals. Start one: kodosi terminal start".to_owned();
+        return "No sessions. Start one: kodosi session start".to_owned();
     }
     let mut rows = vec![["NAME", "WHERE", "STATE", "SHARED WITH", "ID"].map(str::to_owned)];
     rows.extend(listed.into_iter().map(|session| {
@@ -178,7 +178,7 @@ fn unapproved(context: &Context) -> bool {
 fn account(context: &Context) -> String {
     let Some(account) = &context.account else {
         return context.restoring.as_ref().map_or_else(
-            || "Not signed in. Terminals on this computer work without an account.\nSign in to use them from your other devices and to share them: kodosi auth login".to_owned(),
+            || "Not signed in. Sessions on this computer work without an account.\nSign in to use them from your other devices and to share them: kodosi auth login".to_owned(),
             restoring,
         );
     };
@@ -251,23 +251,20 @@ fn session_result(event: &Value, context: &Context) -> String {
                 .sessions
                 .iter()
                 .find(|session| session["id"] == id.as_str())
-                .map_or_else(
-                    || "the terminal".to_owned(),
-                    |session| text(session, "name"),
-                );
+                .map_or_else(|| "the session".to_owned(), |session| text(session, "name"));
             let reference = crate::protocol::short_id(&id);
-            format!("Started {name} ({reference}). Open it: kodosi terminal attach {reference}")
+            format!("Started {name} ({reference}). Open it: kodosi session attach {reference}")
         }
-        "session.run" => "The agent is starting in the terminal.".to_owned(),
+        "session.run" => "The agent is starting in the session.".to_owned(),
         "session.input" => "Sent to the terminal.".to_owned(),
         "session.message" => "Kodosi gave the message to the agent.".to_owned(),
         "session.read" => text(event, "text"),
-        "session.show" => "The Kodosi app shows the terminal when it is open.".to_owned(),
+        "session.show" => "The Kodosi app shows the session when it is open.".to_owned(),
         "session.close" => event["text"]
             .as_str()
-            .unwrap_or("The terminal is closed.")
+            .unwrap_or("The session is closed.")
             .to_owned(),
-        "session.leave" => "You left the terminal.".to_owned(),
+        "session.leave" => "You left the session.".to_owned(),
         _ => "Done.".to_owned(),
     }
 }

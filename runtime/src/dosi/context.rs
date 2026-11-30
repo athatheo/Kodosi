@@ -24,7 +24,7 @@ pub(super) fn catch_up(items: &[&DosiItem], whole: bool) -> Option<String> {
     }
     lines.reverse();
     let heading = if whole {
-        "Earlier in this conversation with the person, from your other sessions and their other computers:"
+        "Earlier in this conversation with the person, from your other conversations and their other computers:"
     } else {
         "Since your last turn, on the person's other computers:"
     };

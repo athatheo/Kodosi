@@ -41,7 +41,7 @@ struct CommandPalette: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(scaled: 13, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
-                    TextField("Go to a terminal, a project or a person", text: $query)
+                    TextField("Go to a session, a project or a person", text: $query)
                         .textFieldStyle(.plain).appTextStyle(.body).focused($focused)
                         .onSubmit { run(results) }
                         .onKeyPress(.downArrow) { move(1, in: results); return .handled }
@@ -145,7 +145,7 @@ struct CommandPalette: View {
     private var terminalItems: [Item] {
         deps.listedSessions.map { session in
             Item(
-                id: "terminal.\(session.id)", group: String(localized: "Terminals"), title: session.name,
+                id: "terminal.\(session.id)", group: String(localized: "Sessions"), title: session.name,
                 detail: [session.folderName, session.kind == .remote ? session.hostLabel : nil].compactMap(\.self).joined(separator: " · "),
                 icon: .agent(session.agent, deps.activity(of: session)),
             ) { deps.activateSession(session.id) }
@@ -176,7 +176,7 @@ struct CommandPalette: View {
     private var actionItems: [Item] {
         let group = String(localized: "Actions")
         var actions = [
-            Item(id: "action.terminal", group: group, title: String(localized: "New terminal"), icon: .symbol("plus", TileTint.orange)) {
+            Item(id: "action.terminal", group: group, title: String(localized: "New session"), icon: .symbol("plus", TileTint.orange)) {
                 deps.openLauncher()
             },
             Item(id: "action.quickTerminal", group: group, title: String(localized: "Quick terminal"), icon: .symbol("terminal.fill", TileTint.orange)) {

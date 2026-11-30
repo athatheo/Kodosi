@@ -109,9 +109,9 @@ struct ProjectInfoSheet: View {
                 Button(owner ? "Delete project" : "Leave project", role: .destructive, action: end)
             } message: {
                 if owner {
-                    Text("Its conversation and sharing end. Terminals keep running.")
+                    Text("Its conversation and sharing end. Sessions keep running.")
                 } else {
-                    Text("You lose its terminals and conversation until someone invites you again.")
+                    Text("You lose its sessions and conversation until someone invites you again.")
                 }
             }
             .confirmationDialog("Clear the chat for you?", isPresented: $confirmingClear, titleVisibility: .visible) {
@@ -126,7 +126,7 @@ struct ProjectInfoSheet: View {
                     perform { try await projects.remove(member, from: projectId) }
                 }
             } message: { _ in
-                Text("They lose its terminals and conversation until you invite them again.")
+                Text("They lose its sessions and conversation until you invite them again.")
             }
             .memberAction($memberAction, people: model.people)
         }

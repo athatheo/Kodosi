@@ -10,7 +10,7 @@ public extension ClickedLink {
             case .terminal:
                 String(localized: "The link comes from terminal output. Open it only if you trust it.", bundle: .module)
             case .canvas:
-                String(localized: "The link comes from the canvas of a terminal. Open it only if you trust it.", bundle: .module)
+                String(localized: "The link comes from a canvas. Open it only if you trust it.", bundle: .module)
             }
         }
     }

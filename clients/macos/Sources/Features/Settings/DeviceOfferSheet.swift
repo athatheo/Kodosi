@@ -57,7 +57,7 @@ struct DeviceOfferSheet: View {
                 Text(label.isEmpty ? String(localized: "The device is approved.") : String(localized: "\(label) is approved."))
                     .appTextStyle(.title).foregroundStyle(theme.colors.ink).multilineTextAlignment(.center)
                     .accessibilityIdentifier("deviceOffer.approved")
-                Text("It can use your terminals and projects now.")
+                Text("It can use your sessions and projects now.")
                     .appTextStyle(.callout).foregroundStyle(theme.colors.inkMuted).multilineTextAlignment(.center)
             }
             Button("Done") { deps.account.endOffer() }

@@ -158,8 +158,8 @@ struct DosiBackButton: View {
         .buttonStyle(PressScaleStyle())
         .onHover { hovered = $0 }
         .animation(theme.motion.hover, value: hovered)
-        .tip("Back to terminals and projects")
-        .accessibilityLabel(Text("Back to terminals and projects"))
+        .tip("Back to sessions and projects")
+        .accessibilityLabel(Text("Back to sessions and projects"))
         .accessibilityIdentifier("dosi.close")
     }
 }

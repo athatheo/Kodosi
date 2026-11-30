@@ -80,7 +80,7 @@ The backend requests `kc-admin-api` because Keycloak's Admin API rejects tokens 
 
 ## Push notifications
 
-The backend sends push notifications to iOS and Android devices when a terminal starts waiting,
+The backend sends push notifications to iOS and Android devices when a session starts waiting,
 finishes, or fails while the user is inactive on all devices. Leave these unset to disable push, or
 configure APNs, FCM, or both. APNs only delivers to apps signed by the team owning the key, and FCM
 only delivers to apps registered in that Firebase project:
@@ -114,11 +114,11 @@ Configure per-account quotas under `Plans`. The `users.Plan` column assigns an a
 ```
 
 Supported limits: `Devices`, `OwnedProjects`, `ProjectPeople` (in an owned project, counting the
-owner and pending invites), `SharePeople` (people who can see one of the user's terminals),
+owner and pending invites), `SharePeople` (people who can see one of the user's sessions),
 `ProjectBytes` (encrypted storage in an owned project), `Friends`, `SentFriendRequests`, and
 `ReceivedFriendRequests`.
 
-Any omitted field falls back to the backend's built-in limit, and a project or terminal uses its
+Any omitted field falls back to the backend's built-in limit, and a project or session uses its
 owner's plan. Exceeding `ProjectBytes` evicts the project's oldest messages. Moving to a smaller
 plan never deletes existing data, account recovery is never capped, and edits to `users.Plan` take
 effect immediately. Invalid plan config stops startup and logs the offending value.

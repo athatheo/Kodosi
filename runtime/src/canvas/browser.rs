@@ -267,7 +267,7 @@ impl Browser {
             return Ok(window.clone());
         }
         if self.closed.is_cancelled() {
-            return Err(text!("The terminal of this canvas closed."));
+            return Err(text!("The session of this canvas closed."));
         }
         let place = Place {
             profile: self.profile(),
@@ -354,7 +354,7 @@ impl Browser {
     ) -> Result<CanvasAnswer, Text> {
         if let Some(refused) = refused(&arguments) {
             return Err(Text::plain(format!(
-                "Kodosi runs the browser of this terminal, so {refused} is not available here. Use the other commands."
+                "Kodosi runs the browser of this session, so {refused} is not available here. Use the other commands."
             )));
         }
         let command = asked(&arguments);
@@ -409,7 +409,7 @@ impl Browser {
             push_line(
                 &mut text,
                 &format!(
-                    "The browser is on the canvas of {terminal}. The people in this terminal see it there and can use it too."
+                    "The browser is on the canvas of {terminal}. The people in this session see it there and can use it too."
                 ),
             );
         }
@@ -685,7 +685,7 @@ fn help_in_kodosi() -> String {
         "In Kodosi:\n\
          - Write `kodosi browser` where this help writes `agent-browser`.\n\
          - `kodosi browser skills` gives Kodosi's guide to this browser, as `kodosi skill canvas` does.\n\
-         - Kodosi runs the browser of this terminal, so these are not available here: {}, close --all.",
+         - Kodosi runs the browser of this session, so these are not available here: {}, close --all.",
         NOT_HERE.join(", ")
     )
 }

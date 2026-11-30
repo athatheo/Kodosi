@@ -18,7 +18,7 @@ use super::{
     chat::{Account, Chat, Heard, Message, Output},
     context, conversation, folder,
     process::{self, Child, Spawn},
-    store::{ProviderSession, Saved, Store},
+    store::{ProviderConversation, Saved, Store},
 };
 use crate::{
     Error, Result,
@@ -30,7 +30,7 @@ const STOP_GRACE: Duration = Duration::from_secs(6);
 const FLUSH_DELAY: Duration = Duration::from_millis(80);
 const BEAT: Duration = Duration::from_mins(3);
 const MAX_QUEUED: usize = super::chat::MAX_WAITING;
-const MAX_SESSIONS: usize = 8;
+const MAX_CONVERSATIONS: usize = 8;
 
 pub(crate) enum Run {
     Prepared {
@@ -131,10 +131,10 @@ struct Key {
 }
 
 impl Key {
-    fn matches(&self, session: &ProviderSession) -> bool {
-        session.conversation == self.conversation
-            && session.agent == self.agent
-            && session.account == self.account
+    fn matches(&self, saved: &ProviderConversation) -> bool {
+        saved.conversation == self.conversation
+            && saved.agent == self.agent
+            && saved.account == self.account
     }
 }
 
@@ -528,11 +528,11 @@ impl Engine {
         let latest = conversation.latest();
         let known = self
             .saved
-            .sessions
+            .conversations
             .iter()
-            .find(|session| key.matches(session))
-            .filter(|session| session.session.is_some())
-            .map(|session| session.seen);
+            .find(|saved| key.matches(saved))
+            .filter(|saved| saved.native_conversation_id.is_some())
+            .map(|saved| saved.seen);
         let earlier = |item: &&DosiItem| Some(item.turn.as_str()) != conversation.turn();
         let items: Vec<_> = known.map_or_else(
             || conversation.items().filter(earlier).collect(),
@@ -545,23 +545,23 @@ impl Engine {
             },
         );
         let catch_up = context::catch_up(&items, known.is_none());
-        if let Some(session) = self
+        if let Some(saved) = self
             .saved
-            .sessions
+            .conversations
             .iter_mut()
-            .find(|session| key.matches(session))
+            .find(|saved| key.matches(saved))
         {
-            session.seen = latest;
+            saved.seen = latest;
         } else {
-            self.saved.sessions.push(ProviderSession {
+            self.saved.conversations.push(ProviderConversation {
                 conversation: key.conversation.clone(),
                 agent: key.agent,
                 account: key.account.clone(),
-                session: None,
+                native_conversation_id: None,
                 seen: latest,
             });
-            if self.saved.sessions.len() > MAX_SESSIONS {
-                self.saved.sessions.remove(0);
+            if self.saved.conversations.len() > MAX_CONVERSATIONS {
+                self.saved.conversations.remove(0);
             }
         }
         self.save();
@@ -608,18 +608,20 @@ impl Engine {
             self.finish(true, None, out);
             return;
         };
-        let session = self
+        let saved = self
             .saved
-            .sessions
+            .conversations
             .iter_mut()
-            .find(|session| key.matches(session));
-        let known = session.as_ref().and_then(|session| session.session.clone());
+            .find(|saved| key.matches(saved));
+        let known = saved
+            .as_ref()
+            .and_then(|saved| saved.native_conversation_id.clone());
         let resuming = known.is_some();
-        let session_id = known.or_else(|| {
+        let conversation_id = known.or_else(|| {
             (!adapter.per_turn()).then(|| {
                 let id = Uuid::now_v7().to_string();
-                if let Some(session) = session {
-                    session.session = Some(id.clone());
+                if let Some(saved) = saved {
+                    saved.native_conversation_id = Some(id.clone());
                 }
                 id
             })
@@ -628,7 +630,7 @@ impl Engine {
         let pick = self.saved.setup.pick(key.agent);
         let launch = adapter.launch(
             &Choice {
-                session: session_id.as_deref(),
+                conversation: conversation_id.as_deref(),
                 resume: resuming,
                 model: pick.model.as_deref(),
                 effort: pick.effort.as_deref(),
@@ -848,18 +850,18 @@ impl Engine {
 
     fn event(&mut self, event: Event, out: &mut Output) {
         match event {
-            Event::Session(session) => {
+            Event::Conversation(id) => {
                 let Some(key) = self.process.as_ref().map(|running| running.key.clone()) else {
                     return;
                 };
                 if let Some(known) = self
                     .saved
-                    .sessions
+                    .conversations
                     .iter_mut()
                     .find(|known| key.matches(known))
-                    .filter(|known| known.session.as_deref() != Some(session.as_str()))
+                    .filter(|known| known.native_conversation_id.as_deref() != Some(id.as_str()))
                 {
-                    known.session = Some(session);
+                    known.native_conversation_id = Some(id);
                     self.save();
                 }
             }
@@ -995,13 +997,13 @@ impl Engine {
             lower.contains("no conversation found") || lower.contains("session not found")
         });
         if running.resuming && !running.heard && missing && self.phase == Phase::Working {
-            if let Some(session) = self
+            if let Some(saved) = self
                 .saved
-                .sessions
+                .conversations
                 .iter_mut()
-                .find(|session| running.key.matches(session))
+                .find(|saved| running.key.matches(saved))
             {
-                session.session = None;
+                saved.native_conversation_id = None;
             }
             let message = self.message(&running.key, &running.text);
             self.launch(running.key, message, running.text, out);
@@ -1125,7 +1127,7 @@ impl Engine {
                     .join(", then ")
             };
             self.notes.push(format!(
-                "{note}. Kodosi typed {typed} in the terminal {terminal}."
+                "{note}. Kodosi typed {typed} in the session {terminal}."
             ));
             if own.is_empty() {
                 return;

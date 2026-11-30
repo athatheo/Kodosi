@@ -80,7 +80,7 @@ struct ChatDock<ModelKey: View>: View {
                     .accessibilityIdentifier("chat.picture.refusal")
             }
             if away {
-                Text("No agent runs in this terminal", bundle: .module)
+                Text("No agent runs in this session", bundle: .module)
                     .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
                     .frame(maxWidth: .infinity).padding(.vertical, 10)
                     .accessibilityIdentifier("chat.away")

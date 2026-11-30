@@ -116,7 +116,7 @@ struct TerminalSettingsView: View {
                 }
                 .transition(.opacity)
             }
-            ListGroup(footer: "A terminal on a new branch gets its own folder. Kodosi removes a folder with no changes when its terminal ends.") {
+            ListGroup(footer: "A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.") {
                 ListRow(String(localized: "Branch folders"), subtitle: deps.settings.branchFolder ?? String(localized: "Beside the repository"),
                         monoSubtitle: deps.settings.branchFolder != nil, symbol: "arrow.triangle.branch", tint: TileTint.pink)
                 {

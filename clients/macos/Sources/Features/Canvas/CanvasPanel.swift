@@ -425,7 +425,7 @@ private struct ZoomedOut: ViewModifier, Animatable {
                         .onHover { hovered = $0 }
                         .help("Side by side")
                         .accessibilityLabel(Text(name))
-                        .accessibilityHint(Text("Shows the terminal beside its canvas"))
+                        .accessibilityHint(Text("Shows the session beside its canvas"))
                         .accessibilityIdentifier("canvas.terminal")
                 }
             }

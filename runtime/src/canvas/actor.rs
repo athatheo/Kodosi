@@ -262,7 +262,7 @@ impl CanvasHandle {
                 .map_err(|_| busy())?;
             return answer
                 .await
-                .unwrap_or_else(|_| Err(text!("The terminal of this canvas closed.")));
+                .unwrap_or_else(|_| Err(text!("The session of this canvas closed.")));
         }
         let shown = self
             .state
@@ -379,7 +379,7 @@ impl CanvasHandle {
         self.jobs.try_send(job(reply)).map_err(|_| busy())?;
         answer
             .await
-            .unwrap_or_else(|_| Err(text!("The terminal of this canvas closed.")))
+            .unwrap_or_else(|_| Err(text!("The session of this canvas closed.")))
     }
 }
 
@@ -645,7 +645,7 @@ impl Actor {
             lines.insert(
                 0,
                 format!(
-                    "The canvas of {terminal} shows its browser{at}, and it opens for the people who look at this terminal."
+                    "The canvas of {terminal} shows its browser{at}, and it opens for the people who look at this session."
                 ),
             );
         }
@@ -955,7 +955,7 @@ fn shown(showing: &Showing, terminal: &str) -> Vec<String> {
             .collect::<Vec<_>>()
             .join(", ");
         lines.push(format!(
-            "The canvas of {terminal} shows {names}, and it opens for the people who look at this terminal."
+            "The canvas of {terminal} shows {names}, and it opens for the people who look at this session."
         ));
     }
     lines.extend(showing.shown.iter().filter_map(|shown| {

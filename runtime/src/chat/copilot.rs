@@ -873,7 +873,7 @@ impl Agent for Copilot {
                 Vec::new()
             }
             "quota" => {
-                let limits = crate::agents::copilot_session(&event["quota"]);
+                let limits = crate::agents::copilot_limits(&event["quota"]);
                 chat.change_facts(|facts| facts.limits = limits);
                 Vec::new()
             }

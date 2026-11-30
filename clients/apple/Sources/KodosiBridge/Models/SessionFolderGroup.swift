@@ -22,7 +22,7 @@ public struct SessionFolderGroup: Identifiable, Sendable {
     public let newestAgentTerminal: RuntimeSession?
 
     public var name: String {
-        directory.map(HostPath.folderName) ?? String(localized: "Terminals", bundle: .module)
+        directory.map(HostPath.folderName) ?? String(localized: "Sessions", bundle: .module)
     }
 
     public var canStartTerminal: Bool {

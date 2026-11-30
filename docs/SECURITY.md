@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](de/SECURITY.md) · [Ελληνικά](el/SECURITY.md) · [Español](es/SECURITY.md) · [Français](fr/SECURITY.md) · [Italiano](it/SECURITY.md) · [日本語](ja/SECURITY.md) · [한국어](ko/SECURITY.md) · [简体中文](zh-Hans/SECURITY.md)
 
-Terminal traffic and project content are end-to-end encrypted by your devices, and private keys
+Session traffic and project content are end-to-end encrypted by your devices, and private keys
 never leave your devices unencrypted. The backend routes connections and stores encrypted project
 records; it never executes commands or sees their plaintext. For the full threat model,
 cryptographic mechanisms, and known limitations, see the [encryption design](CRYPTOGRAPHY.md). No
@@ -10,39 +10,39 @@ independent third party has audited this design or implementation yet.
 
 ## What sharing grants
 
-Sharing a terminal gives recipients full control with your OS privileges on that computer.
-Sharing a terminal into a project makes it accessible to all of your friends in that project,
-including friends who join later. Because a shared terminal runs as you, anyone in it can also run
-`kodosi` as you and read or modify files on that machine. Only share terminals with people you
+Sharing a session gives recipients full control with your OS privileges on that computer.
+Sharing a session into a project makes it accessible to all of your friends in that project,
+including friends who join later. Because a shared session runs as you, anyone in it can also run
+`kodosi` as you and read or modify files on that machine. Only share sessions with people you
 trust with that computer.
 
-Kodosi does not restrict what participants or their agents can do inside a shared terminal or
-project. Removing a friend immediately revokes access to your terminals and removes each of you
+Kodosi does not restrict what participants or their agents can do inside a shared session or
+project. Removing a friend immediately revokes access to your sessions and removes each of you
 from projects owned by the other. Blocking a user does the same and prevents future friend
 requests.
 
 Kodosi asks you first, in the app of the device where it starts, before any change that lets someone
-new into your terminals or projects, including changes the `kodosi` command asks for, such as an
-agent's. This guards against mistakes and agents; someone typing in a terminal you shared acts as
+new into your sessions or projects, including changes the `kodosi` command asks for, such as an
+agent's. This guards against mistakes and agents; someone typing in a session you shared acts as
 you and can get around it.
 
-Each of your approved devices can control all your terminals, choose who they're shared with, launch
+Each of your approved devices can control all your sessions, choose who they're shared with, launch
 new ones on your other computers running Kodosi, and message Dosi on those computers (where Dosi
 acts with the same local access as when you use it directly). Removing a device revokes its access
-to terminals and Dosi.
+to sessions and Dosi.
 
 ### Canvas and shared browser
 
-Everyone with access to a terminal can view and edit files on its canvas and use its shared
+Everyone with access to a session can view and edit files on its canvas and use its shared
 browser, so only sign in to accounts in a shared browser that every participant should be allowed
-to use. Shared terminals never reuse your saved browser logins from private terminals. Canvas
+to use. Shared sessions never reuse your saved browser logins from private sessions. Canvas
 files are regular files on the host computer.
 
 HTML pages and live document views run inside an isolated frame with no network access, no file
 access, and no persistent storage. While a shared browser is awake, its debug port and each
 window's driver port bind to `127.0.0.1` or `::1`, which means other local OS user accounts on
 that same machine can reach them. Sites in the shared browser can save at most one download into
-the terminal's folder per user or agent action, and can only access your clipboard when you
+the session's folder per user or agent action, and can only access your clipboard when you
 explicitly copy.
 
 On Linux, Kodosi only renders pages where Chromium's sandbox can run. On Ubuntu, Kodosi ships an
@@ -86,13 +86,13 @@ get its cookies there, so it can't recognize you across the sites you visit.
 ### A computer's screen
 
 Turning on screen sharing in a computer's Kodosi settings lets each of your approved devices see
-and control that computer's whole screen, not only its terminals, from the canvas of its terminals.
-Friends never see it, even in a terminal that you share with them, and the video, the input and the
-clipboard text travel end to end encrypted like the terminals themselves. A separate part of Kodosi
+and control that computer's whole screen, not only its sessions, from the canvas of its sessions.
+Friends never see it, even in a session that you share with them, and the video, the input and the
+clipboard text travel end to end encrypted like the sessions themselves. A separate part of Kodosi
 does the capture and the input. On a Mac it holds the Screen Recording and Accessibility
 permissions that this takes, so the programs in your terminals do not gain them. On Linux the
 desktop grants the sharing to Kodosi through its screen sharing portal and shows its own notice
-while the screen is shared. An X11 desktop has no such portal and lets every program of your session
+while the screen is shared. An X11 desktop has no such portal and lets every program on the desktop
 see and control the screen, so there turning the sharing on in Kodosi is all it takes. While someone
 watches, the computer's menu bar or system tray says which devices watch; turning the sharing off,
 or **Stop sharing** there, ends every view.
@@ -113,7 +113,7 @@ moment, and a locked screen stays locked: viewers see that it is locked, not wha
 ## Direct connections
 
 When two of your own devices can reach each other directly, on the same LAN or through NAT
-traversal, terminal traffic travels directly between them with the same end-to-end encryption
+traversal, session traffic travels directly between them with the same end-to-end encryption
 instead of going through the relay server. Both devices see each other's IP addresses. When they
 cannot, the traffic goes through the relay server over UDP with the same encryption, and neither
 device sees the other's IP address.
@@ -121,14 +121,14 @@ device sees the other's IP address.
 To discover its public address, Kodosi asks the Kodosi server, which sees that IP anyway.
 While searching for or holding either connection (and for one minute afterward), the device
 keeps a single UDP port open and only accepts connections from devices that view one of your
-terminals.
-Terminals shared with other people always go through the relay server, so other users never see
+sessions.
+Sessions shared with other people always go through the relay server, so other users never see
 your IP addresses.
 
 ## What the service sees
 
-The backend sees account and device records, project membership, project and terminal metadata,
-each terminal's agent type and reported state (such as working or waiting for approval, never
+The backend sees account and device records, project membership, project and session metadata,
+each session's agent type and reported state (such as working or waiting for approval, never
 terminal text), whether you have viewed that state yet, routing headers, timing, and ciphertext
 sizes (except for traffic taking a direct peer-to-peer path). It also sees per-device activity
 status (in Kodosi, in another desktop app, or idle) so notifications route only to an active
@@ -139,8 +139,8 @@ Your notes are stored the way project content is: your devices encrypt and sign 
 backend keeps only ciphertext. Deleting your account deletes them too.
 
 Mobile push notifications travel through Apple's APNs or Google's FCM. Those providers see the IDs
-of terminals that are waiting, finished, or failed along with their agent type and state, never
-terminal names or contents.
+of sessions that are waiting, finished, or failed along with their agent type and state, never
+session names or contents.
 
 Encryption does not hide this metadata or protect against server outages. Removing a device cuts
 off access from that point on; if a device is lost or stolen, also generate a new recovery key to

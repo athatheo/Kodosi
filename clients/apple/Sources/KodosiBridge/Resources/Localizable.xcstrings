@@ -773,7 +773,7 @@
         }
       }
     },
-    "%lld terminals" : {
+    "%lld sessions" : {
       "localizations" : {
         "de" : {
           "variations" : {
@@ -781,13 +781,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Terminal"
+                  "value" : "%lld Session"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld Terminals"
+                  "value" : "%lld Sessions"
                 }
               }
             }
@@ -799,13 +799,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld τερματικό"
+                  "value" : "%lld συνεδρία"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld τερματικά"
+                  "value" : "%lld συνεδρίες"
                 }
               }
             }
@@ -817,13 +817,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld terminal"
+                  "value" : "%lld session"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld terminals"
+                  "value" : "%lld sessions"
                 }
               }
             }
@@ -835,13 +835,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld terminal"
+                  "value" : "%lld sesión"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld terminales"
+                  "value" : "%lld sesiones"
                 }
               }
             }
@@ -853,13 +853,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld terminal"
+                  "value" : "%lld session"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld terminaux"
+                  "value" : "%lld sessions"
                 }
               }
             }
@@ -871,13 +871,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld terminale"
+                  "value" : "%lld sessione"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld terminali"
+                  "value" : "%lld sessioni"
                 }
               }
             }
@@ -886,19 +886,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ターミナル %lld 個"
+            "value" : "セッション %lld 件"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "터미널 %lld개"
+            "value" : "세션 %lld개"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 个终端"
+            "value" : "%lld 个会话"
           }
         }
       }
@@ -1602,7 +1602,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi elimina tus dispositivos y amigos, y deja de compartir tus terminales. Lo que hayas escrito en otros proyectos se queda allí."
+            "value" : "Kodosi elimina tus dispositivos y amigos, y deja de compartir tus sesiones. Lo que hayas escrito en otros proyectos se queda allí."
           }
         },
         "fr" : {
@@ -1845,106 +1845,106 @@
         }
       }
     },
-    "Kodosi started again before the terminal connected." : {
+    "Kodosi started again before the session connected." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi wurde neu gestartet, bevor das Terminal verbunden war."
+            "value" : "Kodosi wurde neu gestartet, bevor die Session verbunden war."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi ξεκίνησε ξανά πριν συνδεθεί το τερματικό."
+            "value" : "Το Kodosi ξεκίνησε ξανά πριν συνδεθεί η συνεδρία."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi se reinició antes de que el terminal se conectara."
+            "value" : "Kodosi se reinició antes de que la sesión se conectara."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi a redémarré avant que le terminal ne se connecte."
+            "value" : "Kodosi a redémarré avant que la session ne se connecte."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi si è riavviato prima che il terminale si connettesse."
+            "value" : "Kodosi si è riavviato prima che la sessione si connettesse."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ターミナルが接続する前に Kodosi が再起動しました。"
+            "value" : "セッションに接続する前に Kodosi が再起動しました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "터미널이 연결되기 전에 Kodosi가 다시 시작됐어요."
+            "value" : "세션이 연결되기 전에 Kodosi가 다시 시작됐어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "终端连接前 Kodosi 已重新启动。"
+            "value" : "会话连接前 Kodosi 已重新启动。"
           }
         }
       }
     },
-    "Kodosi stopped before the terminal connected." : {
+    "Kodosi stopped before the session connected." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi wurde beendet, bevor das Terminal verbunden war."
+            "value" : "Kodosi wurde beendet, bevor die Session verbunden war."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi σταμάτησε πριν συνδεθεί το τερματικό."
+            "value" : "Το Kodosi σταμάτησε πριν συνδεθεί η συνεδρία."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi se ha detenido antes de que el terminal se conectara."
+            "value" : "Kodosi se ha detenido antes de que la sesión se conectara."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi s'est arrêté avant que le terminal ne se connecte."
+            "value" : "Kodosi s'est arrêté avant que la session ne se connecte."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi si è fermato prima che il terminale si connettesse."
+            "value" : "Kodosi si è fermato prima che la sessione si connettesse."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ターミナルが接続する前に Kodosi が停止しました。"
+            "value" : "セッションに接続する前に Kodosi が停止しました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "터미널이 연결되기 전에 Kodosi가 멈췄어요."
+            "value" : "세션이 연결되기 전에 Kodosi가 멈췄어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "终端连接前 Kodosi 已停止。"
+            "value" : "会话连接前 Kodosi 已停止。"
           }
         }
       }
@@ -2388,13 +2388,13 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non connecté"
+            "value" : "Non connectée"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non connesso"
+            "value" : "Nessuna connessione"
           }
         },
         "ja" : {
@@ -2677,6 +2677,58 @@
         }
       }
     },
+    "Sessions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Συνεδρίες"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesiones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッション"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话"
+          }
+        }
+      }
+    },
     "Shared" : {
       "localizations" : {
         "de" : {
@@ -2688,7 +2740,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Κοινόχρηστο"
+            "value" : "Σε κοινή χρήση"
           }
         },
         "es" : {
@@ -2829,58 +2881,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "直接连接"
-          }
-        }
-      }
-    },
-    "Terminals" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Terminals"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Τερματικά"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Terminales"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Terminaux"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Terminali"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ターミナル"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "터미널"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "终端"
           }
         }
       }
@@ -3093,6 +3093,58 @@
         }
       }
     },
+    "The connection to the session was cancelled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Verbindung zur Session wurde abgebrochen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η σύνδεση με τη συνεδρία ακυρώθηκε."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ha cancelado la conexión con la sesión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La connexion à la session a été annulée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La connessione alla sessione è stata annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションへの接続がキャンセルされました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 연결이 취소됐어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与会话的连接已取消。"
+          }
+        }
+      }
+    },
     "The recovery key stops working. You can make a new one." : {
       "localizations" : {
         "de" : {
@@ -3145,106 +3197,54 @@
         }
       }
     },
-    "The terminal connection was cancelled." : {
+    "The session could not connect (%d)." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Terminalverbindung wurde abgebrochen."
+            "value" : "Die Session konnte keine Verbindung herstellen (%d)."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Η σύνδεση του τερματικού ακυρώθηκε."
+            "value" : "Η συνεδρία δεν μπόρεσε να συνδεθεί (%d)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se ha cancelado la conexión del terminal."
+            "value" : "La sesión no se ha podido conectar (%d)."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La connexion au terminal a été annulée."
+            "value" : "La session n'a pas pu se connecter (%d)."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La connessione al terminale è stata annullata."
+            "value" : "La sessione non è riuscita a connettersi (%d)."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ターミナルへの接続がキャンセルされました。"
+            "value" : "セッションに接続できませんでした（%d）。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "터미널 연결이 취소됐어요."
+            "value" : "세션에 연결하지 못했어요(%d)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "终端连接已取消。"
-          }
-        }
-      }
-    },
-    "The terminal could not connect (%d)." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Terminal konnte keine Verbindung herstellen (%d)."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το τερματικό δεν μπόρεσε να συνδεθεί (%d)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El terminal no se ha podido conectar (%d)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le terminal n'a pas pu se connecter (%d)."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il terminale non è riuscito a connettersi (%d)."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ターミナルに接続できませんでした（%d）。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "터미널에 연결하지 못했어요(%d)."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "终端无法连接（%d）。"
+            "value" : "会话无法连接（%d）。"
           }
         }
       }
@@ -3457,54 +3457,54 @@
         }
       }
     },
-    "This terminal changed. Try again." : {
+    "This session changed. Try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieses Terminal hat sich geändert. Versuche es erneut."
+            "value" : "Diese Session hat sich geändert. Versuche es erneut."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Αυτό το τερματικό άλλαξε. Δοκιμάστε ξανά."
+            "value" : "Αυτή η συνεδρία άλλαξε. Δοκιμάστε ξανά."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este terminal ha cambiado. Inténtalo de nuevo."
+            "value" : "Esta sesión ha cambiado. Inténtalo de nuevo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce terminal a changé. Réessayez."
+            "value" : "Cette session a changé. Réessayez."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questo terminale è cambiato. Riprova."
+            "value" : "Questa sessione è cambiata. Riprova."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このターミナルが変更されました。もう一度お試しください。"
+            "value" : "このセッションが変更されました。もう一度お試しください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 터미널이 바뀌었어요. 다시 시도하세요."
+            "value" : "이 세션이 바뀌었어요. 다시 시도하세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此终端状态已变更，请重试。"
+            "value" : "此会话状态已变更，请重试。"
           }
         }
       }
@@ -3890,19 +3890,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu sesión ha terminado. Vuelve a iniciar sesión."
+            "value" : "Tu acceso ha terminado. Vuelve a acceder."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre session a expiré. Reconnectez-vous."
+            "value" : "Votre connexion a expiré. Reconnectez-vous."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La tua sessione è terminata. Accedi di nuovo."
+            "value" : "Il tuo accesso è terminato. Accedi di nuovo."
           }
         },
         "ja" : {

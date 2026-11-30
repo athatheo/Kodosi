@@ -245,7 +245,7 @@ public sealed class TerminalConnectionTests
         while (directory.Relay(host, pipe, frame) > 0) { }
         var closed = await MessageAsync(hostSocket, "closed");
         Assert.Equal(pipe, closed.GetProperty("pipe").GetGuid());
-        Assert.Equal("The Kodosi server is busy. Open the terminal again in a moment.", closed.GetProperty("message").GetString());
+        Assert.Equal("The Kodosi server is busy. Open the session again in a moment.", closed.GetProperty("message").GetString());
         Assert.True(slow.IsOpen); Assert.True(host.IsOpen);
     }
 

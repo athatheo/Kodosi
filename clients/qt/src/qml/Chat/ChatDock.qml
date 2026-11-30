@@ -710,7 +710,7 @@ Item {
             Layout.topMargin: 10
             Layout.bottomMargin: 10
             visible: root.away
-            text: qsTr("No agent runs in this terminal")
+            text: qsTr("No agent runs in this session")
             color: root.look.inkFaint
             font.pixelSize: KodosiTheme.fontFootnote
             horizontalAlignment: Text.AlignHCenter

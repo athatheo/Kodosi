@@ -2,7 +2,7 @@
 
 [English](../SECURITY.md) · [Deutsch](../de/SECURITY.md) · [Ελληνικά](../el/SECURITY.md) · [Español](../es/SECURITY.md) · **Français** · [Italiano](../it/SECURITY.md) · [日本語](../ja/SECURITY.md) · [한국어](../ko/SECURITY.md) · [简体中文](../zh-Hans/SECURITY.md)
 
-Le trafic des terminaux et le contenu des projets sont chiffrés de bout en bout par vos appareils,
+Le trafic des sessions et le contenu des projets sont chiffrés de bout en bout par vos appareils,
 et les clés privées ne quittent jamais vos appareils sans être chiffrées. Le backend achemine les
 connexions et stocke les données chiffrées des projets ; il n'exécute jamais de commandes et n'en
 voit jamais le texte en clair. Pour le modèle de menaces complet, les mécanismes cryptographiques et
@@ -11,34 +11,34 @@ Aucun tiers indépendant n'a encore audité cette conception ni son implémentat
 
 ## Ce que donne le partage
 
-Partager un terminal donne aux destinataires le contrôle total, avec vos privilèges système sur cet
-ordinateur. Partager un terminal dans un projet le rend accessible à tous vos amis présents dans ce
-projet, y compris ceux qui le rejoignent plus tard. Comme un terminal partagé s'exécute sous votre
+Partager une session donne aux destinataires le contrôle total, avec vos privilèges système sur cet
+ordinateur. Partager une session dans un projet la rend accessible à tous vos amis présents dans ce
+projet, y compris ceux qui le rejoignent plus tard. Comme une session partagée s'exécute sous votre
 identité, toute personne qui y a accès peut aussi exécuter `kodosi` en votre nom, ainsi que lire ou
-modifier des fichiers sur cette machine. Ne partagez des terminaux qu'avec des personnes à qui vous
+modifier des fichiers sur cette machine. Ne partagez des sessions qu'avec des personnes à qui vous
 faites confiance pour cet ordinateur.
 
-Kodosi ne restreint pas ce que les participants ou leurs agents peuvent faire dans un terminal ou
-un projet partagé. Retirer un ami révoque immédiatement l'accès à vos terminaux et retire chacun de
+Kodosi ne restreint pas ce que les participants ou leurs agents peuvent faire dans une session ou
+un projet partagés. Retirer un ami révoque immédiatement l'accès à vos sessions et retire chacun de
 vous des projets appartenant à l'autre. Bloquer un utilisateur a le même effet et empêche toute
 future demande d'ami.
 
-Avant que quelqu'un de nouveau n'accède à vos terminaux ou à vos projets, Kodosi vous le demande
+Avant que quelqu'un de nouveau n'accède à vos sessions ou à vos projets, Kodosi vous le demande
 dans l'application de l'appareil où le changement commence, y compris quand la commande `kodosi` le
 demande, par exemple pour un agent. Cela protège contre les erreurs et les agents ; une personne qui
-tape dans un terminal que vous avez partagé agit en votre nom et peut contourner cette question.
+tape dans une session que vous avez partagée agit en votre nom et peut contourner cette question.
 
-Chacun de vos appareils approuvés peut contrôler tous vos terminaux, choisir avec qui ils sont
-partagés, en lancer de nouveaux sur vos autres ordinateurs exécutant Kodosi et envoyer des messages
+Chacun de vos appareils approuvés peut contrôler toutes vos sessions, choisir avec qui elles sont
+partagées, en lancer de nouvelles sur vos autres ordinateurs exécutant Kodosi et envoyer des messages
 à Dosi sur ces ordinateurs (où Dosi agit avec le même accès local que lorsque vous l'utilisez
-directement). Retirer un appareil révoque son accès aux terminaux et à Dosi.
+directement). Retirer un appareil révoque son accès aux sessions et à Dosi.
 
 ### Canvas et navigateur partagé
 
-Toute personne ayant accès à un terminal peut consulter et modifier les fichiers de son canvas et
+Toute personne ayant accès à une session peut consulter et modifier les fichiers de son canvas et
 utiliser son navigateur partagé : ne vous connectez donc dans un navigateur partagé qu'aux comptes
-que chaque participant est autorisé à utiliser. Les terminaux partagés ne réutilisent jamais les
-connexions de navigateur enregistrées dans vos terminaux privés. Les fichiers du canvas sont des
+que chaque participant est autorisé à utiliser. Les sessions partagées ne réutilisent jamais les
+connexions de navigateur enregistrées dans vos sessions privées. Les fichiers du canvas sont des
 fichiers ordinaires sur l'ordinateur hôte.
 
 Les pages HTML et les vues de documents en direct s'exécutent dans un cadre isolé sans accès réseau,
@@ -46,7 +46,7 @@ sans accès aux fichiers et sans stockage persistant. Tant qu'un navigateur part
 port de débogage et le port de pilotage de chaque fenêtre écoutent sur `127.0.0.1` ou `::1`, ce qui
 signifie que d'autres comptes utilisateurs locaux sur cette même machine peuvent y accéder. Les
 sites ouverts dans le navigateur partagé peuvent enregistrer au maximum un téléchargement dans le
-dossier du terminal par action d'un utilisateur ou d'un agent, et ne peuvent accéder à votre
+dossier de la session par action d'un utilisateur ou d'un agent, et ne peuvent accéder à votre
 presse-papiers que lorsque vous copiez explicitement.
 
 Sous Linux, Kodosi n'affiche des pages que là où le bac à sable de Chromium peut fonctionner. Sous
@@ -98,15 +98,15 @@ pas vous reconnaître sur les différents sites que vous visitez.
 ### L'écran d'un ordinateur
 
 Activer le partage d'écran dans les réglages Kodosi d'un ordinateur permet à chacun de vos appareils
-approuvés de voir et de contrôler tout l'écran de cet ordinateur, pas seulement ses terminaux,
-depuis le canvas de ses terminaux. Vos amis ne le voient jamais, même dans un terminal que vous
+approuvés de voir et de contrôler tout l'écran de cet ordinateur, pas seulement ses sessions,
+depuis le canvas de ses sessions. Vos amis ne le voient jamais, même dans une session que vous
 partagez avec eux, et la vidéo, les saisies et le texte du presse-papiers circulent chiffrés de bout
-en bout comme les terminaux eux-mêmes. Une partie distincte de Kodosi se charge de la capture et des
+en bout comme les sessions elles-mêmes. Une partie distincte de Kodosi se charge de la capture et des
 saisies. Sur un Mac, elle détient les autorisations d'enregistrement de l'écran et d'accessibilité
 nécessaires, afin que les programmes de vos terminaux ne les obtiennent pas. Sous Linux, le bureau
 accorde le partage à Kodosi via son portail de partage d'écran et affiche sa propre notification
-pendant que l'écran est partagé. Un bureau sous X11 n'a pas ce portail et laisse chaque programme de
-votre session voir et contrôler l'écran ; il suffit alors d'activer le partage dans Kodosi. Tant que
+pendant que l'écran est partagé. Un bureau sous X11 n'a pas ce portail et laisse chaque programme du
+bureau voir et contrôler l'écran ; il suffit alors d'activer le partage dans Kodosi. Tant que
 quelqu'un regarde, la barre des menus ou la zone de notification de l'ordinateur indique quels
 appareils regardent ; désactiver le partage, ou cliquer sur **Arrêter le partage** à cet endroit,
 met fin à chaque affichage.
@@ -129,7 +129,7 @@ affiche.
 ## Connexions directes
 
 Lorsque deux de vos propres appareils peuvent se joindre directement, sur le même réseau local ou
-par traversée de NAT, le trafic des terminaux circule directement entre eux avec le même
+par traversée de NAT, le trafic des sessions circule directement entre eux avec le même
 chiffrement de bout en bout au lieu de passer par le serveur relais. Les deux appareils voient
 alors leurs adresses IP respectives. Lorsqu'ils ne le peuvent pas, le trafic passe en UDP par le
 serveur relais avec le même chiffrement, et aucun des deux appareils ne voit l'adresse IP de l'autre.
@@ -137,13 +137,13 @@ serveur relais avec le même chiffrement, et aucun des deux appareils ne voit l'
 Pour déterminer son adresse publique, Kodosi interroge le serveur Kodosi, qui voit de toute façon cette
 adresse IP. Lorsqu'un appareil recherche ou maintient l'une de ces connexions (et pendant une minute
 ensuite), il garde un unique port UDP ouvert et n'accepte de connexions que
-d'appareils qui affichent l'un de vos terminaux. Les terminaux partagés avec d'autres personnes passent toujours par le serveur
+d'appareils qui affichent l'une de vos sessions. Les sessions partagées avec d'autres personnes passent toujours par le serveur
 relais, de sorte que les autres utilisateurs ne voient jamais vos adresses IP.
 
 ## Ce que voit le service
 
 Le backend voit les enregistrements de comptes et d'appareils, l'appartenance aux projets, les
-métadonnées des projets et des terminaux, le type d'agent et l'état signalé de chaque terminal
+métadonnées des projets et des sessions, le type d'agent et l'état signalé de chaque session
 (par exemple en cours ou en attente d'approbation, jamais le texte du terminal), si vous avez déjà
 consulté cet état, les en-têtes de routage, l'horodatage et la taille des textes chiffrés (sauf
 pour le trafic qui emprunte un chemin direct en pair à pair). Il voit également l'état d'activité
@@ -156,8 +156,8 @@ Vos notes sont stockées comme le contenu des projets : vos appareils les chiffr
 et le backend ne conserve que le texte chiffré. La suppression de votre compte les supprime aussi.
 
 Les notifications push mobiles transitent par APNs d'Apple ou FCM de Google. Ces fournisseurs
-voient les identifiants des terminaux en attente, terminés ou en échec, ainsi que leur type d'agent
-et leur état, jamais le nom ni le contenu des terminaux.
+voient les identifiants des sessions en attente, terminées ou en échec, ainsi que leur type d'agent
+et leur état, jamais le nom ni le contenu des sessions.
 
 Le chiffrement ne masque pas ces métadonnées et ne protège pas contre les pannes serveur. Retirer un
 appareil coupe son accès à partir de ce moment ; si un appareil est perdu ou volé, générez également

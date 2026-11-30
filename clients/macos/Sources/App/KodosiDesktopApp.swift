@@ -83,7 +83,7 @@ struct RootView: View {
                             if failure.hostKind != .foreground {
                                 Button(failure.hostTerminals == 0
                                     ? String(localized: "Restart Kodosi")
-                                    : String(localized: "Restart it and end its terminals")) { deps.restartOutdatedHost() }
+                                    : String(localized: "Restart it and end its sessions")) { deps.restartOutdatedHost() }
                                     .buttonStyle(.kodosi(.primary, size: .large))
                                     .accessibilityIdentifier("root.hostOutdated.restart")
                             }
@@ -108,8 +108,8 @@ struct RootView: View {
             """)
         case .background:
             return String(localized: """
-            The earlier version of Kodosi still runs \(terminals) terminals in the background. \
-            Restart it to use the update. Its terminals end.
+            The earlier version of Kodosi still runs \(terminals) sessions in the background. \
+            Restart it to use the update. Its sessions end.
             """)
         case .unknown:
             return failure.message

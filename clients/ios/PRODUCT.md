@@ -3,17 +3,17 @@
 See [PRODUCT.md](../../PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
 the visual system.
 
-The iOS app lets you watch, answer, and control terminals running on your computers or shared by
-friends, launch new terminals on your computers, and participate in projects. It never hosts
-terminals locally. Starting an agent inside an existing idle terminal and browsing provider
+The iOS app lets you watch, answer, and control sessions running on your computers or shared by
+friends, launch new sessions on your computers, and participate in projects. It never hosts
+sessions locally. Starting an agent inside an existing idle session and browsing provider
 conversation history stay desktop-only.
 
 ## Priorities and behavior
 
 ### Built for quick answers
-The app is designed around agents waiting for input. Every terminal displays its status, common
+The app is designed around agents waiting for input. Every session displays its status, common
 short answers for waiting agents are one tap away, and tapping a push notification jumps straight
-into the terminal that needs you, even from a cold launch. An agent that a restart stopped in the
+into the session that needs you, even from a cold launch. An agent that a restart stopped in the
 middle of a task goes on with one tap too.
 
 ### Terminal input and sizing
@@ -22,8 +22,8 @@ keyboard) or draft a longer reply in a composer that sends its text as a single 
 only resizes a terminal while that terminal has focus.
 
 ### Screen and chat views
-Terminals with chat-capable agents can toggle between the terminal screen (with the accessory key
-row) and the chat view. Each terminal opens in whichever view its agent runs in, and you can
+Sessions with chat-capable agents can toggle between the terminal screen (with the accessory key
+row) and the chat view. Each session opens in whichever view its agent runs in, and you can
 switch views at any time. In the chat, a long press on a message, a finished answer, or a message
 that waits for the agent copies it whole, as written, opens it to select part of it, or reads it
 aloud in the voice of its language. The answer that ends a turn also has the keys that copy it and
@@ -44,7 +44,7 @@ turn speech into text in any of your languages shows no mic key.
 The canvas opens full screen on demand and never interrupts you automatically. When an agent shows
 or updates something, a banner names the item so you can tap to open it.
 
-On a terminal of one of your Macs, the canvas can show that Mac's screen. One finger taps, drags,
+On a session of one of your Macs, the canvas can show that Mac's screen. One finger taps, drags,
 and scrolls as in the shared browser, and two fingers zoom and move the view. Text copied on the
 Mac is on your clipboard too, and pasting there brings your clipboard along.
 
@@ -52,8 +52,8 @@ While the iPhone or iPad runs hot, the shared browser and the screen show a soft
 sharp one again once it cools down.
 
 ### Three keys on a narrow screen
-A narrow bar has room for three keys without crowding: Terminals, one place that you choose, and
-More. Dosi stands beside Terminals at first, and a setting puts Projects, My notes or My machines
+A narrow bar has room for three keys without crowding: Sessions, one place that you choose, and
+More. Dosi stands beside Sessions at first, and a setting puts Projects, My notes or My machines
 there instead. The page of More lists the places with no key, with Settings after them. A wide iPad
 screen shows each place as a tab and has no More.
 
@@ -68,7 +68,7 @@ handles the turn.
 
 ### Waking a computer
 My machines lists your computers. Each has a page, which also opens from Settings and from its name
-in the Terminals list, to wake it, check its wake, put it to sleep and choose when it stays awake. The page also shows what the
+in the Sessions list, to wake it, check its wake, put it to sleep and choose when it stays awake. The page also shows what the
 computer runs and the agents on it. iOS lets only apps with a special entitlement send the wake
 signal, so an iPhone or iPad never sends it. It asks one of your awake computers on the network of
 the sleeping computer.

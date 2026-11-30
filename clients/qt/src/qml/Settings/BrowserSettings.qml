@@ -101,7 +101,7 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
-        footer: [qsTr("Sites then know you in your private terminals on this computer. Passkeys and sign-ins bound to a device stay in their own browser.")]
+        footer: [qsTr("Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.")]
             .concat(Qt.platform.os === "windows" ? [qsTr("Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.")] : [])
             .join(" ")
 
@@ -161,7 +161,7 @@ ColumnLayout {
             iconName: "trash"
             tint: "#cf6a62"
             title: qsTr("Browsing data")
-            subtitle: Models.Canvas.browserDone["clear"] ?? qsTr("Sign-ins and site data of your private terminals")
+            subtitle: Models.Canvas.browserDone["clear"] ?? qsTr("Sign-ins and site data of your private sessions")
 
             KButton {
                 Accessible.id: objectName
@@ -201,7 +201,7 @@ ColumnLayout {
 
         PlainLabel {
             color: KodosiTheme.inkMuted
-            text: qsTr("Sites forget you in your private terminals on this computer. Their open pages load again.")
+            text: qsTr("Sites forget you in your private sessions on this computer. Their open pages load again.")
             width: 380
             wrapMode: Text.WordWrap
         }

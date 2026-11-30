@@ -134,7 +134,7 @@ impl Task {
                     && self.terminal_id.as_deref().is_some_and(live) =>
             {
                 return Err(text!(
-                    "You have this task in another terminal. Release it there first."
+                    "You have this task in another session. Release it there first."
                 ));
             }
             _ => {}

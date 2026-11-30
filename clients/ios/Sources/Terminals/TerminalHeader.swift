@@ -32,7 +32,7 @@ struct TerminalTitle: View {
         if let rename {
             Button(action: rename) { label.frame(minHeight: 44).contentShape(Rectangle()) }
                 .buttonStyle(PressScaleStyle(scale: 0.97))
-                .accessibilityHint(Text("Renames the terminal"))
+                .accessibilityHint(Text("Renames the session"))
                 .accessibilityIdentifier("terminal.header")
         } else {
             label
@@ -180,7 +180,7 @@ struct TerminalMenu: View {
                     .accessibilityIdentifier("terminal.menu.leave")
             }
             if session.canClose {
-                Button("Close terminal", systemImage: "xmark.circle", role: .destructive) { prompt = .closing(session) }
+                Button("Close session", systemImage: "xmark.circle", role: .destructive) { prompt = .closing(session) }
                     .accessibilityIdentifier("terminal.menu.close")
             }
         } label: {
@@ -196,7 +196,7 @@ struct TerminalMenu: View {
         .menuStyle(.button)
         .buttonStyle(PressScaleStyle(scale: 0.9))
         .loadsAgentModels(of: session)
-        .accessibilityLabel(Text("Terminal actions"))
+        .accessibilityLabel(Text("Session actions"))
         .accessibilityIdentifier("terminal.menu")
     }
 }

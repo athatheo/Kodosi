@@ -31,12 +31,12 @@ nonisolated struct TerminalAlert: Equatable {
     func body(in bundle: Bundle) -> String {
         guard let name = agentName else {
             return switch (state, kind) {
-            case ("blocked", "permission"): String(localized: "A terminal asks for permission", bundle: bundle)
-            case ("blocked", "question"): String(localized: "A terminal asks you a question", bundle: bundle)
-            case ("blocked", "auth"): String(localized: "A terminal needs you to sign in", bundle: bundle)
-            case ("blocked", _): String(localized: "A terminal waits for you", bundle: bundle)
-            case ("error", _): String(localized: "A terminal failed", bundle: bundle)
-            default: String(localized: "A terminal finished", bundle: bundle)
+            case ("blocked", "permission"): String(localized: "An agent asks for permission", bundle: bundle)
+            case ("blocked", "question"): String(localized: "An agent asks you a question", bundle: bundle)
+            case ("blocked", "auth"): String(localized: "An agent needs you to sign in", bundle: bundle)
+            case ("blocked", _): String(localized: "An agent waits for you", bundle: bundle)
+            case ("error", _): String(localized: "An agent failed", bundle: bundle)
+            default: String(localized: "An agent finished", bundle: bundle)
             }
         }
         return switch (state, kind) {

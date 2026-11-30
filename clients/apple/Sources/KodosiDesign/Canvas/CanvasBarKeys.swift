@@ -14,7 +14,7 @@ struct SharedBrowserKey: View {
     let height: CGFloat
 
     private var explanation: String {
-        String(localized: "This terminal is shared, so its browser has its own sign-ins, apart from yours. Everyone in the terminal uses them.",
+        String(localized: "This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.",
                bundle: .module)
     }
 

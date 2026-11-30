@@ -45,8 +45,8 @@ extension TerminalSessionManager {
                 onInvalidControl: { [weak self, token] in
                     guard token.isActive, self?.sessions[sessionId]?.token === token else { return }
                     self?.renderStateBySession[sessionId] = .failed(String(localized: """
-                    The terminal received an invalid control frame. \
-                    Retry the terminal to reconnect.
+                    Kodosi could not read this session's data. \
+                    Try again to reconnect.
                     """, bundle: .module))
                 },
                 onFocusResult: { [weak self, token] requestId, incarnationId, accepted in
@@ -89,7 +89,7 @@ private extension TerminalSessionManager {
             guard link.token.isActive, let renderer, !renderer.receive(data), link.token.deactivate() else { return }
             Task { @MainActor [weak self] in
                 self?.fail(link, message: String(
-                    localized: "This terminal fell behind. Try again.", bundle: .module,
+                    localized: "This session fell behind. Try again.", bundle: .module,
                 ))
             }
         }
@@ -114,16 +114,16 @@ private extension TerminalSessionManager {
                 guard link.token.deactivate() else { return }
                 Task { @MainActor [weak self] in
                     self?.fail(link, message: viewport == nil
-                        ? String(localized: "The terminal received an invalid control frame. Retry the terminal to reconnect.",
+                        ? String(localized: "Kodosi could not read this session's data. Try again to reconnect.",
                                  bundle: .module)
-                        : String(localized: "This terminal fell behind. Try again.", bundle: .module))
+                        : String(localized: "This session fell behind. Try again.", bundle: .module))
                 }
                 return
             }
             guard !controls.push(data), link.token.deactivate() else { return }
             controls.close()
             Task { @MainActor [weak self] in
-                self?.fail(link, message: String(localized: "This terminal fell behind. Try again.", bundle: .module))
+                self?.fail(link, message: String(localized: "This session fell behind. Try again.", bundle: .module))
             }
         }
     }
@@ -161,7 +161,7 @@ private extension TerminalSessionManager {
                     resizeDelivery.reset()
                     link.token.deactivate()
                     self?.renderStateBySession[link.sessionId] = .failed(
-                        message ?? String(localized: "The terminal could not connect.", bundle: .module),
+                        message ?? String(localized: "The session could not connect.", bundle: .module),
                     )
                 }
             }

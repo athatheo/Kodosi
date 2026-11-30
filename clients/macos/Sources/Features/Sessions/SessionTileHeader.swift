@@ -144,7 +144,7 @@ struct SessionTileHeader: View {
                     deps.workbench.toggleFocus(session.id)
                 }
             }
-            IconButton(title: "Close terminal", symbol: "xmark", identifier: "\(stageId).close", size: 26, destructive: true, action: close)
+            IconButton(title: "Close session", symbol: "xmark", identifier: "\(stageId).close", size: 26, destructive: true, action: close)
                 .disabled(!session.canClose || isClosing)
         }
         .opacity(showsActions ? 1 : 0.28)
@@ -190,7 +190,7 @@ private struct TerminalName: View {
             .onHover { hovered = $0 }
             .animation(theme.motion.hover, value: hovered)
             .help(String(localized: "Rename"))
-            .accessibilityHint(Text("Renames the terminal"))
+            .accessibilityHint(Text("Renames the session"))
             .accessibilityIdentifier(identifier)
         } else {
             name
@@ -267,7 +267,7 @@ private struct TerminalActions: View {
                 .closesFlyout($flyout)
                 PanelMenuDivider()
             }
-            PanelMenuHeader(title: "Terminal")
+            PanelMenuHeader(title: "Session")
             if session.isOwner {
                 PanelMenuRow(Text("Share…"), icon: .symbol("person.badge.plus"), identifier: "\(stageId).share") {
                     deps.workbench.sharingSessionId = session.id

@@ -68,55 +68,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi fragt nach Face ID, bevor es deine Terminals zeigt, wenn du es in den Einstellungen sperrst."
+            "value" : "Kodosi fragt nach Face ID, bevor es deine Sessions zeigt, wenn du es in den Einstellungen sperrst."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi ζητά Face ID πριν δείξει τα τερματικά σας, όταν το κλειδώνετε στις Ρυθμίσεις."
+            "value" : "Το Kodosi ζητά Face ID πριν δείξει τις συνεδρίες σας, όταν το κλειδώνετε στις Ρυθμίσεις."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi asks for Face ID before it shows your terminals, when you lock it in Settings."
+            "value" : "Kodosi asks for Face ID before it shows your sessions, when you lock it in Settings."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi pide Face ID antes de mostrar tus terminales, cuando lo bloqueas en Ajustes."
+            "value" : "Kodosi pide Face ID antes de mostrar tus sesiones, cuando lo bloqueas en Ajustes."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi demande Face ID avant d'afficher vos terminaux, quand vous le verrouillez dans Réglages."
+            "value" : "Kodosi demande Face ID avant d'afficher vos sessions, quand vous le verrouillez dans Réglages."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi chiede Face ID prima di mostrare i tuoi terminali, quando lo blocchi nelle Impostazioni."
+            "value" : "Kodosi chiede Face ID prima di mostrare le tue sessioni, quando lo blocchi nelle Impostazioni."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定で Kodosi をロックすると、ターミナルを表示する前に Face ID を求めます。"
+            "value" : "設定で Kodosi をロックすると、セッションを表示する前に Face ID を求めます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "설정에서 Kodosi를 잠그면 터미널을 보여 주기 전에 Face ID를 요청합니다."
+            "value" : "설정에서 Kodosi를 잠그면 세션을 보여 주기 전에 Face ID를 요청합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在设置中锁定 Kodosi 后，它会在显示你的终端之前要求 Face ID。"
+            "value" : "在设置中锁定 Kodosi 后，它会在显示你的会话之前要求 Face ID。"
           }
         }
       }
@@ -128,55 +128,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi verbindet sich direkt mit deinem Computer in diesem Netzwerk, damit seine Terminals und sein geteilter Browser sofort reagieren."
+            "value" : "Kodosi verbindet sich direkt mit deinem Computer in diesem Netzwerk, damit seine Sessions und sein geteilter Browser sofort reagieren."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi συνδέεται απευθείας με τον υπολογιστή σας σε αυτό το δίκτυο, ώστε τα τερματικά και ο κοινόχρηστος browser του να αποκρίνονται αμέσως."
+            "value" : "Το Kodosi συνδέεται απευθείας με τον υπολογιστή σας σε αυτό το δίκτυο, ώστε οι συνεδρίες και ο κοινόχρηστος browser του να αποκρίνονται αμέσως."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi connects straight to your computer on this network, so that its terminals and shared browser answer at once."
+            "value" : "Kodosi connects straight to your computer on this network, so that its sessions and shared browser answer at once."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi se conecta directamente a tu ordenador de esta red para que sus terminales y su navegador compartido respondan al instante."
+            "value" : "Kodosi se conecta directamente a tu ordenador de esta red para que sus sesiones y su navegador compartido respondan al instante."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi se connecte directement à votre ordinateur sur ce réseau, pour que ses terminaux et son navigateur partagé répondent immédiatement."
+            "value" : "Kodosi se connecte directement à votre ordinateur sur ce réseau, pour que ses sessions et son navigateur partagé répondent immédiatement."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi si collega direttamente al tuo computer su questa rete, così i suoi terminali e il suo browser condiviso rispondono subito."
+            "value" : "Kodosi si collega direttamente al tuo computer su questa rete, così le sue sessioni e il suo browser condiviso rispondono subito."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi はこのネットワーク上のあなたのコンピュータに直接接続し、そのターミナルと共有ブラウザがすぐに応答できるようにします。"
+            "value" : "Kodosi はこのネットワーク上のあなたのコンピュータに直接接続し、そのセッションと共有ブラウザがすぐに応答できるようにします。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi는 이 네트워크의 내 컴퓨터에 바로 연결해서 그 컴퓨터의 터미널과 공유 브라우저가 즉시 응답하게 해요."
+            "value" : "Kodosi는 이 네트워크의 내 컴퓨터에 바로 연결해서 그 컴퓨터의 세션과 공유 브라우저가 즉시 응답하게 해요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 会直接连接到此网络中你的电脑，让它的终端和共享浏览器即时响应。"
+            "value" : "Kodosi 会直接连接到此网络中你的电脑，让它的会话和共享浏览器即时响应。"
           }
         }
       }

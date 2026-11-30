@@ -526,7 +526,7 @@ async fn stream_terminal(root: &Path, state: &State, session: Uuid, token: &Subs
     } = client;
     let (reason, final_sequence) = tokio::select! {
         closed = read_frames(&mut reader, state, token, &next, &unacknowledged) => closed,
-        () = write_frames(&mut writer, session, token, &mut outgoing) => (kodosi_runtime::text!("The connection to the terminal ended."), next.load(Ordering::Acquire)),
+        () = write_frames(&mut writer, session, token, &mut outgoing) => (kodosi_runtime::text!("The connection to the session ended."), next.load(Ordering::Acquire)),
     };
     state.control(
         token,

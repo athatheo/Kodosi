@@ -240,7 +240,7 @@ private struct TerminalScreenContent: View {
         if model.terminals.session(terminal) != nil {
             openRoute(TerminalRoute(sessionId: terminal))
         } else {
-            model.notices.show(String(localized: "This terminal is not available."))
+            model.notices.show(String(localized: "This session is not available."))
         }
     }
 

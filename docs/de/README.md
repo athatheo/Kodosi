@@ -5,8 +5,8 @@
 <h3 align="center">Eine Terminal-App für dich, deine Coding-Agents und deine Freunde.</h3>
 
 <p align="center">
-  Sieh auf all deinen Computern, welcher Agent dich braucht, schau dir neben seinem Terminal an, was er erstellt,<br>
-  und arbeite mit Freunden in geteilten Terminals. Ende-zu-Ende-verschlüsselt und Open Source.
+  Sieh auf all deinen Computern, welcher Agent dich braucht, schau dir neben seiner Session an, was er erstellt,<br>
+  und arbeite mit Freunden in geteilten Sessions. Ende-zu-Ende-verschlüsselt und Open Source.
 </p>
 
 <p align="center">
@@ -37,26 +37,26 @@
 ### Sieh, welcher Agent dich braucht
 
 Claude Code, Codex und andere Coding-Agents halten regelmäßig an und warten auf deine Eingabe.
-Kodosi vereint die Terminals all deiner Computer in einem Fenster, und jedes zeigt an, ob sein Agent
+Kodosi vereint die Sessions all deiner Computer in einem Fenster, und jede zeigt an, ob ihr Agent
 gerade arbeitet, auf dich wartet, fertig ist oder fehlgeschlagen ist. Mitteilungen erscheinen auf
 dem Gerät, das du gerade nutzt, auch auf deinem Smartphone. Deine Agents laufen direkt über ihre
 eigenen CLIs, mit ihren eigenen Einstellungen und Konten.
 
 ### Frag, wo du gebraucht wirst
 
-Dosi ist ein Agent für deine anderen Agents. Dosi prüft deine Terminals, fasst zusammen, was auf
-dich wartet, und antwortet im Terminal, sobald du entschieden hast, was zu tun ist.
+Dosi ist ein Agent für deine anderen Agents. Dosi prüft deine Sessions, fasst zusammen, was auf
+dich wartet, und antwortet in der Session, sobald du entschieden hast, was zu tun ist.
 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../media/dosi-still.webp">
-    <img src="../media/dosi.webp" width="900" alt="Auf die Frage, wo du gebraucht wirst, prüft Dosi die Terminals, meldet, dass checkout auf eine Freigabe wartet, und fragt, ob es sie erlauben soll.">
+    <img src="../media/dosi.webp" width="900" alt="Auf die Frage, wo du gebraucht wirst, prüft Dosi die Sessions, meldet, dass checkout auf eine Freigabe wartet, und fragt, ob es sie erlauben soll.">
   </picture>
 </p>
 
 ### Sieh, was dein Agent erstellt
 
-Pläne, Webseiten und Dokumente öffnen sich auf einem Canvas direkt neben dem Terminal. Du, deine
+Pläne, Webseiten und Dokumente öffnen sich auf einem Canvas direkt neben der Session. Du, deine
 Freunde und der Agent könnt Live-Dokumente gleichzeitig gemeinsam bearbeiten.
 
 <p align="center">
@@ -68,14 +68,14 @@ Freunde und der Agent könnt Live-Dokumente gleichzeitig gemeinsam bearbeiten.
 
 ### Gemeinsam arbeiten
 
-Teile ein laufendes Terminal mit einem Freund, oder bündle Terminals, einen Chat und Aufgaben in
+Teile eine laufende Session mit einem Freund, oder bündle Sessions, einen Chat und Aufgaben in
 einem Projekt für Menschen und ihre Agents.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einem geteilten Terminal und einer Unterhaltung zwischen Menschen und Agents."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einer geteilten Session und einer Unterhaltung zwischen Menschen und Agents."></p>
 
 ### Privat und offen
 
-Terminals und Projekte nutzen Post-Quanten-Ende-zu-Ende-Verschlüsselung, sodass das Backend sie
+Sessions und Projekte nutzen Post-Quanten-Ende-zu-Ende-Verschlüsselung, sodass das Backend sie
 nicht lesen kann. Kodosi ist Open Source, und du kannst den Server selbst betreiben.
 [Sicherheit](SECURITY.md) · [Selbst hosten](../SELF-HOSTING.md) (Englisch)
 

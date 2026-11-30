@@ -168,7 +168,7 @@ impl ChatHandle {
 
     /// Opens the chat for a view of `person`, who is named `name`.
     pub(crate) async fn attach(&self, person: String, name: String) -> Result<PipeEnds, Text> {
-        let closed = || text!("The terminal of this chat closed.");
+        let closed = || text!("The session of this chat closed.");
         let (reply, ends) = oneshot::channel();
         let person = ChatPerson { id: person, name };
         self.jobs

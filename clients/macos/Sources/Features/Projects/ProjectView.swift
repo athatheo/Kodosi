@@ -178,15 +178,15 @@ struct ProjectHeader: View {
         .animation(theme.motion.soft, value: workspace.conversationVisible)
         .confirmationDialog("Delete \(detail.project.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete project", role: .destructive) { end { try await $0.delete(projectId) } }
-        } message: { Text("Its conversation and sharing end. Terminals keep running.") }
+        } message: { Text("Its conversation and sharing end. Sessions keep running.") }
         .confirmationDialog("Leave \(detail.project.name)?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Leave project", role: .destructive) { end { try await $0.leave(projectId) } }
-        } message: { Text("You lose its terminals and conversation until someone invites you again.") }
+        } message: { Text("You lose its sessions and conversation until someone invites you again.") }
     }
 
     private var dockItems: [DockItem] {
         [
-            DockItem(id: 0, title: String(localized: "Terminals"), symbol: "apple.terminal", count: sessions.count),
+            DockItem(id: 0, title: String(localized: "Sessions"), symbol: "apple.terminal", count: sessions.count),
             .projectTasks(id: 1, tasks: deps.projects.snapshots[projectId]?.tasks ?? [], fresh: state.fresh.contains(.tasks)),
             DockItem(id: 2, title: String(localized: "Repositories"), symbol: "shippingbox",
                      count: deps.projects.snapshots[projectId]?.repositories.count ?? 0, fresh: state.fresh.contains(.repositories)),

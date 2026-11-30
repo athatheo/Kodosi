@@ -278,7 +278,7 @@ impl Runtime {
                 .find(|entry| &entry.id == id)
                 .map(|entry| {
                     format!(
-                        "the terminal \"{}\" ({})",
+                        "the session \"{}\" ({})",
                         entry.name,
                         crate::protocol::short_id(&entry.id)
                     )

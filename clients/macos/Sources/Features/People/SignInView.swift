@@ -6,7 +6,7 @@ struct SignInView: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     var title: LocalizedStringKey = "Sign in to work together"
-    var message: LocalizedStringKey = "Your terminals stay on this Mac. Sign in to share them."
+    var message: LocalizedStringKey = "Your sessions stay on this Mac. Sign in to share them."
 
     var body: some View {
         let restoring = restoringMessage

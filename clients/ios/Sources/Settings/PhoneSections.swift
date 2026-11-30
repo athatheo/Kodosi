@@ -35,7 +35,7 @@ struct TerminalSection: View {
                         SegmentOption(value: true, title: String(localized: "Summary")),
                     ], compact: true, identifier: "settings.terminal.title")
                 }
-                SwitchRow(String(localized: "Keep the screen on"), subtitle: String(localized: "While a terminal is open"),
+                SwitchRow(String(localized: "Keep the screen on"), subtitle: String(localized: "While a session is open"),
                           symbol: "sun.max", tint: TileTint.amber, isOn: $keepScreenOn)
                     .accessibilityIdentifier("settings.terminal.keepScreenOn")
             }
@@ -64,8 +64,8 @@ struct BarSection: View {
 
     var body: some View {
         ListGroup {
-            ListRow(String(localized: "Next to Terminals"), symbol: "dock.rectangle", tint: TileTint.graphite) {
-                MenuPicker(title: "Next to Terminals", selection: $companion, values: BarCompanion.allCases, label: \.title,
+            ListRow(String(localized: "Next to Sessions"), symbol: "dock.rectangle", tint: TileTint.graphite) {
+                MenuPicker(title: "Next to Sessions", selection: $companion, values: BarCompanion.allCases, label: \.title,
                            identifier: "settings.bar")
             }
         }
@@ -80,7 +80,7 @@ struct NotificationsSection: View {
     var body: some View {
         let denied = model.push.permission == .denied
         ListGroup(title: "Notifications") {
-            SwitchRow(String(localized: "Your terminals"),
+            SwitchRow(String(localized: "Your sessions"),
                       subtitle: denied ? String(localized: "Turn on notifications for Kodosi in Settings")
                           : String(localized: "When one waits for you, finishes or fails"),
                       symbol: "bell.badge", tint: TileTint.orange,

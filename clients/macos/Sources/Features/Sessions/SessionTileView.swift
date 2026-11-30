@@ -138,7 +138,7 @@ struct SessionTileView: View {
         if !session.isConnected, deps.unreachable(session) {
             TerminalStateCard(
                 symbol: "wifi.slash", title: String(localized: "Offline"),
-                message: String(localized: "The terminal opens when the connection is back."), working: false,
+                message: String(localized: "The session opens when the connection is back."), working: false,
             ) {
                 Button("Try again") { deps.account.retryConnection() }
                     .buttonStyle(.kodosi(.primary))
@@ -150,7 +150,7 @@ struct SessionTileView: View {
             TerminalStateCard(
                 symbol: session.connectionState == .blocked ? "lock" : "wifi.slash",
                 title: session.statusLabel,
-                message: away ? power?.problem ?? String(localized: "The terminal opens when its computer is back.") : session.message,
+                message: away ? power?.problem ?? String(localized: "The session opens when its computer is back.") : session.message,
                 working: session.connectionState == .connecting || power?.busy == .waking,
             ) {
                 if session.connectionState == .offline, !away {
@@ -282,7 +282,7 @@ struct SessionTileView: View {
             case .rendered: EmptyView()
             case .connecting: ConnectingCard()
             case let .closed(message):
-                failure(message: message ?? String(localized: "The terminal closed."), manager: manager)
+                failure(message: message ?? String(localized: "The session closed."), manager: manager)
             case let .failed(message):
                 failure(message: message, manager: manager)
             }
@@ -313,7 +313,7 @@ struct SessionTileView: View {
     }
 
     private func failure(message: String, manager: TerminalSessionManager) -> some View {
-        TerminalStateCard(symbol: "bolt.slash", title: String(localized: "This terminal is not available"), message: message, working: false) {
+        TerminalStateCard(symbol: "bolt.slash", title: String(localized: "This session is not available"), message: message, working: false) {
             Button("Try again") {
                 deps.terminalFocus.releaseSession(sessionId: session.id)
                 manager.retryTerminal(sessionId: session.id)
@@ -354,7 +354,7 @@ private struct ConnectingCard: View {
         ZStack {
             if late {
                 TerminalStateCard(symbol: nil, title: String(localized: "Connecting"), message: nil, working: true) { EmptyView() }
-                    .accessibilityLabel(Text("Connecting terminal"))
+                    .accessibilityLabel(Text("Connecting to the session"))
                     .background(theme.colors.terminal)
             }
         }

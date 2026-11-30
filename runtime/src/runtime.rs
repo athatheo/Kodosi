@@ -73,11 +73,11 @@ pub(crate) fn not_published() -> crate::text::Text {
     text!("Remote access is still connecting. Try again when this device is online and approved.")
 }
 pub(crate) fn hosted_elsewhere() -> crate::text::Text {
-    text!("Only the computer that hosts this terminal can change it.")
+    text!("Only the computer that hosts this session can change it.")
 }
 #[cfg(feature = "host")]
 pub(crate) fn sharing_changed() -> crate::text::Text {
-    text!("The sharing of this terminal changed. Open sharing again before you save.")
+    text!("The sharing of this session changed. Open sharing again before you save.")
 }
 const MAX_SESSIONS: usize = 64;
 const MAX_JOBS: usize = 64;

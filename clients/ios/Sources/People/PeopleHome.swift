@@ -98,7 +98,7 @@ struct PeopleHome: View {
             title: "No friends yet",
             message: """
             Send your invite to a friend, or add them with their invite or username. \
-            Friends can open the terminals you share, and you can open theirs.
+            Friends can open the sessions you share, and you can open theirs.
             """,
         ) {
             TogetherArt(size: 52)
@@ -257,7 +257,7 @@ private struct FriendListItem: View {
             Button("Remove", role: .destructive) { people.remove(friend) }
                 .accessibilityIdentifier("people.confirmRemove")
         } message: {
-            Text("You stop sharing terminals with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.")
+            Text("You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.")
         }
     }
 }

@@ -11,7 +11,7 @@ Item {
     objectName: "stage"
     Accessible.id: objectName
     Accessible.role: Accessible.Pane
-    Accessible.name: qsTr("Terminal stage, %1").arg(terminalCountText)
+    Accessible.name: qsTr("Session stage, %1").arg(terminalCountText)
     Accessible.description: overflowAccessibilityDescription
 
     signal inspectSessionRequested(string sessionId)
@@ -39,9 +39,9 @@ Item {
     readonly property int terminalCount:
         Models.DesktopState.stagedSessionIds.length
     readonly property string terminalCountText:
-        qsTr("%n terminals", "", terminalCount)
+        qsTr("%n sessions", "", terminalCount)
     readonly property string overflowAccessibilityDescription:
-        verticalOverflow ? qsTr("Scroll for more terminals") : ""
+        verticalOverflow ? qsTr("Scroll for more sessions") : ""
 
     function focusSelectedTerminal(): void {
         if (!interactionEnabled || !stageFlick.visible)
@@ -165,7 +165,7 @@ Item {
                 objectName: "stage.scroll"
                 Accessible.id: objectName
                 Accessible.role: Accessible.Pane
-                Accessible.name: qsTr("Terminal grid, %1").arg(
+                Accessible.name: qsTr("Session grid, %1").arg(
                     root.terminalCountText)
                 Accessible.description:
                     root.overflowAccessibilityDescription
@@ -324,7 +324,7 @@ Item {
                 id: stageScrollBar
                 objectName: "stage.scrollbar"
                 Accessible.id: objectName
-                Accessible.name: qsTr("Terminal grid scroll bar")
+                Accessible.name: qsTr("Session grid scroll bar")
                 Accessible.ignored: !visible
                 anchors.top: stageViewport.top
                 anchors.right: stageViewport.right

@@ -18,7 +18,7 @@ struct AgentDefaults: View {
 
     var body: some View {
         let plan = plan
-        ListGroup(footer: "New terminals start with these. What you choose in the launcher changes them too.") {
+        ListGroup(footer: "New sessions start with these. What you choose in the launcher changes them too.") {
             if info.accounts.count > 1 {
                 account(plan)
             }
@@ -36,7 +36,7 @@ struct AgentDefaults: View {
                 ModeSetting(
                     title: String(localized: "Opens in"),
                     detail: plan.chat
-                        ? String(localized: "It works in the chat of the terminal, in a conversation of its own.")
+                        ? String(localized: "It works in the chat, in a conversation of its own.")
                         : String(localized: "Its own app runs in the terminal."),
                     symbol: plan.chat ? "bubble.left.and.text.bubble.right" : "apple.terminal", tint: info.kind.tint,
                     options: [

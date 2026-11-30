@@ -16,16 +16,16 @@ and ergonomics:
 - Terminals sit inside a rounded tile matching their host computer's light or dark theme
   regardless of the app's theme, using JetBrains Mono at 12 dp on phones and 14 dp on tablets
   (scaled by the terminal font setting rather than system font scale). Accessory keys above the
-  keyboard render as small raised caps in the terminal's theme. Terminal chat follows the app's
+  keyboard render as small raised caps in the terminal's theme. A session's chat follows the app's
   theme.
-- The places (**Terminals**, **Projects**, **Dosi**, **My machines**, and **Settings**) maintain
+- The places (**Sessions**, **Projects**, **Dosi**, **My machines**, and **Settings**) maintain
   independent back stacks via Navigation3 with predictive back. **Friends** lives under Settings
   with a pending-request count. Navigation sits on the base ground with copper active icons and
   labels (no Material pill indicator). A compact bar has three keys, and its last key stays lit
   while a place from its page is in view; a place opens from that page and returns to it as a
   pushed page does. Compact layouts hide bottom navigation inside project detail; wide layouts
   switch to a navigation rail with a key for each place and put project chat alongside tasks,
-  repositories, or terminals.
+  repositories, or sessions.
 - Animations follow the system animator scale, and looping indicators stay still inside decorative
   illustrations and in battery-saver mode. Section selectors use a recessed track with a sliding
   raised thumb showing only the active label. Message composers lift on focus and keep their send

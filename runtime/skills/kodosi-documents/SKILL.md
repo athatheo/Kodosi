@@ -1,6 +1,6 @@
 ---
 name: kodosi-documents
-description: "Read and edit .docx documents, .xlsx spreadsheets, .pptx presentations, PDFs, and text files (.txt, .json, .yaml, .yml, .toml, .xml) live alongside people in a Kodosi terminal so edits appear immediately under your name without overwriting each other. Always use this instead of scripts or libraries for .docx, .xlsx, .pptx, and .pdf files, and for any text file currently open on the canvas."
+description: "Read and edit .docx documents, .xlsx spreadsheets, .pptx presentations, PDFs, and text files (.txt, .json, .yaml, .yml, .toml, .xml) live alongside people in a Kodosi session so edits appear immediately under your name without overwriting each other. Always use this instead of scripts or libraries for .docx, .xlsx, .pptx, and .pdf files, and for any text file currently open on the canvas."
 ---
 
 # Kodosi documents

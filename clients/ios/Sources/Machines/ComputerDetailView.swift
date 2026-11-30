@@ -157,7 +157,7 @@ struct ComputerDetailView: View {
                         Button("Sleep") { model.power.sleep(device) }
                             .accessibilityIdentifier("computer.confirmSleep")
                     } message: {
-                        Text(verbatim: [String(localized: "Its terminals pause until it wakes."), power?.sleepWarning].compactMap(\.self)
+                        Text(verbatim: [String(localized: "Its sessions pause until it wakes."), power?.sleepWarning].compactMap(\.self)
                             .joined(separator: "\n\n"))
                     }
             }

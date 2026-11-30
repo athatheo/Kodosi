@@ -90,8 +90,8 @@
         <translation>按 Agent 的设置显示工作过程。</translation>
     </message>
     <message>
-        <source>New terminals start with these. What you choose in the launcher changes them too.</source>
-        <translation>新终端会以这些设置启动。你在启动器中的选择也会更改它们。</translation>
+        <source>New sessions start with these. What you choose in the launcher changes them too.</source>
+        <translation>新会话将以这些设置启动。你在启动器中的选择也会更改它们。</translation>
     </message>
     <message>
         <source>Account</source>
@@ -317,8 +317,8 @@
         <translation>聊天</translation>
     </message>
     <message>
-        <source>It works in the chat of the terminal, in a conversation of its own.</source>
-        <translation>它在终端的聊天中工作，使用自己的对话。</translation>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>它在聊天中工作，使用自己的对话。</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -418,8 +418,8 @@
         <translation>屏蔽</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing terminals with each other, and each of you leaves the projects that the other owns.</source>
-        <translation>此人无法再向你发送好友请求。如果你们是好友，你们将不再互相共享终端，并且各自退出对方拥有的项目。</translation>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <translation>此人无法再向你发送好友请求。如果你们是好友，你们将不再互相共享会话，并且各自退出对方拥有的项目。</translation>
     </message>
 </context>
 <context>
@@ -469,8 +469,8 @@
         <translation>页面中显示的网站（如 YouTube 或 Google）会在那里认出你</translation>
     </message>
     <message>
-        <source>Sites then know you in your private terminals on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
-        <translation>这样，网站会在你这台电脑上的私有终端中认出你。通行密钥和绑定设备的登录信息会留在原浏览器中。</translation>
+        <source>Sites then know you in your private sessions on this computer. Passkeys and sign-ins bound to a device stay in their own browser.</source>
+        <translation>这样，网站会在你这台电脑上的私有会话中认出你。通行密钥和绑定设备的登录信息会留在原浏览器中。</translation>
     </message>
     <message>
         <source>Chrome keeps its sign-ins locked on Windows, so sign in on the canvas.</source>
@@ -507,8 +507,8 @@
         <translation>浏览数据</translation>
     </message>
     <message>
-        <source>Sign-ins and site data of your private terminals</source>
-        <translation>你的私有终端的登录信息和网站数据</translation>
+        <source>Sign-ins and site data of your private sessions</source>
+        <translation>你的私有会话的登录信息和网站数据</translation>
     </message>
     <message>
         <source>Remove all…</source>
@@ -523,8 +523,8 @@
         <translation>全部移除</translation>
     </message>
     <message>
-        <source>Sites forget you in your private terminals on this computer. Their open pages load again.</source>
-        <translation>这台电脑上你的私有终端中的网站将不再记得你。已打开的页面会重新加载。</translation>
+        <source>Sites forget you in your private sessions on this computer. Their open pages load again.</source>
+        <translation>这台电脑上你的私有会话中的网站将不再记得你。已打开的页面会重新加载。</translation>
     </message>
 </context>
 <context>
@@ -546,8 +546,8 @@
         <translation>地址</translation>
     </message>
     <message>
-        <source>This terminal is shared, so its browser has its own sign-ins, apart from yours. Everyone in the terminal uses them.</source>
-        <translation>此终端已共享，因此它的浏览器有独立于你的登录信息。终端中的每个人都会使用这些登录信息。</translation>
+        <source>This session is shared, so its browser has its own sign-ins, apart from yours. Everyone in the session uses them.</source>
+        <translation>此会话已共享，因此它的浏览器有独立于你的登录信息。会话中的每个人都会使用这些登录信息。</translation>
     </message>
     <message>
         <source>Shared</source>
@@ -719,12 +719,12 @@
         <translation>%1 的画布</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>终端</translation>
+        <source>Session</source>
+        <translation>会话</translation>
     </message>
     <message>
-        <source>The link comes from the canvas of a terminal. Open it only if you trust it.</source>
-        <translation>此链接来自某个终端的画布。仅在你信任它时打开。</translation>
+        <source>The link comes from a canvas. Open it only if you trust it.</source>
+        <translation>此链接来自画布。仅在你信任它时打开。</translation>
     </message>
     <message>
         <source>Ask %1 about this</source>
@@ -849,8 +849,8 @@
         <translation>并排</translation>
     </message>
     <message>
-        <source>Shows the terminal beside its canvas</source>
-        <translation>在画布旁显示终端</translation>
+        <source>Shows the session beside its canvas</source>
+        <translation>在画布旁显示会话</translation>
     </message>
     <message>
         <source>Resize canvas</source>
@@ -959,8 +959,8 @@
         <translation>正在等待 %1</translation>
     </message>
     <message>
-        <source>No agent runs in this terminal</source>
-        <translation>此终端中没有运行的 Agent</translation>
+        <source>No agent runs in this session</source>
+        <translation>此会话中没有运行的 Agent</translation>
     </message>
     <message>
         <source>Commands</source>
@@ -1317,8 +1317,8 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <source>Terminals</source>
-        <translation>终端</translation>
+        <source>Sessions</source>
+        <translation>会话</translation>
     </message>
     <message>
         <source>Projects</source>
@@ -1333,8 +1333,8 @@
         <translation>操作</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>新建终端</translation>
+        <source>New session</source>
+        <translation>新建会话</translation>
     </message>
     <message>
         <source>Quick terminal</source>
@@ -1353,8 +1353,8 @@
         <translation>设置</translation>
     </message>
     <message>
-        <source>Go to a terminal, a project or a person</source>
-        <translation>前往终端、项目或某人</translation>
+        <source>Go to a session, a project or a person</source>
+        <translation>前往会话、项目或某人</translation>
     </message>
     <message>
         <source>Nothing matches.</source>
@@ -1590,8 +1590,8 @@
         <translation>设备已获批准。</translation>
     </message>
     <message>
-        <source>It can use your terminals and projects now.</source>
-        <translation>它现在可以使用你的终端和项目了。</translation>
+        <source>It can use your sessions and projects now.</source>
+        <translation>它现在可以使用你的会话和项目了。</translation>
     </message>
     <message>
         <source>Show a new code</source>
@@ -1602,8 +1602,8 @@
         <translation>批准 %1？</translation>
     </message>
     <message>
-        <source>It can then use all your terminals, projects and friends. Approve it only if you hold that device.</source>
-        <translation>批准后，它可以使用你的所有终端、项目和好友。只有当那台设备在你手中时才批准。</translation>
+        <source>It can then use all your sessions, projects and friends. Approve it only if you hold that device.</source>
+        <translation>批准后，它可以使用你的所有会话、项目和好友。只有当那台设备在你手中时才批准。</translation>
     </message>
     <message>
         <source>Make a new recovery key?</source>
@@ -1678,12 +1678,12 @@
         <translation>恢复密钥将失效。你可以生成新的密钥。</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you. If it was lost or stolen, also make a new recovery key.</source>
-        <translation>该设备将无法再使用你的账号和共享给你的终端。如果设备丢失或被盗，也请生成新的恢复密钥。</translation>
+        <source>It loses your account and the sessions shared with you. If it was lost or stolen, also make a new recovery key.</source>
+        <translation>该设备将无法再使用你的账号和共享给你的会话。如果设备丢失或被盗，也请生成新的恢复密钥。</translation>
     </message>
     <message>
-        <source>It loses your account and the terminals shared with you.</source>
-        <translation>该设备将无法再使用你的账号和共享给你的终端。</translation>
+        <source>It loses your account and the sessions shared with you.</source>
+        <translation>该设备将无法再使用你的账号和共享给你的会话。</translation>
     </message>
 </context>
 <context>
@@ -1929,8 +1929,8 @@
 <context>
     <name>DosiShelf</name>
     <message>
-        <source>New terminal</source>
-        <translation>新建终端</translation>
+        <source>New session</source>
+        <translation>新建会话</translation>
     </message>
     <message>
         <source>New project</source>
@@ -1943,9 +1943,9 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n more terminals</source>
+        <source>%n more sessions</source>
         <translation>
-            <numerusform>另外 %n 个终端</numerusform>
+            <numerusform>另外 %n 个会话</numerusform>
         </translation>
     </message>
 </context>
@@ -2031,8 +2031,8 @@
         <translation>总结一下我的项目</translation>
     </message>
     <message>
-        <source>Tell me when my terminals finish</source>
-        <translation>终端完成时告诉我</translation>
+        <source>Tell me when my agents finish</source>
+        <translation>我的 Agent 完成时告诉我</translation>
     </message>
 </context>
 <context>
@@ -2374,8 +2374,8 @@
         <translation>正在使用 %1</translation>
     </message>
     <message>
-        <source>the terminals</source>
-        <translation>所有终端</translation>
+        <source>the sessions</source>
+        <translation>所有会话</translation>
     </message>
     <message>
         <source>the projects</source>
@@ -2536,8 +2536,8 @@
         <translation>Kodosi 无法读取 %1 中的登录信息。</translation>
     </message>
     <message>
-        <source>Your terminals work without an account.</source>
-        <translation>你的终端无需账号即可使用。</translation>
+        <source>Your sessions work without an account.</source>
+        <translation>你的会话无需账号即可使用。</translation>
     </message>
     <message>
         <source>Sign out…</source>
@@ -2604,12 +2604,12 @@
         <translation>关闭窗口会退出 Kodosi。</translation>
     </message>
     <message>
-        <source>Your terminals keep running, and Kodosi stays in the system tray.</source>
-        <translation>你的终端会继续运行，Kodosi 会留在系统托盘中。</translation>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>你的会话将继续运行，Kodosi 会留在系统托盘中。</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open Kodosi again to see them.</source>
-        <translation>你的终端会继续运行。再次打开 Kodosi 即可查看。</translation>
+        <source>Your sessions keep running. Open Kodosi again to see them.</source>
+        <translation>你的会话将继续运行。再次打开 Kodosi 即可查看。</translation>
     </message>
     <message>
         <source>Update automatically</source>
@@ -2628,8 +2628,8 @@
         <translation>通知</translation>
     </message>
     <message>
-        <source>When a terminal waits for you, finishes or fails</source>
-        <translation>终端在等你、完成或失败时</translation>
+        <source>When an agent waits for you, finishes or fails</source>
+        <translation>Agent 在等你、完成或失败时</translation>
     </message>
     <message>
         <source>Open the canvas by itself</source>
@@ -2648,12 +2648,12 @@
         <translation>退出 Kodosi</translation>
     </message>
     <message>
-        <source>Your terminals keep running in the kodosi host command.</source>
-        <translation>你的终端会在 kodosi host 命令中继续运行。</translation>
+        <source>Your sessions keep running in the kodosi host command.</source>
+        <translation>你的会话将在 kodosi host 命令中继续运行。</translation>
     </message>
     <message>
-        <source>Terminals stop. They start again when Kodosi opens.</source>
-        <translation>终端会停止，Kodosi 打开时会重新启动。</translation>
+        <source>Sessions stop. They start again when Kodosi opens.</source>
+        <translation>会话将停止，Kodosi 打开时会重新启动。</translation>
     </message>
     <message>
         <source>Quit</source>
@@ -2708,8 +2708,8 @@
         <translation>这些项目将对其中所有人关闭：%1。</translation>
     </message>
     <message>
-        <source>The terminals on this computer keep running. You cannot undo this.</source>
-        <translation>这台电脑上的终端会继续运行。此操作无法撤销。</translation>
+        <source>The sessions on this computer keep running. You cannot undo this.</source>
+        <translation>这台电脑上的会话将继续运行。此操作无法撤销。</translation>
     </message>
 </context>
 <context>
@@ -2780,8 +2780,8 @@
         <translation>最新</translation>
     </message>
     <message>
-        <source>Resume in a new terminal</source>
-        <translation>在新终端中继续</translation>
+        <source>Resume in a new session</source>
+        <translation>在新会话中继续</translation>
     </message>
 </context>
 <context>
@@ -2981,8 +2981,8 @@
         <translation>睡眠</translation>
     </message>
     <message>
-        <source>Its terminals pause until it wakes.</source>
-        <translation>在它被唤醒之前，它的终端会暂停。</translation>
+        <source>Its sessions pause until it wakes.</source>
+        <translation>在它被唤醒之前，它的会话将暂停。</translation>
     </message>
 </context>
 <context>
@@ -3083,12 +3083,12 @@
 <context>
     <name>PeopleView</name>
     <message>
-        <source>Friends can join your terminals</source>
-        <translation>好友可以加入你的终端</translation>
+        <source>Friends can join your sessions</source>
+        <translation>好友可以加入你的会话</translation>
     </message>
     <message>
-        <source>Add a friend by name. You choose each terminal that you share.</source>
-        <translation>按名称添加好友。共享哪个终端由你逐一选择。</translation>
+        <source>Add a friend by name. You choose each session that you share.</source>
+        <translation>按名称添加好友。共享哪个会话由你逐一选择。</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -3229,8 +3229,8 @@
         <translation>移除</translation>
     </message>
     <message>
-        <source>You stop sharing terminals with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
-        <translation>你们将不再互相共享终端，并且各自退出对方拥有的项目。Kodosi 不会撤销对方已执行的命令。</translation>
+        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <translation>你们将不再互相共享会话，并且各自退出对方拥有的项目。Kodosi 不会撤销对方已执行的命令。</translation>
     </message>
 </context>
 <context>
@@ -3257,14 +3257,14 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>%n 个终端</numerusform>
+            <numerusform>%n 个会话</numerusform>
         </translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>终端</translation>
+        <source>Sessions</source>
+        <translation>会话</translation>
     </message>
     <message>
         <source>Tasks</source>
@@ -3341,8 +3341,8 @@
         <translation>离开项目…</translation>
     </message>
     <message>
-        <source>%1 shares terminals here with friends only.</source>
-        <translation>%1 在这里只与好友共享终端。</translation>
+        <source>%1 shares sessions here with friends only.</source>
+        <translation>%1 在这里只与好友共享会话。</translation>
     </message>
     <message>
         <source>Request sent</source>
@@ -3353,36 +3353,36 @@
         <translation>添加好友</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>终端</translation>
+        <source>Session</source>
+        <translation>会话</translation>
     </message>
     <message>
         <source>%1 on %2</source>
         <translation>%2 上的 %1</translation>
     </message>
     <message>
-        <source>Add terminal</source>
-        <translation>添加终端</translation>
+        <source>Add session</source>
+        <translation>添加会话</translation>
     </message>
     <message>
-        <source>New terminal</source>
-        <translation>新建终端</translation>
+        <source>New session</source>
+        <translation>新建会话</translation>
     </message>
     <message>
         <source>Share one of mine</source>
-        <translation>共享我的终端</translation>
+        <translation>共享我的会话</translation>
     </message>
     <message>
-        <source>No terminals here yet</source>
-        <translation>这里还没有终端</translation>
+        <source>No sessions here yet</source>
+        <translation>这里还没有会话</translation>
     </message>
     <message>
         <source>Add one. Your friends in the project get full control.</source>
         <translation>添加一个。项目里你的好友都能完全控制它。</translation>
     </message>
     <message>
-        <source>Open a terminal</source>
-        <translation>打开终端</translation>
+        <source>Open a session</source>
+        <translation>打开会话</translation>
     </message>
     <message>
         <source>The project did not load</source>
@@ -3433,12 +3433,12 @@
         <translation>离开</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The terminals keep running.</source>
-        <translation>Kodosi 会为所有人删除对话和任务。终端会继续运行。</translation>
+        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi 会为所有人删除对话和任务。会话将继续运行。</translation>
     </message>
     <message>
-        <source>You lose its terminals, conversation and tasks.</source>
-        <translation>你将失去其中的终端、对话和任务。</translation>
+        <source>You lose its sessions, conversation and tasks.</source>
+        <translation>你将失去其中的会话、对话和任务。</translation>
     </message>
 </context>
 <context>
@@ -3484,16 +3484,16 @@
         <translation>这里是 %1</translation>
     </message>
     <message>
-        <source>Add a terminal. Everyone here can use it.</source>
-        <translation>添加一个终端，这里的每个人都可以使用。</translation>
+        <source>Add a session. Everyone here can use it.</source>
+        <translation>添加一个会话，这里的每个人都可以使用。</translation>
     </message>
     <message>
         <source>Bring an agent. It reads and writes here.</source>
         <translation>拉入一个 Agent，它可以在这里读写。</translation>
     </message>
     <message>
-        <source>Type @ to mention a person or a terminal.</source>
-        <translation>输入 @ 可提及某人或某个终端。</translation>
+        <source>Type @ to mention a person or a session.</source>
+        <translation>输入 @ 可提及某人或某个会话。</translation>
     </message>
     <message>
         <source>Earlier</source>
@@ -3558,8 +3558,8 @@
         <translation>最新</translation>
     </message>
     <message>
-        <source>Mention someone or a terminal</source>
-        <translation>提及某人或终端</translation>
+        <source>Mention someone or a session</source>
+        <translation>提及某人或会话</translation>
     </message>
     <message>
         <source>Message the project</source>
@@ -3811,9 +3811,9 @@
         <translation>退出</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals on this computer stop. They start again when Kodosi opens.</source>
+        <source>%n sessions on this computer stop. They start again when Kodosi opens.</source>
         <translation>
-            <numerusform>这台电脑上的 %n 个终端会停止，Kodosi 打开时会重新启动。</numerusform>
+            <numerusform>这台电脑上的 %n 个会话将停止，Kodosi 打开时会重新启动。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3950,8 +3950,8 @@
         <translation>未共享</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>终端名称</translation>
+        <source>Session name</source>
+        <translation>会话名称</translation>
     </message>
     <message>
         <source>Close</source>
@@ -3994,8 +3994,8 @@
         <translation>离开</translation>
     </message>
     <message>
-        <source>The terminal keeps running. The owner can share it with you again.</source>
-        <translation>终端会继续运行。所有者可以再次与你共享。</translation>
+        <source>The session keeps running. The owner can share it with you again.</source>
+        <translation>会话将继续运行。所有者可以再次与你共享。</translation>
     </message>
 </context>
 <context>
@@ -4100,8 +4100,8 @@
         <translation>对方的身份已变更。请先在“好友”中信任对方。</translation>
     </message>
     <message>
-        <source>Everyone you share with can type, resize and close this terminal.</source>
-        <translation>你共享给的每个人都可以在此终端中输入、调整大小和关闭它。</translation>
+        <source>Everyone you share with gets full control of this session.</source>
+        <translation>你共享给的每个人都能完全控制此会话。</translation>
     </message>
 </context>
 <context>
@@ -4115,8 +4115,8 @@
         <translation>需要你的批准</translation>
     </message>
     <message>
-        <source>Projects and terminals</source>
-        <translation>项目和终端</translation>
+        <source>Projects and sessions</source>
+        <translation>项目和会话</translation>
     </message>
     <message>
         <source>Show sidebar</source>
@@ -4131,8 +4131,8 @@
         <translation>新建 (%1)</translation>
     </message>
     <message>
-        <source>Back to terminals and projects</source>
-        <translation>返回终端和项目</translation>
+        <source>Back to sessions and projects</source>
+        <translation>返回会话和项目</translation>
     </message>
     <message>
         <source>Grid view</source>
@@ -4191,8 +4191,8 @@
         <translation>还有更多项目。使用“前往…”查找。</translation>
     </message>
     <message>
-        <source>Terminals</source>
-        <translation>终端</translation>
+        <source>Sessions</source>
+        <translation>会话</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4211,24 +4211,24 @@
         <translation>%2 上的 %1</translation>
     </message>
     <message>
-        <source>New terminal on a new branch in %1</source>
-        <translation>在 %1 的新分支上新建终端</translation>
+        <source>New session on a new branch in %1</source>
+        <translation>在 %1 的新分支上新建会话</translation>
     </message>
     <message>
-        <source>New terminal on a new branch</source>
-        <translation>在新分支上新建终端</translation>
+        <source>New session on a new branch</source>
+        <translation>在新分支上新建会话</translation>
     </message>
     <message>
         <source>New %1 in %2</source>
         <translation>在 %2 中启动 %1</translation>
     </message>
     <message>
-        <source>New terminal in %1</source>
-        <translation>在 %1 中新建终端</translation>
+        <source>New session in %1</source>
+        <translation>在 %1 中新建会话</translation>
     </message>
     <message>
-        <source>Close terminals</source>
-        <translation>关闭终端</translation>
+        <source>Close sessions</source>
+        <translation>关闭会话</translation>
     </message>
     <message>
         <source>Remote computer</source>
@@ -4239,8 +4239,8 @@
         <translation>离线</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>终端名称</translation>
+        <source>Session name</source>
+        <translation>会话名称</translation>
     </message>
     <message>
         <source>Shared by %1</source>
@@ -4251,8 +4251,8 @@
         <translation>最小化</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>关闭终端</translation>
+        <source>Close session</source>
+        <translation>关闭会话</translation>
     </message>
     <message>
         <source>Approve this device</source>
@@ -4311,8 +4311,8 @@
         <translation>分支名称</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a terminal starts there.</source>
-        <translation>该分支会有自己的文件夹，并在其中启动一个终端。</translation>
+        <source>The branch gets its own folder, and a session starts there.</source>
+        <translation>该分支会有自己的文件夹，并在其中启动一个会话。</translation>
     </message>
     <message>
         <source>Start</source>
@@ -4365,15 +4365,15 @@
         <translation>退出登录</translation>
     </message>
     <message>
-        <source>Sharing stops. The terminals on this computer keep running.</source>
-        <translation>共享将停止。这台电脑上的终端会继续运行。</translation>
+        <source>Sharing stops. The sessions on this computer keep running.</source>
+        <translation>共享将停止。这台电脑上的会话将继续运行。</translation>
     </message>
 </context>
 <context>
     <name>StageOverview</name>
     <message>
-        <source>The terminals did not load</source>
-        <translation>终端未能加载</translation>
+        <source>The sessions did not load</source>
+        <translation>会话未能加载</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4411,8 +4411,8 @@
         <translation>重启 Kodosi</translation>
     </message>
     <message>
-        <source>Restart it and end its terminals</source>
-        <translation>重启并结束其终端</translation>
+        <source>Restart it and end its sessions</source>
+        <translation>重启并结束其会话</translation>
     </message>
 </context>
 <context>
@@ -4475,8 +4475,8 @@
         <translation>添加文件…</translation>
     </message>
     <message>
-        <source>Terminal</source>
-        <translation>终端</translation>
+        <source>Session</source>
+        <translation>会话</translation>
     </message>
     <message>
         <source>Share…</source>
@@ -4696,8 +4696,8 @@
         <translation>应用</translation>
     </message>
     <message>
-        <source>A terminal on a new branch gets its own folder. Kodosi removes a folder with no changes when its terminal ends.</source>
-        <translation>新分支上的终端会有自己的文件夹。终端结束时，Kodosi 会移除没有改动的文件夹。</translation>
+        <source>A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.</source>
+        <translation>新分支上的会话有自己的文件夹。会话结束时，Kodosi 会移除没有改动的文件夹。</translation>
     </message>
     <message>
         <source>Branch folders</source>
@@ -4715,33 +4715,33 @@
 <context>
     <name>TerminalStage</name>
     <message>
-        <source>Terminal stage, %1</source>
-        <translation>终端区域，%1</translation>
+        <source>Session stage, %1</source>
+        <translation>会话区域，%1</translation>
     </message>
     <message numerus="yes">
-        <source>%n terminals</source>
+        <source>%n sessions</source>
         <translation>
-            <numerusform>%n 个终端</numerusform>
+            <numerusform>%n 个会话</numerusform>
         </translation>
     </message>
     <message>
-        <source>Scroll for more terminals</source>
-        <translation>滚动查看更多终端</translation>
+        <source>Scroll for more sessions</source>
+        <translation>滚动查看更多会话</translation>
     </message>
     <message>
-        <source>Terminal grid, %1</source>
-        <translation>终端网格，%1</translation>
+        <source>Session grid, %1</source>
+        <translation>会话网格，%1</translation>
     </message>
     <message>
-        <source>Terminal grid scroll bar</source>
-        <translation>终端网格滚动条</translation>
+        <source>Session grid scroll bar</source>
+        <translation>会话网格滚动条</translation>
     </message>
 </context>
 <context>
     <name>TerminalTile</name>
     <message>
-        <source>Terminal</source>
-        <translation>终端</translation>
+        <source>Session</source>
+        <translation>会话</translation>
     </message>
     <message>
         <source>%1 is offline</source>
@@ -4756,24 +4756,24 @@
         <translation>离线</translation>
     </message>
     <message>
-        <source>This terminal is not available now.</source>
-        <translation>此终端当前不可用。</translation>
+        <source>This session is not available now.</source>
+        <translation>此会话当前不可用。</translation>
     </message>
     <message>
-        <source>%1 terminal</source>
-        <translation>%1 终端</translation>
+        <source>%1 session</source>
+        <translation>%1 会话</translation>
     </message>
     <message>
-        <source>Renames the terminal</source>
-        <translation>重命名终端</translation>
+        <source>Renames the session</source>
+        <translation>重命名会话</translation>
     </message>
     <message>
         <source>Rename</source>
         <translation>重命名</translation>
     </message>
     <message>
-        <source>Terminal name</source>
-        <translation>终端名称</translation>
+        <source>Session name</source>
+        <translation>会话名称</translation>
     </message>
     <message>
         <source>%1 on %2</source>
@@ -4784,12 +4784,16 @@
         <translation>聊天</translation>
     </message>
     <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
         <source>Actions</source>
         <translation>操作</translation>
     </message>
     <message>
-        <source>Terminal action failed</source>
-        <translation>终端操作失败</translation>
+        <source>Session action failed</source>
+        <translation>会话操作失败</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -4804,12 +4808,12 @@
         <translation>缩放</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>关闭终端</translation>
+        <source>Close session</source>
+        <translation>关闭会话</translation>
     </message>
     <message>
-        <source>The terminal closed.</source>
-        <translation>终端已关闭。</translation>
+        <source>The session closed.</source>
+        <translation>会话已关闭。</translation>
     </message>
     <message>
         <source>Picture sent to %1</source>
@@ -4828,12 +4832,12 @@
         <translation>正在连接</translation>
     </message>
     <message>
-        <source>Connecting terminal</source>
-        <translation>正在连接终端</translation>
+        <source>Connecting to the session</source>
+        <translation>正在连接会话</translation>
     </message>
     <message>
-        <source>The terminal opens when its computer is back.</source>
-        <translation>电脑重新上线后，终端会打开。</translation>
+        <source>The session opens when its computer is back.</source>
+        <translation>电脑重新上线后，会话就会打开。</translation>
     </message>
     <message>
         <source>Waking…</source>
@@ -4844,20 +4848,20 @@
         <translation>唤醒</translation>
     </message>
     <message>
-        <source>The terminal opens when the connection is back.</source>
-        <translation>连接恢复后，终端会打开。</translation>
+        <source>The session opens when the connection is back.</source>
+        <translation>连接恢复后，会话就会打开。</translation>
     </message>
     <message>
-        <source>This terminal is not available</source>
-        <translation>此终端不可用</translation>
+        <source>This session is not available</source>
+        <translation>此会话不可用</translation>
     </message>
     <message>
         <source>Try again</source>
         <translation>重试</translation>
     </message>
     <message>
-        <source>The terminal could not connect again.</source>
-        <translation>终端无法重新连接。</translation>
+        <source>The session could not connect again.</source>
+        <translation>会话无法重新连接。</translation>
     </message>
     <message>
         <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
@@ -5159,9 +5163,9 @@
         <translation>`kodosi host` 命令（进程 %1）仍在运行旧版本。请在它的终端中停止它，然后重新启动。</translation>
     </message>
     <message numerus="yes">
-        <source>The earlier version of Kodosi still runs %n terminals in the background. Restart it to use the update. Its terminals end.</source>
+        <source>The earlier version of Kodosi still runs %n sessions in the background. Restart it to use the update. Its sessions end.</source>
         <translation>
-            <numerusform>旧版 Kodosi 仍在后台运行 %n 个终端。重启它即可使用更新，这些终端会随之结束。</numerusform>
+            <numerusform>旧版 Kodosi 仍在后台运行 %n 个会话。重启它即可使用更新，这些会话将随之结束。</numerusform>
         </translation>
     </message>
     <message>
@@ -5338,8 +5342,8 @@
 <context>
     <name>kodosi::DesktopStateModel</name>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>已打开六个终端。请先最小化一个，再打开新的。</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>已打开六个会话。请先最小化一个，再打开新的。</translation>
     </message>
     <message>
         <source>Kodosi could not save the window preferences.</source>
@@ -5361,8 +5365,8 @@
         <translation>Kodosi 仍在运行</translation>
     </message>
     <message>
-        <source>Your terminals keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>你的终端会继续运行。可从系统托盘打开或退出 Kodosi。</translation>
+        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
+        <translation>你的会话将继续运行。可从系统托盘打开或退出 Kodosi。</translation>
     </message>
 </context>
 <context>
@@ -5463,8 +5467,8 @@
         <translation>Kodosi 仍在启动。</translation>
     </message>
     <message>
-        <source>Terminals could not start.</source>
-        <translation>终端无法启动。</translation>
+        <source>Sessions could not start.</source>
+        <translation>会话无法启动。</translation>
     </message>
     <message>
         <source>The command is too large.</source>
@@ -5495,8 +5499,8 @@
         <translation>终端断开</translation>
     </message>
     <message>
-        <source>The terminal subscription is invalid.</source>
-        <translation>终端订阅无效。</translation>
+        <source>The session subscription is invalid.</source>
+        <translation>会话订阅无效。</translation>
     </message>
     <message>
         <source>The terminal input target is invalid.</source>
@@ -5522,16 +5526,16 @@
 <context>
     <name>kodosi::SessionActionsModel</name>
     <message>
-        <source>The terminal link is invalid.</source>
-        <translation>终端链接无效。</translation>
+        <source>The session link is invalid.</source>
+        <translation>会话链接无效。</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>此终端已不可用。</translation>
+        <source>This session is no longer available.</source>
+        <translation>此会话已不可用。</translation>
     </message>
     <message>
-        <source>Six terminals are open. Minimize one to open another.</source>
-        <translation>已打开六个终端。请先最小化一个，再打开新的。</translation>
+        <source>Six sessions are open. Minimize one to open another.</source>
+        <translation>已打开六个会话。请先最小化一个，再打开新的。</translation>
     </message>
     <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
@@ -5542,20 +5546,20 @@
         <translation>请选择受支持的提供商。</translation>
     </message>
     <message>
-        <source>You cannot do this in the selected terminal.</source>
-        <translation>无法在所选终端中执行此操作。</translation>
+        <source>You cannot do this in the selected session.</source>
+        <translation>无法在所选会话中执行此操作。</translation>
     </message>
     <message>
-        <source>Sign in before you share a terminal.</source>
-        <translation>共享终端前请先登录。</translation>
+        <source>Sign in before you share a session.</source>
+        <translation>共享会话前请先登录。</translation>
     </message>
     <message>
-        <source>Too many terminal links wait to open.</source>
-        <translation>等待打开的终端链接过多。</translation>
+        <source>Too many session links wait to open.</source>
+        <translation>等待打开的会话链接过多。</translation>
     </message>
     <message>
-        <source>Sign in to open the linked terminal.</source>
-        <translation>登录后才能打开链接的终端。</translation>
+        <source>Sign in to open the linked session.</source>
+        <translation>登录后才能打开链接的会话。</translation>
     </message>
 </context>
 <context>
@@ -5612,8 +5616,8 @@
 <context>
     <name>kodosi::ShortcutsModel</name>
     <message>
-        <source>New terminal</source>
-        <translation>新建终端</translation>
+        <source>New session</source>
+        <translation>新建会话</translation>
     </message>
     <message>
         <source>Same agent</source>
@@ -5628,8 +5632,8 @@
         <translation>继续对话</translation>
     </message>
     <message>
-        <source>Close terminal</source>
-        <translation>关闭终端</translation>
+        <source>Close session</source>
+        <translation>关闭会话</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -5644,32 +5648,32 @@
         <translation>详情</translation>
     </message>
     <message>
-        <source>Previous terminal</source>
-        <translation>上一个终端</translation>
+        <source>Previous session</source>
+        <translation>上一个会话</translation>
     </message>
     <message>
-        <source>Next terminal</source>
-        <translation>下一个终端</translation>
+        <source>Next session</source>
+        <translation>下一个会话</translation>
     </message>
     <message>
-        <source>Terminal on the left</source>
-        <translation>左侧终端</translation>
+        <source>Session on the left</source>
+        <translation>左侧会话</translation>
     </message>
     <message>
-        <source>Terminal on the right</source>
-        <translation>右侧终端</translation>
+        <source>Session on the right</source>
+        <translation>右侧会话</translation>
     </message>
     <message>
-        <source>Terminal above</source>
-        <translation>上方终端</translation>
+        <source>Session above</source>
+        <translation>上方会话</translation>
     </message>
     <message>
-        <source>Terminal below</source>
-        <translation>下方终端</translation>
+        <source>Session below</source>
+        <translation>下方会话</translation>
     </message>
     <message>
-        <source>Terminal 1 to 9</source>
-        <translation>终端 1 到 9</translation>
+        <source>Session 1 to 9</source>
+        <translation>会话 1 到 9</translation>
     </message>
     <message>
         <source>Go to</source>
@@ -5768,35 +5772,35 @@
 <context>
     <name>kodosi::TerminalNotifications</name>
     <message>
-        <source>Terminal</source>
-        <translation>终端</translation>
+        <source>Session</source>
+        <translation>会话</translation>
     </message>
 </context>
 <context>
     <name>kodosi::TerminalSurfaceController</name>
     <message>
-        <source>The selected terminal is invalid.</source>
-        <translation>所选终端无效。</translation>
+        <source>The selected session is invalid.</source>
+        <translation>所选会话无效。</translation>
     </message>
     <message>
-        <source>This terminal is no longer available.</source>
-        <translation>此终端已不可用。</translation>
+        <source>This session is no longer available.</source>
+        <translation>此会话已不可用。</translation>
     </message>
     <message>
-        <source>This terminal can no longer be shown.</source>
-        <translation>此终端已无法显示。</translation>
+        <source>This session can no longer be shown.</source>
+        <translation>此会话已无法显示。</translation>
     </message>
     <message>
-        <source>The terminal could not connect (%1).</source>
-        <translation>终端无法连接（%1）。</translation>
+        <source>The session could not connect (%1).</source>
+        <translation>会话无法连接（%1）。</translation>
     </message>
     <message>
-        <source>This terminal was replaced or closed.</source>
-        <translation>此终端已被替换或关闭。</translation>
+        <source>This session was replaced or closed.</source>
+        <translation>此会话已被替换或关闭。</translation>
     </message>
     <message>
-        <source>The terminal could not connect.</source>
-        <translation>终端无法连接。</translation>
+        <source>The session could not connect.</source>
+        <translation>会话无法连接。</translation>
     </message>
     <message>
         <source>The terminal&apos;s screen did not arrive in time.</source>
@@ -5830,8 +5834,8 @@
         <translation>Kodosi 无法保留要粘贴的图片。</translation>
     </message>
     <message>
-        <source>Kodosi could not open the terminal link.</source>
-        <translation>Kodosi 无法打开终端链接。</translation>
+        <source>Kodosi could not open the link.</source>
+        <translation>Kodosi 无法打开链接。</translation>
     </message>
 </context>
 <context>

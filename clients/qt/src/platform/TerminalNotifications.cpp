@@ -74,7 +74,7 @@ void TerminalNotifications::apply(const QJsonObject& event)
     auto title = notificationPlainText(event.value(QStringLiteral("title")).toString(), 160);
     auto body = notificationPlainText(event.value(QStringLiteral("body")).toString(), 240);
     if (title.isEmpty())
-        title = tr("Terminal");
+        title = tr("Session");
     if (body.isEmpty())
         body = notificationPlainText(sessionId, 160);
     post({ .sessionId = sessionId,

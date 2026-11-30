@@ -1792,7 +1792,7 @@ impl LocalActor {
                 let result = if self.at_prompt(self.live_program().as_deref()) {
                     self.enqueue(Bytes::from(format!("{}{command}\r", self.clear_line)), None)
                 } else {
-                    Err(Error::Refused(text!("This terminal runs a program.")))
+                    Err(Error::Refused(text!("This session runs a program.")))
                 };
                 if result.is_ok() {
                     self.typed_line = Some(TypedLine::now());
@@ -2108,7 +2108,7 @@ impl LocalActor {
     ) -> Option<Text> {
         if authorization.is_cancelled() || reply.is_closed() {
             drop(reply.send(Err(text!(
-                "This terminal connection is no longer authorized."
+                "This connection to the session is no longer authorized."
             ))));
             return None;
         }
@@ -2189,7 +2189,7 @@ impl LocalActor {
                 .map_err(Error::from),
             TerminalControl::Close => {
                 self.host_stop_reply = Some(reply);
-                return Some(text!("The terminal was closed."));
+                return Some(text!("The session was closed."));
             }
             TerminalControl::Canvas { request } => {
                 if request == crate::canvas::CanvasRequest::ShowScreen && !self.owns(connection_id)
@@ -2265,11 +2265,11 @@ impl LocalActor {
         let mut host_open = true;
         let reason = loop {
             if self.cancellation.is_cancelled() {
-                break text!("The terminal stopped.");
+                break text!("The session stopped.");
             }
             let input = self.pending_input();
             let kept_up = tokio::select! {
-                () = self.cancellation.cancelled() => break text!("The terminal stopped."),
+                () = self.cancellation.cancelled() => break text!("The session stopped."),
                 command = self.commands.recv() => match command {
                     Some(command) => { if let Some(reason) = self.command(command).await { break reason; } false }
                     None => break text!("Kodosi stopped."),
@@ -2284,7 +2284,7 @@ impl LocalActor {
                 },
                 Some(saved) = self.saving.join_next(), if !self.saving.is_empty() => { if let Ok(saved) = saved { self.paste_saved(saved).await; } false }
                 transfer = self.reader.transfer(&mut buffer, input.as_deref()) => match transfer {
-                    Ok(Transfer::Read(0)) => break text!("The terminal ended."),
+                    Ok(Transfer::Read(0)) => break text!("The session ended."),
                     Ok(Transfer::Read(count)) => {
                         let writer = self.pty.foreground_process_group();
                         let count = self.reader.read_rest(&mut buffer, count, NEXT_PIECE, REST_OF_WRITE).await;
@@ -2292,7 +2292,7 @@ impl LocalActor {
                         false
                     }
                     Ok(Transfer::Wrote(count)) => { self.wrote(count); false }
-                    Err(error) if error.raw_os_error() == Some(5) => break text!("The terminal ended."),
+                    Err(error) if error.raw_os_error() == Some(5) => break text!("The session ended."),
                     Err(error) => break Text::plain(error.to_string()),
                 },
                 () = tokio::time::sleep_until(upkeep) => { if let Some(reason) = self.maintain().await { break reason; } true }

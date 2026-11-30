@@ -105,7 +105,7 @@ Item {
             widths: root.terminals.map(session => root.chipWidth(session.name, root.form(session).length > 0 ? 14 : 0))
             count: root.shown(widths, width - 34)
             needs: hidden.some(session => root.need(session) <= 1)
-            addName: qsTr("New terminal")
+            addName: qsTr("New session")
             addIdentifier: "dosi.marks.new"
             addsTerminal: true
             onAdd: root.newTerminalRequested()
@@ -264,7 +264,7 @@ Item {
         activeFocusOnTab: true
         objectName: projects ? "dosi.marks.project.more" : "dosi.marks.more"
         Accessible.id: objectName
-        Accessible.name: projects ? qsTr("%n more projects", "", values.length) : qsTr("%n more terminals", "", values.length)
+        Accessible.name: projects ? qsTr("%n more projects", "", values.length) : qsTr("%n more sessions", "", values.length)
         ToolTip.visible: hovered && !open
         ToolTip.text: Accessible.name
         ToolTip.delay: Tip.delay

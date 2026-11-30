@@ -133,7 +133,7 @@ void RuntimeBridge::startAsync(std::function<void(Result)> completion)
                     } else {
                         current->m_activeGeneration.store(0, std::memory_order_release);
                         if (refusal.message.isEmpty())
-                            refusal.message = tr("Terminals could not start.");
+                            refusal.message = tr("Sessions could not start.");
                         completion(std::unexpected(std::move(refusal)));
                     }
                 }, Qt::QueuedConnection);
@@ -269,7 +269,7 @@ RuntimeBridge::Result RuntimeBridge::subscriptionCommand(const TerminalSubscript
     const auto id = subscription.subscriptionId.toUtf8();
     if (!validIdentifier(session) || !validIdentifier(id)) {
         return std::unexpected(failure(KODOSI_FFI_DESER_FAILED,
-            tr("The terminal subscription is invalid.")));
+            tr("The session subscription is invalid.")));
     }
     return terminalOperationResult(command(m_handle.load(std::memory_order_acquire), session.constData(),
                                        id.constData(), subscription.generation),

@@ -12,7 +12,7 @@ anderes angegeben ist.
 damit du dich anmelden kannst. In einem Terminal erhältst du mit `kodosi auth login` einen
 Gerätecode, den du in einem beliebigen Browser eingeben kannst.
 
-Lokale Terminals funktionieren auch ohne Anmeldung. Melde dich an, um deine anderen Computer zu
+Lokale Sessions funktionieren auch ohne Anmeldung. Melde dich an, um deine anderen Computer zu
 verbinden, Freunde hinzuzufügen und Projekte zu nutzen.
 
 ## 2. Einen Agent starten
@@ -25,13 +25,13 @@ Prompt ein und drücke die Eingabetaste. Kodosi tippt den Startbefehl in eine ne
 
 Ist ein Agent noch nicht installiert, zeigt der Launcher den passenden Installationsbefehl an.
 
-### Terminals schnell öffnen
+### Sessions schnell öffnen
 
-- Drücke ⌘D (Strg+Umschalt+O unter Linux und Windows) für eine normale Shell im Ordner des
-  ausgewählten Terminals.
-- Drücke ⌘T (Strg+Umschalt+T), um ein neues Terminal mit demselben Agent, demselben Konto und
-  denselben Einstellungen wie im ausgewählten Terminal zu öffnen.
-- Klicke in der Seitenleiste auf den `+`-Button neben einem Ordner, um ein weiteres Terminal mit
+- Drücke ⌘D (Strg+Umschalt+O unter Linux und Windows) für eine normale Shell im Ordner der
+  ausgewählten Session.
+- Drücke ⌘T (Strg+Umschalt+T), um eine neue Session mit demselben Agent, demselben Konto und
+  denselben Einstellungen wie in der ausgewählten Session zu öffnen.
+- Klicke in der Seitenleiste auf den `+`-Button neben einem Ordner, um eine weitere Session mit
   dem Agent zu starten, der dort bereits läuft, mit demselben Konto und denselben Einstellungen
   (oder eine normale Shell, falls dort keiner läuft).
 
@@ -40,9 +40,9 @@ Ist ein Agent noch nicht installiert, zeigt der Launcher den passenden Installat
 Die Kurzbefehle entsprechen den Ghostty-Standards und lassen sich unter **Einstellungen ›
 Kurzbefehle** anpassen:
 
-- ⌘1 bis ⌘9 (Alt+1 bis Alt+9 unter Linux und Windows): nach Position zu einem Terminal wechseln.
-- ⌥⌘ + Pfeiltasten (Strg+Alt + Pfeiltasten): zum benachbarten Terminal wechseln.
-- ⌘W: das ausgewählte Terminal schließen.
+- ⌘1 bis ⌘9 (Alt+1 bis Alt+9 unter Linux und Windows): nach Position zu einer Session wechseln.
+- ⌥⌘ + Pfeiltasten (Strg+Alt + Pfeiltasten): zur benachbarten Session wechseln.
+- ⌘W: die ausgewählte Session schließen.
 - ⌘↑ und ⌘↓: in zsh und aktuellem bash zwischen Shell-Prompts springen (nicht in der mit macOS
   gelieferten bash 3.2).
 
@@ -69,7 +69,7 @@ Kurzbefehle** anpassen:
   Neustart das Modell, den Denkaufwand, den Schnellmodus und (bei unterstützten Agents) die
   Berechtigungen wechseln. Kodosi sendet dafür den eigenen Slash-Befehl des Agents, sobald der
   laufende Schritt abgeschlossen ist. Beachte, dass Claude Code Änderungen an Modell, Denkaufwand
-  und Schnellmodus auch für künftige Sitzungen speichert.
+  und Schnellmodus auch für künftige Unterhaltungen speichert.
 
 ### Links, Bilder, Worktrees und Designs
 
@@ -82,18 +82,18 @@ Dateipfade und `localhost`-URLs von entfernten Computern.
 
 Um einem Agent einen Screenshot oder ein Bild zu zeigen, füge es mit ⌘V ein (Strg+Umschalt+V unter
 Linux und Windows oder **Einsetzen** auf dem iPhone). Kodosi speichert die Datei auf dem Computer,
-auf dem das Terminal läuft, und fügt den Dateipfad ein, sodass der Agent sie anhängen kann; bei
-entfernten Terminals wird dabei der Übertragungsfortschritt angezeigt. Die eigene
+auf dem die Session läuft, und fügt den Dateipfad ein, sodass der Agent sie anhängen kann; bei
+entfernten Sessions wird dabei der Übertragungsfortschritt angezeigt. Die eigene
 Einfüge-Tastenkombination eines Agents (etwa Strg+V in Claude Code) liest weiterhin die
 Zwischenablage des Computers, auf dem der Agent läuft.
 
 Um einem Agent eine eigene Kopie eines Git-Repositorys zu geben, fahre in der Seitenleiste über den
-Repository-Ordner, klicke auf den Branch-Button und gib einen Branch-Namen ein. Kodosi öffnet das
-Terminal in einem neuen Git-Worktree und entfernt diesen beim Schließen des Terminals automatisch
+Repository-Ordner, klicke auf den Branch-Button und gib einen Branch-Namen ein. Kodosi öffnet die
+Session in einem neuen Git-Worktree und entfernt diesen beim Schließen der Session automatisch
 wieder, wenn nichts geändert wurde. Wo Worktrees gespeichert werden, legst du unter **Einstellungen
 › Terminal** fest.
 
-Die Kopfzeile des Terminals zeigt, wie viele Zeilen der Branch hinzugefügt und entfernt hat. Klicke
+Die Kopfzeile der Session zeigt, wie viele Zeilen der Branch hinzugefügt und entfernt hat. Klicke
 auf die Zahlen, um die Änderungen im Canvas zu sehen.
 
 Jedes Terminal ist hell oder dunkel wie Kodosi auf seinem Host-Computer, und zwar auf allen
@@ -106,10 +106,10 @@ unter **Einstellungen › Terminal**.
 
 Wenn du angemeldet bist, öffnest du mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto
 dein eigenes Notizbuch über dem Fenster. Auf einem Smartphone findest du es unter **Mehr**; damit es
-in der Leiste neben **Terminals** steht, wähle es unter **Einstellungen › Neben Terminals**. Auf
+in der Leiste neben **Sessions** steht, wähle es unter **Einstellungen › Neben Sessions**. Auf
 einem iPad oder Android-Tablet ist es die erste Zeile in den **Einstellungen**. Deine Notizen
 gehören nur dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf deinen Geräten synchron, und
-niemand, mit dem du ein Terminal oder ein Projekt teilst, kann sie sehen.
+niemand, mit dem du eine Session oder ein Projekt teilst, kann sie sehen.
 
 - **Tage** hat für jeden Tag eine Seite. Schreib in die erste Zeile, wofür der Tag da ist, und
   darunter deine Aufgaben; mit der Wochenleiste unten wechselst du zwischen den Tagen. Offene
@@ -124,20 +124,20 @@ niemand, mit dem du ein Terminal oder ein Projekt teilst, kann sie sehen.
 - Auf einer **Prompts**-Seite schreibst du einen Namen und darunter den Prompt, mit einer Leerzeile
   zwischen den Prompts. Klicke auf die Kopieren-Taste neben einem Namen oder drücke ⌘C (Strg+C),
   wenn nichts ausgewählt ist, um den Prompt zu kopieren. Das Notizbuch schließt sich, damit du ihn
-  direkt ins Terminal einfügen kannst.
+  direkt in die Session einfügen kannst.
 - Auf dem iPad und auf Android-Tablets schreibst du mit einem Stift in den leeren Teil einer Seite.
 
 ### Schließen, Beenden und macOS-Berechtigungen
 
-Jedes Terminal ist eine echte Shell auf seinem Host-Computer. **Minimieren** blendet ein Terminal
-aus, lässt es aber weiterlaufen; **Schließen** beendet die Shell samt ihren Kindprozessen. Wenn du
-das App-Fenster schließt, laufen Kodosi und deine Terminals in der Menüleiste oder im Infobereich
+Jede Session ist eine echte Shell auf ihrem Host-Computer. **Minimieren** blendet eine Session
+aus, lässt sie aber weiterlaufen; **Schließen** beendet die Shell samt ihren Kindprozessen. Wenn du
+das App-Fenster schließt, laufen Kodosi und deine Sessions in der Menüleiste oder im Infobereich
 weiter (außer auf Linux-Desktops ohne Infobereich, wo das Schließen des Fensters Kodosi beendet).
 Das Verhalten beim Schließen des Fensters kannst du in den **Einstellungen** ändern.
 
-Wenn du Kodosi beendest, werden deine Terminals gestoppt, und Kodosi speichert ihren
+Wenn du Kodosi beendest, werden deine Sessions gestoppt, und Kodosi speichert ihren
 Bildschirminhalt lokal auf deinem Computer (niemals auf dem Server). Beim nächsten Start öffnet
-Kodosi deine Terminals wieder in denselben Ordnern, Projekten und an denselben Positionen auf der
+Kodosi deine Sessions wieder in denselben Ordnern, Projekten und an denselben Positionen auf der
 Bühne, mit dem bisherigen Bildschirminhalt und Verlauf über einem neuen Prompt (unter Windows musst
 du dafür nach oben scrollen). Claude Code, Codex und Copilot CLI setzen ihre Unterhaltungen
 automatisch fort und behalten unter macOS und Linux außerdem das gewählte Modell, den Denkaufwand,
@@ -149,7 +149,7 @@ Kodosi installiert Updates selbst, solange niemand es benutzt, kein Agent besch�
 keinem Terminal ein anderes Programm läuft. Um den Zeitpunkt selbst zu wählen, schalte **Automatisch
 aktualisieren** unter **Einstellungen › Allgemein** aus. Startest du für ein Update selbst neu,
 machen Agenten, die mitten in einer Aufgabe waren, danach weiter. Nach jedem anderen Halt wartet ein
-solcher Agent, bis du in seinem Terminal auf **Weiter** drückst.
+solcher Agent, bis du in seiner Session auf **Weiter** drückst.
 
 Unter macOS erben Programme in Kodosi die macOS-Berechtigungen, die du Kodosi erteilt hast, genau
 wie in jeder anderen Terminal-App. Blockiert macOS ein Programm beim Ändern einer anderen App,
@@ -160,7 +160,7 @@ Bildschirm erfassen.
 
 ## 3. Sehen, welcher Agent dich braucht
 
-Das Symbol jedes Terminals zeigt seinen aktuellen Status an:
+Das Symbol jeder Session zeigt ihren aktuellen Status an:
 
 | Anzeige | Bedeutung |
 | --- | --- |
@@ -169,18 +169,18 @@ Das Symbol jedes Terminals zeigt seinen aktuellen Status an:
 | Grüner Haken | Fertig. |
 | Gelbes Warndreieck | Fehlgeschlagen. |
 
-Haken und Warndreieck verschwinden, sobald du das Terminal auf einem beliebigen Gerät öffnest.
+Haken und Warndreieck verschwinden, sobald du die Session auf einem beliebigen Gerät öffnest.
 
-Wenn ein Terminal zu warten beginnt, fertig wird oder fehlschlägt, benachrichtigt dich Kodosi
+Wenn eine Session zu warten beginnt, fertig wird oder fehlschlägt, benachrichtigt dich Kodosi
 einmal auf dem Gerät, das du gerade nutzt:
 
 - Ist Kodosi im Fokus, siehst du lediglich die Statusanzeige.
 - Arbeitest du am Computer in einer anderen App, zeigt Kodosi dort eine Desktop-Mitteilung an.
 - Bist du an keinem deiner Computer aktiv, schickt Kodosi eine Push-Mitteilung an dein Smartphone.
-  Wenn ein wartendes Terminal noch ungesehen ist, sobald du deinen Computer verlässt, wird die
+  Wenn eine wartende Session noch ungesehen ist, sobald du deinen Computer verlässt, wird die
   Mitteilung dann an dein Smartphone weitergeleitet.
 
-Nur wartende Terminals spielen einen Benachrichtigungston ab. In den **Einstellungen** kannst du
+Nur wartende Sessions spielen einen Benachrichtigungston ab. In den **Einstellungen** kannst du
 Mitteilungen pro Gerät stummschalten. Programme melden ihren Status über das
 [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) oder
 standardmäßige Terminal-Fortschrittssequenzen; Programme ohne Statusmeldung zeigen einfach keine
@@ -188,8 +188,8 @@ Anzeige.
 
 ### Chat-Ansicht
 
-Terminals mit Claude Code sowie über Kodosi gestartete Sitzungen mit Codex oder Copilot CLI bieten
-in der Kopfzeile des Terminals zusätzlich eine **Chat**-Ansicht. Der Chat zeigt deine Nachrichten,
+Sessions mit Claude Code sowie über Kodosi gestartete Sessions mit Codex oder Copilot CLI bieten
+in der Kopfzeile der Session zusätzlich eine **Chat**-Ansicht. Der Chat zeigt deine Nachrichten,
 die Antworten und Tool-Aktivitäten des Agents sowie offene Rückfragen mit anklickbaren
 Antwort-Buttons. Du kannst direkt im Chat antworten oder den Agent stoppen; gibst du während einer
 Rückfrage eigenen Text ein, erfährt der Agent, was er stattdessen tun soll. Alles, was du im Chat
@@ -197,7 +197,7 @@ machst, passiert zugleich im zugrunde liegenden Terminal.
 
 Tippe im Chat `@`, um einen anderen deiner laufenden Agents zu erwähnen, damit die beiden
 miteinander sprechen können: Kodosi sagt dem Agent des Chats, wer das ist und wie er ihm schreiben
-kann. Um die Arbeit eines Agents an den Agent des Chats zu übergeben, ziehe dessen Terminal auf den
+kann. Um die Arbeit eines Agents an den Agent des Chats zu übergeben, ziehe dessen Session auf den
 Chat und wähle **Übergeben**, oder halte den Agent auf dem Smartphone in der `@`-Liste gedrückt. Der
 Agent des Chats liest die Unterhaltung des anderen Agents und setzt die Arbeit fort; der andere
 Agent bekommt keine Nachricht.
@@ -215,9 +215,9 @@ umgewandelt, und kein Ton verlässt es.
 ## 4. Sehen, was ein Agent auf dem Canvas zeigt
 
 Agents können HTML-Seiten, Markdown, Bilder, PDFs, Office-Dokumente, Tabellen, Präsentationen oder
-laufende Web-Apps auf einem **Canvas** neben dem Terminal anzeigen und einen geteilten Browser
+laufende Web-Apps auf einem **Canvas** neben der Session anzeigen und einen geteilten Browser
 steuern. Standardmäßig öffnet sich das Canvas automatisch, sobald der Agent etwas anzeigt oder
-aktualisiert, während du das Terminal ansiehst (außer du hast es geschlossen). Um es nur selbst zu
+aktualisiert, während du die Session ansiehst (außer du hast es geschlossen). Um es nur selbst zu
 öffnen, schalte **Canvas automatisch öffnen** unter **Einstellungen › Allgemein** aus.
 
 Claude Code, Copilot CLI und Antigravity CLI wissen auch dann, wie sie das Canvas nutzen, wenn du
@@ -225,23 +225,23 @@ sie manuell startest, und Codex, Cursor und OpenCode wissen es, wenn Kodosi sie 
 unter macOS und Linux). Jedem anderen Agent kannst du sagen, dass er `kodosi skill canvas`
 ausführen soll.
 
-Sobald das Canvas Inhalte hat, erscheinen in der Kopfzeile des Terminals Buttons für **Dateien**
+Sobald das Canvas Inhalte hat, erscheinen in der Kopfzeile der Session Buttons für **Dateien**
 und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
 
-- Klicke auf einen der beiden Buttons, um das Canvas neben dem Terminal zu öffnen.
-- Klicke auf **Mehr Platz**, damit das Canvas die Bühne einnimmt und das Terminal klein in einer
+- Klicke auf einen der beiden Buttons, um das Canvas neben der Session zu öffnen.
+- Klicke auf **Mehr Platz**, damit das Canvas die Bühne einnimmt und die Session klein in einer
   Ecke bleibt.
 - Schließe einen Bereich über das `×` auf seinem Button und öffne ihn mit `+` wieder.
 - Öffne den Browser manuell über **Browser öffnen** im Aktionen-Menü oder füge Dateien über
   **Datei hinzufügen…** (oder per Drag-and-drop auf das Canvas) hinzu, wodurch die Datei auch in
-  den Ordner des Terminals kopiert wird.
-- Auf dem iPhone befindet sich der Canvas-Button in der Leiste des Terminals, und ein Banner meldet
+  den Ordner der Session kopiert wird.
+- Auf dem iPhone befindet sich der Canvas-Button in der Leiste der Session, und ein Banner meldet
   neue oder aktualisierte Einträge mit einem **Öffnen**-Button.
 
 ### Live-Dokumente und Seiten
 
 - Dokumente (`.docx`), Tabellen (`.xlsx`), Präsentationen (`.pptx`), PDFs und Textdateien sind
-  live: Du, alle anderen im Terminal und der Agent könnt sie gleichzeitig bearbeiten, während sie
+  live: Du, alle anderen in der Session und der Agent könnt sie gleichzeitig bearbeiten, während sie
   normale Dateien auf der Festplatte bleiben. Enthält ein Dokument nachverfolgte Änderungen, bietet
   die Symbolleiste eine Funktion zum Annehmen oder Ablehnen. Unter **Einstellungen › Dokumente**
   kannst du einzelne Ansichten ein- und ausschalten, zwischen Seitenansicht und fließendem Text
@@ -266,10 +266,10 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   wieder, sobald du ihn wieder verwendest oder der Agent darauf zugreift. Wenn du auf einem
   Computer zum ersten Mal einen geteilten Browser öffnest, lädt Kodosi automatisch den Kodosi
   Browser herunter, deshalb dauert es einen Moment.
-- Um deine bestehenden Browser-Anmeldungen in privaten Terminals weiterzuverwenden, klicke unter
+- Um deine bestehenden Browser-Anmeldungen in privaten Sessions weiterzuverwenden, klicke unter
   **Einstellungen › Browser** neben dem jeweiligen Browser auf **Kopieren**. Mit **Entfernen**
   löschst du die kopierten Daten wieder, und **Alle entfernen** löscht sämtliche Anmeldungen und
-  Websitedaten in privaten Terminals. Wenn macOS den Zugriff auf die Daten eines Browsers
+  Websitedaten in privaten Sessions. Wenn macOS den Zugriff auf die Daten eines Browsers
   einschränkt (etwa bei Safari), klicke neben dem Browser auf **Erlauben…**, um
   Festplattenvollzugriff zu gewähren.
 - Ebenfalls unter **Einstellungen › Browser**: Mit **Formularvorhersagen von Google** kann der
@@ -278,8 +278,8 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   erscheint, etwa ein YouTube-Video, dort erkennen. Beide bleiben ausgeschaltet, bis du sie
   einschaltest. Wenn du eine davon änderst, startet der Kodosi Browser neu, und seine offenen Seiten
   laden neu.
-- Alle Personen mit Zugriff auf ein Terminal sehen dessen Canvas und teilen sich den Browser. Beim
-  Schließen des Terminals werden das Canvas geleert und die Browser-Anmeldungen geteilter Terminals
+- Alle Personen mit Zugriff auf eine Session sehen deren Canvas und teilen sich den Browser. Beim
+  Schließen der Session werden das Canvas geleert und die Browser-Anmeldungen geteilter Sessions
   verworfen.
 
 ### Der Bildschirm eines Computers
@@ -300,7 +300,7 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
     steuern, und solange Windows um die Zustimmung eines Administrators bittet, erscheint der
     Bildschirm als gesperrt. Das Symbol, das zeigt, wer zusieht, kann sich hinter dem ^ in der
     Taskleiste verbergen, bis du es anheftest.
-- Wähle im Aktionen-Menü eines Terminals auf diesem Computer **Bildschirm öffnen**, oder lass seinen
+- Wähle im Aktionen-Menü einer Session auf diesem Computer **Bildschirm öffnen**, oder lass ihren
   Agent `kodosi show screen` ausführen. Such dir über dem Bildschirm ein anderes Display oder, auf
   einem Mac, ein einzelnes Fenster aus, zoome mit zwei Fingern hinein, und zeige, klicke und tippe,
   als säßest du am Computer. Kurzbefehle richten sich nach dem Buchstaben, den du drückst, und ⌘
@@ -309,7 +309,7 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
 - Kann der Bildschirm nicht erscheinen, sagt er in einer Zeile, warum: Der Computer ist gesperrt, im
   Ruhezustand oder offline, ein anderes Konto ist darauf aktiv, oder das Teilen ist aus. Sobald sich
   das ändert, erscheint er von selbst wieder.
-- Nur deine eigenen Geräte sehen den Bildschirm, auch in einem Terminal, das du mit Freunden teilst.
+- Nur deine eigenen Geräte sehen den Bildschirm, auch in einer Session, die du mit Freunden teilst.
   Solange jemand zusieht, zeigt die Menüleiste oder der Infobereich des Computers, welche Geräte
   zusehen, mit einem Button, der das Teilen beendet, bis jemand am Computer es wieder einschaltet.
 
@@ -322,12 +322,12 @@ Modell und Denkaufwand legst du unter **Einstellungen › Dosi** fest.
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../media/dosi-still.webp">
-    <img src="../media/dosi.webp" width="900" alt="Auf die Frage, wo du gebraucht wirst, prüft Dosi die Terminals, meldet, dass checkout auf eine Freigabe wartet, und fragt, ob es sie erlauben soll.">
+    <img src="../media/dosi.webp" width="900" alt="Auf die Frage, wo du gebraucht wirst, prüft Dosi die Sessions, meldet, dass checkout auf eine Freigabe wartet, und fragt, ob es sie erlauben soll.">
   </picture>
 </p>
 
 Frag Dosi, was deine Aufmerksamkeit braucht, oder beauftrage es direkt mit einer Aufgabe. Dosi kann
-deine Terminals und Projekte prüfen, Rückfragen beantworten, Terminals starten oder schließen und
+deine Sessions und Projekte prüfen, Rückfragen beantworten, Sessions starten oder schließen und
 Nachrichten weiterleiten. Steht eine Entscheidung an, zeigt Dosi Auswahlbuttons zusammen mit einem
 Eingabefeld für eine Antwort in eigenen Worten.
 
@@ -350,25 +350,25 @@ auf **Freigeben** und gib den Code ein, oder scanne ihn mit einem freigegebenen 
 
 Ein Smartphone oder Tablet fügst du mit einem einzigen Scan hinzu: Öffne auf einem freigegebenen
 Computer die **Einstellungen**, klicke unter **Gerät hinzufügen** auf **Code anzeigen** und scanne
-den Code mit dem neuen Gerät. Nach der Freigabe erscheinen die Terminals all deiner Computer auf
+den Code mit dem neuen Gerät. Nach der Freigabe erscheinen die Sessions all deiner Computer auf
 jedem Gerät.
 
-### Terminals auf anderen Computern starten
+### Sessions auf anderen Computern starten
 
-Um ein Terminal auf einem anderen Computer zu starten, wähle diesen rechts in der Leiste des
+Um eine Session auf einem anderen Computer zu starten, wähle diesen rechts in der Leiste des
 Launchers aus. Das Ordnermenü listet dann die zuletzt genutzten Ordner dieses Rechners auf, und
 über **Ordner auswählen…** durchsuchst du sein Home-Verzeichnis. Auf dem iPhone und iPad tippst du
-auf `+` unter **Terminals** oder neben einem bestimmten Computer. Auf dem Zielcomputer muss Kodosi
+auf `+` unter **Sessions** oder neben einem bestimmten Computer. Auf dem Zielcomputer muss Kodosi
 geöffnet sein (oder `kodosi host` in einem Terminal laufen).
 
-Wenn zwei deiner Geräte einander direkt erreichen können, läuft der Terminal- und
+Wenn zwei deiner Geräte einander direkt erreichen können, läuft der Session- und
 Browser-Datenverkehr für geringere Latenz direkt zwischen ihnen (Peer-to-Peer). In einem lokalen
 Netzwerk fragen macOS, iOS und Android einmal nach der Berechtigung für das lokale Netzwerk; lehnst
 du sie ab, läuft der Verkehr ersatzweise über den Relay-Server.
 
 ### Ruhezustand und wach bleiben
 
-Ein Computer geht nicht von selbst in den Ruhezustand, während ein Agent in einem seiner Terminals
+Ein Computer geht nicht von selbst in den Ruhezustand, während ein Agent in einer seiner Sessions
 arbeitet, und er kann einige Minuten nach dem Ende seiner Agenten wieder in den Ruhezustand gehen.
 Ein Agent, der auf deine Antwort wartet, hält ihn nicht wach. Um das zu ändern, wähle im Menü neben
 deinem Konto **Meine Rechner**, wähle den Computer und stelle **Wach bleiben** ein: **Während
@@ -380,15 +380,15 @@ wach, während Agenten arbeiten. Du kannst einen Computer weiterhin selbst in de
 versetzen.
 
 Um einen anderen deiner Computer in den Ruhezustand zu versetzen, klicke in **Meine Rechner** bei
-ihm auf **Ruhezustand…** (auf einem Smartphone auf seiner Seite). Seine Terminals pausieren, bis er
+ihm auf **Ruhezustand…** (auf einem Smartphone auf seiner Seite). Seine Sessions pausieren, bis er
 wieder aufwacht. Wenn ihn danach nichts mehr wecken könnte, sagt Kodosi es dir vorher. **Meine
 Rechner** zeigt auch die Agenten, die jeder Computer hat.
 
 ### Einen Computer aufwecken
 
 Um einen Computer aus dem Ruhezustand aufzuwecken, klicke in **Meine Rechner** bei ihm (auf einem
-Smartphone auf seiner Seite), in einem seiner Terminals oder in der Computerliste eines neuen
-Terminals auf **Aufwecken**. Das Wecksignal muss aus dem Netzwerk des schlafenden Computers kommen.
+Smartphone auf seiner Seite), in einer seiner Sessions oder in der Computerliste einer neuen
+Session auf **Aufwecken**. Das Wecksignal muss aus dem Netzwerk des schlafenden Computers kommen.
 Kodosi sendet es von dem Gerät, das du gerade benutzt, wenn es im selben Netzwerk ist, und sonst von
 einem anderen deiner Computer dort, der wach ist. Ein iPhone oder iPad bittet immer einen deiner
 Computer darum.
@@ -429,27 +429,27 @@ vor dem Absenden der Anfrage bestätigt.
 
 <p align="center"><img src="../media/friends.webp" width="900" alt="Die Seite Freunde mit zwei verifizierten Freunden."></p>
 
-### Ein Terminal teilen
+### Eine Session teilen
 
-Öffne das Aktionen-Menü in der Kopfzeile eines Terminals, klicke auf **Teilen** und wähle Freunde
+Öffne das Aktionen-Menü in der Kopfzeile einer Session, klicke auf **Teilen** und wähle Freunde
 oder Projekte aus. Alle Personen, mit denen du teilst, erhalten die volle Kontrolle mit deinen
-Betriebssystemrechten auf diesem Computer. Deine übrigen Terminals bleiben privat. Du kannst von
-jedem deiner Geräte aus teilen, auch vom Handy, solange der Computer, auf dem das Terminal läuft,
+Betriebssystemrechten auf diesem Computer. Deine übrigen Sessions bleiben privat. Du kannst von
+jedem deiner Geräte aus teilen, auch vom Handy, solange der Computer, auf dem die Session läuft,
 online ist. Kodosi fragt dich jedes Mal, bevor jemand Neues Zugang bekommt.
 
 ### Projekte
 
-Ein Projekt bündelt Terminals aus beliebigen Ordnern und von beliebigen Computern zusammen mit
-einem gemeinsamen Chat und einer Aufgabenliste. Klicke auf `+` neben **Projekte**, starte Terminals
+Ein Projekt bündelt Sessions aus beliebigen Ordnern und von beliebigen Computern zusammen mit
+einem gemeinsamen Chat und einer Aufgabenliste. Klicke auf `+` neben **Projekte**, starte Sessions
 direkt im Projekt (oder teile bestehende hinein) und lade Freunde ein, sobald du bereit bist.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einem geteilten Terminal und einer Unterhaltung zwischen Menschen und Agents."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einer geteilten Session und einer Unterhaltung zwischen Menschen und Agents."></p>
 
-- Ein Terminal in einem Projekt steht den Mitgliedern offen, die mit seinem Besitzer befreundet
-  sind, und jedes Mitglied kann seine eigenen teilen. Teilt dort jemand Terminals, mit dem du noch
+- Eine Session in einem Projekt steht den Mitgliedern offen, die mit ihrem Besitzer befreundet
+  sind, und jedes Mitglied kann seine eigenen teilen. Teilt dort jemand Sessions, mit dem du noch
   nicht befreundet bist, zeigt das Projekt das an und bietet an, die Person hinzuzufügen. Wer später
-  beitritt, sieht sofort den gesamten Chatverlauf und die Terminals seiner Freunde. Dateien
-  verbleiben auf dem jeweiligen Host-Computer des Terminals.
+  beitritt, sieht sofort den gesamten Chatverlauf und die Sessions seiner Freunde. Dateien
+  verbleiben auf dem jeweiligen Host-Computer der Session.
 - Erstelle offene Aufgaben, übernimm sie, gib sie wieder frei, schließe sie mit einer kurzen
   Zusammenfassung ab oder öffne sie erneut.
 - Verknüpfe GitHub- oder Gitea-Repositorys, um Issues mit Aufgaben zu synchronisieren: Änderungen
@@ -457,13 +457,13 @@ direkt im Projekt (oder teile bestehende hinein) und lade Freunde ein, sobald du
   `gh`-Anmeldung oder den Git-Credential-Helper; Gitea nutzt den Git-Credential-Helper oder
   `KODOSI_GITEA_TOKEN` zusammen mit `KODOSI_GITEA_URL`. Zugangsdaten verlassen niemals deinen
   Computer.
-- Erwähne ein Terminal im Chat mit `@<terminal-name>`, um deine Nachricht (versehen mit deinem
+- Erwähne eine Session im Chat mit `@<session-name>`, um deine Nachricht (versehen mit deinem
   Namen und dem Projekt) direkt an den dort laufenden Agent zuzustellen; der Agent entscheidet
   selbst, wie er reagiert. Claude Code, Copilot CLI und Antigravity CLI in Kodosi (sowie Codex,
   Cursor und OpenCode, wenn sie von Kodosi gestartet wurden, wobei OpenCode unter macOS und Linux
   unterstützt wird) wissen automatisch, dass sie in Kodosi laufen. Mit `kodosi skill` gibst du den
-  [Skill](../../runtime/skills/kodosi/SKILL.md) für jeden anderen Agent aus. In einem
-  Kodosi-Terminal erkennen Projektbefehle das aktuelle Projekt automatisch; außerhalb gibst du
+  [Skill](../../runtime/skills/kodosi/SKILL.md) für jeden anderen Agent aus. In einer
+  Kodosi-Session erkennen Projektbefehle das aktuelle Projekt automatisch; außerhalb gibst du
   `--project <name>` an.
 - Löschst du eine Nachricht von dir oder deinem Agent, erscheint für alle ein Platzhalter für die
   gelöschte Nachricht. **Chat leeren** blendet den Verlauf bis zu diesem Zeitpunkt auf all deinen
@@ -471,50 +471,50 @@ direkt im Projekt (oder teile bestehende hinein) und lade Freunde ein, sobald du
 
 ## 8. Die Befehlszeile nutzen
 
-Die `kodosi`-CLI steuert exakt dieselben Terminals wie die Desktop-App, und Änderungen werden in
+Die `kodosi`-CLI steuert exakt dieselben Sessions wie die Desktop-App, und Änderungen werden in
 der App sofort sichtbar.
 
 | Befehl | Was er tut |
 | --- | --- |
-| `kodosi terminal start --agent claude --prompt "fix the failing test"` | Startet einen Agent mit deinen zuletzt genutzten Einstellungen. Mit `--account`, `--model`, `--effort`, `--fast`, `--permissions` und `--output` kannst du sie überschreiben. |
-| `kodosi terminal start --directory <repository> --branch <name>` | Startet ein Terminal auf einem neuen Branch in einem eigenen Git-Worktree. |
-| `kodosi terminal start --computer <computer> --directory <folder>` | Startet ein Terminal auf einem anderen deiner Computer. Relative Pfade und `~` werden dort relativ zu deinem Home-Verzeichnis aufgelöst. Mit `kodosi devices list` siehst du, welche Computer online sind. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Startet einen Agent mit deinen zuletzt genutzten Einstellungen. Mit `--account`, `--model`, `--effort`, `--fast`, `--permissions` und `--output` kannst du sie überschreiben. |
+| `kodosi session start --directory <repository> --branch <name>` | Startet eine Session auf einem neuen Branch in einem eigenen Git-Worktree. |
+| `kodosi session start --computer <computer> --directory <folder>` | Startet eine Session auf einem anderen deiner Computer. Relative Pfade und `~` werden dort relativ zu deinem Home-Verzeichnis aufgelöst. Mit `kodosi devices list` siehst du, welche Computer online sind. |
 | `kodosi agent list` | Listet installierte Agents, ihre Konten und deine zuletzt genutzten Einstellungen auf. |
 | `kodosi agent usage` | Zeigt die aktuelle Tarifnutzung und die Rücksetzzeiten für angemeldete Konten von Claude Code, Codex und Copilot CLI an. |
-| `kodosi terminal list` | Listet Terminals mit ihren Namen und IDs auf (beides lässt sich als `<terminal>` angeben). |
-| `kodosi terminal read <terminal>` | Gibt den aktuellen Bildschirminhalt aus. Mit `--history` wird auch der Scrollback-Verlauf eingeschlossen, mit `--conversation` stattdessen die Unterhaltung des Agents ausgegeben, wie der Chat sie zeigt. |
-| `kodosi terminal message <terminal> "Can you review my branch?"` | Sendet eine Nachricht mit Absender und Herkunft an den Agent in einem Terminal. |
-| `kodosi terminal agent <terminal> --model sonnet` | Ändert Modell, Denkaufwand, Schnellmodus oder Berechtigungen eines laufenden Agents. |
-| `kodosi terminal input <terminal> --enter "make test"` | Tippt Text in ein Terminal ein. |
-| `kodosi terminal keys <terminal> ctrl-c` | Sendet Tastendrücke an ein Terminal. |
-| `kodosi terminal wait <terminal> --until done,failed` | Wartet, bis das Terminal einen der angegebenen Zustände erreicht. |
-| `kodosi terminal show <terminal>` | Holt das Terminal in der App in den Vordergrund. |
+| `kodosi session list` | Listet Sessions mit ihren Namen und IDs auf (beides lässt sich als `<session>` angeben). |
+| `kodosi session read <session>` | Gibt den aktuellen Bildschirminhalt aus. Mit `--history` wird auch der Scrollback-Verlauf eingeschlossen, mit `--conversation` stattdessen die Unterhaltung des Agents ausgegeben, wie der Chat sie zeigt. |
+| `kodosi session message <session> "Can you review my branch?"` | Sendet eine Nachricht mit Absender und Herkunft an den Agent in einer Session. |
+| `kodosi session agent <session> --model sonnet` | Ändert Modell, Denkaufwand, Schnellmodus oder Berechtigungen eines laufenden Agents. |
+| `kodosi session input <session> --enter "make test"` | Tippt Text in ein Terminal ein. |
+| `kodosi session keys <session> ctrl-c` | Sendet Tastendrücke an ein Terminal. |
+| `kodosi session wait <session> --until done,failed` | Wartet, bis die Session einen der angegebenen Zustände erreicht. |
+| `kodosi session show <session>` | Holt die Session in der App in den Vordergrund. |
 | `kodosi dosi say "What needs me?"` | Sendet eine Nachricht an Dosi. `kodosi dosi show` gibt die Unterhaltung aus und `kodosi dosi stop` bricht eine laufende Antwort ab. |
-| `kodosi show <file>` | Öffnet eine Datei auf dem Canvas dieses Terminals, das sich für die Personen öffnet, die das Terminal ansehen. Mit `kodosi show <address>` öffnest du eine URL im geteilten Browser, mit `kodosi show browser` bringst du den Browser so wie er ist nach vorn, mit `kodosi show screen` oder `kodosi show window <words>` zeigst du den Bildschirm des Computers den Geräten der Person, der er gehört, mit `kodosi canvas` listest du die Canvas-Einträge auf und mit `kodosi canvas remove <file>` entfernst du einen davon. |
-| `kodosi browser open <address>` | Öffnet eine URL im geteilten Browser dieses Terminals (alle anderen agent-browser-Befehle funktionieren ebenfalls). |
+| `kodosi show <file>` | Öffnet eine Datei auf dem Canvas dieser Session, das sich für die Personen öffnet, die die Session ansehen. Mit `kodosi show <address>` öffnest du eine URL im geteilten Browser, mit `kodosi show browser` bringst du den Browser so wie er ist nach vorn, mit `kodosi show screen` oder `kodosi show window <words>` zeigst du den Bildschirm des Computers den Geräten der Person, der er gehört, mit `kodosi canvas` listest du die Canvas-Einträge auf und mit `kodosi canvas remove <file>` entfernst du einen davon. |
+| `kodosi browser open <address>` | Öffnet eine URL im geteilten Browser dieser Session (alle anderen agent-browser-Befehle funktionieren ebenfalls). |
 | `kodosi skill` | Gibt den Agent-Skill für die Zusammenarbeit in Kodosi aus; `kodosi skill canvas` gibt den Canvas-Skill aus. |
 | `kodosi dosi skill` | Gibt den Skill aus, mit dem ein anderer Agent als Dosi auftreten kann. |
-| `kodosi devices sleep <computer>` | Versetzt einen anderen deiner Computer in den Ruhezustand. Seine Terminals pausieren, bis er wieder aufwacht. Mit `kodosi devices keep-awake` und `agents`, `always` oder `never` wählst du, wann dieser Computer wach bleibt. |
+| `kodosi devices sleep <computer>` | Versetzt einen anderen deiner Computer in den Ruhezustand. Seine Sessions pausieren, bis er wieder aufwacht. Mit `kodosi devices keep-awake` und `agents`, `always` oder `never` wählst du, wann dieser Computer wach bleibt. |
 | `kodosi devices wake <computer>` | Weckt einen deiner Computer aus dem Ruhezustand auf und wartet, bis er online ist. `kodosi devices test-wake <computer>` versetzt einen Computer in den Ruhezustand, weckt ihn auf und merkt sich das Ergebnis. `kodosi devices list` zeigt, was Kodosi von jedem Computer erwartet. |
-| `kodosi host` | Führt den Host eigenständig aus, sodass Terminals weiterlaufen, nachdem du die App beendet hast. Mit `kodosi host stop` stoppst du einen im Hintergrund laufenden Host. |
+| `kodosi host` | Führt den Host eigenständig aus, sodass Sessions weiterlaufen, nachdem du die App beendet hast. Mit `kodosi host stop` stoppst du einen im Hintergrund laufenden Host. |
 
 `message`, `input` und `keys` brechen ab, solange du aktiv in diesem Terminal tippst. `message`
 bricht außerdem ab, solange der Agent auf eine menschliche Antwort wartet.
 
 ## Wenn etwas keine Verbindung bekommt
 
-- Prüfe, ob der Host-Computer des Terminals online ist, Kodosi dort läuft und das Terminal noch
+- Prüfe, ob der Host-Computer der Session online ist, Kodosi dort läuft und die Session noch
   geteilt ist.
 - Ein neu hinzugefügtes Gerät wartet möglicherweise noch auf deine Freigabe, oder ein Freund mit
   geänderter Identität muss unter **Freunde** erneut verifiziert werden.
-- Nach einer verlorenen Verbindung zeigt Kodosi wieder den aktuellen Zustand. Zeigt ein entferntes
-  Terminal **Offline** an, erreicht dieses Gerät den Server nicht; prüfe deine Netzwerkverbindung.
+- Nach einer verlorenen Verbindung zeigt Kodosi wieder den aktuellen Zustand. Zeigt eine entfernte
+  Session **Offline** an, erreicht dieses Gerät den Server nicht; prüfe deine Netzwerkverbindung.
   Kodosi verbindet sich automatisch wieder, oder klicke auf **Erneut versuchen**, um es sofort
   erneut zu probieren.
-- Geht ein Host-Computer offline, verbinden sich seine Terminals automatisch wieder, sobald er
-  zurück ist (sofern sie in der Zwischenzeit nicht geschlossen wurden). Um ein Offline-Terminal aus
-  deiner Liste zu entfernen, klicke auf sein `×`: **Ausblenden, bis es wieder da ist** blendet es
-  vorübergehend aus, und **Endgültig schließen** schließt es dauerhaft, sobald der Computer wieder
+- Geht ein Host-Computer offline, verbinden sich seine Sessions automatisch wieder, sobald er
+  zurück ist (sofern sie in der Zwischenzeit nicht geschlossen wurden). Um eine Offline-Session aus
+  deiner Liste zu entfernen, klicke auf ihr `×`: **Ausblenden, bis es wieder da ist** blendet sie
+  vorübergehend aus, und **Endgültig schließen** schließt sie dauerhaft, sobald der Computer wieder
   verbunden ist.
 - Warnt Kodosi, dass die Zustellung deiner Eingabe unsicher war, prüfe zuerst den Bildschirm des
   Terminals, bevor du den Befehl erneut ausführst.

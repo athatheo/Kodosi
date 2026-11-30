@@ -497,7 +497,7 @@ Item {
             spacing: 6
 
             Repeater {
-                model: [qsTr("What needs me?"), qsTr("Sum up my projects"), qsTr("Tell me when my terminals finish")]
+                model: [qsTr("What needs me?"), qsTr("Sum up my projects"), qsTr("Tell me when my agents finish")]
 
                 KButton {
                     id: ask

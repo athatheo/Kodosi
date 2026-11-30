@@ -23,7 +23,7 @@ extension AppDependencies {
         guard !typeAhead.isHolding else { return }
         workbench.launcher = nil
         guard workbench.hasRoom(for: UUID().uuidString) else {
-            errorMessage = String(localized: "Six terminals are open. Minimize one to open another.")
+            errorMessage = String(localized: "Six sessions are open. Minimize one to open another.")
             return
         }
         typeAhead.hold()

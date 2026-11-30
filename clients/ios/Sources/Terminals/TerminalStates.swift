@@ -39,11 +39,11 @@ struct TerminalCover: Equatable {
                           identifier: "terminal.state.blocked")
         case .connecting where unreachable, .offline where unreachable:
             TerminalCover(symbol: "wifi.slash", title: String(localized: "Offline"),
-                          message: String(localized: "The terminal opens when the connection is back."), working: false, action: .reconnect,
+                          message: String(localized: "The session opens when the connection is back."), working: false, action: .reconnect,
                           identifier: "terminal.state.unreachable")
         case .offline where session.status == .offline:
             TerminalCover(symbol: "wifi.slash", title: session.statusLabel,
-                          message: power?.problem ?? String(localized: "The terminal opens when its computer is back."),
+                          message: power?.problem ?? String(localized: "The session opens when its computer is back."),
                           working: power?.busy == .waking, action: power?.busy == .waking ? .waking : power?.canWake == true ? .wake : nil,
                           identifier: "terminal.state.away")
         case .offline where !opening:
@@ -52,7 +52,7 @@ struct TerminalCover: Equatable {
         case .local, .connected:
             switch render {
             case .rendered: nil
-            case let .closed(message): unavailable(message ?? String(localized: "The terminal closed."))
+            case let .closed(message): unavailable(message ?? String(localized: "The session closed."))
             case let .failed(message): unavailable(message)
             case .connecting, nil: connecting
             }
@@ -62,7 +62,7 @@ struct TerminalCover: Equatable {
     }
 
     private static func unavailable(_ message: String) -> TerminalCover {
-        TerminalCover(symbol: "bolt.slash", title: String(localized: "This terminal is not available"), message: message, working: false,
+        TerminalCover(symbol: "bolt.slash", title: String(localized: "This session is not available"), message: message, working: false,
                       action: .retry, identifier: "terminal.state.failed")
     }
 }
@@ -108,8 +108,8 @@ struct TerminalEnded: View {
     let back: () -> Void
 
     var body: some View {
-        TerminalStateCard(symbol: "moon.zzz", title: String(localized: "This terminal has ended."), message: nil, working: false) {
-            Button("Back to terminals", action: back)
+        TerminalStateCard(symbol: "moon.zzz", title: String(localized: "This session has ended."), message: nil, working: false) {
+            Button("Back to sessions", action: back)
                 .buttonStyle(.kodosi(.secondary))
                 .accessibilityIdentifier("terminal.ended.back")
         }

@@ -41,7 +41,7 @@ struct NewProjectSheet: View {
                 .animation(theme.motion.spring, value: name)
             VStack(spacing: 6) {
                 Text("Name your project").appTextStyle(.title).foregroundStyle(theme.colors.ink)
-                Text("Invite friends after. Your terminals in the project go to your friends.")
+                Text("Invite friends after. Your sessions in the project go to your friends.")
                     .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).multilineTextAlignment(.center)
             }
             TextField("Launch week", text: $name)

@@ -62,12 +62,12 @@ struct SessionDetailsView: View {
                     access(current)
                 }
                 if !current.isOwner, current.projectId == nil {
-                    Button("Leave this terminal…") { confirmingLeave = true }
+                    Button("Leave this session…") { confirmingLeave = true }
                         .buttonStyle(.kodosi(.ghost)).foregroundStyle(theme.colors.danger)
                         .accessibilityIdentifier("panel.sessionDetails.leave")
                 }
             } else {
-                Text("This terminal has ended.").appTextStyle(.body).foregroundStyle(theme.colors.inkMuted)
+                Text("This session has ended.").appTextStyle(.body).foregroundStyle(theme.colors.inkMuted)
             }
             if let error {
                 ErrorNote(message: error)
@@ -83,10 +83,10 @@ struct SessionDetailsView: View {
             }
         }
         .onChange(of: deps.accountEpoch) { _, _ in dismiss() }
-        .confirmationDialog("Leave this terminal?", isPresented: $confirmingLeave, titleVisibility: .visible) {
+        .confirmationDialog("Leave this session?", isPresented: $confirmingLeave, titleVisibility: .visible) {
             Button("Leave", role: .destructive) { leave() }
         } message: {
-            Text("You lose access until the owner shares it again. The terminal keeps running.")
+            Text("You lose access until the owner shares it again. The session keeps running.")
         }
     }
 

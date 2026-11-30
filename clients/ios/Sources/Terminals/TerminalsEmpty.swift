@@ -4,9 +4,9 @@ import SwiftUI
 struct TerminalsEmpty: View {
     var body: some View {
         EmptyState(
-            title: "Your terminals run on your computers",
+            title: "Your sessions run on your computers",
             message: """
-            Get Kodosi for your Mac, Linux or Windows computer at kodosi.com. Start a terminal there, \
+            Get Kodosi for your Mac, Linux or Windows computer at kodosi.com. Start a session there, \
             or ask a friend to share one. It shows up here, so you can follow its work and answer its agents.
             """,
         ) {
@@ -78,6 +78,6 @@ struct TerminalsLoading: View {
         .padding(.top, 16)
         .frame(maxHeight: .infinity, alignment: .top)
         .accessibilityElement()
-        .accessibilityLabel(Text("Loading terminals"))
+        .accessibilityLabel(Text("Loading sessions"))
     }
 }

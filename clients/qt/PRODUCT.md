@@ -16,6 +16,6 @@ control is keyboard-accessible, works with screen readers, and shows visible foc
   In environments that block the sandbox (such as running as root on Linux), canvas files fall
   back to cards that let you open the file externally or save a copy, and the app doesn't offer
   My notes.
-- The app shows another computer's screen on the canvas of that computer's terminals, as the Mac
+- The app shows another computer's screen on the canvas of that computer's sessions, as the Mac
   app does. Settings offer to share this computer's own screen only where the system lets Kodosi
   capture it.

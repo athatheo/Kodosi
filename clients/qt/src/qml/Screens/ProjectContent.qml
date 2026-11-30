@@ -128,7 +128,7 @@ Item {
                         KIcon { Layout.preferredWidth: KodosiTheme.scaled(10); Layout.preferredHeight: KodosiTheme.scaled(10); name: "lock"; strokeWidth: 2.4; color: KodosiTheme.inkFaint }
                         RollingText {
                             Layout.fillWidth: true
-                            text: qsTr("%n people", "", root.members.length) + " · " + qsTr("%n terminals", "", root.sessionIds.length)
+                            text: qsTr("%n people", "", root.members.length) + " · " + qsTr("%n sessions", "", root.sessionIds.length)
                             color: KodosiTheme.inkMuted
                             font.pixelSize: KodosiTheme.fontCaption
                             elide: Text.ElideRight
@@ -141,7 +141,7 @@ Item {
                     identifier: "project.section"
                     currentValue: root.section
                     options: [
-                        { value: 0, label: qsTr("Terminals"), icon: "terminal", count: root.sessionIds.length },
+                        { value: 0, label: qsTr("Sessions"), icon: "terminal", count: root.sessionIds.length },
                         { value: 1, label: qsTr("Tasks"), count: root.tasks.length - root.doneTasks, progress: root.tasks.length > 0 ? root.doneTasks / root.tasks.length : 0,
                             fresh: root.fresh.indexOf(1) >= 0 },
                         { value: 2, label: qsTr("Repositories"), icon: "repository", count: (root.content.repositories || []).length,
@@ -441,7 +441,7 @@ Item {
                                     KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "people"; color: KodosiTheme.inkMuted }
                                     PlainLabel {
                                         Layout.fillWidth: true
-                                        text: qsTr("%1 shares terminals here with friends only.").arg(friendOnlyNote.modelData.displayName || friendOnlyNote.modelData.handle)
+                                        text: qsTr("%1 shares sessions here with friends only.").arg(friendOnlyNote.modelData.displayName || friendOnlyNote.modelData.handle)
                                         font.pixelSize: KodosiTheme.fontFootnote
                                         wrapMode: Text.Wrap
                                     }
@@ -513,7 +513,7 @@ Item {
                                                 activeFocusOnTab: true
                                                 objectName: "project.terminal." + sessionId
                                                 Accessible.id: objectName
-                                                Accessible.name: session.name || qsTr("Terminal")
+                                                Accessible.name: session.name || qsTr("Session")
                                                 Accessible.role: Accessible.PageTab
                                                 Accessible.selected: selected
                                                 ToolTip.text: session.folderName ? qsTr("%1 on %2").arg(session.folderName, session.hostLabel || "") : session.hostLabel || ""
@@ -549,7 +549,7 @@ Item {
 
                                                         AgentMark { program: tab.session.program || ""; size: 18; asleep: !tab.selected; session: tab.session }
                                                         PlainLabel {
-                                                            text: tab.session.name || qsTr("Terminal")
+                                                            text: tab.session.name || qsTr("Session")
                                                             color: tab.selected ? tab.look.ink : tab.hovered ? KodosiTheme.ink : KodosiTheme.inkMuted
                                                             font.pixelSize: KodosiTheme.fontFootnote
                                                             font.weight: Font.Medium
@@ -575,7 +575,7 @@ Item {
                                             id: addButton
                                             glyph: "plus"
                                             size: 28
-                                            Accessible.name: qsTr("Add terminal")
+                                            Accessible.name: qsTr("Add session")
                                             objectName: "project.terminal.add"
                                             Accessible.id: objectName
                                             open: addMenu.visible
@@ -583,7 +583,7 @@ Item {
 
                                             KMenu {
                                                 id: addMenu
-                                                KMenuItem { text: qsTr("New terminal"); iconName: "plus"; objectName: "project.terminal.add.new"; onTriggered: root.newTerminal() }
+                                                KMenuItem { text: qsTr("New session"); iconName: "plus"; objectName: "project.terminal.add.new"; onTriggered: root.newTerminal() }
                                                 MenuSeparator {
                                                     visible: root.mine.length > 0
                                                     height: visible ? implicitHeight : 0
@@ -682,7 +682,7 @@ Item {
                                 anchors.centerIn: parent
                                 width: Math.min(360, parent.width - 40)
                                 visible: !terminal.active && root.sessionIds.length === 0
-                                title: qsTr("No terminals here yet")
+                                title: qsTr("No sessions here yet")
                                 message: qsTr("Add one. Your friends in the project get full control.")
                                 art: Item {
                                     implicitWidth: 190
@@ -699,7 +699,7 @@ Item {
                                     }
                                 }
 
-                                KButton { text: qsTr("New terminal"); iconName: "plus"; variant: KButton.Primary; objectName: "project.terminal.new"; Accessible.id: objectName; onClicked: root.newTerminal() }
+                                KButton { text: qsTr("New session"); iconName: "plus"; variant: KButton.Primary; objectName: "project.terminal.new"; Accessible.id: objectName; onClicked: root.newTerminal() }
                                 KButton {
                                     id: shareMine
                                     visible: root.mine.length > 0
@@ -736,7 +736,7 @@ Item {
                                     width: openGrid.availableWidth - 44
                                     spacing: 14
 
-                                    PlainLabel { Layout.topMargin: 14; text: qsTr("Open a terminal"); font.pixelSize: KodosiTheme.fontTitle; font.weight: Font.DemiBold }
+                                    PlainLabel { Layout.topMargin: 14; text: qsTr("Open a session"); font.pixelSize: KodosiTheme.fontTitle; font.weight: Font.DemiBold }
                                     CardGrid {
                                         id: grid
                                         Layout.fillWidth: true
@@ -893,7 +893,7 @@ Item {
             width: 340
             color: KodosiTheme.inkMuted
             wrapMode: Text.WordWrap
-            text: root.owner ? qsTr("Kodosi deletes the conversation and tasks for everyone. The terminals keep running.") : qsTr("You lose its terminals, conversation and tasks.")
+            text: root.owner ? qsTr("Kodosi deletes the conversation and tasks for everyone. The sessions keep running.") : qsTr("You lose its sessions, conversation and tasks.")
         }
     }
     KPopover {

@@ -192,7 +192,7 @@ public struct ProjectCard<Detail: View>: View {
                 detail
                 HStack(spacing: 6) {
                     if sessions.isEmpty {
-                        Text("No terminals yet", bundle: .module).appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
+                        Text("No sessions yet", bundle: .module).appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
                     } else {
                         HStack(spacing: -4) {
                             ForEach(sessions.prefix(5)) { session in

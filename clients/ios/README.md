@@ -1,6 +1,6 @@
 # Kodosi for iPhone and iPad
 
-Native iOS app for monitoring and controlling remote terminals and projects. It embeds the viewer
+Native iOS app for monitoring and controlling remote sessions and projects. It embeds the viewer
 build of the Rust runtime and Ghostty's terminal view, sharing core Swift code with macOS via the
 [shared Swift package](../apple/Package.swift).
 

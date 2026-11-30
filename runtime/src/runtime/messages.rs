@@ -160,7 +160,7 @@ pub(super) fn mention_line(project: &str, mentions: &[Mention]) -> String {
         }
     }
     format!(
-        "[Kodosi] {} messages in the project \"{project}\" name your terminal, from {}. Read them with kodosi project read --since {}. {answer} {JUDGMENT} them.",
+        "[Kodosi] {} messages in the project \"{project}\" name your session, from {}. Read them with kodosi project read --since {}. {answer} {JUDGMENT} them.",
         mentions.len(),
         listed(&authors),
         first.saturating_sub(1)
@@ -173,7 +173,7 @@ pub(super) fn message_line(from: &Sender, text: &str) -> String {
             terminal: Some(place),
             ..
         } => format!(
-            " If you answer: kodosi terminal message \"{}\" \"text\".",
+            " If you answer: kodosi session message \"{}\" \"text\".",
             plain(&place.name, MOST_NAME)
         ),
         _ => String::new(),
@@ -205,7 +205,7 @@ fn describe(from: &Sender) -> String {
     };
     let mut details = vec![format!("agent of {}", plain(person, MOST_NAME))];
     if let Some(place) = terminal {
-        details.push(format!("terminal \"{}\"", plain(&place.name, MOST_NAME)));
+        details.push(format!("session \"{}\"", plain(&place.name, MOST_NAME)));
         if let Some(folder) = &place.folder {
             details.push(format!("folder {}", plain(folder, MOST_FOLDER)));
         }

@@ -114,7 +114,7 @@ struct ProjectMessageRow: View {
                 } label: {
                     ProjectTerminalChip(name: terminal.name)
                 }
-                .buttonStyle(PressScaleStyle()).help("Open this terminal")
+                .buttonStyle(PressScaleStyle()).help("Open this session")
             }
             if let date {
                 ProjectMessageTime(date: date)

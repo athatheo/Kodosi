@@ -7,14 +7,14 @@ use uuid::Uuid;
 use super::{Action, Context, output, print_json, print_text, request};
 use crate::{Error, Result, local_host};
 
-const NO_TERMINAL: &str =
-    "This shell is not in a running Kodosi terminal on this computer, so it has no canvas.";
+const NO_SESSION: &str =
+    "This shell is not in a running Kodosi session on this computer, so it has no canvas.";
 
 #[derive(Subcommand)]
 pub(super) enum CanvasAction {
-    /// List items shown on this terminal's canvas.
+    /// List items shown on this session's canvas.
     List,
-    /// Remove items from this terminal's canvas by name, or pass --all.
+    /// Remove items from this session's canvas by name, or pass --all.
     Remove {
         /// File name or path of each item to remove, or "browser" or "screen".
         names: Vec<String>,
@@ -24,16 +24,16 @@ pub(super) enum CanvasAction {
     },
 }
 
-/// Verify the terminal still exists: a child process can outlive its terminal while keeping
+/// Verify the session still exists: a child process can outlive its session while keeping
 /// `KODOSI_SESSION_ID` in its environment.
-fn terminal(context: &Context) -> Result<Uuid> {
-    super::this_terminal()
+fn running_session(context: &Context) -> Result<Uuid> {
+    super::this_session()
         .and_then(|id| Uuid::parse_str(&id).ok())
         .filter(|id| context.session(*id).is_ok())
-        .ok_or_else(|| Error::Invalid(NO_TERMINAL.to_owned()))
+        .ok_or_else(|| Error::Invalid(NO_SESSION.to_owned()))
 }
 
-pub(super) async fn without_terminal(action: &Action, data_root: &Path) -> Result<Option<u8>> {
+pub(super) async fn without_session(action: &Action, data_root: &Path) -> Result<Option<u8>> {
     match action {
         Action::Doc { arguments } => {
             if let Err(usage) = crate::documents::parse(arguments.clone()) {
@@ -51,8 +51,8 @@ pub(super) async fn without_terminal(action: &Action, data_root: &Path) -> Resul
         Action::Browser { .. } | Action::Show { .. } | Action::Canvas { .. } => {}
         _ => return Ok(None),
     }
-    if super::this_terminal().is_none() {
-        return Err(Error::Invalid(NO_TERMINAL.to_owned()));
+    if super::this_session().is_none() {
+        return Err(Error::Invalid(NO_SESSION.to_owned()));
     }
     Ok(None)
 }
@@ -66,7 +66,7 @@ pub(super) async fn show(
     context: &mut Context,
     json_output: bool,
 ) -> Result<u8> {
-    let session = terminal(context)?;
+    let session = running_session(context)?;
     let mut paths = Vec::new();
     let mut address = None;
     let mut browser = false;
@@ -132,7 +132,7 @@ pub(super) async fn browse(
     context: &mut Context,
     json_output: bool,
 ) -> Result<u8> {
-    let session = terminal(context)?;
+    let session = running_session(context)?;
     let folder = super::path(Some(PathBuf::from(".")))?
         .ok_or_else(|| Error::Invalid("This folder is not available.".to_owned()))?;
     let event = request(
@@ -155,7 +155,7 @@ pub(super) async fn document(
     context: &mut Context,
     json_output: bool,
 ) -> Result<u8> {
-    let session = terminal(context)?;
+    let session = running_session(context)?;
     let folder = super::path(Some(PathBuf::from(".")))?
         .ok_or_else(|| Error::Invalid("This folder is not available.".to_owned()))?;
     let event = request(
@@ -178,7 +178,7 @@ pub(super) async fn run(
     context: &mut Context,
     json_output: bool,
 ) -> Result<()> {
-    let session = terminal(context)?;
+    let session = running_session(context)?;
     let canvas = context.session(session)?["canvas"].clone();
     match action.unwrap_or(CanvasAction::List) {
         CanvasAction::List => output(&canvas, json_output, &listed(&canvas)),
@@ -277,7 +277,7 @@ fn listed(canvas: &Value) -> String {
         });
     }
     if lines.is_empty() {
-        "The canvas of this terminal shows nothing.".to_owned()
+        "The canvas of this session shows nothing.".to_owned()
     } else {
         lines.join("\n")
     }

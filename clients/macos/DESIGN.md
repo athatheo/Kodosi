@@ -1,6 +1,6 @@
 ---
 name: Kodosi for macOS
-description: A warm workbench for people, agents and terminals, lit from the top left.
+description: A warm workbench for people, agents and sessions, lit from the top left.
 colors:
   ground: "#110E0C"
   ground-light: "#F0E9DC"
@@ -72,8 +72,8 @@ components:
 The interface is a warm workbench lit from the top left. The sidebar sits on the base ground, a
 single inset frame holds the active workspace, raised controls sit above the surface, and text
 inputs sink into recessed wells. The copper cursor is the sole brand motif: it closes the
-wordmark, marks the placeholder slot for a new terminal, and is the origin when a new
-terminal opens. Screens lead with the actual objects of work, keeping copy minimal.
+wordmark, marks the placeholder slot for a new session, and is the origin when a new
+session opens. Screens lead with the actual objects of work, keeping copy minimal.
 
 ## Colors
 
@@ -85,7 +85,7 @@ as a user avatar color.
 Base tokens are dark mode; `-light` tokens are their light-mode counterparts. Always reference
 `AppTheme` semantic roles rather than hardcoded hex values. All surfaces use solid fills. A
 terminal adopts its host computer's light or dark appearance for everyone viewing it, and chrome
-belonging to that terminal follows the same theme.
+belonging to its session follows the same theme.
 
 ## Typography
 
@@ -149,15 +149,15 @@ holds a shield, the asker in `caution` when it was not you, a recessed row to ti
 and a `danger` button that works only once that row is ticked and its draining countdown ring is
 empty.
 
-### Terminal tiles and launcher
-Terminals render inside rounded tiles matching their host's theme. Header controls stay subdued
+### Session tiles and launcher
+Sessions render inside rounded tiles matching their host's theme. Header controls stay subdued
 until hovered or selected, and the focused tile gets a thin copper border. The chat view occupies
-the same tile body. The header shows where the terminal runs as a single plain line of text rather
-than badges or form fields. The launcher is styled as the terminal about to open, using this Mac's
+the same tile body. The header shows where the session runs as a single plain line of text rather
+than badges or form fields. The launcher is styled as the session about to open, using this Mac's
 theme.
 
 ### Canvas and drag-and-drop
-A terminal and its open canvas form two lobes of one body, with a soft waist at the seam between
+A session and its open canvas form two lobes of one body, with a soft waist at the seam between
 them. Canvas tab controls sit in a recessed well, with files and browser tabs sitting above their
 content. Drop targets show a dashed copper outline while the dragged item appears as a lifted chip.
 
@@ -170,9 +170,9 @@ screen that takes no input has one `caution` line between its bar and its pictur
 
 ### Conversation and Dosi
 Your own messages align right as bubbles; other people show an avatar and name, and agents show
-their icon, owner, and terminal name. Mentions render as tinted chips.
+their icon, owner, and session name. Mentions render as tinted chips.
 
-A terminal chat's composer is one object. The facts of the session (model, mode, and use) are quiet
+A session's chat composer is one object. The facts of the session (model, mode, and use) are quiet
 words on its face beside its round keys, and a fact that opens something rises as a key in the
 same form under the pointer. A turn ends with a quiet row under its last answer: the key that
 copies the answer, then how the turn ended. No key of a message covers its words.
@@ -189,7 +189,7 @@ activity; nothing pops up unprompted.
 ## Motion
 
 At most one element animates continuously for a given state: the orbiting light on a working
-terminal icon or Dosi's face while working. Text and the wordmark stay static, and keyboard
+session icon or Dosi's face while working. Text and the wordmark stay static, and keyboard
 navigation through lists updates immediately without lag. When reduced motion is enabled (in macOS
 or Kodosi Settings) or when the window is hidden, transitions become instant and looping animations
 stop.

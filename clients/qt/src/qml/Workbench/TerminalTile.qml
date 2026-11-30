@@ -26,7 +26,7 @@ Item {
     required property string sessionId
     property var session: ({})
     readonly property Look look: KodosiTheme.lookNamed(session.look)
-    readonly property string sessionName: session.name || qsTr("Terminal")
+    readonly property string sessionName: session.name || qsTr("Session")
     readonly property var viewers: (session.connectedUsers || []).filter(user => user !== Models.Account.userId)
     readonly property bool noAccess: session.connectionState === "blocked"
     readonly property bool closing: session.status === "closing"
@@ -55,7 +55,7 @@ Item {
         terminalError = "";
         terminalOperationError = "";
         if (!Models.TerminalSurfaces.bind(terminal, sessionId))
-            terminalError = qsTr("This terminal is not available now.");
+            terminalError = qsTr("This session is not available now.");
     }
     function forceTerminalFocus(): void {
         if (!visible || !enabled)
@@ -121,7 +121,7 @@ Item {
 
     Accessible.id: objectName
     Accessible.ignored: accessibilitySuppressed || !visible
-    Accessible.name: qsTr("%1 terminal").arg(sessionName)
+    Accessible.name: qsTr("%1 session").arg(sessionName)
     Accessible.role: Accessible.Pane
     objectName: "stage.tile." + sessionId
 
@@ -221,7 +221,7 @@ Item {
                     objectName: root.objectName + ".name"
                     Accessible.id: objectName
                     Accessible.name: root.sessionName
-                    Accessible.description: enabled ? qsTr("Renames the terminal") : ""
+                    Accessible.description: enabled ? qsTr("Renames the session") : ""
                     ToolTip.visible: hovered && enabled
                     ToolTip.text: qsTr("Rename")
                     ToolTip.delay: Tip.delay
@@ -255,7 +255,7 @@ Item {
                     selectedTextColor: root.look.accentInk
                     objectName: root.objectName + ".nameField"
                     Accessible.id: objectName
-                    Accessible.name: qsTr("Terminal name")
+                    Accessible.name: qsTr("Session name")
                     onVisibleChanged: {
                         if (visible) {
                             text = root.session.name || "";
@@ -510,7 +510,7 @@ Item {
                         terminalLook: root.look
                         visible: root.terminalOperationError.length > 0
                         glyphColor: root.look.caution
-                        Accessible.name: qsTr("Terminal action failed")
+                        Accessible.name: qsTr("Session action failed")
                         onClicked: operationFailure.open()
                     }
                     KIconButton {
@@ -540,7 +540,7 @@ Item {
                     }
                     KIconButton {
                         Accessible.id: objectName
-                        Accessible.name: qsTr("Close terminal")
+                        Accessible.name: qsTr("Close session")
                         glyph: "close"
                         size: 26
                         terminalLook: root.look
@@ -587,7 +587,7 @@ Item {
                 onLinkRefused: (target, reason) => linkReview.refuse(target, reason)
                 onOperationError: message => root.terminalOperationError = message
                 onPicturePasted: path => Models.SessionActions.pastePicture(root.sessionId, path)
-                onTerminalClosed: root.terminalError = qsTr("The terminal closed.")
+                onTerminalClosed: root.terminalError = qsTr("The session closed.")
                 onTerminalError: message => root.terminalError = message
             }
             Loader {
@@ -710,7 +710,7 @@ Item {
                         font.pixelSize: KodosiTheme.fontHeadline
                         font.weight: Font.DemiBold
                         Accessible.ignored: false
-                        Accessible.name: qsTr("Connecting terminal")
+                        Accessible.name: qsTr("Connecting to the session")
                     }
                     PlainLabel {
                         Layout.fillWidth: true
@@ -727,7 +727,7 @@ Item {
                         color: root.look.inkMuted
                         font.pixelSize: KodosiTheme.fontFootnote
                         horizontalAlignment: Text.AlignHCenter
-                        text: root.power.problem || qsTr("The terminal opens when its computer is back.")
+                        text: root.power.problem || qsTr("The session opens when its computer is back.")
                         visible: root.away && !root.unreachable && root.terminalError.length === 0
                         wrapMode: Text.WordWrap
                     }
@@ -763,7 +763,7 @@ Item {
                             color: root.look.inkMuted
                             font.pixelSize: KodosiTheme.fontFootnote
                             horizontalAlignment: Text.AlignHCenter
-                            text: qsTr("The terminal opens when the connection is back.")
+                            text: qsTr("The session opens when the connection is back.")
                             wrapMode: Text.WordWrap
                         }
                         KButton {
@@ -826,7 +826,7 @@ Item {
                         font.pixelSize: KodosiTheme.fontHeadline
                         font.weight: Font.DemiBold
                         horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("This terminal is not available")
+                        text: qsTr("This session is not available")
                         visible: root.terminalError.length > 0 && !root.noAccess && !root.closing
                     }
                     PlainLabel {
@@ -851,7 +851,7 @@ Item {
                             root.terminalError = "";
                             const activated = root.projectEmbedded ? Models.SessionActions.activateInProject(root.sessionId) : Models.SessionActions.activate(root.sessionId);
                             if (activated && !Models.TerminalSurfaces.retry(terminal, root.sessionId))
-                                root.terminalError = qsTr("The terminal could not connect again.");
+                                root.terminalError = qsTr("The session could not connect again.");
                         }
                     }
                 }

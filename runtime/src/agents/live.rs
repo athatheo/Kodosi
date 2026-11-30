@@ -51,7 +51,7 @@ impl AgentSettings {
 }
 
 #[cfg(feature = "host")]
-pub(crate) const NO_RUNNING_AGENT: &str = "No agent runs in front in this terminal.";
+pub(crate) const NO_RUNNING_AGENT: &str = "No agent runs in front in this session.";
 
 /// Confirmation prompts Claude Code prints before changing model or effort on a warm cache
 /// without signaling that it is waiting for input.

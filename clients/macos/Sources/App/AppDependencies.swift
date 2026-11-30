@@ -185,7 +185,7 @@ final class AppDependencies {
 
     private func resolveStartFailure(_ failure: RuntimeStartFailure?) {
         guard let failure else {
-            failRuntime(String(localized: "Terminals could not start."))
+            failRuntime(String(localized: "Sessions could not start."))
             return
         }
         if failure.code == .hostOutdated {
@@ -304,12 +304,12 @@ final class AppDependencies {
     @discardableResult
     func activateSession(_ id: String, inProject projectId: String? = nil) -> Bool {
         guard workbench.hasRoom(for: id) else {
-            errorMessage = String(localized: "Six terminals are open. Minimize one to open another.")
+            errorMessage = String(localized: "Six sessions are open. Minimize one to open another.")
             return false
         }
         if let current = session(id) {
             guard current.canOpen else {
-                errorMessage = String(localized: "This terminal is not available. Check that its computer is on.")
+                errorMessage = String(localized: "This session is not available. Check that its computer is on.")
                 return false
             }
             stage(id, inProject: projectId)

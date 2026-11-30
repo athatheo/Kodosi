@@ -27,7 +27,7 @@ struct ProjectComposer: View {
                 }
             }
             HStack(alignment: .bottom, spacing: 4) {
-                IconButton(title: "Mention someone or a terminal", symbol: "at", identifier: "project.message.mention", size: 30) {
+                IconButton(title: "Mention someone or a session", symbol: "at", identifier: "project.message.mention", size: 30) {
                     completion.start(in: &state.message)
                     focused = true
                 }

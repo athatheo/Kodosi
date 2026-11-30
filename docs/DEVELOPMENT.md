@@ -218,7 +218,7 @@ files are missing strings from the source.
 Always test against real boundaries using a disposable database and a disposable
 `KODOSI_DATA_ROOT`. Also set `KODOSI_PRODUCTION_DATA_ROOT` to your real data root so the runtime
 refuses to overlap with production data. Use `KODOSI__RUNTIME__INITIAL_SHELL` to choose the shell
-for new terminals.
+for new sessions.
 
 On macOS, the app gives its host `<KODOSI_DATA_ROOT>/harness-home` as `HOME`. On other platforms,
 terminals inherit your real `HOME`, so point `KODOSI__RUNTIME__INITIAL_SHELL` at a wrapper script
@@ -234,7 +234,7 @@ macOS and iOS apps log terminal view sizing and lifecycle events to stderr.
 Agent chat adapters live in `runtime/links/` (and `kodosi acp` for Antigravity CLI). After
 changing an adapter or upgrading an agent CLI, test the real agent inside an isolated host and
 verify its chat view in the app. For Claude Code, run `claude plugin validate` against the generated
-plugin in the data root. Chat replay fixtures come from real agent sessions; record fresh ones
+plugin in the data root. Chat replay fixtures come from real agent conversations; record fresh ones
 with the agent and scrub private paths before committing.
 
 ## Data formats

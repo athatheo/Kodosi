@@ -78,7 +78,7 @@ QString DosiWords::target(const QVariantMap& where)
 {
     const auto kind = where.value(QStringLiteral("kind")).toString();
     if (kind == QStringLiteral("terminals"))
-        return tr("the terminals");
+        return tr("the sessions");
     if (kind == QStringLiteral("projects"))
         return tr("the projects");
     return where.value(QStringLiteral("value")).toString();

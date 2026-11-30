@@ -1,12 +1,12 @@
 ---
 name: kodosi-canvas
-description: "Show files, images, websites, running apps, or a remote desktop on the canvas beside this Kodosi terminal, and drive the shared browser. Use when the user asks to see or preview something, when a table, plan with options, comparison, or diagram reads better visually, when you need a browser or to use a website, or when the user wants to view or control a local app or screen from another device."
+description: "Show files, images, websites, running apps, or a remote desktop on the canvas beside this Kodosi session, and drive the shared browser. Use when the user asks to see or preview something, when a table, plan with options, comparison, or diagram reads better visually, when you need a browser or to use a website, or when the user wants to view or control a local app or screen from another device."
 ---
 
 # Kodosi canvas
 
-Every Kodosi terminal has a live canvas beside it for files, a shared browser, and remote desktop
-viewing of this computer (owner's other devices only). Anyone watching the terminal sees files and
+Every Kodosi session has a live canvas beside it for files, a shared browser, and remote desktop
+viewing of this computer (owner's other devices only). Anyone watching the session sees files and
 the browser in real time on every device, including your browser cursor and live document edits
 under your name, and can click, type, and edit alongside you.
 
@@ -25,7 +25,7 @@ under your name, and can click, type, and edit alongside you.
   stream this computer's screen or a matching app window as a remote desktop so the user can view
   and control local apps, simulators, or system dialogs from another device (falls back to the
   whole screen if none matches). Works once screen sharing is enabled in Kodosi settings here;
-  friends who share the terminal never see the screen.
+  friends who share the session never see the screen.
 - After showing something, summarize it in one line. Don't ask the user to open a file or URL
   manually unless it can't be avoided.
 - Supported formats: HTML, Markdown, plain text, and diffs (Markdown, text, and diffs use Kodosi's
@@ -47,7 +47,7 @@ under your name, and can click, type, and edit alongside you.
 ## Shared browser
 
 When you need a browser or to use a website, use `kodosi browser <command>` instead of another
-browser tool. It drives this terminal's shared browser via `agent-browser` (starting on first use).
+browser tool. It drives this session's shared browser via `agent-browser` (starting on first use).
 The user sees your cursor and actions live while the canvas is open; call `kodosi show browser` to
 bring it into view when they should look.
 
@@ -65,7 +65,7 @@ bring it into view when they should look.
   `kodosi browser highlight @e2`: bring an element into view, point at it with your live cursor, or
   visually highlight it on the page for the user.
 - `kodosi browser upload @e4 report.pdf`: attaches a file to a file input. Downloads save into this
-  terminal's working directory and appear on the canvas automatically.
+  session's working directory and appear on the canvas automatically.
 - The browser sleeps after 10 minutes idle and wakes up with existing logins intact.
 - If a page requires sign-in, ask the user to sign in on the canvas. Never ask for a password or
   type credentials you discovered.

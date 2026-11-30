@@ -32,13 +32,13 @@ fn claude_streams_one_text_block_and_ends_the_turn() {
             json!({"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}}),
             json!({"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Two "}}}),
             json!({"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"Two need you."}]}}),
-            json!({"type":"assistant","message":{"id":"m2","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"kodosi terminal list"}}]}}),
+            json!({"type":"assistant","message":{"id":"m2","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"kodosi session list"}}]}}),
             json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"api"}],"is_error":false}]}}),
             json!({"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}),
             json!({"type":"result","subtype":"success","is_error":true,"result":"Please run /login"}),
         ],
     );
-    assert_eq!(events[0], Event::Session("s1".to_owned()));
+    assert_eq!(events[0], Event::Conversation("s1".to_owned()));
     assert_eq!(
         events[1],
         Event::ReasoningDelta {
@@ -91,17 +91,17 @@ fn codex_items_become_tools_and_text_and_an_unfinished_turn_fails() {
     let mut adapter = Adapter::new(Agent::Codex).unwrap();
     let events = [
         json!({"type":"thread.started","thread_id":"th1"}),
-        json!({"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'kodosi terminal read api'","status":"in_progress"}}),
-        json!({"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'kodosi terminal read api'","aggregated_output":"$ ","exit_code":0,"status":"completed"}}),
+        json!({"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'kodosi session read api'","status":"in_progress"}}),
+        json!({"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'kodosi session read api'","aggregated_output":"$ ","exit_code":0,"status":"completed"}}),
         json!({"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"api waits."}}),
         json!({"type":"error","message":"stream disconnected"}),
     ]
     .iter()
     .flat_map(|line| adapter.parse(&line.to_string()))
     .collect::<Vec<_>>();
-    assert_eq!(events[0], Event::Session("th1".to_owned()));
+    assert_eq!(events[0], Event::Conversation("th1".to_owned()));
     assert!(
-        matches!(&events[1], Event::ToolStart { input, .. } if input["command"] == "kodosi terminal read api")
+        matches!(&events[1], Event::ToolStart { input, .. } if input["command"] == "kodosi session read api")
     );
     assert!(matches!(&events[2], Event::ToolEnd { failed: false, .. }));
     assert!(matches!(&events[3], Event::TextDone { text, .. } if text == "api waits."));

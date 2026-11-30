@@ -47,7 +47,7 @@ struct BrowserSettingsView: View {
                               symbol: "eye", tint: TileTint.purple, isOn: privacy(\.crossSiteCookies))
                     .accessibilityIdentifier("settings.browser.crossSiteCookies")
             }
-            ListGroup(footer: "Sites then know you in your private terminals on this Mac. Passkeys and sign-ins bound to a device stay in their own browser.") {
+            ListGroup(footer: "Sites then know you in your private sessions on this Mac. Passkeys and sign-ins bound to a device stay in their own browser.") {
                 if let status, status.sources.isEmpty {
                     ListRow(String(localized: "No other browser on this Mac"), symbol: "globe", tint: TileTint.graphite)
                 }
@@ -79,7 +79,7 @@ struct BrowserSettingsView: View {
                     }
                 }
                 ListRow(String(localized: "Browsing data"),
-                        subtitle: done[Self.clearKey] ?? String(localized: "Sign-ins and site data of your private terminals"),
+                        subtitle: done[Self.clearKey] ?? String(localized: "Sign-ins and site data of your private sessions"),
                         symbol: "trash.fill", tint: TileTint.red)
                 {
                     Button("Remove All…") { clearing = true }
@@ -96,7 +96,7 @@ struct BrowserSettingsView: View {
         .animation(theme.motion.spring, value: status)
         .confirmationDialog("Remove all browsing data?", isPresented: $clearing, titleVisibility: .visible) {
             Button("Remove All", role: .destructive) { clear() }
-        } message: { Text("Sites forget you in your private terminals on this Mac. Their open pages load again.") }
+        } message: { Text("Sites forget you in your private sessions on this Mac. Their open pages load again.") }
         .task(id: deps.accountEpoch) { await load() }
         .task(id: getting) {
             while getting {

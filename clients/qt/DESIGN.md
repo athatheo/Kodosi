@@ -4,7 +4,7 @@ The Qt app implements the [macOS design system](../macos/DESIGN.md): colors, typ
 elevation, shapes, components, and interaction rules.
 
 - Always use `KodosiTheme` semantic roles instead of raw color values. Anything belonging to a
-  terminal derives its roles from that terminal's `Look`; the launcher uses the local computer's
+  session derives its roles from that session's `Look`; the launcher uses the local computer's
   theme.
 - Text, icons next to text, and controls that contain text get their sizes from the theme's font
   roles, `controlHeight`, `fieldHeight`, or `scaled()`, so they follow the chosen text size as they

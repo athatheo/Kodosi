@@ -72,7 +72,7 @@ struct NewTerminalSheet: View {
                     }
                     .accessibilityIdentifier("terminals.new.unreachable")
                 } else {
-                    EmptyState(title: "No computer is online", message: "Open Kodosi on one of your computers to start a terminal on it.") {
+                    EmptyState(title: "No computer is online", message: "Open Kodosi on one of your computers to start a session on it.") {
                         IconTile(symbol: "laptopcomputer", tint: TileTint.graphite, size: 56)
                     } actions: {
                         EmptyView()
@@ -82,7 +82,7 @@ struct NewTerminalSheet: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.colors.surface)
-            .navigationTitle("New terminal")
+            .navigationTitle("New session")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -330,7 +330,7 @@ struct NewTerminalSheet: View {
         return ChoiceRow(
             title: String(localized: "Opens in"),
             subtitle: plan.chat
-                ? String(localized: "It works in the chat of the terminal, in a conversation of its own.")
+                ? String(localized: "It works in the chat, in a conversation of its own.")
                 : String(localized: "Its own app runs in the terminal."),
             value: opens(plan.chat), values: [false, true], selection: plan.chat, label: opens,
             choose: { chat in choosePick(plan, launcher) { $0.chat = chat } },

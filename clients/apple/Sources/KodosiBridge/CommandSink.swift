@@ -136,7 +136,7 @@ public final class CommandSink {
         _ operation: String, session target: RuntimeSession, current: RuntimeSession?, fields: [String: JSONValue] = [:],
     ) async throws {
         guard let current, current.incarnationId == target.incarnationId else {
-            throw RuntimeError.operation(String(localized: "This terminal changed. Try again.", bundle: .module))
+            throw RuntimeError.operation(String(localized: "This session changed. Try again.", bundle: .module))
         }
         var fields = fields
         fields["sessionId"] = .string(current.id)

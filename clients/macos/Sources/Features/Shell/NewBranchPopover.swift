@@ -22,7 +22,7 @@ struct NewBranchPopover: View {
             TextField("Branch name", text: $branch)
                 .textFieldStyle(WellTextFieldStyle()).focused($focused)
                 .onSubmit(start).accessibilityIdentifier("branch.name")
-            Text("The branch gets its own folder, and a terminal starts there.")
+            Text("The branch gets its own folder, and a session starts there.")
                 .appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
                 .fixedSize(horizontal: false, vertical: true)
             if let error {

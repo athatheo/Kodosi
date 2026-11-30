@@ -236,9 +236,9 @@ impl DosiBody {
             return None;
         };
         let target = target.as_ref().map(|target| match target.kind {
-            DosiTargetKind::Terminal => format!("the terminal {}", target.value),
+            DosiTargetKind::Terminal => format!("the session {}", target.value),
             DosiTargetKind::Project => format!("the project {}", target.value),
-            DosiTargetKind::Terminals => "the terminals".to_owned(),
+            DosiTargetKind::Terminals => "the sessions".to_owned(),
             DosiTargetKind::Projects => "the projects".to_owned(),
             _ => target.value.clone(),
         });

@@ -1,61 +1,61 @@
 ---
 name: kodosi
-description: "Work with other terminals, agents, and people in Kodosi: launch terminals or agents, read terminal screens or conversations, message agents, reply to messages, and use project chat, tasks, and repositories."
+description: "Work with other sessions, agents, and people in Kodosi: launch sessions or agents, read terminal screens or conversations, message agents, reply to messages, and use project chat, tasks, and repositories."
 ---
 
 # Kodosi
 
-The `kodosi` CLI performs the same actions as the Kodosi app, and inside a Kodosi terminal it
-detects your current terminal and project automatically.
+The `kodosi` CLI performs the same actions as the Kodosi app, and inside a Kodosi session it
+detects your current session and project automatically.
 
-- Every terminal is a real shell on one of the user's computers, and its files stay on that
-  machine. The user sees all their terminals (plus friend-shared ones) on every device.
-- `<terminal>` accepts a terminal name, full ID, or trailing ID suffix from `kodosi terminal list`.
+- Every session runs a real shell on one of the user's computers, and its files stay on that
+  machine. The user sees all their sessions (plus friend-shared ones) on every device.
+- `<session>` accepts a session name, full ID, or trailing ID suffix from `kodosi session list`.
   Pass `--json` for structured output and `--help` to see all options.
 
-## Terminals and agents
+## Sessions and agents
 
-- `kodosi terminal list`: lists all accessible terminals with host computer and status. Add
+- `kodosi session list`: lists all accessible sessions with host computer and status. Add
   `--json` to include agent, directory, and live-changeable settings.
-- `kodosi terminal read <terminal>`: prints the visible terminal screen (`--history` includes
+- `kodosi session read <session>`: prints the visible terminal screen (`--history` includes
   scrollback). `--conversation` prints its agent's conversation instead.
-- `kodosi terminal start --agent claude --prompt "task"`: launches a terminal with an agent on
+- `kodosi session start --agent claude --prompt "task"`: launches a session with an agent on
   that task, immediately visible in the app. Useful flags: `--directory <folder>`, `--branch
   <name>` (creates a new Git worktree), `--computer <name>` (another of the user's machines from
   `kodosi devices list`), `--project <name>`, `--model`, `--effort`, `--fast on` (faster responses
   at higher cost for Claude Code and Codex), and `--name`. Omit `--agent` for a plain shell.
 - `kodosi agent list`: lists available local agents and accounts. `kodosi agent models <agent>`
   lists supported models and effort levels.
-- `kodosi terminal wait <terminal> --until waiting,done,failed`: blocks until the terminal enters
+- `kodosi session wait <session> --until waiting,done,failed`: blocks until the session enters
   one of those states.
-- `kodosi terminal agent <terminal> --model <id> --effort <level> --fast on`: updates a running
+- `kodosi session agent <session> --model <id> --effort <level> --fast on`: updates a running
   agent's settings when supported (`--fast off` disables fast mode).
-- `kodosi terminal input <terminal> --enter "text"` and `kodosi terminal keys <terminal> enter`:
+- `kodosi session input <session> --enter "text"` and `kodosi session keys <session> enter`:
   send interactive typing or keypresses to non-agent programs.
-- `kodosi terminal interrupt <terminal>`: sends Ctrl-C. `kodosi terminal close <terminal>` closes
-  the terminal and stops its processes.
+- `kodosi session interrupt <session>`: sends Ctrl-C. `kodosi session close <session>` closes
+  the session and stops its processes.
 
 ## Messaging
 
-- `kodosi terminal message <terminal> "text"`: sends a message to another terminal's agent,
+- `kodosi session message <session> "text"`: sends a message to another session's agent,
   tagged with your identity and directory. Keep it to what you need or are handing off. This fails
   if the target agent is prompting a human or someone is actively typing there; retry later or
   post in the project chat instead.
 - Incoming messages arrive in your input prefixed with `[Kodosi]`, even mid-turn, stating who
   sent them and how to reply.
-- Dosi is the user's coordinator agent across all terminals and can relay answers from the user.
+- Dosi is the user's coordinator agent across all sessions and can relay answers from the user.
 
 ## Projects
 
-A project holds members, chat, tasks, linked repositories, and shared terminals. Any member or
-their agents can use its terminals. Pass `--project <name>` to target a project other than this
-terminal's current one.
+A project holds members, chat, tasks, linked repositories, and shared sessions. Any member or
+their agents can use its sessions. Pass `--project <name>` to target a project other than this
+session's current one.
 
-- `kodosi project context`: shows members, terminals, tasks, repositories, and `currentTerminalId`
-  (your own terminal).
+- `kodosi project context`: shows members, sessions, tasks, repositories, and `currentTerminalId`
+  (your own session).
 - `kodosi project read`: prints the project chat with short message IDs. With `--json`, each
   message includes a `position`; use `--since <position>` or `--before <position>` to paginate.
-  Mention `@<terminal-name>` to deliver directly to that agent, or `@<username>` (like `@ana`) to
+  Mention `@<session-name>` to deliver directly to that agent, or `@<username>` (like `@ana`) to
   ping a person.
 - `kodosi project post "text"`: posts to the chat under your agent's name (`--json` includes the
   updated sequence). Keep posts concise and human-like (up to 255 characters).
@@ -64,9 +64,9 @@ terminal's current one.
 - `kodosi project wait --after <sequence> --timeout 60`: blocks until new project activity occurs
   after that sequence, or returns `timedOut`. Read only messages newer than your sequence.
 - `kodosi project task list --available`: lists unclaimed open tasks.
-- `kodosi project task claim <task>`: claims a task (fails if another member or terminal holds
+- `kodosi project task claim <task>`: claims a task (fails if another member or session holds
   it). `release`, `reopen`, and `close --note "result or PR link"` work the same way. `<task>`
-  accepts a title, full ID, or ID suffix. Re-claim your task if your terminal restarts.
+  accepts a title, full ID, or ID suffix. Re-claim your task if your session restarts.
 - `kodosi project task create "title" --description "context"`: creates an unclaimed task. Add
   `--repo <repository>` to associate a repo, or `--issue <repository>` to also file an issue there.
   `kodosi project task import <repository> <issue-number>` turns an existing issue into a synced
@@ -74,17 +74,17 @@ terminal's current one.
 - `kodosi project repo list`: lists linked repositories. `--available` lists repos you can link
   with `kodosi project repo add [repository]` (defaults to this checkout's origin).
   `kodosi project repo issues <repository>` lists open issues.
-- `kodosi project share [terminal]`: shares a terminal (defaults to this one) with full control to
+- `kodosi project share [session]`: shares a session (defaults to this one) with full control to
   all project members.
 - Every command that lets someone new in waits until the user allows it in the Kodosi app, so
-  tell the user to answer there: `kodosi terminal share <terminal> <friend>`,
-  `kodosi project share [terminal]`, `kodosi project invite <friend>`,
+  tell the user to answer there: `kodosi session share <session> <friend>`,
+  `kodosi project share [session]`, `kodosi project invite <friend>`,
   `kodosi friends add <username>` and `kodosi friends accept <username>`.
 
 ## Posting guidelines
 
-Humans read every project message, and messages mentioning a terminal are injected straight into
-its agent. You only automatically receive posts that mention your terminal; read the chat for
+Humans read every project message, and messages mentioning a session are injected straight into
+its agent. You only automatically receive posts that mention your session; read the chat for
 everything else.
 
 Write like a human teammate: concise, simple speech up to 255 characters. Avoid headings, bullet

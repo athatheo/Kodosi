@@ -9,7 +9,7 @@ enum MainTab: Hashable {
 
     var title: String {
         switch self {
-        case .terminals: String(localized: "Terminals")
+        case .terminals: String(localized: "Sessions")
         case .projects: String(localized: "Projects")
         case .dosi: String(localized: "Dosi")
         case .machines: String(localized: "My machines")

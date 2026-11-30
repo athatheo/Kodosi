@@ -1,16 +1,16 @@
 # Kodosi
 
-Kodosi is a native app where people and their coding agents work together in shared terminals and
+Kodosi is a native app where people and their coding agents work together in shared sessions and
 projects. Read [PRODUCT.md](PRODUCT.md) first for the product intent and core decisions. Before
 changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
 
 ## Repository layout
 
 - `runtime/`: the Rust runtime, `kodosi` CLI, and C FFI. Each computer runs one host process that
-  owns its terminals, identity, encryption, and projects. Mobile apps use the viewer build, which
-  hosts no terminals.
+  owns its sessions, identity, encryption, and projects. Mobile apps use the viewer build, which
+  hosts no sessions.
 - `backend/`: the ASP.NET Core server. It stores metadata and relays encrypted traffic, reading
-  only each terminal's agent type and state, never terminal text.
+  only each session's agent type and state, never terminal text.
 - `clients/macos/` and `clients/ios/` (Swift, with shared code in `clients/apple/`),
   `clients/qt/` (Linux and Windows), and `clients/android/`. Clients render runtime state; logic
   that must behave identically across clients belongs in `runtime/`.
@@ -26,7 +26,7 @@ changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
 - Keep full terminal control. Don't add permission tiers, sandboxing, or agent workflow machinery.
   Programs in a terminal get standard Ghostty behavior.
 - Sharing means trust. Don't restrict what participants or their agents can do in a shared
-  terminal or project, except that every change letting someone new in asks the owner in the app
+  session or project, except that every change letting someone new in asks the owner in the app
   first. Protect against the network, the backend, and unauthorized users.
 - Leave provider execution, permissions, settings, and conversation storage with the provider.
 - Preserve end-to-end encryption, explicit sharing, identity continuity, bounded resource use, and
@@ -49,6 +49,9 @@ changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
 
 ## Code and tests
 
+- In code, a bare `session` is always a Kodosi session, and `terminal` is only its screen and
+  process. Other kinds name their owner: a provider's own session is a `conversation`, and a
+  device's sign-in to the server is a device session.
 - Let names carry the meaning. Only write comments for context the code can't express, such as a
   platform bug or a security constraint. Never restate what the code does. Keep required
   directives and license notices.

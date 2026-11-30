@@ -127,7 +127,7 @@ Item {
 
     objectName: "sidebar"
     Accessible.id: objectName
-    Accessible.name: qsTr("Projects and terminals")
+    Accessible.name: qsTr("Projects and sessions")
     Accessible.role: Accessible.Pane
     implicitWidth: Models.DesktopState.sidebarWidth
 
@@ -585,7 +585,7 @@ Item {
                 scale: pressed ? 0.95 : 1
                 objectName: "dosi.close"
                 Accessible.id: objectName
-                Accessible.name: qsTr("Back to terminals and projects")
+                Accessible.name: qsTr("Back to sessions and projects")
                 ToolTip.visible: hovered
                 ToolTip.text: Accessible.name
                 ToolTip.delay: Tip.delay
@@ -989,7 +989,7 @@ Item {
                 Item { width: 1; height: 14 }
                 SectionHeader {
                     visible: !root.titled
-                    title: qsTr("Terminals")
+                    title: qsTr("Sessions")
                     identifier: "sidebar.terminals"
                     onClicked: Models.DesktopState.activeView = Models.DesktopState.Sessions
                 }
@@ -1133,9 +1133,9 @@ Item {
                                     open: branchPopover.visible && branchPopover.directory === folder.group.directory
                                     objectName: "sidebar.folder.branch." + folder.group.key
                                     Accessible.id: objectName
-                                    Accessible.name: qsTr("New terminal on a new branch in %1").arg(folder.group.name)
+                                    Accessible.name: qsTr("New session on a new branch in %1").arg(folder.group.name)
                                     ToolTip.visible: hovered && !branchPopover.visible
-                                    ToolTip.text: qsTr("New terminal on a new branch")
+                                    ToolTip.text: qsTr("New session on a new branch")
                                     ToolTip.delay: Tip.delay
                                     onClicked: branchPopover.openAt(branchButton, folder.group.directory)
                                 }
@@ -1150,7 +1150,7 @@ Item {
                                     Accessible.id: objectName
                                     Accessible.name: agent.length > 0
                                         ? qsTr("New %1 in %2").arg(Models.DesktopSettings.agentLabel(agent), folder.group.name)
-                                        : qsTr("New terminal in %1").arg(folder.group.name)
+                                        : qsTr("New session in %1").arg(folder.group.name)
                                     onClicked: Models.SessionActions.createInFolder(folder.group.key)
                                 }
                                 KIconButton {
@@ -1161,7 +1161,7 @@ Item {
                                     visible: folder.group.offline === true && folderHover.hovered
                                     objectName: "sidebar.folder.close." + folder.group.key
                                     Accessible.id: objectName
-                                    Accessible.name: qsTr("Close terminals")
+                                    Accessible.name: qsTr("Close sessions")
                                     onClicked: closeDialog.askOffline((folder.group.sessions || []).map(session => session.id), folder.group.host || "")
                                 }
                             }
@@ -1298,7 +1298,7 @@ Item {
                                         leftPadding: 8
                                         objectName: row.objectName + ".name"
                                         Accessible.id: objectName
-                                        Accessible.name: qsTr("Terminal name")
+                                        Accessible.name: qsTr("Session name")
                                         onVisibleChanged: {
                                             if (visible) {
                                                 text = row.session.name || ""
@@ -1370,7 +1370,7 @@ Item {
                                             enabled: row.session.canClose === true
                                             objectName: row.objectName + ".close"
                                             Accessible.id: objectName
-                                            Accessible.name: qsTr("Close terminal")
+                                            Accessible.name: qsTr("Close session")
                                             onClicked: closeDialog.ask(row.sessionId, row.session.name || "")
                                         }
                                     }
@@ -1644,7 +1644,7 @@ Item {
             }
             PlainLabel {
                 Layout.fillWidth: true
-                text: qsTr("The branch gets its own folder, and a terminal starts there.")
+                text: qsTr("The branch gets its own folder, and a session starts there.")
                 color: KodosiTheme.inkFaint
                 font.pixelSize: KodosiTheme.fontCaption
                 wrapMode: Text.WordWrap
