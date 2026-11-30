@@ -15,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,8 +62,12 @@ internal object ChatType {
 }
 
 @Composable
-internal fun CodeWell(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.well(KodosiTheme.colors, RoundedCornerShape(Radius.md)).padding(10.dp), content = content)
+internal fun CodeWell(
+    modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(10.dp),
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(modifier.well(KodosiTheme.colors, RoundedCornerShape(Radius.md)).padding(padding), content = content)
 }
 
 @Composable

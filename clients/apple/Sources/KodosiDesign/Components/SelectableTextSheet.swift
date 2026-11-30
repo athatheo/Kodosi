@@ -1,4 +1,5 @@
 #if os(iOS)
+    import KodosiBridge
     import SwiftUI
     import UIKit
 
@@ -85,39 +86,57 @@
             let shown = NSMutableAttributedString()
             for block in ProseBlock.blocks(of: text) {
                 if shown.length > 0 {
-                    shown.append(NSAttributedString(string: "\n\n", attributes: [.font: body]))
+                    shown.append(NSAttributedString(string: block.lists.isEmpty ? "\n\n" : "\n", attributes: [.font: body]))
                 }
-                switch block {
-                case let .lines(lines):
-                    shown.append(inline(lines, font: body))
-                case let .heading(heading):
-                    shown.append(inline(heading, font: .preferredFont(forTextStyle: .headline)))
-                case let .code(lines):
+                let sign: String? = switch block.mark {
+                case .bullet: "•"
+                case let .number(number): "\(number)."
+                case .done: "☑"
+                case .todo: "☐"
+                case nil: nil
+                }
+                let inset = String(repeating: "    ", count: max(block.lists.count - (sign == nil ? 0 : 1), 0))
+                shown.append(NSAttributedString(string: inset + (sign.map { $0 + " " } ?? ""), attributes: [.font: body]))
+                switch block.body {
+                case let .text(runs):
+                    shown.append(inline(runs, font: body))
+                case let .heading(_, runs):
+                    shown.append(inline(runs, font: .preferredFont(forTextStyle: .headline)))
+                case let .code(_, lines):
                     shown.append(NSAttributedString(string: lines, attributes: [.font: mono(.footnote)]))
                 case let .table(table):
                     shown.append(self.table(table))
+                case .rule:
+                    break
                 }
             }
             shown.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: shown.length))
             return shown
         }
 
-        private func inline(_ text: String, font: UIFont) -> NSAttributedString {
-            let formatted = ProjectMessageText.formatted(text)
+        private func inline(_ runs: [ProseRun], font: UIFont) -> NSAttributedString {
             let shown = NSMutableAttributedString()
-            for run in formatted.runs {
-                let intent = run.inlinePresentationIntent ?? []
-                var attributes: [NSAttributedString.Key: Any] = [.font: styled(font, intent)]
-                if intent.contains(.code) {
+            for run in runs {
+                var intent: InlinePresentationIntent = []
+                if run.strong {
+                    intent.insert(.stronglyEmphasized)
+                }
+                if run.emphasis {
+                    intent.insert(.emphasized)
+                }
+                var attributes: [NSAttributedString.Key: Any] = [:]
+                if run.code {
+                    intent.insert(.code)
                     attributes[.backgroundColor] = code
                 }
-                if intent.contains(.strikethrough) {
+                if run.struck {
                     attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
                 }
-                if let link = run.link {
-                    attributes[.link] = link
+                if let target = run.target {
+                    attributes[.link] = target
                 }
-                shown.append(NSAttributedString(string: String(formatted[run.range].characters), attributes: attributes))
+                attributes[.font] = styled(font, intent)
+                shown.append(NSAttributedString(string: run.text, attributes: attributes))
             }
             return shown
         }
@@ -148,12 +167,11 @@
         private func table(_ table: ProseTable) -> NSAttributedString {
             let header = styled(body, .stronglyEmphasized)
             let rows = (table.header.isEmpty ? [] : [(table.header, header)]) + table.rows.map { ($0, body) }
-            let cells = rows.map { row, font in
-                (0 ..< table.columns).map { column in inline(column < row.count ? row[column] : "", font: font) }
-            }
+            let columns = table.sides.count
+            let cells = rows.map { row, font in row.map { inline($0, font: font) } }
             var stops: [NSTextTab] = []
             var end: CGFloat = 0
-            for column in 0 ..< max(table.columns - 1, 0) {
+            for column in 0 ..< max(columns - 1, 0) {
                 end += (cells.map { ceil($0[column].size().width) }.max() ?? 0) + 18
                 stops.append(NSTextTab(textAlignment: .natural, location: end))
             }

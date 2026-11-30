@@ -62,6 +62,8 @@
     <string name="shared_with_you">Shared with you</string>
     <string name="sign_changed">New activity</string>
     <string name="sign_done">Done</string>
+    <string name="completed">Completed</string>
+    <string name="not_completed">Not completed</string>
     <string name="sign_failed">Failed</string>
     <string name="sign_hand">Needs your approval</string>
     <string name="sign_in">Sign in</string>
@@ -112,6 +114,7 @@
     <string name="close">Close</string>
     <string name="remove">Remove</string>
     <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
     <string name="copy_link">Copy link</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>

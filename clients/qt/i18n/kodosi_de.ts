@@ -378,6 +378,25 @@
     </message>
 </context>
 <context>
+    <name>AgentProse</name>
+    <message>
+        <source>Completed</source>
+        <translation>Erledigt</translation>
+    </message>
+    <message>
+        <source>Not completed</source>
+        <translation>Nicht erledigt</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Kopiert</translation>
+    </message>
+</context>
+<context>
     <name>AgentSettings</name>
     <message>
         <source>Looking</source>

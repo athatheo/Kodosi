@@ -124,17 +124,29 @@ class TerminalChatTest final : public QObject {
     Q_OBJECT
 
 private slots:
-    void anAgentsWordsBecomeRichTextButNeverMarkup()
+    void aPersonsWordsBecomeRichTextButNeverMarkup()
     {
-        QCOMPARE(kodosi::ChatProse::html(u"<b>hi</b> & \"you\""), QStringLiteral("&lt;b&gt;hi&lt;/b&gt; &amp; &quot;you&quot;"));
-        QCOMPARE(kodosi::ChatProse::html(u"**bold** and *soft* and `a*b*c`"),
-            QStringLiteral("<b>bold</b> and <i>soft</i> and <code>a*b*c</code>"));
-        QCOMPARE(kodosi::ChatProse::html(u"price_with_tax stays"), QStringLiteral("price_with_tax stays"));
-        QCOMPARE(kodosi::ChatProse::html(u"[docs](https://kodosi.com/a?b=1&c=2)"),
-            QStringLiteral("<a href=\"https://kodosi.com/a?b=1&amp;c=2\">docs</a>"));
-        QCOMPARE(kodosi::ChatProse::html(u"[run](javascript:alert(1)) and http://plain.example"),
-            QStringLiteral("[run](javascript:alert(1)) and http://plain.example"));
-        QCOMPARE(kodosi::ChatProse::html(u"see https://kodosi.com."), QStringLiteral("see <a href=\"https://kodosi.com\">https://kodosi.com</a>."));
+        const auto shown = [](const char* words) { return kodosi::ChatProse::text(QString::fromUtf8(words)); };
+        const auto line = [](const QString& html) { return QStringLiteral("<span style=\"white-space:pre-wrap\">") + html + QStringLiteral("</span>"); };
+        QCOMPARE(shown("<b>hi</b> & \"you\""), line(QStringLiteral("&lt;b&gt;hi&lt;/b&gt; &amp; &quot;you&quot;")));
+        QCOMPARE(shown("**bold** and *soft* and `a*b*c`"), line(QStringLiteral("<b>bold</b> and <i>soft</i> and <code>a*b*c</code>")));
+        QCOMPARE(shown("price_with_tax stays"), line(QStringLiteral("price_with_tax stays")));
+        QCOMPARE(shown("[docs](https://kodosi.com/a?b=1&c=2)"), line(QStringLiteral("<a href=\"https://kodosi.com/a?b=1&amp;c=2\">docs</a>")));
+        QCOMPARE(shown("[run](javascript:alert(1)) and http://plain.example"),
+            line(QStringLiteral("[run](javascript:alert(1)) and http://plain.example")));
+        QCOMPARE(shown("see https://kodosi.com."), line(QStringLiteral("see <a href=\"https://kodosi.com\">https://kodosi.com</a>.")));
+    }
+
+    void anAgentsWordsBecomeEscapedRichTextWhoseLinksLeadToTheAddressesAndFilesTheyName()
+    {
+        const auto blocks = kodosi::ChatProse::blocks(
+            QStringLiteral("**<b>** & [docs](https://kodosi.com/a?b=1&c=2)\n`src/main.rs` and ~/notes/plan.md"),
+            QStringLiteral("/home/ana/kodosi"));
+        QCOMPARE(blocks.size(), 1);
+        QCOMPARE(blocks.first().toMap().value(QStringLiteral("html")).toString(),
+            QStringLiteral("<span style=\"white-space:pre-wrap\"><b>&lt;b&gt;</b> &amp; <a href=\"https://kodosi.com/a?b=1&amp;c=2\">docs</a>\n"
+                           "<a href=\"file:///home/ana/kodosi/src/main.rs\"><code>src/main.rs</code></a> and "
+                           "<a href=\"~/notes/plan.md\">~/notes/plan.md</a></span>"));
     }
 
     void theChatOpensItsPipeWhileAViewWatchesAndCountsChangesFromTheSnapshot()

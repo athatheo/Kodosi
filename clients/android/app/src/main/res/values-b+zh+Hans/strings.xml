@@ -54,6 +54,8 @@
     <string name="shared_with_you">与你共享</string>
     <string name="sign_changed">新动态</string>
     <string name="sign_done">完成</string>
+    <string name="completed">已完成</string>
+    <string name="not_completed">未完成</string>
     <string name="sign_failed">失败</string>
     <string name="sign_hand">需要你的批准</string>
     <string name="sign_in">登录</string>
@@ -104,6 +106,7 @@
     <string name="close">关闭</string>
     <string name="remove">移除</string>
     <string name="copy">复制</string>
+    <string name="copied">已复制</string>
     <string name="copy_link">复制链接</string>
     <string name="rename">重命名</string>
     <string name="delete">删除</string>

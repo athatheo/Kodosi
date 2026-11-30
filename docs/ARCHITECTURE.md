@@ -244,6 +244,11 @@ default view, and a user's manual toggle sticks unless the agent explicitly sign
 (for example, switching back to the terminal for sign-in). Each device's runtime keeps its own
 toggles and tells its client which view to show, so the rule is the same in every client.
 
+An agent writes its answers in Markdown. Each device's runtime reads the words into the blocks that
+a client draws (paragraphs, headings, the items of lists, quotes, code and tables) and finds the
+web addresses and the paths of files in them. A client only draws the blocks with its own text and
+layout, so an answer has the same structure in every client.
+
 Chat never reads the terminal screen or synthesizes keystrokes, so terminal UI changes in an agent
 don't break it. Every event field is optional, and agents without chat hooks still work normally in
 the terminal view. Chat state is treated as terminal content and rides a sub-stream of the

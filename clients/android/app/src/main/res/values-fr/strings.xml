@@ -54,6 +54,8 @@
     <string name="shared_with_you">Partagé avec vous</string>
     <string name="sign_changed">Nouvelle activité</string>
     <string name="sign_done">Terminé</string>
+    <string name="completed">Terminé</string>
+    <string name="not_completed">Non terminé</string>
     <string name="sign_failed">Échec</string>
     <string name="sign_hand">Approbation requise</string>
     <string name="sign_in">Se connecter</string>
@@ -104,6 +106,7 @@
     <string name="close">Fermer</string>
     <string name="remove">Retirer</string>
     <string name="copy">Copier</string>
+    <string name="copied">Copié</string>
     <string name="copy_link">Copier le lien</string>
     <string name="rename">Renommer</string>
     <string name="delete">Supprimer</string>

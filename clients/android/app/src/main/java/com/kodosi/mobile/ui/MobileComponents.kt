@@ -143,7 +143,10 @@ enum class AppSymbol {
     RECORDING,
     WARNING,
     POWER,
-    MIC
+    MIC,
+    COPY,
+    BOX,
+    CHECKED_BOX
 }
 
 @Composable
@@ -594,6 +597,18 @@ private class SymbolPainter(private val symbol: AppSymbol) : androidx.compose.ui
             AppSymbol.POWER -> outline("M12 3 V11 M7.1 6.3 A7.5 7.5 0 1 0 16.9 6.3")
 
             AppSymbol.MIC -> outline("M9 6 A3 3 0 0 1 15 6 V11 A3 3 0 0 1 9 11 Z M5 11 A7 7 0 0 0 19 11 M12 18 V21")
+
+            AppSymbol.COPY -> {
+                rect(9f, 9f, 12f, 12f)
+                outline("M15 9 V5 A2 2 0 0 0 13 3 H5 A2 2 0 0 0 3 5 V13 A2 2 0 0 0 5 15 H9")
+            }
+
+            AppSymbol.BOX -> rect(4f, 4f, 16f, 16f, 3f)
+
+            AppSymbol.CHECKED_BOX -> {
+                rect(4f, 4f, 16f, 16f, 3f)
+                path(8f, 12f, 11f, 15f, 16f, 9f)
+            }
         }
     }
 }
@@ -909,44 +924,47 @@ fun rememberWords(text: String, markdown: Boolean): AnnotatedString {
     val links = LocalLinkOpener.current
     val colors = KodosiTheme.colors
     return remember(text, markdown, colors.accent, colors.ink, links) {
-        val linked = TextLinkStyles(style = SpanStyle(color = colors.accent, textDecoration = TextDecoration.Underline))
         buildAnnotatedString {
             val named = mutableListOf<IntRange>()
             for (run in if (markdown) InlineMarkdown.runs(text) else listOf(InlineMarkdown.Run(text))) {
                 val start = length
-                append(run.text)
-                if (run.strong || run.emphasis || run.code || run.struck) {
-                    addStyle(
-                        SpanStyle(
-                            fontWeight = if (run.strong) FontWeight.SemiBold else null,
-                            fontStyle = if (run.emphasis) FontStyle.Italic else null,
-                            fontFamily = if (run.code) FontFamily.Monospace else null,
-                            // Scale monospace down to match the optical size of body text.
-                            fontSize = if (run.code) 0.9.em else TextUnit.Unspecified,
-                            background = if (run.code) colors.ink.copy(alpha = 0.07f) else Color.Unspecified,
-                            textDecoration = if (run.struck) TextDecoration.LineThrough else null
-                        ),
-                        start,
-                        length
-                    )
-                }
+                appendRun(run, colors, links)
                 if (run.code || run.link != null) named += start until length
-                run.link?.let { address ->
-                    addLink(LinkAnnotation.Clickable(address, linked) { links.open(address) }, start, length)
-                }
             }
             LinkPolicy.inText(toAnnotatedString().text).forEach { link ->
                 if (named.none { it.first <= link.range.last && link.range.first <= it.last }) {
-                    addLink(
-                        LinkAnnotation.Clickable(link.address, linked) { links.open(link.address) },
-                        link.range.first,
-                        link.range.last + 1
-                    )
+                    addLink(linkTo(link.address, colors, links), link.range.first, link.range.last + 1)
                 }
             }
         }
     }
 }
+
+fun AnnotatedString.Builder.appendRun(run: InlineMarkdown.Run, colors: KodosiColors, links: LinkOpener) {
+    val start = length
+    append(run.text)
+    if (run.strong || run.emphasis || run.code || run.struck) {
+        addStyle(
+            SpanStyle(
+                fontWeight = if (run.strong) FontWeight.SemiBold else null,
+                fontStyle = if (run.emphasis) FontStyle.Italic else null,
+                fontFamily = if (run.code) FontFamily.Monospace else null,
+                // Scale monospace down to match the optical size of body text.
+                fontSize = if (run.code) 0.9.em else TextUnit.Unspecified,
+                background = if (run.code) colors.ink.copy(alpha = 0.07f) else Color.Unspecified,
+                textDecoration = if (run.struck) TextDecoration.LineThrough else null
+            ),
+            start,
+            length
+        )
+    }
+    run.link?.let { address -> addLink(linkTo(address, colors, links), start, length) }
+}
+
+private fun linkTo(address: String, colors: KodosiColors, links: LinkOpener) = LinkAnnotation.Clickable(
+    address,
+    TextLinkStyles(style = SpanStyle(color = colors.accent, textDecoration = TextDecoration.Underline))
+) { links.open(address) }
 
 @Composable
 fun ListLine(

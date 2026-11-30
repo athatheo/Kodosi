@@ -58,6 +58,8 @@ Item {
         case "single": return "M4 4 H20 V20 H4 Z"
         case "disclosure": return "M8.5 5.5 L17 12 L8.5 18.5 Z"
         case "check": return "M5 12.5 L10 17 L19 7"
+        case "box": return "M7 4 H17 Q20 4 20 7 V17 Q20 20 17 20 H7 Q4 20 4 17 V7 Q4 4 7 4 Z"
+        case "box-check": return "M7 4 H17 Q20 4 20 7 V17 Q20 20 17 20 H7 Q4 20 4 17 V7 Q4 4 7 4 Z M8 12.5 L11 15.5 L16.5 9"
         case "hand": return "M8 13 V6.5 M11 12 V4.5 M14 12 V5 M17 13 V7.5 M8 13 V15 Q8 20 12.5 20 Q17 20 17 15 V13 M8 15.5 L5 12.5"
         case "wave": return "M8.35 11.79 L10.36 5.61 M11.51 11.76 L13.83 4.63 M14.37 12.69 L16.53 6.03 M16.91 14.57 L18.61 9.34 M8.35 11.79 L7.73 13.69 Q6.19 18.45 10.47 19.84 Q14.75 21.23 16.29 16.47 L16.91 14.57 M7.58 14.17 L5.65 10.39 M18.4 3.2 Q20.6 4.1 21.3 6.5 M4.3 15.6 Q3.3 17.7 4.3 19.9"
         case "question": return "M8.5 9 Q8.5 5 12 5 Q15.5 5 15.5 8.5 Q15.5 11 12 12.5 V14.5 M12 18.5 V18.6"

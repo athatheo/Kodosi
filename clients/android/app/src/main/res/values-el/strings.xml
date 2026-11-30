@@ -54,6 +54,8 @@
     <string name="shared_with_you">Κοινόχρηστα μαζί σας</string>
     <string name="sign_changed">Νέα δραστηριότητα</string>
     <string name="sign_done">Τέλος</string>
+    <string name="completed">Ολοκληρώθηκε</string>
+    <string name="not_completed">Δεν ολοκληρώθηκε</string>
     <string name="sign_failed">Απέτυχε</string>
     <string name="sign_hand">Χρειάζεται την έγκρισή σας</string>
     <string name="sign_in">Σύνδεση</string>
@@ -104,6 +106,7 @@
     <string name="close">Κλείσιμο</string>
     <string name="remove">Αφαίρεση</string>
     <string name="copy">Αντιγραφή</string>
+    <string name="copied">Αντιγράφηκε</string>
     <string name="copy_link">Αντιγραφή συνδέσμου</string>
     <string name="rename">Μετονομασία</string>
     <string name="delete">Διαγραφή</string>

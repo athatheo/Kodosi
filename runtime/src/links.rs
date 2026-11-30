@@ -182,7 +182,7 @@ fn is_drive_path(value: &str) -> bool {
         && matches!(bytes[2], b'\\' | b'/')
 }
 
-fn normal(path: &Path) -> PathBuf {
+pub(crate) fn normal(path: &Path) -> PathBuf {
     let mut normal = PathBuf::new();
     for part in path.components() {
         match part {
