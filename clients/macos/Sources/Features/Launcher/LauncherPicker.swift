@@ -335,8 +335,7 @@ struct AccountMark: View {
                 PersonAvatar(name: initial, key: key, size: face, color: tint)
             } else {
                 let tint = tint ?? PersonTint.color(for: key)
-                Text(verbatim: initial.uppercased())
-                    .font(.system(size: face * 0.4, weight: .semibold, design: .rounded))
+                AvatarLetters(initial.uppercased(), size: face)
                     .foregroundStyle(tint)
                     .frame(width: face, height: face)
                     .overlay { Circle().strokeBorder(tint, style: StrokeStyle(lineWidth: 1.2, dash: [2.6, 2.2])) }

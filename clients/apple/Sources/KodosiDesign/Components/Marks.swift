@@ -1,15 +1,8 @@
-import CoreText
 import KodosiBridge
 import SwiftUI
-#if os(macOS)
-    import AppKit
-#else
-    import UIKit
-#endif
 
 public struct PersonAvatar: View {
     static let ringWidth: CGFloat = 2
-    private static let letterScale: CGFloat = 0.38
 
     @Environment(\.theme) private var theme
     public let name: String
@@ -38,28 +31,9 @@ public struct PersonAvatar: View {
         return letters.isEmpty ? "·" : letters
     }
 
-    static func letters(size: CGFloat) -> Font {
-        .system(size: size * letterScale, weight: .semibold, design: .rounded)
-    }
-
-    /// Uses CoreText ink bounds so overlapping avatars adapt to narrow vs. wide initials.
+    /// Overlapping avatars adapt to narrow and wide initials.
     static func initialsReachRightOfMiddle(of name: String, size: CGFloat) -> CGFloat {
-        let points = size * letterScale
-        let line = CTLineCreateWithAttributedString(NSAttributedString(
-            string: initials(of: name), attributes: [.font: roundedSemibold(points)],
-        ))
-        let advance = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-        return CTLineGetImageBounds(line, nil).maxX - advance / 2
-    }
-
-    private static func roundedSemibold(_ points: CGFloat) -> CTFont {
-        #if os(macOS)
-            let plain = NSFont.systemFont(ofSize: points, weight: .semibold)
-            return (plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: points) } ?? plain) as CTFont
-        #else
-            let plain = UIFont.systemFont(ofSize: points, weight: .semibold)
-            return (plain.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: points) } ?? plain) as CTFont
-        #endif
+        AvatarLetters.Setting(initials(of: name), in: size).inkWidth / 2
     }
 
     private var tint: Color {
@@ -67,8 +41,7 @@ public struct PersonAvatar: View {
     }
 
     public var body: some View {
-        Text(Self.initials(of: name))
-            .font(Self.letters(size: size))
+        AvatarLetters(Self.initials(of: name), size: size)
             .foregroundStyle(isSelf ? theme.colors.onAccent : .white)
             .frame(width: size, height: size)
             .background {
@@ -139,8 +112,7 @@ public struct AvatarStack: View {
                     .transition(AnyTransition.pop)
             }
             if people.count > limit {
-                Text(verbatim: "+\(people.count - limit)")
-                    .font(PersonAvatar.letters(size: size))
+                AvatarLetters("+\(people.count - limit)", size: size)
                     .foregroundStyle(theme.colors.inkMuted)
                     .frame(width: size, height: size)
                     .background(theme.colors.well, in: Circle())
