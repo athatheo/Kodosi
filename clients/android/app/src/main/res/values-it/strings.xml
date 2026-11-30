@@ -236,7 +236,7 @@
     <string name="check_wake">Verifica</string>
     <string name="checking_wake">Verifica in corso…</string>
     <string name="check_wake_title">Verificare che %1$s si riattivi?</string>
-    <string name="check_wake_message">Kodosi lo sospende e lo riattiva di nuovo. Se non si riattiva, riattivalo a mano.</string>
+    <string name="check_wake_message">Kodosi lo sospende, poi lo riattiva.</string>
     <string name="create_recovery_key">Crea una chiave di recupero</string>
     <string name="recovery_message">Approva un nuovo dispositivo quando non ne hai altri</string>
     <string name="keep_recovery_key">Conserva questa chiave in un posto sicuro. Viene mostrata una sola volta.</string>

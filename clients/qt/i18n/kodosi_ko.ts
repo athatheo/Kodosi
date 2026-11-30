@@ -2945,8 +2945,8 @@
         <translation>확인</translation>
     </message>
     <message>
-        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi가 잠자기로 전환한 뒤 다시 깨워요. 깨어나지 않으면 직접 깨워 주세요.</translation>
+        <source>Kodosi puts it to sleep, then wakes it.</source>
+        <translation>Kodosi가 잠자기로 전환한 다음 깨워요.</translation>
     </message>
     <message>
         <source>Stay awake</source>

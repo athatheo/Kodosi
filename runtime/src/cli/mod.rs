@@ -439,8 +439,8 @@ enum DeviceAction {
         /// The device: its name, its ID or the end of its ID that `kodosi devices list` shows.
         device: String,
     },
-    /// Put one of your computers to sleep. Its sessions pause until it wakes. When Kodosi may not
-    /// wake it again, it says so.
+    /// Put one of your computers to sleep. Its sessions pause until it wakes. When Kodosi cannot
+    /// wake it, it says so.
     Sleep {
         /// The computer: its name, its ID or the end of its ID that `kodosi devices list` shows.
         computer: String,
@@ -451,9 +451,8 @@ enum DeviceAction {
         /// The computer: its name, its ID or the end of its ID that `kodosi devices list` shows.
         computer: String,
     },
-    /// Put one of your computers to sleep, wake it, and record on it whether it woke. If it does
-    /// not wake, someone must wake it by hand.
-    TestWake {
+    /// Check that Kodosi can wake one of your computers: Kodosi puts it to sleep, then wakes it.
+    CheckWake {
         /// The computer: its name, its ID or the end of its ID that `kodosi devices list` shows.
         computer: String,
     },
@@ -843,7 +842,7 @@ async fn dispatch(args: Arguments) -> Result<u8> {
         Action::Devices(DeviceAction::Link { code }) => {
             link_device(&mut client, &mut context, code, json_output).await
         }
-        Action::Devices(action @ (DeviceAction::Wake { .. } | DeviceAction::TestWake { .. })) => {
+        Action::Devices(action @ (DeviceAction::Wake { .. } | DeviceAction::CheckWake { .. })) => {
             wake_computer(&mut client, &mut context, action, json_output).await
         }
         Action::Devices(DeviceAction::Add) => {
@@ -1338,7 +1337,7 @@ async fn link_device(
 /// The longest wait of the host for a computer that wakes, and for one that a test puts to sleep
 /// first, each with a margin.
 const WAKE_LIMIT: Duration = Duration::from_mins(2);
-const TEST_WAKE_LIMIT: Duration = Duration::from_mins(4);
+const CHECK_WAKE_LIMIT: Duration = Duration::from_mins(4);
 
 async fn wake_computer(
     client: &mut local_host::Client,
@@ -1346,11 +1345,11 @@ async fn wake_computer(
     action: DeviceAction,
     json_output: bool,
 ) -> Result<()> {
-    let test = matches!(action, DeviceAction::TestWake { .. });
+    let check = matches!(action, DeviceAction::CheckWake { .. });
     let command = device_command(action, client, context).await?;
     let id = command["deviceId"].as_str().unwrap_or_default().to_owned();
     request(client, context, command, true).await?;
-    let limit = if test { TEST_WAKE_LIMIT } else { WAKE_LIMIT };
+    let limit = if check { CHECK_WAKE_LIMIT } else { WAKE_LIMIT };
     let state = tokio::time::timeout(limit, async {
         loop {
             let state = resolved(client, context, "power.state").await?;
@@ -1379,10 +1378,10 @@ async fn wake_computer(
             problem.unwrap_or("The computer did not wake.").to_owned(),
         ));
     }
-    let words = match (test, problem) {
+    let words = match (check, problem) {
         (_, Some(problem)) => return Err(Error::Other(problem.to_owned())),
         (false, None) => "The computer is awake.",
-        (true, None) => "The computer woke. The test is recorded.",
+        (true, None) => "Kodosi can wake the computer.",
     };
     output(&state, json_output, words)
 }
@@ -1556,7 +1555,7 @@ async fn device_command(
             let id = device_id(client, context, &computer, "computer").await?;
             json!({"type":"power.wake","deviceId":id})
         }
-        DeviceAction::TestWake { computer } => {
+        DeviceAction::CheckWake { computer } => {
             let id = device_id(client, context, &computer, "computer").await?;
             json!({"type":"power.test","deviceId":id})
         }

@@ -244,7 +244,7 @@
     <string name="check_wake">Check</string>
     <string name="checking_wake">Checking…</string>
     <string name="check_wake_title">Check that %1$s wakes from sleep?</string>
-    <string name="check_wake_message">Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</string>
+    <string name="check_wake_message">Kodosi puts it to sleep, then wakes it.</string>
     <string name="create_recovery_key">Make a recovery key</string>
     <string name="recovery_message">Approves a new device when you have no other device</string>
     <string name="keep_recovery_key">Keep this key somewhere safe. It is shown only once.</string>

@@ -236,7 +236,7 @@
     <string name="check_wake">Vérifier</string>
     <string name="checking_wake">Vérification…</string>
     <string name="check_wake_title">Vérifier que %1$s se réveille ?</string>
-    <string name="check_wake_message">Kodosi le met en veille puis le réveille. S\'il ne se réveille pas, réveillez-le à la main.</string>
+    <string name="check_wake_message">Kodosi le met en veille, puis le réveille.</string>
     <string name="create_recovery_key">Créer une clé de récupération</string>
     <string name="recovery_message">Approuve un nouvel appareil quand vous n\'en avez pas d\'autre</string>
     <string name="keep_recovery_key">Conservez cette clé en lieu sûr. Elle n\'est affichée qu\'une seule fois.</string>

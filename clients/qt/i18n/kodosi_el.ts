@@ -2967,8 +2967,8 @@
         <translation>Έλεγχος</translation>
     </message>
     <message>
-        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
-        <translation>Το Kodosi τον θέτει σε ύπνο και τον ξυπνά ξανά. Αν δεν ξυπνήσει, ξυπνήστε τον με το χέρι.</translation>
+        <source>Kodosi puts it to sleep, then wakes it.</source>
+        <translation>Το Kodosi τον βάζει σε ύπνο και μετά τον ξυπνά.</translation>
     </message>
     <message>
         <source>Stay awake</source>

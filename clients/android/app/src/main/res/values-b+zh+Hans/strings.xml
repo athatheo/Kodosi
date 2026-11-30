@@ -236,7 +236,7 @@
     <string name="check_wake">检查</string>
     <string name="checking_wake">正在检查…</string>
     <string name="check_wake_title">要检查 %1$s 能否从睡眠中唤醒吗？</string>
-    <string name="check_wake_message">Kodosi 会让它进入睡眠，然后再唤醒它。如果它没有被唤醒，请手动唤醒它。</string>
+    <string name="check_wake_message">Kodosi 会让它进入睡眠，然后唤醒它。</string>
     <string name="create_recovery_key">生成恢复密钥</string>
     <string name="recovery_message">没有其他设备时批准新设备</string>
     <string name="keep_recovery_key">请将此密钥保存在安全的地方。它只会显示一次。</string>

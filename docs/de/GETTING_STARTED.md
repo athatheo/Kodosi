@@ -393,13 +393,8 @@ Kodosi sendet es von dem Gerät, das du gerade benutzt, wenn es im selben Netzwe
 einem anderen deiner Computer dort, der wach ist. Ein iPhone oder iPad bittet immer einen deiner
 Computer darum.
 
-Ein Computer wacht über ein Netzwerkkabel auf, nicht über WLAN, und nur, wenn sein System es
-erlaubt. Wenn ein Computer nicht aufwachen kann, nennt **Meine Rechner** die eine Einstellung, die
-du ändern musst:
-
-- Auf einem Mac: Aktiviere in den Systemeinstellungen **Ruhezustand bei Netzwerkzugriff beenden**.
-- Unter Windows: Erlaube im Geräte-Manager, dass der Netzwerkadapter den Computer aktiviert.
-- Unter Linux: Aktiviere Wake-on-LAN für die Kabelverbindung.
+Ein Computer wacht über ein Netzwerkkabel auf, nicht über WLAN, und nur mit aktiviertem Wake-on-LAN.
+**Meine Rechner** zeigt, ob Kodosi jeden Computer aufwecken kann.
 
 Ein Mac sendet das Wecksignal nur, wenn Kodosi das lokale Netzwerk nutzen darf. Erlaube es in den
 Systemeinstellungen unter **Datenschutz & Sicherheit**.
@@ -495,7 +490,7 @@ der App sofort sichtbar.
 | `kodosi skill` | Gibt den Agent-Skill für die Zusammenarbeit in Kodosi aus; `kodosi skill canvas` gibt den Canvas-Skill aus. |
 | `kodosi dosi skill` | Gibt den Skill aus, mit dem ein anderer Agent als Dosi auftreten kann. |
 | `kodosi devices sleep <computer>` | Versetzt einen anderen deiner Computer in den Ruhezustand. Seine Sessions pausieren, bis er wieder aufwacht. Mit `kodosi devices keep-awake` und `agents`, `always` oder `never` wählst du, wann dieser Computer wach bleibt. |
-| `kodosi devices wake <computer>` | Weckt einen deiner Computer aus dem Ruhezustand auf und wartet, bis er online ist. `kodosi devices test-wake <computer>` versetzt einen Computer in den Ruhezustand, weckt ihn auf und merkt sich das Ergebnis. `kodosi devices list` zeigt, was Kodosi von jedem Computer erwartet. |
+| `kodosi devices wake <computer>` | Weckt einen deiner Computer aus dem Ruhezustand auf und wartet, bis er online ist. `kodosi devices check-wake <computer>` prüft, ob Kodosi einen Computer aufwecken kann. `kodosi devices list` zeigt für jeden Computer, ob Kodosi ihn aufwecken kann. |
 | `kodosi host` | Führt den Host eigenständig aus, sodass Sessions weiterlaufen, nachdem du die App beendet hast. Mit `kodosi host stop` stoppst du einen im Hintergrund laufenden Host. |
 
 `message`, `input` und `keys` brechen ab, solange du aktiv in diesem Terminal tippst. `message`

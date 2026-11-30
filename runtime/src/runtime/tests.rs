@@ -2817,9 +2817,6 @@ fn my_terminal(computer: &str) -> RemoteSession {
     }
 }
 
-const READY: &str = "Should wake from sleep. Not tested.";
-const TESTED: &str = "Wakes from sleep. Tested.";
-
 fn wake_details(address: &str, tested: Option<bool>) -> crate::protocol::WakeDetails {
     serde_json::from_value(json!({"system":"linux","tested":tested.map(|woke| json!({
             "hardware":format!("02:00:5e:00:00:{}", &address[address.len() - 2..]),"woke":woke})),
@@ -2888,8 +2885,8 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
     runtime.complete(wake_answer(&runtime, "30", runtime.wakes_asked(), None));
     let desk = wake_state(&runtime, "20");
     assert_eq!(
-        (&desk["note"]["$text"], &desk["canWake"], &desk["canTest"]),
-        (&json!(READY), &json!(false), &json!(true)),
+        (&desk["wakes"], &desk["canWake"], &desk["canTest"]),
+        (&json!("untested"), &json!(false), &json!(true)),
         "an awake computer can be tested, with the laptop as the sender"
     );
 
@@ -2906,7 +2903,7 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
     assert_eq!(desk["canWake"], false);
     assert_eq!(
         desk["problem"]["$text"],
-        "Kodosi cannot wake it from here. Only a device on its network can."
+        "Kodosi cannot wake it from outside its network."
     );
 
     // Before the server says who is online, a computer that is not in the list is not asleep.
@@ -2930,7 +2927,7 @@ async fn sleep_warns_when_no_device_could_wake_the_computer_again() {
     runtime.own_network_read(crate::wake::OwnNetwork::default(), Some(0));
     assert_eq!(
         wake_state(&runtime, "20")["sleepWarning"]["$text"],
-        "Kodosi cannot wake it again from here."
+        "Kodosi cannot wake it from outside its network."
     );
 
     my_computers(&mut runtime, &["20", "30"]);
@@ -2965,8 +2962,8 @@ async fn a_computer_whose_sleep_apps_cannot_see_offers_no_wake_test() {
 
     let desk = wake_state(&runtime, "20");
     assert_eq!(
-        (&desk["canTest"], &desk["note"]["$text"]),
-        (&json!(false), &json!(READY)),
+        (&desk["canTest"], &desk["wakes"]),
+        (&json!(false), &json!("untested")),
         "the laptop could send, but the test would have no result"
     );
 }
@@ -2991,7 +2988,7 @@ async fn a_wake_test_with_no_signal_sent_has_no_result() {
 
     runtime.wake_tested("20", &details, unsent(false));
     assert_eq!(runtime.wakes.unreported("owner", "20"), None);
-    assert_eq!(wake_state(&runtime, "20")["note"]["$text"], READY);
+    assert_eq!(wake_state(&runtime, "20")["wakes"], "untested");
 
     runtime.wake_tested("20", &details, unsent(true));
     assert_eq!(
@@ -3001,7 +2998,7 @@ async fn a_wake_test_with_no_signal_sent_has_no_result() {
     );
     assert_eq!(
         wake_state(&runtime, "20")["problem"]["$text"],
-        "It did not stay asleep. Try again."
+        "It did not stay asleep."
     );
 }
 
@@ -3016,10 +3013,7 @@ async fn the_result_of_a_wake_test_stays_until_the_computer_has_it() {
     let before_the_test = runtime.wakes_asked();
     runtime.complete(wake_answer(&runtime, "20", before_the_test, None));
     let desk = wake_state(&runtime, "20");
-    assert_eq!(
-        (&desk["note"]["$text"], &desk["wakes"]),
-        (&json!(READY), &json!("untested"))
-    );
+    assert_eq!(desk["wakes"], "untested");
 
     let details = wake_details("192.168.1.20", None);
     let woke = Tested::Roused(Roused {
@@ -3029,15 +3023,11 @@ async fn the_result_of_a_wake_test_stays_until_the_computer_has_it() {
     });
     runtime.wake_tested("20", &details, woke);
     let desk = wake_state(&runtime, "20");
-    assert_eq!(
-        (&desk["note"]["$text"], &desk["wakes"]),
-        (&json!(TESTED), &json!("tested")),
-        "the sign that an app shows follows the words"
-    );
+    assert_eq!(desk["wakes"], "tested");
 
     // An answer that the computer gave before the test knows nothing of the result.
     runtime.complete(wake_answer(&runtime, "20", before_the_test, None));
-    assert_eq!(wake_state(&runtime, "20")["note"]["$text"], TESTED);
+    assert_eq!(wake_state(&runtime, "20")["wakes"], "tested");
     runtime.jobs.shutdown().await;
     runtime.wakes.saved().await;
     let root = kodosi_os::fs::canonicalize(root.path()).unwrap();
@@ -3051,7 +3041,7 @@ async fn the_result_of_a_wake_test_stays_until_the_computer_has_it() {
     let result = kept.unreported("owner", "20");
     runtime.complete(wake_answer(&runtime, "20", runtime.wakes_asked(), result));
     assert_eq!(runtime.wakes.unreported("owner", "20"), None);
-    assert_eq!(wake_state(&runtime, "20")["note"]["$text"], TESTED);
+    assert_eq!(wake_state(&runtime, "20")["wakes"], "tested");
 }
 
 #[tokio::test]
@@ -3098,7 +3088,7 @@ async fn a_wake_that_the_computer_does_not_take_is_no_result() {
         refused: None,
     });
     runtime.wake_tested("20", &details, woke);
-    assert_eq!(wake_state(&runtime, "20")["note"]["$text"], TESTED);
+    assert_eq!(wake_state(&runtime, "20")["wakes"], "tested");
 
     // A computer that did not really sleep also comes back, and refuses the wake.
     let number = runtime.wakes_asked();
@@ -3116,7 +3106,7 @@ async fn a_wake_that_the_computer_does_not_take_is_no_result() {
     });
     assert_eq!(runtime.wakes.unreported("owner", "20"), None);
     let desk = wake_state(&runtime, "20");
-    assert_eq!(desk["note"]["$text"], READY);
+    assert_eq!(desk["wakes"], "untested");
     assert_ne!(desk["problem"], Value::Null);
 }
 

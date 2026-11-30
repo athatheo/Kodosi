@@ -137,21 +137,12 @@ fn details_of(answer: Value) -> Result<WakeDetails> {
     }
 }
 
-fn expectation(ability: WakeAbility, details: &WakeDetails) -> Option<Text> {
+fn expectation(ability: WakeAbility) -> Option<Text> {
     Some(match ability {
-        WakeAbility::Tested => text!("Wakes from sleep. Tested."),
-        WakeAbility::Ready => text!("Should wake from sleep. Not tested."),
-        WakeAbility::Failed => text!("Did not wake from sleep in the test."),
-        WakeAbility::Radio => text!("Does not wake from sleep on Wi-Fi. Use a network cable."),
-        WakeAbility::Fix => match details.system {
-            ComputerSystem::Mac => {
-                text!("Turn on “Wake for network access” in System Settings on it.")
-            }
-            ComputerSystem::Windows => {
-                text!("In Device Manager on it, let its network adapter wake it.")
-            }
-            ComputerSystem::Linux => text!("Turn on Wake-on-LAN for its wired connection."),
-        },
+        WakeAbility::Tested | WakeAbility::Ready => text!("Kodosi can wake it."),
+        WakeAbility::Failed => cannot_wake(),
+        WakeAbility::Radio => text!("Kodosi cannot wake it over Wi-Fi."),
+        WakeAbility::Fix => text!("Kodosi cannot wake it. Turn on Wake-on-LAN on it."),
         WakeAbility::Unknown => return None,
     })
 }
@@ -168,30 +159,29 @@ const fn proof(ability: WakeAbility) -> Option<WakeProof> {
 /// `nobody` is known only once this device has read its own networks.
 fn sleep_warning(ability: WakeAbility, nobody: bool) -> Option<Text> {
     match ability {
-        WakeAbility::Tested | WakeAbility::Ready => {
-            nobody.then(|| text!("Kodosi cannot wake it again from here."))
-        }
-        WakeAbility::Failed => Some(text!("It did not wake in its last test.")),
-        WakeAbility::Radio | WakeAbility::Fix | WakeAbility::Unknown => {
-            Some(text!("You must wake it by hand."))
+        WakeAbility::Tested | WakeAbility::Ready => nobody.then(nobody_there),
+        WakeAbility::Failed | WakeAbility::Radio | WakeAbility::Fix | WakeAbility::Unknown => {
+            Some(cannot_wake())
         }
     }
 }
 
 fn did_not_wake(roused: &Roused, details: &WakeDetails, helper: Option<&str>) -> Text {
     if roused.signaled {
-        match details.system {
-            ComputerSystem::Mac => text!("It did not wake. Wake it by hand."),
-            ComputerSystem::Windows if details.fast_startup => {
-                text!("It did not wake. If it was shut down, turn off Fast Startup in Windows.")
-            }
-            ComputerSystem::Windows | ComputerSystem::Linux => {
-                text!("It did not wake. Turn on Wake-on-LAN in its BIOS.")
-            }
+        // After a shutdown with Fast Startup, no packet wakes Windows, whatever its firmware says.
+        let firmware = match details.system {
+            ComputerSystem::Mac => false,
+            ComputerSystem::Windows => !details.fast_startup,
+            ComputerSystem::Linux => true,
+        };
+        if firmware {
+            text!("It did not wake. Turn on Wake-on-LAN in its BIOS.")
+        } else {
+            text!("It did not wake.")
         }
     } else if let Some(helper) = helper {
         text!(
-            "On {helper}, allow Kodosi in Privacy & Security › Local Network.",
+            "It did not wake. Kodosi on {helper} cannot use the local network.",
             helper = helper
         )
     } else {
@@ -199,12 +189,16 @@ fn did_not_wake(roused: &Roused, details: &WakeDetails, helper: Option<&str>) ->
     }
 }
 
+fn cannot_wake() -> Text {
+    text!("Kodosi cannot wake it.")
+}
+
 fn did_not_stay_asleep() -> Text {
-    text!("It did not stay asleep. Try again.")
+    text!("It did not stay asleep.")
 }
 
 fn nobody_there() -> Text {
-    text!("Kodosi cannot wake it from here. Only a device on its network can.")
+    text!("Kodosi cannot wake it from outside its network.")
 }
 
 impl Runtime {
@@ -298,7 +292,7 @@ impl Runtime {
                 device_id: identity.device_id.clone(),
                 system: ComputerSystem::this(),
                 wakes: proof(ability),
-                note: expectation(ability, &details),
+                note: expectation(ability),
                 problem: None,
                 sleep_warning: None,
                 can_wake: false,
@@ -339,7 +333,7 @@ impl Runtime {
                 device_id: device.clone(),
                 system: known.details.system,
                 wakes: proof(ability),
-                note: expectation(ability, &known.details),
+                note: expectation(ability),
                 problem,
                 sleep_warning,
                 can_wake: sender && !online && busy.is_none(),
@@ -599,7 +593,7 @@ impl Runtime {
         })?;
         let Some(known) = self.known(device) else {
             return Err(Error::Refused(text!(
-                "Kodosi does not know yet how {computer} wakes. Open Kodosi on it one time.",
+                "Kodosi cannot wake {computer} yet. Open Kodosi on it one time.",
                 computer = computer
             )));
         };
@@ -608,7 +602,7 @@ impl Runtime {
         }
         if awake && known.details.standby {
             return Err(Error::Refused(text!(
-                "Kodosi cannot test the wake of {computer}: it uses Modern Standby.",
+                "Kodosi cannot check that {computer} wakes.",
                 computer = computer
             )));
         }
