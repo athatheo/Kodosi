@@ -269,6 +269,7 @@ impl TerminalSession {
             published_context: None,
             canvas,
             canvas_state,
+            canvas_due: false,
             chat_linked: chat.linked(),
             published_chat: (None, 0),
             chat,
@@ -813,6 +814,9 @@ struct LocalActor {
     published_context: Option<TerminalContext>,
     canvas: CanvasHandle,
     canvas_state: watch::Receiver<Canvas>,
+    /// A canvas change that the viewers did not get yet. Waiting for a change marks it as seen in
+    /// `canvas_state`, so this keeps it until the next upkeep publishes it.
+    canvas_due: bool,
     chat: ChatHandle,
     chat_linked: watch::Receiver<Option<ChatAgent>>,
     published_chat: (Option<TerminalFace>, u8),
@@ -974,15 +978,15 @@ impl LocalActor {
     }
 
     fn publish_canvas(&mut self) {
-        if !self.canvas_state.has_changed().unwrap_or(false) {
+        if !self.canvas_due && !self.canvas_state.has_changed().unwrap_or(false) {
             return;
         }
         self.metadata_dirty = true;
-        if self
+        self.canvas_due = self
             .changes
             .try_send(SessionChange::Canvas { id: self.id })
-            .is_ok()
-        {
+            .is_err();
+        if !self.canvas_due {
             self.canvas_state.mark_unchanged();
         }
     }
@@ -2263,6 +2267,7 @@ impl LocalActor {
         let mut buffer = vec![0_u8; READ_BYTES];
         let mut upkeep = tokio::time::Instant::now() + BUSY_UPKEEP;
         let mut host_open = true;
+        let mut canvas_open = true;
         let reason = loop {
             if self.cancellation.is_cancelled() {
                 break text!("The session stopped.");
@@ -2283,6 +2288,9 @@ impl LocalActor {
                     false
                 },
                 Some(saved) = self.saving.join_next(), if !self.saving.is_empty() => { if let Ok(saved) = saved { self.paste_saved(saved).await; } false }
+                // A person waits for what they asked the canvas to show, so a change brings the
+                // next upkeep at the busy pace, not the idle one.
+                changed = self.canvas_state.changed(), if canvas_open => { if changed.is_ok() { self.canvas_due = true; } else { canvas_open = false; } false }
                 transfer = self.reader.transfer(&mut buffer, input.as_deref()) => match transfer {
                     Ok(Transfer::Read(0)) => break text!("The session ended."),
                     Ok(Transfer::Read(count)) => {

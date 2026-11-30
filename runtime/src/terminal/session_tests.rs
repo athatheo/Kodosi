@@ -630,6 +630,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         published_context: None,
         canvas: canvas.clone(),
         canvas_state: canvas.state(),
+        canvas_due: false,
         chat_linked: chat.linked(),
         published_chat: (None, 0),
         chat,

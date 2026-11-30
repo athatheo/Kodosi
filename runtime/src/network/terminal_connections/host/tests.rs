@@ -1279,3 +1279,61 @@ fn the_status_carries_the_mark_only_with_the_state_that_it_was_made_for() {
     shared.reported = reported(ProgramState::Error);
     assert_eq!(sent(&shared), json!({"program":"claude","state":"error"}));
 }
+
+fn canvas(shown: Value) -> Box<crate::canvas::Canvas> {
+    Box::new(serde_json::from_value(shown).unwrap())
+}
+
+async fn next_metadata(terminal: &mut Terminal) -> TerminalMetadata {
+    loop {
+        if let Frame::Metadata(metadata) = terminal.next().await {
+            return metadata;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_canvas_shows_anew_reaches_the_view_at_once_and_its_edits_keep_the_pace() {
+    let mut terminal = terminal(100).await;
+    terminal.keyframe().await;
+    let titled = TerminalMetadata {
+        title: Some("zsh".to_owned()),
+        ..TerminalMetadata::default()
+    };
+    drop(
+        terminal
+            .frames
+            .send(PublishedFrame::Metadata(titled.clone())),
+    );
+    next_metadata(&mut terminal).await;
+
+    let asked = tokio::time::Instant::now();
+    let screen =
+        json!({"sequence": 1, "screen": {"shared": true}, "open": {"key": "screen", "at": 5}});
+    drop(
+        terminal
+            .frames
+            .send(PublishedFrame::Metadata(TerminalMetadata {
+                canvas: Some(canvas(screen.clone())),
+                ..titled.clone()
+            })),
+    );
+    let shown = next_metadata(&mut terminal).await;
+    assert!(shown.canvas.is_some_and(|canvas| canvas.screen.is_some()));
+    assert_eq!(asked.elapsed(), Duration::ZERO);
+
+    let edited = tokio::time::Instant::now();
+    let mut change = screen;
+    change["sequence"] = json!(2);
+    change["change"] = json!({"key": "screen", "at": 6});
+    drop(
+        terminal
+            .frames
+            .send(PublishedFrame::Metadata(TerminalMetadata {
+                canvas: Some(canvas(change)),
+                ..titled
+            })),
+    );
+    next_metadata(&mut terminal).await;
+    assert!(edited.elapsed() >= Duration::from_millis(500));
+}

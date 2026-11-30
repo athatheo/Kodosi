@@ -338,6 +338,18 @@ impl Canvas {
     }
 }
 
+/// Whether two canvases show the same to a person: the item that `kodosi show` opened last, and
+/// whether the browser and the screen are on them. A person waits for a change of these, so it
+/// goes to the apps at once. Edits in place and an agent's browser steps change the canvas often,
+/// and keep the pace of other changes.
+pub(crate) fn shows_alike(one: Option<&Canvas>, other: Option<&Canvas>) -> bool {
+    let empty = Canvas::default();
+    let (one, other) = (one.unwrap_or(&empty), other.unwrap_or(&empty));
+    one.open == other.open
+        && one.browser.is_some() == other.browser.is_some()
+        && one.screen == other.screen
+}
+
 impl CanvasItem {
     fn is_valid(&self) -> bool {
         bounded(&self.key, MOST_KEY) && bounded(&self.name, MOST_NAME) && !self.name.is_empty()

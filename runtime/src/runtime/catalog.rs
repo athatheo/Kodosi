@@ -33,6 +33,10 @@ impl Catalog {
     }
 
     pub(super) fn changed(&mut self, listing: Listing, now: Instant) -> Option<Event> {
+        if self.shows_new(&listing) {
+            self.waiting = None;
+            return self.send(listing, now);
+        }
         if let Some((_, waiting)) = &mut self.waiting {
             *waiting = listing;
             return None;
@@ -60,6 +64,20 @@ impl Catalog {
         self.send(listing, now)
     }
 
+    /// Whether a canvas in `listing` shows something new, which a person waits for.
+    fn shows_new(&self, listing: &Listing) -> bool {
+        let Some(sent) = &self.sent else {
+            return false;
+        };
+        listing.sessions.iter().any(|entry| {
+            let before = sent.sessions.iter().find(|before| before.id == entry.id);
+            !crate::canvas::shows_alike(
+                entry.canvas.as_ref(),
+                before.and_then(|before| before.canvas.as_ref()),
+            )
+        })
+    }
+
     fn send(&mut self, listing: Listing, now: Instant) -> Option<Event> {
         if !self.asked && self.sent.as_ref() == Some(&listing) {
             return None;
@@ -83,3 +101,7 @@ impl Listing {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "catalog_tests.rs"]
+mod tests;
