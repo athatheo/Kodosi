@@ -35,7 +35,7 @@ KDialog {
         color: KodosiTheme.inkMuted
         wrapMode: Text.WordWrap
     }
-    OfflineTerminalDialog {
+    OfflineSessionDialog {
         id: offline
     }
 }

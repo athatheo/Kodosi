@@ -3,10 +3,10 @@ namespace kodosi::qml {
 void provideModels(QQmlEngine& engine, Workspace& workspace, ConversationHistoryModel& history,
     ProviderFilesModel& providerFiles, AgentLauncherModel& launcher, AppearanceModel& appearance,
     DesktopSettings& settings,
-    DesktopStateModel& desktop, SessionCatalogModel& sessions, TerminalTilingLayoutModel& tiling,
+    DesktopStateModel& desktop, SessionCatalogModel& sessions, SessionTilingLayoutModel& tiling,
     DesktopFileIntegration& files, ApplicationLifecycleModel& lifecycle,
     TerminalSurfaceController& surfaces, DesktopTray& tray, CanvasModel& canvas, CanvasDocuments& documents,
-    Notes& notes, CanvasWeb& canvasWeb, ShortcutsModel& shortcuts, TerminalChats& chats, ChatProse& prose)
+    Notes& notes, CanvasWeb& canvasWeb, ShortcutsModel& shortcuts, SessionChats& chats, ChatProse& prose)
 {
     provide<AppStateForeign>(engine, workspace);
     provide<AccountModelForeign>(engine, workspace.account());
@@ -23,7 +23,7 @@ void provideModels(QQmlEngine& engine, Workspace& workspace, ConversationHistory
     provide<DesktopSettingsForeign>(engine, settings);
     provide<DesktopStateModelForeign>(engine, desktop);
     provide<SessionCatalogModelForeign>(engine, sessions);
-    provide<TerminalTilingLayoutModelForeign>(engine, tiling);
+    provide<SessionTilingLayoutModelForeign>(engine, tiling);
     provide<DesktopFileIntegrationForeign>(engine, files);
     provide<ApplicationLifecycleModelForeign>(engine, lifecycle);
     provide<TerminalSurfaceControllerForeign>(engine, surfaces);
@@ -33,7 +33,7 @@ void provideModels(QQmlEngine& engine, Workspace& workspace, ConversationHistory
     provide<NotesForeign>(engine, notes);
     provide<CanvasWebForeign>(engine, canvasWeb);
     provide<ShortcutsModelForeign>(engine, shortcuts);
-    provide<TerminalChatsForeign>(engine, chats);
+    provide<SessionChatsForeign>(engine, chats);
     provide<ChatProseForeign>(engine, prose);
 }
 }

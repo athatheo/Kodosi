@@ -16,8 +16,8 @@ FocusScope {
     required property var session
     required property Look look
     property string otherComputer: ""
-    property Models.TerminalChat watched: null
-    readonly property Models.TerminalChat chat: Models.Chats.chat(sessionId)
+    property Models.SessionChat watched: null
+    readonly property Models.SessionChat chat: Models.Chats.chat(sessionId)
     readonly property string agent: Models.DesktopSettings.agentLabel(session.program || "")
     readonly property string writer: chat.facts.agent || session.program || ""
     readonly property var shownFiles: ((session.canvas || {}).items || []).map(item => item.key)
@@ -136,7 +136,7 @@ FocusScope {
             radius: KodosiTheme.radiusLg
         }
     }
-    TerminalDropArea {
+    SessionDropArea {
         id: chatDrop
 
         anchors.fill: parent

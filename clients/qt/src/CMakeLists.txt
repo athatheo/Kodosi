@@ -91,8 +91,8 @@ qt_add_library(kodosi-application STATIC
     presentation/ChatProse.hpp
     presentation/ChatWords.cpp
     presentation/ChatWords.hpp
-    presentation/TerminalChat.cpp
-    presentation/TerminalChat.hpp
+    presentation/SessionChat.cpp
+    presentation/SessionChat.hpp
     presentation/CanvasModel.cpp
     presentation/Link.cpp
     presentation/Link.hpp
@@ -105,8 +105,8 @@ qt_add_library(kodosi-application STATIC
     presentation/SessionCatalogModel.hpp
     presentation/ShortcutsModel.cpp
     presentation/ShortcutsModel.hpp
-    presentation/TerminalTilingLayoutModel.cpp
-    presentation/TerminalTilingLayoutModel.hpp
+    presentation/SessionTilingLayoutModel.cpp
+    presentation/SessionTilingLayoutModel.hpp
 )
 
 target_include_directories(kodosi-application
@@ -125,8 +125,8 @@ target_link_libraries(kodosi-application
 )
 
 qt_add_library(kodosi-desktop-integration STATIC
-    platform/TerminalNotifications.cpp
-    platform/TerminalNotifications.hpp
+    platform/SessionNotifications.cpp
+    platform/SessionNotifications.hpp
     platform/DesktopNotificationDriver.hpp
     platform/DesktopFileIntegration.cpp
     platform/DesktopFileIntegration.hpp
@@ -344,7 +344,7 @@ qt_add_qml_module(kodosi-ui
         qml/Chat/ChatStep.qml
         qml/Chat/ChatThread.qml
         qml/Chat/ChatWork.qml
-        qml/Chat/TerminalChatView.qml
+        qml/Chat/SessionChatView.qml
         qml/Controls/AccountMark.qml
         qml/Controls/AgentProse.qml
         qml/Controls/Arrive.qml
@@ -434,8 +434,8 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/Squircle.qml
         qml/Controls/StatusSign.qml
         qml/Controls/Tag.qml
-        qml/Controls/TerminalDragSource.qml
-        qml/Controls/TerminalDropArea.qml
+        qml/Controls/SessionDragSource.qml
+        qml/Controls/SessionDropArea.qml
         qml/Controls/UsageDial.qml
         qml/Controls/UsageRing.qml
         qml/Controls/Well.qml
@@ -470,7 +470,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/DocumentViews.qml
         qml/Workbench/CanvasStage.qml
         qml/Workbench/ClipboardReadDialog.qml
-        qml/Workbench/CloseTerminalDialog.qml
+        qml/Workbench/CloseSessionDialog.qml
         qml/Workbench/EffortMeter.qml
         qml/Workbench/HistoryView.qml
         qml/Workbench/LauncherDropdown.qml
@@ -478,17 +478,17 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/LauncherSheet.qml
         qml/Workbench/LinkDialog.qml
         qml/Workbench/ModeRow.qml
-        qml/Workbench/OfflineTerminalDialog.qml
+        qml/Workbench/OfflineSessionDialog.qml
         qml/Workbench/PickerKey.qml
         qml/Workbench/PickerList.qml
         qml/Workbench/RemoveKey.qml
         qml/Workbench/SessionDetails.qml
         qml/Workbench/ShareSheet.qml
         qml/Workbench/StageOverview.qml
-        qml/Workbench/TerminalActions.qml
+        qml/Workbench/SessionActionsMenu.qml
         qml/Workbench/TerminalDivider.qml
-        qml/Workbench/TerminalStage.qml
-        qml/Workbench/TerminalTile.qml
+        qml/Workbench/SessionStage.qml
+        qml/Workbench/SessionTile.qml
         qml/Workbench/VideoCover.qml
     RESOURCES
         qml/assets/kodosi-wordmark.png

@@ -139,17 +139,17 @@ Item {
             Layout.fillHeight: true
 
             Binding {
-                target: Models.TerminalTiling
+                target: Models.SessionTiling
                 property: "viewportWidth"
                 value: stageFlick.width
             }
             Binding {
-                target: Models.TerminalTiling
+                target: Models.SessionTiling
                 property: "viewportHeight"
                 value: stageViewport.height
             }
             Binding {
-                target: Models.TerminalTiling
+                target: Models.SessionTiling
                 property: "accessibilityTextScale"
                 value: Math.max(
                     1,
@@ -181,7 +181,7 @@ Item {
                     && !root.catalogFailed
                 clip: true
                 contentWidth: width
-                contentHeight: Models.TerminalTiling.contentHeight
+                contentHeight: Models.SessionTiling.contentHeight
                 boundsBehavior: Flickable.StopAtBounds
                 interactive: !root.focusMode
                     && !root.dividerDragging
@@ -204,7 +204,7 @@ Item {
                     Repeater {
                         objectName: "stage.entries"
                         Accessible.id: objectName
-                        model: Models.TerminalTiling
+                        model: Models.SessionTiling
 
                         delegate: Models.AccessibilityScope {
                             id: layoutEntry
@@ -234,14 +234,14 @@ Item {
                                 active: true
                                 onLoaded: {
                                     if (layoutEntry.entryType
-                                            === Models.TerminalTiling.Tile)
+                                            === Models.SessionTiling.Tile)
                                         root.registerTerminalTile(item)
                                     root.scheduleTerminalFocus()
                                 }
                                 Component.onDestruction:
                                     root.unregisterTerminalTile(item)
                                 sourceComponent:
-                                    layoutEntry.entryType === Models.TerminalTiling.Tile
+                                    layoutEntry.entryType === Models.SessionTiling.Tile
                                     ? tileComponent
                                     : dividerComponent
                             }
@@ -273,7 +273,7 @@ Item {
                                         onWidthChosen: chosen => Models.DesktopState.canvasWidth = chosen
                                         onAsked: terminalTile.forceTerminalFocus()
 
-                                        TerminalTile {
+                                        SessionTile {
                                             id: terminalTile
 
                                             anchors.fill: parent
@@ -307,7 +307,7 @@ Item {
                                     percentage: layoutEntry.percentage
                                     coordinateSpace: stageContent
                                     adjustmentHandler: delta =>
-                                        Models.TerminalTiling.adjustDivider(
+                                        Models.SessionTiling.adjustDivider(
                                             layoutEntry.stableId,
                                             delta)
                                     onDragActiveChanged:

@@ -11,7 +11,7 @@ Item {
     id: root
 
     required property var ask
-    required property Models.TerminalChat chat
+    required property Models.SessionChat chat
     required property var session
     required property Look look
     property real room: 600
@@ -71,7 +71,7 @@ Item {
     component AnswerKey: KButton {
         id: key
 
-        required property Models.TerminalChat chat
+        required property Models.SessionChat chat
         required property string askId
         required property string given
         property string answer: ""

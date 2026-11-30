@@ -970,7 +970,7 @@ Item {
 
                         onClicked: root.openProject(entry.id)
 
-                        TerminalDropArea {
+                        SessionDropArea {
                             anchors.fill: parent
                             objectName: project.objectName + ".drop"
                             onTerminalDropped: id => Models.SessionActions.dropOnProject(id, project.entry.id)
@@ -1394,7 +1394,7 @@ Item {
                                 }
 
                                 HoverHandler { id: rowHover }
-                                TerminalDragSource {
+                                SessionDragSource {
                                     anchors.fill: parent
                                     enabled: !row.renaming
                                     sessionId: row.sessionId
@@ -1660,7 +1660,7 @@ Item {
             }
         }
     }
-    CloseTerminalDialog {
+    CloseSessionDialog {
         id: closeDialog
     }
 }

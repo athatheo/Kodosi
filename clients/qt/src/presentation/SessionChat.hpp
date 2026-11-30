@@ -20,7 +20,7 @@ class SessionCatalogModel;
 
 // Models a session's agent chat stream. The document pipe stays open only while watched, while
 // the instance persists with its draft for the lifetime of the session.
-class TerminalChat final : public QObject {
+class SessionChat final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString sessionId READ sessionId CONSTANT FINAL)
     Q_PROPERTY(bool loaded READ loaded NOTIFY threadChanged FINAL)
@@ -46,8 +46,8 @@ class TerminalChat final : public QObject {
     Q_PROPERTY(QStringList opened READ opened NOTIFY openedChanged FINAL)
 
 public:
-    TerminalChat(CanvasDocuments& documents, QString sessionId, QObject* parent = nullptr);
-    ~TerminalChat() override;
+    SessionChat(CanvasDocuments& documents, QString sessionId, QObject* parent = nullptr);
+    ~SessionChat() override;
 
     [[nodiscard]] QString sessionId() const { return m_sessionId; }
     [[nodiscard]] QString pipe() const { return m_pipe; }
@@ -204,22 +204,22 @@ private:
     QVariantList m_peers;
 };
 
-class TerminalChats final : public QObject {
+class SessionChats final : public QObject {
     Q_OBJECT
 
 public:
-    TerminalChats(CanvasDocuments& documents, SessionCatalogModel& sessions, QObject* parent = nullptr);
+    SessionChats(CanvasDocuments& documents, SessionCatalogModel& sessions, QObject* parent = nullptr);
 
-    Q_INVOKABLE kodosi::TerminalChat* chat(const QString& sessionId);
+    Q_INVOKABLE kodosi::SessionChat* chat(const QString& sessionId);
     Q_INVOKABLE [[nodiscard]] static QString modelName(const QString& model, const QVariantMap& models);
 
 private:
-    [[nodiscard]] TerminalChat* byPipe(const QString& pipe) const;
+    [[nodiscard]] SessionChat* byPipe(const QString& pipe) const;
     void forgetClosed();
 
     CanvasDocuments& m_documents;
     SessionCatalogModel& m_sessions;
-    QHash<QString, TerminalChat*> m_chats;
+    QHash<QString, SessionChat*> m_chats;
 };
 
 }

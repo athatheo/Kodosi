@@ -1,4 +1,4 @@
-#include "presentation/TerminalChat.hpp"
+#include "presentation/SessionChat.hpp"
 #include "presentation/AgentLauncherModel.hpp"
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/ChatProse.hpp"
@@ -41,12 +41,12 @@ constexpr int thumbnailPixels = 144;
 
 QString unreadablePicture()
 {
-    return TerminalChat::tr("Kodosi cannot read this picture.");
+    return SessionChat::tr("Kodosi cannot read this picture.");
 }
 
 QString tooManyPictures()
 {
-    return TerminalChat::tr("A message takes up to 8 pictures, 32 MB in all.");
+    return SessionChat::tr("A message takes up to 8 pictures, 32 MB in all.");
 }
 
 // The host knows a picture by its first bytes.
@@ -316,19 +316,19 @@ std::pair<QString, bool> offer(const QJsonObject& always)
 QString planLabel(const QString& choice)
 {
     if (choice == QStringLiteral("go"))
-        return TerminalChat::tr("Approve");
+        return SessionChat::tr("Approve");
     if (choice == QStringLiteral("ask"))
-        return TerminalChat::tr("Approve, and ask before each change");
+        return SessionChat::tr("Approve, and ask before each change");
     if (choice == QStringLiteral("edits"))
-        return TerminalChat::tr("Approve, and allow its edits");
+        return SessionChat::tr("Approve, and allow its edits");
     if (choice == QStringLiteral("auto"))
-        return TerminalChat::tr("Approve, and use the safety check");
+        return SessionChat::tr("Approve, and use the safety check");
     if (choice == QStringLiteral("alone"))
-        return TerminalChat::tr("Approve, and ask nothing");
+        return SessionChat::tr("Approve, and ask nothing");
     if (choice == QStringLiteral("helpers"))
-        return TerminalChat::tr("Approve, and let helpers work alone");
+        return SessionChat::tr("Approve, and let helpers work alone");
     if (choice == QStringLiteral("leave"))
-        return TerminalChat::tr("Leave plan mode");
+        return SessionChat::tr("Leave plan mode");
     return {};
 }
 
@@ -352,7 +352,7 @@ void insertClose(QVariantMap& line, const TurnClose& close)
 {
     line.insert({ { QStringLiteral("end"), close.how },
         { QStringLiteral("worked"),
-            close.ms >= longTurn ? TerminalChat::tr("worked for %1").arg(ChatWords::duration(close.ms)) : QString {} } });
+            close.ms >= longTurn ? SessionChat::tr("worked for %1").arg(ChatWords::duration(close.ms)) : QString {} } });
 }
 
 void insertMentions(QVariantMap& shown, const QJsonObject& said)
@@ -382,41 +382,41 @@ bool knownState(const QJsonValue& value)
 }
 }
 
-TerminalChat::TerminalChat(CanvasDocuments& documents, QString sessionId, QObject* parent)
+SessionChat::SessionChat(CanvasDocuments& documents, QString sessionId, QObject* parent)
     : QObject(parent)
     , m_documents(&documents)
     , m_sessionId(std::move(sessionId))
 {
 }
 
-TerminalChat::~TerminalChat()
+SessionChat::~SessionChat()
 {
     if (m_documents && !m_pipe.isEmpty())
         m_documents->close(m_pipe);
 }
 
-QString TerminalChat::state() const
+QString SessionChat::state() const
 {
     return m_chat ? m_chat->state : QStringLiteral("away");
 }
 
-bool TerminalChat::working() const
+bool SessionChat::working() const
 {
     const auto now = state();
     return now == QStringLiteral("working") || now == QStringLiteral("asking");
 }
 
-bool TerminalChat::canWrite() const
+bool SessionChat::canWrite() const
 {
     return m_linked && state() != QStringLiteral("away");
 }
 
-bool TerminalChat::asking() const
+bool SessionChat::asking() const
 {
     return !question().isEmpty();
 }
 
-QString TerminalChat::question() const
+QString SessionChat::question() const
 {
     if (!m_chat)
         return {};
@@ -428,7 +428,7 @@ QString TerminalChat::question() const
     return {};
 }
 
-QVariantMap TerminalChat::answers() const
+QVariantMap SessionChat::answers() const
 {
     QVariantMap answers;
     for (const auto& [ask, answer] : m_answers.asKeyValueRange())
@@ -437,7 +437,7 @@ QVariantMap TerminalChat::answers() const
     return answers;
 }
 
-void TerminalChat::setDraft(const QString& draft)
+void SessionChat::setDraft(const QString& draft)
 {
     if (m_draft == draft)
         return;
@@ -445,7 +445,7 @@ void TerminalChat::setDraft(const QString& draft)
     emit draftChanged();
 }
 
-void TerminalChat::watch()
+void SessionChat::watch()
 {
     ++m_watchers;
     if (!m_pipe.isEmpty() || !m_documents)
@@ -454,7 +454,7 @@ void TerminalChat::watch()
     m_pipe = m_documents->open(m_sessionId, chatKey);
 }
 
-void TerminalChat::unwatch()
+void SessionChat::unwatch()
 {
     if (m_watchers == 0 || --m_watchers > 0)
         return;
@@ -464,7 +464,7 @@ void TerminalChat::unwatch()
     setLinked(false);
 }
 
-bool TerminalChat::submit()
+bool SessionChat::submit()
 {
     const auto words = m_draft.trimmed();
     if (!canWrite())
@@ -495,7 +495,7 @@ bool TerminalChat::submit()
     return true;
 }
 
-QVariantList TerminalChat::pictures() const
+QVariantList SessionChat::pictures() const
 {
     QVariantList shown;
     for (const auto& picture : m_pictures)
@@ -503,7 +503,7 @@ QVariantList TerminalChat::pictures() const
     return shown;
 }
 
-bool TerminalChat::pastePictures()
+bool SessionChat::pastePictures()
 {
     const auto* mime = QGuiApplication::clipboard()->mimeData();
     return mime != nullptr && addPicturesOf(*mime);
@@ -511,7 +511,7 @@ bool TerminalChat::pastePictures()
 
 // Picture files come first, then a picture, then words: a browser's copy of a picture also holds
 // its address as words.
-bool TerminalChat::addPicturesOf(const QMimeData& mime)
+bool SessionChat::addPicturesOf(const QMimeData& mime)
 {
     QList<QUrl> files;
     for (const auto& url : mime.urls()) {
@@ -541,7 +541,7 @@ bool TerminalChat::addPicturesOf(const QMimeData& mime)
     return true;
 }
 
-void TerminalChat::addPictures(const QList<QUrl>& files)
+void SessionChat::addPictures(const QList<QUrl>& files)
 {
     m_pictureRefusal.clear();
     for (const auto& file : files) {
@@ -561,7 +561,7 @@ void TerminalChat::addPictures(const QList<QUrl>& files)
 }
 
 // The agents read PNG, JPEG, GIF and WebP pictures as they are; any other picture goes as PNG.
-void TerminalChat::addPicture(QByteArray bytes)
+void SessionChat::addPicture(QByteArray bytes)
 {
     if (m_pictures.size() >= mostPictures) {
         m_pictureRefusal = tooManyPictures();
@@ -595,7 +595,7 @@ void TerminalChat::addPicture(QByteArray bytes)
     m_pictures.append(Picture { .bytes = std::move(bytes), .thumbnail = std::move(shown) });
 }
 
-void TerminalChat::removePicture(int index)
+void SessionChat::removePicture(int index)
 {
     if (index < 0 || index >= m_pictures.size())
         return;
@@ -604,7 +604,7 @@ void TerminalChat::removePicture(int index)
     emit picturesChanged();
 }
 
-void TerminalChat::answer(const QString& ask, const QVariantMap& answer)
+void SessionChat::answer(const QString& ask, const QVariantMap& answer)
 {
     if (m_answers.contains(ask) || !m_linked)
         return;
@@ -623,28 +623,28 @@ void TerminalChat::answer(const QString& ask, const QVariantMap& answer)
     emit asksChanged();
 }
 
-void TerminalChat::unqueue(const QString& id)
+void SessionChat::unqueue(const QString& id)
 {
     request({ { QStringLiteral("do"), QStringLiteral("unqueue") }, { QStringLiteral("id"), id } });
 }
 
-void TerminalChat::handOff(const QString& terminal)
+void SessionChat::handOff(const QString& terminal)
 {
     if (canWrite())
         request({ { QStringLiteral("do"), QStringLiteral("handOff") }, { QStringLiteral("terminal"), terminal } });
 }
 
-void TerminalChat::stop()
+void SessionChat::stop()
 {
     request({ { QStringLiteral("do"), QStringLiteral("stop") } });
 }
 
-void TerminalChat::askSettings()
+void SessionChat::askSettings()
 {
     request({ { QStringLiteral("do"), QStringLiteral("settings") } });
 }
 
-void TerminalChat::set(const QString& key, const QString& value)
+void SessionChat::set(const QString& key, const QString& value)
 {
     // The change shows at once; the host's next update keeps it or puts the setting back.
     if (m_chat) {
@@ -662,39 +662,39 @@ void TerminalChat::set(const QString& key, const QString& value)
     request({ { QStringLiteral("do"), QStringLiteral("set") }, { QStringLiteral("key"), key }, { QStringLiteral("value"), value } });
 }
 
-void TerminalChat::toggle(const QString& id)
+void SessionChat::toggle(const QString& id)
 {
     if (!m_opened.removeOne(id))
         m_opened.append(id);
     emit openedChanged();
 }
 
-void TerminalChat::request(const QJsonObject& request)
+void SessionChat::request(const QJsonObject& request)
 {
     if (!m_documents || m_pipe.isEmpty())
         return;
     m_documents->send(m_pipe, QString::fromLatin1(QJsonDocument(request).toJson(QJsonDocument::Compact).toBase64()));
 }
 
-void TerminalChat::pipeOpened()
+void SessionChat::pipeOpened()
 {
     m_awaitsSnapshot = true;
 }
 
-void TerminalChat::lose(const QString& reason)
+void SessionChat::lose(const QString& reason)
 {
     m_failure = reason;
     setLinked(false);
     emit stateChanged();
 }
 
-void TerminalChat::pipeClosed()
+void SessionChat::pipeClosed()
 {
     m_pipe.clear();
     setLinked(false);
 }
 
-void TerminalChat::setLinked(bool linked)
+void SessionChat::setLinked(bool linked)
 {
     if (m_linked == linked)
         return;
@@ -703,7 +703,7 @@ void TerminalChat::setLinked(bool linked)
 }
 
 // Reopen the pipe to fetch a fresh snapshot from the host after a missed or unreadable update.
-void TerminalChat::renew()
+void SessionChat::renew()
 {
     if (!m_documents || m_pipe.isEmpty())
         return;
@@ -712,7 +712,7 @@ void TerminalChat::renew()
     m_documents->renew(m_pipe);
 }
 
-std::optional<TerminalChat::Snapshot> TerminalChat::snapshotFrom(const QJsonObject& value)
+std::optional<SessionChat::Snapshot> SessionChat::snapshotFrom(const QJsonObject& value)
 {
     const auto items = value.value(QStringLiteral("items"));
     if (!value.value(QStringLiteral("revision")).isDouble() || !knownState(value.value(QStringLiteral("state")))
@@ -737,7 +737,7 @@ std::optional<TerminalChat::Snapshot> TerminalChat::snapshotFrom(const QJsonObje
     return chat;
 }
 
-bool TerminalChat::apply(Snapshot& chat, const QJsonObject& change)
+bool SessionChat::apply(Snapshot& chat, const QJsonObject& change)
 {
     const auto kind = change.value(QStringLiteral("change")).toString();
     const auto lastOf = [&chat](const QString& id) {
@@ -796,7 +796,7 @@ bool TerminalChat::apply(Snapshot& chat, const QJsonObject& change)
     return true;
 }
 
-void TerminalChat::receive(const QByteArray& frame)
+void SessionChat::receive(const QByteArray& frame)
 {
     const auto value = QJsonDocument::fromJson(frame).object();
     const auto unreadable = [this] {
@@ -859,7 +859,7 @@ void TerminalChat::receive(const QByteArray& frame)
         emit stateChanged();
 }
 
-QVariantList TerminalChat::blocks(const QString& id, const QString& text)
+QVariantList SessionChat::blocks(const QString& id, const QString& text)
 {
     const auto folder = kodosi::text(m_chat->facts, "folder");
     auto& kept = m_prose[id];
@@ -869,7 +869,7 @@ QVariantList TerminalChat::blocks(const QString& id, const QString& text)
     return kept.blocks;
 }
 
-void TerminalChat::showFiles(const QStringList& paths)
+void SessionChat::showFiles(const QStringList& paths)
 {
     if (m_shownFiles == paths)
         return;
@@ -878,7 +878,7 @@ void TerminalChat::showFiles(const QStringList& paths)
         shape();
 }
 
-QString TerminalChat::nowWords() const
+QString SessionChat::nowWords() const
 {
     const auto kind = text(m_chat->now, "kind");
     if (kind == QStringLiteral("writing"))
@@ -896,7 +896,7 @@ QString TerminalChat::nowWords() const
     return tr("thinking");
 }
 
-QVariantMap TerminalChat::step(const QJsonObject& item)
+QVariantMap SessionChat::step(const QJsonObject& item)
 {
     const auto id = text(item, "id");
     const auto tool = toolOf(item);
@@ -954,7 +954,7 @@ QVariantMap TerminalChat::step(const QJsonObject& item)
         { QStringLiteral("target"), target }, { QStringLiteral("opens"), opens }, { QStringLiteral("detail"), shown } };
 }
 
-QVariantMap TerminalChat::shapedAsk(const QJsonObject& ask)
+QVariantMap SessionChat::shapedAsk(const QJsonObject& ask)
 {
     const auto values = ask.value(QStringLiteral("body")).toObject();
     const auto kind = text(values, "kind");
@@ -1005,7 +1005,7 @@ QVariantMap TerminalChat::shapedAsk(const QJsonObject& ask)
     return shaped;
 }
 
-QVariantMap TerminalChat::shapedFacts() const
+QVariantMap SessionChat::shapedFacts() const
 {
     const auto& facts = m_chat->facts;
     QVariantMap shaped { { QStringLiteral("agent"), text(facts, "agent") }, { QStringLiteral("model"), text(facts, "model") },
@@ -1037,7 +1037,7 @@ QVariantMap TerminalChat::shapedFacts() const
     return shaped;
 }
 
-void TerminalChat::shape()
+void SessionChat::shape()
 {
     const auto live = working();
     const auto folded = rows(m_chat->items, live);
@@ -1224,7 +1224,7 @@ void TerminalChat::shape()
     }
 }
 
-QString TerminalChat::control(const QString& draft) const
+QString SessionChat::control(const QString& draft) const
 {
     const auto words = draft.trimmed();
     if (!words.startsWith(u'/'))
@@ -1238,7 +1238,7 @@ QString TerminalChat::control(const QString& draft) const
     return {};
 }
 
-void TerminalChat::follow(const QString& link, const QString& otherComputer)
+void SessionChat::follow(const QString& link, const QString& otherComputer)
 {
     const bool home = otherComputer.isEmpty() && link.startsWith(QStringLiteral("~/"));
     const auto decision = decideLink(home ? QUrl::fromLocalFile(QDir::homePath() + link.sliced(1)).toString(QUrl::FullyEncoded) : link,
@@ -1256,7 +1256,7 @@ void TerminalChat::follow(const QString& link, const QString& otherComputer)
     }
 }
 
-TerminalChats::TerminalChats(CanvasDocuments& documents, SessionCatalogModel& sessions, QObject* parent)
+SessionChats::SessionChats(CanvasDocuments& documents, SessionCatalogModel& sessions, QObject* parent)
     : QObject(parent)
     , m_documents(documents)
     , m_sessions(sessions)
@@ -1277,25 +1277,25 @@ TerminalChats::TerminalChats(CanvasDocuments& documents, SessionCatalogModel& se
         if (auto* chat = byPipe(pipe))
             chat->pipeClosed();
     });
-    connect(&sessions, &SessionCatalogModel::authoritativeSnapshotApplied, this, &TerminalChats::forgetClosed);
+    connect(&sessions, &SessionCatalogModel::authoritativeSnapshotApplied, this, &SessionChats::forgetClosed);
 }
 
-TerminalChat* TerminalChats::chat(const QString& sessionId)
+SessionChat* SessionChats::chat(const QString& sessionId)
 {
     auto* chat = m_chats.value(sessionId);
     if (chat == nullptr) {
-        chat = new TerminalChat(m_documents, sessionId, this);
+        chat = new SessionChat(m_documents, sessionId, this);
         m_chats.insert(sessionId, chat);
     }
     return chat;
 }
 
-QString TerminalChats::modelName(const QString& model, const QVariantMap& models)
+QString SessionChats::modelName(const QString& model, const QVariantMap& models)
 {
     return ChatWords::modelName(model, models);
 }
 
-TerminalChat* TerminalChats::byPipe(const QString& pipe) const
+SessionChat* SessionChats::byPipe(const QString& pipe) const
 {
     if (pipe.isEmpty())
         return nullptr;
@@ -1307,7 +1307,7 @@ TerminalChat* TerminalChats::byPipe(const QString& pipe) const
 }
 
 // Retain each session's chat (and unsent draft) until the session closes and no view watches it.
-void TerminalChats::forgetClosed()
+void SessionChats::forgetClosed()
 {
     for (auto entry = m_chats.begin(); entry != m_chats.end();) {
         if (!m_sessions.containsSession(entry.key()) && !entry.value()->watched()) {

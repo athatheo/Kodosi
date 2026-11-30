@@ -1300,7 +1300,7 @@
     </message>
 </context>
 <context>
-    <name>CloseTerminalDialog</name>
+    <name>CloseSessionDialog</name>
     <message>
         <source>Close %1?</source>
         <translation>%1 を閉じますか？</translation>
@@ -3059,7 +3059,7 @@
     </message>
 </context>
 <context>
-    <name>OfflineTerminalDialog</name>
+    <name>OfflineSessionDialog</name>
     <message>
         <source>%1 is offline</source>
         <translation>%1 はオフラインです</translation>
@@ -3924,6 +3924,112 @@
     </message>
 </context>
 <context>
+    <name>SessionActionsMenu</name>
+    <message>
+        <source>Model</source>
+        <translation>モデル</translation>
+    </message>
+    <message>
+        <source>Effort</source>
+        <translation>推論レベル</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>アクセス権</translation>
+    </message>
+    <message>
+        <source>Verbosity</source>
+        <translation>詳細度</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>キャンバス</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>ブラウザを開く</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>画面を開く</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>ファイルを追加…</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>セッション</translation>
+    </message>
+    <message>
+        <source>Share…</source>
+        <translation>共有…</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>詳細</translation>
+    </message>
+    <message>
+        <source>Remove from project</source>
+        <translation>プロジェクトから削除</translation>
+    </message>
+    <message>
+        <source>Only at start</source>
+        <translation>起動時のみ</translation>
+    </message>
+    <message>
+        <source>Fast mode</source>
+        <translation>高速モード</translation>
+    </message>
+    <message>
+        <source>Quiet</source>
+        <translation>簡潔</translation>
+    </message>
+    <message>
+        <source>Detailed</source>
+        <translation>詳細</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>標準</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>デフォルト</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>制限なし</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>確認</translation>
+    </message>
+    <message>
+        <source>%1, after this turn</source>
+        <translation>%1（このターンの後）</translation>
+    </message>
+    <message>
+        <source>%1 changes when it finishes its turn.</source>
+        <translation>%1 は、今のターンが終わると変更します。</translation>
+    </message>
+    <message>
+        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
+        <translation>%1 は、次回の起動時もこのモデル、推論レベル、高速モードを使います。</translation>
+    </message>
+</context>
+<context>
+    <name>SessionChatView</name>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
+    </message>
+</context>
+<context>
     <name>SessionDetails</name>
     <message>
         <source>Shared with project %1</source>
@@ -3996,6 +4102,206 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>セッションは実行を続けます。オーナーは再びあなたと共有できます。</translation>
+    </message>
+</context>
+<context>
+    <name>SessionStage</name>
+    <message>
+        <source>Session stage, %1</source>
+        <translation>セッションステージ、%1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sessions</source>
+        <translation>
+            <numerusform>セッション %n 件</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Scroll for more sessions</source>
+        <translation>スクロールしてほかのセッションを表示</translation>
+    </message>
+    <message>
+        <source>Session grid, %1</source>
+        <translation>セッショングリッド、%1</translation>
+    </message>
+    <message>
+        <source>Session grid scroll bar</source>
+        <translation>セッショングリッドのスクロールバー</translation>
+    </message>
+</context>
+<context>
+    <name>SessionTile</name>
+    <message>
+        <source>Session</source>
+        <translation>セッション</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 はオフラインです</translation>
+    </message>
+    <message>
+        <source>Remote computer</source>
+        <translation>リモートコンピュータ</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>オフライン</translation>
+    </message>
+    <message>
+        <source>This session is not available now.</source>
+        <translation>このセッションは現在利用できません。</translation>
+    </message>
+    <message>
+        <source>%1 session</source>
+        <translation>%1 セッション</translation>
+    </message>
+    <message>
+        <source>Renames the session</source>
+        <translation>セッションの名前を変更します</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>名前を変更</translation>
+    </message>
+    <message>
+        <source>Session name</source>
+        <translation>セッション名</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%2 の %1</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>アクション</translation>
+    </message>
+    <message>
+        <source>Session action failed</source>
+        <translation>セッションの操作に失敗しました</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>最小化</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>タイル表示に戻る</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>ズーム</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>セッションを閉じる</translation>
+    </message>
+    <message>
+        <source>The session closed.</source>
+        <translation>セッションが閉じました。</translation>
+    </message>
+    <message>
+        <source>Picture sent to %1</source>
+        <translation>%1 に画像を送信しました</translation>
+    </message>
+    <message>
+        <source>Sending picture to %1</source>
+        <translation>%1 に画像を送信中</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>接続中</translation>
+    </message>
+    <message>
+        <source>Connecting to the session</source>
+        <translation>セッションに接続中</translation>
+    </message>
+    <message>
+        <source>The session opens when its computer is back.</source>
+        <translation>コンピュータがオンラインに戻ると、セッションが開きます。</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>スリープ解除中…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>スリープ解除</translation>
+    </message>
+    <message>
+        <source>The session opens when the connection is back.</source>
+        <translation>接続が戻ると、セッションが開きます。</translation>
+    </message>
+    <message>
+        <source>This session is not available</source>
+        <translation>このセッションは利用できません</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>再試行</translation>
+    </message>
+    <message>
+        <source>The session could not connect again.</source>
+        <translation>セッションに再接続できませんでした。</translation>
+    </message>
+    <message>
+        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
+        <translation>手動で起動した %1 は Kodosi を認識できません。次回は Kodosi から起動してください。</translation>
+    </message>
+    <message>
+        <source>%1 joined</source>
+        <translation>%1 さんが参加しました</translation>
+    </message>
+    <message>
+        <source>Full control</source>
+        <translation>フル操作</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>貼り付け</translation>
+    </message>
+    <message>
+        <source>Lines added: %1. Lines removed: %2.</source>
+        <translation>追加した行: %1。削除した行: %2。</translation>
+    </message>
+    <message>
+        <source>Show the changes</source>
+        <translation>変更を表示</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>続ける</translation>
+    </message>
+    <message>
+        <source>Closing</source>
+        <translation>終了中</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>アクセス権なし</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>デバイスを開く</translation>
     </message>
 </context>
 <context>
@@ -4441,112 +4747,6 @@
     </message>
 </context>
 <context>
-    <name>TerminalActions</name>
-    <message>
-        <source>Model</source>
-        <translation>モデル</translation>
-    </message>
-    <message>
-        <source>Effort</source>
-        <translation>推論レベル</translation>
-    </message>
-    <message>
-        <source>Permissions</source>
-        <translation>アクセス権</translation>
-    </message>
-    <message>
-        <source>Verbosity</source>
-        <translation>詳細度</translation>
-    </message>
-    <message>
-        <source>Canvas</source>
-        <translation>キャンバス</translation>
-    </message>
-    <message>
-        <source>Open Browser</source>
-        <translation>ブラウザを開く</translation>
-    </message>
-    <message>
-        <source>Open Screen</source>
-        <translation>画面を開く</translation>
-    </message>
-    <message>
-        <source>Add a file…</source>
-        <translation>ファイルを追加…</translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation>セッション</translation>
-    </message>
-    <message>
-        <source>Share…</source>
-        <translation>共有…</translation>
-    </message>
-    <message>
-        <source>Details</source>
-        <translation>詳細</translation>
-    </message>
-    <message>
-        <source>Remove from project</source>
-        <translation>プロジェクトから削除</translation>
-    </message>
-    <message>
-        <source>Only at start</source>
-        <translation>起動時のみ</translation>
-    </message>
-    <message>
-        <source>Fast mode</source>
-        <translation>高速モード</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>簡潔</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>詳細</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>標準</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>デフォルト</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>制限なし</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>確認</translation>
-    </message>
-    <message>
-        <source>%1, after this turn</source>
-        <translation>%1（このターンの後）</translation>
-    </message>
-    <message>
-        <source>%1 changes when it finishes its turn.</source>
-        <translation>%1 は、今のターンが終わると変更します。</translation>
-    </message>
-    <message>
-        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
-        <translation>%1 は、次回の起動時もこのモデル、推論レベル、高速モードを使います。</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalChatView</name>
-    <message>
-        <source>Chat</source>
-        <translation>チャット</translation>
-    </message>
-</context>
-<context>
     <name>TerminalDivider</name>
     <message>
         <source>Resize terminal rows</source>
@@ -4710,206 +4910,6 @@
     <message>
         <source>Choose…</source>
         <translation>選択…</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalStage</name>
-    <message>
-        <source>Session stage, %1</source>
-        <translation>セッションステージ、%1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n sessions</source>
-        <translation>
-            <numerusform>セッション %n 件</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Scroll for more sessions</source>
-        <translation>スクロールしてほかのセッションを表示</translation>
-    </message>
-    <message>
-        <source>Session grid, %1</source>
-        <translation>セッショングリッド、%1</translation>
-    </message>
-    <message>
-        <source>Session grid scroll bar</source>
-        <translation>セッショングリッドのスクロールバー</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalTile</name>
-    <message>
-        <source>Session</source>
-        <translation>セッション</translation>
-    </message>
-    <message>
-        <source>%1 is offline</source>
-        <translation>%1 はオフラインです</translation>
-    </message>
-    <message>
-        <source>Remote computer</source>
-        <translation>リモートコンピュータ</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>オフライン</translation>
-    </message>
-    <message>
-        <source>This session is not available now.</source>
-        <translation>このセッションは現在利用できません。</translation>
-    </message>
-    <message>
-        <source>%1 session</source>
-        <translation>%1 セッション</translation>
-    </message>
-    <message>
-        <source>Renames the session</source>
-        <translation>セッションの名前を変更します</translation>
-    </message>
-    <message>
-        <source>Rename</source>
-        <translation>名前を変更</translation>
-    </message>
-    <message>
-        <source>Session name</source>
-        <translation>セッション名</translation>
-    </message>
-    <message>
-        <source>%1 on %2</source>
-        <translation>%2 の %1</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>チャット</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>ターミナル</translation>
-    </message>
-    <message>
-        <source>Actions</source>
-        <translation>アクション</translation>
-    </message>
-    <message>
-        <source>Session action failed</source>
-        <translation>セッションの操作に失敗しました</translation>
-    </message>
-    <message>
-        <source>Minimize</source>
-        <translation>最小化</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>タイル表示に戻る</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>ズーム</translation>
-    </message>
-    <message>
-        <source>Close session</source>
-        <translation>セッションを閉じる</translation>
-    </message>
-    <message>
-        <source>The session closed.</source>
-        <translation>セッションが閉じました。</translation>
-    </message>
-    <message>
-        <source>Picture sent to %1</source>
-        <translation>%1 に画像を送信しました</translation>
-    </message>
-    <message>
-        <source>Sending picture to %1</source>
-        <translation>%1 に画像を送信中</translation>
-    </message>
-    <message>
-        <source>%1%</source>
-        <translation>%1%</translation>
-    </message>
-    <message>
-        <source>Connecting</source>
-        <translation>接続中</translation>
-    </message>
-    <message>
-        <source>Connecting to the session</source>
-        <translation>セッションに接続中</translation>
-    </message>
-    <message>
-        <source>The session opens when its computer is back.</source>
-        <translation>コンピュータがオンラインに戻ると、セッションが開きます。</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>スリープ解除中…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>スリープ解除</translation>
-    </message>
-    <message>
-        <source>The session opens when the connection is back.</source>
-        <translation>接続が戻ると、セッションが開きます。</translation>
-    </message>
-    <message>
-        <source>This session is not available</source>
-        <translation>このセッションは利用できません</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>再試行</translation>
-    </message>
-    <message>
-        <source>The session could not connect again.</source>
-        <translation>セッションに再接続できませんでした。</translation>
-    </message>
-    <message>
-        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
-        <translation>手動で起動した %1 は Kodosi を認識できません。次回は Kodosi から起動してください。</translation>
-    </message>
-    <message>
-        <source>%1 joined</source>
-        <translation>%1 さんが参加しました</translation>
-    </message>
-    <message>
-        <source>Full control</source>
-        <translation>フル操作</translation>
-    </message>
-    <message>
-        <source>Dismiss</source>
-        <translation>閉じる</translation>
-    </message>
-    <message>
-        <source>Copy</source>
-        <translation>コピー</translation>
-    </message>
-    <message>
-        <source>Paste</source>
-        <translation>貼り付け</translation>
-    </message>
-    <message>
-        <source>Lines added: %1. Lines removed: %2.</source>
-        <translation>追加した行: %1。削除した行: %2。</translation>
-    </message>
-    <message>
-        <source>Show the changes</source>
-        <translation>変更を表示</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>続ける</translation>
-    </message>
-    <message>
-        <source>Closing</source>
-        <translation>終了中</translation>
-    </message>
-    <message>
-        <source>No access</source>
-        <translation>アクセス権なし</translation>
-    </message>
-    <message>
-        <source>Open devices</source>
-        <translation>デバイスを開く</translation>
     </message>
 </context>
 <context>
@@ -5614,6 +5614,78 @@
     </message>
 </context>
 <context>
+    <name>kodosi::SessionChat</name>
+    <message>
+        <source>Kodosi cannot read this picture.</source>
+        <translation>Kodosi はこの画像を読み込めません。</translation>
+    </message>
+    <message>
+        <source>A message takes up to 8 pictures, 32 MB in all.</source>
+        <translation>1 つのメッセージに添付できる画像は 8 枚、合計 32 MB までです。</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>承認</translation>
+    </message>
+    <message>
+        <source>Approve, and ask before each change</source>
+        <translation>承認して、変更ごとに確認</translation>
+    </message>
+    <message>
+        <source>Approve, and allow its edits</source>
+        <translation>承認して、変更を許可</translation>
+    </message>
+    <message>
+        <source>Approve, and use the safety check</source>
+        <translation>承認して、安全チェックを使う</translation>
+    </message>
+    <message>
+        <source>Approve, and ask nothing</source>
+        <translation>承認して、確認なしで進める</translation>
+    </message>
+    <message>
+        <source>Approve, and let helpers work alone</source>
+        <translation>承認して、サブエージェントに任せる</translation>
+    </message>
+    <message>
+        <source>Leave plan mode</source>
+        <translation>計画モードを終了</translation>
+    </message>
+    <message>
+        <source>writing</source>
+        <translation>書き込み中</translation>
+    </message>
+    <message>
+        <source>compacting</source>
+        <translation>会話を圧縮中</translation>
+    </message>
+    <message>
+        <source>thinking</source>
+        <translation>思考中</translation>
+    </message>
+    <message>
+        <source>%1 of %2 tokens</source>
+        <translation>%2 トークン中 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n steps</source>
+        <translation>
+            <numerusform>%n ステップ</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>worked for %1</source>
+        <translation>%1 作業</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::SessionNotifications</name>
+    <message>
+        <source>Session</source>
+        <translation>セッション</translation>
+    </message>
+</context>
+<context>
     <name>kodosi::ShortcutsModel</name>
     <message>
         <source>New session</source>
@@ -5702,78 +5774,6 @@
     <message>
         <source>Full screen</source>
         <translation>フルスクリーン</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalChat</name>
-    <message>
-        <source>Kodosi cannot read this picture.</source>
-        <translation>Kodosi はこの画像を読み込めません。</translation>
-    </message>
-    <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>1 つのメッセージに添付できる画像は 8 枚、合計 32 MB までです。</translation>
-    </message>
-    <message>
-        <source>Approve</source>
-        <translation>承認</translation>
-    </message>
-    <message>
-        <source>Approve, and ask before each change</source>
-        <translation>承認して、変更ごとに確認</translation>
-    </message>
-    <message>
-        <source>Approve, and allow its edits</source>
-        <translation>承認して、変更を許可</translation>
-    </message>
-    <message>
-        <source>Approve, and use the safety check</source>
-        <translation>承認して、安全チェックを使う</translation>
-    </message>
-    <message>
-        <source>Approve, and ask nothing</source>
-        <translation>承認して、確認なしで進める</translation>
-    </message>
-    <message>
-        <source>Approve, and let helpers work alone</source>
-        <translation>承認して、サブエージェントに任せる</translation>
-    </message>
-    <message>
-        <source>Leave plan mode</source>
-        <translation>計画モードを終了</translation>
-    </message>
-    <message>
-        <source>writing</source>
-        <translation>書き込み中</translation>
-    </message>
-    <message>
-        <source>compacting</source>
-        <translation>会話を圧縮中</translation>
-    </message>
-    <message>
-        <source>thinking</source>
-        <translation>思考中</translation>
-    </message>
-    <message>
-        <source>%1 of %2 tokens</source>
-        <translation>%2 トークン中 %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n steps</source>
-        <translation>
-            <numerusform>%n ステップ</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>worked for %1</source>
-        <translation>%1 作業</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>セッション</translation>
     </message>
 </context>
 <context>

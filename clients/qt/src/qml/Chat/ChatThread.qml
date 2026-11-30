@@ -13,7 +13,7 @@ Item {
     signal tapped
     signal linkActivated(string link)
 
-    required property Models.TerminalChat chat
+    required property Models.SessionChat chat
     required property var session
     required property Look look
     required property string agent

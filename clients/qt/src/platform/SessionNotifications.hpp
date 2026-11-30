@@ -9,11 +9,11 @@
 
 namespace kodosi {
 
-class TerminalNotifications final : public QObject {
+class SessionNotifications final : public QObject {
     Q_OBJECT
 
 public:
-    TerminalNotifications(
+    SessionNotifications(
         SessionCatalogModel& sessions,
         DesktopNotificationDriver& driver,
         QObject* parent = nullptr);

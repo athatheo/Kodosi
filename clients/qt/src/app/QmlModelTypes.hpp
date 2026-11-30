@@ -8,7 +8,7 @@
 #include "presentation/AppearanceModel.hpp"
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/ChatProse.hpp"
-#include "presentation/TerminalChat.hpp"
+#include "presentation/SessionChat.hpp"
 #include "presentation/CanvasModel.hpp"
 #include "presentation/ConversationHistoryModel.hpp"
 #include "presentation/DesktopSettings.hpp"
@@ -25,7 +25,7 @@
 #include "presentation/SessionActionsModel.hpp"
 #include "presentation/SharingModel.hpp"
 #include "presentation/ShortcutsModel.hpp"
-#include "presentation/TerminalTilingLayoutModel.hpp"
+#include "presentation/SessionTilingLayoutModel.hpp"
 #include "presentation/Workspace.hpp"
 #include "platform/DesktopFileIntegration.hpp"
 #include "platform/DesktopTray.hpp"
@@ -162,10 +162,10 @@ struct ShortcutsModelForeign {
     QML_UNCREATABLE("Kodosi provides it.")
 };
 
-struct TerminalTilingLayoutModelForeign {
+struct SessionTilingLayoutModelForeign {
     Q_GADGET
-    QML_FOREIGN(kodosi::TerminalTilingLayoutModel)
-    QML_NAMED_ELEMENT(TerminalTiling)
+    QML_FOREIGN(kodosi::SessionTilingLayoutModel)
+    QML_NAMED_ELEMENT(SessionTiling)
     QML_SINGLETON
     QML_UNCREATABLE("Kodosi provides it.")
 };
@@ -226,19 +226,19 @@ struct NotesForeign {
     QML_UNCREATABLE("Kodosi provides it.")
 };
 
-struct TerminalChatsForeign {
+struct SessionChatsForeign {
     Q_GADGET
-    QML_FOREIGN(kodosi::TerminalChats)
+    QML_FOREIGN(kodosi::SessionChats)
     QML_NAMED_ELEMENT(Chats)
     QML_SINGLETON
     QML_UNCREATABLE("Kodosi provides it.")
 };
 
-struct TerminalChatForeign {
+struct SessionChatForeign {
     Q_GADGET
-    QML_FOREIGN(kodosi::TerminalChat)
-    QML_NAMED_ELEMENT(TerminalChat)
-    QML_UNCREATABLE("A terminal's chat comes from Chats.")
+    QML_FOREIGN(kodosi::SessionChat)
+    QML_NAMED_ELEMENT(SessionChat)
+    QML_UNCREATABLE("A session's chat comes from Chats.")
 };
 
 struct ChatProseForeign {
@@ -301,7 +301,7 @@ template <typename Foreign> void provide(QQmlEngine& engine, QObject& instance)
 
 void provideModels(QQmlEngine&, Workspace&, ConversationHistoryModel&, ProviderFilesModel&,
     AgentLauncherModel&, AppearanceModel&, DesktopSettings&,
-    DesktopStateModel&, SessionCatalogModel&, TerminalTilingLayoutModel&, DesktopFileIntegration&,
+    DesktopStateModel&, SessionCatalogModel&, SessionTilingLayoutModel&, DesktopFileIntegration&,
     ApplicationLifecycleModel&, TerminalSurfaceController&, DesktopTray&, CanvasModel&, CanvasDocuments&, Notes&,
-    CanvasWeb&, ShortcutsModel&, TerminalChats&, ChatProse&);
+    CanvasWeb&, ShortcutsModel&, SessionChats&, ChatProse&);
 }

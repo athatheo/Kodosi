@@ -1,4 +1,4 @@
-#include "platform/TerminalNotifications.hpp"
+#include "platform/SessionNotifications.hpp"
 
 #include "platform/NotificationText.hpp"
 
@@ -29,7 +29,7 @@ std::optional<NotificationCue> cueOf(const QJsonValue& value)
 
 }
 
-TerminalNotifications::TerminalNotifications(
+SessionNotifications::SessionNotifications(
     SessionCatalogModel& sessions,
     DesktopNotificationDriver& driver,
     QObject* parent)
@@ -53,7 +53,7 @@ TerminalNotifications::TerminalNotifications(
     connect(&m_sessions, &SessionCatalogModel::attentionChanged, this, [this] { prune(); });
 }
 
-void TerminalNotifications::apply(const QJsonObject& event)
+void SessionNotifications::apply(const QJsonObject& event)
 {
     const auto type = event.value(QStringLiteral("type")).toString();
     if (type != QStringLiteral("term.attention") && type != QStringLiteral("term.notification"))
@@ -83,7 +83,7 @@ void TerminalNotifications::apply(const QJsonObject& event)
         std::move(title), std::move(body), *cue);
 }
 
-void TerminalNotifications::setNotifies(const bool notifies)
+void SessionNotifications::setNotifies(const bool notifies)
 {
     m_notifies = notifies;
     if (notifies)
@@ -92,7 +92,7 @@ void TerminalNotifications::setNotifies(const bool notifies)
         remove(key);
 }
 
-void TerminalNotifications::post(const Context& context, QString title, QString body, const NotificationCue cue)
+void SessionNotifications::post(const Context& context, QString title, QString body, const NotificationCue cue)
 {
     const auto session = m_sessions.session(context.sessionId);
     if (!m_notifies || !session || !current(context))
@@ -109,7 +109,7 @@ void TerminalNotifications::post(const Context& context, QString title, QString 
     });
 }
 
-void TerminalNotifications::handleAction(
+void SessionNotifications::handleAction(
     const QString& key,
     const QString& action,
     const QString& activationToken)
@@ -123,13 +123,13 @@ void TerminalNotifications::handleAction(
     emit sessionRequested(*sessionId, activationToken);
 }
 
-void TerminalNotifications::remove(const QString& key)
+void SessionNotifications::remove(const QString& key)
 {
     m_contexts.remove(key);
     m_driver.withdraw(key);
 }
 
-void TerminalNotifications::prune()
+void SessionNotifications::prune()
 {
     const auto contexts = m_contexts;
     for (auto context = contexts.cbegin(); context != contexts.cend(); ++context) {
@@ -138,7 +138,7 @@ void TerminalNotifications::prune()
     }
 }
 
-bool TerminalNotifications::current(const Context& context) const
+bool SessionNotifications::current(const Context& context) const
 {
     const auto session = m_sessions.session(context.sessionId);
     if (!m_sessions.hasAuthoritativeSnapshot() || !session)

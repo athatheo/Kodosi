@@ -121,7 +121,7 @@ void SessionActionsModel::openNotified(const QString& id, const QString& activat
 {
     m_desktop.bringToFront(activationToken);
     m_desktop.dismissDialogs();
-    m_notified = NotifiedTerminal { .sessionId = id, .until = QDeadlineTimer(std::chrono::seconds(30)) };
+    m_notified = NotifiedSession { .sessionId = id, .until = QDeadlineTimer(std::chrono::seconds(30)) };
     showNotified();
 }
 

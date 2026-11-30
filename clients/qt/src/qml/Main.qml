@@ -42,7 +42,7 @@ ApplicationWindow {
     }
 
     function openLauncher(projectId: string): void {
-        const stage = stageLoader.item as TerminalStage;
+        const stage = stageLoader.item as SessionStage;
         if (!projectId && stage && stage.focusLauncher())
             return;
         window.launcherSheet().openFor(projectId);
@@ -99,7 +99,7 @@ ApplicationWindow {
         window.projectsView().openCreate();
     }
     function openTerminalBeside(direction: string): void {
-        const id = Models.TerminalTiling.neighbor(Models.DesktopState.selectedSessionId, direction);
+        const id = Models.SessionTiling.neighbor(Models.DesktopState.selectedSessionId, direction);
         if (id.length > 0)
             Models.SessionActions.activate(id);
     }
@@ -262,7 +262,7 @@ ApplicationWindow {
                     Loader {
                         id: stageLoader
                         active: Models.DesktopState.activeView === Models.DesktopState.Sessions
-                        sourceComponent: TerminalStage {
+                        sourceComponent: SessionStage {
                             interactionEnabled: !window.modalOpen
                             onInspectSessionRequested: id => window.sessionDetails().openSession(id)
                             onResumeRequested: window.historyView().openModal()
@@ -425,7 +425,7 @@ ApplicationWindow {
     Connections {
         function onActivated(sessionId) {
             Models.DesktopState.bringToFront();
-            const currentStage = stageLoader.item as TerminalStage;
+            const currentStage = stageLoader.item as SessionStage;
             if (currentStage) currentStage.scheduleTerminalFocus();
         }
 
@@ -624,7 +624,7 @@ ApplicationWindow {
 
         onActivated: window.visibility = window.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
     }
-    CloseTerminalDialog {
+    CloseSessionDialog {
         id: closeConfirmation
         objectName: "window.closeConfirmation"
     }

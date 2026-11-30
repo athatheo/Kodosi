@@ -1,4 +1,4 @@
-#include "platform/TerminalNotifications.hpp"
+#include "platform/SessionNotifications.hpp"
 
 #include <QByteArray>
 #include <QJsonArray>
@@ -72,7 +72,7 @@ QJsonObject programNotification(const QString& incarnation, const QString& body)
 struct Fixture {
     kodosi::SessionCatalogModel sessions;
     FakeTerminalNotificationDriver driver;
-    kodosi::TerminalNotifications notifications { sessions, driver };
+    kodosi::SessionNotifications notifications { sessions, driver };
 };
 
 }

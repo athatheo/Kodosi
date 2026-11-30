@@ -238,7 +238,7 @@
     </message>
 </context>
 <context>
-    <name>TerminalStage</name>
+    <name>SessionStage</name>
     <message numerus="yes">
         <source>%n sessions</source>
         <translation>
@@ -320,7 +320,7 @@
     </message>
 </context>
 <context>
-    <name>kodosi::TerminalChat</name>
+    <name>kodosi::SessionChat</name>
     <message numerus="yes">
         <source>%n steps</source>
         <translation>

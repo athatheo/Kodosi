@@ -1,4 +1,4 @@
-#include "presentation/TerminalTilingLayoutModel.hpp"
+#include "presentation/SessionTilingLayoutModel.hpp"
 
 #include <QtNumeric>
 
@@ -59,17 +59,17 @@ bool validExtent(const qreal value)
 
 }
 
-TerminalTilingLayoutModel::TerminalTilingLayoutModel(QObject* parent)
+SessionTilingLayoutModel::SessionTilingLayoutModel(QObject* parent)
     : QAbstractListModel(parent)
 {
 }
 
-int TerminalTilingLayoutModel::rowCount(const QModelIndex& parent) const
+int SessionTilingLayoutModel::rowCount(const QModelIndex& parent) const
 {
     return parent.isValid() ? 0 : m_entries.size();
 }
 
-QVariant TerminalTilingLayoutModel::data(
+QVariant SessionTilingLayoutModel::data(
     const QModelIndex& index,
     const int role) const
 {
@@ -104,7 +104,7 @@ QVariant TerminalTilingLayoutModel::data(
     }
 }
 
-QHash<int, QByteArray> TerminalTilingLayoutModel::roleNames() const
+QHash<int, QByteArray> SessionTilingLayoutModel::roleNames() const
 {
     return {
         {EntryTypeRole, QByteArrayLiteral("entryType")},
@@ -120,39 +120,39 @@ QHash<int, QByteArray> TerminalTilingLayoutModel::roleNames() const
     };
 }
 
-qreal TerminalTilingLayoutModel::viewportWidth() const noexcept
+qreal SessionTilingLayoutModel::viewportWidth() const noexcept
 {
     return m_viewportWidth;
 }
 
-qreal TerminalTilingLayoutModel::viewportHeight() const noexcept
+qreal SessionTilingLayoutModel::viewportHeight() const noexcept
 {
     return m_viewportHeight;
 }
 
-qreal TerminalTilingLayoutModel::contentHeight() const noexcept
+qreal SessionTilingLayoutModel::contentHeight() const noexcept
 {
     return m_contentHeight;
 }
 
-qreal TerminalTilingLayoutModel::accessibilityTextScale() const noexcept
+qreal SessionTilingLayoutModel::accessibilityTextScale() const noexcept
 {
     return m_accessibilityTextScale;
 }
 
-qreal TerminalTilingLayoutModel::minimumTileWidth() const noexcept
+qreal SessionTilingLayoutModel::minimumTileWidth() const noexcept
 {
     return baseMinimumTileWidth;
 }
 
-qreal TerminalTilingLayoutModel::minimumTileHeight() const noexcept
+qreal SessionTilingLayoutModel::minimumTileHeight() const noexcept
 {
     return m_accessibilityTextScale >= accessibilityTextScaleThreshold
         ? accessibilityMinimumTileHeight
         : baseMinimumTileHeight;
 }
 
-void TerminalTilingLayoutModel::setViewportWidth(const qreal width)
+void SessionTilingLayoutModel::setViewportWidth(const qreal width)
 {
     if (!validExtent(width) || qFuzzyCompare(m_viewportWidth, width)) {
         return;
@@ -162,7 +162,7 @@ void TerminalTilingLayoutModel::setViewportWidth(const qreal width)
     rebuild();
 }
 
-void TerminalTilingLayoutModel::setViewportHeight(const qreal height)
+void SessionTilingLayoutModel::setViewportHeight(const qreal height)
 {
     if (!validExtent(height) || qFuzzyCompare(m_viewportHeight, height)) {
         return;
@@ -172,7 +172,7 @@ void TerminalTilingLayoutModel::setViewportHeight(const qreal height)
     rebuild();
 }
 
-void TerminalTilingLayoutModel::setStagedSessionIds(QStringList sessionIds)
+void SessionTilingLayoutModel::setStagedSessionIds(QStringList sessionIds)
 {
     sessionIds.removeDuplicates();
     sessionIds.removeAll(QString {});
@@ -186,10 +186,10 @@ void TerminalTilingLayoutModel::setStagedSessionIds(QStringList sessionIds)
     rebuild();
 }
 
-QSizeF TerminalTilingLayoutModel::nextTerminalSize() const
+QSizeF SessionTilingLayoutModel::nextTerminalSize() const
 {
     const auto next = QStringLiteral("next");
-    TerminalTilingLayoutModel stage;
+    SessionTilingLayoutModel stage;
     stage.m_viewportWidth = m_viewportWidth;
     stage.m_viewportHeight = m_viewportHeight;
     stage.m_accessibilityTextScale = m_accessibilityTextScale;
@@ -205,7 +205,7 @@ QSizeF TerminalTilingLayoutModel::nextTerminalSize() const
     return {tile->width - tileSides, tile->height - tileHeaderAndEdges};
 }
 
-QString TerminalTilingLayoutModel::neighbor(const QString& sessionId, const QString& direction) const
+QString SessionTilingLayoutModel::neighbor(const QString& sessionId, const QString& direction) const
 {
     const auto from = std::ranges::find(m_entries, sessionId, &Entry::sessionId);
     if (sessionId.isEmpty() || from == m_entries.end()) {
@@ -234,7 +234,7 @@ QString TerminalTilingLayoutModel::neighbor(const QString& sessionId, const QStr
     return nearest;
 }
 
-void TerminalTilingLayoutModel::setSelectedSessionId(QString sessionId)
+void SessionTilingLayoutModel::setSelectedSessionId(QString sessionId)
 {
     if (m_selectedSessionId == sessionId) {
         return;
@@ -243,7 +243,7 @@ void TerminalTilingLayoutModel::setSelectedSessionId(QString sessionId)
     rebuild();
 }
 
-void TerminalTilingLayoutModel::setLayoutMode(
+void SessionTilingLayoutModel::setLayoutMode(
     const DesktopStateModel::StageLayoutMode mode)
 {
     if (m_layoutMode == mode) {
@@ -253,7 +253,7 @@ void TerminalTilingLayoutModel::setLayoutMode(
     rebuild();
 }
 
-void TerminalTilingLayoutModel::setAccessibilityTextScale(const qreal scale)
+void SessionTilingLayoutModel::setAccessibilityTextScale(const qreal scale)
 {
     if (!std::isfinite(scale)) {
         return;
@@ -267,7 +267,7 @@ void TerminalTilingLayoutModel::setAccessibilityTextScale(const qreal scale)
     rebuild();
 }
 
-qreal TerminalTilingLayoutModel::adjustDivider(
+qreal SessionTilingLayoutModel::adjustDivider(
     const QString& stableId,
     const qreal deltaPixels)
 {
@@ -339,7 +339,7 @@ qreal TerminalTilingLayoutModel::adjustDivider(
     }
 }
 
-qreal TerminalTilingLayoutModel::requiredContentHeight(
+qreal SessionTilingLayoutModel::requiredContentHeight(
     const int rowCount,
     const qreal viewportHeight,
     const qreal minimumTileHeight)
@@ -352,7 +352,7 @@ qreal TerminalTilingLayoutModel::requiredContentHeight(
     return std::max(viewportHeight, minimum);
 }
 
-std::pair<qreal, qreal> TerminalTilingLayoutModel::adjustedPair(
+std::pair<qreal, qreal> SessionTilingLayoutModel::adjustedPair(
     const qreal previous,
     const qreal current,
     const qreal deltaPixels,
@@ -372,7 +372,7 @@ std::pair<qreal, qreal> TerminalTilingLayoutModel::adjustedPair(
     return {adjustedPrevious, pair - adjustedPrevious};
 }
 
-QVector<qreal> TerminalTilingLayoutModel::clampedProportions(
+QVector<qreal> SessionTilingLayoutModel::clampedProportions(
     QVector<qreal> proportions,
     const qreal minimum)
 {
@@ -415,7 +415,7 @@ QVector<qreal> TerminalTilingLayoutModel::clampedProportions(
     return proportions;
 }
 
-void TerminalTilingLayoutModel::rebuild()
+void SessionTilingLayoutModel::rebuild()
 {
     const auto usableWidth =
         std::max(0.0, m_viewportWidth - stageInset * 2);
@@ -461,7 +461,7 @@ void TerminalTilingLayoutModel::rebuild()
     }
 }
 
-QVector<QStringList> TerminalTilingLayoutModel::rowsFor(
+QVector<QStringList> SessionTilingLayoutModel::rowsFor(
     const int columns) const
 {
     QVector<QStringList> rows;
@@ -477,7 +477,7 @@ QVector<QStringList> TerminalTilingLayoutModel::rowsFor(
     return rows;
 }
 
-QString TerminalTilingLayoutModel::topologyKey(
+QString SessionTilingLayoutModel::topologyKey(
     const int columns) const
 {
     return QString::number(columns)
@@ -485,7 +485,7 @@ QString TerminalTilingLayoutModel::topologyKey(
         + m_stagedSessionIds.join(QChar(0x1f));
 }
 
-void TerminalTilingLayoutModel::resetProportions(
+void SessionTilingLayoutModel::resetProportions(
     const QVector<QStringList>& rows)
 {
     m_rowProportions.clear();
@@ -504,7 +504,7 @@ void TerminalTilingLayoutModel::resetProportions(
     }
 }
 
-void TerminalTilingLayoutModel::clampProportions(
+void SessionTilingLayoutModel::clampProportions(
     const QVector<QStringList>& rows)
 {
     if (rows.isEmpty()) {
@@ -542,8 +542,8 @@ void TerminalTilingLayoutModel::clampProportions(
     }
 }
 
-QVector<TerminalTilingLayoutModel::Entry>
-TerminalTilingLayoutModel::buildEntries(
+QVector<SessionTilingLayoutModel::Entry>
+SessionTilingLayoutModel::buildEntries(
     const QVector<QStringList>& rows)
 {
     QVector<Entry> result;
@@ -696,7 +696,7 @@ TerminalTilingLayoutModel::buildEntries(
     return result;
 }
 
-int TerminalTilingLayoutModel::adaptiveColumnCount(
+int SessionTilingLayoutModel::adaptiveColumnCount(
     const int sessionCount,
     const qreal width,
     const qreal height) const
@@ -733,7 +733,7 @@ int TerminalTilingLayoutModel::adaptiveColumnCount(
     return bestColumns;
 }
 
-void TerminalTilingLayoutModel::synchronizeEntries(QVector<Entry> entries)
+void SessionTilingLayoutModel::synchronizeEntries(QVector<Entry> entries)
 {
     const auto nextTileCount = static_cast<int>(std::ranges::count(
         entries,

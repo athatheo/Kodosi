@@ -9,7 +9,7 @@ import Kodosi.Models 1.0 as Models
 Item {
     id: root
 
-    required property Models.TerminalChat chat
+    required property Models.SessionChat chat
     required property var session
     required property string sessionId
     required property Look look

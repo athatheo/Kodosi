@@ -60,7 +60,7 @@ Item {
     function forceTerminalFocus(): void {
         if (!visible || !enabled)
             return;
-        const chat = chatView.item as TerminalChatView;
+        const chat = chatView.item as SessionChatView;
         if (chatting && chat)
             chat.focusComposer();
         else
@@ -189,7 +189,7 @@ Item {
             color: root.joined ? "transparent" : root.active ? root.look.bandSelected : root.look.band
 
             TapHandler { onTapped: root.select() }
-            TerminalDragSource {
+            SessionDragSource {
                 anchors.fill: parent
                 enabled: !root.projectEmbedded
                 sessionId: root.sessionId
@@ -493,7 +493,7 @@ Item {
                         }
                         onClicked: actionsMenu.popup(actionsKey, actionsKey.width - actionsMenu.width, actionsKey.height + 4)
 
-                        TerminalActions {
+                        SessionActionsMenu {
                             id: actionsMenu
 
                             session: root.session
@@ -596,7 +596,7 @@ Item {
                 anchors.fill: parent
                 active: root.chatting
                 visible: active
-                sourceComponent: TerminalChatView {
+                sourceComponent: SessionChatView {
                     sessionId: root.sessionId
                     session: root.session
                     look: root.look
@@ -935,7 +935,7 @@ Item {
         sessionId: root.sessionId
         look: root.look
     }
-    TerminalDropArea {
+    SessionDropArea {
         id: placing
 
         anchors.fill: parent
@@ -1066,7 +1066,7 @@ Item {
 
         onCopyRequested: target => terminal.copyText(target)
     }
-    CloseTerminalDialog {
+    CloseSessionDialog {
         id: closeConfirmation
         objectName: root.objectName + ".closeConfirmation"
     }

@@ -394,7 +394,7 @@ Item {
                 width: root.narrow ? parent.width : parent.width - (root.conversation ? root.sheetWidth + 8 : 0)
                 visible: !root.narrow || !root.conversation
 
-                TerminalDropArea {
+                SessionDropArea {
                     anchors.fill: parent
                     anchors.margins: 6
                     z: 2
@@ -629,7 +629,7 @@ Item {
                                 readonly property var shown: Models.Sessions.sessions.find(item => item.id === root.shownTerminal) || ({})
 
                                 look: KodosiTheme.lookNamed(shown.look)
-                                chatting: (terminal.item as TerminalTile)?.chatting ?? false
+                                chatting: (terminal.item as SessionTile)?.chatting ?? false
                                 anchors.fill: parent
                                 anchors.leftMargin: 6
                                 anchors.rightMargin: 6
@@ -650,7 +650,7 @@ Item {
                                 onWideChosen: chosen => Models.Projects.setPresentation("canvasWide", chosen)
                                 onWidthChosen: chosen => Models.Projects.setPresentation("canvasWidth", chosen)
                                 onAsked: {
-                                    const tile = terminal.item as TerminalTile;
+                                    const tile = terminal.item as SessionTile;
                                     if (tile)
                                         tile.forceTerminalFocus();
                                 }
@@ -661,7 +661,7 @@ Item {
                                     id: terminal
                                     anchors.fill: parent
                                     active: root.terminalShown
-                                    sourceComponent: TerminalTile {
+                                    sourceComponent: SessionTile {
                                         sessionId: root.shownTerminal
                                         projectEmbedded: true
                                         joined: true

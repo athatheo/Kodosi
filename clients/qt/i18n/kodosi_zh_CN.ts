@@ -1300,7 +1300,7 @@
     </message>
 </context>
 <context>
-    <name>CloseTerminalDialog</name>
+    <name>CloseSessionDialog</name>
     <message>
         <source>Close %1?</source>
         <translation>关闭 %1？</translation>
@@ -3059,7 +3059,7 @@
     </message>
 </context>
 <context>
-    <name>OfflineTerminalDialog</name>
+    <name>OfflineSessionDialog</name>
     <message>
         <source>%1 is offline</source>
         <translation>%1 已离线</translation>
@@ -3924,6 +3924,112 @@
     </message>
 </context>
 <context>
+    <name>SessionActionsMenu</name>
+    <message>
+        <source>Model</source>
+        <translation>模型</translation>
+    </message>
+    <message>
+        <source>Effort</source>
+        <translation>推理强度</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>权限</translation>
+    </message>
+    <message>
+        <source>Verbosity</source>
+        <translation>详细程度</translation>
+    </message>
+    <message>
+        <source>Canvas</source>
+        <translation>画布</translation>
+    </message>
+    <message>
+        <source>Open Browser</source>
+        <translation>打开浏览器</translation>
+    </message>
+    <message>
+        <source>Open Screen</source>
+        <translation>打开屏幕</translation>
+    </message>
+    <message>
+        <source>Add a file…</source>
+        <translation>添加文件…</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>会话</translation>
+    </message>
+    <message>
+        <source>Share…</source>
+        <translation>共享…</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>详情</translation>
+    </message>
+    <message>
+        <source>Remove from project</source>
+        <translation>从项目移除</translation>
+    </message>
+    <message>
+        <source>Only at start</source>
+        <translation>仅限启动时</translation>
+    </message>
+    <message>
+        <source>Fast mode</source>
+        <translation>快速模式</translation>
+    </message>
+    <message>
+        <source>Quiet</source>
+        <translation>简洁</translation>
+    </message>
+    <message>
+        <source>Detailed</source>
+        <translation>详细</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>标准</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>默认</translation>
+    </message>
+    <message>
+        <source>Unrestricted</source>
+        <translation>不受限制</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>询问</translation>
+    </message>
+    <message>
+        <source>%1, after this turn</source>
+        <translation>%1（本轮结束后）</translation>
+    </message>
+    <message>
+        <source>%1 changes when it finishes its turn.</source>
+        <translation>%1 会在这一轮结束后更改。</translation>
+    </message>
+    <message>
+        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
+        <translation>%1 下次启动时也会沿用这个模型、推理强度和快速模式。</translation>
+    </message>
+</context>
+<context>
+    <name>SessionChatView</name>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
+    </message>
+</context>
+<context>
     <name>SessionDetails</name>
     <message>
         <source>Shared with project %1</source>
@@ -3996,6 +4102,206 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>会话将继续运行。所有者可以再次与你共享。</translation>
+    </message>
+</context>
+<context>
+    <name>SessionStage</name>
+    <message>
+        <source>Session stage, %1</source>
+        <translation>会话区域，%1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sessions</source>
+        <translation>
+            <numerusform>%n 个会话</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Scroll for more sessions</source>
+        <translation>滚动查看更多会话</translation>
+    </message>
+    <message>
+        <source>Session grid, %1</source>
+        <translation>会话网格，%1</translation>
+    </message>
+    <message>
+        <source>Session grid scroll bar</source>
+        <translation>会话网格滚动条</translation>
+    </message>
+</context>
+<context>
+    <name>SessionTile</name>
+    <message>
+        <source>Session</source>
+        <translation>会话</translation>
+    </message>
+    <message>
+        <source>%1 is offline</source>
+        <translation>%1 已离线</translation>
+    </message>
+    <message>
+        <source>Remote computer</source>
+        <translation>远程电脑</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>离线</translation>
+    </message>
+    <message>
+        <source>This session is not available now.</source>
+        <translation>此会话当前不可用。</translation>
+    </message>
+    <message>
+        <source>%1 session</source>
+        <translation>%1 会话</translation>
+    </message>
+    <message>
+        <source>Renames the session</source>
+        <translation>重命名会话</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Session name</source>
+        <translation>会话名称</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%2 上的 %1</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Session action failed</source>
+        <translation>会话操作失败</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>最小化</translation>
+    </message>
+    <message>
+        <source>Return to tiles</source>
+        <translation>返回平铺视图</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>缩放</translation>
+    </message>
+    <message>
+        <source>Close session</source>
+        <translation>关闭会话</translation>
+    </message>
+    <message>
+        <source>The session closed.</source>
+        <translation>会话已关闭。</translation>
+    </message>
+    <message>
+        <source>Picture sent to %1</source>
+        <translation>图片已发送到 %1</translation>
+    </message>
+    <message>
+        <source>Sending picture to %1</source>
+        <translation>正在发送图片到 %1</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>正在连接</translation>
+    </message>
+    <message>
+        <source>Connecting to the session</source>
+        <translation>正在连接会话</translation>
+    </message>
+    <message>
+        <source>The session opens when its computer is back.</source>
+        <translation>电脑重新上线后，会话就会打开。</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>正在唤醒…</translation>
+    </message>
+    <message>
+        <source>Wake</source>
+        <translation>唤醒</translation>
+    </message>
+    <message>
+        <source>The session opens when the connection is back.</source>
+        <translation>连接恢复后，会话就会打开。</translation>
+    </message>
+    <message>
+        <source>This session is not available</source>
+        <translation>此会话不可用</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>The session could not connect again.</source>
+        <translation>会话无法重新连接。</translation>
+    </message>
+    <message>
+        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
+        <translation>手动启动的 %1 无法识别 Kodosi。下次请从 Kodosi 启动。</translation>
+    </message>
+    <message>
+        <source>%1 joined</source>
+        <translation>%1 已加入</translation>
+    </message>
+    <message>
+        <source>Full control</source>
+        <translation>完全控制</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>粘贴</translation>
+    </message>
+    <message>
+        <source>Lines added: %1. Lines removed: %2.</source>
+        <translation>新增行：%1。删除行：%2。</translation>
+    </message>
+    <message>
+        <source>Show the changes</source>
+        <translation>显示更改</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>继续</translation>
+    </message>
+    <message>
+        <source>Closing</source>
+        <translation>正在关闭</translation>
+    </message>
+    <message>
+        <source>No access</source>
+        <translation>无权访问</translation>
+    </message>
+    <message>
+        <source>Open devices</source>
+        <translation>打开设备列表</translation>
     </message>
 </context>
 <context>
@@ -4441,112 +4747,6 @@
     </message>
 </context>
 <context>
-    <name>TerminalActions</name>
-    <message>
-        <source>Model</source>
-        <translation>模型</translation>
-    </message>
-    <message>
-        <source>Effort</source>
-        <translation>推理强度</translation>
-    </message>
-    <message>
-        <source>Permissions</source>
-        <translation>权限</translation>
-    </message>
-    <message>
-        <source>Verbosity</source>
-        <translation>详细程度</translation>
-    </message>
-    <message>
-        <source>Canvas</source>
-        <translation>画布</translation>
-    </message>
-    <message>
-        <source>Open Browser</source>
-        <translation>打开浏览器</translation>
-    </message>
-    <message>
-        <source>Open Screen</source>
-        <translation>打开屏幕</translation>
-    </message>
-    <message>
-        <source>Add a file…</source>
-        <translation>添加文件…</translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation>会话</translation>
-    </message>
-    <message>
-        <source>Share…</source>
-        <translation>共享…</translation>
-    </message>
-    <message>
-        <source>Details</source>
-        <translation>详情</translation>
-    </message>
-    <message>
-        <source>Remove from project</source>
-        <translation>从项目移除</translation>
-    </message>
-    <message>
-        <source>Only at start</source>
-        <translation>仅限启动时</translation>
-    </message>
-    <message>
-        <source>Fast mode</source>
-        <translation>快速模式</translation>
-    </message>
-    <message>
-        <source>Quiet</source>
-        <translation>简洁</translation>
-    </message>
-    <message>
-        <source>Detailed</source>
-        <translation>详细</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>标准</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>默认</translation>
-    </message>
-    <message>
-        <source>Unrestricted</source>
-        <translation>不受限制</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>询问</translation>
-    </message>
-    <message>
-        <source>%1, after this turn</source>
-        <translation>%1（本轮结束后）</translation>
-    </message>
-    <message>
-        <source>%1 changes when it finishes its turn.</source>
-        <translation>%1 会在这一轮结束后更改。</translation>
-    </message>
-    <message>
-        <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
-        <translation>%1 下次启动时也会沿用这个模型、推理强度和快速模式。</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalChatView</name>
-    <message>
-        <source>Chat</source>
-        <translation>聊天</translation>
-    </message>
-</context>
-<context>
     <name>TerminalDivider</name>
     <message>
         <source>Resize terminal rows</source>
@@ -4710,206 +4910,6 @@
     <message>
         <source>Choose…</source>
         <translation>选择…</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalStage</name>
-    <message>
-        <source>Session stage, %1</source>
-        <translation>会话区域，%1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n sessions</source>
-        <translation>
-            <numerusform>%n 个会话</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Scroll for more sessions</source>
-        <translation>滚动查看更多会话</translation>
-    </message>
-    <message>
-        <source>Session grid, %1</source>
-        <translation>会话网格，%1</translation>
-    </message>
-    <message>
-        <source>Session grid scroll bar</source>
-        <translation>会话网格滚动条</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalTile</name>
-    <message>
-        <source>Session</source>
-        <translation>会话</translation>
-    </message>
-    <message>
-        <source>%1 is offline</source>
-        <translation>%1 已离线</translation>
-    </message>
-    <message>
-        <source>Remote computer</source>
-        <translation>远程电脑</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>离线</translation>
-    </message>
-    <message>
-        <source>This session is not available now.</source>
-        <translation>此会话当前不可用。</translation>
-    </message>
-    <message>
-        <source>%1 session</source>
-        <translation>%1 会话</translation>
-    </message>
-    <message>
-        <source>Renames the session</source>
-        <translation>重命名会话</translation>
-    </message>
-    <message>
-        <source>Rename</source>
-        <translation>重命名</translation>
-    </message>
-    <message>
-        <source>Session name</source>
-        <translation>会话名称</translation>
-    </message>
-    <message>
-        <source>%1 on %2</source>
-        <translation>%2 上的 %1</translation>
-    </message>
-    <message>
-        <source>Chat</source>
-        <translation>聊天</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>终端</translation>
-    </message>
-    <message>
-        <source>Actions</source>
-        <translation>操作</translation>
-    </message>
-    <message>
-        <source>Session action failed</source>
-        <translation>会话操作失败</translation>
-    </message>
-    <message>
-        <source>Minimize</source>
-        <translation>最小化</translation>
-    </message>
-    <message>
-        <source>Return to tiles</source>
-        <translation>返回平铺视图</translation>
-    </message>
-    <message>
-        <source>Zoom</source>
-        <translation>缩放</translation>
-    </message>
-    <message>
-        <source>Close session</source>
-        <translation>关闭会话</translation>
-    </message>
-    <message>
-        <source>The session closed.</source>
-        <translation>会话已关闭。</translation>
-    </message>
-    <message>
-        <source>Picture sent to %1</source>
-        <translation>图片已发送到 %1</translation>
-    </message>
-    <message>
-        <source>Sending picture to %1</source>
-        <translation>正在发送图片到 %1</translation>
-    </message>
-    <message>
-        <source>%1%</source>
-        <translation>%1%</translation>
-    </message>
-    <message>
-        <source>Connecting</source>
-        <translation>正在连接</translation>
-    </message>
-    <message>
-        <source>Connecting to the session</source>
-        <translation>正在连接会话</translation>
-    </message>
-    <message>
-        <source>The session opens when its computer is back.</source>
-        <translation>电脑重新上线后，会话就会打开。</translation>
-    </message>
-    <message>
-        <source>Waking…</source>
-        <translation>正在唤醒…</translation>
-    </message>
-    <message>
-        <source>Wake</source>
-        <translation>唤醒</translation>
-    </message>
-    <message>
-        <source>The session opens when the connection is back.</source>
-        <translation>连接恢复后，会话就会打开。</translation>
-    </message>
-    <message>
-        <source>This session is not available</source>
-        <translation>此会话不可用</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>重试</translation>
-    </message>
-    <message>
-        <source>The session could not connect again.</source>
-        <translation>会话无法重新连接。</translation>
-    </message>
-    <message>
-        <source>%1 started by hand doesn&apos;t see Kodosi. Start it from Kodosi next time.</source>
-        <translation>手动启动的 %1 无法识别 Kodosi。下次请从 Kodosi 启动。</translation>
-    </message>
-    <message>
-        <source>%1 joined</source>
-        <translation>%1 已加入</translation>
-    </message>
-    <message>
-        <source>Full control</source>
-        <translation>完全控制</translation>
-    </message>
-    <message>
-        <source>Dismiss</source>
-        <translation>关闭</translation>
-    </message>
-    <message>
-        <source>Copy</source>
-        <translation>复制</translation>
-    </message>
-    <message>
-        <source>Paste</source>
-        <translation>粘贴</translation>
-    </message>
-    <message>
-        <source>Lines added: %1. Lines removed: %2.</source>
-        <translation>新增行：%1。删除行：%2。</translation>
-    </message>
-    <message>
-        <source>Show the changes</source>
-        <translation>显示更改</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>继续</translation>
-    </message>
-    <message>
-        <source>Closing</source>
-        <translation>正在关闭</translation>
-    </message>
-    <message>
-        <source>No access</source>
-        <translation>无权访问</translation>
-    </message>
-    <message>
-        <source>Open devices</source>
-        <translation>打开设备列表</translation>
     </message>
 </context>
 <context>
@@ -5614,6 +5614,78 @@
     </message>
 </context>
 <context>
+    <name>kodosi::SessionChat</name>
+    <message>
+        <source>Kodosi cannot read this picture.</source>
+        <translation>Kodosi 无法读取此图片。</translation>
+    </message>
+    <message>
+        <source>A message takes up to 8 pictures, 32 MB in all.</source>
+        <translation>一条消息最多可包含 8 张图片，合计不超过 32 MB。</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>批准</translation>
+    </message>
+    <message>
+        <source>Approve, and ask before each change</source>
+        <translation>批准，并在每次更改前询问</translation>
+    </message>
+    <message>
+        <source>Approve, and allow its edits</source>
+        <translation>批准，并允许其更改</translation>
+    </message>
+    <message>
+        <source>Approve, and use the safety check</source>
+        <translation>批准，并使用安全检查</translation>
+    </message>
+    <message>
+        <source>Approve, and ask nothing</source>
+        <translation>批准，并不再询问</translation>
+    </message>
+    <message>
+        <source>Approve, and let helpers work alone</source>
+        <translation>批准，并让助手独立工作</translation>
+    </message>
+    <message>
+        <source>Leave plan mode</source>
+        <translation>退出规划模式</translation>
+    </message>
+    <message>
+        <source>writing</source>
+        <translation>正在写入</translation>
+    </message>
+    <message>
+        <source>compacting</source>
+        <translation>正在压缩对话</translation>
+    </message>
+    <message>
+        <source>thinking</source>
+        <translation>思考中</translation>
+    </message>
+    <message>
+        <source>%1 of %2 tokens</source>
+        <translation>%2 个 token 中的 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n steps</source>
+        <translation>
+            <numerusform>%n 个步骤</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>worked for %1</source>
+        <translation>工作了 %1</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::SessionNotifications</name>
+    <message>
+        <source>Session</source>
+        <translation>会话</translation>
+    </message>
+</context>
+<context>
     <name>kodosi::ShortcutsModel</name>
     <message>
         <source>New session</source>
@@ -5702,78 +5774,6 @@
     <message>
         <source>Full screen</source>
         <translation>全屏</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalChat</name>
-    <message>
-        <source>Kodosi cannot read this picture.</source>
-        <translation>Kodosi 无法读取此图片。</translation>
-    </message>
-    <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>一条消息最多可包含 8 张图片，合计不超过 32 MB。</translation>
-    </message>
-    <message>
-        <source>Approve</source>
-        <translation>批准</translation>
-    </message>
-    <message>
-        <source>Approve, and ask before each change</source>
-        <translation>批准，并在每次更改前询问</translation>
-    </message>
-    <message>
-        <source>Approve, and allow its edits</source>
-        <translation>批准，并允许其更改</translation>
-    </message>
-    <message>
-        <source>Approve, and use the safety check</source>
-        <translation>批准，并使用安全检查</translation>
-    </message>
-    <message>
-        <source>Approve, and ask nothing</source>
-        <translation>批准，并不再询问</translation>
-    </message>
-    <message>
-        <source>Approve, and let helpers work alone</source>
-        <translation>批准，并让助手独立工作</translation>
-    </message>
-    <message>
-        <source>Leave plan mode</source>
-        <translation>退出规划模式</translation>
-    </message>
-    <message>
-        <source>writing</source>
-        <translation>正在写入</translation>
-    </message>
-    <message>
-        <source>compacting</source>
-        <translation>正在压缩对话</translation>
-    </message>
-    <message>
-        <source>thinking</source>
-        <translation>思考中</translation>
-    </message>
-    <message>
-        <source>%1 of %2 tokens</source>
-        <translation>%2 个 token 中的 %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n steps</source>
-        <translation>
-            <numerusform>%n 个步骤</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>worked for %1</source>
-        <translation>工作了 %1</translation>
-    </message>
-</context>
-<context>
-    <name>kodosi::TerminalNotifications</name>
-    <message>
-        <source>Session</source>
-        <translation>会话</translation>
     </message>
 </context>
 <context>

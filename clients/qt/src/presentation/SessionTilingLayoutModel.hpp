@@ -13,7 +13,7 @@
 
 namespace kodosi {
 
-class TerminalTilingLayoutModel final : public QAbstractListModel {
+class SessionTilingLayoutModel final : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(
         qreal viewportWidth
@@ -56,7 +56,7 @@ public:
     };
     Q_ENUM(Role)
 
-    explicit TerminalTilingLayoutModel(QObject* parent = nullptr);
+    explicit SessionTilingLayoutModel(QObject* parent = nullptr);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
