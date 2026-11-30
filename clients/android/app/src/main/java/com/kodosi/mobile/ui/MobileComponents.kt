@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,7 +62,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -280,7 +284,7 @@ fun EmptyState(
 }
 
 @Composable
-fun PersonAvatar(name: String, id: String = name, size: androidx.compose.ui.unit.Dp = 28.dp, own: Boolean = false) {
+fun PersonAvatar(name: String, id: String = name, size: Dp = 28.dp, own: Boolean = false) {
     val colors = KodosiTheme.colors
     val color = if (own) colors.accent else personTint(id)
     val initials = remember(name) {
@@ -301,17 +305,41 @@ fun PersonAvatar(name: String, id: String = name, size: androidx.compose.ui.unit
         ),
         contentAlignment = Alignment.Center
     ) {
-        Text(
+        BasicText(
             initials,
-            style = KodosiType.headline.copy(
-                fontSize = with(androidx.compose.ui.platform.LocalDensity.current) {
-                    (size * 0.38f).toSp()
+            Modifier.layout { measurable, constraints ->
+                val letters = measurable.measure(Constraints())
+                val fit = minOf(1f, constraints.maxWidth * INITIALS_WIDTH / letters.width)
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    letters.placeWithLayer(
+                        (constraints.maxWidth - letters.width) / 2,
+                        (constraints.maxHeight - letters.height) / 2
+                    ) {
+                        scaleX = fit
+                        scaleY = fit
+                    }
                 }
+            },
+            style = TextStyle(
+                color = if (own) colors.onAccent else Color.White,
+                fontFamily = KodosiLetters,
+                fontSize = with(LocalDensity.current) { (size * (INITIAL_HEIGHT / KODOSI_CAP_HEIGHT)).toSp() }
             ),
-            color = if (own) colors.onAccent else Color.White
+            softWrap = false,
+            maxLines = 1
         )
     }
 }
+
+// Kodosi NF has capitals only. Android draws a letter that it does not have in the system font.
+private val KodosiLetters = FontFamily(Font(R.font.kodosi_nf_heavy))
+
+// The height of a Kodosi NF capital, as a share of the font size.
+private const val KODOSI_CAP_HEIGHT = 0.7f
+
+// The height of an initial and the most width that the initials take, as shares of the circle.
+private const val INITIAL_HEIGHT = 0.31f
+private const val INITIALS_WIDTH = 0.7f
 
 @Composable
 fun ProjectMark(id: String, size: Dp = 38.dp) {
