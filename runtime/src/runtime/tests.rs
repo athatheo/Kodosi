@@ -3355,6 +3355,48 @@ async fn an_open_view_keeps_continue_and_changes_when_the_list_refreshes() {
     assert_eq!(entry.changes, Some(changes));
 }
 
+#[tokio::test]
+async fn only_the_owners_devices_offer_the_screen_and_only_of_a_computer_that_can_share_it() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, true);
+    let desktop = my_terminal("studio");
+    let server = my_terminal("server");
+    let friends = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let terminals = vec![desktop.clone(), server.clone(), friends.clone()];
+    runtime.replace_remotes(terminals.clone());
+    let _links = [(&desktop, true), (&server, false), (&friends, true)].map(
+        |(terminal, screen_available)| {
+            let (connection, requests, updates) =
+                crate::network::test_remote_connection(terminal.clone());
+            runtime.connections.insert(
+                terminal.id,
+                RemoteTerminal::spawn(connection, runtime.changes.clone()),
+            );
+            runtime.change(SessionChange::Metadata {
+                id: terminal.id,
+                incarnation: terminal.incarnation_id,
+                instance_id: runtime.connections[&terminal.id].instance_id,
+                metadata: crate::terminal::TerminalMetadata {
+                    screen_available,
+                    ..Default::default()
+                },
+            });
+            (requests, updates)
+        },
+    );
+    runtime.replace_remotes(terminals);
+    runtime.jobs.shutdown().await;
+    assert!(runtime.remotes[&desktop.id].shows_screen);
+    assert!(
+        !runtime.remotes[&server.id].shows_screen,
+        "a computer that cannot share its screen, such as a server without a desktop"
+    );
+    assert!(
+        !runtime.remotes[&friends.id].shows_screen,
+        "the computer of a friend"
+    );
+}
+
 fn know_friends(runtime: &mut Runtime, friends: &[(&str, &str, &str)]) {
     let friends = friends
         .iter()

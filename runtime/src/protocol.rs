@@ -1187,6 +1187,11 @@ pub struct SessionEntry {
     /// not through the service.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub direct: bool,
+    /// This device offers the screen of the terminal's computer: the terminal runs on another
+    /// computer of this device's person, and that computer can share its screen. A server without
+    /// a desktop cannot.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shows_screen: bool,
     pub hidden: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<Text>,

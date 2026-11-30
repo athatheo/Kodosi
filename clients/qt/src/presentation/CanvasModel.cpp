@@ -219,11 +219,10 @@ QStringList CanvasModel::present(const QString& sessionId) const
     return result;
 }
 
-// Only its owner's devices see a computer's screen.
 bool CanvasModel::showsScreen(const QString& sessionId) const
 {
     const auto session = m_sessions.session(sessionId);
-    return session && session->isOwner && session->kind == QStringLiteral("remote");
+    return session && session->showsScreen;
 }
 
 quint64 CanvasModel::changedOf(const QString& sessionId, const QString& section) const

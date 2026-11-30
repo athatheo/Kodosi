@@ -258,7 +258,8 @@ copper dot whenever something is new:
     macOS doesn't ask, **Allow…** in the same settings shows where to turn them on.
   - On Linux, sharing works with KDE Plasma 6 and GNOME on Wayland, and with every desktop on X11,
     such as Xfce, also one that you reach over RDP or VNC. On KDE and on X11, turning sharing on is
-    all it takes; GNOME asks once whether Kodosi may share the screen and remembers your answer.
+    all it takes; GNOME asks once whether Kodosi may share the screen and remembers your answer. A
+    server without a desktop has no screen to share, so your other devices don't offer it.
   - Windows needs no permission. Kodosi can't control programs that run as administrator, and
     the screen shows as locked while Windows asks for administrator approval. The icon that says
     who watches may sit behind the ^ in the taskbar until you pin it.

@@ -249,6 +249,9 @@ pub struct TerminalMetadata {
     pub context: Option<super::TerminalContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<Box<crate::canvas::Canvas>>,
+    /// The host's computer can share its screen, so its owner's other devices offer it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub screen_available: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<TerminalFace>,
     /// The helpers of the agent that reports to the terminal's chat that work now.

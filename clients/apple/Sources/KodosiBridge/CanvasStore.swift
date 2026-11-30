@@ -264,7 +264,7 @@ public final class CanvasStore {
             return switch section {
             case .files: session.canvas?.sections.contains(.files) == true
             case .browser: true
-            case .screen: session.canvas?.screen != nil || session.showsScreen
+            case .screen: session.canvas?.screen != nil || session.showsScreen == true
             }
         }
     }

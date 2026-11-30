@@ -343,8 +343,9 @@ released one, serves every account.
 On Linux and Windows the helper ships beside the `kodosi` program and runs as the host's child: on
 Linux the desktop's screen sharing portal asks the person at the computer once and remembers the
 grant, while an X11 desktop, which has no such portal, lets the helper capture through the X server
-without asking, as Windows does. A Linux host offers the sharing only on X11 and where the portal
-shares the screen and takes input. The host starts the helper only while the person at the computer
+without asking, as Windows does. A Linux host offers the sharing only on an X11 desktop that an X
+server on the computer runs, not one that SSH forwards, and where the portal shares the screen and
+takes input. The host starts the helper only while the person at the computer
 allows the sharing and when they turn it on or, on a Mac, off, which only the computer's own app
 does. While anyone watches, the helper shows which devices watch, in the menu bar or the tray, with
 a way to stop that turns the sharing off on every canvas.
@@ -372,8 +373,9 @@ viewers' input waits a moment. Text copied on the computer goes to the device in
 paste on a viewer gives the computer that device's text first; the helper leaves alone what
 password managers mark as private and does not send text back to where it came from.
 
-A computer's screen belongs to its owner: only the owner's devices list it on a canvas, and the
-host refuses anyone else's pipe to it, also in a session shared with friends.
+A computer's screen belongs to its owner: only the owner's devices list it on a canvas, and only
+while the host says that it can share it, which a server without a desktop cannot. The host refuses
+anyone else's pipe to it, also in a session shared with friends.
 
 ### Video streams
 

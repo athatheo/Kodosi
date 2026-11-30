@@ -113,7 +113,7 @@ KMenu {
     KMenuItem {
         text: qsTr("Open Screen")
         iconName: "display"
-        visible: !root.agentOnly && root.session.isOwner === true && root.session.kind === "remote"
+        visible: !root.agentOnly && root.session.showsScreen === true
         objectName: root.identifier + ".screen"
         onTriggered: {
             Models.Canvas.openScreen(root.sessionId);

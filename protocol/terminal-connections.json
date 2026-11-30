@@ -124,7 +124,7 @@
       "metadata": {
         "type": 7,
         "direction": "host",
-        "body": "JSON terminal metadata (directory, title, program, account, settings, pending, status, context, connectedUsers, canvas, face, look); face is terminal or chat while an agent of the terminal reports to the terminal's chat: chat for an agent that works in the chat, unless it waits for its sign-in in the terminal; look is dark or light, the look of the host's computer, which every view of the terminal shows; settings is the model, effort, fast mode, permissions and output of the agent in front, as far as the host knows them, and pending a change of them that waits for the end of its turn; maximum 98304 bytes"
+        "body": "JSON terminal metadata (directory, title, program, account, settings, pending, status, context, connectedUsers, canvas, screenAvailable, face, look); screenAvailable says that the host's computer can share its screen, so that its owner's other devices offer it; face is terminal or chat while an agent of the terminal reports to the terminal's chat: chat for an agent that works in the chat, unless it waits for its sign-in in the terminal; look is dark or light, the look of the host's computer, which every view of the terminal shows; settings is the model, effort, fast mode, permissions and output of the agent in front, as far as the host knows them, and pending a change of them that waits for the end of its turn; maximum 98304 bytes"
       },
       "heartbeat": {
         "type": 8,

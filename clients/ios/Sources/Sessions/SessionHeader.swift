@@ -149,7 +149,7 @@ struct SessionMenu: View {
                 Section {
                     Button("Open Browser", systemImage: "globe", action: openBrowser)
                         .accessibilityIdentifier("terminal.menu.browser")
-                    if session.showsScreen {
+                    if session.showsScreen == true {
                         Button("Open Screen", systemImage: CanvasSymbol.screen, action: openScreen)
                             .accessibilityIdentifier("terminal.menu.screen")
                     }
