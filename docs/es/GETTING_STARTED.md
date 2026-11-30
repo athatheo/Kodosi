@@ -287,7 +287,8 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
     X11, como Xfce, también uno al que accedes por RDP o VNC. En KDE y en X11 basta con activar la
     función de compartir; GNOME pregunta una vez si Kodosi puede compartir la pantalla y recuerda tu
     respuesta. Un servidor sin escritorio no tiene pantalla que compartir, así que tus otros
-    dispositivos no la ofrecen.
+    dispositivos no la ofrecen. Cuando Kodosi se inicia desde una sesión SSH, tampoco comparte la
+    pantalla, aunque el equipo tenga escritorio.
   - Windows no necesita ningún permiso. Kodosi no puede controlar los programas que se ejecutan como
     administrador, y la pantalla aparece como bloqueada mientras Windows pide la aprobación de un
     administrador. El icono que indica quién mira puede quedar oculto tras el ^ de la barra de

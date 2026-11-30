@@ -374,8 +374,9 @@ paste on a viewer gives the computer that device's text first; the helper leaves
 password managers mark as private and does not send text back to where it came from.
 
 A computer's screen belongs to its owner: only the owner's devices list it on a canvas, and only
-while the host says that it can share it, which a server without a desktop cannot. The host refuses
-anyone else's pipe to it, also in a session shared with friends.
+while the host says that it can share it. A server without a desktop cannot, and neither can a host
+that an SSH login started, also on a computer with a desktop. The host refuses anyone else's pipe to
+it, also in a session shared with friends.
 
 ### Video streams
 
