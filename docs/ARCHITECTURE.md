@@ -59,8 +59,11 @@ and apps that update automatically install a waiting update then.
 ### Streaming and connections
 
 The computer that starts a terminal owns its process, state, and output ordering. Each attached
-view receives an initial checkpoint followed by ordered updates with bounded buffering. Remote
-views receive updates over per-view end-to-end encrypted channels relayed through the backend.
+view receives an initial checkpoint followed by ordered updates with bounded buffering. On macOS
+and Linux, a PTY hands a large write of a program over in pieces. When a piece shows that more
+follows, the host waits a moment for the rest and passes on what arrived as one update, so a view
+seldom draws half of a screen that a program redraws without synchronized output. Remote views
+receive updates over per-view end-to-end encrypted channels relayed through the backend.
 
 Encrypted frames move onto a QUIC connection between the viewer's and the host's devices: a
 direct one when they belong to the same user and can reach each other (on the same LAN or through

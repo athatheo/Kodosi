@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use crate::{KodosiError, Result};
 
@@ -12,6 +15,45 @@ pub use unix::{KodosiPty, PtyReader, open_files, process_group, process_session,
 mod windows;
 #[cfg(windows)]
 pub use windows::{KodosiPty, PtyReader, process_start};
+
+/// A read of at least this much output shows that more of the program's write may follow. macOS
+/// hands a write over in pieces of 1 KiB, and a Linux read of 4095 bytes found the line buffer
+/// full. A read of the console's pipe on Windows shows nothing of the kind.
+const PIECE: Option<usize> = if cfg!(target_os = "macos") {
+    Some(1024)
+} else if cfg!(windows) {
+    None
+} else {
+    Some(4095)
+};
+
+impl PtyReader {
+    /// Reads the rest of a write after a read put `filled` bytes of it in `buf`. While a read
+    /// returns a whole piece, the program may have written more at once, so the next piece is
+    /// awaited for at most `next_piece`, and the whole rest for at most `whole_rest`. A read that
+    /// ends the terminal ends this too, and the next read reports it.
+    pub async fn read_rest(
+        &mut self,
+        buf: &mut [u8],
+        mut filled: usize,
+        next_piece: Duration,
+        whole_rest: Duration,
+    ) -> usize {
+        let rest = async {
+            let mut piece = filled;
+            while PIECE.is_some_and(|whole| piece >= whole) && filled < buf.len() {
+                piece = match tokio::time::timeout(next_piece, self.read(&mut buf[filled..])).await
+                {
+                    Ok(Ok(count)) => count,
+                    Ok(Err(_)) | Err(_) => 0,
+                };
+                filled += piece;
+            }
+        };
+        let _ = tokio::time::timeout(whole_rest, rest).await;
+        filled
+    }
+}
 
 pub struct ProcessStart {
     pub program: PathBuf,

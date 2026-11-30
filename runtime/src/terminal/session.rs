@@ -17,7 +17,7 @@ use super::context::{Contexts, LocalMachine, TerminalContext};
 use super::emulator::{SessionTerminalHandle, TerminalEffect};
 use super::picture::{self, Picture};
 use super::status::ProgramStatusRecords;
-use super::subscribers::Subscribers;
+use super::subscribers::{MAX_RAW_BYTES, Subscribers};
 use super::title::titles_look_same;
 use super::{
     BlockedKind, CellPixels, ChatAgent, ControlFrame, DataFrame, NO_AGENT, ProgramState,
@@ -34,7 +34,13 @@ use crate::{
 
 const COMMAND_CAPACITY: usize = 64;
 const MAX_PENDING_BYTES: usize = 4 * 1024 * 1024;
-const READ_BYTES: usize = 64 * 1024;
+/// The output of one read goes to the views as one frame.
+const READ_BYTES: usize = MAX_RAW_BYTES;
+/// A PTY hands a program's write over in pieces, and a view that drew between two of them would
+/// show half of a redraw. So the next piece is awaited this long, and the whole rest of the write
+/// at most `REST_OF_WRITE`, before the views get what came.
+const NEXT_PIECE: Duration = Duration::from_millis(1);
+const REST_OF_WRITE: Duration = Duration::from_millis(4);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 const START_PATIENCE: Duration = Duration::from_secs(3);
@@ -1511,7 +1517,14 @@ impl LocalActor {
         }
     }
 
-    async fn apply_output(&mut self, bytes: Bytes, accepting_input: bool) -> Result<()> {
+    /// `writer` is the process group in front of the terminal when the output came, which the
+    /// reports in it belong to: a program can end while the rest of its write is awaited.
+    async fn apply_output(
+        &mut self,
+        bytes: Bytes,
+        accepting_input: bool,
+        writer: Option<u32>,
+    ) -> Result<()> {
         self.output_at = Some(tokio::time::Instant::now());
         let applied = self.emulator.process_output(bytes.clone()).await?;
         if applied.processing_failed
@@ -1551,13 +1564,13 @@ impl LocalActor {
                 }
                 TerminalEffect::ProgramStatus(report) => {
                     self.status.apply(report);
-                    self.status_program = self.pty.foreground_process_group();
+                    self.status_program = writer;
                     self.publish_status();
                     self.forget_stop_when_working();
                 }
                 TerminalEffect::Progress(report) => {
                     self.status.apply_progress(report);
-                    self.status_program = self.pty.foreground_process_group();
+                    self.status_program = writer;
                     self.publish_status();
                     self.forget_stop_when_working();
                 }
@@ -1566,8 +1579,7 @@ impl LocalActor {
                     self.publish_status();
                 }
                 TerminalEffect::Context(signal) => {
-                    self.contexts
-                        .apply(signal, self.pty.foreground_process_group());
+                    self.contexts.apply(signal, writer);
                     self.publish_context();
                 }
                 TerminalEffect::DesktopNotification { title, body } => {
@@ -2235,7 +2247,8 @@ impl LocalActor {
                     read = self.reader.read(buffer), if readable => match read {
                         Ok(0) | Err(_) => readable = false,
                         Ok(count) => {
-                            if self.apply_output(Bytes::copy_from_slice(&buffer[..count]), false).await.is_err() {
+                            let writer = self.pty.foreground_process_group();
+                            if self.apply_output(Bytes::copy_from_slice(&buffer[..count]), false, writer).await.is_err() {
                                 readable = false;
                             }
                         }
@@ -2272,7 +2285,12 @@ impl LocalActor {
                 Some(saved) = self.saving.join_next(), if !self.saving.is_empty() => { if let Ok(saved) = saved { self.paste_saved(saved).await; } false }
                 transfer = self.reader.transfer(&mut buffer, input.as_deref()) => match transfer {
                     Ok(Transfer::Read(0)) => break text!("The terminal ended."),
-                    Ok(Transfer::Read(count)) => { if let Err(error) = self.apply_output(Bytes::copy_from_slice(&buffer[..count]), true).await { break error.text(); } false }
+                    Ok(Transfer::Read(count)) => {
+                        let writer = self.pty.foreground_process_group();
+                        let count = self.reader.read_rest(&mut buffer, count, NEXT_PIECE, REST_OF_WRITE).await;
+                        if let Err(error) = self.apply_output(Bytes::copy_from_slice(&buffer[..count]), true, writer).await { break error.text(); }
+                        false
+                    }
                     Ok(Transfer::Wrote(count)) => { self.wrote(count); false }
                     Err(error) if error.raw_os_error() == Some(5) => break text!("The terminal ended."),
                     Err(error) => break Text::plain(error.to_string()),
@@ -2308,8 +2326,9 @@ impl LocalActor {
         loop {
             match tokio::time::timeout_at(deadline, self.reader.read(&mut buffer)).await {
                 Ok(Ok(count)) if count > 0 => {
+                    let writer = self.pty.foreground_process_group();
                     if self
-                        .apply_output(Bytes::copy_from_slice(&buffer[..count]), false)
+                        .apply_output(Bytes::copy_from_slice(&buffer[..count]), false, writer)
                         .await
                         .is_err()
                     {
