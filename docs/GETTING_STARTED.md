@@ -32,8 +32,6 @@ If an agent isn't installed yet, the launcher shows its install command.
 - Click the `+` button next to a folder in the sidebar to start another terminal with the agent
   already running in that folder, using the same account and settings (or a plain shell if none
   is running there).
-- In an idle terminal at a shell prompt, click the actions button (two sliders) in the header to
-  launch any installed agent with your last-used settings.
 
 ### Keyboard shortcuts
 

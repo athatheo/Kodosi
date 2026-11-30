@@ -4443,10 +4443,6 @@
 <context>
     <name>TerminalActions</name>
     <message>
-        <source>Start an agent</source>
-        <translation>启动 Agent</translation>
-    </message>
-    <message>
         <source>Model</source>
         <translation>模型</translation>
     </message>

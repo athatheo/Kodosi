@@ -4472,10 +4472,6 @@
 <context>
     <name>TerminalActions</name>
     <message>
-        <source>Start an agent</source>
-        <translation>Lancer un agent</translation>
-    </message>
-    <message>
         <source>Model</source>
         <translation>Modèle</translation>
     </message>

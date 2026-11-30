@@ -29,14 +29,6 @@ extension AppDependencies {
         session.mark(rested: session.isConnected && workbench.stagedSessionIds.contains(session.id) ? .awake : .asleep)
     }
 
-    func start(_ agent: String, in session: RuntimeSession) {
-        Task {
-            do {
-                try await mutateSession("session.run", session: session, fields: ["agent": AgentStart(agent: agent).json])
-            } catch { errorMessage = error.localizedDescription }
-        }
-    }
-
     func changeAgent(_ change: AgentSettings, in session: RuntimeSession) {
         Task {
             do {

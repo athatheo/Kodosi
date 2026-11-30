@@ -396,12 +396,6 @@ bool SessionActionsModel::showChanges(const QString& id)
     return command(QStringLiteral("session.changes"), id);
 }
 
-bool SessionActionsModel::startAgent(const QString& id, const QString& agent)
-{
-    return command(QStringLiteral("session.run"), id,
-        { { QStringLiteral("agent"), QJsonObject { { QStringLiteral("agent"), agent } } } });
-}
-
 bool SessionActionsModel::changeAgent(const QString& id, const QVariantMap& change)
 {
     return !change.isEmpty()

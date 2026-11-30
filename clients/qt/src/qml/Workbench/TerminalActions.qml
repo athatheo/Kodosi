@@ -20,40 +20,9 @@ KMenu {
     signal shareRequested()
     signal inspectRequested()
 
-    readonly property var agents: !root.agentOnly && root.session.atPrompt === true ? Models.Launcher.agents.filter(agent => agent.installed) : []
-
     cascade: true
     onAboutToShow: agentChanges.loadModels()
 
-    PlainLabel {
-        visible: root.agents.length > 0
-        height: visible ? implicitHeight : 0
-        leftPadding: 10
-        topPadding: 4
-        bottomPadding: 2
-        text: qsTr("Start an agent")
-        color: KodosiTheme.inkFaint
-        font.pixelSize: KodosiTheme.fontCaption
-        font.weight: Font.Medium
-    }
-    Instantiator {
-        model: root.agents
-        onObjectAdded: (index, item) => root.insertItem(index + 1, item)
-        onObjectRemoved: (index, item) => root.removeItem(item)
-        delegate: KMenuItem {
-            required property var modelData
-
-            text: Models.DesktopSettings.agentLabel(modelData.agent)
-            agent: modelData.agent
-            objectName: root.identifier + ".start." + modelData.agent
-            onTriggered: Models.SessionActions.startAgent(root.sessionId, modelData.agent)
-        }
-    }
-    MenuSeparator {
-        visible: root.agents.length > 0
-        height: visible ? implicitHeight : 0
-        contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline }
-    }
     PlainLabel {
         visible: agentChanges.shown
         height: visible ? implicitHeight : 0
