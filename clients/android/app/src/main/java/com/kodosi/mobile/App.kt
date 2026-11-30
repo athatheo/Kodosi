@@ -9,11 +9,15 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -52,12 +56,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -89,7 +98,6 @@ import com.kodosi.mobile.settings.SettingsScreen
 import com.kodosi.mobile.sharing.SharingQuestion
 import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.KodosiButton
-import com.kodosi.mobile.ui.KodosiNavigation
 import com.kodosi.mobile.ui.KodosiNotice
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
@@ -97,6 +105,9 @@ import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LinkActions
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.NavigationItem
+import com.kodosi.mobile.ui.PlacesBar
+import com.kodosi.mobile.ui.PlacesRail
+import com.kodosi.mobile.ui.ShrunkBar
 import com.kodosi.mobile.ui.Wordmark
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.groundBackdrop
@@ -356,17 +367,21 @@ private fun Home(model: AppModel) {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
         Unit
     }
-    // A narrow bar has room for three keys. Its last key opens the page that lists the places with no key.
-    val companion = Place.companion(preferences.barCompanion)
+    // A narrow bar has room for five keys. The page of its last key lists the places with no key.
+    val layout = remember(preferences.barLayout) { BarLayout.of(preferences.barLayout) }
     val keys = if (compact) {
-        listOf(Place.SESSIONS, companion, Place.MORE)
+        listOf(Place.SESSIONS) + layout.keyed + layout.last
     } else {
         listOf(Place.SESSIONS, Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.SETTINGS)
     }
-    val rest = listOf(Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.NOTES).filter { it != companion }
+    val rest = if (compact) layout.rest else emptyList()
     // The first page of a place with no key goes back to the page that lists it.
-    val toList = { show(Place.MORE, by = -1) }.takeIf { place !in keys }
+    val toList = { show(layout.last, by = -1) }.takeIf { place !in keys }
     BackHandler(toList != null && stack.size == 1) { toList?.invoke() }
+    // A row of that page. My notes with no key fill the screen over it until Back lowers them.
+    val openRest: (Place) -> Unit = {
+        if (it == Place.NOTES) stack.add(Destination("notes")) else show(it, by = 1)
+    }
     val terminal: (String) -> Unit = { openTerminal(it, tab) }
     val fading = fade<Float>()
     val sliding = fade<IntOffset>()
@@ -406,9 +421,7 @@ private fun Home(model: AppModel) {
                             }
                         )
 
-                        "more" -> MoreScreen(rest, count) {
-                            if (it == Place.NOTES) stack.add(Destination("notes")) else show(it, by = 1)
-                        }
+                        "more" -> MoreScreen(rest, count, openRest)
 
                         "machines" -> MachinesScreen(model, toList) { stack.add(Destination("computer", it)) }
 
@@ -450,6 +463,10 @@ private fun Home(model: AppModel) {
                             model,
                             back = toList,
                             narrow = compact,
+                            // Settings with the last key of a narrow bar list the places with no key.
+                            rest = rest.takeIf { layout.endsWithSettings }.orEmpty(),
+                            count = count,
+                            open = openRest,
                             notes = { notesOnDesk = true },
                             friends = { stack.add(Destination("friends")) },
                             licenses = { stack.add(Destination("licenses")) },
@@ -503,42 +520,90 @@ private fun Home(model: AppModel) {
     } else {
         NavigationSuiteType.NavigationRail
     }
-    NavigationSuiteScaffoldLayout(
-        navigationSuiteType = layoutType,
-        navigationSuite = {
-            if (!fullScreen) {
-                KodosiNavigation(
-                    keys.map {
-                        // The last key of a narrow bar counts for the places that it lists.
-                        val calls = if (it == Place.MORE) (rest + Place.SETTINGS).sumOf(count) else count(it)
-                        NavigationItem(stringResource(it.title), it.symbol, calls)
-                    },
-                    keys.indexOf(place).takeIf { it >= 0 } ?: keys.lastIndex,
-                    rail = !compact
-                ) { show(keys[it]) }
+    val items = keys.map {
+        // The last key of a narrow bar counts for the places that its page lists.
+        val listed = if (compact && it == layout.last) rest + Place.SETTINGS else listOf(it)
+        NavigationItem(stringResource(it.title), it.key, listed.distinct().sumOf(count))
+    }
+    val selection = keys.indexOf(place).takeIf { it >= 0 } ?: keys.lastIndex
+    // While a page scrolls down, a narrow bar shrinks to the icon of the place in view. It opens again when the
+    // page scrolls up, at a touch, and with each new page.
+    var shrunk by remember { mutableStateOf(false) }
+    LaunchedEffect(place, stack.size, compact) { shrunk = false }
+    val reach = with(LocalDensity.current) { ShrinkReach.toPx() }
+    val shrinking = remember(reach) {
+        object : NestedScrollConnection {
+            private var run = 0f
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || consumed.y == 0f) return Offset.Zero
+                run = if (run * consumed.y < 0) consumed.y else run + consumed.y
+                if (run < -reach) {
+                    shrunk = true
+                } else if (run > reach) {
+                    shrunk = false
+                }
+                return Offset.Zero
             }
         }
-    ) {
-        val pane = if (layoutType == NavigationSuiteType.NavigationRail) {
-            val shape = RoundedCornerShape(18.dp)
-            Modifier.statusBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
-                .raised(colors, shape, fill = colors.surface).clip(shape)
-        } else {
-            Modifier.background(colors.surface)
-        }
-        Box(
-            Modifier.fillMaxSize().then(pane).then(
-                if (layoutType == NavigationSuiteType.NavigationBar) {
-                    Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                } else if (fullScreen && destination == "notes") {
-                    // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of the
-                    // keyboard.
-                    Modifier
-                } else {
-                    Modifier.navigationBarsPadding().imePadding()
+    }
+    val resizing = fade<IntSize>()
+    SharedTransitionLayout {
+        Box(Modifier.fillMaxSize()) {
+            NavigationSuiteScaffoldLayout(
+                navigationSuiteType = layoutType,
+                navigationSuite = {
+                    if (fullScreen) {
+                        Unit
+                    } else if (compact) {
+                        // The room of the system's bar stays while the bar is shrunk.
+                        Column(Modifier.navigationBarsPadding()) {
+                            AnimatedVisibility(
+                                !shrunk,
+                                enter = expandVertically(resizing) + fadeIn(fading),
+                                exit = shrinkVertically(resizing) + fadeOut(fading),
+                                label = "bar"
+                            ) {
+                                PlacesBar(items, selection, this) { show(keys[it]) }
+                            }
+                        }
+                    } else {
+                        PlacesRail(items, selection) { show(keys[it]) }
+                    }
                 }
-            )
-        ) { content() }
+            ) {
+                val pane = if (layoutType == NavigationSuiteType.NavigationRail) {
+                    val shape = RoundedCornerShape(18.dp)
+                    Modifier.statusBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
+                        .raised(colors, shape, fill = colors.surface).clip(shape)
+                } else {
+                    Modifier.background(colors.surface)
+                }
+                Box(
+                    Modifier.fillMaxSize().then(pane).then(
+                        if (layoutType == NavigationSuiteType.NavigationBar) {
+                            Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                                .nestedScroll(shrinking)
+                        } else if (fullScreen && destination == "notes") {
+                            // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of
+                            // the keyboard.
+                            Modifier
+                        } else {
+                            Modifier.navigationBarsPadding().imePadding()
+                        }
+                    )
+                ) { content() }
+            }
+            AnimatedVisibility(
+                shrunk && layoutType == NavigationSuiteType.NavigationBar,
+                Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 8.dp),
+                enter = fadeIn(fading),
+                exit = fadeOut(fading),
+                label = "shrunk bar"
+            ) {
+                ShrunkBar(items[selection], this) { shrunk = false }
+            }
+        }
     }
     if (notesOnDesk) NotesDesk(model) { notesOnDesk = false }
     starting?.let { request ->
@@ -551,6 +616,9 @@ private fun Home(model: AppModel) {
 }
 
 private val PushShift = 32.dp
+
+// How far a page scrolls one way before the bar shrinks or opens.
+private val ShrinkReach = 24.dp
 
 // Each tab has its own root entry, so comparing roots distinguishes tab switches from pushes.
 private fun Scene<*>.root(): Any? = (previousEntries.firstOrNull() ?: entries.firstOrNull())?.contentKey

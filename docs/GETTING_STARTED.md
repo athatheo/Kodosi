@@ -93,10 +93,11 @@ mode, turn on **Keep terminals dark** in **Settings › Terminal**.
 ### My notes
 
 Once you're signed in, press ⌘P, or choose **My notes** from the menu beside your account, to open
-your own notebook over the window. On a phone, it's under **More**; to keep it in the bar beside
-**Sessions**, choose it in **Settings › Next to Sessions**. On an iPad or an Android tablet, it's
-the first row in **Settings**. Your notes are yours alone: they're end-to-end encrypted, stay in
-sync across your devices, and nobody you share a session or a project with can see them.
+your own notebook over the window. On a phone, it has its own icon in the bar, and
+**Settings › Next to Sessions** chooses which places have an icon there and in what order. On an
+iPad or an Android tablet, it's the first row in **Settings**. Your notes are yours alone: they're
+end-to-end encrypted, stay in sync across your devices, and nobody you share a session or a project
+with can see them.
 
 - **Days** has a page for each day. Write what the day is for on the first line and your tasks below
   it, and move between days with the week row at the bottom. Tasks you leave open move to today the
@@ -328,9 +329,9 @@ sleep again a few minutes after its agents stop. An agent that waits for your an
 awake. To change this, choose **My machines** from the menu beside your account, pick the computer,
 and set **Stay awake**: **While agents work**, **Always**, or **Never**. A right click on a computer
 in the sidebar offers **Machine settings**, which opens **My machines** at that computer. On a
-phone, **My machines** is under **More**: tap a computer to open its page. **Always** keeps a
-computer awake only while it is plugged in; on battery, it stays awake while agents work. You can
-still put a computer to sleep yourself.
+phone, open **My machines** from **More** or from its icon in the bar, and tap a computer to open
+its page. **Always** keeps a computer awake only while it is plugged in; on battery, it stays awake
+while agents work. You can still put a computer to sleep yourself.
 
 To put another of your computers to sleep, click **Sleep…** on it in **My machines** (on a phone, on
 its page). Its sessions pause until it wakes. When nothing could wake it again, Kodosi says so
