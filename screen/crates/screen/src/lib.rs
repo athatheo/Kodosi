@@ -22,9 +22,10 @@ pub use live::Wanted;
 pub use stream::viewer::Viewer;
 
 /// Whether the computer's desktop runs on X11, where Kodosi Screen captures it through the X
-/// server. Elsewhere on Linux, the desktop's portal shares it, as on Wayland. A server has no
-/// desktop even when `DISPLAY` names one: SSH forwards a display of another computer
-/// (`localhost:10.0`), and a session can keep the name of an X server that stopped.
+/// server. Elsewhere on Linux, the desktop's portal shares it, as on Wayland.
+///
+/// A server has no desktop even when `DISPLAY` names one: SSH forwards a display of another
+/// computer (`localhost:10.0`), and a session can keep the name of an X server that stopped.
 #[cfg(target_os = "linux")]
 pub fn on_x11() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_none()
