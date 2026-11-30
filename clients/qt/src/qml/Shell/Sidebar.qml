@@ -1182,12 +1182,14 @@ Item {
                                 readonly property bool renaming: root.renamingId === sessionId && sessionId.length > 0
                                 readonly property var viewers: (session.connectedUsers || []).filter(user => user !== Models.Account.userId)
                                 readonly property bool unreachable: session.kind === "remote" && !Models.Account.online && session.connectionState !== "blocked"
+                                // This device is offline, so what it learned of the session's agent may be old.
+                                readonly property bool stale: unreachable && session.connectionState !== "connected"
                                 readonly property string detail: session.kind === "remote" && session.status === "offline"
                                     ? (unreachable ? qsTr("Offline") : qsTr("%1 is offline").arg(session.hostLabel || qsTr("Remote computer")))
-                                    : session.activity || (session.kind === "remote" && session.connectionState !== "connected"
-                                        ? (unreachable ? qsTr("Offline") : session.message || "") : "")
+                                    : stale ? qsTr("Offline")
+                                    : session.activity || (session.kind === "remote" && session.connectionState !== "connected" ? session.message || "" : "")
                                 readonly property bool connected: session.connectionState === "local" || session.connectionState === "connected"
-                                readonly property string summary: Models.Appearance.leadingSummary(session, Models.Appearance.summaryFirst)
+                                readonly property string summary: stale ? "" : Models.Appearance.leadingSummary(session, Models.Appearance.summaryFirst)
                                 readonly property bool troubled: session.connectionState === "blocked" || session.status === "offline"
                                     || (session.connectionState === "offline" && !!session.message)
                                 readonly property bool signed: sign.form.length > 0

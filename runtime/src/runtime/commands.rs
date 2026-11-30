@@ -157,9 +157,9 @@ impl Runtime {
             }
             #[cfg(not(feature = "host"))]
             Command::RestoreSessions { .. } => self.result(command),
-            Command::ListSessionFolders { .. } => {
+            Command::ListSessionDetails { .. } => {
                 let mut value = super::answer(command, Ok(()));
-                value["folders"] = json!(self.session_folders());
+                value["details"] = json!(self.session_details());
                 self.emit(value);
             }
             Command::SuggestBranch { .. } => {
@@ -1933,12 +1933,10 @@ impl Runtime {
             Completion::WakeSignaled { command, signal } if current => {
                 self.wake_signaled(&command, signal);
             }
-            Completion::TerminalFolders {
-                device,
-                asked,
-                result,
-            } if current => self.folders_answered(&device, asked, result),
-            Completion::TerminalFolders { .. } => {}
+            Completion::SessionDetails { device, result } if current => {
+                self.details_answered(&device, result);
+            }
+            Completion::SessionDetails { .. } => {}
             Completion::Checkpoint { reply, result } => {
                 drop(reply.send(if current { result } else { Err(Error::Stale) }));
             }

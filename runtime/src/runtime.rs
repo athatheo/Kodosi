@@ -57,8 +57,8 @@ mod restart;
 #[cfg(feature = "host")]
 mod restore;
 pub(crate) mod saver;
+mod session_details;
 mod sharing;
-mod terminal_folders;
 mod wake;
 
 #[cfg(test)]
@@ -855,9 +855,8 @@ enum Completion {
         command: Command,
         signal: Result<crate::protocol::WakeSignal>,
     },
-    TerminalFolders {
+    SessionDetails {
         device: String,
-        asked: BTreeSet<Uuid>,
         result: Result<Value>,
     },
     Checkpoint {
@@ -1239,7 +1238,11 @@ fn waits(entry: &SessionEntry) -> Option<crate::terminal::Waiting> {
 fn show_program(entry: &mut SessionEntry) {
     entry.working = works(entry);
     entry.waiting = waits(entry);
-    entry.activity = entry
+    entry.activity = activity(entry);
+}
+
+fn activity(entry: &SessionEntry) -> Option<String> {
+    entry
         .program_status
         .as_ref()
         .and_then(crate::terminal::ProgramStatus::caption)
@@ -1249,7 +1252,7 @@ fn show_program(entry: &mut SessionEntry) {
                 .as_deref()
                 .and_then(crate::terminal::title_words)
                 .filter(|words| *words != entry.name)
-        });
+        })
 }
 
 struct Shown {
@@ -1341,7 +1344,7 @@ struct Runtime {
     typing: HashMap<Uuid, usize>,
     inputs: u64,
     unsent: HashMap<Uuid, u64>,
-    folder_asks: HashMap<String, terminal_folders::FolderAsk>,
+    detail_asks: HashMap<String, session_details::DetailAsk>,
     link_connects: u64,
     next_reconnects: tokio::time::Instant,
     pausing: Option<CancellationToken>,
@@ -1530,7 +1533,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         typing: HashMap::new(),
         inputs: 0,
         unsent: HashMap::new(),
-        folder_asks: HashMap::new(),
+        detail_asks: HashMap::new(),
         link_connects: 0,
         next_reconnects: tokio::time::Instant::now(),
         pausing: None,
@@ -2289,7 +2292,7 @@ impl Runtime {
                 Some(sign_in) = sign_ins.recv() => self.sign_in_asked(sign_in),
                 Ok(()) = link.changed() => {}
                 () = &mut timer, if due.is_some() => {}
-                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.tell_restart(); } self.started_remotes(); self.ask_folders(); self.ask_wakes(); }
+                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.tell_restart(); } self.started_remotes(); self.ask_details(); self.ask_wakes(); }
             }
         }
         self.send_waiting_list();
@@ -3324,7 +3327,7 @@ impl Runtime {
         }
         self.views.clear();
         self.reconnect.clear();
-        self.folder_asks.clear();
+        self.detail_asks.clear();
         self.wakes.forget_account();
         self.listed.clear();
         self.remotes.clear();
@@ -3692,7 +3695,7 @@ impl Runtime {
         }
         self.publish_catalog();
         self.started_remotes();
-        self.ask_folders();
+        self.ask_details_again();
     }
 
     fn started_remotes(&mut self) {
@@ -3765,9 +3768,7 @@ impl Runtime {
             self.attention.report(&id.to_string(), status, live);
         }
         self.publish_catalog();
-        if returned {
-            self.ask_folders();
-        }
+        self.ask_details_after_news(id);
     }
 
     fn host_online(&self, id: Uuid) -> bool {
@@ -3889,13 +3890,16 @@ impl Runtime {
             .is_some_and(|connection| connection.is_interrupted() && !connection.is_closed())
     }
 
+    /// This device has a view of the session, streaming or kept while it is hidden or away.
+    fn holds_view(&self, id: Uuid) -> bool {
+        self.connections
+            .get(&id)
+            .is_some_and(|connection| !connection.is_closed())
+    }
+
     fn remote_entry(&self, remote: RemoteSession) -> SessionEntry {
         let is_owner = self.scope.user.as_deref() == Some(remote.owner_user_id.as_str());
-        let connection_state = if self
-            .connections
-            .get(&remote.id)
-            .is_some_and(|connection| !connection.is_closed())
-        {
+        let connection_state = if self.holds_view(remote.id) {
             ConnectionState::Connected
         } else if self.opening.contains_key(&remote.id) {
             ConnectionState::Connecting

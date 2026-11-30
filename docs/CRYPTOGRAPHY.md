@@ -98,11 +98,11 @@ backend with only timing and frame sizes.
 
 ### Remote host calls
 A device opens the same encrypted channel to another computer on its own account to query agents
-and folders, launch a session, or change who a session on that computer is shared with. The
-caller pins the host's approved key, and the host accepts only verified, non-recovery devices from
-its own account and restricts requests to those operations. A sharing change still runs the host's
-own checks and is written by the host, so the backend never learns of a person before the host has
-chosen them.
+and folders, learn the folders of that computer's sessions and what each shows under its name,
+launch a session, or change who a session on that computer is shared with. The caller pins the
+host's approved key, and the host accepts only verified, non-recovery devices from its own account
+and restricts requests to those operations. A sharing change still runs the host's own checks and
+is written by the host, so the backend never learns of a person before the host has chosen them.
 
 ### Session project assignments
 Adding a session to a project or removing it from one is signed by the acting device with a

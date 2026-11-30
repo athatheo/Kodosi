@@ -5629,7 +5629,7 @@
             "type": "string"
           },
           "type": {
-            "const": "session.folders"
+            "const": "session.details"
           }
         },
         "required": [
@@ -14259,22 +14259,48 @@
               }
             ]
           },
-          "folders": {
+          "details": {
             "anyOf": [
               {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "program": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "sessionId": {
                       "type": "string"
                     },
+                    "summary": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "workingDir": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "sessionId",
-                    "workingDir"
+                    "sessionId"
                   ],
                   "type": "object"
                 },
