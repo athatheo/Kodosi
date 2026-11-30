@@ -42,7 +42,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
     private async Task<HashSet<Guid>> TerminalPeopleAsync(Guid id, CancellationToken ct)
     {
         var terminals = TerminalsOf(id).Select(x => x.Id);
-        return await TerminalAccess.People(db).Where(x => terminals.Contains(x.SessionId)).Select(x => x.UserId).Distinct().ToHashSetAsync(ct);
+        return await SessionAccess.People(db).Where(x => terminals.Contains(x.SessionId)).Select(x => x.UserId).Distinct().ToHashSetAsync(ct);
     }
 
     public async Task<object> ListAsync(Guid userId, CancellationToken ct)
@@ -152,7 +152,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
             terminal.AuthorizationRevision = checked(terminal.AuthorizationRevision + 1);
         }
         db.Projects.Remove(project); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
-        await TerminalAccess.RevokeAsync(db, connections, terminals, ct);
+        await SessionAccess.RevokeAsync(db, connections, terminals, ct);
         connections.Notify(people, "projects", id);
         connections.Notify(viewers, "sessions");
     }
@@ -202,7 +202,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         await TerminalsOf(project.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.AuthorizationRevision, x => x.AuthorizationRevision + 1), ct);
         await transaction.CommitAsync(ct);
         await NotifyAsync(project.Id, ct); connections.Notify([userId], "projects", project.Id);
-        await TerminalAccess.RevokeAsync(db, connections, await TerminalsOf(project.Id).AsNoTracking().ToListAsync(ct), ct);
+        await SessionAccess.RevokeAsync(db, connections, await TerminalsOf(project.Id).AsNoTracking().ToListAsync(ct), ct);
         connections.Notify((await TerminalPeopleAsync(project.Id, ct)).Append(userId), "sessions");
     }
 
@@ -226,7 +226,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         await db.SaveChangesAsync(ct);
         await AppendKeysAsync(project, prepared, ct);
         await transaction.CommitAsync(ct);
-        await TerminalAccess.RevokeAsync(db, connections, terminals, ct);
+        await SessionAccess.RevokeAsync(db, connections, terminals, ct);
         await NotifyAsync(id, ct); connections.Notify([userId], "projects", id);
         connections.Notify(viewers.Append(userId), "sessions");
     }

@@ -5,26 +5,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kodosi.Sessions;
 
-internal sealed class TerminalPerson
+internal sealed class SessionPerson
 {
     public Guid SessionId { get; init; }
     public Guid UserId { get; init; }
 }
 
-internal static class TerminalAccess
+internal static class SessionAccess
 {
-    public static IQueryable<TerminalPerson> People(KodosiDbContext db) =>
-        db.Sessions.Select(x => new TerminalPerson { SessionId = x.Id, UserId = x.OwnerUserId })
+    public static IQueryable<SessionPerson> People(KodosiDbContext db) =>
+        db.Sessions.Select(x => new SessionPerson { SessionId = x.Id, UserId = x.OwnerUserId })
             .Concat(from session in db.Sessions
                     where session.ProjectId == null
                     join member in db.SessionMembers on session.Id equals member.SessionId
-                    select new TerminalPerson { SessionId = session.Id, UserId = member.UserId })
+                    select new SessionPerson { SessionId = session.Id, UserId = member.UserId })
             .Concat(from session in db.Sessions
                     join person in ProjectMembership.People(db) on session.ProjectId equals (Guid?)person.ProjectId
                     where db.Friendships.Any(x => x.Accepted
                         && ((x.FirstUserId == session.OwnerUserId && x.SecondUserId == person.UserId)
                             || (x.FirstUserId == person.UserId && x.SecondUserId == session.OwnerUserId)))
-                    select new TerminalPerson { SessionId = session.Id, UserId = person.UserId });
+                    select new SessionPerson { SessionId = session.Id, UserId = person.UserId });
 
     public static IQueryable<Session> InProjectsBetween(KodosiDbContext db, Guid one, Guid other)
     {
@@ -46,7 +46,7 @@ internal static class TerminalAccess
 
     public static async Task<ILookup<Guid, Guid>> PeopleAsync(KodosiDbContext db, IReadOnlyCollection<Guid> sessionIds, CancellationToken ct)
     {
-        if (sessionIds.Count == 0) return Array.Empty<TerminalPerson>().ToLookup(x => x.SessionId, x => x.UserId);
+        if (sessionIds.Count == 0) return Array.Empty<SessionPerson>().ToLookup(x => x.SessionId, x => x.UserId);
         var people = await People(db).Where(x => sessionIds.Contains(x.SessionId)).Select(x => new { x.SessionId, x.UserId }).Distinct().ToListAsync(ct);
         return people.ToLookup(x => x.SessionId, x => x.UserId);
     }

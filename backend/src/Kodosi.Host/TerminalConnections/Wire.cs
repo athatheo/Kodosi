@@ -23,7 +23,7 @@ internal sealed record HostMessage(Guid SessionId, Guid IncarnationId) : DeviceM
 
 internal sealed record UnhostMessage(Guid SessionId) : DeviceMessage;
 
-internal sealed record StatusMessage(Guid SessionId, Guid IncarnationId, TerminalStatus? Status) : DeviceMessage;
+internal sealed record StatusMessage(Guid SessionId, Guid IncarnationId, SessionStatus? Status) : DeviceMessage;
 
 internal sealed record PresenceMessage(string State) : DeviceMessage
 {
@@ -52,7 +52,7 @@ internal sealed record RelayMessage(Guid Pipe) : DeviceMessage;
 [JsonDerivedType(typeof(PongNotice), "pong")]
 [JsonDerivedType(typeof(UnhostedNotice), "unhosted")]
 [JsonDerivedType(typeof(ChangedNotice), "changed")]
-[JsonDerivedType(typeof(TerminalNotice), "terminal")]
+[JsonDerivedType(typeof(SessionNotice), "terminal")]
 [JsonDerivedType(typeof(ViewerNotice), "viewer")]
 [JsonDerivedType(typeof(CallerNotice), "caller")]
 [JsonDerivedType(typeof(HostsNotice), "hosts")]
@@ -77,7 +77,7 @@ internal sealed record UnhostedNotice(Guid SessionId, int Status, string Message
 [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 internal sealed record ChangedNotice(string Surface, Guid? ProjectId = null, long? Sequence = null) : ServerMessage;
 
-internal sealed record TerminalNotice(Guid SessionId, Guid IncarnationId, bool Online, TerminalStatus? Status) : ServerMessage;
+internal sealed record SessionNotice(Guid SessionId, Guid IncarnationId, bool Online, SessionStatus? Status) : ServerMessage;
 
 internal sealed record ViewerNotice(Guid Pipe, Guid SessionId, Guid UserId, string DeviceId) : ServerMessage;
 

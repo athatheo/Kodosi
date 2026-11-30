@@ -6,17 +6,17 @@ using Xunit;
 
 namespace Kodosi.HostTests;
 
-public sealed class TerminalAlertTests
+public sealed class SessionAlertTests
 {
     private readonly ManualClock clock = new();
     private ConnectionDirectory directory;
-    private TerminalAlerts alerts;
+    private SessionAlerts alerts;
     private readonly Guid owner = Guid.CreateVersion7();
 
-    public TerminalAlertTests()
+    public SessionAlertTests()
     {
         directory = new ConnectionDirectory(clock);
-        alerts = new TerminalAlerts(directory, clock, NullLogger<TerminalAlerts>.Instance);
+        alerts = new SessionAlerts(directory, clock, NullLogger<SessionAlerts>.Instance);
         alerts.Follow();
     }
 
@@ -36,7 +36,7 @@ public sealed class TerminalAlertTests
     }
 
     private void Report(DeviceConnection host, Session terminal, string state, bool attention = true, string? kind = null) =>
-        directory.Share(host, terminal.Id, terminal.IncarnationId, new TerminalStatus("claude", state, kind, 1, attention ? true : null));
+        directory.Share(host, terminal.Id, terminal.IncarnationId, new SessionStatus("claude", state, kind, 1, attention ? true : null));
 
     private List<PushNotice> After(TimeSpan time)
     {
@@ -51,7 +51,7 @@ public sealed class TerminalAlertTests
         var saved = alerts.TakeUnsaved().Values.OfType<PushRecord>().ToList();
         alerts.Unfollow();
         directory = new ConnectionDirectory(clock);
-        alerts = new TerminalAlerts(directory, clock, NullLogger<TerminalAlerts>.Instance);
+        alerts = new SessionAlerts(directory, clock, NullLogger<SessionAlerts>.Instance);
         alerts.Follow();
         return saved;
     }
@@ -70,27 +70,27 @@ public sealed class TerminalAlertTests
         var terminal = Hosted(computer);
         directory.Present(computer, Presence.Kodosi);
         Report(computer, terminal, "done");
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
         directory.Present(computer, Presence.Here);
         Report(computer, terminal, "error");
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
         directory.Present(computer, Presence.Away);
         Report(computer, terminal, "done");
-        clock.Advance(TerminalAlerts.Delay - TimeSpan.FromSeconds(1));
+        clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
         directory.Present(computer, Presence.Here);
         Assert.Empty(After(TimeSpan.FromSeconds(1)));
         directory.Present(computer, Presence.Away);
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
 
         Report(computer, terminal, "blocked", kind: "permission");
-        Assert.Empty(After(TerminalAlerts.Delay - TimeSpan.FromSeconds(1)));
+        Assert.Empty(After(SessionAlerts.Delay - TimeSpan.FromSeconds(1)));
         Report(computer, terminal, "blocked", kind: "question");
         Assert.Empty(After(TimeSpan.FromSeconds(1)));
-        var notice = Assert.Single(After(TerminalAlerts.Delay));
+        var notice = Assert.Single(After(SessionAlerts.Delay));
         Assert.Equal(owner, notice.OwnerId);
-        Assert.Equal(new PushAlert(terminal.Id, new TerminalStatus("claude", "blocked", "question", 1, true), Sound: true, Waits: 1), notice.Alert);
+        Assert.Equal(new PushAlert(terminal.Id, new SessionStatus("claude", "blocked", "question", 1, true), Sound: true, Waits: 1), notice.Alert);
         Assert.Equal([terminal.Id], notice.Pushed.Select(x => x.TerminalId));
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
     }
 
     [Fact]
@@ -100,8 +100,8 @@ public sealed class TerminalAlertTests
         var terminal = Hosted(computer);
         directory.Present(computer, Presence.Away);
         Report(computer, terminal, "done");
-        clock.Advance(TerminalAlerts.Delay - TimeSpan.FromSeconds(1));
-        var helping = new TerminalStatus("claude", "done", null, 1, true, Helpers: 2);
+        clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
+        var helping = new SessionStatus("claude", "done", null, 1, true, Helpers: 2);
         directory.Share(computer, terminal.Id, terminal.IncarnationId, helping);
         Assert.Equal(helping, Alert(After(TimeSpan.FromSeconds(1))).Status);
     }
@@ -115,23 +115,23 @@ public sealed class TerminalAlertTests
         Report(computer, waiting, "blocked", kind: "permission");
         Report(computer, seen, "blocked", attention: false);
         Report(computer, finished, "done");
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
         Report(computer, fresh, "blocked");
         clock.Advance(TimeSpan.FromSeconds(20));
 
         directory.Present(computer, Presence.Away);
         Assert.Empty(alerts.Take());
-        Assert.Equal(fresh.Id, Alert(After(TerminalAlerts.Delay - TimeSpan.FromSeconds(20))).TerminalId);
+        Assert.Equal(fresh.Id, Alert(After(SessionAlerts.Delay - TimeSpan.FromSeconds(20))).TerminalId);
         Assert.Empty(After(TimeSpan.FromSeconds(19)));
-        Assert.Equal(new PushAlert(waiting.Id, new TerminalStatus("claude", "blocked", "permission", 1, true), Sound: false, Waits: 2),
+        Assert.Equal(new PushAlert(waiting.Id, new SessionStatus("claude", "blocked", "permission", 1, true), Sound: false, Waits: 2),
             Alert(After(TimeSpan.FromSeconds(1))));
 
         var other = Hosted(computer);
         directory.Present(computer, Presence.Kodosi);
         Report(computer, other, "blocked");
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
         directory.Present(computer, Presence.Away);
-        clock.Advance(TerminalAlerts.Delay - TimeSpan.FromSeconds(1));
+        clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
         directory.Present(computer, Presence.Here);
         Assert.Empty(After(TimeSpan.FromSeconds(1)));
     }
@@ -144,25 +144,25 @@ public sealed class TerminalAlertTests
         var first = Hosted(computer);
         directory.Present(phone, Presence.Kodosi);
         Report(computer, first, "blocked");
-        Assert.Empty(After(TerminalAlerts.Delay));
-        clock.Advance(ConnectionDirectory.PresenceLease - TerminalAlerts.Delay - TimeSpan.FromSeconds(1));
+        Assert.Empty(After(SessionAlerts.Delay));
+        clock.Advance(ConnectionDirectory.PresenceLease - SessionAlerts.Delay - TimeSpan.FromSeconds(1));
         directory.ExpirePresence();
         clock.Advance(TimeSpan.FromSeconds(1));
         directory.ExpirePresence();
-        Assert.Empty(After(TerminalAlerts.Delay - TimeSpan.FromSeconds(1)));
+        Assert.Empty(After(SessionAlerts.Delay - TimeSpan.FromSeconds(1)));
         Assert.Equal(first.Id, Alert(After(TimeSpan.FromSeconds(1))).TerminalId);
 
         directory.Present(phone, Presence.Kodosi);
         var second = Hosted(computer);
         Report(computer, second, "blocked");
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
         directory.Remove(phone);
         await phone.DisposeAsync();
         clock.Advance(ConnectionDirectory.PresenceGrace - TimeSpan.FromSeconds(1));
         directory.ExpirePresence();
         clock.Advance(TimeSpan.FromSeconds(1));
         directory.ExpirePresence();
-        Assert.Empty(After(TerminalAlerts.Delay - TimeSpan.FromSeconds(1)));
+        Assert.Empty(After(SessionAlerts.Delay - TimeSpan.FromSeconds(1)));
         var notice = Assert.Single(After(TimeSpan.FromSeconds(1)));
         Assert.Equal(second.Id, notice.Alert!.TerminalId);
         Assert.Equal([second.Id, first.Id], notice.Pushed.Select(x => x.TerminalId));
@@ -177,7 +177,7 @@ public sealed class TerminalAlertTests
         directory.Present(phone, Presence.Kodosi);
         var lease = clock.GetUtcNow() + ConnectionDirectory.PresenceLease;
         Report(computer, terminal, "blocked");
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
         directory.Remove(phone);
         await phone.DisposeAsync();
         clock.Advance(ConnectionDirectory.PresenceGrace - TimeSpan.FromSeconds(1));
@@ -190,7 +190,7 @@ public sealed class TerminalAlertTests
 
         clock.Advance(TimeSpan.FromSeconds(1));
         directory.ExpirePresence();
-        Assert.Empty(After(TerminalAlerts.Delay - TimeSpan.FromSeconds(1)));
+        Assert.Empty(After(SessionAlerts.Delay - TimeSpan.FromSeconds(1)));
         Assert.Equal(terminal.Id, Alert(After(TimeSpan.FromSeconds(1))).TerminalId);
     }
 
@@ -204,12 +204,12 @@ public sealed class TerminalAlertTests
         directory.Present(phone, Presence.Kodosi);
         directory.Present(tablet, Presence.Kodosi);
         Report(computer, terminal, "blocked");
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
         directory.Remove(tablet);
         await tablet.DisposeAsync();
         directory.RemoveDevice(owner, "phone");
         directory.RemoveDevice(owner, "tablet");
-        Assert.Equal(terminal.Id, Alert(After(TerminalAlerts.Delay)).TerminalId);
+        Assert.Equal(terminal.Id, Alert(After(SessionAlerts.Delay)).TerminalId);
     }
 
     [Fact]
@@ -220,12 +220,12 @@ public sealed class TerminalAlertTests
         var waiting = Hosted(computer); var sleeping = Hosted(laptop); var later = Hosted(computer);
         Report(computer, waiting, "blocked");
         Report(laptop, sleeping, "done");
-        Assert.Equal(2, After(TerminalAlerts.Delay).Count);
+        Assert.Equal(2, After(SessionAlerts.Delay).Count);
         directory.Remove(laptop);
         await laptop.DisposeAsync();
-        Assert.Empty(After(TerminalAlerts.Remembered));
+        Assert.Empty(After(SessionAlerts.Remembered));
         Report(computer, later, "blocked");
-        Assert.Equal([later.Id, waiting.Id], Assert.Single(After(TerminalAlerts.Delay)).Pushed.Select(x => x.TerminalId));
+        Assert.Equal([later.Id, waiting.Id], Assert.Single(After(SessionAlerts.Delay)).Pushed.Select(x => x.TerminalId));
     }
 
     [Fact]
@@ -234,18 +234,18 @@ public sealed class TerminalAlertTests
         var computer = Connect("computer", hosts: true);
         var terminal = Hosted(computer);
         Report(computer, terminal, "blocked");
-        Assert.Equal(terminal.Id, Alert(After(TerminalAlerts.Delay)).TerminalId);
+        Assert.Equal(terminal.Id, Alert(After(SessionAlerts.Delay)).TerminalId);
         directory.Remove(computer);
         await computer.DisposeAsync();
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
 
         await using var again = Connect("computer", hosts: true);
         Hosted(again, terminal);
         Report(again, terminal, "blocked");
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
         Report(again, terminal, "done");
         Assert.Empty(Withdrawn(alerts.Take()));
-        Assert.Equal("done", Alert(After(TerminalAlerts.Delay)).Status.State);
+        Assert.Equal("done", Alert(After(SessionAlerts.Delay)).Status.State);
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public sealed class TerminalAlertTests
         var waiting = Hosted(computer); var seen = Hosted(computer);
         Report(computer, waiting, "blocked");
         Report(computer, seen, "done");
-        Assert.Equal(2, After(TerminalAlerts.Delay).Count(notice => notice.Alert is not null));
+        Assert.Equal(2, After(SessionAlerts.Delay).Count(notice => notice.Alert is not null));
         await computer.DisposeAsync();
         var saved = Restart();
 
@@ -266,10 +266,10 @@ public sealed class TerminalAlertTests
         Assert.Equal([waiting.Id], Withdrawn(alerts.Take()));
         Assert.Equal([seen.Id], alerts.TakeUnsaved().Keys);
         Report(again, waiting, "blocked");
-        Assert.Empty(After(TerminalAlerts.Delay));
+        Assert.Empty(After(SessionAlerts.Delay));
         Report(again, waiting, "done");
         Assert.Empty(Withdrawn(alerts.Take()));
-        var alert = Alert(After(TerminalAlerts.Delay));
+        var alert = Alert(After(SessionAlerts.Delay));
         Assert.Equal((waiting.Id, "done"), (alert.TerminalId, alert.Status.State));
     }
 
@@ -279,7 +279,7 @@ public sealed class TerminalAlertTests
         var computer = Connect("computer", hosts: true);
         var terminal = Hosted(computer);
         Report(computer, terminal, "blocked");
-        Alert(After(TerminalAlerts.Delay));
+        Alert(After(SessionAlerts.Delay));
         await computer.DisposeAsync();
         var saved = Restart();
 
@@ -298,7 +298,7 @@ public sealed class TerminalAlertTests
         var answered = Hosted(computer); var asleep = Hosted(laptop);
         Report(computer, answered, "blocked");
         Report(laptop, asleep, "blocked");
-        Assert.Equal(2, After(TerminalAlerts.Delay).Count);
+        Assert.Equal(2, After(SessionAlerts.Delay).Count);
         await computer.DisposeAsync();
         await laptop.DisposeAsync();
         var saved = Restart();
@@ -317,9 +317,9 @@ public sealed class TerminalAlertTests
         await using var computer = Connect("computer", hosts: true);
         var terminal = Hosted(computer);
         Report(computer, terminal, "blocked");
-        Alert(After(TerminalAlerts.Delay));
+        Alert(After(SessionAlerts.Delay));
         var pushed = alerts.TakeUnsaved();
-        Assert.Equal(new PushRecord(owner, terminal.Id, new TerminalStatus("claude", "blocked", null, 1, true), clock.GetUtcNow()), pushed[terminal.Id]);
+        Assert.Equal(new PushRecord(owner, terminal.Id, new SessionStatus("claude", "blocked", null, 1, true), clock.GetUtcNow()), pushed[terminal.Id]);
         Assert.Empty(alerts.TakeUnsaved());
         Report(computer, terminal, "working", attention: false);
         alerts.SaveLater(pushed);
@@ -332,10 +332,10 @@ public sealed class TerminalAlertTests
         await using var computer = Connect("computer", hosts: true);
         var answered = Hosted(computer); var next = Hosted(computer);
         Report(computer, answered, "blocked");
-        Alert(After(TerminalAlerts.Delay));
+        Alert(After(SessionAlerts.Delay));
         clock.Advance(TimeSpan.FromSeconds(10));
         Report(computer, next, "blocked");
-        clock.Advance(TerminalAlerts.Delay - TimeSpan.FromSeconds(1));
+        clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
         Report(computer, answered, "blocked", attention: false);
         var notice = Assert.Single(After(TimeSpan.FromSeconds(1)));
         Assert.Equal(next.Id, notice.Alert?.TerminalId);
@@ -350,7 +350,7 @@ public sealed class TerminalAlertTests
         foreach (var terminal in new[] { seen, changed, closed, ended })
         {
             Report(computer, terminal, "blocked");
-            Assert.Equal(terminal.Id, Alert(After(TerminalAlerts.Delay)).TerminalId);
+            Assert.Equal(terminal.Id, Alert(After(SessionAlerts.Delay)).TerminalId);
         }
 
         Report(computer, seen, "blocked", attention: false);
@@ -372,34 +372,34 @@ public sealed class TerminalAlertTests
         await using var computer = Connect("computer", hosts: true);
         var finished = Hosted(computer); var first = Hosted(computer); var second = Hosted(computer); var third = Hosted(computer);
         Report(computer, finished, "done");
-        Assert.False(Alert(After(TerminalAlerts.Delay)).Sound);
+        Assert.False(Alert(After(SessionAlerts.Delay)).Sound);
         Report(computer, first, "blocked");
-        clock.Advance(TerminalAlerts.Delay - TimeSpan.FromSeconds(1));
+        clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
         Report(computer, second, "blocked");
         Assert.True(Alert(After(TimeSpan.FromSeconds(1))).Sound);
         Report(computer, third, "blocked");
-        var quiet = TerminalAlerts.SoundSpacing - TimeSpan.FromSeconds(1);
+        var quiet = SessionAlerts.SoundSpacing - TimeSpan.FromSeconds(1);
         Assert.False(Alert(After(quiet)).Sound);
-        Assert.True(Alert(After(TerminalAlerts.SoundSpacing - quiet)).Sound);
+        Assert.True(Alert(After(SessionAlerts.SoundSpacing - quiet)).Sound);
     }
 
     [Fact]
     public async Task APersonGetsAtMostAHundredAndTwentyPushesAnHourAndWithdrawalsDoNotCount()
     {
         await using var computer = Connect("computer", hosts: true);
-        var terminals = Enumerable.Range(0, TerminalAlerts.MostEachHour + 1).Select(_ => Hosted(computer)).ToArray();
+        var terminals = Enumerable.Range(0, SessionAlerts.MostEachHour + 1).Select(_ => Hosted(computer)).ToArray();
         int Wait(IEnumerable<Session> some)
         {
             foreach (var terminal in some) Report(computer, terminal, "blocked");
-            var pushed = After(TerminalAlerts.Delay).Count(x => x.Alert is not null);
+            var pushed = After(SessionAlerts.Delay).Count(x => x.Alert is not null);
             foreach (var terminal in some) Report(computer, terminal, "working", attention: false);
             return pushed;
         }
-        var half = TerminalAlerts.MostEachHour / 2;
+        var half = SessionAlerts.MostEachHour / 2;
         Assert.Equal(half, Wait(terminals[..half]));
         Assert.Equal(half, Wait(terminals[half..^1]));
         Assert.Equal(0, Wait(terminals[^1..]));
-        clock.Advance(TerminalAlerts.Hour);
+        clock.Advance(SessionAlerts.Hour);
         Assert.Equal(1, Wait(terminals[^1..]));
     }
 }

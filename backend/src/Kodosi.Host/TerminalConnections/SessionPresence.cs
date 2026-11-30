@@ -9,16 +9,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Kodosi.TerminalConnections;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record TerminalStatus(string? Program = null, string? State = null, string? Kind = null, int? Account = null,
+public sealed record SessionStatus(string? Program = null, string? State = null, string? Kind = null, int? Account = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Attention = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Helpers = null)
 {
     private static readonly SearchValues<char> ProgramCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789-");
 
-    internal static TerminalStatus? Checked(TerminalStatus? status) =>
+    internal static SessionStatus? Checked(SessionStatus? status) =>
         status is null || status.IsValid ? status : throw ApiException.Invalid("Invalid terminal status.");
 
-    internal static TerminalStatus? ToOthers(TerminalStatus? status) => status is { Attention: not null } ? status with { Attention = null } : status;
+    internal static SessionStatus? ToOthers(SessionStatus? status) => status is { Attention: not null } ? status with { Attention = null } : status;
 
     private bool IsValid =>
         (Program is null || (Program.Length is > 0 and <= 32 && !Program.AsSpan().ContainsAnyExcept(ProgramCharacters)))
@@ -29,10 +29,10 @@ public sealed record TerminalStatus(string? Program = null, string? State = null
         && (Attention is null || (Attention == true && State is "blocked" or "done" or "error"));
 }
 
-internal sealed record TerminalReport(Guid SessionId, Guid OwnerId, TerminalStatus? Status);
+internal sealed record SessionReport(Guid SessionId, Guid OwnerId, SessionStatus? Status);
 
-internal sealed partial class TerminalPresence(IServiceScopeFactory scopes, ConnectionDirectory directory, TimeProvider clock,
-    ILogger<TerminalPresence> logger) : BackgroundService
+internal sealed partial class SessionPresence(IServiceScopeFactory scopes, ConnectionDirectory directory, TimeProvider clock,
+    ILogger<SessionPresence> logger) : BackgroundService
 {
     internal static readonly TimeSpan Spacing = TimeSpan.FromSeconds(1);
     private const int RememberedTerminals = 65_536;
@@ -92,7 +92,7 @@ internal sealed partial class TerminalPresence(IServiceScopeFactory scopes, Conn
         var session = await db.Sessions.Where(x => x.Id == sessionId && !x.Ended)
             .Select(x => new { x.IncarnationId, x.OwnerUserId, x.HostDeviceId }).SingleOrDefaultAsync(ct);
         if (session is null) return;
-        var people = await TerminalAccess.PeopleAsync(db, sessionId, ct);
+        var people = await SessionAccess.PeopleAsync(db, sessionId, ct);
         directory.NotifyTerminal(sessionId, session.IncarnationId, session.OwnerUserId, session.HostDeviceId, people);
     }
 
@@ -102,6 +102,6 @@ internal sealed partial class TerminalPresence(IServiceScopeFactory scopes, Conn
             if (clock.GetElapsedTime(at, now) >= Spacing) announced.Remove(sessionId);
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "A terminal announcement failed")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "A session announcement failed")]
     private static partial void Failed(ILogger logger, Exception error);
 }

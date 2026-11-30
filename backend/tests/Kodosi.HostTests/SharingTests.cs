@@ -132,10 +132,10 @@ public sealed class SharingTests(PostgresFixture postgres)
         {
             [shared] = [owner.User.Id, friend.User.Id], [inProject] = [owner.User.Id, member.User.Id], [alone] = [owner.User.Id],
         };
-        var audiences = await TerminalAccess.PeopleAsync(store.Db, expected.Keys.ToArray(), ct);
+        var audiences = await SessionAccess.PeopleAsync(store.Db, expected.Keys.ToArray(), ct);
         foreach (var (terminal, people) in expected)
         {
-            Assert.Equal(people.Order(), (await TerminalAccess.PeopleAsync(store.Db, terminal, ct)).Order());
+            Assert.Equal(people.Order(), (await SessionAccess.PeopleAsync(store.Db, terminal, ct)).Order());
             Assert.Equal(people.Order(), audiences[terminal].Order());
         }
         foreach (var person in new[] { owner, friend, member, invitee, stranger })

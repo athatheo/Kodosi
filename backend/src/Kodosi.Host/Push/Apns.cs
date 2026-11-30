@@ -122,7 +122,7 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
         if (alert.Waits > 0) json.WriteNumber("badge", alert.Waits);
     }
 
-    private static (string Key, string? Agent) Alert(TerminalStatus status)
+    private static (string Key, string? Agent) Alert(SessionStatus status)
     {
         var agent = status.Program switch
         {

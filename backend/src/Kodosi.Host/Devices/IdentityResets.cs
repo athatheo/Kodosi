@@ -86,7 +86,7 @@ public sealed partial class DeviceService
 
     private async Task PublishReplacedAsync(Guid userId, Replaced replaced, CancellationToken ct)
     {
-        sessions.Remove(userId);
+        deviceSessions.Remove(userId);
         foreach (var device in replaced.Devices) connections.RemoveDevice(userId, device.Id);
         await PublishSessionChangesAsync(userId, replaced.Sessions, replaced.Devices, ct);
         await ProjectMembership.NotifyProjectsOfAsync(db, connections, userId, ct);

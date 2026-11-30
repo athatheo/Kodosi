@@ -13,7 +13,7 @@ public sealed class ServerMetrics
     private long limited;
     private long failed;
 
-    public ServerMetrics(IMeterFactory meters, ConnectionDirectory connections, DeviceSessions sessions)
+    public ServerMetrics(IMeterFactory meters, ConnectionDirectory connections, DeviceSessions deviceSessions)
     {
         var meter = meters.Create(MeterName);
         refusedByReason = meter.CreateCounter<long>("kodosi.connections.refused", description: "Refused device connections and pipes by reason.");
@@ -24,7 +24,7 @@ public sealed class ServerMetrics
         meter.CreateObservableGauge("kodosi.relay.pipes", () => connections.Counts().Pipes, description: "Open relay pipes.");
         meter.CreateObservableGauge("kodosi.terminals.hosted", () => connections.Counts().Hosted, description: "Terminals whose host is connected.");
         meter.CreateObservableGauge("kodosi.relay.queued", () => connections.Relays.Used, "By", "Relay bytes that wait to be sent.");
-        meter.CreateObservableGauge("kodosi.device.sessions", () => sessions.Count, description: "Open device sessions.");
+        meter.CreateObservableGauge("kodosi.device.sessions", () => deviceSessions.Count, description: "Open device sessions.");
     }
 
     public void Relayed(int bytes) => Interlocked.Add(ref relayed, bytes);
@@ -44,7 +44,7 @@ public sealed class ServerMetrics
     internal readonly record struct Totals(long Relayed, long Refused, long Limited, long Failed);
 }
 
-internal sealed partial class ServerReport(ServerMetrics metrics, ConnectionDirectory connections, DeviceSessions sessions, TimeProvider clock,
+internal sealed partial class ServerReport(ServerMetrics metrics, ConnectionDirectory connections, DeviceSessions deviceSessions, TimeProvider clock,
     ILogger<ServerReport> logger) : PeriodicWork(TimeSpan.FromMinutes(1), clock, logger)
 {
     private const double Megabyte = 1024 * 1024;
@@ -54,7 +54,7 @@ internal sealed partial class ServerReport(ServerMetrics metrics, ConnectionDire
     {
         var now = metrics.Read();
         var (devices, pipes, hosted) = connections.Counts();
-        Report(logger, devices, pipes, hosted, sessions.Count, (now.Relayed - last.Relayed) / Megabyte, now.Refused - last.Refused,
+        Report(logger, devices, pipes, hosted, deviceSessions.Count, (now.Relayed - last.Relayed) / Megabyte, now.Refused - last.Refused,
             now.Limited - last.Limited, now.Failed - last.Failed, connections.Relays.Used / Megabyte, GC.GetTotalMemory(false) / Megabyte,
             ThreadPool.PendingWorkItemCount);
         last = now;
@@ -62,8 +62,8 @@ internal sealed partial class ServerReport(ServerMetrics metrics, ConnectionDire
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Server: {Devices} device connections, {Pipes} pipes, {Hosted} hosted terminals, " +
-        "{Sessions} device sessions; last minute: {RelayedMegabytes:F1} MB relayed, {Refused} refused, {Limited} rate limited, {Failed} failed; " +
+        "{DeviceSessions} device sessions; last minute: {RelayedMegabytes:F1} MB relayed, {Refused} refused, {Limited} rate limited, {Failed} failed; " +
         "{QueuedMegabytes:F1} MB queued, {HeapMegabytes:F0} MB heap, {PendingWork} pending work items")]
-    private static partial void Report(ILogger logger, int devices, int pipes, int hosted, int sessions, double relayedMegabytes, long refused,
+    private static partial void Report(ILogger logger, int devices, int pipes, int hosted, int deviceSessions, double relayedMegabytes, long refused,
         long limited, long failed, double queuedMegabytes, double heapMegabytes, long pendingWork);
 }

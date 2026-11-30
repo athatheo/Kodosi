@@ -122,7 +122,7 @@ public sealed class FriendService(KodosiDbContext db, ConnectionDirectory connec
                 await RequireUnblockedAsync(userId, other.Id, ct);
                 await RequireFriendSpaceAsync(userId, other.Id, ct);
                 link.Accepted = true;
-                shared = await TerminalAccess.InProjectsBetween(db, userId, other.Id).ToListAsync(ct);
+                shared = await SessionAccess.InProjectsBetween(db, userId, other.Id).ToListAsync(ct);
                 foreach (var session in shared) session.AuthorizationRevision = checked(session.AuthorizationRevision + 1);
                 break;
             case "reject":
@@ -152,7 +152,7 @@ public sealed class FriendService(KodosiDbContext db, ConnectionDirectory connec
         await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         connections.Notify([userId, other.Id], "friends");
         if (shared.Count == 0) return;
-        await TerminalAccess.RevokeAsync(db, connections, shared, ct);
+        await SessionAccess.RevokeAsync(db, connections, shared, ct);
         connections.Notify([userId, other.Id], "sessions");
         connections.Notify([userId, other.Id], "projects");
     }
@@ -194,7 +194,7 @@ public sealed class FriendService(KodosiDbContext db, ConnectionDirectory connec
         db.SessionMembers.RemoveRange(grants);
         var sessionIds = grants.Select(x => x.SessionId).Distinct().ToArray();
         var shared = await db.Sessions.Where(x => sessionIds.Contains(x.Id) && !x.Ended)
-            .Union(TerminalAccess.InProjectsBetween(db, userId, otherId)).ToListAsync(ct);
+            .Union(SessionAccess.InProjectsBetween(db, userId, otherId)).ToListAsync(ct);
         foreach (var session in shared) session.AuthorizationRevision = checked(session.AuthorizationRevision + 1);
         return shared;
     }

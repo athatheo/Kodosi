@@ -25,7 +25,7 @@ public sealed class ConnectionDirectory
     private bool stopped;
 
     internal event Action<Guid>? HostChanged;
-    internal event Action<TerminalReport>? Reported;
+    internal event Action<SessionReport>? Reported;
     internal event Action<Guid>? PersonAway;
 
     public ConnectionDirectory(TimeProvider clock) : this(clock, RelayBudget.ServerBytes) { }
@@ -41,12 +41,12 @@ public sealed class ConnectionDirectory
 
     internal RelayAllocations Allocations { get; }
 
-    public (bool Online, TerminalStatus? Status) Live(Guid sessionId)
+    public (bool Online, SessionStatus? Status) Live(Guid sessionId)
     {
         lock (sync) return hosted.TryGetValue(sessionId, out var live) && live.Host.Connection.IsOpen ? (true, live.Status) : (false, null);
     }
 
-    internal IReadOnlyList<(Guid SessionId, TerminalStatus Status)> WithAttention(Guid userId)
+    internal IReadOnlyList<(Guid SessionId, SessionStatus Status)> WithAttention(Guid userId)
     {
         lock (sync)
             return accounts.TryGetValue(userId, out var devices)
@@ -78,9 +78,9 @@ public sealed class ConnectionDirectory
     public void NotifyTerminal(Guid sessionId, Guid incarnationId, Guid ownerId, string hostDeviceId, IReadOnlyCollection<Guid> people)
     {
         var (online, status) = Live(sessionId);
-        Send(people.Where(user => user == ownerId), Wire.Encode(new TerminalNotice(sessionId, incarnationId, online, status)),
+        Send(people.Where(user => user == ownerId), Wire.Encode(new SessionNotice(sessionId, incarnationId, online, status)),
             connection => connection.DeviceId == hostDeviceId);
-        Send(people.Where(user => user != ownerId), Wire.Encode(new TerminalNotice(sessionId, incarnationId, online, TerminalStatus.ToOthers(status))));
+        Send(people.Where(user => user != ownerId), Wire.Encode(new SessionNotice(sessionId, incarnationId, online, SessionStatus.ToOthers(status))));
     }
 
     private void Send(IEnumerable<Guid> users, byte[] message, Func<DeviceConnection, bool>? except = null)
@@ -194,7 +194,7 @@ public sealed class ConnectionDirectory
             {
                 if (live.Host == entry && live.IncarnationId == session.IncarnationId) return;
                 EndPipesLocked(live.Pipes, 409, "This session was replaced.", afterUnlock);
-                if (live.Status is not null) afterUnlock.Reports.Add(new TerminalReport(session.Id, live.Host.Connection.UserId, null));
+                if (live.Status is not null) afterUnlock.Reports.Add(new SessionReport(session.Id, live.Host.Connection.UserId, null));
                 live.Host.Hosted.Remove(session.Id);
                 live.Host = entry; live.IncarnationId = session.IncarnationId; live.Status = null;
             }
@@ -209,7 +209,7 @@ public sealed class ConnectionDirectory
         afterUnlock.Apply(this);
     }
 
-    internal void Share(DeviceConnection connection, Guid sessionId, Guid incarnationId, TerminalStatus? status)
+    internal void Share(DeviceConnection connection, Guid sessionId, Guid incarnationId, SessionStatus? status)
     {
         lock (sync)
         {
@@ -219,7 +219,7 @@ public sealed class ConnectionDirectory
             live.Status = status;
         }
         HostChanged?.Invoke(sessionId);
-        Reported?.Invoke(new TerminalReport(sessionId, connection.UserId, status));
+        Reported?.Invoke(new SessionReport(sessionId, connection.UserId, status));
     }
 
     internal void Unhost(DeviceConnection connection, Guid sessionId)
@@ -236,7 +236,7 @@ public sealed class ConnectionDirectory
         lock (sync)
         {
             if (hosted.TryGetValue(sessionId, out var live)) RemoveHostedLocked(sessionId, live, afterUnlock, ended: true);
-            else afterUnlock.Reports.Add(new TerminalReport(sessionId, ownerId, null));
+            else afterUnlock.Reports.Add(new SessionReport(sessionId, ownerId, null));
         }
         afterUnlock.Apply(this);
     }
@@ -462,7 +462,7 @@ public sealed class ConnectionDirectory
         if (ended)
         {
             EndPipesLocked(live.Pipes, 404, "This session is no longer available.", afterUnlock);
-            afterUnlock.Reports.Add(new TerminalReport(sessionId, live.Host.Connection.UserId, null));
+            afterUnlock.Reports.Add(new SessionReport(sessionId, live.Host.Connection.UserId, null));
         }
         else EndPipesLocked(live.Pipes, 409, "The session's computer is offline.", afterUnlock);
     }
@@ -541,7 +541,7 @@ public sealed class ConnectionDirectory
     {
         public Guid IncarnationId { get; set; } = incarnationId;
         public Entry Host { get; set; } = host;
-        public TerminalStatus? Status { get; set; }
+        public SessionStatus? Status { get; set; }
         public HashSet<Guid> Pipes { get; } = [];
     }
 
@@ -550,7 +550,7 @@ public sealed class ConnectionDirectory
         public List<(Pipe Pipe, int Status, string Message, DeviceConnection? Silent)> Pipes { get; } = [];
         public List<DeviceConnection> Aborted { get; } = [];
         public List<Guid> Changed { get; } = [];
-        public List<TerminalReport> Reports { get; } = [];
+        public List<SessionReport> Reports { get; } = [];
         public List<Guid> Away { get; } = [];
 
         public void Apply(ConnectionDirectory directory)

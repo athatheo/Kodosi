@@ -30,7 +30,7 @@ public sealed class PushRecordTests(PostgresFixture postgres)
             .AddDbContext<KodosiDbContext>(options => options.UseNpgsql(store.Db.Database.GetConnectionString())).BuildServiceProvider();
         var records = new PushRecords(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<PushRecords>.Instance);
         PushRecord Record(Guid terminal, string state) =>
-            new(owner.User.Id, terminal, new TerminalStatus("claude", state, state == "blocked" ? "question" : null, 1, true), now);
+            new(owner.User.Id, terminal, new SessionStatus("claude", state, state == "blocked" ? "question" : null, 1, true), now);
         var gone = Guid.CreateVersion7();
 
         Assert.True(await records.SaveAsync(new Dictionary<Guid, PushRecord?>

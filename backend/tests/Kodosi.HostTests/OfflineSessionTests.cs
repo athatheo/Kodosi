@@ -8,7 +8,7 @@ using Xunit;
 namespace Kodosi.HostTests;
 
 [Collection("PostgreSQL")]
-public sealed class OfflineTerminalTests(PostgresFixture postgres)
+public sealed class OfflineSessionTests(PostgresFixture postgres)
 {
     private static async Task<(TestUser Owner, TestUser Friend, Guid Id, Guid Incarnation)> SharedAsync(TestStore store, CancellationToken ct)
     {

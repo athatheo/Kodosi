@@ -2,18 +2,18 @@ using Kodosi.TerminalConnections;
 
 namespace Kodosi.Push;
 
-internal sealed record PushedTerminal(Guid TerminalId, TerminalStatus Status);
+internal sealed record PushedSession(Guid TerminalId, SessionStatus Status);
 
-internal sealed record PushAlert(Guid TerminalId, TerminalStatus Status, bool Sound, int Waits);
+internal sealed record PushAlert(Guid TerminalId, SessionStatus Status, bool Sound, int Waits);
 
-internal sealed record PushNotice(Guid OwnerId, IReadOnlyList<PushedTerminal> Pushed, PushAlert? Alert = null, string? DeviceId = null)
+internal sealed record PushNotice(Guid OwnerId, IReadOnlyList<PushedSession> Pushed, PushAlert? Alert = null, string? DeviceId = null)
 {
     public bool Clears => Alert is null && Pushed.Count == 0;
 }
 
-internal sealed record PushRecord(Guid OwnerId, Guid TerminalId, TerminalStatus Status, DateTimeOffset At);
+internal sealed record PushRecord(Guid OwnerId, Guid TerminalId, SessionStatus Status, DateTimeOffset At);
 
-internal sealed partial class TerminalAlerts(ConnectionDirectory directory, TimeProvider clock, ILogger<TerminalAlerts> logger)
+internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeProvider clock, ILogger<SessionAlerts> logger)
 {
     // Also prevents a freshly started server from pushing before devices reconnect and report
     // presence.
@@ -47,7 +47,7 @@ internal sealed partial class TerminalAlerts(ConnectionDirectory directory, Time
         directory.PersonAway -= Away;
     }
 
-    private void Observe(TerminalReport report)
+    private void Observe(SessionReport report)
     {
         var status = report.Status;
         lock (sync)
@@ -142,12 +142,12 @@ internal sealed partial class TerminalAlerts(ConnectionDirectory directory, Time
         }
     }
 
-    public IReadOnlyList<PushedTerminal> PushedOf(Guid ownerId)
+    public IReadOnlyList<PushedSession> PushedOf(Guid ownerId)
     {
         lock (sync) return Listed(ownerId);
     }
 
-    private void Send(Guid terminalId, Guid ownerId, TerminalStatus status, DateTimeOffset now, string reason)
+    private void Send(Guid terminalId, Guid ownerId, SessionStatus status, DateTimeOffset now, string reason)
     {
         if (!Allow(ownerId, now))
         {
@@ -172,10 +172,10 @@ internal sealed partial class TerminalAlerts(ConnectionDirectory directory, Time
 
     private int Waits(Guid ownerId) => pushed.GetValueOrDefault(ownerId)?.Values.Count(push => push.Status.State == "blocked") ?? 0;
 
-    private List<PushedTerminal> Listed(Guid ownerId) =>
+    private List<PushedSession> Listed(Guid ownerId) =>
         pushed.TryGetValue(ownerId, out var terminals)
             ? terminals.OrderByDescending(x => x.Value.At).ThenBy(x => x.Key).Take(MostListed)
-                .Select(x => new PushedTerminal(x.Key, x.Value.Status)).ToList()
+                .Select(x => new PushedSession(x.Key, x.Value.Status)).ToList()
             : [];
 
     private void Remember(Guid ownerId, Guid terminalId, Pushed push)
@@ -243,11 +243,11 @@ internal sealed partial class TerminalAlerts(ConnectionDirectory directory, Time
     private bool StillWaits(Guid terminalId, Pushed push) =>
         directory.Live(terminalId) is (true, { } status) && Holds(status, push);
 
-    private static bool Holds(TerminalStatus? status, Pushed push) => status is { Attention: true } && status.State == push.Status.State;
+    private static bool Holds(SessionStatus? status, Pushed push) => status is { Attention: true } && status.State == push.Status.State;
 
-    private sealed record Waiting(Guid OwnerId, TerminalStatus Status, DateTimeOffset Due, string Reason);
+    private sealed record Waiting(Guid OwnerId, SessionStatus Status, DateTimeOffset Due, string Reason);
 
-    private sealed record Pushed(TerminalStatus Status, DateTimeOffset At);
+    private sealed record Pushed(SessionStatus Status, DateTimeOffset At);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account {Account} gets a push for terminal {Terminal}, state {State}, sound {Sound}, because {Reason}")]
     private static partial void Decided(ILogger logger, Guid account, Guid terminal, string? state, bool sound, string reason);

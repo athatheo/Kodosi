@@ -114,7 +114,7 @@ public sealed class PushTokenTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, await SendAsync(carol, HttpMethod.Put, new { platform = "apns", token = kept, environment = "development" }));
 
         var delivery = app.Services.GetRequiredService<PushDelivery>();
-        var status = new TerminalStatus("claude", "done", Attention: true);
+        var status = new SessionStatus("claude", "done", Attention: true);
         foreach (var actor in new[] { alice, bob, carol })
             await delivery.DeliverAsync(new PushNotice(actor.Fixture.UserId, [], new PushAlert(Guid.CreateVersion7(), status, false, 0)), ct);
 
@@ -135,7 +135,7 @@ public sealed class PushTokenTests(PostgresFixture postgres)
         var delivery = new PushDelivery(app.Services.GetRequiredService<IServiceScopeFactory>(), app.Services.GetRequiredService<PushSettings>(),
             new PushClients(apple), clock, NullLogger<PushDelivery>.Instance);
         var (owner, device) = (alice.Fixture.UserId, alice.Fixture.DeviceId);
-        var status = new TerminalStatus("claude", "blocked", Attention: true);
+        var status = new SessionStatus("claude", "blocked", Attention: true);
         var (first, second) = (Guid.CreateVersion7(), Guid.CreateVersion7());
         async Task<string?> SentAsync(PushNotice notice)
         {
@@ -145,7 +145,7 @@ public sealed class PushTokenTests(PostgresFixture postgres)
             var sent = apple.Sent[^1];
             return $"{sent.Headers["apns-push-type"]} {sent.Headers["apns-priority"]} {sent.Body}";
         }
-        PushedTerminal[] Listed(Guid[] terminals) => [.. terminals.Select(terminal => new PushedTerminal(terminal, status))];
+        PushedSession[] Listed(Guid[] terminals) => [.. terminals.Select(terminal => new PushedSession(terminal, status))];
         PushNotice Alert(params Guid[] terminals) => new(owner, Listed(terminals), new PushAlert(terminals[0], status, true, terminals.Length));
         PushNotice Left(params Guid[] terminals) => new(owner, Listed(terminals));
         const string Cleared = """alert 10 {"aps":{"badge":0}}""";

@@ -406,7 +406,7 @@ public sealed class DeviceTests(PostgresFixture postgres)
         var keys = JsonSerializer.SerializeToElement(await store.Projects.RecipientKeysAsync(owner.User.Id, owner.User.Id, ct), TestJson.Options);
         Assert.Equal(recovery.DeviceId, Assert.Single(keys.EnumerateArray()).GetProperty("deviceId").GetString());
         var challenge = JsonSerializer.SerializeToElement(store.Devices.CreateChallenge(owner.User.Id), TestJson.Options).GetProperty("challengeId").GetGuid();
-        var session = await Assert.ThrowsAsync<ApiException>(() => store.Devices.OpenSessionAsync(owner.User.Id,
+        var session = await Assert.ThrowsAsync<ApiException>(() => store.Devices.OpenDeviceSessionAsync(owner.User.Id,
             new(recovery.DeviceId, challenge, Convert.ToBase64String(new byte[IdentityWireFormat.MlDsa65SignatureLength])), ct));
         Assert.Equal(403, session.Status);
         Assert.Contains("recovery key", session.Message);

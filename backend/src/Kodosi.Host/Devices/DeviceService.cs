@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kodosi.Devices;
 
-public sealed partial class DeviceService(KodosiDbContext db, ConnectionDirectory connections, DeviceSessions sessions, TimeProvider clock,
+public sealed partial class DeviceService(KodosiDbContext db, ConnectionDirectory connections, DeviceSessions deviceSessions, TimeProvider clock,
     PlanCatalog plans)
 {
     public async Task<ApprovedDevice> RequireDeviceAsync(Guid userId, string deviceId, CancellationToken ct, bool allowExpiredList = false)
@@ -49,27 +49,27 @@ public sealed partial class DeviceService(KodosiDbContext db, ConnectionDirector
     public async Task<ApprovedDevice> RequireProofAsync(HttpContext context, Guid userId, CancellationToken ct, bool allowExpiredList = false)
     {
         var deviceId = context.Request.Headers["X-Kodosi-Device-Id"].ToString();
-        if (!sessions.Holds(userId, deviceId, context.Request.Headers["X-Kodosi-Device-Session"]))
+        if (!deviceSessions.Holds(userId, deviceId, context.Request.Headers["X-Kodosi-Device-Session"]))
             throw new ApiException(428, "A device session is required.");
         return await RequireDeviceAsync(userId, deviceId, ct, allowExpiredList);
     }
 
     public object CreateChallenge(Guid userId)
     {
-        var challenge = sessions.NewChallenge(userId);
+        var challenge = deviceSessions.NewChallenge(userId);
         return new { challengeId = challenge.Id, challengeBytes = Convert.ToBase64String(challenge.Bytes) };
     }
 
-    public async Task<object> OpenSessionAsync(Guid userId, OpenDeviceSession request, CancellationToken ct)
+    public async Task<object> OpenDeviceSessionAsync(Guid userId, OpenDeviceSession request, CancellationToken ct)
     {
         var deviceId = DeviceIdRules.Require(request.DeviceId);
-        var challenge = sessions.ConsumeChallenge(userId, request.ChallengeId);
+        var challenge = deviceSessions.ConsumeChallenge(userId, request.ChallengeId);
         var device = await RequireDeviceAsync(userId, deviceId, ct, allowExpiredList: true);
         if (IsRecoveryId(deviceId)) throw ApiException.Forbidden("A recovery key cannot open a device session.");
         var signature = Limits.Base64(request.Signature, "Device signature", IdentityWireFormat.MlDsa65SignatureLength);
         if (!SignatureVerifier.Verify(device.SigningPublicKey, Proofs.DeviceSession(userId, deviceId, request.ChallengeId, challenge), signature))
             throw ApiException.Forbidden("Invalid device proof.");
-        return new { session = sessions.Open(userId, deviceId) };
+        return new { session = deviceSessions.Open(userId, deviceId) };
     }
 
     private static (byte[] Cert, byte[] CertSig, byte[] List, byte[] ListSig) SignedParts(string certificate, string certificateSignature, string list, string listSignature) =>
@@ -87,7 +87,7 @@ public sealed partial class DeviceService(KodosiDbContext db, ConnectionDirector
                 && existing.CertificateSignature.AsSpan().SequenceEqual(certSig)) return null;
             throw ApiException.Conflict("This device identity is already registered.");
         }
-        var challenge = sessions.ConsumeChallenge(userId, request.ChallengeId);
+        var challenge = deviceSessions.ConsumeChallenge(userId, request.ChallengeId);
         var signingKey = Limits.Base64(request.SigningPublicKey, "Signing key", IdentityWireFormat.MlDsa65PublicKeyLength);
         var pop = Limits.Base64(request.PopSignature, "Possession signature", IdentityWireFormat.MlDsa65SignatureLength);
         if (!SignatureVerifier.Verify(signingKey, Proofs.Tagged(DomainTags.DevicePopV1, challenge), pop))
@@ -149,7 +149,7 @@ public sealed partial class DeviceService(KodosiDbContext db, ConnectionDirector
         var affected = removed.Count == 0 ? [] : await InvalidateUserSessionsAsync(userId, removed, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        foreach (var device in removed) { sessions.Remove(userId, device.Id); connections.RemoveDevice(userId, device.Id); }
+        foreach (var device in removed) { deviceSessions.Remove(userId, device.Id); connections.RemoveDevice(userId, device.Id); }
         await PublishSessionChangesAsync(userId, affected, removed, ct);
         connections.Notify([userId], "devices");
         await ProjectMembership.NotifyProjectsOfAsync(db, connections, userId, ct);
@@ -160,7 +160,7 @@ public sealed partial class DeviceService(KodosiDbContext db, ConnectionDirector
         if (callerId == userId) return;
         var (first, second) = Friends.FriendService.Pair(callerId, userId);
         if (await db.Friendships.AnyAsync(x => x.FirstUserId == first && x.SecondUserId == second && x.Accepted, ct)) return;
-        var people = TerminalAccess.People(db);
+        var people = SessionAccess.People(db);
         if (await db.Sessions.AnyAsync(s => !s.Ended
                 && ((s.OwnerUserId == userId && people.Any(p => p.SessionId == s.Id && p.UserId == callerId))
                     || (s.OwnerUserId == callerId && people.Any(p => p.SessionId == s.Id && p.UserId == userId))), ct))
@@ -219,10 +219,10 @@ public sealed partial class DeviceService(KodosiDbContext db, ConnectionDirector
     private async Task PublishSessionChangesAsync(Guid userId, List<Session> affected, IReadOnlyCollection<Device> removed, CancellationToken ct)
     {
         var gone = removed.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
-        await TerminalAccess.RevokeAsync(db, connections, affected, ct, (user, device) => user != userId || !gone.Contains(device));
+        await SessionAccess.RevokeAsync(db, connections, affected, ct, (user, device) => user != userId || !gone.Contains(device));
         var ended = affected.Where(x => x.Ended).Select(x => x.Id).ToArray();
         if (ended.Length == 0) return;
-        connections.Notify((await TerminalAccess.PeopleAsync(db, ended, ct)).SelectMany(x => x).Append(userId), "sessions");
+        connections.Notify((await SessionAccess.PeopleAsync(db, ended, ct)).SelectMany(x => x).Append(userId), "sessions");
     }
 
     private static Certificate CertificateWire(IdentityDevice device) => new(Convert.ToBase64String(device.Certificate), Convert.ToBase64String(device.CertificateSignature));

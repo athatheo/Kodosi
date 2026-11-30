@@ -202,7 +202,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, online.GetProperty("status").ValueKind);
 
         var status = new { program = "claude", state = "blocked", kind = "permission", attention = true };
-        clock.Advance(Kodosi.TerminalConnections.TerminalPresence.Spacing);
+        clock.Advance(Kodosi.TerminalConnections.SessionPresence.Spacing);
         await SendAsync(host, new { type = "status", sessionId = id, incarnationId = incarnation, status });
         var heard = (await TerminalAsync(viewer)).GetProperty("status");
         Assert.Equal("permission", heard.GetProperty("kind").GetString());
@@ -212,7 +212,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         Assert.False(listed.TryGetProperty("attention", out _));
         Assert.True((await CallAsync(owner, HttpMethod.Get, $"/api/sessions/{id}")).GetProperty("status").GetProperty("attention").GetBoolean());
 
-        clock.Advance(Kodosi.TerminalConnections.TerminalPresence.Spacing);
+        clock.Advance(Kodosi.TerminalConnections.SessionPresence.Spacing);
         await host.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, ct);
         var offline = await TerminalAsync(viewer);
         Assert.False(offline.GetProperty("online").GetBoolean());
@@ -355,7 +355,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         foreach (var state in new[] { "working", "blocked", "idle" })
             await SendAsync(host, new { type = "status", sessionId = id, incarnationId = incarnation, status = new { program = "claude", state } });
         var newest = await TerminalAsync();
-        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(hosted) >= Kodosi.TerminalConnections.TerminalPresence.Spacing);
+        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(hosted) >= Kodosi.TerminalConnections.SessionPresence.Spacing);
         Assert.Equal("idle", newest.GetProperty("status").GetProperty("state").GetString());
         Assert.Equal("claude", newest.GetProperty("status").GetProperty("program").GetString());
     }

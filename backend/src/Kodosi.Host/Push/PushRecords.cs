@@ -16,7 +16,7 @@ internal sealed partial class PushRecords(IServiceScopeFactory scopes, ILogger<P
                           join session in db.Sessions on push.SessionId equals session.Id
                           where !session.Ended
                           select new PushRecord(session.OwnerUserId, push.SessionId,
-                              new TerminalStatus(push.Program, push.State, push.Kind, push.Account, true), push.At))
+                              new SessionStatus(push.Program, push.State, push.Kind, push.Account, true), push.At))
                 .ToListAsync(ct);
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
