@@ -7,8 +7,10 @@ const LICENSES = "licenses.md";
 
 // pdf.js loads these by name at run time, so they keep their names under pdfjs/: the CMaps of
 // Chinese, Japanese and Korean text, the Symbol and Dingbats fonts that it never takes from the
-// system, and the JavaScript decoders of JBIG2, CCITT and JPEG 2000 images. Their licenses go into
-// the licenses that the apps show.
+// system, the WebAssembly decoders of JBIG2, CCITT and JPEG 2000 images, and qcms for ICC colour
+// profiles. Lockdown Mode on Apple's systems turns WebAssembly off, so the decoders' JavaScript
+// versions come along for pdf.js to fall back to. Their licenses go into the licenses that the
+// apps show.
 const PDFJS_DATA = [
   { name: "CMaps", identifier: "BSD-3-Clause", files: ["cmaps"], licenses: ["cmaps/LICENSE"] },
   {
@@ -20,14 +22,20 @@ const PDFJS_DATA = [
   {
     name: "JBIG2 decoder",
     identifier: "BSD-3-Clause AND Apache-2.0",
-    files: ["wasm/jbig2_nowasm_fallback.js"],
+    files: ["wasm/jbig2.wasm", "wasm/jbig2_nowasm_fallback.js"],
     licenses: ["wasm/LICENSE_JBIG2", "wasm/LICENSE_PDFJS_JBIG2"],
   },
   {
     name: "OpenJPEG decoder",
     identifier: "BSD-2-Clause",
-    files: ["wasm/openjpeg_nowasm_fallback.js"],
+    files: ["wasm/openjpeg.wasm", "wasm/openjpeg_nowasm_fallback.js"],
     licenses: ["wasm/LICENSE_OPENJPEG", "wasm/LICENSE_PDFJS_OPENJPEG"],
+  },
+  {
+    name: "qcms",
+    identifier: "MIT",
+    files: ["wasm/qcms_bg.wasm"],
+    licenses: ["wasm/LICENSE_QCMS", "wasm/LICENSE_PDFJS_QCMS"],
   },
 ];
 

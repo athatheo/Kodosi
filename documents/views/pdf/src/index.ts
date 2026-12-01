@@ -41,9 +41,6 @@ const LOADING = {
   cMapUrl: new URL("cmaps/", DATA).href,
   standardFontDataUrl: new URL("standard_fonts/", DATA).href,
   wasmUrl: new URL("wasm/", DATA).href,
-  // The apps' content security policy for the views forbids compiling WebAssembly, so pdf.js
-  // decodes JBIG2, CCITT and JPEG 2000 images with its JavaScript decoders.
-  useWasm: false,
 };
 
 interface Page {
