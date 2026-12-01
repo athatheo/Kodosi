@@ -66,6 +66,7 @@ public:
     Q_INVOKABLE void leave();
     Q_INVOKABLE void acceptInvitation(const QString& id);
     Q_INVOKABLE void declineInvitation(const QString& id);
+    Q_INVOKABLE void markUnread(const QString& projectId, bool unread);
 
 signals:
     void busyChanged();
@@ -94,10 +95,12 @@ private:
     QHash<QString, QVariantMap> m_presentations;
     QHash<QString, QVariantMap> m_contents;
     QHash<QString, quint64> m_seen;
+    QString m_reading;
     void completeAction(const QString& projectId, const QString& action, const QVariantMap& submitted);
     void applyContent(const QJsonObject& content);
     bool watching(const QString& projectId) const;
-    void see(const QString& projectId);
+    // A project chat marked unread while it shows stays unread until the person looks at it again.
+    void see(const QString& projectId, bool startedReading);
     void seeSection();
     bool m_catalogTruncated = false;
 

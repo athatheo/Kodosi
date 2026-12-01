@@ -16,7 +16,7 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129035012_KeepNotesProjects";
+    public override string LastMigrationId => "20261130090327_MarkUnread";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -664,6 +664,36 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("terminal_pushes");
             });
 
+        modelBuilder.Entity("Kodosi.Data.UnreadConversation", b =>
+            {
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ProjectId", "UserId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("unread_conversations");
+            });
+
+        modelBuilder.Entity("Kodosi.Data.UnreadSession", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("UserId", "SessionId");
+
+                b.HasIndex("SessionId");
+
+                b.ToTable("unread_sessions");
+            });
+
         modelBuilder.Entity("Kodosi.Data.User", b =>
             {
                 b.Property<Guid>("Id")
@@ -952,6 +982,36 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Kodosi.Data.Session", null)
                     .WithOne()
                     .HasForeignKey("Kodosi.Data.TerminalPush", "SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Kodosi.Data.UnreadConversation", b =>
+            {
+                b.HasOne("Kodosi.Data.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Kodosi.Data.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Kodosi.Data.UnreadSession", b =>
+            {
+                b.HasOne("Kodosi.Data.Session", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Kodosi.Data.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

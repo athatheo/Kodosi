@@ -18,10 +18,12 @@ public sealed class KodosiDbContext(DbContextOptions<KodosiDbContext> options) :
     public DbSet<TerminalPush> TerminalPushes => Set<TerminalPush>();
     public DbSet<SessionMember> SessionMembers => Set<SessionMember>();
     public DbSet<HiddenSession> HiddenSessions => Set<HiddenSession>();
+    public DbSet<UnreadSession> UnreadSessions => Set<UnreadSession>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
     public DbSet<ProjectInvitation> ProjectInvitations => Set<ProjectInvitation>();
     public DbSet<ClearedConversation> ClearedConversations => Set<ClearedConversation>();
+    public DbSet<UnreadConversation> UnreadConversations => Set<UnreadConversation>();
 
     public DbSet<ProjectRecipientKey> ProjectRecipientKeys => Set<ProjectRecipientKey>();
     public DbSet<ProjectKeyState> ProjectKeyStates => Set<ProjectKeyState>();
@@ -151,6 +153,13 @@ public sealed class KodosiDbContext(DbContextOptions<KodosiDbContext> options) :
             e.HasOne<Session>().WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+        model.Entity<UnreadSession>(e =>
+        {
+            e.ToTable("unread_sessions"); e.HasKey(x => new { x.UserId, x.SessionId });
+            e.HasIndex(x => x.SessionId);
+            e.HasOne<Session>().WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
         model.Entity<Project>(e =>
         {
             e.ToTable("projects"); e.HasKey(x => x.Id);
@@ -168,6 +177,12 @@ public sealed class KodosiDbContext(DbContextOptions<KodosiDbContext> options) :
         model.Entity<ClearedConversation>(e =>
         {
             e.ToTable("cleared_conversations"); e.HasKey(x => new { x.ProjectId, x.UserId });
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<UnreadConversation>(e =>
+        {
+            e.ToTable("unread_conversations"); e.HasKey(x => new { x.ProjectId, x.UserId });
             e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });

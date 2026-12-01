@@ -1,6 +1,6 @@
 {
-  "apiContractVersion": 38,
-  "oldestApiContractVersion": 35,
+  "apiContractVersion": 39,
+  "oldestApiContractVersion": 39,
   "authContractVersion": 1,
   "compatibility": {
     "range": "the server serves each client whose apiContractVersion is from oldestApiContractVersion to apiContractVersion, and whose authContractVersion is equal",
@@ -69,7 +69,8 @@
     "offlineExpiry": false,
     "missingRecovery": "current hosting device may republish same still-live incarnation with owner-only access",
     "status": "GET /api/sessions and GET /api/sessions/{id} give the newest status of a terminal while its host is connected, or null (terminalStatus in terminal-connections.json)",
-    "restoredFrom": "POST /api/sessions takes the ID of the terminal that the host started again as this one, or null, and GET /api/sessions and GET /api/sessions/{id} give it; a viewer moves an open view to it only when the owner and the hosting device are the same"
+    "restoredFrom": "POST /api/sessions takes the ID of the terminal that the host started again as this one, or null, and GET /api/sessions and GET /api/sessions/{id} give it; a viewer moves an open view to it only when the owner and the hosting device are the same",
+    "unread": "PUT /api/sessions/{id}/unread marks a terminal that the person can use unread for that person on all of their devices, and DELETE /api/sessions/{id}/unread takes the mark back; each change tells the devices of the person with {type: changed, surface: sessions}; GET /api/sessions and GET /api/sessions/{id} give markedUnread for the person who asks, and a device takes the mark back when its person looks at the terminal; a terminal that its host starts again as restoredFrom keeps the marks of the one that it replaces, and a person's mark ends with their access to the terminal"
   },
   "terminalProject": {
     "choice": "PUT /api/sessions/{id}/project takes {incarnationId, projectId, choice: {deviceId, sequence, signature, history}}: the calling device signs with ML-DSA-65 kodosi-terminal-room-v2 and the length-prefixed owner account id, terminal id, incarnation id, project id (empty for no project), history (the lowercase hex SHA-256 of the body of the newest key state of the project that the device read, empty for no project), 8-byte big-endian sequence and its own device id; the server refuses a history that is not the one of its newest key state of the project",
@@ -203,6 +204,8 @@
       "PUT /api/sessions/{id}/members",
       "DELETE /api/sessions/{id}/members/me",
       "PUT /api/sessions/{id}/hidden",
+      "PUT /api/sessions/{id}/unread",
+      "DELETE /api/sessions/{id}/unread",
       "PUT /api/sessions/{id}/close-request",
       "DELETE /api/sessions/{id}/close-request"
     ],
@@ -224,7 +227,9 @@
       "PUT /api/projects/{id}/keys",
       "GET /api/projects/{id}/content",
       "PUT /api/projects/{id}/content/{itemId}",
-      "PUT /api/projects/{id}/cleared"
+      "PUT /api/projects/{id}/cleared",
+      "PUT /api/projects/{id}/unread",
+      "DELETE /api/projects/{id}/unread"
     ],
     "push": [
       "PUT /api/me/push-token",
@@ -251,6 +256,7 @@
     "membership": "signed project state commits member identities: those of the people of the project, and of members of the state before it whose accounts were deleted; removal rotates the content key, and when the person who left made that key, the next member device that writes or checks the project rotates it again; a member whose identity is not available keeps the last identity in the state; only the owner gives a member a new identity, with new keys; the relay holds no plaintext key",
     "content": "versioned message, task and repository records; each write takes the next project sequence, and a device reads the items after the sequence that it has; a message keeps the position of its first write, and only its author writes its next version, which deletes it; compare expected version on updates; GET /api/projects/{id}/content?before= gives the newest messages before a position",
     "cleared": "PUT /api/projects/{id}/cleared {position} hides the messages up to that position, at most the project sequence, from the person who sends it on all of their devices; the position only rises, each content page gives the person's clearedPosition and leaves out their cleared messages, and leaving the project forgets it",
+    "unread": "PUT /api/projects/{id}/unread marks the conversation unread for the person who sends it on all of their devices, and DELETE /api/projects/{id}/unread takes the mark back; each change tells the devices of the person with {type: changed, surface: projects, projectId}; GET /api/projects gives markedUnread with each project, a device takes the mark back when its person reads the conversation, and leaving the project forgets it",
     "changes": "the device connection gets {type: changed, surface: projectContent, projectId, sequence} after a content write and {type: changed, surface: projectContent, projectId} after new project keys, and the devices of a person after that person clears the conversation; it gets {type: changed, surface: projects, projectId} after a change of the project, its members, or the devices of a member; a device then reads only that project and only the items after the sequence that it has; it checks the identities and project keys of the members when it connects, when the members or their devices change, and when it uses a project whose last check is older than 5 minutes",
     "space": "with a ProjectBytes limit, the server counts the body and signature bytes of the items of each project; when a write goes past the limit, it deletes the oldest messages, and each content page then gives historyTrimmed: true; when only tasks and repositories are left, it refuses the write with the limit project-data",
     "limits": {

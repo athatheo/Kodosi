@@ -53,6 +53,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
                           {
                               Session = session, OwnerName = owner.DisplayName, ProjectName = project == null ? null : project.Name,
                               Hidden = db.HiddenSessions.Any(x => x.SessionId == session.Id && x.UserId == viewer),
+                              MarkedUnread = db.UnreadSessions.Any(x => x.SessionId == session.Id && x.UserId == viewer),
                           })
             .Take(most).ToListAsync(ct);
         var people = await SessionAccess.PeopleAsync(db, rows.Select(x => x.Session.Id).ToArray(), ct);
@@ -66,7 +67,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
                 session.ProjectSignature is { } signature ? new ProjectChoice(session.ProjectDeviceId!, Convert.ToBase64String(signature), session.ProjectHistory ?? "") : null,
                 row.Hidden && !online,
                 session.CloseSignature is { } closing ? new CloseRequest(session.CloseUserId!.Value, session.CloseDeviceId!, Convert.ToBase64String(closing)) : null,
-                session.RestoredFrom);
+                session.RestoredFrom, row.MarkedUnread);
         }).ToList();
     }
 
@@ -107,7 +108,12 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
             ExpiresAt = now + EndedRecordLife,
             CreatedAt = now
         };
-        db.Sessions.Add(session); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
+        db.Sessions.Add(session);
+        if (body.RestoredFrom is { } replaced)
+            db.UnreadSessions.AddRange(await db.UnreadSessions
+                .Where(x => x.SessionId == replaced && db.Sessions.Any(s => s.Id == replaced && s.OwnerUserId == userId && s.HostDeviceId == device.Id))
+                .Select(x => new UnreadSession { UserId = x.UserId, SessionId = body.Id }).ToListAsync(ct));
+        await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return await DescribeAndNotifyAsync(session, ct);
     }
 
@@ -215,6 +221,16 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         connections.Notify(users, "sessions");
     }
 
+    public async Task MarkUnreadAsync(Guid id, Guid userId, bool unread, CancellationToken ct)
+    {
+        await AuthorizedAsync(id, userId, ct);
+        var changed = unread
+            ? await db.Database.ExecuteSqlAsync(
+                $"INSERT INTO unread_sessions (\"UserId\", \"SessionId\") VALUES ({userId}, {id}) ON CONFLICT DO NOTHING", ct)
+            : await db.UnreadSessions.Where(x => x.SessionId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
+        if (changed > 0) connections.Notify([userId], "sessions");
+    }
+
     public async Task RequestCloseAsync(Guid id, Guid userId, ApprovedDevice device, RequestClose body, CancellationToken ct)
     {
         var session = await AuthorizedAsync(id, userId, ct); Incarnation(session, body.IncarnationId);
@@ -292,7 +308,8 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
 
     public sealed record SessionDto(Guid Id, Guid IncarnationId, string Name, Guid OwnerUserId, string OwnerName,
         string HostDeviceId, string HostName, Guid? ProjectId, string? ProjectName, Guid[] SharedWith, long AuthorizationRevision, bool HostOnline,
-        SessionStatus? Status, long ProjectSequence, ProjectChoice? ProjectChoice, bool Hidden, CloseRequest? CloseRequest, Guid? RestoredFrom);
+        SessionStatus? Status, long ProjectSequence, ProjectChoice? ProjectChoice, bool Hidden, CloseRequest? CloseRequest, Guid? RestoredFrom,
+        bool MarkedUnread);
     public sealed record ProjectChoice(string DeviceId, string Signature, string History);
     public sealed record CloseRequest(Guid UserId, string DeviceId, string Signature);
     public sealed record CreateSession(Guid Id, Guid IncarnationId, string Name, string HostDeviceId, string HostName, Guid? ProjectId,

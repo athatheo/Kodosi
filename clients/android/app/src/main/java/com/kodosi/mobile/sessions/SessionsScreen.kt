@@ -55,7 +55,6 @@ import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.DarkColors
 import com.kodosi.mobile.ui.HelperMarks
-import com.kodosi.mobile.ui.KodosiCard
 import com.kodosi.mobile.ui.KodosiField
 import com.kodosi.mobile.ui.KodosiSpinner
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -65,6 +64,7 @@ import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.Still
+import com.kodosi.mobile.ui.UnreadMarkCard
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
@@ -177,7 +177,8 @@ fun SessionsScreen(
                                 summaryFirst = summaryFirst,
                                 showsFolder = false,
                                 onClick = { open(session.id) },
-                                modifier = Modifier.animateItem(fade(), snappy(), fade()).padding(vertical = 5.dp)
+                                modifier = Modifier.animateItem(fade(), snappy(), fade()).padding(vertical = 5.dp),
+                                markUnread = { store.markUnread(session.id, it) }
                             )
                         }
                     }
@@ -282,11 +283,12 @@ fun SessionCard(
     summaryFirst: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showsFolder: Boolean = true
+    showsFolder: Boolean = true,
+    markUnread: ((unread: Boolean) -> Unit)? = null
 ) {
     val colors = KodosiTheme.colors
     val sign = session.sign()
-    KodosiCard(modifier.fillMaxWidth(), onClick = onClick) {
+    UnreadMarkCard(session.unseen, markUnread, onClick, modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 10.dp)

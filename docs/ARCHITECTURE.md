@@ -135,6 +135,14 @@ device they're actively using:
 5. Opening the session on any device clears the flag on the host, dismisses the notification
    everywhere, and prevents re-notifying for that state.
 
+A person can also mark a session or a project chat unread, or read. The backend keeps these marks
+per person, as it keeps the cleared watermark of a chat, and tells the person's devices when one
+changes; they never notify. Each device shows a marked session as unseen and a marked project as
+unread, and takes the mark back when the person looks at the session or starts reading the chat
+there. A look that was already going on when the mark came does not count, so what the person marks
+while it is on screen stays unread until they look at it again. Marking a session read also clears
+the host's unseen flag, as opening it does.
+
 ### Remote host calls
 
 A device can open an end-to-end encrypted channel to the host of another computer belonging to the

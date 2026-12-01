@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 124;
+pub const VERSION: u32 = 125;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// A notes view sends one page or one day per frame.
@@ -558,6 +558,15 @@ pub enum Command {
         session_id: String,
         face: crate::terminal::TerminalFace,
     },
+    /// The person marks a session unread, or read, on all of their devices.
+    #[serde(rename = "session.unread")]
+    MarkSession {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        unread: bool,
+    },
     #[serde(rename = "session.attachProject")]
     AttachSession {
         #[serde(rename = "requestId")]
@@ -757,6 +766,9 @@ pub enum Command {
         #[serde(rename = "projectId")]
         project_id: String,
     },
+    /// The person read the chat up to `position`. An app sends it when a look at the chat
+    /// starts, with `looking`, which also takes back the person's unread mark, and for each new
+    /// message while the look goes on.
     #[serde(rename = "project.seen")]
     SeeProject {
         #[serde(rename = "requestId")]
@@ -764,6 +776,16 @@ pub enum Command {
         #[serde(rename = "projectId")]
         project_id: String,
         position: u64,
+        looking: bool,
+    },
+    /// The person marks a project's chat unread, or read, on all of their devices.
+    #[serde(rename = "project.unread")]
+    MarkProject {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "projectId")]
+        project_id: String,
+        unread: bool,
     },
     #[serde(rename = "project.invite")]
     InviteProject {
@@ -1113,6 +1135,8 @@ pub struct ResizeIdentity {
 )]
 pub struct SessionEntry {
     pub attention: bool,
+    /// The person marked the session unread: an app shows it as unseen, and it never notifies.
+    pub unread: bool,
     pub connected_users: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
@@ -2532,6 +2556,7 @@ impl Command {
             Self::LeaveSession { .. } => "session.leave",
             Self::HideSession { .. } => "session.hide",
             Self::PickFace { .. } => "session.face",
+            Self::MarkSession { .. } => "session.unread",
             Self::AttachSession { .. } => "session.attachProject",
             Self::AnswerSharing { .. } => "sharing.answer",
             Self::ActInProject { .. } => "project.act",
@@ -2557,6 +2582,7 @@ impl Command {
             Self::RenameProject { .. } => "project.rename",
             Self::DeleteProject { .. } => "project.delete",
             Self::SeeProject { .. } => "project.seen",
+            Self::MarkProject { .. } => "project.unread",
             Self::OpenProject { .. } => "project.open",
             Self::InviteProject { .. } => "project.invite",
             Self::AcceptProject { .. } => "project.invitation.accept",
@@ -2699,6 +2725,7 @@ impl Command {
             | Self::LeaveSession { request_id, .. }
             | Self::HideSession { request_id, .. }
             | Self::PickFace { request_id, .. }
+            | Self::MarkSession { request_id, .. }
             | Self::AttachSession { request_id, .. }
             | Self::AnswerSharing { request_id, .. }
             | Self::ActInProject { request_id, .. }
@@ -2724,6 +2751,7 @@ impl Command {
             | Self::RenameProject { request_id, .. }
             | Self::DeleteProject { request_id, .. }
             | Self::SeeProject { request_id, .. }
+            | Self::MarkProject { request_id, .. }
             | Self::OpenProject { request_id, .. }
             | Self::InviteProject { request_id, .. }
             | Self::AcceptProject { request_id, .. }
@@ -2782,6 +2810,7 @@ impl Command {
             | Self::LeaveSession { session_id, .. }
             | Self::HideSession { session_id, .. }
             | Self::PickFace { session_id, .. }
+            | Self::MarkSession { session_id, .. }
             | Self::AttachSession { session_id, .. }
             | Self::CanvasShow { session_id, .. }
             | Self::CanvasBrowse { session_id, .. }
@@ -2878,6 +2907,7 @@ impl Command {
             | Self::OpenProject { project_id, .. }
             | Self::ShowProject { project_id, .. }
             | Self::SeeProject { project_id, .. }
+            | Self::MarkProject { project_id, .. }
             | Self::LeaveProject { project_id, .. } => {
                 parse_id(project_id)?;
             }
@@ -3709,7 +3739,9 @@ pub(crate) mod tests {
             json!({"type":"sharing.answer","requestId":ID,"approvalId":ID,"allow":true}),
             json!({"type":"session.hide","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID}),
             json!({"type":"session.face","requestId":ID,"sessionId":ID,"face":"chat"}),
+            json!({"type":"session.unread","requestId":ID,"sessionId":ID,"unread":true}),
             json!({"type":"project.create","requestId":ID,"name":"Release"}),
+            json!({"type":"project.unread","requestId":ID,"projectId":ID,"unread":false}),
             json!({"type":"project.rename","requestId":ID,"projectId":ID,"name":"Renamed"}),
             json!({"type":"provider.discoverConversations","requestId":ID,"provider":"claude","workingDirectory":DIRECTORY}),
             json!({"type":"provider.readConversation","requestId":ID,"provider":"copilot","workingDirectory":DIRECTORY,"nativeConversationId":ID,"beforeByte":123,"limit":2,"maxBytes":4096}),

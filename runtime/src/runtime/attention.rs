@@ -83,11 +83,7 @@ struct Client {
 
 impl Attention {
     pub(super) fn marked(&self, id: &str) -> bool {
-        self.kept.get(id).is_some_and(Kept::marked)
-            || self
-                .reported
-                .get(id)
-                .is_some_and(|reported| reported.marked)
+        self.kept.get(id).is_some_and(Kept::marked) || self.reported_marked(id)
     }
 
     pub(super) fn signed(&self, id: &str) -> bool {
@@ -162,17 +158,27 @@ impl Attention {
     pub(super) fn look(&mut self, watched: &BTreeSet<String>) -> bool {
         let mut ended = false;
         for id in watched {
-            if let Some(kept) = self.kept.get_mut(id) {
-                ended |= kept.end_by_look();
-            }
-            ended |= self.local.remove(id);
+            ended |= self.look_at(id);
         }
         ended
+    }
+
+    /// A look at the terminal on this device, also when the person marks it read here. A mark
+    /// that the host of another computer keeps ends only when that host hears of the look.
+    pub(super) fn look_at(&mut self, id: &str) -> bool {
+        let kept = self.kept.get_mut(id).is_some_and(Kept::end_by_look);
+        self.local.remove(id) || kept
     }
 
     #[cfg(feature = "host")]
     pub(super) fn seen_elsewhere(&mut self, id: &str) -> bool {
         self.kept.get_mut(id).is_some_and(Kept::end_by_look)
+    }
+
+    pub(super) fn reported_marked(&self, id: &str) -> bool {
+        self.reported
+            .get(id)
+            .is_some_and(|reported| reported.marked)
     }
 
     pub(super) fn mark_here(&mut self, id: &str) {

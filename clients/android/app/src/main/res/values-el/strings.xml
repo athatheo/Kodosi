@@ -396,6 +396,8 @@
     <string name="close_session_message">Αυτό τερματίζει τη συνεδρία και τα προγράμματά της για όλους.</string>
     <string name="hide_session">Απόκρυψη μέχρι να συνδεθεί</string>
     <string name="leave_session">Αποχώρηση από τη συνεδρία</string>
+    <string name="mark_unread">Σήμανση ως μη αναγνωσμένο</string>
+    <string name="mark_read">Σήμανση ως αναγνωσμένο</string>
     <string name="paste">Επικόλληση</string>
     <string name="select_text">Επιλογή κειμένου</string>
     <string name="read_aloud">Ανάγνωση φωναχτά</string>

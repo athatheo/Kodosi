@@ -73,6 +73,7 @@ data class RuntimeSession(
     val message: String? = null,
     val projectName: String? = null,
     val attention: Boolean = false,
+    val unread: Boolean = false,
     val hidden: Boolean = false,
     val projectId: String? = null,
     val sharedWith: List<String> = emptyList(),

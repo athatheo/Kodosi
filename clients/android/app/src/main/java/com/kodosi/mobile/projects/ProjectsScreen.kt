@@ -49,7 +49,6 @@ import com.kodosi.mobile.ui.CheckRow
 import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.KodosiButton
-import com.kodosi.mobile.ui.KodosiCard
 import com.kodosi.mobile.ui.KodosiDialog
 import com.kodosi.mobile.ui.KodosiField
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -65,6 +64,7 @@ import com.kodosi.mobile.ui.ProjectMark
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.SectionTitle
 import com.kodosi.mobile.ui.StatusSign
+import com.kodosi.mobile.ui.UnreadMarkCard
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -127,7 +127,8 @@ fun ProjectsScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
                     terminals.sessions.filter { it.projectId == project.id },
                     state.snapshots[project.id],
                     project.ownerUserId == account.userId,
-                    project.unread || project.id in state.unread
+                    project.unread || project.id in state.unread,
+                    markUnread = { model.projects.markUnread(project.id, it) }
                 ) { open(project.id) }
             }
             if (state.truncated) {
@@ -151,11 +152,12 @@ private fun ProjectCard(
     snapshot: ProjectSnapshot?,
     own: Boolean,
     unread: Boolean,
+    markUnread: (unread: Boolean) -> Unit,
     open: () -> Unit
 ) {
     val colors = KodosiTheme.colors
     val last = snapshot?.messages?.lastOrNull()
-    KodosiCard(Modifier.fillMaxWidth(), onClick = open, radius = Radius.xl) {
+    UnreadMarkCard(unread, markUnread, open, Modifier.fillMaxWidth(), radius = Radius.xl) {
         Column(Modifier.padding(16.dp).heightIn(min = 132.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 ProjectMark(project.id, 44.dp)

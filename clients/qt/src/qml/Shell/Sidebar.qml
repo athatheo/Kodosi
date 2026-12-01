@@ -241,7 +241,7 @@ Item {
         readonly property var keys: projects || []
         readonly property int count: list.length + keys.length
         readonly property var urgentSession: waitingSession || list.find(entry => entry.asks) || null
-        readonly property var unseenSession: urgentSession ? null : (list.find(entry => Models.Sessions.attention.indexOf(entry.id) >= 0) || null)
+        readonly property var unseenSession: urgentSession ? null : (list.find(entry => Models.Sessions.unseen.indexOf(entry.id) >= 0) || null)
 
         spacing: 5
 
@@ -331,6 +331,15 @@ Item {
                 color: KodosiTheme.alpha(KodosiTheme.ink, !item.selected && (item.hovered || item.visualFocus) ? 0.06 : 0)
             }
         }
+    }
+
+    component UnreadMenuItem: KMenuItem {
+        id: unreadItem
+
+        property bool unread: false
+
+        text: unreadItem.unread ? qsTr("Mark as read") : qsTr("Mark as unread")
+        iconName: unreadItem.unread ? "answered" : "app-badge"
     }
 
     ColumnLayout {
@@ -481,7 +490,7 @@ Item {
                                 anchors.right: parent.right
                                 anchors.top: parent.top
                                 session: mark.session
-                                unseen: Models.Sessions.attention.indexOf(mark.session.id) >= 0
+                                unseen: Models.Sessions.unseen.indexOf(mark.session.id) >= 0
                                 size: 9
                                 backing: KodosiTheme.ground
                             }
@@ -966,6 +975,10 @@ Item {
                         }
 
                         onClicked: root.openProject(entry.id)
+                        T.ContextMenu.onRequested: position => {
+                            projectMenu.projectId = project.entry.id || ""
+                            projectMenu.popupFor(project, position)
+                        }
 
                         SessionDropArea {
                             anchors.fill: parent
@@ -1178,7 +1191,7 @@ Item {
                                 readonly property string sessionId: session.id || ""
                                 readonly property bool selected: root.selection === "terminal:" + sessionId
                                 readonly property bool staged: Models.DesktopState.stagedSessionIds.indexOf(sessionId) >= 0
-                                readonly property bool unseen: Models.Sessions.attention.indexOf(sessionId) >= 0
+                                readonly property bool unseen: Models.Sessions.unseen.indexOf(sessionId) >= 0
                                 readonly property bool renaming: root.renamingId === sessionId && sessionId.length > 0
                                 readonly property var viewers: (session.connectedUsers || []).filter(user => user !== Models.Account.userId)
                                 readonly property bool unreachable: session.kind === "remote" && !Models.Account.online && session.connectionState !== "blocked"
@@ -1564,6 +1577,17 @@ Item {
         KMenuItem { text: qsTr("Machine settings"); iconName: "menu"; onTriggered: root.machinesRequested(machineMenu.computer) }
     }
     KMenu {
+        id: projectMenu
+
+        property string projectId: ""
+
+        UnreadMenuItem {
+            unread: Models.Projects.unreadProjects.indexOf(projectMenu.projectId) >= 0
+            objectName: "sidebar.project.unread"
+            onTriggered: Models.Projects.markUnread(projectMenu.projectId, !unread)
+        }
+    }
+    KMenu {
         id: terminalMenu
 
         property string sessionId: ""
@@ -1575,6 +1599,11 @@ Item {
             iconName: "pin"
             objectName: "sidebar.terminal.pin"
             onTriggered: Models.DesktopState.togglePin(terminalMenu.sessionId)
+        }
+        UnreadMenuItem {
+            unread: Models.Sessions.unseen.indexOf(terminalMenu.sessionId) >= 0
+            objectName: "sidebar.terminal.unread"
+            onTriggered: Models.SessionActions.markUnread(terminalMenu.sessionId, !unread)
         }
         KMenuItem { text: qsTr("Rename"); iconName: "edit"; enabled: terminalMenu.session.isOwner === true; onTriggered: root.renamingId = terminalMenu.sessionId }
         KMenuItem { text: qsTr("Share…"); iconName: "share"; enabled: terminalMenu.session.isOwner === true; onTriggered: root.shareRequested(terminalMenu.sessionId) }

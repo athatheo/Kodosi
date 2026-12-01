@@ -85,7 +85,7 @@ final class SessionStore {
     }
 
     func sign(of session: RuntimeSession) -> StatusSign.Form? {
-        session.sign(unseen: session.attention)
+        session.sign(unseen: session.unseen)
     }
 
     func watch(_ sessionId: String, _ watching: Bool) {
@@ -200,6 +200,17 @@ final class SessionStore {
 
     func interrupt(_ session: RuntimeSession) {
         act("session.interrupt", on: session)
+    }
+
+    /// Marks the session unread, or read, on all of the person's devices.
+    func markUnread(_ session: RuntimeSession, _ unread: Bool) {
+        Task {
+            do {
+                _ = try await commands.request("session.unread", ["sessionId": .string(session.id), "unread": .bool(unread)])
+            } catch {
+                notices.show(error)
+            }
+        }
     }
 
     /// Lets the terminal's agent go on with the task that a restart cut off.

@@ -613,8 +613,11 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             host: Some(crate::HostKind::Background),
             visible: HashMap::new(),
             attention: attention::Attention::default(),
+            unread: unread::UnreadMarks::default(),
             project_latest: HashMap::new(),
             project_seen,
+            project_unread: unread::UnreadMarks::default(),
+            project_looked: BTreeSet::new(),
             faces,
             wakes,
         },
@@ -638,6 +641,7 @@ fn remote_session(id: Uuid, incarnation_id: Uuid) -> RemoteSession {
         status: None,
         hidden: false,
         restored_from: None,
+        marked_unread: false,
     }
 }
 
@@ -928,7 +932,8 @@ pub(super) fn listed_terminal(fields: Value) -> SessionEntry {
         "id": Uuid::nil(), "incarnationId": Uuid::nil(), "kind": "local", "name": "Build",
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
         "repository": false, "working": false, "sharedWith": [], "attention": false,
-        "connectedUsers": [], "hidden": false, "look": "dark", "shownFace": "terminal",
+        "unread": false, "connectedUsers": [], "hidden": false, "look": "dark",
+        "shownFace": "terminal",
     });
     if let (Some(entry), Value::Object(fields)) = (entry.as_object_mut(), fields) {
         entry.extend(fields);
@@ -2746,6 +2751,79 @@ async fn a_wait_that_its_person_saw_on_any_device_gets_no_mark_again_when_the_pe
     for terminal in [here_terminal, phone_terminal] {
         terminal.close().await.unwrap();
     }
+}
+
+#[cfg(all(unix, feature = "host"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_marked_read_loses_the_mark_that_its_computer_shares_with_the_other_devices() {
+    use crate::terminal::{ProgramState, Waiting};
+    let (mut runtime, storage) = registry_fixture();
+    let (id, terminal) = hosted(&mut runtime, storage.path()).await;
+    let mark = runtime.local[&id].publication(id).3;
+    reports_state(&mut runtime, id, ProgramState::Done);
+    assert!(
+        runtime
+            .attention
+            .settle(Instant::now() + Duration::from_secs(3), &BTreeSet::new())
+    );
+    runtime.publish_catalog();
+    assert_eq!(*mark.borrow(), Some(Waiting::Done));
+
+    runtime
+        .apply(&Command::MarkSession {
+            request_id: Uuid::now_v7().to_string(),
+            session_id: id.to_string(),
+            unread: false,
+        })
+        .unwrap();
+    assert_eq!(*mark.borrow(), None);
+    assert!(!runtime.entries()[0].attention);
+    terminal.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn what_the_person_marked_unread_on_another_device_shows_unread_here() {
+    let (mut runtime, _root) = registry_fixture();
+    runtime.network.assume_identity(crate::network::Identity {
+        user_id: "me".to_owned(),
+        device_id: "phone".to_owned(),
+        display_name: "Me".to_owned(),
+        enrolled: true,
+    });
+    runtime.scope.user = Some("me".to_owned());
+    let mut remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let (client, lifetime) = (Uuid::now_v7(), CancellationToken::new());
+    reports_presence(&mut runtime, (client, &lifetime), Presence::Kodosi);
+    show(&mut runtime, client, &lifetime, &[remote.id]);
+    remote.marked_unread = true;
+    runtime.replace_remotes(vec![remote.clone()]);
+    let entry = &runtime.entries()[0];
+    assert!(entry.unread && !entry.attention, "a mark never notifies");
+    assert_eq!(
+        runtime
+            .unread
+            .look(&runtime.watched(), Instant::now() + Duration::from_secs(1)),
+        [remote.id.to_string()],
+        "a mark that the first listing brings counts as made before the look"
+    );
+    remote.marked_unread = false;
+    runtime.replace_remotes(vec![remote]);
+    assert!(!runtime.entries()[0].unread);
+
+    let project = Uuid::now_v7().to_string();
+    let generation = runtime.network.generation();
+    runtime.network_event(BackendEvent {
+        generation,
+        user_id: Some("me".to_owned()),
+        event: json!({"type":"projects.snapshot","invitations":[],
+            "projects":[{"id":project,"name":"Release","ownerUserId":"me","markedUnread":true}]}),
+    });
+    let listed = &runtime.cached_events["projects.snapshot"]["projects"][0];
+    assert_eq!(listed["unread"], true);
+    assert!(
+        listed.get("markedUnread").is_none(),
+        "the apps get the mark only in unread"
+    );
 }
 
 #[tokio::test]

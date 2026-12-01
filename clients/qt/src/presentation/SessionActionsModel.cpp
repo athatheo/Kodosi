@@ -175,6 +175,12 @@ void SessionActionsModel::pickFace(const QString& id, const QString& face)
         QStringLiteral("session.face"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("face"), face } });
 }
 
+void SessionActionsModel::markUnread(const QString& id, bool unread)
+{
+    m_workspace.sendUntracked(
+        QStringLiteral("session.unread"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("unread"), unread } });
+}
+
 void SessionActionsModel::completeCreation(const QString& id, const QString& projectId, bool chat)
 {
     if (chat)

@@ -108,6 +108,10 @@ class SessionStore(private val commands: CommandSink) {
         )
     }
 
+    fun markUnread(sessionId: String, unread: Boolean) {
+        commands.perform("session.unread", fields("sessionId" to sessionId, "unread" to unread))
+    }
+
     fun disconnect(sessionId: String) {
         opening.remove(sessionId)
         openResults.update { it - sessionId }

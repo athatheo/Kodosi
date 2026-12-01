@@ -150,7 +150,7 @@ async fn a_sign_out_does_not_wait_for_a_remote_terminal_that_waits_for_the_devic
     let dto: SessionDto = serde_json::from_value(json!({
         "id":id,"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":"friend","ownerName":"Friend",
         "hostDeviceId":"laptop","hostName":"Laptop","projectId":null,"projectName":null,"sharedWith":[user],
-        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false
+        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false,"markedUnread":false
     }))
     .unwrap();
     network.inner.sessions.lock().unwrap().insert(id, dto);
@@ -232,6 +232,7 @@ async fn failed_unpublish_retains_the_cleanup_obligation() {
             hidden: false,
             close_request: None,
             restored_from: None,
+            marked_unread: false,
         },
     ));
     network
@@ -294,6 +295,7 @@ async fn missing_publication_discards_pending_grants_before_reconciliation() {
             hidden: false,
             close_request: None,
             restored_from: None,
+            marked_unread: false,
         },
     ));
     *publication.pending_shares.lock().await = Some(BTreeSet::from([friend]));
@@ -367,6 +369,7 @@ fn the_people_of_a_project_never_become_the_host_s_own_choice() {
         hidden: false,
         close_request: None,
         restored_from: None,
+        marked_unread: false,
     };
     let (_, shown) = follow_sharing(&mut info, &dto, None);
     assert_eq!(shown, BTreeSet::from([member.clone()]));
@@ -395,7 +398,7 @@ async fn retiring_a_terminal_leaves_operations_free_while_its_host_drains() {
     let dto: SessionDto = serde_json::from_value(json!({
         "id":id,"incarnationId":incarnation,"name":"Terminal","ownerUserId":"owner","ownerName":"Owner",
         "hostDeviceId":"device","hostName":"Host","projectId":null,"projectName":null,"sharedWith":[],
-        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false
+        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false,"markedUnread":false
     }))
     .unwrap();
     let info = LocalPublication {

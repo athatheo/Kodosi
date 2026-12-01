@@ -106,6 +106,24 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task AnUnreadMarkOfAProjectChatShowsOnlyInTheListOfThePersonWhoMarkedIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var (project, alice, bob) = await TwoPersonProjectAsync(store, ct);
+        async Task<bool> MarkedAsync(TestUser person) =>
+            JsonSerializer.SerializeToElement(await store.Projects.ListAsync(person.User.Id, ct), TestJson.Options)
+                .GetProperty("projects").EnumerateArray().Single().GetProperty("markedUnread").GetBoolean();
+
+        await store.Projects.MarkUnreadAsync(project, bob.User.Id, true, ct);
+        await store.Projects.MarkUnreadAsync(project, bob.User.Id, true, ct);
+        Assert.True(await MarkedAsync(bob));
+        Assert.False(await MarkedAsync(alice));
+        await store.Projects.MarkUnreadAsync(project, bob.User.Id, false, ct);
+        Assert.False(await MarkedAsync(bob));
+    }
+
+    [Fact]
     public async Task ASignedBodyThatNamesAFieldTwiceIsRefusedAsDevicesRefuseIt()
     {
         var ct = TestContext.Current.CancellationToken;

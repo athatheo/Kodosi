@@ -414,6 +414,15 @@ final class AppDependencies {
         commandSink.perform("session.face", ["sessionId": .string(id), "face": .string(face.rawValue)])
     }
 
+    /// Marks the session unread, or read, on all of the person's devices.
+    func markUnread(_ session: RuntimeSession, _ unread: Bool) {
+        Task {
+            do {
+                _ = try await commandSink.request("session.unread", ["sessionId": .string(session.id), "unread": .bool(unread)])
+            } catch { errorMessage = error.localizedDescription }
+        }
+    }
+
     /// Lets the terminal's agent go on with the task that a restart cut off.
     func continueTask(_ session: RuntimeSession) {
         Task {

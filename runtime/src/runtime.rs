@@ -59,6 +59,7 @@ mod restore;
 pub(crate) mod saver;
 mod sharing;
 mod terminal_folders;
+mod unread;
 mod wake;
 
 #[cfg(test)]
@@ -652,6 +653,7 @@ fn answer(command: &Command, outcome: std::result::Result<(), &Error>) -> Value 
         | Command::RenameProject { project_id, .. }
         | Command::DeleteProject { project_id, .. }
         | Command::OpenProject { project_id, .. }
+        | Command::MarkProject { project_id, .. }
         | Command::InviteProject { project_id, .. }
         | Command::RemoveProjectMember { project_id, .. }
         | Command::LeaveProject { project_id, .. } => value["projectId"] = json!(project_id),
@@ -758,6 +760,15 @@ enum Completion {
         later: Vec<messages::Unchecked>,
     },
     Unpublished {
+        id: Uuid,
+        result: Result<()>,
+    },
+    TakenBack {
+        marked: crate::network::Marked,
+        result: Result<()>,
+    },
+    /// The host of the person's other computer heard that they read its session.
+    Seen {
         id: Uuid,
         result: Result<()>,
     },
@@ -1333,8 +1344,13 @@ struct Runtime {
     views: HashMap<Uuid, HashMap<Uuid, CancellationToken>>,
     visible: HashMap<Uuid, Shown>,
     attention: attention::Attention,
+    unread: unread::UnreadMarks,
     project_latest: HashMap<String, u64>,
     project_seen: project_seen::ProjectSeen,
+    project_unread: unread::UnreadMarks,
+    /// The marked projects whose chat a look of this device started at, until the server takes
+    /// their marks back.
+    project_looked: BTreeSet<String>,
     faces: faces::Faces,
     wakes: wake::Wakes,
     reconnect: HashMap<Uuid, Reconnect>,
@@ -1522,8 +1538,11 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         views: HashMap::new(),
         visible: HashMap::new(),
         attention: attention::Attention::default(),
+        unread: unread::UnreadMarks::default(),
         project_latest: HashMap::new(),
         project_seen,
+        project_unread: unread::UnreadMarks::default(),
+        project_looked: BTreeSet::new(),
         faces,
         wakes,
         reconnect: HashMap::new(),
@@ -1739,6 +1758,7 @@ impl Runtime {
         entries.sort_by(|left, right| left.id.cmp(&right.id));
         for entry in &mut entries {
             entry.attention = self.attention.signed(&entry.id);
+            entry.unread = self.unread.contains(&entry.id);
             entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
             show_program(entry);
         }
@@ -1785,6 +1805,7 @@ impl Runtime {
         self.faces.follow(self.scope.user.as_deref(), &entries);
         for entry in &mut entries {
             entry.attention = self.attention.signed(&entry.id);
+            entry.unread = self.unread.contains(&entry.id);
             entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
         }
         #[cfg(feature = "host")]
@@ -1863,6 +1884,30 @@ impl Runtime {
             self.publish_catalog();
         }
         self.tell_seen(&watched, now);
+        for id in self.unread.look(&watched, now) {
+            if let Ok(id) = Uuid::parse_str(&id) {
+                self.take_back_mark(crate::network::Marked::Session(id));
+            }
+        }
+        self.take_back_projects(now);
+    }
+
+    fn take_back_projects(&mut self, now: tokio::time::Instant) {
+        for id in self.project_unread.look(&self.project_looked, now) {
+            if let Ok(id) = Uuid::parse_str(&id) {
+                self.take_back_mark(crate::network::Marked::Project(id));
+            }
+        }
+    }
+
+    fn take_back_mark(&mut self, marked: crate::network::Marked) {
+        let network = self.network.clone();
+        self.spawn(async move {
+            Completion::TakenBack {
+                marked,
+                result: network.mark(marked, false).await.map_err(Error::from),
+            }
+        });
     }
 
     fn tell_seen(&mut self, watched: &BTreeSet<String>, now: tokio::time::Instant) {
@@ -2182,13 +2227,16 @@ impl Runtime {
             .down_since()
             .filter(|_| self.online)
             .map(|since| since + crate::network::RECONNECT_WAIT);
+        let watched = self.watched();
         let attention = self
             .attention
-            .due(&self.watched(), |id| self.streaming(id).is_some());
+            .due(&watched, |id| self.streaming(id).is_some());
         [
             reconnects.map(|at| at.max(self.next_reconnects)),
             offline,
             attention,
+            self.unread.due(&watched),
+            self.project_unread.due(&self.project_looked),
             self.pipes_due(),
             self.catalog().due(),
             self.approvals_due(),
@@ -3334,7 +3382,10 @@ impl Runtime {
         #[cfg(feature = "host")]
         self.restart.retell();
         self.project_latest.clear();
+        self.project_unread = unread::UnreadMarks::default();
+        self.project_looked.clear();
         self.attention.forget_account();
+        self.unread = unread::UnreadMarks::default();
         #[cfg(feature = "host")]
         self.mentions.clear();
         self.latest_auth = None;
@@ -3451,7 +3502,8 @@ impl Runtime {
             }
             let event = if kind == "projects.snapshot" {
                 self.suggest_projects(&event.event);
-                self.with_unread(event.event)
+                let event = self.take_project_marks(event.event);
+                self.with_unread(event)
             } else {
                 event.event
             };
@@ -3492,11 +3544,35 @@ impl Runtime {
             .flatten()
         {
             let id = project["id"].as_str().unwrap_or_default();
-            let unread = latest
-                .get(id)
-                .is_some_and(|latest| *latest > seen.get(id).copied().unwrap_or_default());
+            let unread = self.project_unread.contains(id)
+                || latest
+                    .get(id)
+                    .is_some_and(|latest| *latest > seen.get(id).copied().unwrap_or_default());
             project["unread"] = json!(unread);
         }
+        snapshot
+    }
+
+    /// The server lists with each project whether the person marked it unread; the apps get that
+    /// in `unread`.
+    fn take_project_marks(&mut self, mut snapshot: Value) -> Value {
+        let mut marked = BTreeSet::new();
+        for project in snapshot
+            .get_mut("projects")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_object_mut)
+        {
+            if project.remove("markedUnread") == Some(json!(true))
+                && let Some(id) = project.get("id").and_then(Value::as_str)
+            {
+                marked.insert(id.to_owned());
+            }
+        }
+        self.project_unread.listed(marked, &BTreeSet::new());
+        let marks = &self.project_unread;
+        self.project_looked.retain(|id| marks.contains(id));
         snapshot
     }
 
@@ -3551,11 +3627,20 @@ impl Runtime {
         }
     }
 
-    fn see_project(&mut self, project: &str, position: u64) -> Result<()> {
+    fn see_project(&mut self, project: &str, position: u64, looking: bool) -> Result<()> {
+        self.raise_seen(project, position)?;
+        if looking && self.project_unread.contains(project) {
+            self.project_looked.insert(project.to_owned());
+            self.take_back_projects(tokio::time::Instant::now());
+        }
+        Ok(())
+    }
+
+    fn raise_seen(&mut self, project: &str, position: u64) -> Result<()> {
         let seen = self
             .seen_projects()
             .ok_or_else(|| Error::Refused(text!("Sign in to use projects.")))?;
-        if seen.get(project).is_some_and(|seen| *seen >= position) {
+        if position == 0 || seen.get(project).is_some_and(|seen| *seen >= position) {
             return Ok(());
         }
         seen.insert(project.to_owned(), position);
@@ -3668,11 +3753,22 @@ impl Runtime {
             }
             keep
         });
+        let marked = remotes
+            .iter()
+            .filter(|remote| remote.marked_unread)
+            .map(|remote| remote.id.to_string())
+            .collect();
+        let live = self.attention.listed(self.network.inner.link.connects());
+        let looked = if live {
+            self.watched()
+        } else {
+            BTreeSet::new()
+        };
+        self.unread.listed(marked, &looked);
         let remotes = remotes
             .into_iter()
             .filter(|entry| !self.hosts(&entry.id))
             .collect::<Vec<_>>();
-        let live = self.attention.listed(self.network.inner.link.connects());
         for remote in remotes.iter().filter(|remote| remote.online) {
             if self.scope.user.as_ref() == Some(&remote.owner_user_id) {
                 self.attention
@@ -3916,6 +4012,7 @@ impl Runtime {
         };
         let mut entry = SessionEntry {
             attention: false,
+            unread: false,
             connected_users: if streaming {
                 previous.map_or_else(Vec::new, |entry| entry.connected_users.clone())
             } else {
