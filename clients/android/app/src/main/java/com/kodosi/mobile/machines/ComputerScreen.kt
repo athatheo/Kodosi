@@ -105,7 +105,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                 ) {
                     IconTile(AppSymbol.COMPUTER, TileTint.graphite, 56.dp)
                     Text(device.label, style = KodosiType.title, color = colors.ink, textAlign = TextAlign.Center)
-                    val kind = computerKind(power)
+                    val kind = computerKind(power, online)
                     if (kind.isNotEmpty()) {
                         Text(kind, style = KodosiType.footnote, color = colors.inkMuted, textAlign = TextAlign.Center)
                     }
