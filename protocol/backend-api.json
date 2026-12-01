@@ -105,7 +105,7 @@
     "request": "POST /api/me/identity/reset with the device id, label and signing key of a device that is not registered; 204 when the account has no device list and no device, and then the device registers as the first device; else one pending reset for each account, ready one day after the request; a request from another device or key replaces it and its time",
     "read": "GET /api/me/identity/reset gives requestId, deviceId, deviceLabel, requestedAtMs, readyAtMs and ready, or 404",
     "stop": "DELETE /api/me/identity/reset/{requestId} removes it; a link or recovery approval of its device also removes it",
-    "complete": "POST /api/me/devices with the device id and signing key of a ready reset revokes every device of the account, removes the device list and friend lists, cancels pending links and registers the device as the first device of a new identity, in one transaction"
+    "complete": "POST /api/me/devices with the device id and signing key of a ready reset revokes every device of the account, removes the device list and friend lists, deletes the person's Dosi and notes projects, cancels pending links and registers the device as the first device of a new identity, in one transaction"
   },
   "friendRequest": {
     "send": "POST /api/friends/requests takes the person as {username} or {userId} and gives 204; it changes nothing when the two accounts already have a friendship or an open friend request",

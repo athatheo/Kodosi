@@ -719,7 +719,14 @@ impl Engine {
     fn heard(&mut self, heard: Vec<Heard>, out: &mut Output) {
         for heard in heard {
             match heard {
-                Heard::RecordsLost => self.quiet(),
+                Heard::RecordsLost => {
+                    self.quiet();
+                    // The project that lost the records, or a new one after the person started
+                    // fresh, may have lost the instructions too.
+                    if let Some(text) = self.store.instructions() {
+                        out.save = self.chat.save(SharedInstructions { text: Some(text) });
+                    }
+                }
                 Heard::ConversationReplaced => {
                     if self.phase != Phase::Idle {
                         self.end_process();

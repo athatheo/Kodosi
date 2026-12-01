@@ -1021,6 +1021,31 @@ async fn records_that_the_server_loses_or_sends_again_do_not_run_again() {
 }
 
 #[tokio::test]
+async fn a_computer_gives_its_instructions_to_a_conversation_that_lost_them() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    let mut out = Output::default();
+    studio
+        .engine
+        .write_instructions(Some("Be brief."), &mut out)
+        .unwrap();
+    studio.apply(out);
+    studio.send("What needs me?");
+    studio.idle().await;
+
+    let mut lost = server.lock().unwrap();
+    *lost = Server {
+        devices: std::mem::take(&mut lost.devices),
+        ..Server::default()
+    };
+    drop(lost);
+    studio.nudge();
+    let laptop = Rig::shared(&server, user, "Laptop");
+    assert_eq!(laptop.engine.read_instructions().text, "Be brief.");
+}
+
+#[tokio::test]
 async fn every_device_keeps_the_newest_conversation() {
     let server = Arc::new(Mutex::new(Server::default()));
     let user = Uuid::now_v7();

@@ -309,6 +309,35 @@ async fn a_device_whose_notes_project_is_gone_gives_the_notes_to_a_new_one() {
     .await;
 }
 
+/// The server drops the notes project of a person who starts fresh, and each device that the
+/// person approves again brings what it kept to the new one.
+#[tokio::test]
+async fn the_devices_of_a_person_who_started_fresh_bring_all_their_notes_to_a_new_project() {
+    let server = NotesServer::start().await;
+    let mut mac = Device::sign_in(&server).await;
+    mac.write("Finish the total").await;
+    until("the server has the note", || server.versions() == [1]).await;
+    let mut phone = Device::sign_in(&server).await;
+    until_text("the phone has the note", &mut phone, "Finish the total").await;
+
+    server.lose_the_project();
+    mac.write("Finish the total\nGift cards are not coupons")
+        .await;
+    until("a new project has the notes of the Mac", || {
+        server.made() == 2 && server.versions() == [1]
+    })
+    .await;
+    phone.write("Finish the total\n[ ] Ask Leo").await;
+    until("the new project has the notes of both", || {
+        server.versions() == [2]
+    })
+    .await;
+    let all = "Finish the total\nGift cards are not coupons\n[ ] Ask Leo";
+    assert_eq!(phone.text().await, all);
+    mac.notebook.project_changed(None);
+    until_text("the Mac has the notes of both", &mut mac, all).await;
+}
+
 #[tokio::test]
 async fn a_full_project_is_not_gone_and_gets_the_note_once_it_has_room() {
     let server = NotesServer::start().await;

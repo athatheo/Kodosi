@@ -4,6 +4,8 @@ use super::{BackendClient, Credentials, Error, Hidden, Item, Payload, ProjectCac
 use crate::dosi::{DosiEntry, DosiLog, DosiRecord, SharedInstructions};
 
 const PAGE: usize = 200;
+/// The project of the records that Dosi keeps on this device, for each person.
+pub(super) const RECORDS: &str = "network/dosi-records.json";
 
 impl ProjectCache {
     fn dosi_devices(&self, credentials: &Credentials, project: Uuid) -> BTreeSet<String> {
@@ -121,9 +123,24 @@ impl BackendClient {
     pub(crate) async fn dosi_read(&self, after: u64) -> Result<DosiLog> {
         let credentials = self.enrolled_credentials()?;
         let project = self.own_hidden(&credentials, Hidden::Dosi).await?;
+        // Another project, such as the one that replaces Dosi's after the person starts fresh,
+        // numbers other records the same way, so the device reads it from the start.
+        if after > 0
+            && self
+                .project_kept(RECORDS, &credentials)?
+                .is_some_and(|records| records != project)
+        {
+            return Ok(DosiLog {
+                reset: true,
+                ..DosiLog::default()
+            });
+        }
         let read = self.read_dosi(&credentials, project, after).await;
-        self.hidden_kept(&credentials, Hidden::Dosi, project, read)
-            .await
+        let log = self
+            .hidden_kept(&credentials, Hidden::Dosi, project, read)
+            .await?;
+        self.keep_project(RECORDS, &credentials, Some(project))?;
+        Ok(log)
     }
 
     async fn read_dosi(
