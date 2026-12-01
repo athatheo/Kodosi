@@ -88,11 +88,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         if (await live.CountAsync(ct) >= Limits.MaxLiveSessionsPerUser)
             throw ApiException.Conflict("Too many of your sessions wait to close on offline computers. Remove the computers that do not come back.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (body.ProjectId is { } projectId)
-        {
-            await projects.RequireMemberForUpdateAsync(projectId, userId, ct);
-            await projects.RequireSharedProjectAsync(projectId, ct);
-        }
+        if (body.ProjectId is { } projectId) ProjectService.RefuseHidden(await projects.RequireMemberForUpdateAsync(projectId, userId, ct));
         var now = clock.GetUtcNow();
         var session = new Session
         {
@@ -122,11 +118,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     public async Task<SessionDto> AttachAsync(Guid id, Guid userId, ApprovedDevice device, AttachSession body, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (body.ProjectId is { } projectId)
-        {
-            await projects.RequireMemberForUpdateAsync(projectId, userId, ct);
-            await projects.RequireSharedProjectAsync(projectId, ct);
-        }
+        if (body.ProjectId is { } projectId) ProjectService.RefuseHidden(await projects.RequireMemberForUpdateAsync(projectId, userId, ct));
         var session = await OwnerAsync(id, userId, ct); Incarnation(session, body.IncarnationId);
         if (body.Choice.History != await ProjectHistoryAsync(body.ProjectId, ct))
             throw ApiException.Conflict("This session's project changed; refresh before retrying.");

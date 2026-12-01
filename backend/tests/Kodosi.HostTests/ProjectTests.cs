@@ -189,7 +189,7 @@ public sealed class ProjectTests(PostgresFixture postgres)
         await RefusedAsync(403, alone, () => store.Projects.InviteAsync(notes, owner.User.Id, new(Guid.CreateVersion7(), friend.User.Id), ct));
         await RefusedAsync(403, alone, () => store.Projects.RenameAsync(notes, owner.User.Id, "Mine", ct));
         await RefusedAsync(403, alone, () => store.Projects.ClearConversationAsync(notes, owner.User.Id, 0, ct));
-        await RefusedAsync(400, "Terminals do not go into your notes.", () => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
+        await RefusedAsync(403, alone, () => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
             new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Terminal", owner.Device.Id, "Host", notes), ct));
     }
 

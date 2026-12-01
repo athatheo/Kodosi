@@ -172,7 +172,7 @@ public sealed partial class ProjectService
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var project = await RequireMemberForUpdateAsync(id, userId, ct);
-        RequireProject(project);
+        RefuseHidden(project);
         if (position < 0 || position > project.ContentSequence) throw ApiException.Invalid("Invalid project position.");
         var cleared = await db.ClearedConversations.SingleOrDefaultAsync(x => x.ProjectId == id && x.UserId == userId, ct);
         if (cleared is null) db.ClearedConversations.Add(new ClearedConversation { ProjectId = id, UserId = userId, Position = position });

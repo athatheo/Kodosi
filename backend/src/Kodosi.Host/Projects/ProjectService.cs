@@ -50,8 +50,8 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         var joined = ProjectMembership.ProjectsOf(db, userId);
         var listed = await db.Projects.AsNoTracking().Where(x => joined.Contains(x.Id) && !x.Dosi && !x.Notes)
             .OrderBy(x => x.Name).ThenBy(x => x.Id).Take(Limits.MaxVisibleProjects + 1).Select(x => new { x.Id, x.Name, x.OwnerUserId }).ToListAsync(ct);
-        var dosi = await db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId && x.Dosi).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
-        var notes = await db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId && x.Notes).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+        var hidden = await db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId && (x.Dosi || x.Notes))
+            .Select(x => new { x.Id, x.Dosi, x.Notes }).ToListAsync(ct);
         var invitations = await (from i in db.ProjectInvitations.AsNoTracking()
                                  join project in db.Projects on i.ProjectId equals project.Id
                                  join u in db.Users on i.InviterUserId equals u.Id
@@ -64,8 +64,8 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
             invitations = invitations.Take(Limits.MaxPendingProjectInvitations).ToArray(),
             projectsTruncated = listed.Count > Limits.MaxVisibleProjects,
             invitationsTruncated = invitations.Count > Limits.MaxPendingProjectInvitations,
-            dosi,
-            notes
+            dosi = hidden.SingleOrDefault(x => x.Dosi)?.Id,
+            notes = hidden.SingleOrDefault(x => x.Notes)?.Id
         };
     }
 
@@ -120,7 +120,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         await db.SaveChangesAsync(ct); connections.Notify([userId], "projects", body.Id);
     }
 
-    private static void RequireProject(Project project)
+    internal static void RefuseHidden(Project project)
     {
         if (project.Dosi) throw ApiException.Forbidden("Dosi's conversation belongs to you alone.");
         if (project.Notes) throw ApiException.Forbidden("Your notes belong to you alone.");
@@ -130,7 +130,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
     {
         var project = await RequireMemberAsync(id, userId, ct);
         if (project.OwnerUserId != userId) throw ApiException.Forbidden();
-        RequireProject(project);
+        RefuseHidden(project);
         project.Name = Limits.Text(name, "Project name", 128);
         await db.SaveChangesAsync(ct);
         await NotifyAsync(id, ct);
@@ -163,7 +163,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var project = await RequireMemberForUpdateAsync(id, userId, ct);
         if (project.OwnerUserId != userId) throw ApiException.Forbidden();
-        RequireProject(project);
+        RefuseHidden(project);
         if (!await friends.AreFriendsAsync(userId, body.UserId, ct)) throw ApiException.Forbidden("Invite an accepted friend.");
         if (await db.ProjectMembers.AnyAsync(x => x.ProjectId == id && x.UserId == body.UserId, ct)) return;
         if (await db.ProjectInvitations.AnyAsync(x => x.ProjectId == id && x.UserId == body.UserId, ct)) return;
@@ -229,14 +229,6 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         await SessionAccess.RevokeAsync(db, connections, sessions, ct);
         await NotifyAsync(id, ct); connections.Notify([userId], "projects", id);
         connections.Notify(viewers.Append(userId), "sessions");
-    }
-
-    internal async Task RequireSharedProjectAsync(Guid id, CancellationToken ct)
-    {
-        if (await db.Projects.AnyAsync(x => x.Id == id && x.Dosi, ct))
-            throw ApiException.Invalid("Terminals do not go into Dosi's conversation.");
-        if (await db.Projects.AnyAsync(x => x.Id == id && x.Notes, ct))
-            throw ApiException.Invalid("Terminals do not go into your notes.");
     }
 
     private async Task RequireProjectCapacityAsync(Guid userId, CancellationToken ct)
