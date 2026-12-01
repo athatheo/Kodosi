@@ -13,6 +13,9 @@ use super::{CellPixels, Checkpoint};
 use crate::{Error, Result, network::CheckpointCut};
 
 pub(super) const DATA_CAPACITY: usize = 512;
+/// A frame holds a whole write of a program, up to `MAX_RAW_BYTES`, so the output that waits for a
+/// view, and the output that a view can still join behind, is also bounded by its size.
+pub(super) const DATA_BYTES: usize = 2 * 1024 * 1024;
 const CONTROL_CAPACITY: usize = 16;
 const MAX_SUBSCRIBERS: usize = 32;
 const MAX_PENDING_RESIZES: usize = 32;
@@ -202,12 +205,35 @@ impl RefreshRetry {
 
 struct Subscriber {
     data: mpsc::Sender<DataFrame>,
+    /// The sizes of the frames that the view has not read yet, oldest first: the channel counts
+    /// only frames.
+    unread: VecDeque<usize>,
+    unread_bytes: usize,
     control: mpsc::Sender<ControlFrame>,
     lifetime: CancellationToken,
     behind: bool,
 }
 
 impl Subscriber {
+    fn send(&mut self, frame: &DataFrame) -> bool {
+        let waiting = self.data.max_capacity() - self.data.capacity();
+        while self.unread.len() > waiting
+            && let Some(read) = self.unread.pop_front()
+        {
+            self.unread_bytes -= read;
+        }
+        let size = frame.bytes.len();
+        if size > MAX_RAW_BYTES
+            || self.unread_bytes + size > DATA_BYTES
+            || self.data.try_send(frame.clone()).is_err()
+        {
+            return false;
+        }
+        self.unread.push_back(size);
+        self.unread_bytes += size;
+        true
+    }
+
     fn is_active(&self) -> bool {
         !self.lifetime.is_cancelled() && !self.data.is_closed() && !self.control.is_closed()
     }
@@ -268,6 +294,8 @@ impl Subscribers {
             connection_id,
             Subscriber {
                 data: data_tx,
+                unread: VecDeque::new(),
+                unread_bytes: 0,
                 control: control_tx,
                 lifetime: lifetime.clone(),
                 behind: false,
@@ -318,30 +346,26 @@ impl Subscribers {
         self.entries.retain(|_, entry| entry.is_active());
     }
 
-    pub(crate) fn replay(&self, connection: Uuid, frames: &[DataFrame]) -> bool {
+    pub(crate) fn replay(&mut self, connection: Uuid, frames: &[DataFrame]) -> bool {
         let Some(entry) = self
             .entries
-            .get(&connection)
+            .get_mut(&connection)
             .filter(|entry| entry.is_active())
         else {
             return false;
         };
         if frames.len() > entry.data.capacity()
             || frames.iter().any(|frame| frame.bytes.len() > MAX_RAW_BYTES)
+            || frames.iter().map(|frame| frame.bytes.len()).sum::<usize>() > DATA_BYTES
         {
             return false;
         }
-        frames
-            .iter()
-            .all(|frame| entry.data.try_send(frame.clone()).is_ok())
+        frames.iter().all(|frame| entry.send(frame))
     }
 
     pub(crate) fn data(&mut self, frame: &DataFrame) {
         self.entries.retain(|_, entry| {
-            if !entry.behind
-                && (frame.bytes.len() > MAX_RAW_BYTES
-                    || entry.data.try_send(frame.clone()).is_err())
-            {
+            if !entry.behind && !entry.send(frame) {
                 entry.behind = true;
             }
             entry.is_active()

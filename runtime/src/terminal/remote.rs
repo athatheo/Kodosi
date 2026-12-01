@@ -20,7 +20,7 @@ use tokio::{
 use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 use uuid::Uuid;
 
-use super::subscribers::{DATA_CAPACITY, MAX_RAW_BYTES, Subscribers};
+use super::subscribers::{DATA_BYTES, DATA_CAPACITY, MAX_RAW_BYTES, Subscribers};
 use super::validation::validate_terminal_checkpoint;
 use super::{
     CellPixels, Checkpoint, ControlFrame, DataFrame, Picture, SessionChange, Subscription,
@@ -504,6 +504,45 @@ fn wakes(request: &Request) -> bool {
     }
 }
 
+/// The latest output, for a view that joins with a screen from before it. It keeps no more than a
+/// view can have waiting, so that all of it can follow the screen.
+#[derive(Default)]
+struct Recent {
+    frames: VecDeque<DataFrame>,
+    bytes: usize,
+}
+
+impl Recent {
+    fn push(&mut self, frame: DataFrame) {
+        self.bytes += frame.bytes.len();
+        self.frames.push_back(frame);
+        while (self.frames.len() > DATA_CAPACITY || self.bytes > DATA_BYTES)
+            && let Some(oldest) = self.frames.pop_front()
+        {
+            self.bytes -= oldest.bytes.len();
+        }
+    }
+
+    fn clear(&mut self) {
+        self.frames.clear();
+        self.bytes = 0;
+    }
+
+    fn reaches(&self, cut: u64) -> bool {
+        self.frames
+            .front()
+            .is_some_and(|frame| frame.sequence <= cut)
+    }
+
+    fn since(&self, cut: u64) -> Vec<DataFrame> {
+        self.frames
+            .iter()
+            .filter(|frame| frame.sequence >= cut)
+            .cloned()
+            .collect()
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 enum Link {
@@ -527,7 +566,7 @@ struct RemoteActor {
     capture_asked: tokio::time::Instant,
     next_sequence: Option<u64>,
     delivered: u64,
-    recent: VecDeque<DataFrame>,
+    recent: Recent,
     grid: Option<(TerminalSize, CellPixels)>,
     last_resize: Option<u64>,
     future_checkpoint: Option<CheckpointCut>,
@@ -581,7 +620,7 @@ impl RemoteActor {
             capture_asked: tokio::time::Instant::now(),
             next_sequence: None,
             delivered: 0,
-            recent: VecDeque::new(),
+            recent: Recent::default(),
             grid: None,
             last_resize: None,
             future_checkpoint: None,
@@ -838,10 +877,7 @@ impl RemoteActor {
         }
         let replayable = cut <= current
             && (cut == current
-                || (self
-                    .recent
-                    .front()
-                    .is_some_and(|frame| frame.sequence <= cut)
+                || (self.recent.reaches(cut)
                     && self.last_resize.is_none_or(|sequence| sequence < cut)));
         let mut pending = Vec::new();
         for waiting in self.pending.drain(..) {
@@ -879,12 +915,7 @@ impl RemoteActor {
                     match result {
                         Ok(subscription) => {
                             let id = subscription.connection_id;
-                            let frames = self
-                                .recent
-                                .iter()
-                                .filter(|frame| frame.sequence >= cut)
-                                .cloned()
-                                .collect::<Vec<_>>();
+                            let frames = self.recent.since(cut);
                             if !self.subscribers.replay(id, &frames) {
                                 self.subscribers.remove(id);
                                 drop(reply.send(Err(Error::Busy)));
@@ -922,8 +953,7 @@ impl RemoteActor {
                     Error::Other("Terminal output sequence exhausted.".to_owned())
                 })?;
                 let frame = DataFrame { sequence, bytes };
-                self.recent.push_back(frame.clone());
-                self.recent.retain_back(DATA_CAPACITY);
+                self.recent.push(frame.clone());
                 self.subscribers.data(&frame);
                 self.next_sequence = Some(next);
                 if self

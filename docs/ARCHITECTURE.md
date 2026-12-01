@@ -351,17 +351,22 @@ server on the computer runs, and on Wayland where the portal shares the screen a
 account with no display gets its installed desktop on a virtual screen instead: when a device opens
 the screen, the host starts the account's own X session, else an installed X11 desktop, on an Xvfb
 server. Nobody sits at a virtual screen, so nobody at the computer allows it, and it gives the
-owner's devices no more than the account's terminals do. A script runs the X server and the desktop,
-in a systemd scope where the account has systemd, and watches a pipe from the host. When the desktop
-logs out, or when the pipe closes some minutes after the last device stopped watching or as the host
-ends in any way, the script ends every program of the desktop, also one that left its process group
-such as the SSH agent of Xfce, and then the X server. Only the X server carries a mark that it is
-Kodosi's, because desktops hand their environment on to the account's services, so a virtual screen
-never passes for a display of the account. An account with a display never gets a virtual screen,
-and a server with no desktop installed offers no screen. For a display, the host starts the helper
-only while the person at the computer allows the sharing and when they turn it on or, on a Mac, off,
-which only the computer's own app does. While anyone watches, the helper shows which devices watch,
-in the menu bar or the tray, with a way to stop that turns the sharing off on every canvas.
+owner's devices no more than the account's terminals do. A script runs the X server, and the desktop
+as a systemd service of the account with a message bus and a runtime folder of its own: the desktop
+gets the account's environment from systemd, without the identity of another session, and what it
+starts at runtime, such as agents, mounts and the settings that it hands on, stays inside the
+virtual screen. The script watches a pipe from the host. When the desktop logs out, or when the pipe
+closes some minutes after the last device stopped watching or as the host ends in any way, systemd
+ends every program of the desktop, and the script ends the X server, unmounts what the desktop
+mounted in its runtime folder, and removes the folder. An account without a systemd user manager
+gets no virtual screen, because only systemd ends every program of a desktop. Only the X server
+carries a mark that it is Kodosi's, because desktops hand their environment on to the account's
+services, so a virtual screen never passes for a display of the account. An account with a display
+never gets a virtual screen, and a server with no desktop installed offers no screen. For a display,
+the host starts the helper only while the person at the computer allows the sharing and when they
+turn it on or, on a Mac, off, which only the computer's own app does. While anyone watches, the
+helper shows which devices watch, in the menu bar or the tray, with a way to stop that turns the
+sharing off on every canvas.
 
 One capture serves every viewer of a computer. It shows a display or one window, sized to the view
 that the person opened or used last, with as many pixels as that view shows, fewer while a phone
@@ -461,13 +466,18 @@ belong to. A unit is an encrypted, signed item in that project, replaced under t
 compare-and-swap as project tasks. A device that loses that race merges and tries again: text
 merges line by line against the last version both devices saw, a task's checkmark merges
 separately from its wording, and when both devices rewrote the same lines the result keeps both
-versions instead of picking one. Drawings merge stroke by stroke.
+versions instead of picking one. Drawings merge stroke by stroke. When the project has no room left,
+the device keeps what the person writes and the view says so. A person who starts fresh can no
+longer trust the project that their old identity signed, so the server deletes it with Dosi's, and
+each device that they approve again brings its notebook to a new one. The copies meet there without
+a version that both devices saw, so they merge against the lines they share, and nothing that
+either device kept is lost.
 
 The view is a single static page inside a locked-down webview with no network access, hosted by
 every app. Its messages go through the app to the runtime, which answers from the local notebook.
 A view sends one edit of a page at a time and names the revision it edited, so the notebook can
 merge an edit that crossed a change from another device. When the notebook opens on a new day,
-unfinished tasks from earlier days move to that day.
+and when midnight passes while it is open, unfinished tasks from earlier days move to that day.
 
 ## Localization
 

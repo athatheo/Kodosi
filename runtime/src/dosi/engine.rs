@@ -720,6 +720,11 @@ impl Engine {
         for heard in heard {
             match heard {
                 Heard::RecordsLost => self.quiet(),
+                Heard::Uninstructed => {
+                    if let Some(text) = self.store.instructions() {
+                        out.save = self.chat.save(SharedInstructions { text: Some(text) });
+                    }
+                }
                 Heard::ConversationReplaced => {
                     if self.phase != Phase::Idle {
                         self.end_process();

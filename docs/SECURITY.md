@@ -97,10 +97,10 @@ see and control the screen, so there turning the sharing on in Kodosi is all it 
 watches, the computer's menu bar or system tray says which devices watch; turning the sharing off,
 or **Stop sharing** there, ends every view.
 
-On Linux, an account with no display, such as an account that you use only over SSH, does not need
-this setting. When one of your approved devices opens the screen, Kodosi starts the desktop of that
-account on a virtual screen, which nobody sits at. Your devices can see and control that desktop.
-This gives them no more than the terminals of that account already do.
+On Linux, an account that is not signed in to a desktop does not need this setting. When one of your
+approved devices opens the screen, Kodosi starts the desktop of that account on a virtual screen,
+which nobody sits at. Your devices can see and control that desktop. This gives them no more than
+the terminals of that account already do.
 
 On a Mac, this part of Kodosi also asks the person at the Mac in its own alert before it serves an
 account: once for each account, when the sharing is turned on. No program can make this alert
@@ -141,7 +141,10 @@ device. It does not see how your computers wake: their network addresses and wak
 only between your own devices, encrypted end to end.
 
 Your notes are stored the way project content is: your devices encrypt and sign them, and the
-backend keeps only ciphertext. Deleting your account deletes them too.
+backend keeps only ciphertext. It can still tell which weeks have notes, how much each week or page
+holds, and when that changes, but not what they say. Deleting your account deletes them too.
+Starting a fresh identity deletes them from the backend as well, and each device that you approve
+again brings back the notes it kept.
 
 Mobile push notifications travel through Apple's APNs or Google's FCM. Those providers see the IDs
 of sessions that are waiting, finished, or failed along with their agent type and state, never

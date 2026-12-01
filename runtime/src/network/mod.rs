@@ -1,16 +1,18 @@
-use std::{collections::BTreeSet, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 use bytes::Bytes;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 use crate::text::Text;
 
 mod backend_client;
-pub mod crypto;
+pub(crate) mod crypto;
+#[cfg(test)]
+pub(crate) mod fake_backend;
 mod http;
 mod terminal_connections;
 mod wire;
@@ -18,7 +20,7 @@ mod wire;
 #[cfg(test)]
 mod tests;
 
-pub use backend_client::BackendClient;
+pub(crate) use backend_client::BackendClient;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub(crate) use backend_client::device_label;
 pub(crate) use backend_client::host_label;
@@ -55,6 +57,8 @@ pub enum Error {
     Backend {
         status: u16,
         message: Text,
+        /// The limit of the person's plan that the server reached, as the server names it.
+        limit: Option<String>,
     },
     UpdateRequired,
     ServerOutdated,
@@ -164,7 +168,7 @@ impl From<reqwest::Error> for Error {
     }
 }
 
-pub type Result<T> = std::result::Result<T, Error>;
+pub(crate) type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
     pub fn user_facing(&self) -> bool {
@@ -220,8 +224,7 @@ pub(crate) fn stagger(delay: Duration) -> Duration {
     delay.mul_f64(0.5 + f64::from(u32::from_le_bytes(random)) / f64::from(u32::MAX) / 2.0)
 }
 
-/// The retry delay for what a device is holding for the server: it grows after each failed
-/// attempt.
+/// The retry delay of what a device does with the server: it grows after each failed attempt.
 pub(crate) struct Backoff {
     delay: Duration,
 }
@@ -278,7 +281,7 @@ impl Moment {
 }
 
 #[derive(Clone)]
-pub struct BackendConfig {
+pub(crate) struct BackendConfig {
     pub api_url: Url,
     pub issuer: String,
     pub client_id: String,
@@ -289,7 +292,7 @@ pub struct BackendConfig {
 }
 
 #[derive(Debug, Clone)]
-pub struct Identity {
+pub(crate) struct Identity {
     pub user_id: String,
     pub device_id: String,
     pub display_name: String,
@@ -297,34 +300,35 @@ pub struct Identity {
 }
 
 #[derive(Debug, Clone)]
-pub struct BackendEvent {
+pub(crate) struct BackendEvent {
     pub generation: u64,
     pub user_id: Option<String>,
     pub event: Value,
 }
 
 #[derive(Debug)]
-pub struct BackendReply {
+pub(crate) struct BackendReply {
     pub generation: u64,
     pub user_id: Option<String>,
     pub events: Vec<Value>,
     pub answered_later: bool,
 }
 
+#[cfg(feature = "host")]
 #[derive(Debug, Clone)]
-pub struct LocalPublication {
+pub(crate) struct LocalPublication {
     pub session_id: Uuid,
     pub incarnation_id: Uuid,
     pub name: String,
     pub project_id: Option<Uuid>,
     pub project_sequence: u64,
-    pub shared_with: BTreeSet<String>,
+    pub shared_with: std::collections::BTreeSet<String>,
     pub restored_from: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RemoteSession {
+pub(crate) struct RemoteSession {
     pub id: Uuid,
     pub incarnation_id: Uuid,
     pub name: String,
@@ -344,7 +348,7 @@ pub struct RemoteSession {
 /// Metadata visible to the relay server; must never contain terminal or program text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalStatus {
+pub(crate) struct TerminalStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -356,7 +360,7 @@ pub struct TerminalStatus {
     /// Number of the program's helpers that are working now.
     #[serde(default, skip_serializing_if = "crate::terminal::no_helpers")]
     pub helpers: u8,
-    /// True when the terminal's owner has not yet seen this state; relayed only to the owner's
+    /// True when the session's owner has not yet seen this state; relayed only to the owner's
     /// devices.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attention: bool,
@@ -412,7 +416,7 @@ impl TerminalStatus {
 }
 
 #[derive(Debug, Clone)]
-pub enum TerminalControl {
+pub(crate) enum TerminalControl {
     Input {
         bytes: Vec<u8>,
     },
@@ -440,7 +444,7 @@ pub enum TerminalControl {
         change: Box<crate::agents::AgentSettings>,
     },
     Seen,
-    /// Shows what the terminal's branch folder changed on its canvas.
+    /// Shows what the session's branch folder changed on its canvas.
     Changes,
 }
 
@@ -450,7 +454,8 @@ pub struct CheckpointCut {
     pub next_sequence: u64,
 }
 
-pub enum HostRequest {
+#[cfg(feature = "host")]
+pub(crate) enum HostRequest {
     ResetPresence {
         owner: Option<String>,
     },
@@ -488,7 +493,8 @@ pub enum HostRequest {
 
 /// `Known` asks the host to paste an already-cached image by digest, returning `missing` if the
 /// host does not have it, so the viewer can upload `Whole`.
-pub enum HostPicture {
+#[cfg(feature = "host")]
+pub(crate) enum HostPicture {
     Known {
         digest: [u8; 32],
         format: crate::terminal::PictureFormat,
@@ -496,8 +502,9 @@ pub enum HostPicture {
     Whole(crate::terminal::Picture),
 }
 
+#[cfg(feature = "host")]
 #[derive(Clone)]
-pub enum PublishedFrame {
+pub(crate) enum PublishedFrame {
     Metadata(crate::terminal::TerminalMetadata),
     BootstrapBarrier {
         request_id: Uuid,
@@ -518,7 +525,7 @@ pub enum PublishedFrame {
     },
 }
 
-pub enum RemoteUpdate {
+pub(crate) enum RemoteUpdate {
     Ended,
     Checkpoint {
         checkpoint: crate::terminal::Checkpoint,
@@ -547,7 +554,7 @@ pub enum RemoteUpdate {
     Direct(bool),
 }
 
-pub struct RemoteConnection {
+pub(crate) struct RemoteConnection {
     pub session: RemoteSession,
     pub updates: mpsc::Receiver<RemoteUpdate>,
     commands: mpsc::Sender<terminal_connections::RemoteRequest>,
@@ -555,26 +562,26 @@ pub struct RemoteConnection {
 }
 
 #[derive(Clone)]
-pub struct RemoteControl {
+pub(crate) struct RemoteControl {
     commands: mpsc::Sender<terminal_connections::RemoteRequest>,
     cancellation: tokio_util::sync::CancellationToken,
 }
 
 impl RemoteConnection {
-    pub fn control_handle(&self) -> RemoteControl {
+    pub(crate) fn control_handle(&self) -> RemoteControl {
         RemoteControl {
             commands: self.commands.clone(),
             cancellation: self.cancellation.clone(),
         }
     }
 
-    pub fn disconnect(&self) {
+    pub(crate) fn disconnect(&self) {
         self.cancellation.cancel();
     }
 }
 
 impl RemoteControl {
-    pub async fn send_control(&self, control: TerminalControl) -> Result<Value> {
+    pub(crate) async fn send_control(&self, control: TerminalControl) -> Result<Value> {
         if self.cancellation.is_cancelled() {
             return Err(Error::Closed);
         }
@@ -611,7 +618,7 @@ impl RemoteControl {
     }
 
     /// Resolves once the host confirms all previously sent input has been written to the terminal.
-    pub fn delivered(&self) -> impl Future<Output = Result<()>> + Send + use<> {
+    pub(crate) fn delivered(&self) -> impl Future<Output = Result<()>> + Send + use<> {
         let (reply, response) = oneshot::channel();
         let admission = if self.cancellation.is_cancelled() {
             Err(unconfirmed())
@@ -636,7 +643,7 @@ impl RemoteControl {
         }
     }
 
-    pub fn send_picture(
+    pub(crate) fn send_picture(
         &self,
         picture: crate::terminal::Picture,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
@@ -668,7 +675,7 @@ impl RemoteControl {
         clippy::unused_async_trait_impl,
         reason = "shares the remote command handle's async API without waiting on transport capacity"
     )]
-    pub async fn request_checkpoint(&self) -> Result<()> {
+    pub(crate) async fn request_checkpoint(&self) -> Result<()> {
         if self.cancellation.is_cancelled() {
             return Err(Error::Closed);
         }
@@ -687,14 +694,14 @@ impl Drop for RemoteConnection {
     }
 }
 
-pub type PublicationOutput = broadcast::Receiver<PublishedFrame>;
-/// Unseen waiting state of a hosted terminal, published to the owner's devices.
-pub type PublishedMark = tokio::sync::watch::Receiver<Option<crate::terminal::Waiting>>;
+#[cfg(feature = "host")]
+pub(crate) type PublicationOutput = tokio::sync::broadcast::Receiver<PublishedFrame>;
+/// Unseen waiting state of a hosted session, published to the owner's devices.
+#[cfg(feature = "host")]
+pub(crate) type PublishedMark = tokio::sync::watch::Receiver<Option<crate::terminal::Waiting>>;
 
 #[cfg(test)]
 pub(crate) use backend_client::NotesServer;
-#[cfg(test)]
-pub(crate) use http::current_versions;
 #[cfg(test)]
 pub(crate) use terminal_connections::RemoteRequest as TestRemoteRequest;
 pub(crate) use terminal_connections::{

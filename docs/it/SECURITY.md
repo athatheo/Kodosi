@@ -107,11 +107,11 @@ barra dei menu o l'area di notifica del computer indica quali dispositivi stanno
 disattivare la condivisione, o premere lì **Interrompi la condivisione**, chiude ogni
 visualizzazione.
 
-Su Linux, un account senza schermo, come un account che usi solo tramite SSH, non ha bisogno di
-questa impostazione. Quando uno dei tuoi dispositivi approvati apre lo schermo, Kodosi avvia il
-desktop di quell'account su uno schermo virtuale, davanti al quale non c'è nessuno. I tuoi
-dispositivi possono vedere e controllare quel desktop. Questo non dà loro niente di più di quanto
-già diano i terminali di quell'account.
+Su Linux, un account che non ha effettuato l'accesso a nessun desktop non ha bisogno di questa
+impostazione. Quando uno dei tuoi dispositivi approvati apre lo schermo, Kodosi avvia il desktop di
+quell'account su uno schermo virtuale, davanti al quale non c'è nessuno. I tuoi dispositivi possono
+vedere e controllare quel desktop. Questo non dà loro niente di più di quanto già diano i terminali
+di quell'account.
 
 Su un Mac, inoltre, questa parte di Kodosi chiede alla persona davanti al Mac, in un suo avviso,
 prima di servire un account: una volta per ogni account, quando la condivisione viene attivata.
@@ -153,8 +153,10 @@ dispositivo attivo. Non vede come si riattivano i tuoi computer: i loro indirizz
 impostazioni di riattivazione viaggiano solo tra i tuoi dispositivi, crittografati end-to-end.
 
 Le tue note sono archiviate come i contenuti dei progetti: i tuoi dispositivi le cifrano e le
-firmano, e il backend conserva solo il testo cifrato. Eliminando il tuo account vengono eliminate
-anche loro.
+firmano, e il backend conserva solo il testo cifrato. Può comunque capire quali settimane hanno note,
+quanto contiene ogni settimana o pagina e quando cambia, ma non cosa dicono. Eliminando il tuo account
+vengono eliminate anche loro. Se avvii una nuova identità, il backend le elimina a sua volta, e ogni
+dispositivo che approvi di nuovo riporta le note che ha conservato.
 
 Le notifiche push mobili transitano tramite APNs di Apple o FCM di Google. Questi provider vedono
 gli ID delle sessioni in attesa, completate o non riuscite insieme al tipo di agente e allo stato,

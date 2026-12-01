@@ -86,6 +86,13 @@ struct MainTabView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(theme.colors.accentStrong)
         .myNotes(sheet: !narrow || !layout.keyed.contains(.notes))
+        // My notes go down by themselves after a copy, or on Escape. As a place of the bar they then
+        // give way to Sessions, where a copied prompt is going.
+        .onChange(of: model.notes.raised) { _, raised in
+            if !raised, key == .notes {
+                show(.terminals)
+            }
+        }
         .onChange(of: narrow) { _, _ in settle() }
         .onChange(of: layout) { _, _ in settle() }
         .onChange(of: model.sessions.entries, initial: true) { _, sessions in model.push.remember(sessions) }
