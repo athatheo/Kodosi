@@ -39,3 +39,41 @@ pub unsafe extern "C" fn kodosi_prose(
     }))
     .unwrap_or_else(|_| i64::from(KODOSI_FFI_PANIC))
 }
+
+/// Reads a person's words, as people write to each other in a project's chat, into the runs that
+/// every app draws: Markdown within lines only, with each space and line as written. `names` is a
+/// JSON array of the names that the person can mention with `@`, and a run that mentions one says
+/// its place in the array. Writes the runs as JSON to `out` and returns their length in bytes,
+/// which is larger than `capacity` when `out` is too small, or a negative error code.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kodosi_prose_inline(
+    text: *const u8,
+    text_length: usize,
+    names: *const u8,
+    names_length: usize,
+    out: *mut u8,
+    capacity: usize,
+) -> i64 {
+    std::panic::catch_unwind(AssertUnwindSafe(|| {
+        let text = unsafe { payload(text, text_length) }.map(std::str::from_utf8);
+        let names = unsafe { payload(names, names_length) }.map(|names| {
+            if names.is_empty() {
+                Ok(Vec::new())
+            } else {
+                serde_json::from_slice::<Vec<String>>(names)
+            }
+        });
+        let (Ok(Ok(text)), Ok(Ok(names))) = (text, names) else {
+            return -i64::from(KODOSI_FFI_DESER_FAILED);
+        };
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let Ok(runs) = serde_json::to_vec(&kodosi_runtime::prose::inline(text, &names)) else {
+            return -i64::from(KODOSI_FFI_DESER_FAILED);
+        };
+        if runs.len() <= capacity && !out.is_null() {
+            unsafe { std::ptr::copy_nonoverlapping(runs.as_ptr(), out, runs.len()) };
+        }
+        i64::try_from(runs.len()).unwrap_or(i64::MAX)
+    }))
+    .unwrap_or_else(|_| i64::from(KODOSI_FFI_PANIC))
+}

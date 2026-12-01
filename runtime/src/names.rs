@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::ops::Range;
 
 const ADJECTIVES: [&str; 55] = [
     "Amber", "Arctic", "Azure", "Brass", "Bronze", "Cedar", "Cobalt", "Copper", "Coral", "Crimson",
@@ -61,37 +62,49 @@ fn random_below(count: usize) -> usize {
     usize::from_le_bytes(random) % count
 }
 
-/// Matches case-insensitive `@name` mentions on word boundaries to stay in sync with client
-/// highlight parsing.
+/// The sessions that `text` mentions, by the rule of `mentions`.
 #[cfg(feature = "host")]
 pub(crate) fn named<T: Copy>(text: &str, sessions: &[(T, &str)]) -> Vec<T> {
-    let mut found = Vec::new();
+    let names: Vec<&str> = sessions.iter().map(|(_, name)| *name).collect();
+    mentions(text, &names)
+        .into_iter()
+        .map(|(_, place)| sessions[place].0)
+        .collect()
+}
+
+/// Where `text` mentions one of `names`: an `@` that starts a word, then the name in any case up to
+/// the end of a word, the longest name where several fit. Each mention is the bytes of its `@` and
+/// its name, with the place of the name in `names`. The host delivers a project's message to the
+/// sessions that it mentions, and every app draws the mentions that the runtime reads by this rule.
+pub(crate) fn mentions(text: &str, names: &[&str]) -> Vec<(Range<usize>, usize)> {
+    let mut found: Vec<(Range<usize>, usize)> = Vec::new();
     for (index, _) in text.match_indices('@') {
-        if text[..index].chars().next_back().is_some_and(in_a_word) {
+        let inside = found.last().is_some_and(|(last, _)| index < last.end);
+        if inside || text[..index].chars().next_back().is_some_and(in_a_word) {
             continue;
         }
         let rest = &text[index + 1..];
-        let best = sessions
+        let best = names
             .iter()
-            .filter(|(_, name)| {
-                !name.is_empty()
-                    && after_name(rest, name)
-                        .is_some_and(|after| !after.chars().next().is_some_and(in_a_word))
+            .enumerate()
+            .filter(|(_, name)| !name.is_empty())
+            .filter_map(|(place, name)| {
+                let after = after_name(rest, name)?;
+                let ends = !after.chars().next().is_some_and(in_a_word);
+                ends.then_some((place, name.len(), rest.len() - after.len()))
             })
-            .max_by_key(|(_, name)| name.len());
-        if let Some((session, _)) = best {
-            found.push(*session);
+            .max_by_key(|(_, length, _)| *length);
+        if let Some((place, _, length)) = best {
+            found.push((index..index + 1 + length, place));
         }
     }
     found
 }
 
-#[cfg(feature = "host")]
 fn in_a_word(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
 
-#[cfg(feature = "host")]
 fn after_name<'text>(text: &'text str, name: &str) -> Option<&'text str> {
     let mut rest = text.chars();
     for expected in name.chars() {
