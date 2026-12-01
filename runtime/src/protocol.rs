@@ -711,12 +711,15 @@ pub enum Command {
     },
     /// Sends a message on the open chat `pipe`, with the pictures in the files of `pictures`, each
     /// named by its absolute path. The runtime reads and checks the pictures before the message
-    /// goes, and answers once the message is on its way to the chat, or with why it is not.
+    /// goes, and answers once the chat took the message, or with why it did not. The app keeps
+    /// `message_id` while it sends the same draft again, so that a chat takes the message once.
     #[serde(rename = "chat.send")]
     ChatSend {
         #[serde(rename = "requestId")]
         request_id: String,
         pipe: String,
+        #[serde(rename = "messageId")]
+        message_id: String,
         text: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
@@ -3054,8 +3057,19 @@ impl Command {
             Self::DocumentClose { pipe, .. } => {
                 parse_id(pipe)?;
             }
-            Self::ChatSend { pipe, pictures, .. } => {
+            Self::ChatSend {
+                pipe,
+                message_id,
+                pictures,
+                ..
+            } => {
                 parse_id(pipe)?;
+                if !crate::chat::is_message_id(message_id) {
+                    return Err(Error::Invalid(format!(
+                        "A message id has 1 to {} bytes.",
+                        crate::chat::MOST_MESSAGE_ID
+                    )));
+                }
                 if pictures.len() > crate::terminal::MOST_MESSAGE_PICTURES {
                     return Err(Error::Text(crate::terminal::too_many_pictures()));
                 }
@@ -3794,7 +3808,7 @@ pub(crate) mod tests {
             json!({"type":"dosi.history","requestId":ID,"before":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
-            json!({"type":"chat.send","requestId":ID,"pipe":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
+            json!({"type":"chat.send","requestId":ID,"pipe":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
         ]);
         values.extend(
             [

@@ -33,16 +33,6 @@ pub(super) struct Unanswered {
     pipe: Uuid,
     attempt: Uuid,
     until: Instant,
-    message: Untaken,
-}
-
-/// A message that its chat did not take, or that may not have arrived. Sent again as it is, it keeps
-/// its id, so that a chat that took it already does not take it twice.
-#[derive(Clone)]
-pub(super) struct Untaken {
-    id: String,
-    text: String,
-    pictures: Vec<[u8; 32]>,
 }
 
 /// Client-owned document or browser pipe managed by the runtime. Reopens immediately when its
@@ -59,8 +49,6 @@ pub(super) struct Kept {
     within_frame: bool,
     opened: bool,
     told: Told,
-    /// The last message of a chat's pipe that its chat did not take.
-    untaken: Option<Untaken>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -234,7 +222,6 @@ impl Runtime {
                 within_frame: false,
                 opened: false,
                 told: Told::Nothing,
-                untaken: None,
             },
         );
         self.result(command);
@@ -295,6 +282,7 @@ impl Runtime {
     pub(super) fn send_to_chat(&mut self, command: &Command) -> Result<()> {
         let Command::ChatSend {
             pipe,
+            message_id,
             text,
             pictures,
             ..
@@ -303,35 +291,29 @@ impl Runtime {
             return Err(Error::Invalid("expected a chat message".to_owned()));
         };
         let pipe = parse_id(pipe)?;
-        let Some(kept) = self
+        if self
             .pipes
             .get(&pipe)
-            .filter(|kept| kept.key == crate::chat::CHAT_PIPE)
-        else {
+            .is_none_or(|kept| kept.key != crate::chat::CHAT_PIPE)
+        {
             return Err(Error::NotFound);
-        };
-        let untaken = kept.untaken.clone();
+        }
+        if self.messages.contains_key(message_id) {
+            return Err(Error::Invalid(
+                "That message is on its way already.".to_owned(),
+            ));
+        }
         self.job_capacity()?;
-        let (text, files, command) = (text.clone(), pictures.clone(), command.clone());
-        let request = command.request_id().to_owned();
+        let (id, text, files, command) = (
+            message_id.clone(),
+            text.clone(),
+            pictures.clone(),
+            command.clone(),
+        );
         self.spawn(async move {
-            let message = tokio::task::spawn_blocking(move || {
-                let pictures = crate::terminal::read_message_pictures(&files)?;
-                let digests = pictures.iter().map(|picture| picture.digest).collect();
-                let message = match untaken {
-                    Some(untaken) if untaken.text == text && untaken.pictures == digests => untaken,
-                    _ => Untaken {
-                        id: request,
-                        text,
-                        pictures: digests,
-                    },
-                };
-                let frame = crate::chat::ChatRequest::message_frame(
-                    message.id.clone(),
-                    message.text.clone(),
-                    &pictures,
-                );
-                Ok((frame, message))
+            let frame = tokio::task::spawn_blocking(move || {
+                crate::terminal::read_message_pictures(&files)
+                    .map(|pictures| crate::chat::ChatRequest::message_frame(id, text, &pictures))
             })
             .await
             .unwrap_or_else(|error| {
@@ -340,20 +322,19 @@ impl Runtime {
             Completion::ChatMessage {
                 command,
                 pipe,
-                message,
+                frame,
             }
         });
         Ok(())
     }
 
-    /// Puts the frame of `message` on its way through `pipe`. The chat's answer to the message
-    /// answers `command`.
-    pub(super) fn deliver_message(
-        &mut self,
-        command: Command,
-        pipe: Uuid,
-        (frame, message): (Vec<u8>, Untaken),
-    ) {
+    /// Puts the frame of the message of `command` on its way through `pipe`. The chat's answer to
+    /// the message answers `command`.
+    pub(super) fn deliver_message(&mut self, command: Command, pipe: Uuid, frame: Vec<u8>) {
+        let Command::ChatSend { message_id, .. } = &command else {
+            return;
+        };
+        let id = message_id.clone();
         let Some(Kept {
             state: State::Open {
                 sender, attempt, ..
@@ -374,13 +355,12 @@ impl Runtime {
         }
         let attempt = *attempt;
         self.messages.insert(
-            message.id.clone(),
+            id,
             Unanswered {
                 command,
                 pipe,
                 attempt,
                 until,
-                message,
             },
         );
     }
@@ -397,10 +377,6 @@ impl Runtime {
         let Some(unanswered) = self.messages.remove(id) else {
             return;
         };
-        let taken = refusal.is_none();
-        if let Some(kept) = self.pipes.get_mut(&pipe) {
-            kept.untaken = (!taken).then_some(unanswered.message);
-        }
         match refusal {
             None => self.result(&unanswered.command),
             Some(refusal) => self.error(&unanswered.command, &Error::Text(refusal)),
@@ -426,9 +402,6 @@ impl Runtime {
             let Some(unanswered) = self.messages.remove(&id) else {
                 continue;
             };
-            if let Some(kept) = self.pipes.get_mut(&unanswered.pipe) {
-                kept.untaken = Some(unanswered.message);
-            }
             self.error(
                 &unanswered.command,
                 &Error::Text(text!(

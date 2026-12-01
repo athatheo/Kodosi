@@ -700,6 +700,10 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Vec<Picture>, Text>
     let ChatRequest::Send { id, text, pictures } = request else {
         return Some((request, Ok(Vec::new())));
     };
+    if !super::is_message_id(&id) {
+        tracing::warn!("a chat message came with an id that it does not take");
+        return None;
+    }
     let pictures = pictures
         .iter()
         .map(|data| {

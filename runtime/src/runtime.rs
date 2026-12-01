@@ -780,7 +780,7 @@ enum Completion {
     ChatMessage {
         command: Command,
         pipe: Uuid,
-        message: Result<(Vec<u8>, pipes::Untaken)>,
+        frame: Result<Vec<u8>>,
     },
     Canvas {
         command: Command,

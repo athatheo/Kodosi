@@ -1107,12 +1107,12 @@ async fn open_chat(runtime: &mut Runtime) -> RemoteChat {
     }
 }
 
-/// Sends a message with `picture` through `chat`, and gives its request, the id of the message,
-/// and the bytes of the picture as they go.
+/// Sends the message `id` with `picture` through `chat`, and gives its request, the id that its
+/// frame carries, and the bytes of the picture as they go.
 async fn send_message(
     runtime: &mut Runtime,
     chat: &OpenDocument,
-    picture: &str,
+    (id, picture): (&str, &str),
     requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>,
 ) -> (String, String, Vec<u8>) {
     use base64::Engine as _;
@@ -1120,6 +1120,7 @@ async fn send_message(
     let send = Command::ChatSend {
         request_id: request.clone(),
         pipe: chat.pipe.to_string(),
+        message_id: id.to_owned(),
         text: "What is on it?".to_owned(),
         pictures: vec![picture.to_owned()],
     };
@@ -1179,8 +1180,8 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
     let mut events = runtime.events.subscribe();
 
     let (request, taken, sent_photo) =
-        send_message(&mut runtime, &chat, &photo, &mut requests).await;
-    assert_eq!(taken, request);
+        send_message(&mut runtime, &chat, ("a", &photo), &mut requests).await;
+    assert_eq!(taken, "a");
     assert!(!sent_photo.windows(6).any(|part| part == b"Exif\0\0"));
     frames.send(sent(&taken, None)).await.unwrap();
     runtime.change(changes.recv().await.unwrap());
@@ -1189,11 +1190,8 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
         "chat.result"
     );
 
-    let (request, refused, _) = send_message(&mut runtime, &chat, &photo, &mut requests).await;
-    assert_ne!(
-        refused, taken,
-        "a message that the chat took is new when it is sent again"
-    );
+    let (request, refused, _) =
+        send_message(&mut runtime, &chat, ("b", &photo), &mut requests).await;
     let away = text!("The agent takes no messages now. Send it again once it is back.");
     frames
         .send(sent(&refused, Some(away.clone())))
@@ -1208,8 +1206,7 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
         "the app hears no frame of the answers"
     );
 
-    let (request, unanswered, _) = send_message(&mut runtime, &chat, &photo, &mut requests).await;
-    assert_eq!(unanswered, refused);
+    let (request, _, _) = send_message(&mut runtime, &chat, ("c", &photo), &mut requests).await;
     drop(frames);
     pipe_ended(&mut runtime, &mut changes).await;
     runtime.expire_messages();
@@ -1221,11 +1218,31 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
     runtime.keep_pipes();
     attempt_finished(&mut runtime).await;
     pipe_opened(&mut requests).await;
-    let (_, again, _) = send_message(&mut runtime, &chat, &photo, &mut requests).await;
-    assert_eq!(
-        again, unanswered,
-        "a message that may have arrived keeps its id, so that its chat takes it once"
+    for id in ["c", "d"] {
+        let (_, sent, _) = send_message(&mut runtime, &chat, (id, &photo), &mut requests).await;
+        assert_eq!(
+            sent, id,
+            "the app says which message it sends again, and which is new"
+        );
+    }
+
+    let mut send = serde_json::to_value(as_client(
+        &runtime,
+        Command::ChatSend {
+            request_id: Uuid::now_v7().to_string(),
+            pipe: chat.pipe.to_string(),
+            message_id: "x".repeat(crate::chat::MOST_MESSAGE_ID + 1),
+            text: "Keep this id".to_owned(),
+            pictures: Vec::new(),
+        },
+    ))
+    .unwrap();
+    assert!(
+        serde_json::from_value::<CommandEnvelope>(send.clone()).is_err(),
+        "a message id is short"
     );
+    send["messageId"] = json!("e");
+    assert!(serde_json::from_value::<CommandEnvelope>(send).is_ok());
 }
 
 #[tokio::test]
@@ -1251,7 +1268,7 @@ async fn a_message_waits_for_its_chat_as_long_as_its_pictures_take_to_upload() {
     let (request, id, _) = send_message(
         &mut runtime,
         &chat,
-        &picture.to_string_lossy(),
+        ("a", &picture.to_string_lossy()),
         &mut requests,
     )
     .await;

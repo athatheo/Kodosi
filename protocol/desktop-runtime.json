@@ -8867,6 +8867,9 @@
               }
             ]
           },
+          "messageId": {
+            "type": "string"
+          },
           "pictures": {
             "items": {
               "type": "string"
@@ -8892,6 +8895,7 @@
           "type",
           "requestId",
           "pipe",
+          "messageId",
           "text"
         ],
         "type": "object"

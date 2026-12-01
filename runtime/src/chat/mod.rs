@@ -59,6 +59,13 @@ pub(crate) const PIPE_VARIABLE: &str = "KODOSI_AGENT_PIPE";
 pub(crate) const CODEX_VARIABLE: &str = "KODOSI_CODEX_SERVER";
 
 pub const CHAT_PIPE: &str = "chat";
+/// The bytes of a message's id, which its chat keeps for a while once it took the message.
+pub const MOST_MESSAGE_ID: usize = 64;
+
+/// Whether `id` can name a message.
+pub fn is_message_id(id: &str) -> bool {
+    (1..=MOST_MESSAGE_ID).contains(&id.len())
+}
 #[cfg(feature = "host")]
 const MOST_ITEMS: usize = 400;
 #[cfg(feature = "host")]
@@ -718,7 +725,8 @@ pub enum ChatRequest {
     /// so pasted logs keep both the start and the trailing prompt. Each peer that the words name
     /// with `@` gets a line after them that tells the agent who it is and how to message it.
     /// The words may be empty when pictures come with them.
-    /// The chat answers the viewer with `ChatFrame::Sent` of the same `id`.
+    /// The chat answers the viewer with `ChatFrame::Sent` of the same `id`, which the app of the
+    /// message chose. It takes a message whose id it took lately only once.
     Send {
         id: String,
         text: String,

@@ -1898,8 +1898,46 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     assert!(!pictures.exists());
 }
 
-#[tokio::test]
-async fn a_message_sent_again_reaches_the_agent_once() {
+fn message(id: &str, text: &str) -> ChatRequest {
+    ChatRequest::Send {
+        id: id.to_owned(),
+        text: text.to_owned(),
+        pictures: Vec::new(),
+    }
+}
+
+/// The answers that `viewer` hears until it heard `answers` of them, and the messages that wait in
+/// the chat once `waiting` of them do.
+async fn answered_and_waiting(
+    viewer: &mut crate::canvas::PipeEnds,
+    answers: usize,
+    waiting: usize,
+) -> (Vec<(String, Option<crate::text::Text>)>, Vec<String>) {
+    let (mut heard, mut queued) = (Vec::new(), Vec::new());
+    while heard.len() < answers || queued.len() < waiting {
+        match frame(viewer).await {
+            ChatFrame::Sent { id, refusal } => heard.push((id, refusal)),
+            ChatFrame::Update(update) => {
+                for change in update.changes {
+                    if let ChatChange::Queued { queued: now } = change {
+                        queued = now.into_iter().map(|queued| queued.text).collect();
+                    }
+                }
+            }
+            ChatFrame::Snapshot(snapshot) => {
+                queued = snapshot
+                    .queued
+                    .into_iter()
+                    .map(|queued| queued.text)
+                    .collect();
+            }
+        }
+    }
+    (heard, queued)
+}
+
+/// A chat whose agent is Claude Code, which holds the messages in its queue, with a viewer.
+async fn chat_with_a_queue() -> (ChatHandle, crate::canvas::PipeEnds) {
     let chat = ChatHandle::spawn("a".to_owned(), None, None);
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     let mut viewer = chat
@@ -1907,38 +1945,54 @@ async fn a_message_sent_again_reaches_the_agent_once() {
         .await
         .expect("the chat opens");
     frame(&mut viewer).await;
-    let message = |id: &str, text: &str| ChatRequest::Send {
-        id: id.to_owned(),
-        text: text.to_owned(),
-        pictures: Vec::new(),
-    };
+    (chat, viewer)
+}
+
+#[tokio::test]
+async fn a_message_sent_again_through_a_new_pipe_reaches_the_agent_once() {
+    let (chat, mut viewer) = chat_with_a_queue().await;
     send(&viewer, &message("m", "Fix the login test")).await;
+    answered_and_waiting(&mut viewer, 1, 1).await;
+    drop(viewer);
+    let mut viewer = chat
+        .attach("sam".to_owned(), "Sam".to_owned())
+        .await
+        .expect("the chat opens again");
+
     send(&viewer, &message("m", "Fix the login test")).await;
     send(&viewer, &message("n", "Then run it")).await;
 
-    let (mut answers, mut queued) = (Vec::new(), Vec::new());
-    while answers.len() < 3 || queued.len() < 2 {
-        match frame(&mut viewer).await {
-            ChatFrame::Sent { id, refusal } => answers.push((id, refusal)),
-            ChatFrame::Update(update) => {
-                for change in update.changes {
-                    if let ChatChange::Queued { queued: now } = change {
-                        queued = now;
-                    }
-                }
-            }
-            ChatFrame::Snapshot(_) => {}
-        }
-    }
-    let ids = |id: &str| (id.to_owned(), None);
-    assert_eq!(answers, [ids("m"), ids("m"), ids("n")]);
-    assert_eq!(
-        queued
-            .iter()
-            .map(|queued| queued.text.as_str())
-            .collect::<Vec<_>>(),
-        ["Fix the login test", "Then run it"]
-    );
+    let (heard, queued) = answered_and_waiting(&mut viewer, 2, 2).await;
+    assert_eq!(heard, [("m".to_owned(), None), ("n".to_owned(), None)]);
+    assert_eq!(queued, ["Fix the login test", "Then run it"]);
+}
+
+#[tokio::test]
+async fn the_same_words_twice_with_their_own_ids_reach_the_agent_twice() {
+    let (_chat, mut viewer) = chat_with_a_queue().await;
+
+    send(&viewer, &message("a", "Continue")).await;
+    send(&viewer, &message("b", "Continue")).await;
+
+    let (heard, queued) = answered_and_waiting(&mut viewer, 2, 2).await;
+    assert_eq!(heard, [("a".to_owned(), None), ("b".to_owned(), None)]);
+    assert_eq!(queued, ["Continue", "Continue"]);
+}
+
+#[tokio::test]
+async fn a_message_with_too_long_an_id_is_refused() {
+    let (_chat, mut viewer) = chat_with_a_queue().await;
+
+    send(
+        &viewer,
+        &message(&"x".repeat(MOST_MESSAGE_ID + 1), "Keep this id"),
+    )
+    .await;
+    send(&viewer, &message("m", "Fix the login test")).await;
+
+    let (heard, queued) = answered_and_waiting(&mut viewer, 1, 1).await;
+    assert_eq!(heard, [("m".to_owned(), None)]);
+    assert_eq!(queued, ["Fix the login test"]);
 }
 
 #[tokio::test]

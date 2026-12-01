@@ -1984,9 +1984,9 @@ impl Runtime {
             Completion::ChatMessage {
                 command,
                 pipe,
-                message,
-            } if current => match message {
-                Ok(message) => self.deliver_message(command, pipe, message),
+                frame,
+            } if current => match frame {
+                Ok(frame) => self.deliver_message(command, pipe, frame),
                 Err(error) => self.error(&command, &error),
             },
             Completion::ChatMessage { command, .. } => self.error(&command, &Error::Stale),
