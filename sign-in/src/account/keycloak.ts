@@ -149,7 +149,6 @@ async function open(kcContext: KcContext): Promise<AccountService> {
   try {
     await keycloak.init({
       onLoad: "login-required",
-      pkceMethod: "S256",
       checkLoginIframe: false,
       locale: kcContext.locale,
       ...(skew === null ? {} : { timeSkew: skew, dpopConfig: { mode: "auto" } }),
