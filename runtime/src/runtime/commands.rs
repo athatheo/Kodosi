@@ -1018,6 +1018,7 @@ impl Runtime {
                     .entry
                     .name
                     .clone_from(name);
+                self.name_agent(id);
             }
             self.publish_catalog();
             self.result(command);
@@ -1038,13 +1039,14 @@ impl Runtime {
             return Err(Error::Invalid("expected a command to run".to_owned()));
         };
         self.job_capacity()?;
-        let (terminal, folder) = self
+        let (terminal, folder, name) = self
             .local
             .get(&id)
             .map(|local| {
                 (
                     local.terminal.clone(),
                     local.entry.working_dir.clone().map(PathBuf::from),
+                    local.entry.name.clone(),
                 )
             })
             .ok_or_else(|| Error::Text(run_on_host()))?;
@@ -1067,7 +1069,7 @@ impl Runtime {
                         {
                             mount_antigravity_plugin(home, notes).await;
                         }
-                        let launch = launcher.line(&agent).await.map_err(Error::Invalid)?;
+                        let launch = launcher.line(&agent, &name).await.map_err(Error::Invalid)?;
                         if let (Some(home), Some(folder)) = (launch.copilot_home, folder) {
                             allow_copilot_link(home, folder).await;
                         }
@@ -2410,7 +2412,13 @@ impl Runtime {
         #[cfg(feature = "host")]
         if let Some(local) = self.local.get_mut(&id) {
             match command {
-                Command::RenameSession { name, .. } => local.entry.name.clone_from(name),
+                Command::RenameSession { name, .. } => {
+                    let renamed = local.entry.name != *name;
+                    local.entry.name.clone_from(name);
+                    if renamed {
+                        self.name_agent(id);
+                    }
+                }
                 Command::ShareSession { user_ids, .. } => {
                     local.entry.shared_with.clone_from(user_ids);
                     local.wanted = None;
@@ -2485,6 +2493,7 @@ async fn start_line(
     command: Option<&String>,
     agent: Option<&AgentStart>,
     prompt: Option<&String>,
+    name: &str,
 ) -> Result<Option<Launch>> {
     let quoted = prompt.map(|prompt| crate::agents::quote(&shell(config), prompt.trim()));
     let Some(agent) = agent else {
@@ -2506,7 +2515,7 @@ async fn start_line(
         )
         .await;
     }
-    let launch = launcher.line(agent).await.map_err(Error::Invalid)?;
+    let launch = launcher.line(agent, name).await.map_err(Error::Invalid)?;
     let flag = agent.agent.prompt_flag().map(str::to_owned);
     Ok(Some(Launch {
         line: [Some(launch.line), quoted.as_ref().and(flag), quoted]
@@ -2579,6 +2588,7 @@ async fn create_session(
         chat: restored_chat,
     } = restored;
     let Command::CreateSession {
+        name,
         working_dir,
         resume,
         branch,
@@ -2631,6 +2641,7 @@ async fn create_session(
         start.as_ref(),
         agent.as_ref(),
         prompt.as_ref(),
+        name,
     )
     .await?;
     let (program, arguments) = session_program(&config, &directory, resume.as_ref()).await?;

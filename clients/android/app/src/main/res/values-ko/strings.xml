@@ -624,6 +624,8 @@
     <string name="chat_tokens_of">%2$s 토큰 중 %1$s</string>
     <string name="chat_resets_in">%1$s 후 초기화</string>
     <string name="chat_this_conversation">이 대화</string>
+    <string name="chat_credits">AI 크레딧: %1$s</string>
+    <string name="chat_credits_limit">이 대화의 한도: %1$s</string>
     <string name="chat_usage">사용량</string>
     <plurals name="chat_count_failed">
         <item quantity="other">%d개 실패</item>

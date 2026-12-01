@@ -54,6 +54,39 @@ KMenu {
         note: agentChanges.keepingNote
         onPicked: id => Models.SessionActions.changeAgent(root.sessionId, { effort: id })
     }
+    KMenu {
+        id: contextMenu
+
+        title: qsTr("Context window")
+        available: agentChanges.shown && agentChanges.live.context === true && agentChanges.contexts.length > 1
+        hint: agentChanges.contextHint
+
+        ContextMeter {
+            width: contextMenu.availableWidth
+            auto: false
+            contexts: agentChanges.contexts
+            current: agentChanges.context
+            objectName: root.identifier + ".agent.context"
+            Accessible.id: objectName
+            onPicked: context => {
+                if (context !== agentChanges.context)
+                    Models.SessionActions.changeAgent(root.sessionId, { context: context })
+                contextMenu.dismiss()
+            }
+        }
+        PlainLabel {
+            visible: agentChanges.keepingNote.length > 0
+            width: contextMenu.availableWidth
+            height: visible ? implicitHeight : 0
+            leftPadding: 14
+            rightPadding: 14
+            bottomPadding: 10
+            text: agentChanges.keepingNote
+            wrapMode: Text.WordWrap
+            color: KodosiTheme.inkMuted
+            font.pixelSize: KodosiTheme.fontFootnote
+        }
+    }
     KMenuItem {
         text: agentChanges.fastTitle
         checkable: true
@@ -186,19 +219,23 @@ KMenu {
             : root.session.isOwner === true && (root.session.hostDeviceId || "").length > 0
                 ? Models.Launcher.of(root.session.hostDeviceId) : null
         readonly property var info: launcher ? launcher.agents.find(entry => entry.agent === agent) || ({}) : ({})
-        readonly property bool changesModel: agent.length > 0 && (live.model === true || live.effort === true) && launcher !== null
+        readonly property bool changesModel: agent.length > 0 && (live.model === true || live.effort === true || live.context === true)
+            && launcher !== null
         readonly property var models: changesModel ? launcher.models[agent] || null : null
         readonly property string output: settings.output ?? ""
         readonly property bool shown: root.session.canControl === true
             && (models !== null || changesModes || output.length > 0 || live.fast === true)
         readonly property string model: pending.model ?? settings.model ?? ""
+        readonly property var modelEntry: (models ? models.models || [] : []).find(option => option.id === model) || ({})
         readonly property string effort: pending.model !== undefined ? pending.effort ?? "" : pending.effort ?? settings.effort ?? ""
+        readonly property string context: pending.model !== undefined ? pending.context ?? "" : pending.context ?? settings.context ?? ""
+        readonly property var contexts: modelEntry.contexts || []
+        readonly property string contextLabel: (contexts.find(option => option.id === context) || {}).label || ""
         readonly property bool fast: pending.fast ?? settings.fast ?? false
         readonly property string permissions: pending.permissions ?? settings.permissions ?? ""
         readonly property var modelOptions: (models ? models.models || [] : []).map(option => ({ id: option.id, label: option.label }))
         readonly property var effortOptions: {
-            const offer = models ? models.models || [] : []
-            const allowed = (offer.find(option => option.id === model) || {}).efforts || []
+            const allowed = modelEntry.efforts || []
             return (models ? models.efforts || [] : []).filter(option => allowed.length === 0 || allowed.includes(option.id))
                 .map(option => ({ id: option.id, label: Models.DesktopSettings.effortLabel(option.id) }))
         }
@@ -214,6 +251,7 @@ KMenu {
         readonly property string modelHint: shownValue(modelLabel(model), pending.model !== undefined)
         readonly property string effortHint: shownValue(effort.length > 0 ? Models.DesktopSettings.effortLabel(effort) : "",
             pending.effort !== undefined)
+        readonly property string contextHint: shownValue(contextLabel, pending.context !== undefined)
         readonly property string fastTitle: shownValue(qsTr("Fast mode"), pending.fast !== undefined)
         readonly property string permissionsHint: shownValue(permissionLabel(permissions), pending.permissions !== undefined)
         readonly property string outputHint: outputLabel(output)

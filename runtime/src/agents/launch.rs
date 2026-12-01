@@ -268,7 +268,13 @@ impl Launcher {
         start
     }
 
-    pub(crate) async fn line(self: &Arc<Self>, start: &AgentStart) -> Result<Launch, String> {
+    /// The start line of the agent in a session named `name`, which names the agent's
+    /// conversation too when a person chose it.
+    pub(crate) async fn line(
+        self: &Arc<Self>,
+        start: &AgentStart,
+        name: &str,
+    ) -> Result<Launch, String> {
         let mut catalog = self.known_catalog(false).await?;
         let fresh = |catalog: &AgentCatalog| {
             agent_info(catalog, start.agent).is_some_and(|info| {
@@ -317,6 +323,7 @@ impl Launcher {
             models.as_ref(),
             &saved,
             start,
+            Some(name),
             &self.shell,
             antigravity_title,
         )?;
@@ -585,6 +592,7 @@ pub(super) fn plan(
     models: Option<&AgentModels>,
     saved: &AgentPick,
     start: &AgentStart,
+    name: Option<&str>,
     shell: &Path,
     antigravity_title: bool,
 ) -> Result<(String, AgentPick), String> {
@@ -667,12 +675,29 @@ pub(super) fn plan(
     };
     let chose = modes(info.agent, saved, start)?;
     let in_chat = info.agent.runs_in_chat() && start.chat.unwrap_or(saved.chat);
+    let model_word = model.and_then(|model| {
+        let value = info
+            .agent
+            .model_value(&model.id, context.map(|context| context.id.as_str()));
+        if value == model.id {
+            Some(model.argument.clone())
+        } else {
+            Some(format!(
+                "{} {}",
+                info.agent.model_flag(),
+                shell_word(&value)?
+            ))
+        }
+    });
     let chosen = [
-        model.map(|model| model.argument.clone()),
+        model_word,
         effort.map(|effort| effort.argument.clone()),
         context
             .zip(info.agent.context_flag())
             .and_then(|(context, flag)| Some(format!("{flag} {}", shell_word(&context.id)?))),
+        name.filter(|name| !crate::names::is_generated(name))
+            .and_then(|name| Some((info.agent.name_flag()?, info.agent.conversation_name(name)?)))
+            .map(|(flag, name)| format!("{flag} {}", as_shell_word(shell, name))),
     ]
     .into_iter()
     .flatten()

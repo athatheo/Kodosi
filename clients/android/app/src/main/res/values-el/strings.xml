@@ -647,6 +647,8 @@
     <string name="chat_tokens_of">%1$s από %2$s tokens</string>
     <string name="chat_resets_in">Ανανεώνεται σε %1$s</string>
     <string name="chat_this_conversation">Αυτή η συνομιλία</string>
+    <string name="chat_credits">Πιστώσεις AI: %1$s</string>
+    <string name="chat_credits_limit">Όριο για αυτή τη συνομιλία: %1$s</string>
     <string name="chat_usage">Χρήση</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d απέτυχε</item>

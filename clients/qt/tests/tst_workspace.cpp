@@ -142,6 +142,23 @@ private slots:
         QCOMPARE(views.count(), 1);
         QCOMPARE(f.sessions.sessions().first().toMap().value(QStringLiteral("activity")).toString(), QStringLiteral("Writing the fix"));
     }
+    void aTerminalSaysTheContextWindowOfItsAgentAndWhetherItChangesWhileItRuns()
+    {
+        Fixture f;
+        auto entry = test::session(1);
+        entry.insert(QStringLiteral("program"), QStringLiteral("claude"));
+        entry.insert(QStringLiteral("programSettings"),
+            QJsonObject { { QStringLiteral("model"), QStringLiteral("opus") }, { QStringLiteral("context"), QStringLiteral("1m") } });
+        entry.insert(QStringLiteral("programPending"), QJsonObject { { QStringLiteral("context"), QStringLiteral("default") } });
+        entry.insert(QStringLiteral("programLive"),
+            QJsonObject { { QStringLiteral("model"), true }, { QStringLiteral("effort"), true }, { QStringLiteral("context"), true },
+                { QStringLiteral("fast"), true }, { QStringLiteral("permissions"), QJsonArray {} }, { QStringLiteral("keeps"), true } });
+        f.sessions.apply(test::snapshot({ entry }));
+        const auto shown = f.sessions.presentationForSession(test::id(1));
+        QCOMPARE(shown.value(QStringLiteral("programSettings")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("1m"));
+        QCOMPARE(shown.value(QStringLiteral("programPending")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("default"));
+        QVERIFY(shown.value(QStringLiteral("programLive")).toMap().value(QStringLiteral("context")).toBool());
+    }
     void folderGroupsKeepNamesAndRemoteDirectoriesPresentationOnly()
     {
         Fixture f;

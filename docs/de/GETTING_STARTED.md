@@ -51,7 +51,8 @@ Kurzbefehle** anpassen:
 - Standardmäßig starten Agents ohne Einschränkungen, sodass sie Dateien bearbeiten und Befehle
   ausführen können, ohne nachzufragen. Eine Ausnahme ist Antigravity CLI: Es startet im eigenen
   Auto-Modus, der vor nicht umkehrbaren Aktionen weiterhin nachfragt. Soll ein Agent vorher um
-  Erlaubnis fragen, wähle **Fragen** unter **Mehr** (nach der Modellauswahl).
+  Erlaubnis fragen, wähle **Fragen** unter **Mehr** (nach der Modellauswahl). Mit **Auto** genehmigt
+  die eigene Sicherheitsprüfung des Agents, was sicher ist, und fragt dich bei allem anderen.
 - Unter **Mehr** legst du außerdem die Ausführlichkeit der Ausgabe für Claude Code, Codex, Copilot
   CLI und Antigravity CLI fest (standardmäßig **Knapp**). Da Copilot CLI die Ausführlichkeit nur
   aus seinen gespeicherten Einstellungen liest, passt Kodosi die Konfiguration von Copilot
@@ -59,8 +60,9 @@ Kurzbefehle** anpassen:
 - Claude Code und Codex bieten einen Schnellmodus (schnellere Antworten zu höheren Kosten), der
   neben der Auswahl für Modell und Denkaufwand umgeschaltet wird. Der Schnellmodus gilt nur für
   diesen einen Start und ist beim nächsten Mal wieder ausgeschaltet.
-- Für Modelle von Copilot CLI mit einem längeren Kontextfenster wählst du es unter der Auswahl für
-  den Denkaufwand. Ein längeres Fenster kostet oft mehr; **Auto** behält die Wahl von Copilot bei.
+- Für Modelle von Claude Code und Copilot CLI mit einem längeren Kontextfenster wählst du es unter
+  der Auswahl für den Denkaufwand. Ein längeres Fenster kostet oft mehr; **Auto** behält die eigene
+  Wahl des Agents bei.
 
 ### Konten und Wechsel im laufenden Betrieb
 
@@ -68,10 +70,14 @@ Kurzbefehle** anpassen:
   Beispiel `~/.claude-work`. Kodosi erkennt auch Konten, die über Shell-Aliase eingerichtet sind,
   etwa `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - Während ein Agent läuft, kannst du über den Aktionen-Button (zwei Regler) in der Kopfzeile ohne
-  Neustart das Modell, den Denkaufwand, den Schnellmodus und (bei unterstützten Agents) die
-  Berechtigungen wechseln. Kodosi sendet dafür den eigenen Slash-Befehl des Agents, sobald der
-  laufende Schritt abgeschlossen ist. Beachte, dass Claude Code Änderungen an Modell, Denkaufwand
-  und Schnellmodus auch für künftige Unterhaltungen speichert.
+  Neustart das Modell, den Denkaufwand, das Kontextfenster, den Schnellmodus und (bei unterstützten
+  Agents) die Berechtigungen wechseln. Kodosi sendet dafür den eigenen Slash-Befehl des Agents,
+  sobald der laufende Schritt abgeschlossen ist; Copilot CLI ändert seinen Denkaufwand und sein
+  Kontextfenster über seinen Chat. Beachte, dass Claude Code Änderungen an Modell, Denkaufwand und
+  Schnellmodus auch für künftige Unterhaltungen speichert.
+- Wenn du eine Session umbenennst, benennen Claude Code und Copilot CLI auch ihre Unterhaltung um,
+  und in einer Session, die du benannt hast, starten sie gleich mit deren Namen, damit ihre eigenen
+  Unterhaltungslisten dazu passen.
 
 ### Links, Bilder, Worktrees und Designs
 
@@ -213,6 +219,9 @@ Agent bekommt keine Nachricht.
 Bei Claude Code öffnet das Zahnrad unter dem Nachrichtenfeld oder `/config` die eigenen
 Einstellungen von Claude Code. Claude Code prüft und speichert jede Änderung und sagt, warum, wenn
 es eine nicht übernimmt.
+
+Bei Copilot CLI zeigt die Nutzungsansicht des Chats außerdem die von der Unterhaltung verbrauchten
+KI-Credits und ihr Limit, wenn du in Copilot CLI eines festlegst.
 
 Auf dem Mac, iPhone, iPad und Android klickst oder tippst du auf das Mikrofon neben dem
 Nachrichtenfeld, um zu sprechen statt zu tippen. Deine Worte erscheinen beim Sprechen als deine

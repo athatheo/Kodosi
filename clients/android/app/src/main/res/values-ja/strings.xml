@@ -624,6 +624,8 @@
     <string name="chat_tokens_of">%2$s トークン中 %1$s</string>
     <string name="chat_resets_in">%1$s後にリセット</string>
     <string name="chat_this_conversation">この会話</string>
+    <string name="chat_credits">AI クレジット：%1$s</string>
+    <string name="chat_credits_limit">この会話の上限：%1$s</string>
     <string name="chat_usage">使用量</string>
     <plurals name="chat_count_failed">
         <item quantity="other">%d 件失敗</item>

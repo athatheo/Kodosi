@@ -512,7 +512,7 @@ private struct ChatFactKeys<ModelKey: View>: View {
     private func keys(_ form: ChatFactsForm) -> some View {
         HStack(spacing: 0) {
             model(form)
-            if facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 {
+            if facts.context != nil || !facts.limits.isEmpty || (facts.cost ?? 0) > 0 || facts.credits != nil {
                 ChatUsageKey(facts: facts, open: $usageOpen, form: form).fixedSize().layoutPriority(1)
             }
             if let settings {
@@ -602,6 +602,12 @@ private struct ChatUsageKey: View {
         private static let ring: CGFloat = 12
     #endif
 
+    /// The AI credits of the conversation, while the key has nothing else to show.
+    private var credits: String? {
+        guard facts.context == nil, facts.limits.isEmpty, (facts.cost ?? 0) <= 0, let used = facts.credits?.used else { return nil }
+        return String(localized: "AI credits: \(ChatWords.credits(used))", bundle: .module)
+    }
+
     var body: some View {
         Button { open.toggle() } label: {
             HStack(spacing: form == .least ? 5 : 8) {
@@ -621,8 +627,10 @@ private struct ChatUsageKey: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: limit.spoken))
                 }
-                if facts.context == nil, facts.limits.isEmpty, let cost = facts.cost {
+                if facts.context == nil, facts.limits.isEmpty, let cost = facts.cost, cost > 0 {
                     Text(verbatim: ChatWords.cost(cost))
+                } else if let credits {
+                    Text(verbatim: credits)
                 }
             }
             .appTextStyle(.footnote)
@@ -640,6 +648,7 @@ private struct ChatUsageKey: View {
         #endif
             .help(Text("Usage", bundle: .module))
             .accessibilityLabel(Text("Usage", bundle: .module))
+            .accessibilityValue(Text(verbatim: credits ?? ""))
             .accessibilityIdentifier("chat.usage.key")
     }
 
@@ -657,7 +666,14 @@ private struct ChatUsageKey: View {
 
 extension ChatContext {
     var level: UsageLevel {
-        used > 0.85 ? .reached : used >= 0.65 ? .near : .normal
+        UsageLevel(share: used)
+    }
+}
+
+extension UsageLevel {
+    /// The level of a share of the context or of a limit that the conversation used.
+    init(share: Double) {
+        self = share > 0.85 ? .reached : share >= 0.65 ? .near : .normal
     }
 }
 

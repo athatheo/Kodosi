@@ -9,14 +9,15 @@ Item {
 
     property var contexts: []
     property string current: ""
+    property bool auto: true
     property string hovered: ""
-    readonly property int level: contexts.findIndex(entry => entry.id === current)
+    readonly property int currentSegment: contexts.findIndex(entry => entry.id === current) + (auto ? 1 : 0)
     readonly property var shown: contexts.find(entry => entry.id === (hovered.length > 0 ? hovered : current)) ?? null
-    readonly property Item currentItem: segments.count > root.level + 1 ? segments.itemAt(root.level + 1) : null
+    readonly property Item currentItem: currentSegment >= 0 && segments.count > currentSegment ? segments.itemAt(currentSegment) : null
     readonly property bool anyCostsMore: contexts.some(entry => entry.costsMore === true)
     readonly property bool shownCostsMore: shown !== null && shown.costsMore === true
 
-    readonly property real autoWidth: Math.ceil(autoMetrics.advanceWidth) + 20
+    readonly property real autoWidth: auto ? Math.ceil(autoMetrics.advanceWidth) + 20 : 0
 
     signal picked(string context)
 
@@ -79,14 +80,14 @@ Item {
             Repeater {
                 id: segments
 
-                model: [{ id: "", label: qsTr("Auto"), costsMore: false }].concat(root.contexts)
+                model: (root.auto ? [{ id: "", label: qsTr("Auto"), costsMore: false }] : []).concat(root.contexts)
 
                 AbstractButton {
                     id: segment
 
                     required property var modelData
                     required property int index
-                    readonly property bool auto: index === 0
+                    readonly property bool auto: root.auto && index === 0
                     readonly property bool selected: modelData.id === root.current
                     readonly property string mark: auto ? "\u0000" : modelData.id
 

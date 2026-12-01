@@ -1684,7 +1684,15 @@ impl LocalActor {
             .live_program()
             .and_then(|program| crate::agents::Agent::named(&program))
             .ok_or_else(|| Error::Invalid(crate::agents::NO_RUNNING_AGENT.to_owned()))?;
-        agent.live_lines(&change).map_err(Error::Invalid)?;
+        let current = self
+            .agent
+            .settings
+            .clone()
+            .unwrap_or_default()
+            .changed(&self.agent.pending.clone().unwrap_or_default());
+        agent
+            .live_lines(&change, &current, self.chat_linked.borrow().is_some())
+            .map_err(Error::Invalid)?;
         self.changes
             .try_send(SessionChange::AgentChange {
                 id: self.id,

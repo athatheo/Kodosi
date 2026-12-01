@@ -654,6 +654,8 @@
     <string name="chat_tokens_of">%1$s of %2$s tokens</string>
     <string name="chat_resets_in">Resets in %1$s</string>
     <string name="chat_this_conversation">This conversation</string>
+    <string name="chat_credits">AI credits: %1$s</string>
+    <string name="chat_credits_limit">Limit for this conversation: %1$s</string>
     <string name="chat_usage">Usage</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d failed</item>

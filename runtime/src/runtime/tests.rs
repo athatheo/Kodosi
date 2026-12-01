@@ -7062,6 +7062,17 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
         Some(fast(change(Some("sonnet"), Some("high"))))
     );
     assert_eq!(runtime.local[&id].entry.program_pending, None);
+    runtime.local.get_mut(&id).unwrap().entry.name = "Login fix".to_owned();
+    runtime.name_agent(id);
+    assert!(
+        types_until(&mut runtime, Duration::from_secs(20), |_| {
+            std::fs::read_to_string(&typed)
+                .unwrap_or_default()
+                .ends_with("/fast on\n/rename Login fix\n")
+        })
+        .await,
+        "the session's new name names the agent's conversation"
+    );
     terminal.close().await.unwrap();
     drop(terminal);
 }
@@ -7201,7 +7212,7 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     assert_eq!(
         typed(&work).await,
         format!(
-            "env CLAUDE_CONFIG_DIR={}/.claude-work claude --model opus --effort max --dangerously-skip-permissions --fast-mode off\n",
+            "env CLAUDE_CONFIG_DIR={}/.claude-work claude --model opus --effort max --name Build --dangerously-skip-permissions --fast-mode off\n",
             home.display()
         ),
         "the account, model and permissions of the agent and the effort that waits; the output of the last choice"
@@ -7219,19 +7230,32 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     started(&mut runtime, &default, Some(agent)).await;
     assert_eq!(
         typed(&default).await,
-        "claude --model sonnet --dangerously-skip-permissions --fast-mode off\n",
+        "claude --model sonnet --name Build --dangerously-skip-permissions --fast-mode off\n",
         "a new model that waits runs at its own effort"
     );
 
     let entry = &mut runtime.local.get_mut(&agent).unwrap().entry;
-    entry.program_settings = Some(settings("opus[1m]", None, Permissions::Unrestricted));
+    entry.program_settings = Some(settings("claude-opus-4-8", None, Permissions::Unrestricted));
     entry.program_pending = None;
     let by_hand = folder("by-hand");
     started(&mut runtime, &by_hand, Some(agent)).await;
     assert_eq!(
         typed(&by_hand).await,
-        "claude --model sonnet --dangerously-skip-permissions --fast-mode off\n",
+        "claude --model sonnet --name Build --dangerously-skip-permissions --fast-mode off\n",
         "a model that Kodosi cannot start stays the last choice"
+    );
+
+    let entry = &mut runtime.local.get_mut(&agent).unwrap().entry;
+    entry.program_settings = Some(AgentSettings {
+        context: Some("1m".to_owned()),
+        ..settings("opus", None, Permissions::Unrestricted)
+    });
+    let long = folder("long");
+    started(&mut runtime, &long, Some(agent)).await;
+    assert_eq!(
+        typed(&long).await,
+        "claude --model 'opus[1m]' --name Build --dangerously-skip-permissions --fast-mode off\n",
+        "the long context window of the agent comes with its model"
     );
 
     let shell_only = folder("shell");
@@ -7273,7 +7297,7 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
             "{field}"
         );
     }
-    assert_eq!(runtime.local.len(), 6, "a refused terminal does not start");
+    assert_eq!(runtime.local.len(), 7, "a refused terminal does not start");
     for local in runtime.local.values() {
         drop(local.terminal.close().await);
     }

@@ -647,6 +647,8 @@
     <string name="chat_tokens_of">%1$s von %2$s Tokens</string>
     <string name="chat_resets_in">Noch %1$s bis zum Zurücksetzen</string>
     <string name="chat_this_conversation">Dieses Gespräch</string>
+    <string name="chat_credits">KI-Credits: %1$s</string>
+    <string name="chat_credits_limit">Limit für dieses Gespräch: %1$s</string>
     <string name="chat_usage">Nutzung</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d fehlgeschlagen</item>

@@ -150,7 +150,8 @@ const PERMISSIONS: &str = "How the agent asks before it acts: ask; auto, where t
 const LIVE_PERMISSIONS: &str = "How the agent asks before it acts: ask, auto or unrestricted, as far as the agent can change it while it runs";
 const OUTPUT: &str = "How much of its work the agent shows: quiet, standard or detailed for Claude Code, Codex and Antigravity CLI, and quiet or standard for Copilot CLI. It starts with your last choice, else quiet";
 const FAST: &str = "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off. Each start is off unless you turn it on";
-const CONTEXT: &str = "The model's context window, for Copilot CLI: default, or long_context for a longer one, which costs more with most models. `kodosi agent models copilot` shows each model's windows. An empty value starts with Copilot's own choice";
+const CONTEXT: &str = "The model's context window: 1m for a million tokens with Claude Code's Fable, Opus and Sonnet, and long_context for a longer one with Copilot CLI, which both cost more; default is the usual one. `kodosi agent models <agent>` shows each model's windows. An empty value starts with the agent's own choice";
+const LIVE_CONTEXT: &str = "The model's context window, as `kodosi agent models <agent>` shows it, for Claude Code, and for Copilot CLI through its chat";
 const CHAT: &str = "Open the session in the agent's chat, for Claude Code, Codex and Copilot CLI: on, or off for its terminal. It starts with the view that you chose for the agent, and does not change it";
 const LIVE_FAST: &str =
     "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off";
@@ -339,7 +340,7 @@ enum SessionAction {
         #[arg(long)]
         agent: Option<String>,
     },
-    /// Change the model, effort, fast mode or permissions of the agent in a session while it runs, with the agent's own commands. Kodosi types them when the agent waits for its next prompt.
+    /// Change the model, effort, context window, fast mode or permissions of the agent in a session while it runs, with the agent's own commands. Kodosi types them when the agent waits for its next prompt.
     Agent {
         #[arg(help = SESSION)]
         session: String,
@@ -349,6 +350,8 @@ enum SessionAction {
         /// The agent's effort.
         #[arg(long)]
         effort: Option<String>,
+        #[arg(long, help = LIVE_CONTEXT)]
+        context: Option<String>,
         #[arg(long, help = LIVE_FAST, value_parser = on_off())]
         fast: Option<bool>,
         #[arg(long, help = LIVE_PERMISSIONS)]
@@ -1239,13 +1242,14 @@ fn on_session(action: SessionAction) -> Result<(String, &'static str, bool, Valu
             session,
             model,
             effort,
+            context,
             fast,
             permissions,
         } => (
             session,
             "session.agent",
             true,
-            json!({"change":{"model":model,"effort":effort,"fast":fast,"permissions":permissions}}),
+            json!({"change":{"model":model,"effort":effort,"context":context,"fast":fast,"permissions":permissions}}),
         ),
         SessionAction::Input {
             session,

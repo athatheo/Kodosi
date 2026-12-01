@@ -74,6 +74,21 @@ import Testing
 }
 
 @MainActor
+@Test func `the facts keep the AI credits of the conversation, which can pass the person's limit`() async throws {
+    let runtime = ChatRuntime()
+    let watching = Task { await runtime.chat.watch() }
+    defer { watching.cancel() }
+
+    try await runtime.open()
+    try runtime.send(#"{"snapshot":{"revision":1,"state":"idle","facts":{"credits":{"used":12.5,"limit":10}},"items":[]}}"#)
+    #expect(runtime.chat.facts.credits?.used == 12.5)
+    #expect(runtime.chat.facts.credits?.share == 1)
+    try runtime.send(#"{"update":{"revision":2,"changes":[{"change":"facts","facts":{"credits":{"used":0.5}}}]}}"#)
+    #expect(runtime.chat.facts.credits?.used == 0.5)
+    #expect(runtime.chat.facts.credits?.share == nil)
+}
+
+@MainActor
 private final class ChatRuntime {
     let chat: SessionChat
     private(set) var pipe: String?

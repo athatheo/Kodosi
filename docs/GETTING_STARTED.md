@@ -47,24 +47,28 @@ Shortcuts match Ghostty defaults and can be customized in **Settings › Shortcu
 - Agents start unrestricted by default, so they can edit files and run commands without prompting.
   Antigravity CLI is the exception: it starts in its own auto mode, which still asks before
   irreversible actions. To make an agent ask for permission first, select **Ask** under **More**
-  (after the model picker).
+  (after the model picker). **Auto** lets the agent's own safety check approve what's safe and ask
+  you about the rest.
 - Under **More**, you can also set the output verbosity for Claude Code, Codex, Copilot CLI, and
   Antigravity CLI (they default to **Quiet**). Because Copilot CLI only reads verbosity from its
   saved settings, Kodosi temporarily updates Copilot's config while Copilot CLI runs in Quiet mode
   and restores it afterward.
 - Claude Code and Codex support a fast mode (faster responses at higher cost), toggled alongside
   the model and effort pickers. Fast mode applies only to that launch and resets to off next time.
-- For Copilot CLI models that offer a longer context window, pick it under the effort picker. A
-  longer window often costs more; **Auto** keeps Copilot's own choice.
+- For Claude Code and Copilot CLI models that offer a longer context window, pick it under the
+  effort picker. A longer window often costs more; **Auto** keeps the agent's own choice.
 
 ### Accounts and live switching
 
 - Adding a new account gives it an isolated config folder, such as `~/.claude-work`. Kodosi also
   detects accounts defined via shell aliases, like `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - While an agent is running, use the header's actions button (two sliders) to switch its model,
-  effort, fast mode, and (for supported agents) permissions without restarting. Kodosi sends the
-  agent's own slash command once the current turn finishes. Note that Claude Code remembers model,
-  effort, and fast mode changes for future conversations too.
+  effort, context window, fast mode, and (for supported agents) permissions without restarting.
+  Kodosi sends the agent's own slash command once the current turn finishes; Copilot CLI changes
+  its effort and context window through its chat. Note that Claude Code remembers model, effort,
+  and fast mode changes for future conversations too.
+- When you rename a session, Claude Code and Copilot CLI rename their conversation too, and a
+  session that you named starts them with its name, so their own lists of conversations match.
 
 ### Links, images, worktrees, and themes
 
@@ -189,6 +193,9 @@ work; the other agent gets no message.
 
 With Claude Code, the gear under the message field, or `/config`, opens Claude Code's own settings.
 Claude Code checks and saves each change, and says why when it doesn't take one.
+
+With Copilot CLI, the chat's usage view also shows the AI credits that the conversation used, and
+its limit when you set one in Copilot CLI.
 
 On Mac, iPhone, iPad and Android, click or tap the mic next to the message field to talk instead of
 typing. Your words appear as your message while you speak and send after a long pause, so you can

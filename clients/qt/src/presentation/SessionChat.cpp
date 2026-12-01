@@ -1014,12 +1014,15 @@ QVariantMap SessionChat::shapedFacts() const
     const auto mode = text(facts, "mode");
     shaped.insert({ { QStringLiteral("mode"), mode }, { QStringLiteral("modeLabel"), ChatWords::mode(mode) },
         { QStringLiteral("modeIcon"), ChatWords::modeIcon(mode) } });
+    const auto level = [](double used) {
+        return used > 0.85 ? QStringLiteral("reached") : used >= 0.65 ? QStringLiteral("near") : QStringLiteral("normal");
+    };
     const auto context = facts.value(QStringLiteral("context")).toObject();
     if (!context.isEmpty()) {
         const auto window = context.value(QStringLiteral("window")).toDouble();
         const auto used = window <= 0 ? 0 : std::min(1.0, context.value(QStringLiteral("tokens")).toDouble() / window);
         shaped.insert({ { QStringLiteral("context"), static_cast<int>(std::lround(used * 100)) },
-            { QStringLiteral("contextLevel"), used > 0.85 ? QStringLiteral("reached") : used >= 0.65 ? QStringLiteral("near") : QStringLiteral("normal") } });
+            { QStringLiteral("contextLevel"), level(used) } });
     }
     if (!context.isEmpty()) {
         const QLocale locale;
@@ -1034,6 +1037,18 @@ QVariantMap SessionChat::shapedFacts() const
     shaped.insert(QStringLiteral("limit"), AgentLauncherModel::nearestLimit(limits, {}));
     const auto cost = facts.value(QStringLiteral("cost")).toDouble();
     shaped.insert(QStringLiteral("cost"), cost > 0 ? ChatWords::cost(cost) : QString {});
+    const auto credits = facts.value(QStringLiteral("credits")).toObject();
+    if (!credits.isEmpty()) {
+        const auto spent = credits.value(QStringLiteral("used")).toDouble();
+        QVariantMap shown { { QStringLiteral("spent"), ChatWords::credits(spent) } };
+        const auto limit = credits.value(QStringLiteral("limit"));
+        if (limit.isDouble()) {
+            const auto used = limit.toDouble() > 0 ? std::min(1.0, spent / limit.toDouble()) : 1.0;
+            shown.insert({ { QStringLiteral("limit"), ChatWords::credits(limit.toDouble()) },
+                { QStringLiteral("used"), static_cast<int>(std::lround(used * 100)) }, { QStringLiteral("level"), level(used) } });
+        }
+        shaped.insert(QStringLiteral("credits"), shown);
+    }
     return shaped;
 }
 

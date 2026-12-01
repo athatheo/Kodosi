@@ -1435,6 +1435,55 @@ fn copilot_shows_its_effort_mode_context_and_plan_from_its_link_and_follows_thei
 }
 
 #[test]
+fn copilot_s_link_changes_its_effort_window_and_name_and_shows_its_ai_credits() {
+    let mut play = Play::new(Box::new(Copilot::default()));
+    assert_eq!(
+        play.agent.change("/model gpt-6 --effort=high"),
+        None,
+        "a Copilot without its link takes no change from the chat"
+    );
+    play.take(&json!({"k": "hello", "agent": "copilot", "version": "1.0.118"}));
+    for typed in ["/model gpt-6", "/permissions allow-all"] {
+        assert_eq!(
+            play.agent.change(typed),
+            None,
+            "a command of Copilot's terminal stays one, with its own questions there"
+        );
+    }
+    let window = play.agent.change("/model --context=long_context").unwrap();
+    assert_eq!(
+        (&window["do"], &window["text"]),
+        (&json!("change"), &json!("/model --context=long_context"))
+    );
+    assert!(play.agent.change("/rename Login fix").is_some());
+    play.take(
+        &json!({"k": "did", "n": window["n"], "error": "The model needs a compaction first."}),
+    );
+    assert!(
+        matches!(
+            play.view.items.last().map(|item| &item.body),
+            Some(ChatBody::Note { note: ChatNote::Failed { error, .. } })
+                if error == "The model needs a compaction first."
+        ),
+        "the chat tells why Copilot did not change"
+    );
+
+    play.take(&json!({"k": "credits", "used": 12.5, "limit": 50}));
+    assert_eq!(
+        play.view.facts.credits,
+        Some(ChatCredits {
+            used: 12.5,
+            limit: Some(50.0)
+        })
+    );
+    play.take(&json!({"k": "credits"}));
+    assert_eq!(
+        play.view.facts.credits, None,
+        "a provider that counts no AI credits shows none"
+    );
+}
+
+#[test]
 fn a_message_goes_into_the_turn_of_copilot_at_once_and_a_command_waits_for_its_end() {
     let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
     let mut play = Play::copilot(&running, &[ChatAnswer::Always]);

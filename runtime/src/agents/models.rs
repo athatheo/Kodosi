@@ -4,7 +4,7 @@ use serde_json::Value;
 use tokio::io::AsyncReadExt as _;
 
 use super::{
-    Agent, AgentModel, AgentModels, AgentOption, ModelContext, Runner,
+    Agent, AgentModel, AgentModels, AgentOption, CLAUDE_LONG_CONTEXT, ModelContext, Runner,
     server::{COPILOT_SERVER, Process},
     shell::Facts,
     shell_word,
@@ -21,12 +21,16 @@ pub(super) const CLAUDE_MODELS: [(&str, &str); 4] = [
     ("haiku", "Haiku"),
 ];
 
+/// The Claude Code models that also take a context window of a million tokens, which draws from
+/// usage credits past their usual window.
+const CLAUDE_LONG_MODELS: [&str; 3] = ["fable", "opus", "sonnet"];
+
 pub(super) async fn models(facts: &Facts, home: &Path, agent: Agent) -> AgentModels {
     let program = facts.executable(agent.program());
     let program = program.as_deref();
     let (models, efforts) = match agent {
         Agent::Claude => (
-            fixed(&CLAUDE_MODELS, agent),
+            claude(),
             efforts(run(facts, program, &["--help"]).await.as_deref(), agent),
         ),
         Agent::Codex => codex(run(facts, program, &["debug", "models"]).await.as_deref()),
@@ -129,6 +133,27 @@ fn fixed(models: &[(&str, &str)], agent: Agent) -> Vec<AgentModel> {
         .iter()
         .filter_map(|(id, label)| model(id, label, agent, Vec::new()))
         .collect()
+}
+
+fn claude() -> Vec<AgentModel> {
+    let mut models = fixed(&CLAUDE_MODELS, Agent::Claude);
+    for model in &mut models {
+        if CLAUDE_LONG_MODELS.contains(&model.id.as_str()) {
+            model.contexts = vec![
+                ModelContext {
+                    id: "default".to_owned(),
+                    label: window_label(200_000),
+                    costs_more: false,
+                },
+                ModelContext {
+                    id: CLAUDE_LONG_CONTEXT.to_owned(),
+                    label: window_label(1_000_000),
+                    costs_more: true,
+                },
+            ];
+        }
+    }
+    models
 }
 
 fn effort(agent: Agent, id: &str) -> Option<AgentOption> {

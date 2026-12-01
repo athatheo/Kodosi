@@ -25,6 +25,10 @@ struct AgentActions: View {
         session.programPending ?? AgentSettings()
     }
 
+    private var current: AgentSettings {
+        settings.applying(pending)
+    }
+
     private var launcher: LauncherState? {
         if session.kind == .local {
             return deps.launcher
@@ -38,23 +42,31 @@ struct AgentActions: View {
     }
 
     private var changesModel: Bool {
-        (live.model || live.effort) && launcher != nil
+        (live.model || live.effort || live.context) && launcher != nil
     }
 
     private var model: String? {
-        pending.model ?? settings.model
+        current.model
     }
 
     private var effort: String? {
-        pending.model != nil ? pending.effort : pending.effort ?? settings.effort
+        current.effort
+    }
+
+    private var context: String? {
+        current.context
+    }
+
+    private var contexts: [ModelContext] {
+        models?.contexts(for: model) ?? []
     }
 
     private var fast: Bool {
-        pending.fast ?? settings.fast ?? false
+        current.fast ?? false
     }
 
     private var permissions: AgentPermissions? {
-        pending.permissions ?? settings.permissions
+        current.permissions
     }
 
     private var output: AgentOutput? {
@@ -67,7 +79,7 @@ struct AgentActions: View {
                 .task { await launcher?.loadModels(agent.rawValue) }
             if changesModel {
                 FlyoutRow(
-                    title: Text("Model"), icon: "sparkle", value: modelValue, waits: pending.model != nil || pending.effort != nil,
+                    title: Text("Model"), icon: "sparkle", value: modelValue, waits: pending.model != nil || pending.effort != nil || pending.context != nil,
                     agent: agent, open: flyoutBinding(.model), identifier: "\(stageId).agent.model",
                 ) {
                     if let level = effortLevel {
@@ -114,7 +126,9 @@ struct AgentActions: View {
 
     private var modelValue: String {
         guard let model else { return String(localized: "Default") }
-        return models?.models.first { $0.id == model }?.label ?? model
+        let name = models?.models.first { $0.id == model }?.label ?? model
+        guard let window = contexts.first(where: { $0.id == context }) else { return name }
+        return "\(name) · \(window.label)"
     }
 
     private var effortLevel: (index: Int, count: Int)? {
@@ -146,6 +160,14 @@ struct AgentActions: View {
                 EffortMeter(levels: levels, current: effort, auto: false) { effort in
                     if let effort {
                         change(AgentSettings(effort: effort))
+                    }
+                }
+            }
+            if live.context, contexts.count > 1 {
+                Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
+                ContextMeter(contexts: contexts, current: context, auto: false, identifier: "\(stageId).agent.context") { picked in
+                    if let picked, picked != context {
+                        change(AgentSettings(context: picked))
                     }
                 }
             }

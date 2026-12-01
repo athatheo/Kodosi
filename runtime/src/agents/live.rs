@@ -67,10 +67,12 @@ pub(crate) fn asks(questions: &[&str], screen: &str) -> bool {
     screen.lines().any(|line| questions.contains(&line.trim()))
 }
 
-pub(crate) fn live_of(program: Option<&str>) -> Option<AgentLive> {
+/// What the agent of `program` changes while it runs, where `linked` tells whether the agent
+/// reports to the chat of its session.
+pub(crate) fn live_of(program: Option<&str>, linked: bool) -> Option<AgentLive> {
     program
         .and_then(Agent::named)
-        .map(Agent::live)
+        .map(|agent| agent.live(linked))
         .filter(|live| !live.is_empty())
 }
 
@@ -83,6 +85,7 @@ pub(crate) fn live_of(program: Option<&str>) -> Option<AgentLive> {
 pub struct AgentLive {
     pub model: bool,
     pub effort: bool,
+    pub context: bool,
     pub fast: bool,
     pub permissions: Vec<Permissions>,
     pub keeps: bool,
@@ -103,11 +106,14 @@ impl Agent {
         }
     }
 
-    pub fn live(self) -> AgentLive {
+    /// Copilot CLI's terminal has no command for its effort or its context window, which only
+    /// the link of its chat changes.
+    pub fn live(self, linked: bool) -> AgentLive {
         match self {
             Self::Claude => AgentLive {
                 model: true,
                 effort: true,
+                context: true,
                 fast: true,
                 keeps: true,
                 ..AgentLive::default()
@@ -121,6 +127,8 @@ impl Agent {
             },
             Self::Copilot => AgentLive {
                 model: true,
+                effort: linked,
+                context: linked,
                 permissions: Permissions::ALL.to_vec(),
                 ..AgentLive::default()
             },
@@ -148,13 +156,24 @@ impl Agent {
         }
     }
 
+    /// Whether the agent's terminal takes the change as a typed command.
+    #[cfg(feature = "host")]
+    pub(crate) fn types(self, part: &AgentSettings) -> bool {
+        self != Self::Copilot || (part.effort.is_none() && part.context.is_none())
+    }
+
+    /// The agent's commands for `change`, where `current` holds its settings with the changes
+    /// that wait, and `linked` tells whether it reports to its chat.
     #[cfg(feature = "host")]
     pub(crate) fn live_lines(
         self,
         change: &AgentSettings,
+        current: &AgentSettings,
+        linked: bool,
     ) -> Result<Vec<(String, AgentSettings)>, String> {
         let label = self.label();
-        let can = self.live();
+        let can = self.live(linked);
+        let could = self.live(true);
         if change.is_empty() {
             return Err("Choose what to change.".to_owned());
         }
@@ -166,14 +185,23 @@ impl Agent {
                 "{label} can't change its {what} while it runs. Choose it when you start {label}."
             )
         };
+        let refused = |what: &str, linked_can: bool| {
+            if linked_can {
+                format!(
+                    "{label} changes its {what} only through its chat, which isn't connected now."
+                )
+            } else {
+                unchanged(what)
+            }
+        };
         if change.model.is_some() && !can.model {
             return Err(unchanged("model"));
         }
         if change.effort.is_some() && !can.effort {
-            return Err(unchanged("effort"));
+            return Err(refused("effort", could.effort));
         }
-        if change.context.is_some() {
-            return Err(unchanged("context window"));
+        if change.context.is_some() && !can.context {
+            return Err(refused("context window", could.context));
         }
         if change.fast.is_some() && !can.fast {
             return Err(format!("{label} has no fast mode."));
@@ -208,7 +236,51 @@ impl Agent {
                 .join(" ");
                 lines.push((line, part(model.as_ref(), effort.as_ref())));
             }
-            (Self::Claude | Self::Copilot | Self::Antigravity, model, effort) => {
+            // Kodosi's own words, which only the link of Copilot CLI's chat reads when they hold
+            // an effort or a context window.
+            (Self::Copilot, model, effort)
+                if model.is_some() || effort.is_some() || change.context.is_some() =>
+            {
+                let line = [
+                    Some("/model".to_owned()),
+                    model.clone(),
+                    effort.as_ref().map(|effort| format!("--effort={effort}")),
+                    change
+                        .context
+                        .as_ref()
+                        .map(|context| format!("--context={context}")),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ");
+                lines.push((
+                    line,
+                    AgentSettings {
+                        context: change.context.clone(),
+                        ..part(model.as_ref(), effort.as_ref())
+                    },
+                ));
+            }
+            (Self::Claude, model, effort) if change.context.is_some() => {
+                let value = model.as_ref().or(current.model.as_ref()).ok_or_else(|| {
+                    format!("{label} changes its context window with its model. Choose a model.")
+                })?;
+                lines.push((
+                    format!(
+                        "/model {}",
+                        self.model_value(value, change.context.as_deref())
+                    ),
+                    AgentSettings {
+                        context: change.context.clone(),
+                        ..part(model.as_ref(), None)
+                    },
+                ));
+                if let Some(effort) = effort {
+                    lines.push((format!("/effort {effort}"), part(None, Some(effort))));
+                }
+            }
+            (Self::Claude | Self::Antigravity, model, effort) => {
                 if let Some(model) = model {
                     lines.push((format!("/model {model}"), part(Some(model), None)));
                 }
@@ -230,8 +302,12 @@ impl Agent {
         }
         if let Some(permissions) = change.permissions {
             let line = match (self, permissions) {
-                (Self::Codex, Permissions::Ask) => "/permissions :read-only",
-                (Self::Codex, Permissions::Auto) => "/permissions :workspace",
+                (Self::Codex, Permissions::Ask) => {
+                    "/permissions :read-only --approval-policy=on-request --reviewer=user"
+                }
+                (Self::Codex, Permissions::Auto) => {
+                    "/permissions :workspace --approval-policy=on-request --reviewer=auto_review"
+                }
                 (Self::Copilot, Permissions::Ask) => "/permissions default",
                 (Self::Copilot, Permissions::Auto) => "/permissions assisted",
                 (Self::Copilot, Permissions::Unrestricted) => "/permissions allow-all",
@@ -256,20 +332,26 @@ impl Agent {
             return AgentSettings::default();
         }
         let value = |flag: &str| last_value(arguments, flag, "");
-        let model = last_value(arguments, self.model_flag(), "")
-            .filter(|model| is_value(model))
-            .map(str::to_owned);
+        let (model, model_context) =
+            last_value(arguments, self.model_flag(), "").map_or((None, None), |value| {
+                let (model, context) = self.split_model(value);
+                (Some(model), context)
+            });
+        let model = model.filter(|model| is_value(model)).map(str::to_owned);
         let effort = self.effort_flag().and_then(|(flag, start)| {
             last_value(arguments, flag, start)
                 .and_then(|value| value.strip_prefix(start))
                 .filter(|effort| is_value(effort))
                 .map(str::to_owned)
         });
-        let context = self.context_flag().and_then(|flag| {
-            last_value(arguments, flag, "")
-                .filter(|context| is_value(context))
-                .map(str::to_owned)
-        });
+        let context = self
+            .context_flag()
+            .and_then(|flag| {
+                last_value(arguments, flag, "")
+                    .filter(|context| is_value(context))
+                    .map(str::to_owned)
+            })
+            .or_else(|| model_context.map(str::to_owned));
         let fast = match self {
             Self::Claude => match value("--fast-mode") {
                 Some("on") => Some(true),
@@ -313,10 +395,9 @@ impl Agent {
             Self::Codex if has(&["--dangerously-bypass-approvals-and-sandbox", "--yolo"]) => {
                 Some(Permissions::Unrestricted)
             }
-            Self::Codex if has(&["--full-auto"]) => Some(Permissions::Auto),
+            Self::Codex if has(&["--approve-for-me"]) => Some(Permissions::Auto),
             Self::Codex => match value("-s").or_else(|| value("--sandbox")) {
                 Some("read-only") => Some(Permissions::Ask),
-                Some("workspace-write") => Some(Permissions::Auto),
                 Some("danger-full-access") => Some(Permissions::Unrestricted),
                 _ => None,
             },

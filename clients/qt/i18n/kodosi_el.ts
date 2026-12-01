@@ -1047,6 +1047,14 @@
         <source>Settings</source>
         <translation>Ρυθμίσεις</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>Πιστώσεις AI: %1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>Όριο για αυτή τη συνομιλία: %1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -4115,6 +4123,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>Το %1 κρατά το μοντέλο, την ένταση σκέψης και τη γρήγορη λειτουργία και την επόμενη φορά που θα ξεκινήσει.</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>Παράθυρο συμφραζομένων</translation>
     </message>
 </context>
 <context>

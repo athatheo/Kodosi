@@ -52,7 +52,8 @@ Raccourcis** :
   exécuter des commandes sans vous demander confirmation. Antigravity CLI fait exception : il
   démarre dans son propre mode automatique, qui demande confirmation avant toute action
   irréversible. Pour qu'un agent vous demande d'abord l'autorisation, sélectionnez **Demander** dans
-  **Plus** (après le sélecteur de modèle).
+  **Plus** (après le sélecteur de modèle). Avec **Auto**, le contrôle de sécurité propre à l'agent
+  approuve ce qui est sans risque et vous consulte pour le reste.
 - Dans **Plus**, vous pouvez aussi régler la verbosité de sortie de Claude Code, Codex, Copilot CLI
   et Antigravity CLI (réglée par défaut sur **Discrète**). Comme Copilot CLI ne lit sa verbosité
   que dans ses réglages enregistrés, Kodosi modifie temporairement la configuration de Copilot
@@ -60,9 +61,9 @@ Raccourcis** :
 - Claude Code et Codex proposent un mode rapide (réponses plus rapides pour un coût plus élevé),
   activable à côté des sélecteurs de modèle et d'effort. Le mode rapide ne s'applique qu'à ce
   lancement et se désactive automatiquement au lancement suivant.
-- Pour les modèles de Copilot CLI qui proposent une fenêtre de contexte plus longue, choisissez-la
-  sous le sélecteur d'effort. Une fenêtre plus longue coûte souvent plus cher, et **Auto** garde le
-  choix de Copilot.
+- Pour les modèles de Claude Code et Copilot CLI qui proposent une fenêtre de contexte plus longue,
+  choisissez-la sous le sélecteur d'effort. Une fenêtre plus longue coûte souvent plus cher, et
+  **Auto** garde le choix propre à l'agent.
 
 ### Comptes et changement à la volée
 
@@ -70,10 +71,14 @@ Raccourcis** :
   `~/.claude-work`. Kodosi détecte également les comptes définis via des alias de shell, comme
   `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - Pendant qu'un agent tourne, utilisez le bouton d'actions (deux curseurs) dans l'en-tête pour
-  changer son modèle, son niveau d'effort, son mode rapide et (pour les agents pris en charge) ses
-  autorisations sans le relancer. Kodosi envoie la commande slash propre à l'agent dès que le tour
-  en cours se termine. Notez que Claude Code mémorise aussi les changements de modèle, d'effort et
-  de mode rapide pour les conversations suivantes.
+  changer son modèle, son niveau d'effort, sa fenêtre de contexte, son mode rapide et (pour les
+  agents pris en charge) ses autorisations sans le relancer. Kodosi envoie la commande slash propre
+  à l'agent dès que le tour en cours se termine ; Copilot CLI change son niveau d'effort et sa
+  fenêtre de contexte via son chat. Notez que Claude Code mémorise aussi les changements de modèle,
+  d'effort et de mode rapide pour les conversations suivantes.
+- Quand vous renommez une session, Claude Code et Copilot CLI renomment aussi leur conversation, et
+  une session que vous avez nommée les lance sous son nom, pour que leurs propres listes de
+  conversations correspondent.
 
 ### Liens, images, worktrees et thèmes
 
@@ -215,6 +220,9 @@ agent ne reçoit aucun message.
 Avec Claude Code, la roue dentée sous le champ de message, ou `/config`, ouvre les réglages de
 Claude Code. Claude Code vérifie et enregistre chaque modification, et dit pourquoi quand il en
 refuse une.
+
+Avec Copilot CLI, la vue d'utilisation du chat affiche aussi les crédits IA consommés par la
+conversation, ainsi que leur limite si vous en avez fixé une dans Copilot CLI.
 
 Sur Mac, iPhone, iPad et Android, cliquez sur le micro à côté du champ de message, ou touchez-le,
 pour parler au lieu de taper. Vos mots s'affichent comme votre message pendant que vous parlez et

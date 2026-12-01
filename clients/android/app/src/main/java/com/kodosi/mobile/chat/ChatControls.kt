@@ -286,7 +286,7 @@ internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setO
                 val percent = (context.used * 100).roundToInt()
                 UsageMark(
                     context.used,
-                    contextLevel(context),
+                    usageLevel(context.used),
                     when (form) {
                         FactsForm.WHOLE -> stringResource(R.string.chat_context_percent, percent)
                         FactsForm.SHORT, FactsForm.TIGHT -> "$percent%"
@@ -314,7 +314,9 @@ internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setO
                 )
             }
             if (facts.context == null && facts.limits.isEmpty()) {
-                facts.cost?.let { Text(ChatWords.cost(it), style = FactWords, maxLines = 1) }
+                val shown = facts.cost?.takeIf { it > 0 }?.let { ChatWords.cost(it) }
+                    ?: facts.credits?.let { stringResource(R.string.chat_credits, ChatWords.credits(it.used)) }
+                shown?.let { Text(it, style = FactWords, maxLines = 1) }
             }
         }
         if (menu) KodosiMenu(open, { setOpen(false) }) { ChatUsage(facts) }
@@ -352,7 +354,10 @@ private fun KeyChevron(open: Boolean) {
     )
 }
 
-/** What the agent reports of its use: the limits of its plan with their resets, its context and the cost of the conversation. */
+/**
+ * What the agent reports of its use: the limits of its plan with their resets, its context, the AI
+ * credits and the cost of the conversation.
+ */
 @Composable
 private fun ChatUsage(facts: ChatFacts) {
     val colors = KodosiTheme.colors
@@ -363,7 +368,7 @@ private fun ChatUsage(facts: ChatFacts) {
         facts.context?.let { context ->
             val percent = (context.used * 100).roundToInt()
             UsageLine(
-                { UsageRing(context.used, contextLevel(context), Modifier.size(20.dp), stroke = 2.5.dp) },
+                { UsageRing(context.used, usageLevel(context.used), Modifier.size(20.dp), stroke = 2.5.dp) },
                 stringResource(R.string.chat_context_used, percent),
                 stringResource(
                     R.string.chat_tokens_of,
@@ -379,21 +384,41 @@ private fun ChatUsage(facts: ChatFacts) {
                 ChatWords.resetIn(limit)?.let { stringResource(R.string.chat_resets_in, it) }
             )
         }
-        facts.cost?.takeIf { it > 0 }?.let { cost ->
+        facts.credits?.let { credits ->
+            val limit = credits.limit
             UsageLine(
                 {
-                    Box(
-                        Modifier.size(20.dp).border(1.5.dp, colors.inkMuted, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("$", style = KodosiType.caption, color = colors.inkMuted)
+                    if (limit != null) {
+                        val used = minOf(1f, (credits.used / limit).toFloat())
+                        UsageRing(used, usageLevel(used), Modifier.size(20.dp), stroke = 2.5.dp)
+                    } else {
+                        CircledSign { AppIcon(AppSymbol.SPARKLE, Modifier.size(12.dp), tint = colors.inkMuted) }
                     }
                 },
+                stringResource(R.string.chat_credits, ChatWords.credits(credits.used)),
+                if (limit != null) {
+                    stringResource(R.string.chat_credits_limit, ChatWords.credits(limit))
+                } else {
+                    stringResource(R.string.chat_this_conversation)
+                }
+            )
+        }
+        facts.cost?.takeIf { it > 0 }?.let { cost ->
+            UsageLine(
+                { CircledSign { Text("$", style = KodosiType.caption, color = colors.inkMuted) } },
                 stringResource(R.string.chat_this_conversation),
                 ChatWords.cost(cost)
             )
         }
     }
+}
+
+@Composable
+private fun CircledSign(content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(20.dp).border(1.5.dp, KodosiTheme.colors.inkMuted, CircleShape),
+        contentAlignment = Alignment.Center
+    ) { content() }
 }
 
 @Composable
@@ -412,9 +437,9 @@ private fun UsageLine(sign: @Composable () -> Unit, title: String, detail: Strin
     }
 }
 
-internal fun contextLevel(context: ChatContext): UsageLevel = when {
-    context.used > 0.85f -> UsageLevel.REACHED
-    context.used >= 0.65f -> UsageLevel.NEAR
+internal fun usageLevel(used: Float): UsageLevel = when {
+    used > 0.85f -> UsageLevel.REACHED
+    used >= 0.65f -> UsageLevel.NEAR
     else -> UsageLevel.NORMAL
 }
 

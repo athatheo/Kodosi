@@ -38,6 +38,26 @@ pub(crate) fn unused(name: String, taken: &HashSet<&str>) -> String {
         .unwrap_or(name)
 }
 
+/// The name is one that Kodosi made up for a terminal or a branch, not one that a person chose.
+#[cfg(feature = "host")]
+pub(crate) fn is_generated(name: &str) -> bool {
+    let known = |adjective: &str, animal: &str| {
+        ADJECTIVES.contains(&adjective) && ANIMALS.contains(&animal)
+    };
+    let lowercase =
+        |words: &[&str], word: &str| words.iter().any(|known| known.to_lowercase() == word);
+    match name.split(' ').collect::<Vec<_>>()[..] {
+        [adjective, animal] => known(adjective, animal),
+        [adjective, animal, number] => {
+            known(adjective, animal) && number.parse::<u32>().is_ok_and(|number| number >= 2)
+        }
+        [branch] => branch.split_once('-').is_some_and(|(adjective, animal)| {
+            lowercase(&ADJECTIVES, adjective) && lowercase(&ANIMALS, animal)
+        }),
+        _ => false,
+    }
+}
+
 fn pair(taken: &HashSet<&str>, form: impl Fn(&str, &str) -> String) -> String {
     let pairs = ADJECTIVES.len() * ANIMALS.len();
     let named = |index: usize| {

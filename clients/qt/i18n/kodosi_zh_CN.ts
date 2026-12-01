@@ -1043,6 +1043,14 @@
         <source>Settings</source>
         <translation>设置</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>AI 积分：%1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>此对话的上限：%1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -4086,6 +4094,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1 下次启动时也会沿用这个模型、推理强度和快速模式。</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>上下文窗口</translation>
     </message>
 </context>
 <context>

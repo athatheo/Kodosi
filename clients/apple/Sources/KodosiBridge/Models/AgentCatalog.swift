@@ -94,6 +94,10 @@ public struct AgentModels: Decodable, Equatable, Sendable {
         guard let allowed = models.first(where: { $0.id == model })?.efforts, !allowed.isEmpty else { return efforts }
         return efforts.filter { allowed.contains($0.id) }
     }
+
+    public func contexts(for model: String?) -> [ModelContext] {
+        models.first { $0.id == model }?.contexts ?? []
+    }
 }
 
 public struct AgentModel: Decodable, Equatable, Identifiable, Sendable {

@@ -1043,6 +1043,14 @@
         <source>Settings</source>
         <translation>設定</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>AI クレジット：%1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>この会話の上限：%1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -4086,6 +4094,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1 は、次回の起動時もこのモデル、推論レベル、高速モードを使います。</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>コンテキストウィンドウ</translation>
     </message>
 </context>
 <context>

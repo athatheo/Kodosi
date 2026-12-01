@@ -670,6 +670,8 @@
     <string name="chat_tokens_of">%1$s de %2$s tokens</string>
     <string name="chat_resets_in">Se restablece en %1$s</string>
     <string name="chat_this_conversation">Esta conversación</string>
+    <string name="chat_credits">Créditos de IA: %1$s</string>
+    <string name="chat_credits_limit">Límite de esta conversación: %1$s</string>
     <string name="chat_usage">Uso</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d falló</item>

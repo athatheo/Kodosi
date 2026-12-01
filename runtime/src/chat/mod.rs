@@ -669,9 +669,22 @@ pub struct ChatFacts {
     /// Estimated conversation cost in USD.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<f64>,
+    /// The AI credits of the conversation, for an agent that bills by them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<ChatCredits>,
     /// Running background command count.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub background: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatCredits {
+    pub used: f64,
+    /// The most that the person lets the conversation use. The agent checks it after each model
+    /// call, so one call can go past it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
 }
 
 #[expect(

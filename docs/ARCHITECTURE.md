@@ -191,9 +191,13 @@ host that starts after a crash takes over whatever the previous one left.
 
 When a project chat message mentions a session by name, the host types it into the agent running
 there; `kodosi` CLI commands can similarly message agents on any computer. Live changes to a
-running agent's model, effort, fast mode, or permissions are typed using the agent's own slash
-commands. The host only injects input when the agent can safely accept it, never while the agent
-is waiting on a human prompt or while a person is typing.
+running agent's model, effort, context window, fast mode, or permissions are typed using the
+agent's own slash commands, except the effort and context window of Copilot CLI, which its
+terminal has no command for and its chat link changes. The host only injects input when the agent
+can safely accept it, never while the agent is waiting on a human prompt or while a person is
+typing. A name that a person gives a session also names its Claude Code or Copilot CLI
+conversation, at the agent's start and through the agent's rename command. A name that Kodosi made
+up does not, so it doesn't hide the titles that these agents give their conversations.
 
 The launcher learns each agent's models and efforts from the agent's own CLI. For Copilot CLI it
 asks Copilot's own server, the one that also reports the account's plan usage, which lists the

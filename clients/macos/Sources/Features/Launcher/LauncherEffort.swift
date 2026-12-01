@@ -68,6 +68,7 @@ struct ContextMeter: View {
     @Namespace private var thumb
     let contexts: [ModelContext]
     let current: String?
+    var auto = true
     var identifier = "launcher.context"
     let pick: (String?) -> Void
     @State private var hovered: String?
@@ -87,7 +88,9 @@ struct ContextMeter: View {
                     .animation(theme.motion.hover, value: shown?.id)
             }
             HStack(spacing: 2) {
-                segment(nil, label: String(localized: "Auto"))
+                if auto {
+                    segment(nil, label: String(localized: "Auto"))
+                }
                 ForEach(contexts) { context in
                     segment(context.id, label: context.label)
                 }

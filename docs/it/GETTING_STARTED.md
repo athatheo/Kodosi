@@ -51,7 +51,8 @@ Le scorciatoie riprendono quelle predefinite di Ghostty e si possono personalizz
   ed eseguire comandi senza chiedere conferma. Fa eccezione Antigravity CLI, che si avvia nella
   propria modalità automatica e chiede comunque conferma prima di azioni irreversibili. Per far sì
   che un agente chieda prima l'autorizzazione, seleziona **Chiedi** in **Altro** (dopo il
-  selettore del modello).
+  selettore del modello). Con **Auto**, il controllo di sicurezza proprio dell'agente approva ciò
+  che è sicuro e ti chiede conferma per il resto.
 - Sempre in **Altro** puoi regolare la verbosità dell'output per Claude Code, Codex, Copilot CLI e
   Antigravity CLI (il valore predefinito è **Essenziale**). Poiché Copilot CLI legge la verbosità
   solo dalle proprie impostazioni salvate, Kodosi aggiorna temporaneamente la configurazione di
@@ -59,9 +60,9 @@ Le scorciatoie riprendono quelle predefinite di Ghostty e si possono personalizz
 - Claude Code e Codex supportano una modalità veloce (risposte più rapide a un costo maggiore),
   attivabile accanto ai selettori di modello e livello di ragionamento. Vale solo per quel singolo
   avvio e si disattiva di nuovo al lancio successivo.
-- Per i modelli di Copilot CLI che offrono una finestra di contesto più lunga, sceglila sotto il
-  selettore del livello di ragionamento. Una finestra più lunga spesso costa di più; **Auto**
-  mantiene la scelta di Copilot.
+- Per i modelli di Claude Code e Copilot CLI che offrono una finestra di contesto più lunga,
+  sceglila sotto il selettore del livello di ragionamento. Una finestra più lunga spesso costa di
+  più; **Auto** mantiene la scelta dell'agente stesso.
 
 ### Account e modifiche al volo
 
@@ -69,10 +70,14 @@ Le scorciatoie riprendono quelle predefinite di Ghostty e si possono personalizz
   come `~/.claude-work`. Rileva inoltre gli account definiti tramite alias nella shell, ad esempio
   `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - Mentre un agente è in esecuzione, usa il pulsante delle azioni (due cursori) nell'intestazione
-  per cambiare modello, livello di ragionamento, modalità veloce e (per gli agenti supportati)
-  autorizzazioni senza riavviarlo. Kodosi invia il comando slash dell'agente stesso al termine del
-  turno in corso. Tieni presente che Claude Code ricorda le modifiche a modello, livello di
-  ragionamento e modalità veloce anche per le conversazioni future.
+  per cambiare modello, livello di ragionamento, finestra di contesto, modalità veloce e (per gli
+  agenti supportati) autorizzazioni senza riavviarlo. Kodosi invia il comando slash dell'agente
+  stesso al termine del turno in corso; Copilot CLI cambia livello di ragionamento e finestra di
+  contesto tramite la sua chat. Tieni presente che Claude Code ricorda le modifiche a modello,
+  livello di ragionamento e modalità veloce anche per le conversazioni future.
+- Quando rinomini una sessione, Claude Code e Copilot CLI rinominano anche la loro conversazione, e
+  una sessione a cui hai dato un nome li avvia con quel nome, così anche i loro elenchi di
+  conversazioni corrispondono.
 
 ### Link, immagini, worktree e temi
 
@@ -210,6 +215,9 @@ la conversazione dell'altro agente e prosegue il lavoro; l'altro agente non rice
 Con Claude Code, l'ingranaggio sotto il campo del messaggio, oppure `/config`, apre le impostazioni
 di Claude Code. Claude Code controlla e salva ogni modifica e spiega il motivo quando non ne accetta
 una.
+
+Con Copilot CLI, la vista di utilizzo della chat mostra anche i crediti IA usati dalla conversazione
+e il relativo limite, se ne hai impostato uno in Copilot CLI.
 
 Su Mac, iPhone, iPad e Android, fai clic sul microfono accanto al campo del messaggio, o toccalo,
 per parlare invece di scrivere. Le tue parole compaiono come tuo messaggio mentre parli e vengono

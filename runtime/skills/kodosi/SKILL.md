@@ -22,15 +22,16 @@ detects your current session and project automatically.
 - `kodosi session start --agent claude --prompt "task"`: launches a session with an agent on
   that task, immediately visible in the app. Useful flags: `--directory <folder>`, `--branch
   <name>` (creates a new Git worktree), `--computer <name>` (another of the user's machines from
-  `kodosi devices list`), `--project <name>`, `--model`, `--effort`, `--context` (a Copilot CLI
-  model's context window), `--fast on` (faster responses at higher cost for Claude Code and Codex),
-  and `--name`. Omit `--agent` for a plain shell.
+  `kodosi devices list`), `--project <name>`, `--model`, `--effort`, `--context` (a model's
+  context window: `1m` for Claude Code, `long_context` for Copilot CLI), `--fast on` (faster
+  responses at higher cost for Claude Code and Codex), and `--name`, which also names the
+  conversation of Claude Code and Copilot CLI. Omit `--agent` for a plain shell.
 - `kodosi agent list`: lists available local agents and accounts. `kodosi agent models <agent>`
   lists supported models with their effort levels and context windows.
 - `kodosi session wait <session> --until waiting,done,failed`: blocks until the session enters
   one of those states.
-- `kodosi session agent <session> --model <id> --effort <level> --fast on`: updates a running
-  agent's settings when supported (`--fast off` disables fast mode).
+- `kodosi session agent <session> --model <id> --effort <level> --context <window> --fast on`:
+  updates a running agent's settings when supported (`--fast off` disables fast mode).
 - `kodosi session input <session> --enter "text"` and `kodosi session keys <session> enter`:
   send interactive typing or keypresses to non-agent programs.
 - `kodosi session interrupt <session>`: sends Ctrl-C. `kodosi session close <session>` closes

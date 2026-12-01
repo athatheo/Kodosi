@@ -127,6 +127,55 @@ impl Agent {
         }
     }
 
+    /// Claude Code takes its long context window as a suffix of the model, as in `opus[1m]`.
+    #[cfg(feature = "host")]
+    pub(crate) fn model_value(self, model: &str, context: Option<&str>) -> String {
+        match (self, context) {
+            (Self::Claude, Some(CLAUDE_LONG_CONTEXT)) => format!("{model}[{CLAUDE_LONG_CONTEXT}]"),
+            _ => model.to_owned(),
+        }
+    }
+
+    /// The model and the context window of a model value that the agent took.
+    #[cfg(feature = "host")]
+    pub(crate) fn split_model(self, value: &str) -> (&str, Option<&'static str>) {
+        let suffix = format!("[{CLAUDE_LONG_CONTEXT}]");
+        let start = value.len().saturating_sub(suffix.len());
+        match value.get(start..) {
+            Some(end) if self == Self::Claude && start > 0 && end.eq_ignore_ascii_case(&suffix) => {
+                (&value[..start], Some(CLAUDE_LONG_CONTEXT))
+            }
+            _ => (value, None),
+        }
+    }
+
+    #[cfg(feature = "host")]
+    pub(crate) const fn name_flag(self) -> Option<&'static str> {
+        match self {
+            Self::Claude | Self::Copilot => Some("--name"),
+            Self::Codex | Self::Cursor | Self::Opencode | Self::Antigravity => None,
+        }
+    }
+
+    /// The name of the agent's conversation for a session named `name`. Copilot CLI takes a name of
+    /// at most 100 characters.
+    #[cfg(feature = "host")]
+    pub(crate) fn conversation_name(self, name: &str) -> Option<&str> {
+        let name = name.trim();
+        (self.name_flag().is_some()
+            && !name.is_empty()
+            && name.chars().count() <= 100
+            && !name.contains(char::is_control))
+        .then_some(name)
+    }
+
+    /// The agent's command that names its conversation after its session.
+    #[cfg(feature = "host")]
+    pub(crate) fn rename_line(self, name: &str) -> Option<String> {
+        self.conversation_name(name)
+            .map(|name| format!("/rename {name}"))
+    }
+
     #[cfg(feature = "host")]
     pub(crate) const fn permission_words(
         self,
@@ -137,9 +186,7 @@ impl Agent {
             (Self::Claude, Permissions::Auto) => Some(&["--permission-mode", "auto"]),
             (Self::Claude, Permissions::Unrestricted) => Some(&["--dangerously-skip-permissions"]),
             (Self::Codex, Permissions::Ask) => Some(&["-a", "on-request", "-s", "read-only"]),
-            (Self::Codex, Permissions::Auto) => {
-                Some(&["-a", "on-request", "-s", "workspace-write"])
-            }
+            (Self::Codex, Permissions::Auto) => Some(&["--approve-for-me"]),
             (Self::Codex, Permissions::Unrestricted) => {
                 Some(&["--dangerously-bypass-approvals-and-sandbox"])
             }
@@ -290,7 +337,7 @@ impl Agent {
                     Permissions,
                 ),
                 ("--yolo", None, Permissions),
-                ("--full-auto", None, Permissions),
+                ("--approve-for-me", None, Permissions),
                 ("-c", Some("hide_agent_reasoning="), Output),
                 ("-c", Some("show_raw_agent_reasoning="), Output),
                 ("-c", Some("model_reasoning_summary="), Output),
@@ -337,7 +384,21 @@ impl Agent {
         changed: &AgentSettings,
         permissions: bool,
     ) -> Vec<String> {
-        let model = changed.model.clone();
+        let (started_model, started_context) =
+            last_value(arguments, self.model_flag(), "").map_or((None, None), |value| {
+                let (model, context) = self.split_model(value);
+                (Some(model), context)
+            });
+        let model_context = if changed.model.is_some() {
+            changed.context.as_deref()
+        } else {
+            changed.context.as_deref().or(started_context)
+        };
+        let model = changed
+            .model
+            .as_deref()
+            .or(started_model)
+            .map(|model| self.model_value(model, model_context));
         let effort = self
             .effort_flag()
             .and_then(|(_, start)| Some(format!("{start}{}", changed.effort.as_deref()?)));
@@ -552,6 +613,8 @@ const OPENCODE_CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
 const CLAUDE_QUIET: &str = r#"{"viewMode":"focus","tui":"fullscreen","showThinkingSummaries":false,"spinnerTipsEnabled":false,"showTurnDuration":false,"prefersReducedMotion":true,"feedbackSurveyRate":0,"promptSuggestionEnabled":false}"#;
 #[cfg(feature = "host")]
 const CLAUDE_DETAILED: &str = r#"{"viewMode":"verbose","showThinkingSummaries":true}"#;
+#[cfg(feature = "host")]
+const CLAUDE_LONG_CONTEXT: &str = "1m";
 /// Antigravity CLI has no `--mode` for its mode that asks: with `--mode=` it starts in the
 /// account's own default, which is auto where Google offers auto.
 #[cfg(feature = "host")]

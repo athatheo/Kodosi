@@ -624,6 +624,8 @@
     <string name="chat_tokens_of">%2$s 个 token 中的 %1$s</string>
     <string name="chat_resets_in">%1$s后重置</string>
     <string name="chat_this_conversation">此对话</string>
+    <string name="chat_credits">AI 积分：%1$s</string>
+    <string name="chat_credits_limit">此对话的上限：%1$s</string>
     <string name="chat_usage">用量</string>
     <plurals name="chat_count_failed">
         <item quantity="other">%d 个失败</item>

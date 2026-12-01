@@ -8,9 +8,10 @@ use std::collections::{HashMap, VecDeque};
 use serde_json::{Map, Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatGiven, ChatMode, ChatNote,
-    ChatNow, ChatOption, ChatPerson, ChatQuestion, ChatStep, ChatTask, ChatTool, MOST_OUTPUT,
-    MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatCredits, ChatGiven,
+    ChatMode, ChatNote, ChatNow, ChatOption, ChatPerson, ChatQuestion, ChatStep, ChatTask,
+    ChatTool, MOST_OUTPUT, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind,
+    ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, list, person, pictured, plan_command, remember, show_state,
         stop_open, text, words,
@@ -25,6 +26,7 @@ const MOST_HELPERS: usize = 256;
 const MOST_SAID: usize = 400;
 const MOST_FIELDS: usize = 8;
 const MOST_CHOICES: usize = 16;
+const MOST_CHANGES: usize = 16;
 
 #[derive(Default)]
 pub(super) struct Copilot {
@@ -49,6 +51,8 @@ pub(super) struct Copilot {
     /// Copilot's plan mode, which the chat shows in place of its permission mode.
     planning: bool,
     permissions: Option<ChatMode>,
+    /// The numbers of the changes that the link runs, until it tells how each went.
+    changes: VecDeque<u64>,
 }
 
 #[derive(Default)]
@@ -794,6 +798,21 @@ impl Copilot {
     /// message that Copilot gave back before a stop waits in the queue for the next turn.
     fn did(&mut self, chat: &mut Chat, event: &Value) {
         let n = event.get("n").and_then(Value::as_u64);
+        if let Some(at) = self.changes.iter().position(|change| Some(*change) == n) {
+            self.changes.remove(at);
+            if let Some(error) = words(event, "error") {
+                chat.push(
+                    crate::identity::now_ms(),
+                    ChatBody::Note {
+                        note: ChatNote::Failed {
+                            error,
+                            text: String::new(),
+                        },
+                    },
+                );
+            }
+            return;
+        }
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
             return;
         };
@@ -875,6 +894,11 @@ impl Agent for Copilot {
             "quota" => {
                 let limits = crate::agents::copilot_limits(&event["quota"]);
                 chat.change_facts(|facts| facts.limits = limits);
+                Vec::new()
+            }
+            "credits" => {
+                let credits = credits(event);
+                chat.change_facts(|facts| facts.credits = credits);
                 Vec::new()
             }
             "end" => return self.lost(chat),
@@ -1090,6 +1114,40 @@ impl Agent for Copilot {
             None => Stop::Nothing,
         }
     }
+
+    /// The link runs a change of the effort or the context window, which Copilot CLI's terminal
+    /// has no command for, and a new name through Copilot CLI's own calls. A new model alone stays
+    /// a command of its terminal, which shows Copilot CLI's own questions about it.
+    fn change(&mut self, line: &str) -> Option<Value> {
+        let mut words = line.split_whitespace();
+        let runs = match words.next()? {
+            "/rename" => true,
+            "/model" => words.any(|word| word.starts_with("--")),
+            _ => false,
+        };
+        if !self.linked || !runs {
+            return None;
+        }
+        self.sent += 1;
+        self.changes.push_back(self.sent);
+        if self.changes.len() > MOST_CHANGES {
+            self.changes.pop_front();
+        }
+        Some(json!({"do": "change", "n": self.sent, "text": line}))
+    }
+}
+
+fn credits(event: &Value) -> Option<ChatCredits> {
+    let amount = |key: &str| {
+        event
+            .get(key)
+            .and_then(Value::as_f64)
+            .filter(|amount| amount.is_finite() && *amount >= 0.0)
+    };
+    Some(ChatCredits {
+        used: amount("used")?,
+        limit: amount("limit").filter(|limit| *limit > 0.0),
+    })
 }
 
 fn plan_choice(action: &str) -> Option<PlanChoice> {

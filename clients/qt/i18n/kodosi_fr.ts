@@ -1047,6 +1047,14 @@
         <source>Settings</source>
         <translation>Réglages</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>Crédits IA&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>Limite de cette conversation&#xa0;: %1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -4115,6 +4123,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1 garde aussi le modèle, le raisonnement et le mode rapide à son prochain démarrage.</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>Fenêtre de contexte</translation>
     </message>
 </context>
 <context>

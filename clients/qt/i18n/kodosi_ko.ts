@@ -1043,6 +1043,14 @@
         <source>Settings</source>
         <translation>설정</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>AI 크레딧: %1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>이 대화의 한도: %1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -4086,6 +4094,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1은(는) 다음에 시작할 때도 이 모델, 추론 수준, 빠른 모드를 그대로 써요.</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>컨텍스트 창</translation>
     </message>
 </context>
 <context>

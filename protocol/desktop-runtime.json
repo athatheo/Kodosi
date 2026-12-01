@@ -676,6 +676,35 @@
                         }
                       ]
                     },
+                    "credits": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "limit": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "used": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "used"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "effort": {
                       "anyOf": [
                         {
@@ -3424,6 +3453,35 @@
                                 "anyOf": [
                                   {
                                     "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "credits": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "limit": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "used": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "used"
+                                    ],
+                                    "type": "object"
                                   },
                                   {
                                     "type": "null"
@@ -13849,6 +13907,9 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "context": {
+                          "type": "boolean"
+                        },
                         "effort": {
                           "type": "boolean"
                         },
@@ -13881,6 +13942,7 @@
                       "required": [
                         "model",
                         "effort",
+                        "context",
                         "fast",
                         "permissions",
                         "keeps"
@@ -20591,7 +20653,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 125,
+  "protocolVersion": 126,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

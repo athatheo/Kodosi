@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QLocale>
 #include <QSet>
+#include <cmath>
 
 namespace kodosi {
 namespace {
@@ -168,6 +169,11 @@ QString ChatWords::duration(qint64 ms)
 QString ChatWords::cost(double dollars)
 {
     return QLocale().toCurrencyString(dollars, tr("$", "the sign of US dollars"), 2);
+}
+
+QString ChatWords::credits(double count)
+{
+    return QLocale().toString(std::round(count * 100) / 100, 'f', QLocale::FloatingPointShortest);
 }
 
 QString ChatWords::modelName(const QString& model, const QVariantMap& models)

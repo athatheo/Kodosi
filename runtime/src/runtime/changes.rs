@@ -123,6 +123,7 @@ pub(super) fn takes_commands(program: Option<&str>, status: Option<&ProgramStatu
 fn overlaps(earlier: &AgentSettings, later: &AgentSettings) -> bool {
     (earlier.model.is_some() && later.model.is_some())
         || (earlier.effort.is_some() && later.effort.is_some())
+        || (earlier.context.is_some() && later.context.is_some())
         || (earlier.permissions.is_some() && later.permissions.is_some())
         || (earlier.output.is_some() && later.output.is_some())
         || (earlier.fast.is_some() && later.fast.is_some())
