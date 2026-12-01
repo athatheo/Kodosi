@@ -1,5 +1,6 @@
 {
 "A device that uses the code joins your account and gets full control of your sessions.": "Μια συσκευή που χρησιμοποιεί τον κωδικό προστίθεται στον λογαριασμό σας και αποκτά πλήρη έλεγχο των συνεδριών σας.",
+"A message takes up to {most} pictures, {megabytes} MB in all.": "Ένα μήνυμα παίρνει έως {most} εικόνες, συνολικά έως {megabytes} MB.",
 "A part of the file got lost. Add the file again.": "Ένα μέρος του αρχείου χάθηκε. Προσθέστε ξανά το αρχείο.",
 "A project member's identity changed.": "Η ταυτότητα ενός μέλους του έργου άλλαξε.",
 "A session's chat follows an agent's server only on macOS and Linux.": "Η συνομιλία μιας συνεδρίας ακολουθεί τον server ενός agent μόνο σε macOS και Linux.",
@@ -78,6 +79,7 @@
 "Kodosi cannot open this folder.": "Το Kodosi δεν μπορεί να ανοίξει αυτόν τον φάκελο.",
 "Kodosi cannot open this folder: {error}": "Το Kodosi δεν μπορεί να ανοίξει αυτόν τον φάκελο: {error}",
 "Kodosi cannot reach the server. Check your connection and try again.": "Το Kodosi δεν μπορεί να επικοινωνήσει με τον διακομιστή. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
+"Kodosi cannot read a picture of this message. Add it again.": "Το Kodosi δεν μπορεί να διαβάσει μια εικόνα αυτού του μηνύματος. Προσθέστε την ξανά.",
 "Kodosi cannot read this recovery key.": "Το Kodosi δεν μπορεί να διαβάσει αυτό το κλειδί ανάκτησης.",
 "Kodosi cannot start an agent from this folder.": "Το Kodosi δεν μπορεί να ξεκινήσει agent από αυτόν τον φάκελο.",
 "Kodosi cannot wake it from outside its network.": "Το Kodosi δεν μπορεί να τον ξυπνήσει από άλλο δίκτυο.",
@@ -222,6 +224,7 @@
 "The kodosi command asked for this.": "Το ζήτησε η εντολή kodosi.",
 "The kodosi program is missing from {folder}. Install Kodosi again.": "Το πρόγραμμα kodosi λείπει από το {folder}. Εγκαταστήστε ξανά το Kodosi.",
 "The list of trusted devices needs renewal from an approved device.": "Η λίστα των αξιόπιστων συσκευών χρειάζεται ανανέωση από εγκεκριμένη συσκευή.",
+"The message did not go out. Send it again.": "Το μήνυμα δεν στάλθηκε. Στείλτε το ξανά.",
 "The other computer could not check this device. Try again.": "Ο άλλος υπολογιστής δεν μπόρεσε να ελέγξει αυτή τη συσκευή. Δοκιμάστε ξανά.",
 "The other computer did not answer in time.": "Ο άλλος υπολογιστής δεν απάντησε εγκαίρως.",
 "The other computer did not confirm the picture. Paste it again.": "Ο άλλος υπολογιστής δεν επιβεβαίωσε την εικόνα. Επικολλήστε την ξανά.",

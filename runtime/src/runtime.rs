@@ -776,6 +776,12 @@ enum Completion {
         command: Command,
         result: Result<String>,
     },
+    /// The frame of a message for the chat of `pipe`, or why the message cannot go.
+    ChatMessage {
+        command: Command,
+        pipe: Uuid,
+        frame: Result<Vec<u8>>,
+    },
     Canvas {
         command: Command,
         result: std::result::Result<crate::canvas::CanvasAnswer, crate::text::Text>,

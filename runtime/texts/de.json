@@ -1,5 +1,6 @@
 {
 "A device that uses the code joins your account and gets full control of your sessions.": "Ein Gerät, das den Code verwendet, kommt zu deinem Konto hinzu und bekommt die volle Kontrolle über deine Sessions.",
+"A message takes up to {most} pictures, {megabytes} MB in all.": "Eine Nachricht nimmt bis zu {most} Bilder mit zusammen {megabytes} MB.",
 "A part of the file got lost. Add the file again.": "Ein Teil der Datei ist verloren gegangen. Füge die Datei erneut hinzu.",
 "A project member's identity changed.": "Die Identität eines Projektmitglieds hat sich geändert.",
 "A session's chat follows an agent's server only on macOS and Linux.": "Der Chat einer Session folgt dem Server eines Agents nur auf macOS und Linux.",
@@ -78,6 +79,7 @@
 "Kodosi cannot open this folder.": "Kodosi kann diesen Ordner nicht öffnen.",
 "Kodosi cannot open this folder: {error}": "Kodosi kann diesen Ordner nicht öffnen: {error}",
 "Kodosi cannot reach the server. Check your connection and try again.": "Kodosi erreicht den Server nicht. Prüfe deine Verbindung und versuche es erneut.",
+"Kodosi cannot read a picture of this message. Add it again.": "Kodosi kann ein Bild dieser Nachricht nicht lesen. Füge es erneut hinzu.",
 "Kodosi cannot read this recovery key.": "Kodosi kann diesen Wiederherstellungsschlüssel nicht lesen.",
 "Kodosi cannot start an agent from this folder.": "Kodosi kann aus diesem Ordner keinen Agent starten.",
 "Kodosi cannot wake it from outside its network.": "Kodosi kann ihn nicht von außerhalb seines Netzwerks aufwecken.",
@@ -222,6 +224,7 @@
 "The kodosi command asked for this.": "Darum hat der kodosi-Befehl gebeten.",
 "The kodosi program is missing from {folder}. Install Kodosi again.": "Das Programm kodosi fehlt in {folder}. Installiere Kodosi erneut.",
 "The list of trusted devices needs renewal from an approved device.": "Die Liste der vertrauenswürdigen Geräte muss von einem freigegebenen Gerät erneuert werden.",
+"The message did not go out. Send it again.": "Die Nachricht wurde nicht gesendet. Sende sie erneut.",
 "The other computer could not check this device. Try again.": "Der andere Computer konnte dieses Gerät nicht prüfen. Versuche es erneut.",
 "The other computer did not answer in time.": "Der andere Computer hat nicht rechtzeitig geantwortet.",
 "The other computer did not confirm the picture. Paste it again.": "Der andere Computer hat das Bild nicht bestätigt. Füge es erneut ein.",

@@ -1,5 +1,6 @@
 {
 "A device that uses the code joins your account and gets full control of your sessions.": "使用此验证码的设备将加入你的账号，并能完全控制你的会话。",
+"A message takes up to {most} pictures, {megabytes} MB in all.": "一条消息最多可包含 {most} 张图片，合计不超过 {megabytes} MB。",
 "A part of the file got lost. Add the file again.": "文件的一部分丢失了。请重新添加该文件。",
 "A project member's identity changed.": "某位项目成员的身份已变更。",
 "A session's chat follows an agent's server only on macOS and Linux.": "会话的聊天仅在 macOS 和 Linux 上跟随 Agent 的服务器。",
@@ -78,6 +79,7 @@
 "Kodosi cannot open this folder.": "Kodosi 无法打开此文件夹。",
 "Kodosi cannot open this folder: {error}": "Kodosi 无法打开此文件夹：{error}",
 "Kodosi cannot reach the server. Check your connection and try again.": "Kodosi 无法连接到服务器。请检查网络连接后重试。",
+"Kodosi cannot read a picture of this message. Add it again.": "Kodosi 无法读取此消息中的一张图片。请重新添加。",
 "Kodosi cannot read this recovery key.": "Kodosi 无法读取此恢复密钥。",
 "Kodosi cannot start an agent from this folder.": "Kodosi 无法从此文件夹启动 Agent。",
 "Kodosi cannot wake it from outside its network.": "Kodosi 无法从它所在网络之外唤醒它。",
@@ -222,6 +224,7 @@
 "The kodosi command asked for this.": "这是 kodosi 命令发起的请求。",
 "The kodosi program is missing from {folder}. Install Kodosi again.": "{folder} 中缺少 kodosi 程序。请重新安装 Kodosi。",
 "The list of trusted devices needs renewal from an approved device.": "需要从已批准的设备更新受信任设备列表。",
+"The message did not go out. Send it again.": "消息未发出。请重新发送。",
 "The other computer could not check this device. Try again.": "另一台电脑无法验证此设备。请重试。",
 "The other computer did not answer in time.": "另一台电脑没有及时响应。",
 "The other computer did not confirm the picture. Paste it again.": "另一台电脑未确认收到图片。请重新粘贴。",

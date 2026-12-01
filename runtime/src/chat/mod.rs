@@ -89,9 +89,6 @@ const MOST_COMMANDS: usize = 256;
 const MOST_SETTINGS: usize = 256;
 #[cfg(feature = "host")]
 const MOST_CHOICES: usize = 64;
-/// The pictures of one message.
-#[cfg(feature = "host")]
-const MOST_PICTURES: usize = 8;
 
 /// Host sends a `Snapshot` on attach, then sequential `Update` frames.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -715,7 +712,8 @@ pub enum ChatRequest {
     /// The words may be empty when pictures come with them.
     Send {
         text: String,
-        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, together up to 32 MB.
+        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, up to `MOST_MESSAGE_PICTURES`
+        /// of `MOST_MESSAGE_PICTURE_BYTES` together.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
     },
@@ -738,4 +736,19 @@ pub enum ChatRequest {
         key: String,
         value: String,
     },
+}
+
+impl ChatRequest {
+    /// A message of `text` with `pictures`, as the pipe of a chat carries it.
+    pub(crate) fn message_frame(text: String, pictures: &[crate::terminal::Picture]) -> Vec<u8> {
+        use base64::Engine as _;
+        let message = Self::Send {
+            text,
+            pictures: pictures
+                .iter()
+                .map(|picture| base64::engine::general_purpose::STANDARD.encode(&picture.bytes))
+                .collect(),
+        };
+        serde_json::to_vec(&message).unwrap_or_default()
+    }
 }

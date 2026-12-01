@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 124;
+pub const VERSION: u32 = 125;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// A notes view sends one page or one day per frame.
@@ -708,6 +708,18 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         pipe: String,
+    },
+    /// Sends a message on the open chat `pipe`, with the pictures in the files of `pictures`, each
+    /// named by its absolute path. The runtime reads and checks the pictures before the message
+    /// goes, and answers once the message is on its way to the chat, or with why it is not.
+    #[serde(rename = "chat.send")]
+    ChatSend {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        pipe: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pictures: Vec<String>,
     },
     /// A message from a view of the person's notes, in the form the notebook accepts. Replies
     /// arrive as `notes.frame`.
@@ -2550,6 +2562,7 @@ impl Command {
             Self::DocumentOpen { .. } => "document.open",
             Self::DocumentSend { .. } => "document.send",
             Self::DocumentClose { .. } => "document.close",
+            Self::ChatSend { .. } => "chat.send",
             Self::NotesSend { .. } => "notes.send",
             Self::ShowProject { .. } => "project.show",
             Self::ListProjects { .. } => "project.list",
@@ -2717,6 +2730,7 @@ impl Command {
             | Self::DocumentOpen { request_id, .. }
             | Self::DocumentSend { request_id, .. }
             | Self::DocumentClose { request_id, .. }
+            | Self::ChatSend { request_id, .. }
             | Self::NotesSend { request_id, .. }
             | Self::ListProjects { request_id }
             | Self::ShowProject { request_id, .. }
@@ -3023,6 +3037,20 @@ impl Command {
             }
             Self::DocumentClose { pipe, .. } => {
                 parse_id(pipe)?;
+            }
+            Self::ChatSend { pipe, pictures, .. } => {
+                parse_id(pipe)?;
+                if pictures.len() > crate::terminal::MOST_MESSAGE_PICTURES {
+                    return Err(Error::Text(crate::terminal::too_many_pictures()));
+                }
+                if pictures
+                    .iter()
+                    .any(|picture| !std::path::Path::new(picture).is_absolute())
+                {
+                    return Err(Error::Invalid(
+                        "Name the picture by its absolute path.".to_owned(),
+                    ));
+                }
             }
             Self::CanvasAsk { request, .. } if !request.is_valid() => {
                 return Err(Error::Invalid(

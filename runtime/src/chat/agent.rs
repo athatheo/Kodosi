@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::{
     ChatAnswer, ChatBody, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion, ChatState,
-    MOST_CALLS, MOST_OPTIONS, MOST_PICTURES, MOST_TARGET, MOST_TEXT, ToolState,
+    MOST_CALLS, MOST_OPTIONS, MOST_TARGET, MOST_TEXT, ToolState,
     antigravity::Antigravity,
     claude::Claude,
     codex::Codex,
@@ -14,7 +14,7 @@ use super::{
     mention::Message,
     state::{Chat, ends_of, start_of},
 };
-use crate::terminal::TerminalFace;
+use crate::terminal::{MOST_MESSAGE_PICTURES, TerminalFace};
 
 pub(super) trait Agent: Send {
     fn name(&self) -> &'static str;
@@ -146,7 +146,7 @@ pub(super) fn pictured(said: &str, by: Option<ChatPerson>, pictures: Vec<ChatPic
             .pictures
             .into_iter()
             .chain(pictures)
-            .take(MOST_PICTURES)
+            .take(MOST_MESSAGE_PICTURES)
             .collect(),
     }
 }

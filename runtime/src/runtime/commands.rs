@@ -215,6 +215,7 @@ impl Runtime {
             }
             Command::DocumentSend { .. } => self.send_to_document(command)?,
             Command::DocumentClose { .. } => self.close_document(command)?,
+            Command::ChatSend { .. } => self.send_to_chat(command)?,
             Command::NotesSend { frame, .. } => self.notes_send(frame),
             #[cfg(feature = "host")]
             Command::CanvasShow { .. }
@@ -1974,6 +1975,15 @@ impl Runtime {
                 Err(error) => self.error(&command, &error),
             },
             Completion::Read { command, .. } => self.error(&command, &Error::Stale),
+            Completion::ChatMessage {
+                command,
+                pipe,
+                frame,
+            } if current => match frame.and_then(|frame| self.send_frame(pipe, frame)) {
+                Ok(()) => self.result(&command),
+                Err(error) => self.error(&command, &error),
+            },
+            Completion::ChatMessage { command, .. } => self.error(&command, &Error::Stale),
             Completion::Canvas { command, result } if current => match result {
                 Ok(answer) => {
                     #[cfg(feature = "host")]

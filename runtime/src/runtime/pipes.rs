@@ -269,6 +269,59 @@ impl Runtime {
         Err(failure)
     }
 
+    /// Reads and checks the pictures of a message off the runtime's loop, and builds its frame.
+    pub(super) fn send_to_chat(&mut self, command: &Command) -> Result<()> {
+        let Command::ChatSend {
+            pipe,
+            text,
+            pictures,
+            ..
+        } = command
+        else {
+            return Err(Error::Invalid("expected a chat message".to_owned()));
+        };
+        let id = parse_id(pipe)?;
+        if self
+            .pipes
+            .get(&id)
+            .is_none_or(|kept| kept.key != crate::chat::CHAT_PIPE)
+        {
+            return Err(Error::NotFound);
+        }
+        self.job_capacity()?;
+        let (text, files, command) = (text.clone(), pictures.clone(), command.clone());
+        self.spawn(async move {
+            let frame = tokio::task::spawn_blocking(move || {
+                crate::terminal::read_message_pictures(&files)
+                    .map(|pictures| crate::chat::ChatRequest::message_frame(text, &pictures))
+            })
+            .await
+            .unwrap_or_else(|error| {
+                Err(Error::Other(format!("The message was not read: {error}")))
+            });
+            Completion::ChatMessage {
+                command,
+                pipe: id,
+                frame,
+            }
+        });
+        Ok(())
+    }
+
+    /// Puts a whole frame of the client on its way through `pipe`.
+    pub(super) fn send_frame(&self, pipe: Uuid, frame: Vec<u8>) -> Result<()> {
+        let Some(Kept {
+            state: State::Open { sender, .. },
+            ..
+        }) = self.pipes.get(&pipe)
+        else {
+            return Err(Error::Text(text!(
+                "The message did not go out. Send it again."
+            )));
+        };
+        sender.try_send(frame).map_err(|_| Error::Busy)
+    }
+
     pub(super) fn watch_video(&mut self, pipe: Uuid, reply: oneshot::Sender<Result<VideoWatch>>) {
         self.prune_pipes();
         let watch = match self.pipes.get(&pipe) {

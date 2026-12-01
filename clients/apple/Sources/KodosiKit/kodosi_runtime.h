@@ -102,6 +102,12 @@
 
 #define KODOSI_VIDEO_ANCHOR 2
 
+#define KODOSI_PICTURE_QUALITY 80
+
+#define KODOSI_MESSAGE_MAX_PICTURES 8
+
+#define KODOSI_MESSAGE_MAX_PICTURE_BYTES 33554432
+
 typedef struct kodosi_start_failure_t {
   int32_t code;
   int32_t host_kind;
@@ -227,6 +233,14 @@ int64_t kodosi_link_decision(const uint8_t *link,
                              uintptr_t computer_length,
                              uint8_t *out,
                              uintptr_t capacity)
+;
+
+
+uint32_t kodosi_picture_side(const uint8_t *head,
+                             uintptr_t head_length,
+                             uint32_t width,
+                             uint32_t height,
+                             uint64_t length)
 ;
 
 

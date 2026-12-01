@@ -8832,6 +8832,62 @@
               }
             ]
           },
+          "pictures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pipe": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "const": "chat.send"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "pipe",
+          "text"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "frame": {
             "type": "string"
           },
@@ -20405,7 +20461,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 124,
+  "protocolVersion": 125,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

@@ -1,5 +1,6 @@
 {
 "A device that uses the code joins your account and gets full control of your sessions.": "Un dispositivo che usa il codice entra nel tuo account e avrà il pieno controllo delle tue sessioni.",
+"A message takes up to {most} pictures, {megabytes} MB in all.": "Un messaggio accetta fino a {most} immagini, {megabytes} MB in tutto.",
 "A part of the file got lost. Add the file again.": "Una parte del file è andata persa. Aggiungi di nuovo il file.",
 "A project member's identity changed.": "L'identità di un membro del progetto è cambiata.",
 "A session's chat follows an agent's server only on macOS and Linux.": "La chat di una sessione segue il server di un agente solo su macOS e Linux.",
@@ -78,6 +79,7 @@
 "Kodosi cannot open this folder.": "Kodosi non riesce ad aprire questa cartella.",
 "Kodosi cannot open this folder: {error}": "Kodosi non riesce ad aprire questa cartella: {error}",
 "Kodosi cannot reach the server. Check your connection and try again.": "Kodosi non riesce a raggiungere il server. Controlla la connessione e riprova.",
+"Kodosi cannot read a picture of this message. Add it again.": "Kodosi non riesce a leggere un'immagine di questo messaggio. Aggiungila di nuovo.",
 "Kodosi cannot read this recovery key.": "Kodosi non riesce a leggere questa chiave di recupero.",
 "Kodosi cannot start an agent from this folder.": "Kodosi non può avviare un agente da questa cartella.",
 "Kodosi cannot wake it from outside its network.": "Kodosi non può riattivarlo dall'esterno della sua rete.",
@@ -222,6 +224,7 @@
 "The kodosi command asked for this.": "Lo ha chiesto il comando kodosi.",
 "The kodosi program is missing from {folder}. Install Kodosi again.": "Il programma kodosi manca da {folder}. Installa di nuovo Kodosi.",
 "The list of trusted devices needs renewal from an approved device.": "L'elenco dei dispositivi attendibili va rinnovato da un dispositivo approvato.",
+"The message did not go out. Send it again.": "Il messaggio non è partito. Invialo di nuovo.",
 "The other computer could not check this device. Try again.": "L'altro computer non è riuscito a verificare questo dispositivo. Riprova.",
 "The other computer did not answer in time.": "L'altro computer non ha risposto in tempo.",
 "The other computer did not confirm the picture. Paste it again.": "L'altro computer non ha confermato l'immagine. Incollala di nuovo.",

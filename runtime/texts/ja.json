@@ -1,5 +1,6 @@
 {
 "A device that uses the code joins your account and gets full control of your sessions.": "このコードを使ったデバイスはあなたのアカウントに加わり、あなたのセッションをフル操作できるようになります。",
+"A message takes up to {most} pictures, {megabytes} MB in all.": "1 つのメッセージに添付できる画像は {most} 枚、合計 {megabytes} MB までです。",
 "A part of the file got lost. Add the file again.": "ファイルの一部が失われました。もう一度ファイルを追加してください。",
 "A project member's identity changed.": "プロジェクトのメンバーの ID が変わりました。",
 "A session's chat follows an agent's server only on macOS and Linux.": "セッションのチャットがエージェントのサーバーに従うのは macOS と Linux だけです。",
@@ -78,6 +79,7 @@
 "Kodosi cannot open this folder.": "Kodosi はこのフォルダを開けません。",
 "Kodosi cannot open this folder: {error}": "Kodosi はこのフォルダを開けません：{error}",
 "Kodosi cannot reach the server. Check your connection and try again.": "Kodosi がサーバーに接続できません。接続を確認して、もう一度お試しください。",
+"Kodosi cannot read a picture of this message. Add it again.": "Kodosi はこのメッセージの画像を読み込めません。もう一度追加してください。",
 "Kodosi cannot read this recovery key.": "Kodosi はこのリカバリーキーを読み取れません。",
 "Kodosi cannot start an agent from this folder.": "Kodosi はこのフォルダからエージェントを起動できません。",
 "Kodosi cannot wake it from outside its network.": "Kodosi は別のネットワークからはスリープから復帰させられません。",
@@ -222,6 +224,7 @@
 "The kodosi command asked for this.": "kodosi コマンドからの依頼です。",
 "The kodosi program is missing from {folder}. Install Kodosi again.": "{folder} に kodosi プログラムがありません。Kodosi をもう一度インストールしてください。",
 "The list of trusted devices needs renewal from an approved device.": "信頼済みデバイスの一覧を、承認済みのデバイスから更新する必要があります。",
+"The message did not go out. Send it again.": "メッセージは送信されませんでした。もう一度送信してください。",
 "The other computer could not check this device. Try again.": "もう一方のコンピュータがこのデバイスを確認できませんでした。もう一度お試しください。",
 "The other computer did not answer in time.": "もう一方のコンピュータが時間内に応答しませんでした。",
 "The other computer did not confirm the picture. Paste it again.": "もう一方のコンピュータで画像の受信を確認できませんでした。もう一度貼り付けてください。",

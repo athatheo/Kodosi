@@ -1827,6 +1827,76 @@ async fn a_picture_of_a_message_reaches_claude_code_as_a_file_and_shows_with_the
 }
 
 #[tokio::test]
+async fn a_message_that_the_chat_does_not_take_leaves_no_picture_on_the_computer() {
+    use base64::Engine as _;
+    let folder = tempfile::tempdir().expect("a folder");
+    let pictures = kodosi_os::fs::canonicalize(folder.path())
+        .expect("the folder")
+        .join("a");
+    let chat = ChatHandle::spawn("a".to_owned(), None, Some(pictures.clone()));
+    assert!(report(&chat, "one", 1, events(record!("text"))).await);
+    let mut viewer = chat
+        .attach("sam".to_owned(), "Sam".to_owned())
+        .await
+        .expect("the chat opens");
+    frame(&mut viewer).await;
+    // Claude Code takes the messages at once, but holds the command after them in the queue.
+    for number in 1..MOST_QUEUED {
+        let text = format!("Message {number}");
+        send(
+            &viewer,
+            &ChatRequest::Send {
+                text,
+                pictures: Vec::new(),
+            },
+        )
+        .await;
+    }
+    let text = "/compact".to_owned();
+    send(
+        &viewer,
+        &ChatRequest::Send {
+            text,
+            pictures: Vec::new(),
+        },
+    )
+    .await;
+    let command = loop {
+        if let ChatFrame::Update(update) = frame(&mut viewer).await
+            && let Some(ChatChange::Queued { queued }) = update.changes.last()
+            && queued.len() == MOST_QUEUED
+        {
+            break queued[MOST_QUEUED - 1].id.clone();
+        }
+    };
+    send(
+        &viewer,
+        &ChatRequest::Send {
+            text: "What is on it?".to_owned(),
+            pictures: vec![
+                base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\nrest"),
+            ],
+        },
+    )
+    .await;
+    send(&viewer, &ChatRequest::Unqueue { id: command }).await;
+
+    loop {
+        if let ChatFrame::Update(update) = frame(&mut viewer).await
+            && let Some(ChatChange::Queued { queued }) = update.changes.last()
+        {
+            assert_eq!(
+                queued.len(),
+                MOST_QUEUED - 1,
+                "the full chat took no message"
+            );
+            break;
+        }
+    }
+    assert!(!pictures.exists());
+}
+
+#[tokio::test]
 async fn a_hand_off_gives_the_agent_the_work_of_another_and_the_chat_shows_whose() {
     let (chat, _peers, mut viewer) = chat_that_reaches_timber_elk().await;
     send(
