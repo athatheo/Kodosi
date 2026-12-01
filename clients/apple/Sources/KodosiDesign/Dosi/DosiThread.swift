@@ -1,4 +1,5 @@
 import KodosiBridge
+import KodosiLinks
 import SwiftUI
 
 public struct DosiRow: Identifiable, Equatable {
@@ -137,6 +138,14 @@ public struct DosiThread: View {
             .followsEnd($following, position: $position, viewport: $viewport)
             .scrollIndicators(.automatic)
             .scrollDismissesKeyboard(.interactively)
+            .environment(\.openURL, OpenURLAction { url in
+                let clicked = ClickedLink(url.written, otherComputer: place.dosi.snapshot?.remote?.computer)
+                if case let .open(target) = clicked.decision {
+                    return .systemAction(target)
+                }
+                clicked.reviewInKeyWindow(from: .terminal)
+                return .handled
+            })
             .task(id: place.dosi.pending) {
                 guard place.dosi.pending else {
                     thinking = false
