@@ -22,6 +22,7 @@ final class NetworkWatch {
                     onChange()
                 }
             }
+            settling?.cancel()
         }
     }
 
