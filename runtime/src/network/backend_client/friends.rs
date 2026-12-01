@@ -862,11 +862,11 @@ impl BackendClient {
             Some((handle, root)) => (handle, Some(root)),
             None => (typed.trim().to_owned(), None),
         };
+        // Nothing goes to the server while this device cannot read the friend list that it must
+        // record the person in, or a friend could reach no session that is shared with them.
+        let (list, _) = self.sync_friends(credentials).await?;
         if let Some(root) = root
-            && self
-                .sync_friends(credentials)
-                .await?
-                .0
+            && list
                 .by_handle(&handle)
                 .and_then(|(_, friend)| friend.root())
                 .is_some_and(|known| known != root)
