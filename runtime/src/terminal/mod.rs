@@ -32,9 +32,9 @@ pub use files::{
     MOST_FILE_BYTES, MOST_MESSAGE_BYTES, MOST_MESSAGE_FILES, MOST_PASTED_FILES, SentFile,
 };
 #[cfg(feature = "host")]
-pub(crate) use files::{files_root, keep as keep_file, kept as kept_file, paste_text};
+pub(crate) use files::{all_there, is_file_name, numbered, numbers};
 #[cfg(feature = "host")]
-pub(crate) use files::{is_file_name, numbered, numbers};
+pub(crate) use files::{files_root, keep as keep_file, kept as kept_file, paste_text};
 #[cfg(test)]
 pub(crate) use picture::fixtures as picture_fixtures;
 pub use picture::{

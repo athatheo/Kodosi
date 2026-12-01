@@ -100,6 +100,20 @@ impl SentFile {
     }
 }
 
+/// Fails as reading a file fails when one of `paths` is not there, so that a paste into a session
+/// of this computer does not type a path that leads nowhere.
+#[cfg(feature = "host")]
+pub(crate) async fn all_there(paths: Vec<PathBuf>) -> Result<()> {
+    tokio::task::spawn_blocking(move || {
+        paths
+            .iter()
+            .find(|path| !path.exists())
+            .map_or(Ok(()), |path| Err(Error::Text(unreadable(&name_of(path)))))
+    })
+    .await
+    .map_err(|error| Error::Other(format!("The files could not be found: {error}")))?
+}
+
 /// What a person pastes into a terminal: a picture, which goes to the session's computer, or files
 /// of this computer, which go there only when the session runs on another computer.
 pub(crate) enum Paste {

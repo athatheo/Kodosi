@@ -968,7 +968,15 @@ impl TerminalTarget {
     ) -> Pin<Box<dyn Future<Output = Result<()>> + Send>> {
         match self {
             #[cfg(feature = "host")]
-            Self::Local(terminal) => Box::pin(terminal.paste(paste)),
+            Self::Local(terminal) => {
+                let terminal = terminal.clone();
+                Box::pin(async move {
+                    if let crate::terminal::Paste::Files(paths) = &paste {
+                        crate::terminal::all_there(paths.clone()).await?;
+                    }
+                    terminal.paste(paste).await
+                })
+            }
             Self::Remote(terminal) => {
                 let terminal = terminal.clone();
                 Box::pin(async move {
