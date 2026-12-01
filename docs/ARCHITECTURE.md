@@ -190,17 +190,20 @@ its plugin that Antigravity CLI loads only from its own folder, it restores when
 host that starts after a crash takes over whatever the previous one left.
 
 When a project chat message mentions a session by name, the host types it into the agent running
-there; `kodosi` CLI commands can similarly message agents on any computer. Live changes to a
-running agent's model, effort, context window, fast mode, or permissions are typed using the
-agent's own slash commands, except the effort and context window of Copilot CLI, which its
-terminal has no command for and its chat link changes. The host only injects input when the agent
-can safely accept it, never while the agent is waiting on a human prompt or while a person is
-typing. A name that a person gives a session also names its Claude Code or Copilot CLI
+there; `kodosi` CLI commands can similarly message agents on any computer. Live changes to a running
+agent's model, effort, context window, fast mode, or permissions are typed using the agent's own
+slash commands, except the effort and context window of Copilot CLI, which its terminal has no
+command for and its chat link changes. Kodosi knows a running agent's settings from the command that
+started it and the changes it typed, and an agent that reports to its chat also tells the model and
+context window that it runs, which take precedence. So an agent on its own default model, or one
+switched in its terminal, still offers the windows of its model. The host only injects input when
+the agent can safely accept it, never while the agent is waiting on a human prompt or while a person
+is typing. A name that a person gives a session also names its Claude Code or Copilot CLI
 conversation, at the agent's start and through the agent's rename command. A name that Kodosi made
 up does not, so it doesn't hide the titles that these agents give their conversations.
 
 The launcher learns each agent's models and efforts from the agent's own CLI, except Claude Code's
-model aliases, which Kodosi lists itself with their context windows. For Copilot CLI it asks
+model aliases, which Kodosi lists itself. For Copilot CLI it asks
 Copilot's own server, the one that also reports the account's plan usage, which lists the models of
 the signed-in account with the efforts and context windows that each one takes. That server signs
 in by itself and starts no conversation for the question; when it can't answer, Kodosi falls back

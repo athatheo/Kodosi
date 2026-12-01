@@ -55,8 +55,8 @@ Shortcuts match Ghostty defaults and can be customized in **Settings › Shortcu
   and restores it afterward.
 - Claude Code and Codex support a fast mode (faster responses at higher cost), toggled alongside
   the model and effort pickers. Fast mode applies only to that launch and resets to off next time.
-- For Claude Code and Copilot CLI models that offer a longer context window, pick it under the
-  effort picker. A longer window often costs more; **Auto** keeps the agent's own choice.
+- For Copilot CLI models that offer a longer context window, pick it under the effort picker. A
+  longer window often costs more; **Auto** keeps Copilot's own choice.
 
 ### Accounts and live switching
 

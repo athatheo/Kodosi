@@ -2617,6 +2617,7 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -6173,6 +6174,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
             wanted: restore::Sharing::of(Some(&"owner".to_owned()), Some(&chosen), &[]),
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -6399,6 +6401,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -6552,6 +6555,7 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -6940,6 +6944,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -7074,6 +7079,122 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
         })
         .await,
         "a new name of the session from any device names the agent's conversation"
+    );
+    terminal.close().await.unwrap();
+    drop(terminal);
+}
+
+#[cfg(all(unix, feature = "host"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agent_shows_the_model_and_the_window_that_it_tells_its_chat_it_runs() {
+    use crate::{
+        agents::{Agent, AgentSettings},
+        terminal::{AgentRuns, TerminalFace},
+    };
+
+    let (mut runtime, storage) = registry_fixture();
+    let id = Uuid::now_v7();
+    let terminal = TerminalSession::spawn(
+        id,
+        Uuid::now_v7(),
+        PathBuf::from(SHELL),
+        Vec::new(),
+        storage.path().to_owned(),
+        None,
+        None,
+        Vec::new(),
+        Default::default(),
+        stand_in_canvas(),
+        crate::chat::TerminalChat::alone(),
+        runtime.look.watch(),
+        std::env::temp_dir().join(Uuid::now_v7().to_string()),
+        runtime.changes.clone(),
+    )
+    .await
+    .unwrap();
+    let settings = |model: Option<&str>, context: Option<&str>| AgentSettings {
+        model: model.map(str::to_owned),
+        effort: Some("high".to_owned()),
+        context: context.map(str::to_owned),
+        ..AgentSettings::default()
+    };
+    let mut entry = listed_terminal(json!({"id": id, "incarnationId": terminal.incarnation_id}));
+    entry.program = Some("copilot".to_owned());
+    entry.program_settings = Some(settings(None, None));
+    runtime.local.insert(
+        id,
+        Local {
+            terminal: terminal.clone(),
+            entry,
+            creation: Command::ListSessions {
+                request_id: Uuid::now_v7().to_string(),
+            },
+            published: true,
+            project_sequence: 0,
+            worktree: None,
+            wanted: None,
+            conversation: restore::Conversation::default(),
+            changed: AgentSettings::default(),
+            runs: None,
+            account_folder: None,
+            marked: watch::channel(None).0,
+            counted: None,
+            counting: false,
+        },
+    );
+    let tell = |runtime: &mut Runtime, helpers, agent, model: &str, context: Option<&str>| {
+        runtime.change(SessionChange::Chat {
+            id,
+            face: Some(TerminalFace::Terminal),
+            helpers,
+            runs: Some(AgentRuns {
+                agent,
+                settings: AgentSettings {
+                    model: Some(model.to_owned()),
+                    context: context.map(str::to_owned),
+                    ..AgentSettings::default()
+                },
+            }),
+        });
+    };
+    let shown = |runtime: &Runtime| runtime.local[&id].entry.program_settings.clone();
+
+    tell(&mut runtime, 0, Agent::Claude, "opus", None);
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(None, None)),
+        "the word of another agent stays out"
+    );
+    tell(
+        &mut runtime,
+        0,
+        Agent::Copilot,
+        "gpt-6-sol",
+        Some("long_context"),
+    );
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(Some("gpt-6-sol"), Some("long_context"))),
+        "an agent on its own model shows that model and its window, with the effort it started with"
+    );
+    runtime.local.get_mut(&id).unwrap().entry.program_settings =
+        Some(settings(Some("gpt-6"), None));
+    tell(
+        &mut runtime,
+        1,
+        Agent::Copilot,
+        "gpt-6-sol",
+        Some("long_context"),
+    );
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(Some("gpt-6"), None)),
+        "what the agent told before does not undo a later change"
+    );
+    tell(&mut runtime, 1, Agent::Copilot, "claude-sonnet-5.5", None);
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(Some("claude-sonnet-5.5"), None))
     );
     terminal.close().await.unwrap();
     drop(terminal);
@@ -7247,19 +7368,6 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
         "a model that Kodosi cannot start stays the last choice"
     );
 
-    let entry = &mut runtime.local.get_mut(&agent).unwrap().entry;
-    entry.program_settings = Some(AgentSettings {
-        context: Some("1m".to_owned()),
-        ..settings("opus", None, Permissions::Unrestricted)
-    });
-    let long = folder("long");
-    started(&mut runtime, &long, Some(agent)).await;
-    assert_eq!(
-        typed(&long).await,
-        "claude --model 'opus[1m]' --name Build --dangerously-skip-permissions --fast-mode off\n",
-        "the long context window of the agent comes with its model"
-    );
-
     let shell_only = folder("shell");
     let new = started(&mut runtime, &shell_only, Some(plain)).await;
     runtime.local[&new]
@@ -7299,7 +7407,7 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
             "{field}"
         );
     }
-    assert_eq!(runtime.local.len(), 7, "a refused terminal does not start");
+    assert_eq!(runtime.local.len(), 6, "a refused terminal does not start");
     for local in runtime.local.values() {
         drop(local.terminal.close().await);
     }

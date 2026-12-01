@@ -60,9 +60,9 @@ Los atajos siguen los predeterminados de Ghostty y se pueden personalizar en **A
 - Claude Code y Codex admiten un modo rápido (respuestas más rápidas a un coste mayor), que se
   activa junto a los selectores de modelo y esfuerzo. El modo rápido solo se aplica a ese inicio y
   vuelve a desactivarse la próxima vez.
-- En los modelos de Claude Code y Copilot CLI que ofrecen una ventana de contexto más larga, elígela
-  bajo el selector de esfuerzo. Una ventana más larga suele costar más; **Automático** mantiene la
-  elección del propio agente.
+- En los modelos de Copilot CLI que ofrecen una ventana de contexto más larga, elígela bajo el
+  selector de esfuerzo. Una ventana más larga suele costar más; **Automático** mantiene la elección
+  de Copilot.
 
 ### Cuentas y cambios sobre la marcha
 

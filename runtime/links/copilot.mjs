@@ -198,6 +198,7 @@ async function hello(early) {
     const current = await session.rpc.model.getCurrent()
     facts.model = current && current.modelId
     facts.effort = current && current.reasoningEffort
+    facts.contextTier = current && current.contextTier
   } catch (error) {
     facts.model = undefined
   }

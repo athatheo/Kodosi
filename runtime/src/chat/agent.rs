@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use super::{
-    ChatAnswer, ChatBody, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion, ChatState,
-    MOST_CALLS, MOST_OPTIONS, MOST_PICTURES, MOST_TARGET, MOST_TEXT, ToolState,
+    ChatAnswer, ChatBody, ChatFacts, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion,
+    ChatState, MOST_CALLS, MOST_OPTIONS, MOST_PICTURES, MOST_TARGET, MOST_TEXT, ToolState,
     antigravity::Antigravity,
     claude::Claude,
     codex::Codex,
@@ -91,6 +91,12 @@ pub(super) trait Agent: Send {
 
     fn works_in(&self) -> TerminalFace {
         TerminalFace::Terminal
+    }
+
+    /// The model that the agent runs and its context window, in the agent's own words, once it
+    /// told them.
+    fn runs<'a>(&'a self, _facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
+        None
     }
 }
 

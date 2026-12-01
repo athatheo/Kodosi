@@ -526,6 +526,8 @@ struct Local {
     wanted: Option<restore::Sharing>,
     conversation: restore::Conversation,
     changed: crate::agents::AgentSettings,
+    /// What the agent told its chat that it runs.
+    runs: Option<crate::terminal::AgentRuns>,
     account_folder: Option<PathBuf>,
     marked: watch::Sender<Option<crate::terminal::Waiting>>,
     /// When the terminal's branch folder was counted last.
@@ -551,6 +553,40 @@ impl Local {
 
     fn comes_back(&self) -> bool {
         !self.terminal.is_closed() && self.entry.status != SessionStatus::Closing
+    }
+
+    /// The agent's settings with the model and the context window that it told its chat it runs.
+    fn ran(
+        &self,
+        agent: crate::agents::Agent,
+        settings: crate::agents::AgentSettings,
+    ) -> crate::agents::AgentSettings {
+        match self.runs.as_ref().filter(|runs| runs.agent == agent) {
+            Some(runs) => settings.ran(&runs.settings),
+            None => settings,
+        }
+    }
+
+    /// Takes what the agent of the session told its chat that it runs. False when nothing changed.
+    fn take_runs(&mut self) -> bool {
+        let Some(agent) = self
+            .entry
+            .program
+            .as_deref()
+            .and_then(crate::agents::Agent::named)
+        else {
+            return false;
+        };
+        let settings = self.ran(
+            agent,
+            self.entry.program_settings.clone().unwrap_or_default(),
+        );
+        if self.entry.program_settings.as_ref() == Some(&settings) {
+            return false;
+        }
+        self.entry.program_settings = Some(settings.clone());
+        drop(self.terminal.set_settings(None, settings));
+        true
     }
 
     fn tell_canvas_who_shares(&self) {
@@ -2863,24 +2899,14 @@ impl Runtime {
 
     #[cfg(feature = "host")]
     fn change_agent_here(&mut self, id: Uuid, change: &crate::agents::AgentSettings) -> Result<()> {
-        let (agent, current, linked) = {
-            let local = self.local.get(&id).ok_or(Error::NotFound)?;
-            let agent = local
-                .entry
-                .program
-                .as_deref()
-                .and_then(crate::agents::Agent::named)
-                .ok_or_else(|| Error::Invalid(crate::agents::NO_RUNNING_AGENT.to_owned()))?;
-            let current = local
-                .entry
-                .program_settings
-                .clone()
-                .unwrap_or_default()
-                .changed(&local.entry.program_pending.clone().unwrap_or_default());
-            (agent, current, local.entry.face.is_some())
-        };
-        let lines = agent
-            .live_lines(change, &current, linked)
+        let entry = &self.local.get(&id).ok_or(Error::NotFound)?.entry;
+        let linked = entry.face.is_some();
+        let lines = entry
+            .program
+            .as_deref()
+            .and_then(crate::agents::Agent::named)
+            .ok_or_else(|| Error::Invalid(crate::agents::NO_RUNNING_AGENT.to_owned()))?
+            .live_lines(change, linked)
             .map_err(Error::Invalid)?;
         self.agent_changes.add(id, lines);
         self.show_pending(id);
@@ -4254,10 +4280,17 @@ impl Runtime {
             #[cfg(feature = "host")]
             SessionChange::ShowChanges { id } => self.show_changes_here(id),
             #[cfg(feature = "host")]
-            SessionChange::Chat { id, face, helpers } => {
-                if let Some(local) = self.local.get_mut(&id)
-                    && (local.entry.face, local.entry.helpers) != (face, helpers)
-                {
+            SessionChange::Chat {
+                id,
+                face,
+                helpers,
+                runs,
+            } => {
+                let Some(local) = self.local.get_mut(&id) else {
+                    return;
+                };
+                let shown = (local.entry.face, local.entry.helpers) != (face, helpers);
+                if shown {
                     local.entry.face = face;
                     local.entry.helpers = helpers;
                     local.entry.program_live =
@@ -4265,6 +4298,14 @@ impl Runtime {
                     if face.is_some() {
                         local.entry.program_note = None;
                     }
+                }
+                let ran = if local.runs == runs {
+                    false
+                } else {
+                    local.runs = runs;
+                    local.take_runs()
+                };
+                if shown || ran {
                     self.publish_catalog();
                 }
             }

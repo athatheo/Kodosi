@@ -679,22 +679,8 @@ pub(super) fn plan(
     };
     let chose = modes(info.agent, saved, start)?;
     let in_chat = info.agent.runs_in_chat() && start.chat.unwrap_or(saved.chat);
-    let model_word = model.and_then(|model| {
-        let value = info
-            .agent
-            .model_value(&model.id, context.map(|context| context.id.as_str()));
-        if value == model.id {
-            Some(model.argument.clone())
-        } else {
-            Some(format!(
-                "{} {}",
-                info.agent.model_flag(),
-                shell_word(&value)?
-            ))
-        }
-    });
     let chosen = [
-        model_word,
+        model.map(|model| model.argument.clone()),
         effort.map(|effort| effort.argument.clone()),
         context
             .zip(info.agent.context_flag())

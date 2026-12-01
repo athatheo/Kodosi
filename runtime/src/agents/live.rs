@@ -52,6 +52,25 @@ impl AgentSettings {
             fast: change.fast.or(self.fast),
         }
     }
+
+    /// The settings with the model and the context window that the agent told it runs, which
+    /// hold over what Kodosi knew. A model that the agent changed to takes only the window that
+    /// the agent told.
+    #[must_use]
+    pub fn ran(&self, runs: &Self) -> Self {
+        let Some(model) = &runs.model else {
+            return self.clone();
+        };
+        let same_model = self.model.as_ref() == Some(model);
+        Self {
+            model: Some(model.clone()),
+            context: runs
+                .context
+                .clone()
+                .or_else(|| self.context.clone().filter(|_| same_model)),
+            ..self.clone()
+        }
+    }
 }
 
 #[cfg(feature = "host")]
@@ -113,7 +132,6 @@ impl Agent {
             Self::Claude => AgentLive {
                 model: true,
                 effort: true,
-                context: true,
                 fast: true,
                 keeps: true,
                 ..AgentLive::default()
@@ -162,13 +180,11 @@ impl Agent {
         self != Self::Copilot || (part.effort.is_none() && part.context.is_none())
     }
 
-    /// The agent's commands for `change`, where `current` holds its settings with the changes
-    /// that wait, and `linked` tells whether it reports to its chat.
+    /// The agent's commands for `change`, where `linked` tells whether it reports to its chat.
     #[cfg(feature = "host")]
     pub(crate) fn live_lines(
         self,
         change: &AgentSettings,
-        current: &AgentSettings,
         linked: bool,
     ) -> Result<Vec<(String, AgentSettings)>, String> {
         let label = self.label();
@@ -201,6 +217,9 @@ impl Agent {
         }
         if change.effort.is_some() && !can.effort {
             return Err(refused("effort", could.effort));
+        }
+        if change.context.is_some() && self.context_flag().is_none() {
+            return Err(format!("{label} has no context window to choose."));
         }
         if change.context.is_some() && !can.context {
             return Err(refused("context window", could.context));
@@ -264,26 +283,6 @@ impl Agent {
                     },
                 ));
             }
-            (Self::Claude, model, effort) if change.context.is_some() => {
-                let context = change
-                    .context
-                    .as_deref()
-                    .filter(|context| matches!(*context, "default" | super::CLAUDE_LONG_CONTEXT))
-                    .ok_or_else(|| format!("{label} has no such context window."))?;
-                let value = model.as_ref().or(current.model.as_ref()).ok_or_else(|| {
-                    format!("{label} changes its context window with its model. Choose a model.")
-                })?;
-                lines.push((
-                    format!("/model {}", self.model_value(value, Some(context))),
-                    AgentSettings {
-                        context: change.context.clone(),
-                        ..part(model.as_ref(), None)
-                    },
-                ));
-                if let Some(effort) = effort {
-                    lines.push((format!("/effort {effort}"), part(None, Some(effort))));
-                }
-            }
             (Self::Claude | Self::Antigravity, model, effort) => {
                 if let Some(model) = model {
                     lines.push((format!("/model {model}"), part(Some(model), None)));
@@ -336,26 +335,20 @@ impl Agent {
             return AgentSettings::default();
         }
         let value = |flag: &str| last_value(arguments, flag, "");
-        let (model, model_context) =
-            last_value(arguments, self.model_flag(), "").map_or((None, None), |value| {
-                let (model, context) = self.split_model(value);
-                (Some(model), context)
-            });
-        let model = model.filter(|model| is_value(model)).map(str::to_owned);
+        let model = last_value(arguments, self.model_flag(), "")
+            .filter(|model| is_value(model))
+            .map(str::to_owned);
         let effort = self.effort_flag().and_then(|(flag, start)| {
             last_value(arguments, flag, start)
                 .and_then(|value| value.strip_prefix(start))
                 .filter(|effort| is_value(effort))
                 .map(str::to_owned)
         });
-        let context = self
-            .context_flag()
-            .and_then(|flag| {
-                last_value(arguments, flag, "")
-                    .filter(|context| is_value(context))
-                    .map(str::to_owned)
-            })
-            .or_else(|| model_context.map(str::to_owned));
+        let context = self.context_flag().and_then(|flag| {
+            last_value(arguments, flag, "")
+                .filter(|context| is_value(context))
+                .map(str::to_owned)
+        });
         let fast = match self {
             Self::Claude => match value("--fast-mode") {
                 Some("on") => Some(true),

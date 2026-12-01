@@ -4,7 +4,7 @@ use serde_json::Value;
 use tokio::io::AsyncReadExt as _;
 
 use super::{
-    Agent, AgentModel, AgentModels, AgentOption, CLAUDE_LONG_CONTEXT, ModelContext, Runner,
+    Agent, AgentModel, AgentModels, AgentOption, ModelContext, Runner,
     server::{COPILOT_SERVER, Process},
     shell::Facts,
     shell_word,
@@ -14,16 +14,24 @@ const RUN_TIME: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 4 * 1024 * 1024;
 const MAX_MODELS: usize = 500;
 
-pub(super) const CLAUDE_MODELS: [(&str, &str); 4] = [
+const CLAUDE_MODELS: [(&str, &str); 4] = [
     ("fable", "Fable"),
     ("opus", "Opus"),
     ("sonnet", "Sonnet"),
     ("haiku", "Haiku"),
 ];
 
-/// The Claude Code models that also take a context window of a million tokens, which draws from
-/// usage credits past their usual window.
-const CLAUDE_LONG_MODELS: [&str; 3] = ["fable", "opus", "sonnet"];
+/// The Claude Code model that a model ID or name stands for, as `claude-opus-5-5` and `Opus 5.5`
+/// stand for `opus`.
+pub(super) fn claude_alias(name: &str) -> Option<&'static str> {
+    name.split(|letter: char| !letter.is_alphanumeric())
+        .find_map(|word| {
+            CLAUDE_MODELS
+                .iter()
+                .find(|(_, label)| label.eq_ignore_ascii_case(word))
+        })
+        .map(|(id, _)| *id)
+}
 
 pub(super) async fn models(facts: &Facts, home: &Path, agent: Agent) -> AgentModels {
     let program = facts.executable(agent.program());
@@ -31,7 +39,10 @@ pub(super) async fn models(facts: &Facts, home: &Path, agent: Agent) -> AgentMod
     let (models, efforts) = match agent {
         Agent::Claude => {
             let efforts = efforts(run(facts, program, &["--help"]).await.as_deref(), agent);
-            (with_every_effort(claude(), &efforts), efforts)
+            (
+                with_every_effort(fixed(&CLAUDE_MODELS, agent), &efforts),
+                efforts,
+            )
         }
         Agent::Codex => codex(run(facts, program, &["debug", "models"]).await.as_deref()),
         Agent::Copilot => {
@@ -147,27 +158,6 @@ fn fixed(models: &[(&str, &str)], agent: Agent) -> Vec<AgentModel> {
 fn with_every_effort(mut models: Vec<AgentModel>, efforts: &[AgentOption]) -> Vec<AgentModel> {
     for model in &mut models {
         model.efforts = efforts.iter().map(|effort| effort.id.clone()).collect();
-    }
-    models
-}
-
-fn claude() -> Vec<AgentModel> {
-    let mut models = fixed(&CLAUDE_MODELS, Agent::Claude);
-    for model in &mut models {
-        if CLAUDE_LONG_MODELS.contains(&model.id.as_str()) {
-            model.contexts = vec![
-                ModelContext {
-                    id: "default".to_owned(),
-                    label: window_label(200_000),
-                    costs_more: false,
-                },
-                ModelContext {
-                    id: CLAUDE_LONG_CONTEXT.to_owned(),
-                    label: window_label(1_000_000),
-                    costs_more: true,
-                },
-            ];
-        }
     }
     models
 }

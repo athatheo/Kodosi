@@ -60,9 +60,8 @@ Kurzbefehle** anpassen:
 - Claude Code und Codex bieten einen Schnellmodus (schnellere Antworten zu höheren Kosten), der
   neben der Auswahl für Modell und Denkaufwand umgeschaltet wird. Der Schnellmodus gilt nur für
   diesen einen Start und ist beim nächsten Mal wieder ausgeschaltet.
-- Für Modelle von Claude Code und Copilot CLI mit einem längeren Kontextfenster wählst du es unter
-  der Auswahl für den Denkaufwand. Ein längeres Fenster kostet oft mehr; **Auto** behält die eigene
-  Wahl des Agents bei.
+- Für Modelle von Copilot CLI mit einem längeren Kontextfenster wählst du es unter der Auswahl für
+  den Denkaufwand. Ein längeres Fenster kostet oft mehr; **Auto** behält die Wahl von Copilot bei.
 
 ### Konten und Wechsel im laufenden Betrieb
 

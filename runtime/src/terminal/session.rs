@@ -20,7 +20,7 @@ use super::status::ProgramStatusRecords;
 use super::subscribers::{MAX_RAW_BYTES, Subscribers};
 use super::title::titles_look_same;
 use super::{
-    BlockedKind, CellPixels, ChatAgent, ControlFrame, DataFrame, NO_AGENT, ProgramState,
+    AgentRuns, BlockedKind, CellPixels, ChatAgent, ControlFrame, DataFrame, NO_AGENT, ProgramState,
     SessionChange, Subscription, TYPING, TerminalFace, TerminalLook, TerminalPixelGeometry,
     TerminalSize, agent_asks, someone_typing,
 };
@@ -273,7 +273,7 @@ impl TerminalSession {
             canvas_due: false,
             screen_available,
             chat_linked: chat.linked(),
-            published_chat: (None, 0),
+            published_chat: (None, 0, None),
             chat,
             host_look,
             look,
@@ -823,7 +823,7 @@ struct LocalActor {
     screen_available: watch::Receiver<bool>,
     chat: ChatHandle,
     chat_linked: watch::Receiver<Option<ChatAgent>>,
-    published_chat: (Option<TerminalFace>, u8),
+    published_chat: (Option<TerminalFace>, u8, Option<AgentRuns>),
     host_look: watch::Receiver<TerminalLook>,
     look: TerminalLook,
     pictures: PathBuf,
@@ -946,7 +946,7 @@ impl LocalActor {
     /// Where the agent that reports to the chat works. An agent of the chat waits for its sign-in
     /// in the terminal, where its own steps ask the person.
     fn face(&self) -> Option<TerminalFace> {
-        let face = (*self.chat_linked.borrow())?.face;
+        let face = self.chat_linked.borrow().as_ref()?.face;
         let signs_in = face == TerminalFace::Chat
             && self
                 .status
@@ -960,14 +960,29 @@ impl LocalActor {
     }
 
     fn helpers(&self) -> u8 {
-        self.chat_linked.borrow().map_or(0, |agent| agent.helpers)
+        self.chat_linked
+            .borrow()
+            .as_ref()
+            .map_or(0, |agent| agent.helpers)
     }
 
     fn publish_chat(&mut self) {
         let (face, helpers) = (self.face(), self.helpers());
-        if (face, helpers) == self.published_chat {
+        let (published_face, published_helpers, published_runs) = &self.published_chat;
+        let same_runs = self
+            .chat_linked
+            .borrow()
+            .as_ref()
+            .and_then(|agent| agent.runs.as_ref())
+            == published_runs.as_ref();
+        if same_runs && (face, helpers) == (*published_face, *published_helpers) {
             return;
         }
+        let runs = self
+            .chat_linked
+            .borrow()
+            .as_ref()
+            .and_then(|agent| agent.runs.clone());
         self.metadata_dirty = true;
         if self
             .changes
@@ -975,10 +990,11 @@ impl LocalActor {
                 id: self.id,
                 face,
                 helpers,
+                runs: runs.clone(),
             })
             .is_ok()
         {
-            self.published_chat = (face, helpers);
+            self.published_chat = (face, helpers, runs);
         }
     }
 
@@ -1684,14 +1700,8 @@ impl LocalActor {
             .live_program()
             .and_then(|program| crate::agents::Agent::named(&program))
             .ok_or_else(|| Error::Invalid(crate::agents::NO_RUNNING_AGENT.to_owned()))?;
-        let current = self
-            .agent
-            .settings
-            .clone()
-            .unwrap_or_default()
-            .changed(&self.agent.pending.clone().unwrap_or_default());
         agent
-            .live_lines(&change, &current, self.chat_linked.borrow().is_some())
+            .live_lines(&change, self.chat_linked.borrow().is_some())
             .map_err(Error::Invalid)?;
         self.changes
             .try_send(SessionChange::AgentChange {

@@ -892,7 +892,7 @@ async fn frame(ends: &mut crate::canvas::PipeEnds) -> ChatFrame {
 async fn a_session_opens_in_the_chat_of_the_agent_that_it_started_there() {
     use crate::terminal::TerminalFace;
 
-    let face = |chat: &ChatHandle| chat.linked().borrow().map(|agent| agent.face);
+    let face = |chat: &ChatHandle| chat.linked().borrow().as_ref().map(|agent| agent.face);
     let chat = ChatHandle::spawn(String::new(), None, None);
     chat.opens_in(Some("claude")).await;
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
@@ -901,8 +901,11 @@ async fn a_session_opens_in_the_chat_of_the_agent_that_it_started_there() {
     chat.opens_in(Some("codex")).await;
     tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        chat.linked()
-            .wait_for(|agent| agent.is_some_and(|agent| agent.face == TerminalFace::Terminal)),
+        chat.linked().wait_for(|agent| {
+            agent
+                .as_ref()
+                .is_some_and(|agent| agent.face == TerminalFace::Terminal)
+        }),
     )
     .await
     .expect("another agent's start leaves Claude Code in its terminal")
@@ -924,9 +927,78 @@ async fn the_chat_tells_the_terminal_how_many_helpers_work() {
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     assert!(report(&chat, "one", 2, events(first)).await);
     assert_eq!(
-        chat.linked().borrow().map(|agent| agent.helpers),
+        chat.linked().borrow().as_ref().map(|agent| agent.helpers),
         Some(1),
         "the helper works on after the turn that started it"
+    );
+}
+
+#[tokio::test]
+async fn the_chat_tells_the_terminal_the_model_and_the_window_that_its_agent_runs() {
+    use crate::{
+        agents::{Agent, AgentSettings},
+        terminal::AgentRuns,
+    };
+
+    let runs = |chat: &ChatHandle| {
+        chat.linked()
+            .borrow()
+            .as_ref()
+            .and_then(|agent| agent.runs.clone())
+    };
+    let running = |agent, model: &str, context: Option<&str>| {
+        Some(AgentRuns {
+            agent,
+            settings: AgentSettings {
+                model: Some(model.to_owned()),
+                context: context.map(str::to_owned),
+                ..AgentSettings::default()
+            },
+        })
+    };
+    let claude = ChatHandle::spawn(String::new(), None, None);
+    let hello =
+        json!({"k": "hello", "agent": "claude", "session": "s", "model": "claude-opus-5-5"});
+    assert!(report(&claude, "one", 1, vec![hello]).await);
+    assert_eq!(runs(&claude), running(Agent::Claude, "opus", None));
+    let step = json!({"k": "step", "model": "claude-sonnet-5-5", "effort": "high"});
+    assert!(report(&claude, "one", 2, vec![step]).await);
+    assert_eq!(
+        runs(&claude),
+        running(Agent::Claude, "opus", None),
+        "one request on another model does not switch the agent"
+    );
+    let switched = vec![json!({"k": "model", "model": "claude-sonnet-5-5"})];
+    assert!(report(&claude, "one", 3, switched).await);
+    assert_eq!(runs(&claude), running(Agent::Claude, "sonnet", None));
+
+    let copilot = ChatHandle::spawn(String::new(), None, None);
+    let hello = json!({"k": "hello", "agent": "copilot", "model": "gpt-6-sol", "contextTier": "long_context"});
+    assert!(report(&copilot, "one", 1, vec![hello]).await);
+    assert_eq!(
+        runs(&copilot),
+        running(Agent::Copilot, "gpt-6-sol", Some("long_context"))
+    );
+    let changed =
+        |data: Value| vec![json!({"k": "event", "type": "session.model_change", "data": data})];
+    let effort = changed(json!({"newModel": "gpt-6-sol", "reasoningEffort": "high"}));
+    assert!(report(&copilot, "one", 2, effort).await);
+    assert_eq!(
+        runs(&copilot),
+        running(Agent::Copilot, "gpt-6-sol", Some("long_context")),
+        "a new effort keeps the window"
+    );
+    let cleared = changed(json!({"newModel": "gpt-6-sol", "contextTier": null}));
+    assert!(report(&copilot, "one", 3, cleared).await);
+    assert_eq!(runs(&copilot), running(Agent::Copilot, "gpt-6-sol", None));
+    let windowed = changed(json!({"newModel": "gpt-6-sol", "contextTier": "long_context"}));
+    assert!(report(&copilot, "one", 4, windowed).await);
+    let other = changed(json!({"newModel": "claude-sonnet-5.5"}));
+    assert!(report(&copilot, "one", 5, other).await);
+    assert_eq!(
+        runs(&copilot),
+        running(Agent::Copilot, "claude-sonnet-5.5", None),
+        "another model runs its own window"
     );
 }
 

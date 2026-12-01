@@ -60,9 +60,9 @@ Le scorciatoie riprendono quelle predefinite di Ghostty e si possono personalizz
 - Claude Code e Codex supportano una modalità veloce (risposte più rapide a un costo maggiore),
   attivabile accanto ai selettori di modello e livello di ragionamento. Vale solo per quel singolo
   avvio e si disattiva di nuovo al lancio successivo.
-- Per i modelli di Claude Code e Copilot CLI che offrono una finestra di contesto più lunga,
-  sceglila sotto il selettore del livello di ragionamento. Una finestra più lunga spesso costa di
-  più; **Auto** mantiene la scelta dell'agente stesso.
+- Per i modelli di Copilot CLI che offrono una finestra di contesto più lunga, sceglila sotto il
+  selettore del livello di ragionamento. Una finestra più lunga spesso costa di più; **Auto**
+  mantiene la scelta di Copilot.
 
 ### Account e modifiche al volo
 

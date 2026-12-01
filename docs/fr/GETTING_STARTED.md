@@ -61,9 +61,9 @@ Raccourcis** :
 - Claude Code et Codex proposent un mode rapide (réponses plus rapides pour un coût plus élevé),
   activable à côté des sélecteurs de modèle et d'effort. Le mode rapide ne s'applique qu'à ce
   lancement et se désactive automatiquement au lancement suivant.
-- Pour les modèles de Claude Code et Copilot CLI qui proposent une fenêtre de contexte plus longue,
-  choisissez-la sous le sélecteur d'effort. Une fenêtre plus longue coûte souvent plus cher, et
-  **Auto** garde le choix propre à l'agent.
+- Pour les modèles de Copilot CLI qui proposent une fenêtre de contexte plus longue, choisissez-la
+  sous le sélecteur d'effort. Une fenêtre plus longue coûte souvent plus cher, et **Auto** garde le
+  choix de Copilot.
 
 ### Comptes et changement à la volée
 

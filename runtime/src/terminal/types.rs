@@ -215,11 +215,20 @@ pub enum TerminalFace {
 
 /// The agent that reports to a terminal's chat, as the terminal shows it.
 #[cfg(feature = "host")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ChatAgent {
     pub face: TerminalFace,
     /// The agent's helpers that work now.
     pub helpers: u8,
+    pub runs: Option<AgentRuns>,
+}
+
+/// The model and the context window that an agent told its chat it runs.
+#[cfg(feature = "host")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgentRuns {
+    pub agent: crate::agents::Agent,
+    pub settings: crate::agents::AgentSettings,
 }
 
 #[expect(

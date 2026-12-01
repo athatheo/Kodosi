@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     canvas::{PIPE_QUEUE, PipeEnds},
-    terminal::{ChatAgent, Picture, TERMINAL_PICTURE_MAX_BYTES, TerminalFace},
+    terminal::{AgentRuns, ChatAgent, Picture, TERMINAL_PICTURE_MAX_BYTES, TerminalFace},
     text::Text,
 };
 
@@ -607,6 +607,7 @@ impl Room {
                     agent.works_in()
                 },
                 helpers: self.chat.helpers(),
+                runs: runs(agent.as_ref(), &self.chat),
             });
         self.linked.send_if_modified(|current| {
             let changed = *current != linked;
@@ -615,6 +616,15 @@ impl Room {
         });
         self.publish();
     }
+}
+
+fn runs(agent: &dyn Agent, chat: &Chat) -> Option<AgentRuns> {
+    let (model, context) = agent.runs(chat.facts())?;
+    let agent = crate::agents::Agent::named(agent.name())?;
+    Some(AgentRuns {
+        agent,
+        settings: agent.running(model, context)?,
+    })
 }
 
 fn encoded(frame: &ChatFrame) -> Vec<u8> {

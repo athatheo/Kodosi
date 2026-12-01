@@ -945,7 +945,7 @@ fn a_running_agent_changes_with_its_own_commands() {
     };
     let lines = |agent: Agent, change: AgentSettings| {
         agent
-            .live_lines(&change, &AgentSettings::default(), false)
+            .live_lines(&change, false)
             .map(|lines| lines.into_iter().map(|(line, _)| line).collect::<Vec<_>>())
     };
     assert_eq!(
@@ -1038,57 +1038,26 @@ fn a_running_agent_changes_with_its_own_commands() {
 }
 
 #[test]
-fn claude_and_copilot_change_their_context_window_while_they_run() {
+fn copilot_changes_its_effort_and_context_window_only_through_its_chat() {
     let change = |model: Option<&str>, effort: Option<&str>, context: Option<&str>| AgentSettings {
         model: model.map(str::to_owned),
         effort: effort.map(str::to_owned),
         context: context.map(str::to_owned),
         ..AgentSettings::default()
     };
-    let opus = change(Some("opus"), Some("high"), None);
-    let claude = Agent::Claude
-        .live_lines(&change(None, None, Some("1m")), &opus, false)
-        .unwrap();
-    assert_eq!(
-        claude,
-        [("/model opus[1m]".to_owned(), change(None, None, Some("1m")))],
-        "Claude Code takes its long window as a suffix of the model that it runs, and keeps its effort"
-    );
     assert_eq!(
         Agent::Claude
-            .live_lines(&change(Some("sonnet"), None, Some("default")), &opus, false)
-            .unwrap()[0]
-            .0,
-        "/model sonnet"
-    );
-    assert_eq!(
-        Agent::Claude
-            .live_lines(
-                &change(None, None, Some("1m")),
-                &AgentSettings::default(),
-                false
-            )
+            .live_lines(&change(None, None, Some("default")), true)
             .unwrap_err(),
-        "Claude Code changes its context window with its model. Choose a model."
+        "Claude Code has no context window to choose.",
+        "Claude Code's models run with their own window"
     );
-    assert_eq!(
-        Agent::Claude
-            .live_lines(&change(None, None, Some("2m")), &opus, false)
-            .unwrap_err(),
-        "Claude Code has no such context window.",
-        "Claude Code would take an unknown window as its usual one"
-    );
-
     let wanted = change(Some("gpt-6"), Some("high"), Some("long_context"));
     assert_eq!(
-        Agent::Copilot
-            .live_lines(&wanted, &AgentSettings::default(), false)
-            .unwrap_err(),
+        Agent::Copilot.live_lines(&wanted, false).unwrap_err(),
         "Copilot CLI changes its effort only through its chat, which isn't connected now."
     );
-    let copilot = Agent::Copilot
-        .live_lines(&wanted, &AgentSettings::default(), true)
-        .unwrap();
+    let copilot = Agent::Copilot.live_lines(&wanted, true).unwrap();
     assert_eq!(
         copilot,
         [(
@@ -1101,11 +1070,7 @@ fn claude_and_copilot_change_their_context_window_while_they_run() {
         "Copilot CLI's terminal has no command for an effort or a context window"
     );
     let model = Agent::Copilot
-        .live_lines(
-            &change(Some("gpt-6"), None, None),
-            &AgentSettings::default(),
-            false,
-        )
+        .live_lines(&change(Some("gpt-6"), None, None), false)
         .unwrap();
     assert_eq!(model[0].0, "/model gpt-6");
     assert!(Agent::Copilot.types(&model[0].1));
@@ -1166,26 +1131,6 @@ fn a_restart_keeps_what_kodosi_changed_while_the_agent_ran() {
         Agent::Copilot.chosen(&copilot, &model, true).join(" "),
         "--model claude-haiku-4.5",
         "a new model starts with its own context window"
-    );
-    let long = ["claude", "--model", "opus[1m]", "--effort", "high"].map(str::to_owned);
-    let started = Agent::Claude.started_with(&long);
-    assert_eq!(
-        (started.model.as_deref(), started.context.as_deref()),
-        (Some("opus"), Some("1m"))
-    );
-    assert_eq!(
-        Agent::Claude
-            .chosen(&long, &AgentSettings::default(), true)
-            .join(" "),
-        "--model 'opus[1m]' --effort high"
-    );
-    let usual = AgentSettings {
-        context: Some("default".to_owned()),
-        ..AgentSettings::default()
-    };
-    assert_eq!(
-        Agent::Claude.chosen(&long, &usual, true).join(" "),
-        "--model opus --effort high"
     );
 }
 
@@ -1321,7 +1266,7 @@ fn copilot_starts_with_the_context_window_of_its_model() {
 }
 
 #[test]
-fn claude_starts_with_its_long_window_and_the_name_that_a_person_chose() {
+fn claude_starts_with_the_name_that_a_person_chose() {
     let info = AgentInfo {
         agent: Agent::Claude,
         program: "claude".to_owned(),
@@ -1343,18 +1288,13 @@ fn claude_starts_with_its_long_window_and_the_name_that_a_person_chose() {
         chat: true,
         dosi: false,
     };
-    let window = |id: &str, label: &str, costs_more| ModelContext {
-        id: id.to_owned(),
-        label: label.to_owned(),
-        costs_more,
-    };
     let models = AgentModels {
         models: vec![AgentModel {
             id: "opus".to_owned(),
             label: "Opus".to_owned(),
             argument: "--model opus".to_owned(),
             efforts: Vec::new(),
-            contexts: vec![window("default", "200K", false), window("1m", "1M", true)],
+            contexts: Vec::new(),
         }],
         efforts: Vec::new(),
     };
@@ -1374,7 +1314,7 @@ fn claude_starts_with_its_long_window_and_the_name_that_a_person_chose() {
         account: None,
         model: Some("opus".to_owned()),
         effort: None,
-        context: Some("1m".to_owned()),
+        context: None,
         permissions: None,
         output: None,
         fast: None,
@@ -1391,16 +1331,14 @@ fn claude_starts_with_its_long_window_and_the_name_that_a_person_chose() {
             false,
         )
     };
-    let (line, pick) = plan("Login fix").unwrap();
     assert_eq!(
-        line,
-        "claude --model 'opus[1m]' --name 'Login fix' --permission-mode manual --fast-mode off"
+        plan("Login fix").unwrap().0,
+        "claude --model opus --name 'Login fix' --permission-mode manual --fast-mode off"
     );
-    assert_eq!(pick.context.as_deref(), Some("1m"));
     for made_up in ["Amber Otter", "Amber Otter 2", "amber-otter"] {
         assert_eq!(
             plan(made_up).unwrap().0,
-            "claude --model 'opus[1m]' --permission-mode manual --fast-mode off",
+            "claude --model opus --permission-mode manual --fast-mode off",
             "a name that Kodosi made up does not name the conversation"
         );
     }

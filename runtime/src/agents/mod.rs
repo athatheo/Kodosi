@@ -127,26 +127,22 @@ impl Agent {
         }
     }
 
-    /// Claude Code takes its long context window as a suffix of the model, as in `opus[1m]`.
+    /// The model and the context window that the agent told its chat it runs, in Kodosi's words.
+    /// Claude Code names its model by its full ID, as `claude-opus-5-5` for `opus`.
     #[cfg(feature = "host")]
-    pub(crate) fn model_value(self, model: &str, context: Option<&str>) -> String {
-        match (self, context) {
-            (Self::Claude, Some(CLAUDE_LONG_CONTEXT)) => format!("{model}[{CLAUDE_LONG_CONTEXT}]"),
-            _ => model.to_owned(),
-        }
-    }
-
-    /// The model and the context window of a model value that the agent took.
-    #[cfg(feature = "host")]
-    pub(crate) fn split_model(self, value: &str) -> (&str, Option<&'static str>) {
-        let suffix = format!("[{CLAUDE_LONG_CONTEXT}]");
-        let start = value.len().saturating_sub(suffix.len());
-        match value.get(start..) {
-            Some(end) if self == Self::Claude && start > 0 && end.eq_ignore_ascii_case(&suffix) => {
-                (&value[..start], Some(CLAUDE_LONG_CONTEXT))
-            }
-            _ => (value, None),
-        }
+    pub(crate) fn running(self, model: &str, context: Option<&str>) -> Option<AgentSettings> {
+        let (model, context) = match self {
+            Self::Claude => (models::claude_alias(model)?, None),
+            Self::Copilot => (model, context),
+            Self::Codex => (model, None),
+            Self::Cursor | Self::Opencode | Self::Antigravity => return None,
+        };
+        Some(AgentSettings {
+            model: Some(model.to_owned()),
+            context: context.map(str::to_owned),
+            ..AgentSettings::default()
+        })
+        .filter(AgentSettings::is_valid)
     }
 
     #[cfg(feature = "host")]
@@ -385,21 +381,7 @@ impl Agent {
         changed: &AgentSettings,
         permissions: bool,
     ) -> Vec<String> {
-        let (started_model, started_context) =
-            last_value(arguments, self.model_flag(), "").map_or((None, None), |value| {
-                let (model, context) = self.split_model(value);
-                (Some(model), context)
-            });
-        let model_context = if changed.model.is_some() {
-            changed.context.as_deref()
-        } else {
-            changed.context.as_deref().or(started_context)
-        };
-        let model = changed
-            .model
-            .as_deref()
-            .or(started_model)
-            .map(|model| self.model_value(model, model_context));
+        let model = changed.model.clone();
         let effort = self
             .effort_flag()
             .and_then(|(_, start)| Some(format!("{start}{}", changed.effort.as_deref()?)));
@@ -614,8 +596,6 @@ const OPENCODE_CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
 const CLAUDE_QUIET: &str = r#"{"viewMode":"focus","tui":"fullscreen","showThinkingSummaries":false,"spinnerTipsEnabled":false,"showTurnDuration":false,"prefersReducedMotion":true,"feedbackSurveyRate":0,"promptSuggestionEnabled":false}"#;
 #[cfg(feature = "host")]
 const CLAUDE_DETAILED: &str = r#"{"viewMode":"verbose","showThinkingSummaries":true}"#;
-#[cfg(feature = "host")]
-const CLAUDE_LONG_CONTEXT: &str = "1m";
 /// Antigravity CLI has no `--mode` for its mode that asks: with `--mode=` it starts in the
 /// account's own default, which is auto where Google offers auto.
 #[cfg(feature = "host")]

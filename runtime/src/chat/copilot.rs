@@ -8,10 +8,10 @@ use std::collections::{HashMap, VecDeque};
 use serde_json::{Map, Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatCredits, ChatGiven,
-    ChatMode, ChatNote, ChatNow, ChatOption, ChatPerson, ChatQuestion, ChatStep, ChatTask,
-    ChatTool, MOST_OUTPUT, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind,
-    ToolState, TurnEnd,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatCredits, ChatFacts,
+    ChatGiven, ChatMode, ChatNote, ChatNow, ChatOption, ChatPerson, ChatQuestion, ChatStep,
+    ChatTask, ChatTool, MOST_OUTPUT, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail,
+    ToolKind, ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, list, person, pictured, plan_command, remember, show_state,
         stop_open, text, words,
@@ -51,6 +51,8 @@ pub(super) struct Copilot {
     /// Copilot's plan mode, which the chat shows in place of its permission mode.
     planning: bool,
     permissions: Option<ChatMode>,
+    /// The context tier of Copilot's model, for a model that has more than one.
+    tier: Option<String>,
     /// The numbers of the changes that the link runs, until it tells how each went.
     changes: VecDeque<u64>,
 }
@@ -135,10 +137,11 @@ impl Copilot {
             linked: true,
             planning: text(event, "mode") == "plan",
             permissions: permissions(text(event, "permissions")),
+            tier: words(event, "contextTier"),
             ..Self::default()
         };
         chat.change_facts(|facts| {
-            *facts = super::ChatFacts {
+            *facts = ChatFacts {
                 agent: Some(Self::NAME.to_owned()),
                 version: words(event, "version").map(|version| start_of(&version, 32).to_owned()),
                 model: words(event, "model"),
@@ -146,7 +149,7 @@ impl Copilot {
                 mode: self.mode(),
                 folder: words(event, "cwd"),
                 context: context(&event["context"]),
-                ..super::ChatFacts::default()
+                ..ChatFacts::default()
             };
         });
         closed
@@ -256,10 +259,19 @@ impl Copilot {
                     chat.change_facts(|facts| facts.context = Some(context));
                 }
             }
-            "session.model_change" => chat.change_facts(|facts| {
-                facts.model = words(data, "newModel").or_else(|| facts.model.take());
-                facts.effort = words(data, "reasoningEffort");
-            }),
+            "session.model_change" => {
+                let model = words(data, "newModel");
+                // Copilot clears the tier with a null one, and a new model without one runs its
+                // default window.
+                let same_model = model.is_none() || model == chat.facts().model;
+                if data.get("contextTier").is_some() || !same_model {
+                    self.tier = words(data, "contextTier");
+                }
+                chat.change_facts(|facts| {
+                    facts.model = model.or_else(|| facts.model.take());
+                    facts.effort = words(data, "reasoningEffort");
+                });
+            }
             "session.mode_changed" => {
                 self.planning = text(data, "newMode") == "plan";
                 chat.change_facts(|facts| facts.mode = self.mode());
@@ -850,6 +862,13 @@ impl Copilot {
 impl Agent for Copilot {
     fn name(&self) -> &'static str {
         Self::NAME
+    }
+
+    fn runs<'a>(&'a self, facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
+        facts
+            .model
+            .as_deref()
+            .map(|model| (model, self.tier.as_deref()))
     }
 
     fn apply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {

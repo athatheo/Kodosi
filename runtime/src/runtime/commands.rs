@@ -1748,7 +1748,7 @@ impl Runtime {
                     if same_program {
                         local.account_folder = folder;
                     }
-                    let settings = settings.changed(&local.changed);
+                    let settings = local.ran(agent, settings.changed(&local.changed));
                     if !settings.is_empty() {
                         drop(local.terminal.set_settings(group, settings));
                     }
@@ -2140,6 +2140,7 @@ impl Runtime {
                         wanted,
                         conversation: super::restore::Conversation::default(),
                         changed: crate::agents::AgentSettings::default(),
+                        runs: None,
                         account_folder: None,
                         marked: tokio::sync::watch::channel(None).0,
                         counted: None,

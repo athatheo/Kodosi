@@ -151,25 +151,28 @@ mod tests {
         changes.add(
             id,
             vec![
-                ("/model opus[1m]".to_owned(), change(None, None, Some("1m"))),
-                ("/effort high".to_owned(), change(None, Some("high"), None)),
+                (
+                    "/model --context=long_context".to_owned(),
+                    change(None, None, Some("long_context")),
+                ),
+                (
+                    "/model --effort=high".to_owned(),
+                    change(None, Some("high"), None),
+                ),
             ],
         );
         changes.add(
             id,
-            vec![(
-                "/model sonnet".to_owned(),
-                change(Some("sonnet"), None, None),
-            )],
+            vec![("/model gpt-6".to_owned(), change(Some("gpt-6"), None, None))],
         );
         assert_eq!(
             changes.pending(id),
-            Some(change(Some("sonnet"), Some("high"), None)),
+            Some(change(Some("gpt-6"), Some("high"), None)),
             "the effort follows the new model, and the window of the earlier one goes"
         );
         assert_eq!(
             changes.take(id).map(|(line, _)| line).as_deref(),
-            Some("/model sonnet")
+            Some("/model gpt-6")
         );
     }
 }

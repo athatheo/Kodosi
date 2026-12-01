@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::{
     AccountUsage, Agent, AgentAccount, AgentCatalog, AgentUsageReply, Runner, UsageLevel,
     UsageLimit,
-    models::CLAUDE_MODELS,
+    models::claude_alias,
     server::{self, COPILOT_SERVER, Process},
 };
 
@@ -350,14 +350,7 @@ fn limit(hours: Option<u32>, percent: f64, warned: bool, continues: bool) -> Opt
 }
 
 fn claude_model(name: String) -> String {
-    let model = name
-        .split(|letter: char| !letter.is_alphanumeric())
-        .find_map(|word| {
-            CLAUDE_MODELS
-                .iter()
-                .find(|(_, label)| label.eq_ignore_ascii_case(word))
-        });
-    model.map_or(name, |(id, _)| (*id).to_owned())
+    claude_alias(&name).map_or(name, str::to_owned)
 }
 
 fn rfc3339_ms(text: &str) -> Option<u64> {
