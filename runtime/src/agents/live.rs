@@ -308,7 +308,6 @@ impl Agent {
                 _ => None,
             },
             Self::Copilot if has(&["--yolo", "--allow-all"]) => Some(Permissions::Unrestricted),
-            Self::Copilot if has(&["--assisted-approval"]) => Some(Permissions::Auto),
             Self::Cursor if has(&["--force", "-f", "--yolo"]) => Some(Permissions::Unrestricted),
             Self::Antigravity => match value("--mode") {
                 Some("auto") => Some(Permissions::Auto),
