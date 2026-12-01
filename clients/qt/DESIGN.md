@@ -11,7 +11,7 @@ elevation, shapes, components, and interaction rules.
   do on macOS.
 - Icons are the [Kodosi icons](../icons/README.md), drawn as filled outlines in one color: ink at
   rest, copper for a selection. A selection and a small filled mark, such as a pinned folder, show
-  the solid form. The app draws them from a generated copy of the shared outlines.
+  the solid form. The app draws them from a generated copy of the outlines that its code names.
 - People's initials in avatars are set in Kodosi NF. A letter that the font does not have comes
   from the system's font.
 - Motion uses short eased transitions in place of macOS springs. Looping indicators tick from a
