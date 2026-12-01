@@ -57,7 +57,7 @@ a row is a small solid icon beside words, such as a status sign.
 | Details | `info` | | Details of a session or a project |
 | Edit | `edit` | | Renames; the Edits mode; the agent changed a file |
 | Write | `compose` | | Writes a message or starts a new chat; the agent wrote a file |
-| Share | `share` | | Shares a session with friends or a project, or your invite |
+| Share | `share` | | Shares a session with friends or a project, your invite, or a picture |
 | Shared | `shared` | mark in a row | A session that people share, and with whom |
 | Stop | `stop` | solid | Stops the agent's turn, Dosi, talking or reading aloud |
 | Leave | `leave` | | Leaves a project or a shared session, takes a session out of a project, signs out |
@@ -195,7 +195,7 @@ a row is a small solid icon beside words, such as a status sign.
 | Failed | `warning` | mark in a row as a status sign | Failed, did not load, a warning |
 | Needs your approval | `wave` | mark in a row | Waits for your approval |
 | Try again | `refresh` | | Refreshes, reloads, tries again |
-| Back | `chevron-left` | | Goes back |
-| Into | `chevron-right` | | Goes forward or into a page or a submenu; parts a computer from its folder |
+| Back | `chevron-left` | | Goes back, or to the previous picture |
+| Into | `chevron-right` | | Goes forward, into a page or a submenu, or to the next picture; parts a computer from its folder |
 | Expand | `disclosure` | | Shows or hides what is under it, and turns while open |
 | Choices | `chevron-down`, `chevrons` | | Opens a menu of choices; picks one of a few values |
