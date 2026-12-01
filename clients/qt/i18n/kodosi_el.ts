@@ -1010,11 +1010,11 @@
     </message>
     <message>
         <source>Context: %1% used</source>
-        <translation>Πλαίσιο: %1% σε χρήση</translation>
+        <translation>Συμφραζόμενα: %1% σε χρήση</translation>
     </message>
     <message>
         <source>%1% context</source>
-        <translation>%1% πλαισίου</translation>
+        <translation>%1% συμφραζομένων</translation>
     </message>
     <message>
         <source>%1 %2%</source>

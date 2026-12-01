@@ -510,7 +510,7 @@
     <string name="chat_writing">γράφει</string>
     <string name="chat_compacting">συμπτύσσει τη συνομιλία</string>
     <string name="chat_latest">Πιο πρόσφατα</string>
-    <string name="chat_context_used">Πλαίσιο: %1$d%% σε χρήση</string>
+    <string name="chat_context_used">Συμφραζόμενα: %1$d%% σε χρήση</string>
     <string name="chat_show_tasks">Εμφάνιση εργασιών</string>
     <string name="chat_hide_tasks">Απόκρυψη εργασιών</string>
     <string name="chat_show_helpers">Εμφάνιση βοηθών</string>
@@ -569,7 +569,7 @@
     <string name="today">Σήμερα</string>
     <string name="yesterday">Χθες</string>
     <string name="chat_usage_used">%1$s: %2$d%% σε χρήση</string>
-    <string name="chat_context_percent">%1$d%% πλαισίου</string>
+    <string name="chat_context_percent">%1$d%% συμφραζομένων</string>
     <string name="chat_limit_percent">%1$s %2$d%%</string>
     <plurals name="chat_ran_commands">
         <item quantity="one">εκτέλεσε %d εντολή</item>

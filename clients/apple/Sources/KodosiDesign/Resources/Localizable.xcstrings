@@ -1899,7 +1899,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld%% πλαισίου"
+            "value" : "%lld%% συμφραζομένων"
           }
         },
         "es" : {
@@ -4661,7 +4661,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Πλαίσιο: %lld%% σε χρήση"
+            "value" : "Συμφραζόμενα: %lld%% σε χρήση"
           }
         },
         "es" : {
