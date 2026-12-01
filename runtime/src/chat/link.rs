@@ -333,7 +333,7 @@ async fn respond(
             }
         }
         "/v1/conversation" => {
-            let job = Job::Shown {
+            let job = Job::AppShows {
                 conversation: name("conversation"),
                 process_session: peer.and_then(process_session_of),
             };

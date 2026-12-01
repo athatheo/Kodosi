@@ -126,6 +126,9 @@ enum Action {
         /// The conversation to go on with.
         #[arg(long)]
         resume: Option<String>,
+        /// The first message to the agent, which the chat sends once a new conversation starts.
+        #[arg(long)]
+        prompt: Option<String>,
         /// The agent's server and its arguments, after --.
         #[arg(last = true, required = true)]
         command: Vec<String>,
@@ -649,12 +652,14 @@ async fn run_acp(
     effort: Option<String>,
     mode: Option<String>,
     resume: Option<String>,
+    prompt: Option<String>,
 ) -> Result<u8> {
     let choices = crate::chat::AcpChoices {
         model,
         effort,
         mode,
         resume,
+        prompt,
     };
     crate::chat::run_acp(command, choices)
         .await
@@ -664,6 +669,7 @@ async fn run_acp(
 #[cfg(not(unix))]
 fn run_acp(
     _: Vec<String>,
+    _: Option<String>,
     _: Option<String>,
     _: Option<String>,
     _: Option<String>,
@@ -712,6 +718,29 @@ fn print_title(title: &str) -> io::Result<()> {
     out.flush()
 }
 
+/// The person's title command as Antigravity CLI runs it: with `sh -c`, which reads a leading `~`
+/// itself.
+#[cfg(not(windows))]
+fn title_shell(command: &str) -> tokio::process::Command {
+    let mut shell = tokio::process::Command::new("sh");
+    shell.arg("-c").arg(command);
+    shell
+}
+
+/// The person's title command as Antigravity CLI runs it: with `cmd /c`, after the home folder
+/// takes the place of a leading `~`.
+#[cfg(windows)]
+fn title_shell(command: &str) -> tokio::process::Command {
+    let command = match (command.strip_prefix('~'), kodosi_os::fs::home_dir()) {
+        (Some(rest), Ok(home)) => format!("{}{rest}", home.display()),
+        _ => command.to_owned(),
+    };
+    let mut shell = tokio::process::Command::new("cmd");
+    // cmd reads its command line as written, which the quoting of an argument would change.
+    shell.arg("/c").raw_arg(command);
+    shell
+}
+
 fn antigravity_title(state: &Value) -> String {
     state
         .get("conversation_title")
@@ -731,22 +760,9 @@ async fn own_title(command: &str, input: &[u8]) -> String {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     const OWN_TIME: Duration = Duration::from_secs(4);
     const MOST_TITLE: u64 = 4 * 1024;
-    let mut shell = if cfg!(windows) {
-        let mut shell = tokio::process::Command::new("cmd");
-        shell.arg("/c");
-        shell
-    } else {
-        let mut shell = tokio::process::Command::new("sh");
-        shell.arg("-c");
-        shell
-    };
-    let command = match (command.strip_prefix("~/"), kodosi_os::fs::home_dir()) {
-        (Some(rest), Ok(home)) => home.join(rest).to_string_lossy().into_owned(),
-        _ => command.to_owned(),
-    };
+    let mut shell = title_shell(command);
     let ran = async {
         let mut child = shell
-            .arg(command)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
@@ -819,10 +835,11 @@ async fn dispatch(args: Arguments) -> Result<u8> {
         effort,
         mode,
         resume,
+        prompt,
         command,
     } = args.command
     {
-        return run_acp(command, model, effort, mode, resume).await;
+        return run_acp(command, model, effort, mode, resume, prompt).await;
     }
     let mut config = Config::load()?;
     if matches!(args.command, Action::Host { action: None }) {

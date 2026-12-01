@@ -64,11 +64,16 @@ pub(crate) fn asks(questions: &[&str], screen: &str) -> bool {
     screen.lines().any(|line| questions.contains(&line.trim()))
 }
 
-/// What the agent of a session changes while it runs, where `face` is where it works.
-pub(crate) fn live_of(program: Option<&str>, face: Option<TerminalFace>) -> Option<AgentLive> {
+/// What the agent of a session changes while it runs, where `face` is where it works and
+/// `settings` are the choices that it runs with.
+pub(crate) fn live_of(
+    program: Option<&str>,
+    face: Option<TerminalFace>,
+    settings: Option<&AgentSettings>,
+) -> Option<AgentLive> {
     program
         .and_then(Agent::named)
-        .map(|agent| agent.live_in(face))
+        .map(|agent| agent.live_in(face, settings.and_then(|settings| settings.permissions)))
         .filter(|live| !live.is_empty())
 }
 
@@ -102,10 +107,18 @@ impl Agent {
     }
 
     /// Antigravity CLI changes its mode while it runs only through its server, which runs in the
-    /// chat; its terminal app changes it only with keys.
-    pub(crate) fn live_in(self, face: Option<TerminalFace>) -> AgentLive {
+    /// chat; its terminal app changes it only with keys. No mode turns back on the checks that its
+    /// server started without.
+    pub(crate) fn live_in(
+        self,
+        face: Option<TerminalFace>,
+        permissions: Option<Permissions>,
+    ) -> AgentLive {
         let mut live = self.live();
-        if self == Self::Antigravity && face == Some(TerminalFace::Chat) {
+        if self == Self::Antigravity
+            && face == Some(TerminalFace::Chat)
+            && permissions != Some(Permissions::Unrestricted)
+        {
             live.permissions = vec![Permissions::Ask, Permissions::Auto];
         }
         live
@@ -161,9 +174,10 @@ impl Agent {
         self,
         change: &AgentSettings,
         face: Option<TerminalFace>,
+        running: Option<Permissions>,
     ) -> Result<Vec<(String, AgentSettings)>, String> {
         let label = self.label();
-        let can = self.live_in(face);
+        let can = self.live_in(face, running);
         if change.is_empty() {
             return Err("Choose what to change.".to_owned());
         }

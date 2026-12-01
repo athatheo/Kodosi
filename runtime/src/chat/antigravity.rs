@@ -202,10 +202,14 @@ impl Antigravity {
                 if let Some(conversation) = words(result, "sessionId") {
                     self.conversation = Some(conversation);
                 }
-                self.starting = false;
+                let first = text(&self.start, "prompt").trim();
+                if name == "new" && !first.is_empty() {
+                    chat.queue(first.to_owned(), None, Vec::new());
+                }
                 self.finish_writing(chat);
                 self.took(chat, result);
-                self.choose(result);
+                // A message waits for the chosen model, whose effort follows it.
+                self.starting = self.choose(result);
             }
             ("session", None) => self.not_started(chat, name, event, at),
             ("prompt", result) if self.is_latest(name) => self.end_turn(chat, result, event, at),
@@ -214,10 +218,16 @@ impl Antigravity {
                 // Available effort levels depend on the selected model, so apply effort only after
                 // the model change returns updated config options.
                 if name == "model" {
+                    self.starting = false;
                     self.choose_effort();
                 }
             }
-            ("mode" | "option", None) => failed(chat, event, at),
+            ("mode" | "option", None) => {
+                if name == "model" {
+                    self.starting = false;
+                }
+                failed(chat, event, at);
+            }
             _ => {}
         }
     }
@@ -249,10 +259,10 @@ impl Antigravity {
 
     /// Applies CLI startup choices (`mode`, `model`, `effort`) that differ from the conversation's
     /// current values and are offered by this account. Unavailable modes (such as `auto`) are
-    /// ignored rather than failing startup.
-    fn choose(&mut self, result: &Value) {
+    /// ignored rather than failing startup. Returns whether the model is still changing.
+    fn choose(&mut self, result: &Value) -> bool {
         let Some(conversation) = self.conversation.clone() else {
-            return;
+            return false;
         };
         if let Some(mode) = self.start.get("mode").and_then(Value::as_str) {
             let mode = if mode.is_empty() { "default" } else { mode };
@@ -271,9 +281,10 @@ impl Antigravity {
             && (offers(&option, &model) || self.models.contains(&model))
         {
             self.set("option:model", &conversation, &option, &model);
-            return;
+            return true;
         }
         self.choose_effort();
+        false
     }
 
     fn choose_effort(&mut self) {
@@ -722,15 +733,13 @@ impl Antigravity {
     }
 
     /// The call that a line of a live change makes: `/model`, `/effort` or `/mode` and its value.
+    /// The server refuses a value that it does not offer, which the chat then shows. No mode turns
+    /// back on the checks that the server started without.
     fn setting(&self, line: &str) -> Option<Value> {
         let conversation = self.conversation.clone()?;
-        let (command, value) = line.trim().split_once(' ')?;
-        let value = value.trim();
-        if value.is_empty() {
-            return None;
-        }
+        let (command, value) = changes(line)?;
         if command == "/mode" {
-            return self.modes.iter().any(|mode| mode == value).then(|| {
+            return (!self.offers.unrestricted).then(|| {
                 json!({
                     "tag": "mode",
                     "m": "session/set_mode",
@@ -740,8 +749,7 @@ impl Antigravity {
         }
         let option = match command {
             "/model" => self.model_option(),
-            "/effort" => self.effort_option(),
-            _ => None,
+            _ => self.effort_option(),
         }?;
         Some(json!({
             "tag": "option",
@@ -750,16 +758,17 @@ impl Antigravity {
         }))
     }
 
+    /// A line typed in the terminal goes to the agent as a message, except a live change, which
+    /// never reaches the model.
     fn typed(&mut self, chat: &mut Chat, event: &Value) {
         let line = text(event, "text").trim();
         if line.is_empty() {
             return;
         }
-        match self.setting(line) {
-            Some(call) => self.calls.push_back(call),
-            None => {
-                chat.queue(line.to_owned(), None, Vec::new());
-            }
+        if changes(line).is_none() {
+            chat.queue(line.to_owned(), None, Vec::new());
+        } else if let Some(call) = self.setting(line) {
+            self.calls.push_back(call);
         }
     }
 
@@ -1067,6 +1076,14 @@ fn list_of(entries: &Value, key: &str) -> Vec<String> {
             }
         })
         .collect()
+}
+
+/// The setting and the value of a line of a live change, such as `/mode auto`.
+fn changes(line: &str) -> Option<(&str, &str)> {
+    let (command, value) = line.trim().split_once(' ')?;
+    let value = value.trim();
+    (matches!(command, "/model" | "/effort" | "/mode") && !value.is_empty())
+        .then_some((command, value))
 }
 
 /// The choices of a config option, also where the server sorts them into groups.

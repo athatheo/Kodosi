@@ -347,7 +347,7 @@ async fn app_line(
     notes: &Notes,
     changed: &crate::agents::AgentSettings,
 ) -> Option<AgentLine> {
-    let conversation = terminal.chat.conversation().await?;
+    let conversation = terminal.chat.app_conversation().await?;
     let foreground = terminal
         .foreground(crate::agents::CONTEXT_VARIABLE)
         .await
@@ -370,7 +370,17 @@ pub(super) fn resumed_app_line(
     let mut words = vec![program.clone()];
     words.extend(without(
         rest,
-        &[&["-r", "--resume", "--conversation"], &replaced[..]].concat(),
+        &[
+            &[
+                "-r",
+                "--resume",
+                "--conversation",
+                "-i",
+                "--prompt-interactive",
+            ],
+            &replaced[..],
+        ]
+        .concat(),
         &["-c", "--continue"],
     ));
     words.extend(chosen);
@@ -424,7 +434,7 @@ pub(super) fn resumed_server_line(
     ];
     words.extend(without(
         options,
-        &[&["--resume"], &replaced[..]].concat(),
+        &[&["--resume", "--prompt"], &replaced[..]].concat(),
         &[],
     ));
     words.extend(chosen);

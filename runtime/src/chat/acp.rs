@@ -46,6 +46,7 @@ pub(crate) struct Choices {
     pub(crate) effort: Option<String>,
     pub(crate) mode: Option<String>,
     pub(crate) resume: Option<String>,
+    pub(crate) prompt: Option<String>,
 }
 
 pub(crate) async fn run(command: Vec<String>, choices: Choices) -> Result<u8, Text> {
@@ -69,6 +70,7 @@ pub(crate) async fn run(command: Vec<String>, choices: Choices) -> Result<u8, Te
         "effort": choices.effort,
         "mode": choices.mode,
         "resume": choices.resume,
+        "prompt": choices.prompt,
     });
     say(&text!(
         "{agent} runs in this session's chat. Write to it there, or here and press Return.",

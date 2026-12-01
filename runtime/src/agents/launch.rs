@@ -37,6 +37,8 @@ pub struct Launcher {
 
 pub(crate) struct Launch {
     pub(crate) line: String,
+    /// The agent runs in the session's chat, which takes its first prompt.
+    pub(crate) chat: bool,
     pub(crate) quiet_settings: Option<PathBuf>,
     /// The account folder of a Copilot that Kodosi starts, where Kodosi allows its extension.
     pub(crate) copilot_home: Option<PathBuf>,
@@ -287,6 +289,7 @@ impl Launcher {
             None
         };
         let (line, pick) = plan(info, models.as_ref(), &saved, start, &self.shell)?;
+        let chat = pick.chat;
         let account = info
             .accounts
             .iter()
@@ -307,6 +310,7 @@ impl Launcher {
         Arc::clone(self).save().await;
         Ok(Launch {
             line: start.agent.with_context(&line, &self.notes()),
+            chat,
             quiet_settings,
             copilot_home,
         })

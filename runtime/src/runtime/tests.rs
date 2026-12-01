@@ -6045,6 +6045,8 @@ fn a_restored_server_of_the_chat_loads_its_conversation_again() {
     let arguments = [
         "kodosi",
         "acp",
+        "--prompt",
+        "Fix the failing test",
         "--model",
         "gemini-4-neon",
         "--mode",
@@ -6057,7 +6059,7 @@ fn a_restored_server_of_the_chat_loads_its_conversation_again() {
     assert_eq!(
         restore::resumed_server_line(&arguments, &changed, id, Path::new("/bin/zsh")).unwrap(),
         format!("kodosi acp --resume {id} --model claude-opus-5-5 --mode= -- agy acp"),
-        "the choices made while it ran come back with it"
+        "the choices made while it ran come back with it, and its first prompt does not run again"
     );
 }
 
@@ -6089,11 +6091,14 @@ fn a_restored_antigravity_app_continues_the_conversation_that_it_showed() {
                 settings,
                 "-r",
                 "old",
+                "-i",
+                "Fix the failing test",
             ],
             &changed
         )
         .unwrap(),
-        format!("agy --effort high --settings '{settings}' --model claude-opus-5-5 --resume {id}")
+        format!("agy --effort high --settings '{settings}' --model claude-opus-5-5 --resume {id}"),
+        "its first prompt does not run again"
     );
     assert_eq!(
         line(&["kodosi", "acp", "--", "agy", "acp"], &changed),

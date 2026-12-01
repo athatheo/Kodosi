@@ -2594,6 +2594,7 @@ async fn start_line(
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(" "),
+            chat: false,
             quiet_settings: None,
             copilot_home: None,
         }));
@@ -2606,13 +2607,25 @@ async fn start_line(
         .await;
     }
     let launch = launcher.line(agent).await.map_err(Error::Invalid)?;
-    let flag = agent.agent.prompt_flag().map(str::to_owned);
+    let line = match &quoted {
+        // The chat's own `kodosi acp` takes the first prompt, which its agent's server does not.
+        Some(prompt) if launch.chat => {
+            launch
+                .line
+                .replacen("kodosi acp", &format!("kodosi acp --prompt {prompt}"), 1)
+        }
+        _ => {
+            let flag = agent.agent.prompt_flag().map(str::to_owned);
+            [Some(launch.line), quoted.as_ref().and(flag), quoted]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+    };
     Ok(Some(Launch {
-        line: [Some(launch.line), quoted.as_ref().and(flag), quoted]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" "),
+        line,
+        chat: launch.chat,
         quiet_settings: launch.quiet_settings,
         copilot_home: launch.copilot_home,
     }))

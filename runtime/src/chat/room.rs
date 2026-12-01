@@ -82,9 +82,12 @@ pub(super) enum Job {
     },
     /// The conversation that an agent's terminal app shows, as the program of the terminal reports
     /// it, which has no chat.
-    Shown {
+    AppShows {
         conversation: Option<String>,
         process_session: Option<u32>,
+    },
+    AppConversation {
+        reply: oneshot::Sender<Option<String>>,
     },
     Change {
         line: String,
@@ -158,10 +161,18 @@ impl ChatHandle {
     }
 
     /// Returns the active conversation ID for agents whose session is tracked only by the chat
-    /// adapter (such as Codex and Antigravity), else the one that a terminal app reported.
+    /// adapter (such as Codex and Antigravity).
     pub(crate) async fn conversation(&self) -> Option<String> {
         let (reply, conversation) = oneshot::channel();
         self.jobs.send(Job::Conversation { reply }).await.ok()?;
+        conversation.await.ok().flatten()
+    }
+
+    /// The conversation that the agent's terminal app shows, as the terminal's own program reported
+    /// it. Only a restart of that app reads it.
+    pub(crate) async fn app_conversation(&self) -> Option<String> {
+        let (reply, conversation) = oneshot::channel();
+        self.jobs.send(Job::AppConversation { reply }).await.ok()?;
         conversation.await.ok().flatten()
     }
 
@@ -369,11 +380,11 @@ impl Room {
                     .as_ref()
                     .filter(|agent| agent.is_linked())
                     .and_then(|agent| agent.conversation())
-                    .map(str::to_owned)
-                    .or_else(|| self.shown.clone());
+                    .map(str::to_owned);
                 drop(reply.send(conversation));
             }
-            Job::Shown {
+            Job::AppConversation { reply } => drop(reply.send(self.shown.clone())),
+            Job::AppShows {
                 conversation,
                 process_session,
             } => {

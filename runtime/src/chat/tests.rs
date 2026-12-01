@@ -911,7 +911,7 @@ async fn the_chat_tells_the_session_how_many_helpers_work() {
 async fn only_the_session_s_own_program_names_the_conversation_that_its_app_shows() {
     let chat = ChatHandle::spawn(String::new(), None, None);
     let jobs = chat.jobs().upgrade().expect("the chat");
-    let shown = |process_session| Job::Shown {
+    let shown = |process_session| Job::AppShows {
         conversation: Some("c0ffee00-1111-4222-8333-444455556666".to_owned()),
         process_session: Some(process_session),
     };
@@ -922,14 +922,19 @@ async fn only_the_session_s_own_program_names_the_conversation_that_its_app_show
     .ok();
     jobs.send(shown(41)).await.ok();
     assert_eq!(
-        chat.conversation().await,
+        chat.app_conversation().await,
         None,
         "a program that left the session's terminal names none"
     );
     jobs.send(shown(40)).await.ok();
     assert_eq!(
-        chat.conversation().await.as_deref(),
+        chat.app_conversation().await.as_deref(),
         Some("c0ffee00-1111-4222-8333-444455556666")
+    );
+    assert_eq!(
+        chat.conversation().await,
+        None,
+        "another agent's restore never takes the app's conversation"
     );
 }
 
@@ -1714,6 +1719,69 @@ fn a_message_while_antigravity_works_steers_its_turn() {
         "the server ends the earlier prompt at once, and that ends no turn"
     );
     assert_eq!(play.view.state, ChatState::Idle);
+}
+
+#[test]
+fn antigravity_sends_its_first_prompt_and_no_live_change_reaches_its_model() {
+    let mut record = antigravity!("steer").lines();
+    let mut hello: Value = serde_json::from_str(record.next().expect("the start")).expect("JSON");
+    let started = record.next().expect("the conversation");
+    hello["start"]["prompt"] = json!("Say hello.");
+    let typed = |text: &str| json!({"k": "typed", "t": 1, "text": text}).to_string();
+    let mut play = Play::antigravity(&format!("{hello}\n{started}"), &[]);
+
+    let prompts = calls(&play, "session/prompt");
+    assert_eq!(
+        prompts.len(),
+        1,
+        "the first prompt goes once the conversation starts"
+    );
+    assert_eq!(prompts[0]["p"]["prompt"][0]["text"], "Say hello.");
+    play.more(&typed("/mode turbo"), &[]);
+    assert_eq!(
+        calls(&play, "session/set_mode").last().expect("a call")["p"]["modeId"],
+        "turbo",
+        "the server, which offers no such mode, refuses it"
+    );
+    assert_eq!(calls(&play, "session/prompt").len(), 1);
+
+    hello["start"]["model"] = json!("claude-opus-5-5");
+    hello["start"]["effort"] = json!("low");
+    let mut play = Play::antigravity(&format!("{hello}\n{started}"), &[]);
+    let mut changed: Value = serde_json::from_str(started).expect("JSON");
+    changed["tag"] = json!("option:model");
+    play.more(&changed.to_string(), &[]);
+    let order = play
+        .calls
+        .iter()
+        .map(|call| {
+            call["p"]["configId"]
+                .as_str()
+                .or_else(|| call["m"].as_str())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        order,
+        ["session/new", "model", "thought_level", "session/prompt"],
+        "the first prompt waits for the chosen model and effort"
+    );
+
+    hello["start"]["prompt"] = Value::Null;
+    hello["arguments"] = json!([
+        "kodosi",
+        "acp",
+        "--",
+        "agy",
+        "acp",
+        "--dangerously-skip-permissions"
+    ]);
+    let mut play = Play::antigravity(&format!("{hello}\n{started}"), &[]);
+    play.more(&typed("/mode default"), &[]);
+    assert!(
+        calls(&play, "session/set_mode").is_empty() && calls(&play, "session/prompt").is_empty(),
+        "no mode turns back on the checks that the server started without"
+    );
 }
 
 #[test]
