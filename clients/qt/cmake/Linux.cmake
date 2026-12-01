@@ -41,6 +41,7 @@ set(KODOSI_PLATFORM_SOURCES
 set(KODOSI_PLATFORM_LIBRARIES Qt6::DBus Qt6::WaylandClient X11::X11 X11::Xext)
 set(KODOSI_QT_SBOM_MODULES qtbase qtdeclarative qtsvg qtwayland qtpositioning qtwebchannel qtmultimedia)
 set(KODOSI_PROVIDER_ICON_LICENSE_DIR share/licenses/kodosi-qt/provider-icons)
+set(KODOSI_FONT_LICENSE_DIR share/licenses/kodosi-qt/fonts)
 set(KODOSI_NATIVE_LICENSE_MANIFEST "${PROJECT_SOURCE_DIR}/packaging/licenses/native-license-evidence.json")
 
 find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session REQUIRED)
