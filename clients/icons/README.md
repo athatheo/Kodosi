@@ -4,7 +4,8 @@ Every Kodosi app draws its icons from the files in `svg/`, so each icon has one 
 platform. Each file is one icon as filled outlines on a 24-point grid:
 
 - `<name>.svg` is the line form, for actions, states and menus.
-- `<name>.fill.svg` is the solid form, for a selected place and for small marks in a row.
+- `<name>.fill.svg` is the solid form, for what is selected, such as a place or a section, and for
+  small filled marks in a row, such as a status sign or a pinned folder.
 - `place.<name>.svg` is a place's key in the phone bars.
 
 The icons follow the Kodosi logo: pieces with flat ends, a hairline gap where a diagonal piece
