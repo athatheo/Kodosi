@@ -341,7 +341,7 @@ ColumnLayout {
     Connections {
         target: root.launcher
 
-        function onAccountAdded(agent, name) {
+        function onAccountAdded(agent: string, name: string) {
             root.closeMenu()
         }
         function onFoldersChanged() {
@@ -352,7 +352,7 @@ ColumnLayout {
     Connections {
         target: Models.DesktopFiles
 
-        function onDirectoryPicked(purpose, path) {
+        function onDirectoryPicked(purpose: string, path: string) {
             if (purpose === "launcher" && root.visible)
                 Models.DesktopState.launcherFolder = path
         }

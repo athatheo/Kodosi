@@ -123,19 +123,19 @@ WebEngineView {
         WebChannel.id: "page"
     }
     Connections {
-        function onOpened(pipe) {
+        function onOpened(pipe: string) {
             if (pipe === root.pipe)
                 bridge.attached();
         }
-        function onReceived(pipe, frame) {
+        function onReceived(pipe: string, frame: string) {
             if (pipe === root.pipe)
                 bridge.received(frame);
         }
-        function onLost(pipe) {
+        function onLost(pipe: string) {
             if (pipe === root.pipe)
                 bridge.detached();
         }
-        function onClosed(pipe) {
+        function onClosed(pipe: string) {
             if (pipe === root.pipe) {
                 root.pipe = "";
                 bridge.detached();

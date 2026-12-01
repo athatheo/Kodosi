@@ -83,7 +83,7 @@ Item {
     }
     Connections {
         target: Models.Projects
-        function onCreated(projectId) {
+        function onCreated(projectId: string) {
             name.clear();
             create.close();
         }

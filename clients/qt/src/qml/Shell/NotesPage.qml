@@ -9,7 +9,7 @@ WebEngineView {
 
     property bool up: false
     property bool attached: false
-    property bool ready: false
+    final property bool ready: false
 
     signal lowerRequested
 
@@ -125,7 +125,7 @@ WebEngineView {
         WebChannel.id: "page"
     }
     Connections {
-        function onReceived(frame) {
+        function onReceived(frame: string) {
             bridge.received(frame);
         }
         function onLost() {

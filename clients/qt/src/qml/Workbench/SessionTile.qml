@@ -40,7 +40,7 @@ Item {
     readonly property bool waitsForConnection: remoteConnected && (session.status === "reconnecting" || session.stalled === true)
     readonly property string notice: remoteConnected && !away && session.status !== "reconnecting" ? session.message || "" : ""
     readonly property string shownFace: session.shownFace || "terminal"
-    readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
+    final readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
     property string terminalError: ""
     property bool connectingLong: false
     property string terminalOperationError: ""
@@ -156,11 +156,11 @@ Item {
         target: Models.Sessions
     }
     Connections {
-        function onAttachmentReady(surface, id) {
+        function onAttachmentReady(surface: Models.TerminalView, id: string) {
             if (surface === terminal && id === root.sessionId)
                 root.terminalError = "";
         }
-        function onAttachmentRejected(surface, id, reason) {
+        function onAttachmentRejected(surface: Models.TerminalView, id: string, reason: string) {
             if (surface === terminal && id === root.sessionId)
                 root.terminalError = reason;
         }
@@ -670,7 +670,7 @@ Item {
             }
             Connections {
                 target: Models.Sessions
-                function onPictureFailed(sessionId, message) {
+                function onPictureFailed(sessionId: string, message: string) {
                     if (sessionId === root.sessionId)
                         root.terminalOperationError = message;
                 }

@@ -413,7 +413,7 @@ ApplicationWindow {
         tip.exit = null;
     }
     Connections {
-        function onSignInPageReady(page) {
+        function onSignInPageReady(page: string) {
             Models.DesktopFiles.openWebUrl(page);
         }
         function onBrowserAnswered() {
@@ -423,7 +423,7 @@ ApplicationWindow {
         target: Models.Account
     }
     Connections {
-        function onActivated(sessionId) {
+        function onActivated(sessionId: string) {
             Models.DesktopState.bringToFront();
             const currentStage = stageLoader.item as SessionStage;
             if (currentStage) currentStage.scheduleTerminalFocus();

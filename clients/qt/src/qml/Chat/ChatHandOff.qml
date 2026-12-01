@@ -10,7 +10,7 @@ Item {
     property int pixelSize: KodosiTheme.fontBody
     property real markSize: 18
     readonly property string name: handoff ? handoff.name : ""
-    readonly property string words: qsTr("Hand-off from %1").arg(name)
+    final readonly property string words: qsTr("Hand-off from %1").arg(name)
 
     implicitWidth: mark.width + 7 + label.width
     implicitHeight: Math.max(mark.height, label.implicitHeight)
