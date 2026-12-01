@@ -2880,6 +2880,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>Kodosi weiterlaufen lassen, wenn du das Fenster schließt?</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>Weiterlaufen lassen</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Kodosi beenden</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>Deine Sessions laufen weiter, und Kodosi bleibt im Infobereich.</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Wenn Kodosi beendet wird, werden deine Sessions beendet und starten wieder, wenn Kodosi öffnet.</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Du kannst das später in den Einstellungen ändern.</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -5472,14 +5499,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi beenden</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi läuft weiter</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>Deine Sessions laufen weiter. Öffne oder beende Kodosi über den Infobereich.</translation>
     </message>
 </context>
 <context>

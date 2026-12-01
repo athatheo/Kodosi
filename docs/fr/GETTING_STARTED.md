@@ -131,11 +131,13 @@ voir.
 
 ### Fermeture, sortie et autorisations macOS
 
-Chaque session est un vrai shell qui tourne sur son ordinateur hôte. **Réduire** masque une
-session tout en la laissant active ; **Fermer** met fin au shell et à ses processus enfants. Fermer
-la fenêtre de l'app laisse tourner Kodosi et vos sessions dans la barre des menus ou la zone de
+Chaque session est un vrai shell qui tourne sur son ordinateur hôte. **Réduire** masque une session
+tout en la laissant active ; **Fermer** met fin au shell et à ses processus enfants. Fermer la
+fenêtre de l'app laisse tourner Kodosi et vos sessions dans la barre des menus ou la zone de
 notification (sauf sur les bureaux Linux dépourvus de zone de notification, où fermer la fenêtre
-quitte Kodosi). Vous pouvez modifier le comportement à la fermeture de la fenêtre dans **Réglages**.
+quitte Kodosi). La première fois que vous la fermez pendant que des sessions tournent, Kodosi vous
+demande s'il doit rester actif ou quitter. Vous pouvez modifier le comportement à la fermeture de la
+fenêtre dans **Réglages**.
 
 Lorsque vous quittez Kodosi, vos sessions s'arrêtent et Kodosi enregistre l'état de leur écran
 localement sur votre machine (jamais sur le serveur). À la prochaine ouverture de Kodosi, vos

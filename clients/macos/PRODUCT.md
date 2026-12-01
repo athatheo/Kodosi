@@ -9,7 +9,9 @@ matches its behavior.
 The app lives in a single window. A sidebar lists your sessions grouped by computer and folder,
 followed by shared sessions from friends, and then projects. The main stage shows one session at
 a time or all open sessions as a grid, and the app remembers which. A keyboard command palette
-(**Go to**) jumps to any session, project, person, or action.
+(**Go to**) jumps to any session, project, person, or action. Closing the window leaves Kodosi in
+the menu bar with its sessions running; the first close while sessions run asks whether it keeps
+running or quits.
 
 **My notes** is the first entry of the sidebar's menu, and a shortcut of its own raises the page
 over the window and lowers it again. When the page goes down, the keyboard is back where it was, so

@@ -2880,6 +2880,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>Να συνεχίσει να λειτουργεί το Kodosi όταν κλείνετε το παράθυρο;</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>Συνέχιση λειτουργίας</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Έξοδος από το Kodosi</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν και το Kodosi μένει στο system tray.</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Αν τερματιστεί το Kodosi, οι συνεδρίες σας σταματούν και ξεκινούν ξανά όταν ανοίξει.</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις.</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -5472,14 +5499,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Έξοδος από το Kodosi</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Το Kodosi συνεχίζει να λειτουργεί</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν. Ανοίξτε ή κλείστε το Kodosi από το system tray.</translation>
     </message>
 </context>
 <context>

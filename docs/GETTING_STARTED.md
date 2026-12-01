@@ -118,8 +118,9 @@ sync across your devices, and nobody you share a session or a project with can s
 Every session is a real shell running on its host computer. **Minimize** hides a session while
 keeping it alive; **Close** terminates the shell and its child processes. Closing the app window
 leaves Kodosi and your sessions running in the menu bar or system tray (except on Linux desktops
-without a system tray, where closing the window quits Kodosi). You can change window-close
-behavior in **Settings**.
+without a system tray, where closing the window quits Kodosi). The first time you close it while
+sessions run, Kodosi asks whether to keep running or quit. You can change window-close behavior in
+**Settings**.
 
 When you quit Kodosi, your sessions stop, and Kodosi saves their screen state locally on your
 machine (never on the server). The next time you open Kodosi, your sessions reopen in the same

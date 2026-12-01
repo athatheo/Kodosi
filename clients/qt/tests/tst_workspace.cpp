@@ -76,6 +76,20 @@ QJsonObject accountEvent(const QString& userId, int epoch)
 class WorkspaceTest final : public QObject {
     Q_OBJECT
 private slots:
+    void aClosedWindowAsksUntilThePersonChoosesWhetherKodosiKeepsRunning()
+    {
+        QTemporaryDir dir;
+        const auto file = dir.path() + QStringLiteral("/terminal.ini");
+        {
+            kodosi::DesktopSettings settings { std::make_unique<QSettings>(file, QSettings::IniFormat) };
+            QVERIFY(!settings.keepRunningChosen());
+            settings.setKeepRunning(true);
+            QVERIFY(settings.keepRunningChosen());
+        }
+        kodosi::DesktopSettings again { std::make_unique<QSettings>(file, QSettings::IniFormat) };
+        QVERIFY(again.keepRunningChosen());
+        QVERIFY(again.keepRunning());
+    }
     void projectChangesPublishTheMatchingDraftAndIdentity()
     {
         Fixture f;

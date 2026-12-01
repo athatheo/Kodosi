@@ -79,6 +79,10 @@ ApplicationWindow {
         quitLoader.active = true;
         return quitLoader.item as QuitDialog;
     }
+    function keepRunningQuestion(): KeepRunningQuestion {
+        keepRunningLoader.active = true;
+        return keepRunningLoader.item as KeepRunningQuestion;
+    }
     function projectsView(): ProjectsView {
         projectsLoader.active = true;
         return projectsLoader.item as ProjectsView;
@@ -127,11 +131,16 @@ ApplicationWindow {
     visible: true
     width: 1280
 
+    // People expect different things of a closed window, so the first close while this computer's
+    // sessions run asks whether Kodosi keeps running in the system tray.
     onClosing: close => {
         close.accepted = false;
-        if (Models.DesktopSettings.keepRunning) {
+        if (Models.Tray.available && !Models.DesktopSettings.keepRunningChosen
+                && !Models.ApplicationLifecycle.hostForeground
+                && Models.Sessions.sessions.some(session => session.kind === "local")) {
+            window.keepRunningQuestion().open();
+        } else if (Models.DesktopSettings.keepRunning) {
             window.hide();
-            Models.Tray.noteHidden();
         } else {
             window.quitDialog().request(false);
         }
@@ -158,6 +167,13 @@ ApplicationWindow {
             objectName: "window.quit"
 
             onAboutToShow: Models.DesktopState.bringToFront()
+        }
+    }
+    Loader {
+        id: keepRunningLoader
+        active: false
+        sourceComponent: KeepRunningQuestion {
+            onKept: window.hide()
         }
     }
 

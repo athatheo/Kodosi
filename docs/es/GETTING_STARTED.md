@@ -130,10 +130,11 @@ sesión o un proyecto puede verlas.
 ### Cerrar, salir y permisos de macOS
 
 Cada sesión es una shell real que se ejecuta en su ordenador anfitrión. **Minimizar** oculta una
-sesión manteniéndola activa; **Cerrar** finaliza la shell y sus procesos hijos. Cerrar la ventana
-de la app deja Kodosi y tus sesiones funcionando en la barra de menús o en la bandeja del sistema
-(salvo en escritorios de Linux sin bandeja del sistema, donde cerrar la ventana cierra Kodosi).
-Puedes cambiar el comportamiento al cerrar la ventana en **Ajustes**.
+sesión manteniéndola activa; **Cerrar** finaliza la shell y sus procesos hijos. Cerrar la ventana de
+la app deja Kodosi y tus sesiones funcionando en la barra de menús o en la bandeja del sistema
+(salvo en escritorios de Linux sin bandeja del sistema, donde cerrar la ventana cierra Kodosi). La
+primera vez que la cierras mientras hay sesiones en marcha, Kodosi te pregunta si debe seguir en
+marcha o cerrarse. Puedes cambiar el comportamiento al cerrar la ventana en **Ajustes**.
 
 Cuando sales de Kodosi, tus sesiones se detienen y Kodosi guarda el estado de su pantalla de forma
 local en tu ordenador (nunca en el servidor). La próxima vez que abras Kodosi, tus sesiones se

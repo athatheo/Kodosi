@@ -2858,6 +2858,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>ウィンドウを閉じても Kodosi の実行を続けますか？</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>実行を続ける</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Kodosi を終了</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>セッションは実行を続け、Kodosi はシステムトレイに残ります。</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Kodosi を終了すると、セッションは停止し、Kodosi を開くと再び開始されます。</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>あとで設定から変更できます。</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -5433,14 +5460,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi を終了</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi は実行を続けています</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>セッションは実行を続けます。システムトレイから Kodosi を開いたり終了したりできます。</translation>
     </message>
 </context>
 <context>

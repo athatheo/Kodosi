@@ -2858,6 +2858,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>창을 닫아도 Kodosi를 계속 실행할까요?</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>계속 실행</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Kodosi 종료</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>세션은 계속 실행되고, Kodosi는 시스템 트레이에 남아요.</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Kodosi를 종료하면 세션은 멈추고 Kodosi를 열면 다시 시작돼요.</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>나중에 설정에서 바꿀 수 있어요.</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -5433,14 +5460,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi 종료</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi가 계속 실행 중이에요</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>세션은 계속 실행돼요. 시스템 트레이에서 Kodosi를 열거나 종료하세요.</translation>
     </message>
 </context>
 <context>

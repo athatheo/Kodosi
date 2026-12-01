@@ -2858,6 +2858,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>关闭窗口后让 Kodosi 继续运行吗？</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>继续运行</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>退出 Kodosi</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>你的会话将继续运行，Kodosi 会留在系统托盘中。</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>退出 Kodosi 后，你的会话将停止，并在 Kodosi 打开时重新启动。</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>你之后可以在设置中更改。</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -5433,14 +5460,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>退出 Kodosi</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi 仍在运行</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>你的会话将继续运行。可从系统托盘打开或退出 Kodosi。</translation>
     </message>
 </context>
 <context>

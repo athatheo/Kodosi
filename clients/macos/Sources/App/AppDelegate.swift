@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private var terminating = false
     private var terminationReplied = false
+    /// The person chose to quit in the question of a closing window, which says that the sessions stop.
+    private var quitChosen = false
 
     let storageBootstrap: RuntimeStorageBootstrap
     let dependencies: AppDependencies
@@ -135,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             storageBootstrap.defaults.set(Date().timeIntervalSince1970, forKey: Self.reopensQuietly)
         }
         let guiding = PrivacyGuide.shared.isShowing && !restarting
-        if !storageBootstrap.isIsolated, stopsHost, restarting ? stops > 0 : local > 0,
+        if !quitChosen, !storageBootstrap.isIsolated, stopsHost, restarting ? stops > 0 : local > 0,
            !Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding)
         {
             let alert = NSAlert()
@@ -200,7 +202,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
-        !dependencies.settings.keepRunning
+        if asksToKeepRunning {
+            DispatchQueue.main.async { [weak self] in self?.askToKeepRunning() }
+            return false
+        }
+        return !dependencies.settings.keepRunning
+    }
+
+    /// People expect different things of a closed window, so the first close while this Mac's
+    /// sessions run asks whether Kodosi keeps running.
+    private var asksToKeepRunning: Bool {
+        !dependencies.settings.keepRunningChosen && !dependencies.hostForeground
+            && dependencies.sessions.contains { $0.kind == .local }
+    }
+
+    private func askToKeepRunning() {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Keep Kodosi running when you close the window?")
+        alert.informativeText = [
+            String(localized: "Your sessions keep running, and Kodosi stays in the menu bar."),
+            String(localized: "If Kodosi quits, your sessions stop, and start again when it opens."),
+            String(localized: "You can change it later in Settings."),
+        ].joined(separator: " ")
+        alert.addButton(withTitle: String(localized: "Keep running"))
+        alert.addButton(withTitle: String(localized: "Quit Kodosi"))
+        NSApp.activate(ignoringOtherApps: true)
+        let keeps = alert.runModal() == .alertFirstButtonReturn
+        dependencies.settings.keepRunning = keeps
+        dependencies.settings.keepRunningChosen = true
+        if !keeps {
+            quitChosen = true
+            NSApp.terminate(nil)
+        }
     }
 
     func application(_: NSApplication, open urls: [URL]) {

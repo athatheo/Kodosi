@@ -131,11 +131,12 @@ niemand, mit dem du eine Session oder ein Projekt teilst, kann sie sehen.
 
 ### Schließen, Beenden und macOS-Berechtigungen
 
-Jede Session ist eine echte Shell auf ihrem Host-Computer. **Minimieren** blendet eine Session
-aus, lässt sie aber weiterlaufen; **Schließen** beendet die Shell samt ihren Kindprozessen. Wenn du
-das App-Fenster schließt, laufen Kodosi und deine Sessions in der Menüleiste oder im Infobereich
-weiter (außer auf Linux-Desktops ohne Infobereich, wo das Schließen des Fensters Kodosi beendet).
-Das Verhalten beim Schließen des Fensters kannst du in den **Einstellungen** ändern.
+Jede Session ist eine echte Shell auf ihrem Host-Computer. **Minimieren** blendet eine Session aus,
+lässt sie aber weiterlaufen; **Schließen** beendet die Shell samt ihren Kindprozessen. Wenn du das
+App-Fenster schließt, laufen Kodosi und deine Sessions in der Menüleiste oder im Infobereich weiter
+(außer auf Linux-Desktops ohne Infobereich, wo das Schließen des Fensters Kodosi beendet). Wenn du
+es zum ersten Mal schließt, während Sessions laufen, fragt Kodosi, ob es weiterlaufen oder sich
+beenden soll. Das Verhalten beim Schließen des Fensters kannst du in den **Einstellungen** ändern.
 
 Wenn du Kodosi beendest, werden deine Sessions gestoppt, und Kodosi speichert ihren
 Bildschirminhalt lokal auf deinem Computer (niemals auf dem Server). Beim nächsten Start öffnet

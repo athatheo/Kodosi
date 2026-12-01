@@ -130,11 +130,12 @@ con cui condividi una sessione o un progetto può vederle.
 
 ### Chiusura, uscita e autorizzazioni su macOS
 
-Ogni sessione è una vera shell in esecuzione sul proprio computer host. **Riduci a icona**
-nasconde la sessione mantenendola attiva; **Chiudi** termina la shell e tutti i suoi processi
-figli. Chiudendo la finestra dell'app, Kodosi e le tue sessioni restano attivi nella barra dei
-menu o nell'area di notifica (tranne sui desktop Linux privi di area di notifica, dove chiudere la
-finestra chiude Kodosi). Puoi cambiare questo comportamento in **Impostazioni**.
+Ogni sessione è una vera shell in esecuzione sul proprio computer host. **Riduci a icona** nasconde
+la sessione mantenendola attiva; **Chiudi** termina la shell e tutti i suoi processi figli.
+Chiudendo la finestra dell'app, Kodosi e le tue sessioni restano attivi nella barra dei menu o
+nell'area di notifica (tranne sui desktop Linux privi di area di notifica, dove chiudere la finestra
+chiude Kodosi). La prima volta che la chiudi mentre ci sono sessioni attive, Kodosi chiede se
+restare attivo o chiudersi. Puoi cambiare questo comportamento in **Impostazioni**.
 
 Quando esci da Kodosi, le sessioni si arrestano e Kodosi salva localmente sul tuo computer lo stato
 del loro schermo (mai sul server). Alla riapertura, le sessioni si riaprono nelle stesse cartelle,
