@@ -93,9 +93,10 @@ does the capture and the input. On a Mac it holds the Screen Recording and Acces
 permissions that this takes, so the programs in your terminals do not gain them. On Linux the
 desktop grants the sharing to Kodosi through its screen sharing portal and shows its own notice
 while the screen is shared. An X11 desktop has no such portal and lets every program on the desktop
-see and control the screen, so there turning the sharing on in Kodosi is all it takes. While someone
-watches, the computer's menu bar or system tray says which devices watch; turning the sharing off,
-or **Stop sharing** there, ends every view.
+see and control the screen, so there turning the sharing on in Kodosi is all it takes. Kodosi shares
+only a display of your own account, never one of another account on the same computer. While someone
+watches, the computer's menu bar or system tray, or a notification on an X11 desktop without a tray,
+says which devices watch; turning the sharing off, or **Stop sharing** there, ends every view.
 
 On Linux, an account that is not signed in to a desktop does not need this setting. When one of your
 approved devices opens the screen, Kodosi starts the desktop of that account on a virtual screen,
