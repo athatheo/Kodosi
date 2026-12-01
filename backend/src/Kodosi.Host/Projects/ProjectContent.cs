@@ -184,7 +184,7 @@ public sealed partial class ProjectService
 
     public async Task MarkUnreadAsync(Guid id, Guid userId, bool unread, CancellationToken ct)
     {
-        RequireProject(await RequireMemberAsync(id, userId, ct));
+        RefuseHidden(await RequireMemberAsync(id, userId, ct));
         var changed = unread
             ? await db.Database.ExecuteSqlAsync(
                 $"INSERT INTO unread_conversations (\"ProjectId\", \"UserId\") VALUES ({id}, {userId}) ON CONFLICT DO NOTHING", ct)
