@@ -25,7 +25,7 @@ xcode-gen: tools-install
 # Lint Swift sources for the iOS app and notification extension.
 lint: tools-install
     "{{ swiftformat }}" Sources Tests Notifications --lint
-    "{{ swiftlint }}" lint --quiet Sources Tests Notifications
+    "{{ swiftlint }}" lint --strict --quiet Sources Tests Notifications
 
 # Format Swift sources for the iOS app and notification extension.
 format: tools-install
