@@ -396,7 +396,7 @@ Item {
                     opacity: tileHover.hovered || root.active && !root.joined ? 1 : 0.35
                     text: root.power.busy === "waking" ? qsTr("Waking…") : qsTr("Wake")
                     variant: KButton.Ghost
-                    visible: root.lostComputer && (root.power.canWake === true || root.power.busy === "waking")
+                    visible: root.lostComputer && root.power.away === "asleep"
 
                     onClicked: Models.Devices.wake(root.session.hostDeviceId)
                 }
@@ -737,7 +737,7 @@ Item {
                         text: root.power.busy === "waking" ? qsTr("Waking…") : qsTr("Wake")
                         variant: KButton.Primary
                         visible: root.away && !root.unreachable && root.terminalError.length === 0
-                            && (root.power.canWake === true || root.power.busy === "waking")
+                            && root.power.away === "asleep"
 
                         onClicked: Models.Devices.wake(root.session.hostDeviceId)
                     }

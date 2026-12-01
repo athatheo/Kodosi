@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 126;
+pub const VERSION: u32 = 127;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
@@ -2201,13 +2201,27 @@ pub enum WakeProof {
     Blocked,
 }
 
+/// Why a computer of the person is not online, as every app says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Away {
+    /// A wake can reach it now, or is on its way.
+    Asleep,
+    Offline,
+}
+
 /// How one computer of the person wakes, as this device knows it now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputerPower {
     pub device_id: String,
     pub system: ComputerSystem,
-    /// The same as the note says in words, for the sign that an app shows.
+    /// None while the computer is online.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<Away>,
+    /// The sign of a wake from sleep that the apps show, the same as the note says in words. An
+    /// untested wake has a sign only while this device can test it, as the sign is then the key
+    /// that starts the test.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wakes: Option<WakeProof>,
     /// What the person can expect of a wake, or the one setting to change for it.

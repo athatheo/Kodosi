@@ -473,13 +473,7 @@ fn devices(event: &Value, hosts: &Value, power: &Value) -> String {
             .is_some_and(|online| online.contains(&device["deviceId"]))
     };
     let away = |device: &Value| {
-        computer(device).map_or_else(String::new, |computer| {
-            if computer["canWake"] == true || computer["busy"] == "waking" {
-                "asleep".to_owned()
-            } else {
-                "offline".to_owned()
-            }
-        })
+        computer(device).map_or_else(String::new, |computer| text(computer, "away"))
     };
     let mut lines = Vec::new();
     if event["localDeviceEnrolled"] == true {

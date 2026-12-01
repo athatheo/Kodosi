@@ -3309,6 +3309,11 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
         (&json!(true), &json!(false))
     );
     assert_eq!(desk["problem"], Value::Null);
+    assert_eq!(
+        desk["wakes"],
+        Value::Null,
+        "an untested wake that this device cannot test now has no sign"
+    );
 
     my_computers(&mut runtime, &[]);
     let desk = wake_state(&runtime, "20");
@@ -3322,6 +3327,7 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
     runtime.wakes.forget_account();
     assert_eq!(wake_state(&runtime, "20")["problem"], Value::Null);
     assert_eq!(wake_state(&runtime, "20")["canWake"], false);
+    assert_eq!(wake_state(&runtime, "20")["away"], "offline");
 }
 
 #[tokio::test]
@@ -3375,8 +3381,47 @@ async fn a_computer_whose_sleep_apps_cannot_see_offers_no_wake_test() {
     let desk = wake_state(&runtime, "20");
     assert_eq!(
         (&desk["canTest"], &desk["wakes"]),
-        (&json!(false), &json!("untested")),
-        "the laptop could send, but the test would have no result"
+        (&json!(false), &Value::Null),
+        "the laptop could send, but the test would have no result, so its key does not show"
+    );
+}
+
+#[tokio::test]
+async fn a_computer_is_asleep_while_a_wake_can_reach_it_or_is_on_its_way() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, true);
+    runtime.online = true;
+    my_computers(&mut runtime, &["20"]);
+    runtime.complete(wake_answer(&runtime, "20", runtime.wakes_asked(), None));
+    runtime.own_network_read(crate::wake::OwnNetwork::default(), Some(0));
+    let away = |runtime: &Runtime| wake_state(runtime, "20")["away"].clone();
+    assert_eq!(
+        away(&runtime),
+        Value::Null,
+        "an online computer is not away"
+    );
+
+    my_computers(&mut runtime, &[]);
+    assert_eq!(
+        away(&runtime),
+        "offline",
+        "no device of the person is on its network to wake it"
+    );
+
+    my_computers(&mut runtime, &["30"]);
+    runtime.complete(wake_answer(&runtime, "30", runtime.wakes_asked(), None));
+    assert_eq!(
+        away(&runtime),
+        "asleep",
+        "the laptop on its network can wake it"
+    );
+
+    runtime.wakes.waking("20");
+    my_computers(&mut runtime, &[]);
+    assert_eq!(
+        (away(&runtime), &wake_state(&runtime, "20")["canWake"]),
+        (json!("asleep"), &json!(false)),
+        "a wake on its way keeps it asleep"
     );
 }
 
@@ -3400,7 +3445,7 @@ async fn a_wake_test_with_no_signal_sent_has_no_result() {
 
     runtime.wake_tested("20", &details, unsent(false));
     assert_eq!(runtime.wakes.unreported("owner", "20"), None);
-    assert_eq!(wake_state(&runtime, "20")["wakes"], "untested");
+    assert_eq!(wake_state(&runtime, "20")["wakes"], Value::Null);
 
     runtime.wake_tested("20", &details, unsent(true));
     assert_eq!(
@@ -3425,7 +3470,7 @@ async fn the_result_of_a_wake_test_stays_until_the_computer_has_it() {
     let before_the_test = runtime.wakes_asked();
     runtime.complete(wake_answer(&runtime, "20", before_the_test, None));
     let desk = wake_state(&runtime, "20");
-    assert_eq!(desk["wakes"], "untested");
+    assert_eq!(desk["wakes"], Value::Null);
 
     let details = wake_details("192.168.1.20", None);
     let woke = Tested::Roused(Roused {
@@ -3518,7 +3563,7 @@ async fn a_wake_that_the_computer_does_not_take_is_no_result() {
     });
     assert_eq!(runtime.wakes.unreported("owner", "20"), None);
     let desk = wake_state(&runtime, "20");
-    assert_eq!(desk["wakes"], "untested");
+    assert_eq!(desk["wakes"], Value::Null);
     assert_ne!(desk["problem"], Value::Null);
 }
 

@@ -179,6 +179,11 @@ tells it the result, which the computer keeps with the card that it tested. A te
 a wake signal went out and the computer itself saw a real sleep. Windows with Modern Standby stays on
 while it sleeps, so its apps cannot see the sleep, and it offers no test.
 
+From what it keeps and who is online, each device's runtime decides what its apps show of a
+computer: asleep while a wake can reach it or is on its way, and offline otherwise, the key that
+wakes it or tests its wake, and the sign of a wake. Every app and the `kodosi` command show the
+same.
+
 ## Backend and projects
 
 A single ASP.NET Core service handles the HTTP API and WebSocket relays, storing metadata and

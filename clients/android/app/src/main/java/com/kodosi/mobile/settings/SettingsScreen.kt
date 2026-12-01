@@ -225,7 +225,7 @@ internal fun SettingsScreen(
                             ListButton({ computer(device.deviceId) }) {
                                 ListLine(
                                     device.label,
-                                    subtitle = computerKind(power, device.deviceId in account.onlineHosts),
+                                    subtitle = computerKind(power),
                                     leading = { IconTile(AppSymbol.COMPUTER, TileTint.graphite) }
                                 ) {
                                     if (power.busy != null) {

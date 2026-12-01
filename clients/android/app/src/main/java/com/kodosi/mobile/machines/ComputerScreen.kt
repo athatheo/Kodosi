@@ -105,7 +105,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                 ) {
                     IconTile(AppSymbol.COMPUTER, TileTint.graphite, 56.dp)
                     Text(device.label, style = KodosiType.title, color = colors.ink, textAlign = TextAlign.Center)
-                    val kind = computerKind(power, online)
+                    val kind = computerKind(power)
                     if (kind.isNotEmpty()) {
                         Text(kind, style = KodosiType.footnote, color = colors.inkMuted, textAlign = TextAlign.Center)
                     }
@@ -155,7 +155,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                     }
                 }
             }
-            power?.shownWake?.let { wakes ->
+            power?.wakes?.let { wakes ->
                 item {
                     ListGroup {
                         ListLine(

@@ -63,11 +63,10 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
                 ListGroup {
                     machines.forEach { machine ->
                         val power = account.power[machine.deviceId]
-                        val online = machine.deviceId in account.onlineHosts
                         ListButton({ open(machine.deviceId) }) {
                             ListLine(
                                 machine.label,
-                                subtitle = computerKind(power, online).ifEmpty { null },
+                                subtitle = computerKind(power).ifEmpty { null },
                                 leading = { IconTile(AppSymbol.COMPUTER, TileTint.graphite) }
                             ) {
                                 if (power?.waking == true) {
@@ -98,16 +97,16 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
 
 /** What a computer is and that it sleeps or is offline, as the few words under its name. */
 @Composable
-fun computerKind(power: ComputerPower?, online: Boolean): String = listOfNotNull(
+fun computerKind(power: ComputerPower?): String = listOfNotNull(
     when (power?.system) {
         "mac" -> "Mac"
         "windows" -> "Windows"
         "linux" -> "Linux"
         else -> null
     },
-    when {
-        online -> null
-        power?.asleep == true -> stringResource(R.string.computer_asleep)
-        else -> stringResource(R.string.offline)
+    when (power?.away) {
+        "asleep" -> stringResource(R.string.computer_asleep)
+        "offline" -> stringResource(R.string.offline)
+        else -> null
     }
 ).joinToString(" · ")

@@ -18500,6 +18500,23 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "away": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "const": "asleep"
+                        },
+                        {
+                          "const": "offline"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "busy": {
                   "anyOf": [
                     {
@@ -20830,7 +20847,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 126,
+  "protocolVersion": 127,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,
