@@ -153,15 +153,10 @@ struct ProjectSessions: View {
 
     private func befriend(_ member: ProjectMemberEntry) {
         let people = model.people
-        if let request = people.incoming.first(where: { $0.userId == member.userId }) {
-            people.accept(request)
-            return
-        }
         let notices = model.notices
         Task {
             do {
-                try await people.add(member.handle)
-            } catch RuntimeError.refused {
+                try await people.befriend(member.handle)
             } catch {
                 notices.show(error)
             }

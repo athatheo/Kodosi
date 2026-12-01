@@ -513,7 +513,8 @@ enum DeviceAction {
 enum FriendAction {
     /// List your friends and the open requests.
     List,
-    /// Ask a person to be your friend, by username or invite text.
+    /// Make a person your friend, by username or invite text: accept the request that they sent
+    /// you, or else ask them. An invite also verifies who they are.
     Add { username: String },
     /// Accept a request.
     Accept { username: String },
@@ -1778,7 +1779,7 @@ fn friend_command(action: FriendAction, request: &str) -> Value {
     match action {
         FriendAction::List => json!({"type":"friends.refresh"}),
         FriendAction::Add { username } => {
-            json!({"type":"friends.request.send","requestId":request,"username":username})
+            json!({"type":"friends.befriend","requestId":request,"username":username})
         }
         FriendAction::Accept { username } => {
             json!({"type":"friends.request.accept","username":username})

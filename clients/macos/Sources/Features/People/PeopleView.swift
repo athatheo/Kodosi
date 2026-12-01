@@ -133,7 +133,7 @@ struct PeopleView: View {
         Task {
             defer { sending = false }
             do {
-                try await deps.people.add(name)
+                try await deps.people.befriend(name)
                 deps.workbench.friendDraft = ""
             } catch RuntimeError.refused {
             } catch {

@@ -98,16 +98,19 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
 
 /** What a computer is and that it sleeps or is offline, as the few words under its name. */
 @Composable
-fun computerKind(power: ComputerPower?, online: Boolean): String = listOfNotNull(
-    when (power?.system) {
-        "mac" -> "Mac"
-        "windows" -> "Windows"
-        "linux" -> "Linux"
-        else -> null
-    },
-    when {
-        online -> null
-        power?.asleep == true -> stringResource(R.string.computer_asleep)
-        else -> stringResource(R.string.offline)
-    }
-).joinToString(" · ")
+fun computerKind(power: ComputerPower?, online: Boolean): String {
+    if (power == null) return if (online) "" else stringResource(R.string.offline)
+    return listOfNotNull(
+        when (power.system) {
+            "mac" -> "Mac"
+            "windows" -> "Windows"
+            "linux" -> "Linux"
+            else -> null
+        },
+        when (power.away) {
+            "asleep" -> stringResource(R.string.computer_asleep)
+            "offline" -> stringResource(R.string.offline)
+            else -> null
+        }
+    ).joinToString(" · ")
+}

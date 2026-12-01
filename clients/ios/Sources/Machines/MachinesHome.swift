@@ -55,9 +55,8 @@ private struct MachineRow: View {
 
     var body: some View {
         let power = model.power.computers[computer.deviceId]
-        let online = model.account.onlineHosts.contains(computer.deviceId)
         NavigationLink(value: ComputerRoute(deviceId: computer.deviceId)) {
-            ListRow(computer.title, subtitle: power?.kind(online: online), symbol: DeviceGlyph.symbol(for: computer.label), tint: TileTint.graphite) {
+            ListRow(computer.title, subtitle: power?.kind, symbol: DeviceGlyph.symbol(for: computer.label), tint: TileTint.graphite) {
                 if let busy = power?.busy {
                     Text(verbatim: busy.label).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                 } else if power?.canWake == true {
