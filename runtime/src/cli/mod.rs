@@ -136,12 +136,40 @@ enum Action {
         #[command(subcommand)]
         action: Option<HostAction>,
     },
-    #[command(hide = true)]
-    InternalHost,
-    #[command(hide = true)]
-    InternalTitle,
-    #[command(hide = true)]
-    InternalAgyContext,
+}
+
+/// Commands that only Kodosi's own programs give: a client starts the host, and Antigravity CLI's
+/// hooks ask for a title and for Kodosi's note. They stay out of the parser, which would otherwise
+/// offer them to a person who mistyped a command.
+#[derive(Clone, Copy)]
+enum Internal {
+    Host,
+    Title,
+    AgyContext,
+}
+
+impl Internal {
+    fn of(invocation: &[OsString]) -> Option<Self> {
+        match invocation.get(1)?.to_str()? {
+            "internal-host" => Some(Self::Host),
+            "internal-title" => Some(Self::Title),
+            "internal-agy-context" => Some(Self::AgyContext),
+            _ => None,
+        }
+    }
+
+    async fn run(self) -> Result<u8> {
+        match self {
+            Self::Host => {
+                let mut config = Config::load()?;
+                config.host = HostKind::Background;
+                run_host(config, false).await?;
+            }
+            Self::Title => internal_title()?,
+            Self::AgyContext => internal_agy_context()?,
+        }
+        Ok(0)
+    }
 }
 
 const SESSION: &str =
@@ -531,15 +559,20 @@ enum ProviderAction {
     reason = "CLI execution keeps the Ghostty mirror on the main thread"
 )]
 pub async fn run_with(invocation: Vec<OsString>) -> u8 {
-    let args = match Arguments::try_parse_from(&invocation) {
-        Ok(args) => args,
-        Err(error) => {
-            drop(error.print());
-            return u8::try_from(error.exit_code()).unwrap_or(2);
-        }
+    let (result, json_output) = if let Some(internal) = Internal::of(&invocation) {
+        (internal.run().await, false)
+    } else {
+        let args = match Arguments::try_parse_from(&invocation) {
+            Ok(args) => args,
+            Err(error) => {
+                drop(error.print());
+                return u8::try_from(error.exit_code()).unwrap_or(2);
+            }
+        };
+        let json_output = args.json;
+        (Box::pin(dispatch(args)).await, json_output)
     };
-    let json_output = args.json;
-    match Box::pin(dispatch(args)).await {
+    match result {
         Ok(code) => code,
         Err(error) => {
             #[cfg(target_os = "linux")]
@@ -600,12 +633,14 @@ pub fn is_invocation(args: &[OsString]) -> bool {
     let Some(first) = args.get(1).and_then(|argument| argument.to_str()) else {
         return false;
     };
-    matches!(
-        first,
-        "--help" | "-h" | "--version" | "-V" | "--json" | "help"
-    ) || Arguments::command()
-        .get_subcommands()
-        .any(|command| command.get_name() == first)
+    Internal::of(args).is_some()
+        || matches!(
+            first,
+            "--help" | "-h" | "--version" | "-V" | "--json" | "help"
+        )
+        || Arguments::command()
+            .get_subcommands()
+            .any(|command| command.get_name() == first)
 }
 
 #[cfg(unix)]
@@ -643,14 +678,6 @@ fn run_acp(
     std::future::ready(Err(Error::Text(text!(
         "A session's chat follows an agent's server only on macOS and Linux."
     ))))
-}
-
-const fn hosted_kind(action: &Action) -> Option<HostKind> {
-    match action {
-        Action::Host { action: None } => Some(HostKind::Foreground),
-        Action::InternalHost => Some(HostKind::Background),
-        _ => None,
-    }
 }
 
 /// Antigravity CLI skips OSC 2 on empty stdout, so a space clears an earlier title.
@@ -718,12 +745,6 @@ fn agy_session_start(in_kodosi: bool) -> String {
     reason = "session attach runs the Ghostty mirror on the main thread"
 )]
 async fn dispatch(args: Arguments) -> Result<u8> {
-    if matches!(args.command, Action::InternalTitle) {
-        return internal_title().map(|()| 0);
-    }
-    if matches!(args.command, Action::InternalAgyContext) {
-        return internal_agy_context().map(|()| 0);
-    }
     if let Action::Acp {
         model,
         effort,
@@ -735,8 +756,8 @@ async fn dispatch(args: Arguments) -> Result<u8> {
         return run_acp(command, model, effort, mode, resume).await;
     }
     let mut config = Config::load()?;
-    if let Some(kind) = hosted_kind(&args.command) {
-        config.host = kind;
+    if matches!(args.command, Action::Host { action: None }) {
+        config.host = HostKind::Foreground;
         return run_host(config, args.json).await.map(|()| 0);
     }
     if let Action::Host {
@@ -949,9 +970,6 @@ async fn command(
         | Action::Doc { .. }
         | Action::Acp { .. }
         | Action::Host { .. }
-        | Action::InternalHost
-        | Action::InternalTitle
-        | Action::InternalAgyContext
         | Action::Status => {
             return Err(Error::Invalid("unexpected command".into()));
         }
@@ -2194,6 +2212,31 @@ async fn open_remote(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_words_that_start_kodosi_s_own_programs_reach_them_and_are_never_offered_for_a_typo() {
+        let words = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        assert!(is_invocation(&words(&[
+            "/Applications/Kodosi.app/Contents/MacOS/Kodosi",
+            "internal-host"
+        ])));
+        for typo in [
+            "terminal",
+            "internal",
+            "internal-hos",
+            "agy-context",
+            "title",
+        ] {
+            let Err(refusal) = Arguments::try_parse_from(words(&["kodosi", typo])) else {
+                panic!("{typo} is a command");
+            };
+            let refusal = refusal.to_string();
+            for internal in ["internal-host", "internal-title", "internal-agy-context"] {
+                assert!(!refusal.contains(internal), "{typo}: {refusal}");
+            }
+        }
+    }
+
     #[test]
     fn every_command_in_a_skill_or_guide_is_a_command_of_this_cli() {
         let words = |command: &str| {
