@@ -166,6 +166,37 @@ async fn the_browser_of_a_terminal_that_becomes_shared_says_it_keeps_its_own_sig
     .unwrap();
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_restored_screen_comes_back_once_this_computer_can_share_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let services = crate::canvas::CanvasServices::new(
+        folder.path(),
+        true,
+        tokio::sync::watch::channel(None).1,
+    );
+    let screen = services.screen.clone();
+    let canvas = CanvasHandle::spawn(uuid::Uuid::now_v7(), folder.path(), services);
+    canvas.restore(Vec::new(), None, true, uuid::Uuid::now_v7());
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !canvas.holds_screen() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the canvas keeps the screen for its next start");
+    assert!(canvas.state().borrow().screen.is_none());
+
+    screen.found(true);
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        canvas.state().wait_for(|canvas| canvas.screen.is_some()),
+    )
+    .await
+    .expect("the screen shows again")
+    .unwrap();
+}
+
 #[tokio::test]
 async fn a_file_that_comes_back_gets_a_new_revision_with_its_new_content() {
     let folder = tempfile::tempdir().unwrap();

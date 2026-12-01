@@ -123,6 +123,7 @@ pub(crate) struct CanvasHandle {
     jobs: mpsc::Sender<Job>,
     state: watch::Receiver<Canvas>,
     page: watch::Receiver<Option<String>>,
+    screen_kept: watch::Receiver<bool>,
     folder: watch::Sender<PathBuf>,
     shared: watch::Sender<bool>,
     documents: DocumentHost,
@@ -134,6 +135,7 @@ impl CanvasHandle {
         let (jobs, receiver) = mpsc::channel(JOBS);
         let (published, state) = watch::channel(Canvas::default());
         let (last_page, page) = watch::channel(None);
+        let (kept, screen_kept) = watch::channel(false);
         let (folder, current_folder) = watch::channel(PathBuf::new());
         let (shared, sharing) = watch::channel(false);
         let actor = Actor {
@@ -142,6 +144,7 @@ impl CanvasHandle {
             jobs: receiver,
             published,
             page: last_page,
+            screen_kept: kept,
             stamp: Stamp::default(),
             files: Files::default(),
             uploads: Uploads::default(),
@@ -154,7 +157,9 @@ impl CanvasHandle {
             browser: None,
             screen: services.screen.clone(),
             watchable: services.screen.watchable(),
+            available: services.screen.availability(),
             screen_shown: false,
+            screen_back: false,
             open: None,
             change: None,
         };
@@ -163,6 +168,7 @@ impl CanvasHandle {
             jobs,
             state,
             page,
+            screen_kept,
             folder,
             shared,
             documents: services.documents,
@@ -357,6 +363,11 @@ impl CanvasHandle {
         self.page.borrow().clone()
     }
 
+    /// Whether the canvas shows the screen, or shows it again once this computer can share it.
+    pub(crate) fn holds_screen(&self) -> bool {
+        *self.screen_kept.borrow()
+    }
+
     pub(crate) fn restore(
         &self,
         paths: Vec<PathBuf>,
@@ -394,6 +405,7 @@ struct Actor {
     jobs: mpsc::Receiver<Job>,
     published: watch::Sender<Canvas>,
     page: watch::Sender<Option<String>>,
+    screen_kept: watch::Sender<bool>,
     stamp: Stamp,
     files: Files,
     uploads: Uploads,
@@ -407,7 +419,12 @@ struct Actor {
     screen: ScreenHost,
     /// Whether the owner's devices may watch the screen now.
     watchable: watch::Receiver<bool>,
+    /// Whether this computer can share its screen, as the last check found.
+    available: watch::Receiver<bool>,
     screen_shown: bool,
+    /// The restored canvas showed the screen, which shows again once this computer can share it:
+    /// the desktop's portal can answer late after the computer starts.
+    screen_back: bool,
     open: Option<CanvasOpen>,
     change: Option<CanvasOpen>,
 }
@@ -437,6 +454,12 @@ impl Actor {
                 }
                 changed = self.watchable.changed() => {
                     if changed.is_ok() {
+                        self.publish();
+                    }
+                }
+                changed = self.available.changed(), if self.screen_back => {
+                    if changed.is_ok() {
+                        self.bring_back_screen();
                         self.publish();
                     }
                 }
@@ -470,6 +493,8 @@ impl Actor {
                 .as_ref()
                 .and_then(|(browser, _)| browser.page()),
         );
+        self.screen_kept
+            .send_replace(self.screen_shown || self.screen_back);
         let shows = |mark: &&CanvasOpen| match mark.key.as_str() {
             BROWSER_PIPE => self.browser.is_some(),
             SCREEN_PIPE => self.screen_shown,
@@ -573,9 +598,8 @@ impl Actor {
                 from,
             } => {
                 self.files.restore(paths, &self.stamp);
-                if screen && self.screen.available().await {
-                    self.screen_shown = true;
-                }
+                self.screen_back = screen;
+                self.bring_back_screen();
                 let earlier = browser::own_profile(&self.data_root, from);
                 let profile = browser::own_profile(&self.data_root, self.id);
                 drop(
@@ -694,6 +718,13 @@ impl Actor {
         Ok(Some(line))
     }
 
+    fn bring_back_screen(&mut self) {
+        if self.screen_back && *self.available.borrow_and_update() {
+            self.screen_back = false;
+            self.screen_shown = true;
+        }
+    }
+
     async fn request(&mut self, request: CanvasRequest, reply: Reply) {
         match request {
             CanvasRequest::Read {
@@ -712,6 +743,7 @@ impl Actor {
                 let screen = keys.iter().any(|key| key == SCREEN_PIPE);
                 if screen {
                     self.screen_shown = false;
+                    self.screen_back = false;
                 }
                 let files = keys
                     .into_iter()
