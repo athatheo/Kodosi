@@ -1284,6 +1284,45 @@ async fn a_pasted_picture_leaves_without_where_it_was_taken_and_with_its_pixels(
 }
 
 #[tokio::test]
+async fn a_message_sent_again_while_it_waits_goes_once_and_its_last_request_hears_the_chat() {
+    let (mut runtime, root) = registry_fixture();
+    let RemoteChat {
+        pipe: chat,
+        mut requests,
+        frames,
+        mut changes,
+        _view,
+    } = open_chat(&mut runtime).await;
+    let photo = root.path().join("photo.jpg");
+    std::fs::write(&photo, crate::terminal::picture_fixtures::PHOTO).unwrap();
+    let photo = photo.to_string_lossy().into_owned();
+    let mut events = runtime.events.subscribe();
+    let (_, id, _) = send_message(&mut runtime, &chat, ("a", &photo), &mut requests).await;
+
+    let again = Uuid::now_v7().to_string();
+    let send = Command::ChatSend {
+        request_id: again.clone(),
+        pipe: chat.pipe.to_string(),
+        message_id: id.clone(),
+        text: "What is on it?".to_owned(),
+        pictures: vec![photo],
+    };
+    runtime.command(
+        &as_client(&runtime, send),
+        chat.consumer,
+        chat.lifetime.clone(),
+        Origin::App,
+    );
+    assert!(runtime.jobs.is_empty() && requests.try_recv().is_err());
+    frames.send(sent(&id, None)).await.unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    assert_eq!(
+        chat_answer(&mut events, &again).await["type"],
+        "chat.result"
+    );
+}
+
+#[tokio::test]
 async fn a_message_waits_for_its_chat_as_long_as_its_pictures_take_to_upload() {
     let (mut runtime, root) = registry_fixture();
     let RemoteChat {

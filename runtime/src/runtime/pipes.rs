@@ -278,7 +278,9 @@ impl Runtime {
         Err(failure)
     }
 
-    /// Reads and checks the pictures of a message off the runtime's loop, and builds its frame.
+    /// Reads and checks the pictures of a message off the runtime's loop, and builds its frame. The
+    /// same message sent again while it waits for its chat does not go again: the chat's answer
+    /// answers the request that sent it last.
     pub(super) fn send_to_chat(&mut self, command: &Command) -> Result<()> {
         let Command::ChatSend {
             pipe,
@@ -298,10 +300,13 @@ impl Runtime {
         {
             return Err(Error::NotFound);
         }
-        if self.messages.contains_key(message_id) {
-            return Err(Error::Invalid(
-                "That message is on its way already.".to_owned(),
-            ));
+        if let Some(waiting) = self
+            .messages
+            .get_mut(message_id)
+            .filter(|waiting| waiting.pipe == pipe)
+        {
+            waiting.command = command.clone();
+            return Ok(());
         }
         self.job_capacity()?;
         let (id, text, files, command) = (
