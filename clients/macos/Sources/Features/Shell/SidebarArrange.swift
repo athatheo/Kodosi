@@ -72,7 +72,7 @@ struct ArrangedRows<Row: View>: View {
         }
         .contentShape(Rectangle())
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
-        .onDrop(of: [.kodosiTerminal], delegate: ArrangeDrop(sessions: sessions, height: height, move: $move, arrange: arrange))
+        .onDrop(of: [.kodosiSession], delegate: ArrangeDrop(sessions: sessions, height: height, move: $move, arrange: arrange))
         .animation(theme.motion.snappy, value: move)
     }
 }
