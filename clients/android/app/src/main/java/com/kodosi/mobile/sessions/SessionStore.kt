@@ -68,12 +68,21 @@ class SessionStore(private val commands: CommandSink) {
         val next = if (shown) sessionId else watching.takeIf { it != sessionId }
         if (next == watching) return
         watching = next
-        val visible = next?.let { listOf(JsonPrimitive(it)) }.orEmpty()
+        reportVisible()
+    }
+
+    /**
+     * Tells the runtime what the app shows, also when the runtime starts again. The app is on the
+     * screen while it is in front, and `app.lifecycle` tells the runtime when it is not.
+     */
+    fun reportVisible() {
+        val visible = watching?.let { listOf(JsonPrimitive(it)) }.orEmpty()
         commands.perform(
             "session.visible",
             mapOf(
                 "sessionIds" to JsonArray(visible),
-                "watching" to JsonPrimitive(next != null)
+                "watching" to JsonPrimitive(watching != null),
+                "onScreen" to JsonPrimitive(true)
             )
         )
     }

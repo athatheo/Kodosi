@@ -498,12 +498,15 @@ void DesktopStateModel::attachWindow(QWindow* window, std::optional<QSize> overr
     if (m_window) {
         m_window->removeEventFilter(this);
         disconnect(m_window, &QWindow::activeChanged, this, &DesktopStateModel::watchingChanged);
+        disconnect(m_window, &QWindow::visibilityChanged, this, &DesktopStateModel::onScreenChanged);
     }
     m_window = window;
     emit watchingChanged();
+    emit onScreenChanged();
     if (!window)
         return;
     connect(window, &QWindow::activeChanged, this, &DesktopStateModel::watchingChanged);
+    connect(window, &QWindow::visibilityChanged, this, &DesktopStateModel::onScreenChanged);
     const auto* screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
     const QRect available = screen ? screen->availableGeometry() : QRect(0, 0, 1280, 820);
     window->setMinimumSize(QSize(std::min(820, available.width()), std::min(560, available.height())));
@@ -525,6 +528,10 @@ void DesktopStateModel::attachWindow(QWindow* window, std::optional<QSize> overr
 bool DesktopStateModel::watching() const
 {
     return m_window && m_window->isActive();
+}
+bool DesktopStateModel::onScreen() const
+{
+    return m_window && m_window->visibility() != QWindow::Hidden && m_window->visibility() != QWindow::Minimized;
 }
 void DesktopStateModel::bringToFront(const QString& activationToken)
 {
