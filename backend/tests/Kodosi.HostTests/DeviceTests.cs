@@ -121,9 +121,7 @@ public sealed class DeviceTests(PostgresFixture postgres)
         await store.Db.Devices.Where(x => x.Id == owner.Device.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Revoked, true), ct);
         await store.Db.DeviceLists.Where(x => x.UserId == owner.User.Id).ExecuteDeleteAsync(ct);
         Assert.Equal(409, (await Assert.ThrowsAsync<ApiException>(() => store.Devices.RequestResetAsync(owner.User.Id, Asking(owner.Fixture), signedIn, ct))).Status);
-        var newcomer = new User { Id = Guid.CreateVersion7(), Issuer = "https://test.example/", Subject = "newcomer", Handle = "newcomer", DisplayName = "newcomer" };
-        store.Db.Users.Add(newcomer);
-        await store.Db.SaveChangesAsync(ct);
+        var newcomer = await store.UserWithoutDeviceAsync("newcomer");
         var first = new DeviceFixture(newcomer.Id, "first-device");
         Assert.Null(await store.Devices.RequestResetAsync(newcomer.Id, Asking(first), signedIn, ct));
         await store.Devices.EnrollAsync(newcomer.Id, FirstDevice(store.Devices, first, DateTimeOffset.UtcNow), ct);
@@ -136,15 +134,12 @@ public sealed class DeviceTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner");
-        async Task<int> RefusalAsync(Func<Task> change) => (await Assert.ThrowsAsync<ApiException>(change)).Status;
 
-        var newcomer = new User { Id = Guid.CreateVersion7(), Issuer = "https://test.example/", Subject = "newcomer", Handle = "newcomer", DisplayName = "newcomer" };
-        store.Db.Users.Add(newcomer);
-        await store.Db.SaveChangesAsync(ct);
+        var newcomer = await store.UserWithoutDeviceAsync("newcomer");
         var first = new DeviceFixture(newcomer.Id, "first-device");
         var proofOfAnotherChallenge = FirstDevice(store.Devices, first, DateTimeOffset.UtcNow).PopSignature;
-        Assert.Equal(403, await RefusalAsync(() => store.Devices.EnrollAsync(newcomer.Id,
-            FirstDevice(store.Devices, first, DateTimeOffset.UtcNow) with { PopSignature = proofOfAnotherChallenge }, ct)));
+        await store.RefusedAsync(403, () => store.Devices.EnrollAsync(newcomer.Id,
+            FirstDevice(store.Devices, first, DateTimeOffset.UtcNow) with { PopSignature = proofOfAnotherChallenge }, ct));
 
         var next = new DeviceFixture(owner.User.Id, "next-device");
         var init = JsonSerializer.SerializeToElement(await store.Devices.StartLinkAsync(owner.User.Id,
@@ -154,11 +149,11 @@ public sealed class DeviceTests(PostgresFixture postgres)
         Task ApproveAsync(byte[] certificate, string signature) => store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
             new(init.GetProperty("requestId").GetGuid(), Convert.ToBase64String(certificate), signature, Convert.ToBase64String(list), owner.Fixture.SignedList(list), DeviceFixture.LinkProof), ct);
         var signedByItself = next.CertificateBody(next.DeviceId, now);
-        Assert.Equal(403, await RefusalAsync(() => ApproveAsync(signedByItself, next.SignedCertificate(signedByItself))));
+        await store.RefusedAsync(403, () => ApproveAsync(signedByItself, next.SignedCertificate(signedByItself)));
         var certificate = next.CertificateBody(owner.Device.Id, now);
         await store.Db.DeviceLinks.ExecuteUpdateAsync(set => set.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)), ct);
         store.Db.ChangeTracker.Clear();
-        Assert.Equal(404, await RefusalAsync(() => ApproveAsync(certificate, owner.Fixture.SignedCertificate(certificate))));
+        await store.RefusedAsync(404, () => ApproveAsync(certificate, owner.Fixture.SignedCertificate(certificate)));
 
         Assert.Equal([owner.Device.Id], await store.Db.Devices.AsNoTracking().Select(x => x.Id).ToListAsync(ct));
     }
@@ -207,16 +202,11 @@ public sealed class DeviceTests(PostgresFixture postgres)
             (403, "another key signed the certificate", () => ApproveAsync(certificate, next.SignedCertificate(certificate), list, owner.Fixture.SignedList(list))),
             (403, "another key signed the list", () => ApproveAsync(certificate, owner.Fixture.SignedCertificate(certificate), list, next.SignedList(list))),
         })
-        {
-            var refused = await Assert.ThrowsAsync<ApiException>(approve);
-            Assert.True(status == refused.Status, $"{rule}: {refused.Status} {refused.Message}");
-            store.Db.ChangeTracker.Clear();
-        }
+            await store.RefusedAsync(status, approve, rule);
         store.Db.Devices.Add(new Device { Id = next.DeviceId, UserId = other.User.Id, SignerDeviceId = other.Device.Id, SigningPublicKey = next.SigningKey,
             Certificate = [1], CertificateSignature = [1], IssuedAtMs = now });
         await store.Db.SaveChangesAsync(ct);
-        Assert.Equal(409, (await Assert.ThrowsAsync<ApiException>(() => WithListAsync(list))).Status);
-        store.Db.ChangeTracker.Clear();
+        await store.RefusedAsync(409, () => WithListAsync(list));
         await store.Db.Devices.Where(x => x.UserId == other.User.Id && x.Id == next.DeviceId).ExecuteDeleteAsync(ct);
         Assert.Equal([first], await store.Db.Devices.AsNoTracking().Where(x => x.UserId == owner.User.Id).Select(x => x.Id).ToListAsync(ct));
 
@@ -224,8 +214,7 @@ public sealed class DeviceTests(PostgresFixture postgres)
         await ApproveAsync(certificate, signature, list, listSignature);
         await ApproveAsync(certificate, signature, list, listSignature);
         var laterCertificate = next.CertificateBody(first, now + 1);
-        Assert.Equal(409, (await Assert.ThrowsAsync<ApiException>(() => WithCertificateAsync(laterCertificate))).Status);
-        store.Db.ChangeTracker.Clear();
+        await store.RefusedAsync(409, () => WithCertificateAsync(laterCertificate));
         Assert.Equal([next.DeviceId, first], await store.Db.Devices.AsNoTracking().Where(x => x.UserId == owner.User.Id).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(ct));
         Assert.Equal(2, (await store.Db.DeviceLists.AsNoTracking().SingleAsync(x => x.UserId == owner.User.Id, ct)).Generation);
     }
@@ -236,22 +225,14 @@ public sealed class DeviceTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner");
-        var newcomer = new User { Id = Guid.CreateVersion7(), Issuer = "https://test.example/", Subject = "newcomer", Handle = "newcomer", DisplayName = "newcomer" };
-        store.Db.Users.Add(newcomer);
-        await store.Db.SaveChangesAsync(ct);
-        async Task<int> RefusalAsync(Func<Task> change)
-        {
-            var status = (await Assert.ThrowsAsync<ApiException>(change)).Status;
-            store.Db.ChangeTracker.Clear();
-            return status;
-        }
+        var newcomer = await store.UserWithoutDeviceAsync("newcomer");
         DeviceService.LinkInit Asking(DeviceFixture device) =>
             new(device.DeviceId, "Next", Convert.ToBase64String(device.SigningKey), DeviceFixture.LinkNonce, DeviceFixture.LinkProof);
         async Task<Guid> RequestAsync(Guid user, DeviceFixture device) =>
             JsonSerializer.SerializeToElement(await store.Devices.StartLinkAsync(user, Asking(device), ct), TestJson.Options).GetProperty("requestId").GetGuid();
 
         var first = new DeviceFixture(newcomer.Id, "first-device");
-        Assert.Equal(409, await RefusalAsync(() => store.Devices.StartLinkAsync(newcomer.Id, Asking(first), ct)));
+        await store.RefusedAsync(409, () => store.Devices.StartLinkAsync(newcomer.Id, Asking(first), ct));
         var now = DateTimeOffset.UtcNow;
         var ms = now.ToUnixTimeMilliseconds();
         DeviceService.RegisterDevice WithList(byte[] list) =>
@@ -264,19 +245,19 @@ public sealed class DeviceTests(PostgresFixture postgres)
             WithList(DeviceFixture.ListBody(owner.User.Id, 1, [(first.DeviceId, first.DeviceId)], first.DeviceId, ms)),
             FirstDevice(store.Devices, first, now) with { DeviceCertificate = Convert.ToBase64String(signedByAnother), DeviceCertificateSignature = first.SignedCertificate(signedByAnother) },
         })
-            Assert.Equal(400, await RefusalAsync(() => store.Devices.EnrollAsync(newcomer.Id, bad, ct)));
+            await store.RefusedAsync(400, () => store.Devices.EnrollAsync(newcomer.Id, bad, ct));
         Assert.False(await store.Db.Devices.AnyAsync(x => x.UserId == newcomer.Id, ct));
         await store.Devices.EnrollAsync(newcomer.Id, FirstDevice(store.Devices, first, now), ct);
-        Assert.Equal(409, await RefusalAsync(() => store.Devices.EnrollAsync(owner.User.Id, FirstDevice(store.Devices, new DeviceFixture(owner.User.Id, first.DeviceId), now), ct)));
+        await store.RefusedAsync(409, () => store.Devices.EnrollAsync(owner.User.Id, FirstDevice(store.Devices, new DeviceFixture(owner.User.Id, first.DeviceId), now), ct));
 
-        Assert.Equal(409, await RefusalAsync(() => store.Devices.StartLinkAsync(owner.User.Id, Asking(new DeviceFixture(owner.User.Id, owner.Device.Id)), ct)));
+        await store.RefusedAsync(409, () => store.Devices.StartLinkAsync(owner.User.Id, Asking(new DeviceFixture(owner.User.Id, owner.Device.Id)), ct));
         var next = new DeviceFixture(owner.User.Id, "next-device");
         var request = await RequestAsync(owner.User.Id, next);
         Assert.Equal(request, await RequestAsync(owner.User.Id, next));
-        Assert.Equal(409, await RefusalAsync(() => store.Devices.StartLinkAsync(owner.User.Id, Asking(new DeviceFixture(owner.User.Id, next.DeviceId)), ct)));
-        Assert.Equal(404, await RefusalAsync(() => store.Devices.CancelLinkAsync(newcomer.Id, request, ct)));
+        await store.RefusedAsync(409, () => store.Devices.StartLinkAsync(owner.User.Id, Asking(new DeviceFixture(owner.User.Id, next.DeviceId)), ct));
+        await store.RefusedAsync(404, () => store.Devices.CancelLinkAsync(newcomer.Id, request, ct));
         await store.Devices.CancelLinkAsync(owner.User.Id, request, ct);
-        Assert.Equal(404, await RefusalAsync(() => store.Devices.CancelLinkAsync(owner.User.Id, request, ct)));
+        await store.RefusedAsync(404, () => store.Devices.CancelLinkAsync(owner.User.Id, request, ct));
     }
 
     [Fact]

@@ -180,7 +180,7 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
         var alice = await store.UserAsync("alice");
         var project = Guid.CreateVersion7(); var message = Guid.CreateVersion7();
         await store.Projects.CreateAsync(alice.User.Id, new(project, "Workspace"), ct);
-        var socket = new EventSocket();
+        var socket = new CapturingSocket();
         await using var link = new Kodosi.TerminalConnections.DeviceConnection(socket, alice.User.Id, alice.Device.Id, store.Connections.Relays, TimeProvider.System);
         store.Connections.Register(link);
         var state = JsonSerializer.SerializeToUtf8Bytes(new {
@@ -320,8 +320,7 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var bob = await store.UserAsync("bob");
-        await store.Friends.MutateAsync(owner.User.Id, "bob", "send", ct);
-        await store.Friends.MutateAsync(bob.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, bob);
         var project = Guid.CreateVersion7();
         await store.Projects.CreateAsync(owner.User.Id, new(project, "Workspace"), ct);
         Guid[] members = [owner.User.Id, .. Enumerable.Range(1, PlanLimits.Safety.ProjectPeople - 1).Select(_ => Guid.CreateVersion7())];
@@ -355,9 +354,7 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
         async Task RefusedAsync(int status, string rule, TestUser caller, ProjectService.ProjectKeyWrite write)
         {
             var before = await store.Db.ProjectKeyStates.CountAsync(ct);
-            var refused = await Assert.ThrowsAsync<ApiException>(() => store.Projects.StoreKeysAsync(project, caller.User.Id, write, ct));
-            Assert.True(status == refused.Status, $"{rule}: {refused.Status} {refused.Message}");
-            store.Db.ChangeTracker.Clear();
+            await store.RefusedAsync(status, () => store.Projects.StoreKeysAsync(project, caller.User.Id, write, ct), rule);
             Assert.Equal(before, await store.Db.ProjectKeyStates.CountAsync(ct));
         }
 
