@@ -181,7 +181,7 @@ fun ProjectScreen(
             return@Column
         }
         val sections = listOf(
-            DockItem(stringResource(R.string.conversation), AppSymbol.CHAT),
+            DockItem(stringResource(R.string.chat), AppSymbol.CHAT),
             DockItem(stringResource(R.string.tasks), AppSymbol.TASKS, snapshot?.tasks?.count { !it.closed } ?: 0),
             DockItem(stringResource(R.string.sessions), AppSymbol.TERMINAL),
             DockItem(stringResource(R.string.repositories), AppSymbol.REPOSITORY)
@@ -210,7 +210,7 @@ fun ProjectScreen(
                             .raised(KodosiTheme.colors, shape, fill = KodosiTheme.colors.sheet)
                             .clip(shape)
                     ) {
-                        Conversation(model, projectId, snapshot, members.orEmpty(), failure, loading, terminal)
+                        ProjectChat(model, projectId, snapshot, members.orEmpty(), failure, loading, terminal)
                     }
                 }
             } else {
@@ -228,7 +228,7 @@ fun ProjectScreen(
                         label = "section"
                     ) { shown ->
                         when (shown) {
-                            0 -> Conversation(model, projectId, snapshot, members.orEmpty(), failure, loading, terminal)
+                            0 -> ProjectChat(model, projectId, snapshot, members.orEmpty(), failure, loading, terminal)
                             4 -> ProjectInfo(model, projectId, back)
                             else -> ProjectWork(model, projectId, snapshot, shown, loading, terminal, start)
                         }
@@ -260,7 +260,7 @@ fun ProjectScreen(
 }
 
 @Composable
-private fun Conversation(
+private fun ProjectChat(
     model: AppModel,
     projectId: String,
     snapshot: ProjectSnapshot?,

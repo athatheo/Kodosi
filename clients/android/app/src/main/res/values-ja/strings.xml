@@ -120,7 +120,6 @@
     <string name="refresh">更新</string>
     <string name="more">その他</string>
     <string name="create">作成</string>
-    <string name="conversation">会話</string>
     <string name="tasks">タスク</string>
     <string name="repositories">リポジトリ</string>
     <string name="project_info">プロジェクト情報</string>
@@ -136,7 +135,7 @@
     <string name="leave_project_message">このプロジェクトに再参加するには招待が必要です。</string>
     <string name="project_unavailable">このプロジェクトは利用できなくなりました。</string>
     <string name="projects_empty_title">自分のプロジェクト</string>
-    <string name="projects_empty_message">会話、タスク、セッションをひとつに。</string>
+    <string name="projects_empty_message">チャット、タスク、セッションをひとつに。</string>
     <string name="projects_truncated">ほかにもプロジェクトがあります。更新すると最新のプロジェクトが表示されます。</string>
     <string name="invitations">招待</string>
     <string name="accept">承認…</string>

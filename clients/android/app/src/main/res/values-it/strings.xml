@@ -120,7 +120,6 @@
     <string name="refresh">Aggiorna</string>
     <string name="more">Altro</string>
     <string name="create">Crea</string>
-    <string name="conversation">Conversazione</string>
     <string name="tasks">Attività</string>
     <string name="repositories">Repository</string>
     <string name="project_info">Informazioni sul progetto</string>
@@ -136,7 +135,7 @@
     <string name="leave_project_message">Ti servirà un invito per rientrare in questo progetto.</string>
     <string name="project_unavailable">Questo progetto non è più disponibile.</string>
     <string name="projects_empty_title">I tuoi progetti</string>
-    <string name="projects_empty_message">Conversazioni, attività e sessioni, insieme.</string>
+    <string name="projects_empty_message">Chat, attività e sessioni, insieme.</string>
     <string name="projects_truncated">Ci sono altri progetti. Aggiorna per vedere i più recenti.</string>
     <string name="invitations">Inviti</string>
     <string name="accept">Accetta…</string>

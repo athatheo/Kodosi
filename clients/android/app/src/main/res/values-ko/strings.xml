@@ -120,7 +120,6 @@
     <string name="refresh">새로고침</string>
     <string name="more">더 보기</string>
     <string name="create">만들기</string>
-    <string name="conversation">대화</string>
     <string name="tasks">작업</string>
     <string name="repositories">저장소</string>
     <string name="project_info">프로젝트 정보</string>
@@ -136,7 +135,7 @@
     <string name="leave_project_message">이 프로젝트에 다시 참여하려면 초대가 필요합니다.</string>
     <string name="project_unavailable">이 프로젝트는 더 이상 사용할 수 없습니다.</string>
     <string name="projects_empty_title">내 프로젝트</string>
-    <string name="projects_empty_message">대화, 작업, 세션을 한곳에서.</string>
+    <string name="projects_empty_message">채팅, 작업, 세션을 한곳에서.</string>
     <string name="projects_truncated">더 많은 프로젝트가 있습니다. 새로고침하여 최신 프로젝트를 확인하세요.</string>
     <string name="invitations">초대</string>
     <string name="accept">수락…</string>

@@ -120,7 +120,6 @@
     <string name="refresh">刷新</string>
     <string name="more">更多</string>
     <string name="create">创建</string>
-    <string name="conversation">对话</string>
     <string name="tasks">任务</string>
     <string name="repositories">仓库</string>
     <string name="project_info">项目信息</string>
@@ -136,7 +135,7 @@
     <string name="leave_project_message">你需要邀请才能重新加入此项目。</string>
     <string name="project_unavailable">此项目已不可用。</string>
     <string name="projects_empty_title">你的项目</string>
-    <string name="projects_empty_message">对话、任务和会话，尽在一处。</string>
+    <string name="projects_empty_message">聊天、任务和会话，尽在一处。</string>
     <string name="projects_truncated">还有更多项目。刷新以查看最新项目。</string>
     <string name="invitations">邀请</string>
     <string name="accept">接受…</string>
