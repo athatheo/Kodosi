@@ -31,20 +31,20 @@ final class WorkbenchState {
     var settingsSection: SettingsSection = .terminal
     private(set) var selectedSessionId: String?
 
-    /// Counts the times that a person picked a terminal, also one that was picked already.
+    /// Counts the times that a person picked a session, also one that was picked already.
     private(set) var picks = 0
     private(set) var stagedSessionIds: [String] = []
-    /// The room that the terminal tiles share, in points.
+    /// The room that the session tiles share, in points.
     @ObservationIgnored var tileRoom: CGSize?
-    /// The terminal whose tile asks now if it should close.
+    /// The session whose tile asks now if it should close.
     var closeRequest: String?
     /// No sheet or palette covers the stage.
     var stageTakesKeys = true
     /// A question that lets someone new in waits in a sheet on the window.
     var questionShown = false
-    /// The terminal whose canvas is open beside it. That terminal is alone on the stage.
+    /// The session whose canvas is open beside it. That session is alone on the stage.
     private(set) var canvasSessionId: String?
-    /// The canvas fills the stage, and its terminal waits in a capsule.
+    /// The canvas fills the stage, and its session waits in a capsule.
     var canvasWide = false
     var canvasWidth: CGFloat?
     private(set) var stageLayout: StageLayout = .single
@@ -75,7 +75,7 @@ final class WorkbenchState {
 
     var dismissedDeviceRequests: Set<String> = []
     var dismissedReset: String?
-    /// The terminals where the person dismissed the note that their agent, started by hand,
+    /// The sessions where the person dismissed the note that their agent, started by hand,
     /// does not see Kodosi.
     var notedOutside: Set<String> = []
     var dismissedNotes: [String: String] = [:]
@@ -125,7 +125,7 @@ final class WorkbenchState {
     /// The stage as the rules of the runtime keep it between two steps.
     @ObservationIgnored private var stage = Data()
     @ObservationIgnored private var saved: NSDictionary = [:]
-    /// The rules heard that the person uses the shown terminal, and nothing happened since.
+    /// The rules heard that the person uses the shown session, and nothing happened since.
     @ObservationIgnored private var keptShown = false
     @ObservationIgnored private var known: [String: RuntimeSession] = [:]
     @ObservationIgnored private var unfolding: Task<Void, Never>?
@@ -154,7 +154,7 @@ final class WorkbenchState {
         sidebarCollapsed ? .rail : dosiOpen ? .slot : .row
     }
 
-    /// The tile of the terminal shows its chat in place of its screen.
+    /// The tile of the session shows its chat in place of its screen.
     func showsChat(_ session: RuntimeSession) -> Bool {
         session.isConnected && session.shownFace == .chat
     }
@@ -184,7 +184,7 @@ final class WorkbenchState {
         step(["type": "select", "id": id])
     }
 
-    /// The person uses the terminal on the stage, so a terminal that comes back later does not take its place.
+    /// The person uses the session on the stage, so a session that comes back later does not take its place.
     func keepShown() {
         guard !keptShown else { return }
         step(["type": "keepShown"])
@@ -201,12 +201,12 @@ final class WorkbenchState {
         focusesDeviceCode = focusingCode
     }
 
-    /// Whether the stage takes the terminal: it is there, a place is free, or a terminal out of sight can make room.
+    /// Whether the stage takes the session: it is there, a place is free, or a session out of sight can make room.
     func hasRoom(for id: String) -> Bool {
         !step(showing(id), dry: true).contains { $0["type"] as? String == "full" }
     }
 
-    /// Opens the terminal on the stage and returns the terminal that made room for it.
+    /// Opens the session on the stage and returns the session that made room for it.
     @discardableResult
     func showSession(_ id: String, inProject projectId: String? = nil) -> String? {
         guard hasRoom(for: id) else { return nil }

@@ -192,6 +192,13 @@ Puoi rispondere o fermare l'agente direttamente dalla chat; se scrivi un testo p
 l'agente sta ponendo una domanda, gli indichi cosa fare in alternativa. Tutto ciò che fai in chat
 avviene anche nel terminale sottostante.
 
+Per inviare immagini con il tuo messaggio, incollale nel campo del messaggio, trascinale sulla chat
+oppure sceglile con il pulsante delle immagini su iPhone, iPad e Android. Kodosi le comprime prima
+di inviarle. Il pulsante di copia sotto la risposta che chiude un turno copia quella risposta così
+com'è scritta e, su un computer, lo stesso pulsante compare accanto a un tuo messaggio quando ci
+passi sopra con il puntatore. Su un telefono o un tablet, tieni premuto un messaggio qualsiasi,
+anche uno che aspetta ancora l'agente, per copiarlo.
+
 Nella chat, digita `@` per menzionare un altro dei tuoi agenti in esecuzione, così i due possono
 parlarsi: Kodosi dice all'agente della chat chi è e come scrivergli. Per passare il lavoro di un
 agente all'agente della chat, trascina la sessione di quell'agente sulla chat e scegli **Passa le

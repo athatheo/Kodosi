@@ -86,6 +86,8 @@ KPopover {
                 implicitHeight: rows.implicitHeight + 12
                 visible: root.listed
                 radius: KodosiTheme.radiusXl
+                Accessible.role: Accessible.List
+                Accessible.name: qsTr("My machines")
 
                 SelectionPill {
                     readonly property Item row: items.count > root.index ? items.itemAt(root.index) : null
@@ -120,15 +122,27 @@ KPopover {
                             readonly property bool selected: index === root.index
                             readonly property var power: modelData.power || ({})
 
+                            function go(step: int): void {
+                                const next = root.machines[row.index + step];
+                                if (!next)
+                                    return;
+                                root.shown = next.deviceId;
+                                items.itemAt(row.index + step).forceActiveFocus(Qt.TabFocusReason);
+                            }
+
                             Accessible.id: objectName
+                            Accessible.role: Accessible.ListItem
                             Accessible.name: modelData.label
                             Accessible.description: modelData.own === true ? "" : modelData.kind || ""
                             Accessible.selected: selected
+                            Accessible.onPressAction: row.clicked()
                             objectName: "panel.machines.machine." + modelData.deviceId
                             width: rows.width
                             height: 44
                             padding: 0
                             hoverEnabled: true
+                            Keys.onUpPressed: row.go(-1)
+                            Keys.onDownPressed: row.go(1)
 
                             contentItem: RowLayout {
                                 spacing: 10
@@ -136,7 +150,7 @@ KPopover {
                                 IconTile {
                                     Layout.leftMargin: 10
                                     iconName: "laptop"
-                                    tint: row.modelData.own === true ? KodosiTheme.accent : "#4f9bb0"
+                                    tint: row.modelData.own === true ? KodosiTheme.accent : KodosiTheme.tileTeal
                                     size: 26
                                 }
                                 PlainLabel {
@@ -165,6 +179,8 @@ KPopover {
                                 color: KodosiTheme.alpha(KodosiTheme.ink, !row.selected && row.hovered ? 0.06 : 0)
                             }
 
+                            KFocusIndicator { active: row.visualFocus }
+
                             onClicked: root.shown = modelData.deviceId
                         }
                     }
@@ -183,7 +199,7 @@ KPopover {
 
                     IconTile {
                         iconName: "laptop"
-                        tint: root.own ? KodosiTheme.accent : "#4f9bb0"
+                        tint: root.own ? KodosiTheme.accent : KodosiTheme.tileTeal
                         size: 44
                     }
                     ColumnLayout {
@@ -231,7 +247,7 @@ KPopover {
                         text: qsTr("Sleep…")
                         visible: !root.own && root.settles && !!root.power.deviceId && Models.Devices.localDeviceEnrolled
 
-                        onClicked: sleep.open()
+                        onClicked: sleep.ask(root.machine)
                     }
                 }
                 PlainLabel {
@@ -253,7 +269,7 @@ KPopover {
                     ListRow {
                         visible: root.keepAwake.length > 0
                         iconName: "sun"
-                        tint: "#d98a5f"
+                        tint: KodosiTheme.tileOrange
                         title: qsTr("Stay awake")
                         subtitle: root.keepAwake === "always" ? qsTr("On battery, only while agents work.") : ""
                         wholeSubtitle: true
@@ -279,15 +295,15 @@ KPopover {
                     ListRow {
                         visible: root.wake.length > 0
                         iconName: "alarm"
-                        tint: "#4f9bb0"
+                        tint: KodosiTheme.tileTeal
                         title: qsTr("Wake from sleep")
                         subtitle: root.wake === "blocked" ? root.power.note || "" : ""
                         wholeSubtitle: true
                         objectName: "panel.machines.wakes"
 
                         StatusSign {
-                            session: root.wake === "tested" ? ({ sign: "done", asks: true })
-                                : root.wake === "blocked" ? ({ sign: "failed", asks: true }) : null
+                            session: root.wake === "tested" ? ({ sign: "done", asks: true, signLabel: qsTr("Done") })
+                                : root.wake === "blocked" ? ({ sign: "failed", asks: true, signLabel: qsTr("Failed") }) : null
                         }
                         KButton {
                             Accessible.id: objectName
@@ -296,13 +312,13 @@ KPopover {
                             text: qsTr("Check…")
                             visible: root.power.canTest === true
 
-                            onClicked: testWake.open()
+                            onClicked: testWake.ask(root.machine)
                         }
                     }
                     ListRow {
                         visible: root.agents.length > 0
                         iconName: "agents"
-                        tint: "#5b82c9"
+                        tint: KodosiTheme.tileBlue
                         title: qsTr("Agents")
 
                         Repeater {
@@ -328,30 +344,44 @@ KPopover {
             }
         }
     }
-    KDialog {
-        id: sleep
+    // A question about one computer keeps that computer, as the list can lose it while the question
+    // is open and the sheet then shows this computer.
+    component MachineQuestion: KDialog {
+        property string deviceId: ""
+        property string label: ""
+
+        function ask(machine: var): void {
+            deviceId = machine.deviceId;
+            label = machine.label || "";
+            open();
+        }
 
         standardButtons: Dialog.Ok | Dialog.Cancel
-        title: qsTr("Put %1 to sleep?").arg(root.machine.label || "")
+    }
+    MachineQuestion {
+        id: sleep
+
+        readonly property var power: root.machines.find(entry => entry.deviceId === sleep.deviceId)?.power ?? ({})
+
+        title: qsTr("Put %1 to sleep?").arg(label)
         onOpened: standardButton(Dialog.Ok).text = qsTr("Sleep")
 
-        onAccepted: Models.Devices.sleep(root.machine.deviceId)
+        onAccepted: Models.Devices.sleep(deviceId)
 
         PlainLabel {
             width: 340
             color: KodosiTheme.inkMuted
-            text: [qsTr("Its sessions pause until it wakes."), root.power.sleepWarning || ""].filter(part => part.length > 0).join("\n\n")
+            text: [qsTr("Its sessions pause until it wakes."), sleep.power.sleepWarning || ""].filter(part => part.length > 0).join("\n\n")
             wrapMode: Text.WordWrap
         }
     }
-    KDialog {
+    MachineQuestion {
         id: testWake
 
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        title: qsTr("Check that %1 wakes from sleep?").arg(root.machine.label || "")
+        title: qsTr("Check that %1 wakes from sleep?").arg(label)
         onOpened: standardButton(Dialog.Ok).text = qsTr("Check")
 
-        onAccepted: Models.Devices.testWake(root.machine.deviceId)
+        onAccepted: Models.Devices.testWake(deviceId)
 
         PlainLabel {
             width: 340

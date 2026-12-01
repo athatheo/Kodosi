@@ -3,7 +3,7 @@ import KodosiDesign
 import SwiftUI
 
 extension View {
-    func newTerminalSheet(_ request: Binding<NewSessionRequest?>) -> some View {
+    func newSessionSheet(_ request: Binding<NewSessionRequest?>) -> some View {
         modifier(NewSessionPresenter(request: request))
     }
 }
@@ -19,11 +19,11 @@ private struct NewSessionPresenter: ViewModifier {
             .sheet(item: $request, onDismiss: openStarted) { request in
                 NewSessionSheet(request: request, online: model.account.computers.map(\.deviceId)) { started = $0 }
             }
-            .onChange(of: started.flatMap { model.terminals.session($0) } != nil) { openStarted() }
+            .onChange(of: started.flatMap { model.sessions.session($0) } != nil) { openStarted() }
     }
 
     private func openStarted() {
-        guard request == nil, let started, model.terminals.session(started) != nil else { return }
+        guard request == nil, let started, model.sessions.session(started) != nil else { return }
         self.started = nil
         openRoute(SessionRoute(sessionId: started))
     }
@@ -383,7 +383,7 @@ struct NewSessionSheet: View {
     private func start(_ launcher: LauncherState) {
         typing = false
         Task {
-            guard let id = await draft.start(in: launcher, on: model.terminals) else { return }
+            guard let id = await draft.start(in: launcher, on: model.sessions) else { return }
             made += 1
             started(id)
             dismiss()

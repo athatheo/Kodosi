@@ -145,8 +145,8 @@ FocusScope {
         enabled: root.chat.canWrite && root.chat.peers.length > 0
         objectName: root.objectName + ".drop"
 
-        onEntered: drag => drag.accepted = root.peer(drag.getDataAsString("application/x-kodosi-terminal")) !== null
-        onTerminalDropped: (id, at) => {
+        onEntered: drag => drag.accepted = root.peer(drag.getDataAsString("application/x-kodosi-session")) !== null
+        onSessionDropped: (id, at) => {
             dropMenu.target = root.peer(id)
             if (dropMenu.target)
                 Qt.callLater(() => dropMenu.popup(chatDrop, at.x, at.y))

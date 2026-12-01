@@ -1,7 +1,11 @@
 # Kodosi fonts
 
 Both fonts carry the Kodosi icons of `clients/icons/svg` in the Private Use Area, from U+E400, with
-the same code point for each icon. An icon changes in the fonts only when the font is built again.
+the same code point for each icon. The fonts do not follow a change of an icon by themselves. A
+program outside this repository, which needs fontTools, builds both fonts again from
+`clients/icons/svg`: it keeps each icon's code point and gives a new icon the first free one. Commit
+both new fonts, then run the Apple apps' `generate-icons.py`, which copies Kodosi NF into them; the
+Mac and iPhone checks fail until that copy matches.
 
 - `KodosiNF-Heavy.otf` is Kodosi NF: the Kodosi capitals, Greek capitals and digits, drawn from the
   wordmark and the logo's K. The apps set people's initials in it.

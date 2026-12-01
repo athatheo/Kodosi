@@ -107,6 +107,32 @@ public sealed class DeviceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task StartingFreshDropsThePersonsNotesAndDosisConversationSoThatTheNewIdentityMakesThemAgain()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var clock = new ManualClock();
+        var devices = new DeviceService(store.Db, store.Connections, store.DeviceSessions, clock, store.Plans);
+        var owner = await store.UserAsync("owner");
+        var other = await store.UserAsync("other");
+        Guid notes = Guid.CreateVersion7(), dosi = Guid.CreateVersion7(), shared = Guid.CreateVersion7(), theirs = Guid.CreateVersion7();
+        await store.Projects.CreateAsync(owner.User.Id, new(notes, "Notes", Notes: true), ct);
+        await store.Projects.CreateAsync(owner.User.Id, new(dosi, "Dosi", Dosi: true), ct);
+        await store.Projects.CreateAsync(owner.User.Id, new(shared, "Launch"), ct);
+        await store.Projects.CreateAsync(other.User.Id, new(theirs, "Notes", Notes: true), ct);
+        await store.KeyProjectAsync(notes);
+        var fresh = new DeviceFixture(owner.User.Id, "fresh-device");
+        await devices.RequestResetAsync(owner.User.Id, Asking(fresh), clock.GetUtcNow().AddMinutes(-1), ct);
+        clock.Advance(DeviceService.ResetWait);
+        await devices.EnrollAsync(owner.User.Id, FirstDevice(devices, fresh, clock.GetUtcNow()), ct);
+        store.Db.ChangeTracker.Clear();
+        Assert.Equal(new[] { shared, theirs }.Order(), (await store.Db.Projects.Select(x => x.Id).ToListAsync(ct)).Order());
+        Assert.False(await store.Db.ProjectKeyStates.AnyAsync(x => x.ProjectId == notes, ct));
+        await store.Projects.CreateAsync(owner.User.Id, new(Guid.CreateVersion7(), "Notes", Notes: true), ct);
+        await store.Projects.CreateAsync(owner.User.Id, new(Guid.CreateVersion7(), "Dosi", Dosi: true), ct);
+    }
+
+    [Fact]
     public async Task ADeviceStopsStartingFreshAndTheFirstDeviceOfAnAccountRegistersAtOnce()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -42,43 +42,43 @@ class SessionNotificationsTest {
         val receiver = SessionNotifications(application, preferences)
         receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1"))
 
-        val notification = terminal(review.id)!!
+        val notification = posted(review.id)!!
         assertEquals("Review", notification.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(notification.extras.getString(Notification.EXTRA_TEXT)!!.contains("Work computer"))
         assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
         val target = shadowOf(notification.contentIntent).savedIntent
         assertEquals("ana", target.getStringExtra(SessionNotifications.ACCOUNT))
-        assertEquals(review.id, target.getStringExtra(SessionNotifications.TERMINAL))
+        assertEquals(review.id, target.getStringExtra(SessionNotifications.SESSION))
         receiver.showing(review.id)
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
     @Test
-    fun eachListPostsOnlyNewOrChangedTerminalsAndTakesBackTheOthers() {
+    fun eachListPostsOnlyNewOrChangedSessionsAndTakesBackTheOthers() {
         val receiver = signedIn()
         receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1 ${build.id}:codex:done::0"))
-        val waiting = terminal(review.id)!!
-        val done = terminal(build.id)!!
+        val waiting = posted(review.id)!!
+        val done = posted(build.id)!!
 
         receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:0 ${build.id}:codex:error::0"))
-        assertSame(waiting, terminal(review.id))
-        assertNotSame(done, terminal(build.id))
+        assertSame(waiting, posted(review.id))
+        assertNotSame(done, posted(build.id))
 
         receiver.receive(PushedSession.list("${review.id}:claude:blocked:question:1"))
-        assertNotSame(waiting, terminal(review.id))
-        assertNull(terminal(build.id))
+        assertNotSame(waiting, posted(review.id))
+        assertNull(posted(build.id))
 
         receiver.receive(PushedSession.list(""))
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
     @Test
-    fun aTerminalThatIsSeenElsewhereOrGoneLosesItsNotification() {
+    fun aSessionThatIsSeenElsewhereOrGoneLosesItsNotification() {
         val receiver = signedIn(review.copy(attention = true), build.copy(attention = true))
         receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1 ${build.id}:claude:done::0"))
 
         receiver.observe(listOf(review, build.copy(attention = true)), "ana")
-        assertNull(terminal(review.id))
+        assertNull(posted(review.id))
         receiver.observe(listOf(review), "ana")
         assertTrue(manager.activeNotifications.isEmpty())
     }
@@ -92,16 +92,16 @@ class SessionNotificationsTest {
 
         preferences.update { it.copy(notifications = true, lock = true) }
         receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1"))
-        assertEquals(Notification.VISIBILITY_SECRET, terminal(review.id)!!.visibility)
+        assertEquals(Notification.VISIBILITY_SECRET, posted(review.id)!!.visibility)
     }
 
     @Test
-    fun changingAccountsCannotReuseThePreviousPersonsTerminalNames() {
+    fun changingAccountsCannotReuseThePreviousPersonsSessionNames() {
         val receiver = signedIn()
         receiver.account("bob")
         receiver.receive(PushedSession.list("${review.id}:claude:blocked:permission:1"))
 
-        val notification = terminal(review.id)!!
+        val notification = posted(review.id)!!
         assertEquals(
             application.getString(R.string.session_notification_title),
             notification.extras.getString(Notification.EXTRA_TITLE)
@@ -118,7 +118,7 @@ class SessionNotificationsTest {
         it.observe(sessions.toList().ifEmpty { listOf(review, build) }, "ana")
     }
 
-    private fun terminal(id: String): Notification? =
+    private fun posted(id: String): Notification? =
         manager.activeNotifications.firstOrNull { it.tag == id && !it.notification.isSummary }?.notification
 
     private fun session(id: String, name: String, computer: String, computerName: String) = RuntimeSession(

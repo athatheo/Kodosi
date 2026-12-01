@@ -7,11 +7,13 @@ Run it after an icon changes, and after a change of the names below:
 
 from __future__ import annotations
 
-import re
+import sys
 from pathlib import Path
 
 ANDROID = Path(__file__).resolve().parent.parent
-ICONS = ANDROID.parent / "icons" / "svg"
+sys.path.insert(0, str(ANDROID.parent / "icons"))
+import icons
+
 MAIN = ANDROID / "app" / "src" / "main"
 SYMBOLS_FILE = MAIN / "java" / "com" / "kodosi" / "mobile" / "ui" / "AppSymbol.kt"
 NOTIFICATION_FILE = MAIN / "res" / "drawable" / "ic_notification.xml"
@@ -105,21 +107,7 @@ SYMBOLS = {
     "PLACE_MORE": "place.more",
 }
 NOTIFICATION = "terminal.fill"
-
-OUTLINE = re.compile(
-    r'<svg xmlns="http://www\.w3\.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">'
-    r'<path d="([MLHVCQZ0-9. -]+)" fill="#[0-9A-F]{6}"/></svg>\s*'
-)
 LINE_LENGTH = 120
-
-
-def outline(icon: str) -> str:
-    """The one outline of an icon. An icon with another shape of file needs a change here first."""
-    path = ICONS / f"{icon}.svg"
-    found = OUTLINE.fullmatch(path.read_text(encoding="utf-8"))
-    if not found:
-        raise SystemExit(f"{path} is not one filled path on the 24-point grid.")
-    return found.group(1)
 
 
 def literal(data: str, indent: int) -> str:
@@ -131,10 +119,9 @@ def literal(data: str, indent: int) -> str:
 
 
 def entry(name: str, icon: str) -> str:
-    forms = [outline(icon)]
-    solid = ICONS / f"{icon}.fill.svg"
-    if solid.exists() and outline(f"{icon}.fill") != forms[0]:
-        forms.append(outline(f"{icon}.fill"))
+    forms = [icons.outline(icon)]
+    if not icon.startswith(icons.PLACE) and icons.outline(f"{icon}{icons.SOLID}") != forms[0]:
+        forms.append(icons.outline(f"{icon}{icons.SOLID}"))
     short = f'    {name}("{forms[0]}")'
     if len(forms) == 1 and len(short) < LINE_LENGTH:
         return short
@@ -142,6 +129,8 @@ def entry(name: str, icon: str) -> str:
 
 
 def symbols() -> str:
+    if missing := sorted(set(SYMBOLS.values()) - set(icons.names())):
+        raise SystemExit(f"These icons of AppSymbol are not in clients/icons/svg: {', '.join(missing)}")
     entries = ",\n".join(entry(name, icon) for name, icon in SYMBOLS.items())
     return f"""// {HOW}
 package com.kodosi.mobile.ui
@@ -166,15 +155,10 @@ def notification() -> str:
     android:viewportHeight="24">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="{outline(NOTIFICATION)}" />
+        android:pathData="{icons.outline(NOTIFICATION)}" />
 </vector>
 """
 
 
-def main() -> None:
-    SYMBOLS_FILE.write_text(symbols(), encoding="utf-8")
-    NOTIFICATION_FILE.write_text(notification(), encoding="utf-8")
-
-
 if __name__ == "__main__":
-    main()
+    icons.publish(__doc__, {SYMBOLS_FILE: symbols().encode(), NOTIFICATION_FILE: notification().encode()})

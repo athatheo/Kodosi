@@ -3006,6 +3006,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>Seine Sessions pausieren, bis er wieder aufwacht.</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>Fertig</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Fehlgeschlagen</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -3328,12 +3336,12 @@
         <translation>Freunde hinzufügen</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>Unterhaltung ausblenden</translation>
+        <source>Hide chat</source>
+        <translation>Chat ausblenden</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>Unterhaltung anzeigen</translation>
+        <source>Show chat</source>
+        <translation>Chat anzeigen</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3419,8 +3427,8 @@
         <translation>Erneut versuchen</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>Größe der Unterhaltung ändern</translation>
+        <source>Resize chat</source>
+        <translation>Größe des Chats ändern</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3459,19 +3467,19 @@
         <translation>Verlassen</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Kodosi löscht die Unterhaltung und die Aufgaben für alle. Die Sessions laufen weiter.</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi löscht den Chat und die Aufgaben für alle. Die Sessions laufen weiter.</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>Du verlierst seine Sessions, die Unterhaltung und die Aufgaben.</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>Du verlierst seine Sessions, den Chat und die Aufgaben.</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>Unterhaltung</translation>
+        <source>Chat</source>
+        <translation>Chat</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3498,8 +3506,8 @@
         <translation>Chat leeren…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>Die Unterhaltung wurde nicht geladen</translation>
+        <source>The chat did not load</source>
+        <translation>Der Chat wurde nicht geladen</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4131,6 +4139,21 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>Die Session läuft weiter. Der Eigentümer kann sie erneut mit dir teilen.</translation>
+    </message>
+</context>
+<context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>Zeilenhöhe der Sessions ändern</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>Spaltenbreite der Sessions ändern</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1 Prozent</translation>
     </message>
 </context>
 <context>
@@ -4785,21 +4808,6 @@
     </message>
 </context>
 <context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>Zeilenhöhe der Terminals ändern</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>Spaltenbreite der Terminals ändern</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>%1 Prozent</translation>
-    </message>
-</context>
-<context>
     <name>TerminalSettings</name>
     <message>
         <source>Welcome back. What are we building?</source>
@@ -5164,6 +5172,13 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi konnte kein neues Konto anfragen.</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::AgentPictures</name>
+    <message>
+        <source>Kodosi cannot read this picture.</source>
+        <translation>Kodosi kann dieses Bild nicht lesen.</translation>
     </message>
 </context>
 <context>
@@ -5581,10 +5596,6 @@
         <translation>Diese Session ist nicht mehr verfügbar.</translation>
     </message>
     <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>Sechs Sessions sind offen. Minimiere eine, um eine weitere zu öffnen.</translation>
-    </message>
-    <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
         <translation>Verwende einen Namen mit 1 bis 128 UTF-8-Bytes.</translation>
     </message>
@@ -5663,12 +5674,8 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>Kodosi cannot read this picture.</source>
-        <translation>Kodosi kann dieses Bild nicht lesen.</translation>
-    </message>
-    <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>Eine Nachricht nimmt bis zu 8 Bilder mit zusammen 32 MB.</translation>
+        <source>A message takes up to %1 pictures, %2 MB in all.</source>
+        <translation>Eine Nachricht nimmt bis zu %1 Bilder mit zusammen %2 MB.</translation>
     </message>
     <message>
         <source>Approve</source>
@@ -5876,10 +5883,6 @@
     <message>
         <source>The terminal input queue is full, so Kodosi did not take the input.</source>
         <translation>Die Eingabewarteschlange des Terminals ist voll, darum hat Kodosi die Eingabe nicht angenommen.</translation>
-    </message>
-    <message>
-        <source>Kodosi could not keep the picture to paste it.</source>
-        <translation>Kodosi konnte das Bild zum Einfügen nicht behalten.</translation>
     </message>
     <message>
         <source>Kodosi could not open the link.</source>

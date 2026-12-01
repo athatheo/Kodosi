@@ -153,8 +153,11 @@ nicht, wie deine Computer aufwachen: Ihre Netzwerkadressen und Aufweck-Einstellu
 Ende-zu-Ende-verschlüsselt zwischen deinen eigenen Geräten hin und her.
 
 Deine Notizen werden wie Projektinhalte gespeichert: Deine Geräte verschlüsseln und signieren sie,
-und das Backend bewahrt nur den Chiffretext auf. Wenn du dein Konto löschst, werden auch sie
-gelöscht.
+und das Backend bewahrt nur den Chiffretext auf. Es kann dennoch erkennen, für welche Wochen es
+Notizen gibt, wie viel jede Woche oder Seite enthält und wann sich das ändert, aber nicht, was darin
+steht. Wenn du dein Konto löschst, werden auch sie gelöscht. Legst du eine neue Identität an, löscht
+das Backend sie ebenfalls, und jedes Gerät, das du erneut genehmigst, bringt die Notizen zurück, die
+es behalten hat.
 
 Mobile Push-Mitteilungen laufen über APNs von Apple oder FCM von Google. Diese Anbieter sehen die
 IDs von wartenden, fertigen oder fehlgeschlagenen Sessions sowie deren Agent-Typ und Status,

@@ -91,7 +91,7 @@ public final class ProjectStore {
         details.values.lazy.flatMap(\.members).first { $0.userId == userId }
     }
 
-    /// The members whose terminals in the project this person gets only as their friend.
+    /// The members whose sessions in the project this person gets only as their friend.
     public func friendOnly(in projectId: String) -> [ProjectMemberEntry] {
         (details[projectId]?.members ?? []).filter { $0.friendOnlyTerminals > 0 }
     }

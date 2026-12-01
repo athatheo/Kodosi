@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ProjectsScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit) {
     val state by model.projects.state.collectAsStateWithLifecycle()
-    val terminals by model.terminals.state.collectAsStateWithLifecycle()
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -124,7 +124,7 @@ fun ProjectsScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
             items(state.projects, key = { it.id }) { project ->
                 ProjectCard(
                     project,
-                    terminals.sessions.filter { it.projectId == project.id },
+                    catalog.sessions.filter { it.projectId == project.id },
                     state.snapshots[project.id],
                     project.ownerUserId == account.userId,
                     project.unread || project.id in state.unread,

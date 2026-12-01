@@ -359,7 +359,6 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
         { QStringLiteral("progress"), s->working ? s->programProgress : -1 },
         { QStringLiteral("sign"), sign(session) }, { QStringLiteral("signLabel"), signLabel(session) },
         { QStringLiteral("asks"), s->waiting == QStringLiteral("blocked") },
-        { QStringLiteral("atPrompt"), local && p.canControl && session.prompt },
         { QStringLiteral("folderName"), folderName(s->workingDirectory) },
         { QStringLiteral("hostLabel"), local ? tr("This computer") : computerOf(*s) },
         { QStringLiteral("ownerUserId"), s->ownerUserId },
@@ -453,10 +452,6 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
     s.programSettings = *settings;
     s.programPending = *pending;
     s.programLive = *live;
-    const auto prompt = o.value(QStringLiteral("prompt"));
-    if (!prompt.isUndefined() && !prompt.isBool())
-        return std::nullopt;
-    s.prompt = prompt.toBool();
     const auto repository = o.value(QStringLiteral("repository"));
     if (!repository.isUndefined() && !repository.isBool())
         return std::nullopt;
@@ -793,7 +788,7 @@ bool SessionCatalogModel::samePresentation(const QVector<Session>& before, const
 {
     return std::ranges::equal(before, after, [this](const Session& left, const Session& right) {
         return left.id == right.id && left.incarnationId == right.incarnationId && left.repository == right.repository
-            && left.prompt == right.prompt && fields(left) == fields(right);
+            && fields(left) == fields(right);
     });
 }
 

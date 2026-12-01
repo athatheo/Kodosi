@@ -195,6 +195,13 @@ des boutons cliquables. Vous pouvez répondre à l'agent ou l'arrêter directeme
 si vous saisissez un texte libre pendant qu'il pose une question, cela lui indique quoi faire à la
 place. Tout ce que vous faites dans le chat se répercute aussi dans le terminal sous-jacent.
 
+Pour envoyer des images avec votre message, collez-les dans le champ de message, déposez-les sur le
+chat ou choisissez-les avec le bouton d'image sur iPhone, iPad et Android. Kodosi les compresse
+avant de les envoyer. Le bouton de copie sous la réponse qui termine un tour copie cette réponse
+telle qu'elle a été écrite et, sur un ordinateur, le même bouton apparaît à côté d'un de vos
+messages quand vous le survolez. Sur un téléphone ou une tablette, maintenez le doigt sur
+n'importe quel message, même un message qui attend encore l'agent, pour le copier.
+
 Dans le chat, tapez `@` pour mentionner un autre de vos agents en cours d'exécution afin que les
 deux puissent se parler : Kodosi indique à l'agent du chat de qui il s'agit et comment lui écrire.
 Pour transmettre le travail d'un agent à l'agent du chat, faites glisser la session de cet agent

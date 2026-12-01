@@ -1,4 +1,5 @@
 import QtQuick
+import Kodosi.Models 1.0 as Models
 
 Text {
     id: root
@@ -10,7 +11,7 @@ Text {
     width: circle * 0.7
     horizontalAlignment: Text.AlignHCenter
     textFormat: Text.PlainText
-    font.family: "Kodosi NF"
+    font.family: Models.Appearance.initialsFamily
     font.weight: Font.ExtraBold
     font.pixelSize: Math.round(circle * 0.31 / capitals)
     fontSizeMode: Text.HorizontalFit

@@ -154,7 +154,7 @@ struct PeopleHome: View {
             ListHeader(title: "Friends", count: people.friends.count)
                 .cardRow(top: 14, bottom: 2)
             ForEach(people.friends) { friend in
-                FriendListItem(friend: friend, terminals: model.terminals.sessions.filter { $0.ownerUserId == friend.userId && !$0.hidden })
+                FriendListItem(friend: friend, sessions: model.sessions.entries.filter { $0.ownerUserId == friend.userId && !$0.hidden })
                     .cardRow(top: 6, bottom: 6)
             }
         }
@@ -204,7 +204,7 @@ private struct FriendListItem: View {
     @Environment(\.openRoute) private var openRoute
     @State private var confirmingRemoval = false
     let friend: FriendEntry
-    let terminals: [RuntimeSession]
+    let sessions: [RuntimeSession]
 
     private var people: PeopleStore {
         model.people
@@ -215,7 +215,7 @@ private struct FriendListItem: View {
     }
 
     var body: some View {
-        FriendCard(friend: friend, shared: terminals, open: open) {
+        FriendCard(friend: friend, shared: sessions, open: open) {
             if people.isBusy(friend.handle) {
                 Spinner(size: 14).transition(.opacity)
             } else {

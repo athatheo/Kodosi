@@ -85,7 +85,6 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let programLive: AgentLive?
     /// A change of the agent in front that waits for the end of its turn.
     public let programPending: AgentSettings?
-    public let prompt: Bool?
     public let repository: Bool?
     public let programStatus: ProgramStatus?
     public let working: Bool
@@ -130,10 +129,6 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let attention: Bool
     private let unread: Bool?
     public let hidden: Bool
-
-    public var atPrompt: Bool {
-        kind == .local && canControl && prompt == true
-    }
 
     public var terminalLook: TerminalLook {
         look ?? .dark

@@ -1374,7 +1374,7 @@ impl BackendClient {
             if current.shared_with.iter().cloned().collect::<BTreeSet<_>>() == users { return Ok(current); }
             if !users.is_subset(&previous) && (current.authorization_revision != publication.dto.read().await.authorization_revision
                 || current.shared_with.iter().cloned().collect::<BTreeSet<_>>() != previous) {
-                return Err(Error::Backend { status: 409, message: text!("The sharing of this session changed. Refresh before you add people.") });
+                return Err(Error::Backend { status: 409, message: text!("The sharing of this session changed. Refresh before you add people."), limit: None });
             }
             self.inner.http.device::<SessionDto>(Method::PUT,&format!("api/sessions/{id}/members"),&credentials,Some(json!({"incarnationId":incarnation,"expectedRevision":current.authorization_revision,"userIds":users}))).await
         }.await;

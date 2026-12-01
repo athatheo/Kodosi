@@ -4,15 +4,15 @@ import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.sessions.ProgramStatus
 import kotlin.uuid.Uuid
 
-data class PushedSession(val terminal: String, val agent: AgentKind, val status: ProgramStatus, val sound: Boolean) {
+data class PushedSession(val session: String, val agent: AgentKind, val status: ProgramStatus, val sound: Boolean) {
     companion object {
-        fun list(text: String): List<PushedSession> = text.split(' ').mapNotNull(::entry).distinctBy { it.terminal }
+        fun list(text: String): List<PushedSession> = text.split(' ').mapNotNull(::entry).distinctBy { it.session }
 
         private fun entry(text: String): PushedSession? {
             val parts = text.split(':')
             if (parts.size != 5) return null
-            val (terminal, agent, state, kind, sound) = parts
-            if (Uuid.parseHexDashOrNull(terminal) == null) return null
+            val (session, agent, state, kind, sound) = parts
+            if (Uuid.parseHexDashOrNull(session) == null) return null
             val status = ProgramStatus(
                 when (state) {
                     "blocked" -> ProgramStatus.State.BLOCKED
@@ -27,7 +27,7 @@ data class PushedSession(val terminal: String, val agent: AgentKind, val status:
                     else -> null
                 }
             )
-            return PushedSession(terminal, AgentKind.of(agent), status, sound == "1")
+            return PushedSession(session, AgentKind.of(agent), status, sound == "1")
         }
     }
 }

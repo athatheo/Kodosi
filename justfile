@@ -296,7 +296,7 @@ apple-strings-sync:
 mac-build:
     just --justfile clients/macos/justfile build
 
-# Lint and test the Mac app and check its translations.
+# Lint and test the Mac app and check its icons and translations.
 [group('mac')]
 mac-check: (turn "--justfile clients/macos/justfile check")
 
@@ -309,7 +309,7 @@ mac-release-build: (turn "--justfile clients/macos/justfile release-build")
 ios-build:
     just --justfile clients/ios/justfile build
 
-# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its translations.
+# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its icons and translations.
 [group('ios')]
 ios-check: (turn "ios-rust-lint") (turn "--justfile clients/ios/justfile check")
 
@@ -379,7 +379,7 @@ android-test:
 android-device-test:
     just --justfile clients/android/justfile device-test
 
-# Lint the runtime for Android, lint and test the Android app, build it, then check its translations.
+# Lint the runtime for Android, lint and test the Android app, build it, then check its icons and translations.
 [group('android')]
 android-check: (turn "android-rust-lint") (turn "--justfile clients/android/justfile check")
 
@@ -388,7 +388,7 @@ android-check: (turn "android-rust-lint") (turn "--justfile clients/android/just
 linux-build:
     just --justfile clients/qt/justfile build
 
-# Lint and test the Linux app and check its dependency pins and license evidence.
+# Lint and test the Linux app and check its icons, dependency pins and license evidence.
 [group('linux')]
 [linux]
 linux-check: (turn "--justfile clients/qt/justfile check")

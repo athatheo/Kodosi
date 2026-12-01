@@ -143,7 +143,7 @@ QString ChatWords::mode(const QString& mode)
 QString ChatWords::modeIcon(const QString& mode)
 {
     static const QHash<QString, QString> icons { { QStringLiteral("ask"), QStringLiteral("ask") },
-        { QStringLiteral("auto"), QStringLiteral("agent") }, { QStringLiteral("unrestricted"), QStringLiteral("bolt") },
+        { QStringLiteral("auto"), QStringLiteral("wand") }, { QStringLiteral("unrestricted"), QStringLiteral("unrestricted") },
         { QStringLiteral("edits"), QStringLiteral("edit") }, { QStringLiteral("plan"), icon(QStringLiteral("plan")) },
         { QStringLiteral("rules"), QStringLiteral("lock") } };
     return icons.value(mode);

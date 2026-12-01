@@ -46,7 +46,6 @@ public:
         QString placeKind;
         QString placeName;
         bool root = false;
-        bool prompt = false;
         bool repository = false;
         QStringList connectedUsers;
         QString kind;

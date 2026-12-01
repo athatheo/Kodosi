@@ -26,6 +26,8 @@
     <string name="feature_answer_title">물어보면 답하기</string>
     <string name="feature_follow_detail">사용하는 모든 컴퓨터의 실시간 세션.</string>
     <string name="feature_follow_title">에이전트 지켜보기</string>
+    <string name="feature_projects_detail">팀과 대화하고, 세션을 공유하고, 작업을 관리하세요.</string>
+    <string name="feature_projects_title">프로젝트에서 작업하기</string>
     <string name="host_offline">%1$s 오프라인</string>
     <string name="key_control">Control</string>
     <string name="key_down">아래쪽 화살표</string>
@@ -99,6 +101,9 @@
     <string name="my_machines">내 컴퓨터</string>
     <string name="next_to_sessions">세션 옆</string>
     <string name="bar_no_place">없음</string>
+    <string name="bar_key">%1$d번째 버튼</string>
+    <string name="bar_last_key">마지막 버튼</string>
+    <string name="show_places">섹션 보기</string>
     <string name="new_session">새 세션</string>
     <string name="new_project">새 프로젝트</string>
     <string name="new_task">새 작업</string>
@@ -117,7 +122,6 @@
     <string name="refresh">새로고침</string>
     <string name="more">더 보기</string>
     <string name="create">만들기</string>
-    <string name="conversation">대화</string>
     <string name="tasks">작업</string>
     <string name="repositories">저장소</string>
     <string name="project_info">프로젝트 정보</string>
@@ -133,7 +137,7 @@
     <string name="leave_project_message">이 프로젝트에 다시 참여하려면 초대가 필요합니다.</string>
     <string name="project_unavailable">이 프로젝트는 더 이상 사용할 수 없습니다.</string>
     <string name="projects_empty_title">내 프로젝트</string>
-    <string name="projects_empty_message">대화, 작업, 세션을 한곳에서.</string>
+    <string name="projects_empty_message">채팅, 작업, 세션을 한곳에서.</string>
     <string name="projects_truncated">더 많은 프로젝트가 있습니다. 새로고침하여 최신 프로젝트를 확인하세요.</string>
     <string name="invitations">초대</string>
     <string name="accept">수락…</string>
@@ -289,7 +293,7 @@
     <string name="effort">추론 수준</string>
     <string name="first_prompt">첫 프롬프트</string>
     <string name="type_task">작업 입력</string>
-    <string name="open_session">터미널 열기</string>
+    <string name="open_terminal">터미널 열기</string>
     <string name="start_agent">%1$s 시작</string>
     <string name="no_computer">컴퓨터에서 Kodosi를 여세요</string>
     <string name="no_computer_message">세션은 컴퓨터에서 실행됩니다. 이 기기로 상태를 확인하고 제어할 수 있습니다.</string>
@@ -606,8 +610,10 @@
     <string name="chat_reads_after_turn">%1$s이(가) 지금 차례가 끝나면 이 메시지를 읽어요.</string>
     <string name="chat_add_picture">이미지 추가</string>
     <string name="chat_picture">이미지</string>
-    <string name="chat_picture_unreadable">Kodosi가 이 이미지를 읽을 수 없어요.</string>
-    <string name="chat_pictures_too_many">한 메시지에는 이미지를 8개까지, 모두 합쳐 32MB까지 넣을 수 있어요.</string>
+    <string name="picture_unreadable">Kodosi가 이 이미지를 읽을 수 없어요.</string>
+    <plurals name="chat_pictures_too_many">
+        <item quantity="other">한 메시지에는 이미지를 %1$d개까지, 모두 합쳐 %2$dMB까지 넣을 수 있어요.</item>
+    </plurals>
     <string name="chat_waiting_for">%1$s을(를) 기다리는 중</string>
     <string name="chat_needs_terminal_view">터미널 보기가 필요한 명령</string>
     <string name="chat_find_setting">설정 찾기</string>

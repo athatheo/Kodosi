@@ -222,11 +222,11 @@ the host through their native extension or server protocol:
 - Copilot CLI loads a Node extension from Kodosi's plugin (passed on Copilot's launch command)
   that connects to the host socket, or to a named pipe on Windows because Node doesn't support
   Unix domain sockets there.
-- Antigravity CLI's terminal app has no extension interface, so `kodosi acp -- agy acp` launches
-  the user's own Antigravity ACP server in the terminal's folder and environment, speaks the
-  Agent Client Protocol to it like an editor, and relays events to the host socket. Kodosi does
-  not start this chat itself because Google does not support embedding `agy` inside
-  another application on personal plans.
+- Antigravity CLI's terminal app has no extension interface. Kodosi keeps a chat for it in which
+  `kodosi acp -- agy acp` launches the user's own Antigravity ACP server in the session's folder
+  and environment, speaks the Agent Client Protocol to it like an editor, and relays events to the
+  host socket, but this chat is switched off: Google does not support embedding `agy` inside
+  another application on personal plans, so Antigravity CLI works in the terminal view.
 
 The host turns these reports into structured chat state: user messages, agent replies, tool calls,
 pending questions, the agent's task list, and conversation metadata. Replies, answers, and stops
@@ -241,31 +241,48 @@ CLI take it into the running turn and read it before their next step. Claude Cod
 prompt into its own queue while it works, which its terminal shows, and gives the queued prompts to
 the model when the turn ends, while a prompt typed in its terminal joins the turn at the next step.
 
-The pictures of a message come with it from the app, and the session's computer keeps them as
-files for as long as its host runs. Codex and Copilot CLI get the files as their own picture input,
-and Antigravity CLI gets the pictures in the prompt where its ACP server takes images. Claude Code
-takes only text from a plugin, so the message names each file in a line from Kodosi, and Claude
-Code reads the picture with its Read tool.
+The pictures of a message come with it from the app, and a picture pasted into a terminal goes to
+its agent the same way. Only the apps have the codecs of the pictures that people take, such as
+HEIC, so each app makes a picture ready for an agent by one rule of the runtime, which it reads
+through the runtime's library: a picture in a format and a size that every agent reads, and that its
+EXIF does not turn, goes as it is, and any other is encoded again, upright, as small as the agents'
+vision reads it and within the bytes that the runtime keeps for one. The app reads and encodes
+pictures off its main thread and hands the runtime their files. The runtime takes the metadata out
+of every picture, such as where a photo was taken, before it leaves the computer. It keeps only the
+EXIF orientation of a picture that reaches it on its side without an app, such as a photo pasted
+with `kodosi session picture <session> <file>`. The chat answers each message: the app clears a
+message from its composer only once the chat took it, and otherwise says why. The runtime waits for
+the answer as long as the pictures take to upload. The app keeps one id with a draft while it sends
+the draft again unchanged, and the chat remembers the ids of the messages that it took, so that a
+message that may have arrived and is sent again reaches the agent once. The session's computer saves
+the pictures once the chat takes the message and keeps them as files for as long as its host runs.
+Codex and Copilot CLI get the files as their own picture input. Claude Code takes only text from a
+plugin, so the message names each file in a line from Kodosi, and Claude Code reads the picture
+with its Read tool.
 
 Each chat also lists the agents of the other sessions that its agent can reach, as its host's
 session list has them. A message that names one with `@` reaches the agent as the person wrote it,
 followed by one short Kodosi line for each named agent: its agent kind and the command that shows
 its details. A hand-off asks the agent to continue another agent's work and to read that agent's
 conversation with `kodosi session read <session> --conversation`, which takes it from the other
-session's chat without a message to its agent. The host reads its own lines back out of the agent's
-record, so the chat shows the person's words, the named agents and the pictures apart, also after a
-restart.
+session's chat without a message to its agent, with the files of its pictures when that session runs
+on the same computer. The host reads its own lines back out of the agent's record, so the chat shows
+the person's words, the named agents and the pictures apart, also after a restart.
 
-The host also reports which view an agent primarily runs in (terminal vs. chat, such as
-Antigravity ACP chat, switching back to terminal while waiting for sign-in). Clients open on that
-default view, and a user's manual toggle sticks unless the agent explicitly signals a view change
-(for example, switching back to the terminal for sign-in). Each device's runtime keeps its own
-toggles and tells its client which view to show, so the rule is the same in every client.
+The host also reports which view an agent primarily runs in: the terminal, or the chat for an agent
+whose chat is a session of its own, which switches back to the terminal while it waits for sign-in.
+Clients open on that default view, and a user's manual toggle sticks unless the agent explicitly
+signals a view change (for example, switching back to the terminal for sign-in). Each device's
+runtime keeps its own toggles and tells its client which view to show, so the rule is the same in
+every client.
 
-An agent writes its answers in Markdown. Each device's runtime reads the words into the blocks that
-a client draws (paragraphs, headings, the items of lists, quotes, code and tables) and finds the
-web addresses and the paths of files in them. A client only draws the blocks with its own text and
-layout, so an answer has the same structure in every client.
+An agent writes its answers, and its helpers their words, in Markdown. Each device's runtime reads
+the words into the blocks that a client draws (paragraphs, headings, the items of lists, quotes,
+code and tables) and finds the web addresses and the paths of files in them. A client only draws
+the blocks with its own text and layout, so an answer has the same structure in every client, and a
+link in it opens the same item of the session's canvas, which the runtime also decides. The words
+come from anyone, so the runtime gives a client no more blocks, styles and characters than it can
+draw at once, and the words after them as plain words.
 
 Chat never reads the terminal screen or synthesizes keystrokes, so terminal UI changes in an agent
 don't break it. Every event field is optional, and agents without chat hooks still work normally in
@@ -274,9 +291,11 @@ terminal's encrypted channel, syncing an initial snapshot followed by incrementa
 
 ## Canvas
 
-The host manages each session's canvas: files shown by the agent, its shared browser, and on a Mac
-that shares it, the computer's screen. The canvas manifest syncs with session state to local clients and over the encrypted terminal channel
-to remote devices. Reading and adding files travel over the same encrypted channel.
+The host manages each session's canvas: files shown by the agent, its shared browser, and, on a
+computer that shares it, its screen. The canvas manifest syncs with session state to local clients and over the encrypted terminal channel
+to remote devices. It also names the host's home folder, so that a path from the home in the
+session's chat opens its file on the canvas from every device. Reading and adding files travel over
+the same encrypted channel.
 
 A session on a Git branch of its own counts the lines its branch changed since the branch started,
 including new files that Git does not track yet, and shows the diff on its canvas when someone asks
@@ -481,13 +500,18 @@ belong to. A unit is an encrypted, signed item in that project, replaced under t
 compare-and-swap as project tasks. A device that loses that race merges and tries again: text
 merges line by line against the last version both devices saw, a task's checkmark merges
 separately from its wording, and when both devices rewrote the same lines the result keeps both
-versions instead of picking one. Drawings merge stroke by stroke.
+versions instead of picking one. Drawings merge stroke by stroke. When the project has no room left,
+the device keeps what the person writes and the view says so. A person who starts fresh can no
+longer trust the project that their old identity signed, so the server deletes it with Dosi's, and
+each device that they approve again brings its notebook to a new one. The copies meet there without
+a version that both devices saw, so they merge against the lines they share, and nothing that
+either device kept is lost.
 
 The view is a single static page inside a locked-down webview with no network access, hosted by
 every app. Its messages go through the app to the runtime, which answers from the local notebook.
 A view sends one edit of a page at a time and names the revision it edited, so the notebook can
 merge an edit that crossed a change from another device. When the notebook opens on a new day,
-unfinished tasks from earlier days move to that day.
+and when midnight passes while it is open, unfinished tasks from earlier days move to that day.
 
 ## Localization
 

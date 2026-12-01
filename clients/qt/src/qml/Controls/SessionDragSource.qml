@@ -11,8 +11,8 @@ Item {
     Drag.dragType: Drag.Automatic
     Drag.supportedActions: Qt.MoveAction
     Drag.mimeData: root.inSidebar
-        ? { "application/x-kodosi-terminal": root.sessionId, "application/x-kodosi-sidebar-session": root.sessionId }
-        : { "application/x-kodosi-terminal": root.sessionId }
+        ? { "application/x-kodosi-session": root.sessionId, "application/x-kodosi-sidebar-session": root.sessionId }
+        : { "application/x-kodosi-session": root.sessionId }
     Drag.active: handler.active
 
     DragHandler {

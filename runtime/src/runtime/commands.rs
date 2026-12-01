@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 #[cfg(feature = "host")]
 use std::collections::BTreeSet;
 #[cfg(feature = "host")]
-use std::path::{Path, PathBuf};
-use std::{borrow::Cow, collections::HashSet, time::Duration};
+use std::path::Path;
+use std::{borrow::Cow, collections::HashSet, path::PathBuf, time::Duration};
 #[cfg(feature = "host")]
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
@@ -215,6 +215,7 @@ impl Runtime {
             }
             Command::DocumentSend { .. } => self.send_to_document(command)?,
             Command::DocumentClose { .. } => self.close_document(command)?,
+            Command::ChatSend { .. } => self.send_to_chat(command)?,
             Command::NotesSend { frame, .. } => self.notes_send(frame),
             #[cfg(feature = "host")]
             Command::CanvasShow { .. }
@@ -634,6 +635,12 @@ impl Runtime {
         let target = self.target(id)?;
         let read: std::pin::Pin<Box<dyn Future<Output = Result<String>> + Send>> = if *conversation
         {
+            #[cfg(feature = "host")]
+            let pictures = matches!(target, super::TerminalTarget::Local(_)).then(|| {
+                crate::terminal::pictures_root(&self.config.data_root).join(id.to_string())
+            });
+            #[cfg(not(feature = "host"))]
+            let pictures = None;
             let chat = target.document(
                 Uuid::now_v7(),
                 crate::chat::CHAT_PIPE.to_owned(),
@@ -641,7 +648,7 @@ impl Runtime {
                 self.scope.user.clone(),
                 Uuid::now_v7(),
             );
-            Box::pin(read_conversation(chat))
+            Box::pin(read_conversation(chat, pictures))
         } else {
             target.read(*history)
         };
@@ -779,7 +786,7 @@ impl Runtime {
     #[cfg(feature = "host")]
     fn use_canvas(&mut self, command: &Command) -> Result<()> {
         let id = parse_id(command.session_id().unwrap_or_default())?;
-        let (canvas, terminal, agent) = self
+        let (canvas, session, agent) = self
             .local
             .get(&id)
             .map(|local| {
@@ -817,7 +824,7 @@ impl Runtime {
                             browser_as_it_is: *browser,
                             screen: screen.clone(),
                             folder: PathBuf::from(folder),
-                            terminal,
+                            session,
                             agent,
                         })
                         .await
@@ -826,13 +833,13 @@ impl Runtime {
                     folder, arguments, ..
                 } => {
                     canvas
-                        .browse(PathBuf::from(folder), arguments.clone(), terminal, agent)
+                        .browse(PathBuf::from(folder), arguments.clone(), session, agent)
                         .await
                 }
                 Command::CanvasDocument {
                     folder, arguments, ..
                 } => Ok(canvas
-                    .document_command(agent, terminal, PathBuf::from(folder), arguments.clone())
+                    .document_command(agent, session, PathBuf::from(folder), arguments.clone())
                     .await),
                 _ => Err(crate::text::Text::plain("expected a canvas command")),
             };
@@ -2068,6 +2075,15 @@ impl Runtime {
                 Err(error) => self.error(&command, &error),
             },
             Completion::Read { command, .. } => self.error(&command, &Error::Stale),
+            Completion::ChatMessage {
+                command,
+                pipe,
+                frame,
+            } if current => match frame {
+                Ok(frame) => self.deliver_message(command, pipe, frame),
+                Err(error) => self.error(&command, &error),
+            },
+            Completion::ChatMessage { command, .. } => self.error(&command, &Error::Stale),
             Completion::Canvas { command, result } if current => match result {
                 Ok(answer) => {
                     #[cfg(feature = "host")]
@@ -2640,7 +2656,7 @@ async fn create_session(
     id: Uuid,
     config: Config,
     services: crate::canvas::CanvasServices,
-    chat: crate::chat::TerminalChat,
+    chat: crate::chat::SessionChat,
     look: tokio::sync::watch::Receiver<crate::terminal::TerminalLook>,
     launcher: &Arc<Launcher>,
     command: &Command,
@@ -2885,19 +2901,26 @@ async fn provider_reply(
 }
 
 /// Reads the conversation of a terminal's chat from the first frame of its pipe, which closes
-/// again: the chat's agent gets nothing.
+/// again: the chat's agent gets nothing. `pictures` is the folder of the terminal's pictures when
+/// it runs on this computer.
 async fn read_conversation(
     chat: impl Future<Output = Result<crate::canvas::PipeEnds>>,
+    pictures: Option<PathBuf>,
 ) -> Result<String> {
     let mut ends = chat.await?;
     let frame = tokio::time::timeout(CONVERSATION_WAIT, ends.receiver.recv())
         .await
         .map_err(|_| Error::Busy)?
         .ok_or(Error::Stopped)?;
-    match serde_json::from_slice(&frame) {
-        Ok(crate::chat::ChatFrame::Snapshot(chat)) => crate::chat::transcript(&chat),
+    tokio::task::spawn_blocking(move || match serde_json::from_slice(&frame) {
+        Ok(crate::chat::ChatFrame::Snapshot(chat)) => {
+            crate::chat::transcript(&chat, pictures.as_deref())
+        }
         _ => None,
-    }
+    })
+    .await
+    .ok()
+    .flatten()
     .ok_or_else(|| {
         Error::Invalid(
             "The agent in this session reports no conversation to Kodosi. Read its screen without --conversation."

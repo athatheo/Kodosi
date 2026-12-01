@@ -20,7 +20,6 @@ public struct AboutLinks: View {
                 Image(icon: .open)
                     .font(scaled: 12, weight: .semibold)
                     .foregroundStyle(theme.colors.inkFaint)
-                    .accessibilityHidden(true)
             }
         }
         .buttonStyle(ListRowButtonStyle())

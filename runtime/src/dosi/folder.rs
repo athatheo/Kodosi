@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-pub(crate) const DEFAULT_INSTRUCTIONS: &str =
+pub(super) const DEFAULT_INSTRUCTIONS: &str =
     include_str!("../../skills/kodosi-dosi/INSTRUCTIONS.md");
 pub(crate) const SKILL: &str = include_str!("../../skills/kodosi-dosi/SKILL.md");
 

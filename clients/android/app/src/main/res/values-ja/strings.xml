@@ -26,6 +26,8 @@
     <string name="feature_answer_title">質問されたら回答</string>
     <string name="feature_follow_detail">使っているすべてのコンピュータのセッションをリアルタイムで。</string>
     <string name="feature_follow_title">エージェントを見守る</string>
+    <string name="feature_projects_detail">チームで話し、セッションを共有し、タスクを管理できます。</string>
+    <string name="feature_projects_title">プロジェクトで作業</string>
     <string name="host_offline">%1$s はオフラインです</string>
     <string name="key_control">Control</string>
     <string name="key_down">下矢印</string>
@@ -99,6 +101,9 @@
     <string name="my_machines">マイマシン</string>
     <string name="next_to_sessions">セッションの隣</string>
     <string name="bar_no_place">なし</string>
+    <string name="bar_key">%1$d 番目のボタン</string>
+    <string name="bar_last_key">最後のボタン</string>
+    <string name="show_places">セクションを表示</string>
     <string name="new_session">新しいセッション</string>
     <string name="new_project">新しいプロジェクト</string>
     <string name="new_task">新しいタスク</string>
@@ -117,7 +122,6 @@
     <string name="refresh">更新</string>
     <string name="more">その他</string>
     <string name="create">作成</string>
-    <string name="conversation">会話</string>
     <string name="tasks">タスク</string>
     <string name="repositories">リポジトリ</string>
     <string name="project_info">プロジェクト情報</string>
@@ -133,7 +137,7 @@
     <string name="leave_project_message">このプロジェクトに再参加するには招待が必要です。</string>
     <string name="project_unavailable">このプロジェクトは利用できなくなりました。</string>
     <string name="projects_empty_title">自分のプロジェクト</string>
-    <string name="projects_empty_message">会話、タスク、セッションをひとつに。</string>
+    <string name="projects_empty_message">チャット、タスク、セッションをひとつに。</string>
     <string name="projects_truncated">ほかにもプロジェクトがあります。更新すると最新のプロジェクトが表示されます。</string>
     <string name="invitations">招待</string>
     <string name="accept">承認…</string>
@@ -289,7 +293,7 @@
     <string name="effort">推論レベル</string>
     <string name="first_prompt">最初のプロンプト</string>
     <string name="type_task">タスクを入力</string>
-    <string name="open_session">ターミナルを開く</string>
+    <string name="open_terminal">ターミナルを開く</string>
     <string name="start_agent">%1$sを開始</string>
     <string name="no_computer">コンピューターでKodosiを開く</string>
     <string name="no_computer_message">セッションはそこで動作します。このデバイスで状況を確認し、操作できます。</string>
@@ -606,8 +610,10 @@
     <string name="chat_reads_after_turn">%1$s は今のターンが終わるとこれを読みます。</string>
     <string name="chat_add_picture">画像を追加</string>
     <string name="chat_picture">画像</string>
-    <string name="chat_picture_unreadable">Kodosi はこの画像を読み込めません。</string>
-    <string name="chat_pictures_too_many">1 つのメッセージに添付できる画像は 8 枚、合計 32 MB までです。</string>
+    <string name="picture_unreadable">Kodosi はこの画像を読み込めません。</string>
+    <plurals name="chat_pictures_too_many">
+        <item quantity="other">1 つのメッセージに添付できる画像は %1$d 枚、合計 %2$d MB までです。</item>
+    </plurals>
     <string name="chat_waiting_for">%1$s を待っています</string>
     <string name="chat_needs_terminal_view">ターミナル表示が必要なコマンド</string>
     <string name="chat_find_setting">設定を検索</string>

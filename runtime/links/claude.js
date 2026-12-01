@@ -31,7 +31,7 @@ const moved = []
 const asked = new Map()
 const loaded = Date.now().toString(36)
 let socket = ''
-let terminal = ''
+let sessionId = ''
 let turn = ''
 let stopping = false
 let sending = false
@@ -56,7 +56,7 @@ function post($, path, body) {
     method: 'POST',
     socketPath: socket,
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ v: VERSION, terminal, link: loaded, ...body }),
+    body: JSON.stringify({ v: VERSION, terminal: sessionId, link: loaded, ...body }),
   })
 }
 
@@ -385,7 +385,7 @@ export function register(on) {
     const link = e.isInteractive ? (await $.env.get('KODOSI_AGENT_LINK')) || '' : ''
     const id = link ? (await $.env.get('KODOSI_SESSION_ID')) || '' : ''
     if (!id) return started
-    terminal = id
+    sessionId = id
     socket = link
     failures = 0
     await hello($)

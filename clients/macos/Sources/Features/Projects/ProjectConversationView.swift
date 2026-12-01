@@ -24,7 +24,7 @@ struct ProjectConversationView: View {
         let targets = targets
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text("Conversation").appTextStyle(.subhead).foregroundStyle(theme.colors.ink)
+                Text("Chat").appTextStyle(.subhead).foregroundStyle(theme.colors.ink)
                 Spacer()
                 Button(action: copyInvite) {
                     Label(copied ? String(localized: "Copied. Paste it to your agent") : String(localized: "Bring an agent"),

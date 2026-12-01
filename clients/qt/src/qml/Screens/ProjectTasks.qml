@@ -559,7 +559,7 @@ Item {
                 visible: root.tasks.length === 0
                 title: qsTr("No tasks yet")
                 message: qsTr("Write one above. People and agents can pick it up.")
-                art: IconTile { iconName: "tasks"; tint: "#4f9bb0"; size: 48 }
+                art: IconTile { iconName: "tasks"; tint: KodosiTheme.tileTeal; size: 48 }
             }
             Lane {
                 key: "open"

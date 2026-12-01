@@ -10,7 +10,7 @@ struct ProjectListCard: View {
 
     var body: some View {
         let projects = model.projects
-        let sessions = model.terminals.sessions.filter { $0.projectId == project.id }
+        let sessions = model.sessions.entries.filter { $0.projectId == project.id }
         let last = projects.snapshots[project.id]?.messages.last
         ProjectCard(project: project, sessions: sessions, yours: projects.isOwner(of: project.id), open: open) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {

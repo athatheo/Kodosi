@@ -1,6 +1,10 @@
 use std::{fs, path::Path};
 
-use super::{ConversationListPage, ConversationRef, Provider, storage};
+use super::{
+    ConversationListPage, ConversationRef, Provider,
+    page::{self, Page},
+    storage,
+};
 
 const MAX_SCAN_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_PAGE_BYTES: usize = 512 * 1024;
@@ -61,41 +65,23 @@ fn claude(state_root: &Path, directory: &Path) -> Result<Vec<ConversationRef>, S
         let Ok(mut file) = storage::open_file(&project, name) else {
             continue;
         };
-        let metadata = file.metadata().map_err(|error| error.to_string())?;
-        let read_bytes = metadata.len().min(storage::MAX_IDENTITY_BYTES);
-        scan_bytes += read_bytes;
+        let length = file.metadata().map_err(|error| error.to_string())?.len();
+        scan_bytes += length.min(storage::MAX_IDENTITY_BYTES);
         if scan_bytes > MAX_SCAN_BYTES {
             return Err("Claude conversation scan exceeds its byte limit".to_owned());
         }
-        if storage::claude_directory(&mut file, read_bytes)
-            .ok()
-            .flatten()
-            .as_deref()
-            != Some(directory)
-        {
-            continue;
-        }
-        items.push(ConversationRef {
-            provider: Provider::Claude,
-            native_conversation_id: id.to_owned(),
-            working_directory: directory.to_string_lossy().into_owned(),
-            title: super::history::preview_title(&mut file),
-            created_at: metadata.created().ok().and_then(storage::timestamp),
-            updated_at: metadata.modified().ok().and_then(storage::timestamp),
-        });
+        items.extend(
+            storage::claude_conversation(&mut file, id)
+                .filter(|item| Path::new(&item.working_directory) == directory),
+        );
     }
     Ok(items)
 }
 
 fn copilot(state_root: &Path, directory: &Path) -> Result<Vec<ConversationRef>, String> {
-    if !state_root
-        .join("session-store.db")
-        .try_exists()
-        .map_err(|error| error.to_string())?
-    {
+    let Some(connection) = storage::copilot_index(state_root)? else {
         return Ok(Vec::new());
-    }
-    let connection = storage::copilot_database(state_root)?;
+    };
     let mut statement = connection.prepare(
         "SELECT substr(id, 1, 64), substr(summary, 1, 1024), substr(created_at, 1, 128), substr(updated_at, 1, 128)
          FROM sessions WHERE cwd = ? ORDER BY COALESCE(updated_at, created_at) DESC, id ASC LIMIT 4097",
@@ -143,51 +129,24 @@ fn paginate(
     limit: usize,
     max_bytes: usize,
 ) -> Result<ConversationListPage, String> {
-    let start = match cursor {
+    let start = match page::after(cursor, provider)? {
         None => 0,
-        Some(cursor) => {
-            if cursor.len() > 128 {
-                return Err("Conversation cursor exceeds its limit".to_owned());
-            }
-            let prefix = format!("{}:", provider.executable());
-            let id = cursor
-                .strip_prefix(&prefix)
-                .ok_or_else(|| "Cursor belongs to a different provider".to_owned())?;
-            storage::conversation_id(id)?;
-            items
-                .iter()
-                .position(|item| item.native_conversation_id == id)
-                .map(|index| index + 1)
-                .ok_or_else(|| {
-                    "Conversation cursor no longer exists; refresh the list".to_owned()
-                })?
-        }
+        Some(id) => items
+            .iter()
+            .position(|item| item.native_conversation_id == id)
+            .map(|index| index + 1)
+            .ok_or_else(|| "Conversation cursor no longer exists; refresh the list".to_owned())?,
     };
-    let mut page = ConversationListPage {
-        items: Vec::new(),
-        next_cursor: None,
-        has_more: false,
-    };
-    let mut response_bytes = 0_usize;
+    let mut page = Page::new(max_bytes);
     for item in items.iter().skip(start).take(limit) {
-        let size = serde_json::to_vec(item)
-            .map_err(|error| error.to_string())?
-            .len();
-        if response_bytes.saturating_add(size) > max_bytes {
-            if page.items.is_empty() {
-                return Err("Conversation metadata exceeds maxBytes".to_owned());
-            }
+        if !page.add(item.clone())? {
             break;
         }
-        response_bytes += size;
-        page.items.push(item.clone());
     }
-    page.has_more = start + page.items.len() < items.len();
-    if page.has_more {
-        page.next_cursor = page
-            .items
-            .last()
-            .map(|item| format!("{}:{}", provider.executable(), item.native_conversation_id));
-    }
-    Ok(page)
+    let shown = start + page.len();
+    let last = (shown < items.len())
+        .then(|| shown.checked_sub(1))
+        .flatten()
+        .map(|last| items[last].native_conversation_id.as_str());
+    Ok(page.end(provider, last))
 }

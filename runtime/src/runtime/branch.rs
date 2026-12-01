@@ -106,7 +106,7 @@ impl Runtime {
         &self,
         id: Uuid,
     ) -> Result<impl Future<Output = Result<()>> + Send + use<>> {
-        let (worktree, canvas, terminal) = self
+        let (worktree, canvas, session) = self
             .local
             .get(&id)
             .map(|local| {
@@ -131,7 +131,7 @@ impl Runtime {
                     browser_as_it_is: false,
                     screen: None,
                     folder: worktree.path.clone(),
-                    terminal,
+                    session,
                     agent: None,
                 })
                 .await

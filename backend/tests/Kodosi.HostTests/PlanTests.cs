@@ -153,8 +153,8 @@ public sealed class PlanTests(PostgresFixture postgres)
         stored.ContentBytes = ProjectService.NotesProjectBytes - stored.ContentBytes;
         await store.Db.SaveChangesAsync(ct);
         await WriteAsync(kept[1], "task");
-        await store.RefusedAsync(403, "This project is full, because its tasks and repositories use all of its space. Make a new project to continue.",
-            () => WriteAsync(Guid.CreateVersion7(), "task"));
+        var full = await Assert.ThrowsAsync<ApiException>(() => WriteAsync(Guid.CreateVersion7(), "task"));
+        Assert.Equal<(int, string?, long?)>((403, "project-data", ProjectService.NotesProjectBytes), (full.Status, full.Limit, full.Most));
         store.Db.ChangeTracker.Clear();
         Assert.Equal(kept, await store.Db.ProjectItems.Where(x => x.ProjectId == project).OrderBy(x => x.Sequence).Select(x => x.Id).ToListAsync(ct));
         Assert.False((await store.Db.Projects.SingleAsync(x => x.Id == project, ct)).HistoryTrimmed);

@@ -282,7 +282,6 @@ private struct ChatOptions: View {
                                 .font(mac: 13, ios: .body)
                                 .foregroundStyle(on ? theme.colors.accent : theme.colors.inkFaint)
                                 .contentTransition(.symbolEffect(.replace))
-                                .accessibilityHidden(true)
                         }
                     }
                     .padding(.horizontal, 11).padding(.vertical, 7)

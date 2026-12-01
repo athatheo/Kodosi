@@ -159,6 +159,19 @@ AppearanceModel::TextSize AppearanceModel::textSize() const noexcept
     return m_textSize;
 }
 
+QString AppearanceModel::initialsFamily() const
+{
+    return m_initialsFamily;
+}
+
+void AppearanceModel::setInitialsFamily(const QString& family)
+{
+    if (m_initialsFamily == family)
+        return;
+    m_initialsFamily = family;
+    emit initialsFamilyChanged();
+}
+
 qreal AppearanceModel::textScale() const noexcept
 {
     switch (m_textSize) {

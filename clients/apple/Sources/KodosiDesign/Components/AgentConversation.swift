@@ -139,6 +139,8 @@ struct CopyKey: View {
 /// reads them aloud. They stand at the start of the words, with their signs on the words' edge.
 struct MessageKeys: View {
     let text: String
+    /// The row of the words, which tells the keys of one turn from those of another.
+    let row: String
     #if os(iOS)
         private static let size: CGFloat = 30
     #else
@@ -147,12 +149,12 @@ struct MessageKeys: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            CopyKey(text: text, identifier: "chat.message.copy", size: Self.size)
+            CopyKey(text: text, identifier: "chat.message.copy.\(row)", size: Self.size)
             #if os(iOS)
                 let reading = MessageReader.shared.reading == text
                 IconButton(
                     title: reading ? "Stop reading" : "Read aloud", bundle: .module, symbol: reading ? .stop.fill : .speaker,
-                    identifier: "chat.message.read", size: Self.size, active: reading,
+                    identifier: "chat.message.read.\(row)", size: Self.size, active: reading,
                 ) {
                     if reading {
                         MessageReader.shared.stop()

@@ -67,6 +67,7 @@ Item {
         }
     }
     property bool titleBar: false
+    property bool notesOffered: false
     property string renamingId: ""
     property Item pillTarget: null
     property var collapsedFolders: ({})
@@ -567,6 +568,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 opensRight: true
                 selected: root.selection === "people" || root.selection === "settings"
+                notesOffered: root.notesOffered
                 onAboutRequested: root.aboutRequested()
                 onNotesRequested: root.notesRequested()
                 onMachinesRequested: root.machinesRequested("")
@@ -705,6 +707,11 @@ Item {
                         }
                     }
                     onClicked: root.newTerminalRequested()
+
+                    KFocusIndicator {
+                        active: newTerminal.visualFocus
+                        color: KodosiTheme.accentInk
+                    }
                 }
             }
             SegmentedPill {
@@ -746,22 +753,14 @@ Item {
                     listArrive.play()
             }
 
-            Raised {
+            SelectionPill {
                 id: pill
                 visible: false
                 radius: KodosiTheme.radiusMd
+                fill: KodosiTheme.raised
 
                 Behavior on y { NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutBack; easing.overshoot: KodosiTheme.overshoot } }
                 Behavior on height { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
-
-                Rectangle {
-                    x: -1.5
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 3
-                    height: 14
-                    radius: 1.5
-                    color: KodosiTheme.accent
-                }
             }
             Column {
                 id: content
@@ -992,7 +991,7 @@ Item {
                         SessionDropArea {
                             anchors.fill: parent
                             objectName: project.objectName + ".drop"
-                            onTerminalDropped: id => Models.SessionActions.dropOnProject(id, project.entry.id)
+                            onSessionDropped: id => Models.SessionActions.dropOnProject(id, project.entry.id)
                         }
                     }
                 }
@@ -1099,6 +1098,7 @@ Item {
                                     sessions: computerHeader.sessions
                                 }
                             }
+                            KFocusIndicator { active: computerHeader.visualFocus }
                         }
                         Item {
                             width: 1
@@ -1186,6 +1186,7 @@ Item {
                                 }
                             }
                             HoverHandler { id: folderHover }
+                            KFocusIndicator { active: folderHeader.visualFocus }
                             onClicked: root.collapsedFolders = root.toggled(root.collapsedFolders, folder.group.key)
                         }
                         DropArea {
@@ -1636,6 +1637,7 @@ Item {
                 }
                 SidebarMenu {
                     selected: root.selection === "people" || root.selection === "settings"
+                    notesOffered: root.notesOffered
                     onAboutRequested: root.aboutRequested()
                     onNotesRequested: root.notesRequested()
                     onMachinesRequested: root.machinesRequested("")

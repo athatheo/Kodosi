@@ -7,6 +7,8 @@ use super::{
 use crate::network::crypto;
 
 const UNIT_DOMAIN: &[u8] = b"kodosi-note-unit-v1";
+/// The limit that the server names when the project has no room for the write.
+const FULL: &str = "project-data";
 
 /// A unit of the person's notebook as stored in their notes project.
 pub(crate) struct NoteUnit {
@@ -33,6 +35,7 @@ pub(crate) enum NoteWrite {
     /// Conflict: the project holds a different version of the unit than the one the write
     /// replaces.
     Changed,
+    /// The project has no room for the unit.
     Full,
     /// The project will never accept the unit as it is.
     Refused,
@@ -170,8 +173,9 @@ impl BackendClient {
         {
             Ok(sequence) => Ok(NoteWrite::Taken(sequence)),
             Err(Error::Backend { status: 409, .. }) => Ok(NoteWrite::Changed),
-            // The server returns 404 for a project that is gone, so a 403 means that it is full.
-            Err(Error::Backend { status: 403, .. }) => Ok(NoteWrite::Full),
+            Err(Error::Backend {
+                limit: Some(limit), ..
+            }) if limit == FULL => Ok(NoteWrite::Full),
             Err(error) if error.never_taken() => Ok(NoteWrite::Refused),
             Err(error) => {
                 self.hidden_kept(&credentials, Hidden::Notes, project, Err(error))

@@ -57,7 +57,7 @@ import Testing
     #expect(app.workbench.section == .sessions)
 }
 
-@Test func `the stage layout and the selected terminal survive a restart`() throws {
+@Test func `the stage layout and the selected session survive a restart`() throws {
     let defaults = try #require(EphemeralUserDefaults(prefix: "StageLayoutPersistence"))
     let first = try runtimeSession("01992e43-53db-7040-8e02-f6ebf4149c10", kind: "local", connection: "local")
     let second = try runtimeSession("01992e43-53db-7040-8e02-f6ebf4149c11", kind: "local", connection: "local")

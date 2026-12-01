@@ -14,7 +14,6 @@ MenuItem {
     property string hint: ""
     property int badge: 0
     property bool destructive: false
-    // The item is the value in use of a choice.
     property bool current: false
     readonly property color tone: !enabled ? KodosiTheme.inkFaint : destructive ? KodosiTheme.danger : KodosiTheme.ink
 

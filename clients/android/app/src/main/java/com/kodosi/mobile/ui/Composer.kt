@@ -46,10 +46,11 @@ import com.kodosi.mobile.R
 /**
  * The pictures of a composer's next message: [key] adds them, [attached] shows them above the words,
  * and [paste] takes the pictures that the person pastes into the field or that the keyboard gives it.
- * With [sendable] pictures, Send sends the message without words.
+ * With [sendable] pictures, Send sends the message without words, and Send waits until the message is [ready].
  */
 class ComposerPictures(
     val sendable: Boolean,
+    val ready: Boolean,
     val paste: (List<Uri>) -> Unit,
     val key: @Composable () -> Unit,
     val attached: @Composable () -> Unit
@@ -120,7 +121,7 @@ fun MessageComposer(
                 if (key == TrailingKey.STOP && stop != null) {
                     KodosiStopKey(stop)
                 } else {
-                    KodosiSendKey(enabled && !busy && !empty, busy, send)
+                    KodosiSendKey(enabled && !busy && !empty && pictures?.ready != false, busy, send)
                 }
             }
         }
