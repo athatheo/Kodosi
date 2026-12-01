@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -221,10 +220,7 @@ private fun Home(model: AppModel) {
     val place = Place.entries[chosen].takeUnless { !compact && (it == Place.MORE || it == Place.NOTES) }
         ?: Place.SESSIONS
     val tab = place.ordinal
-    // How the place in view came: 1 from the page that lists it, -1 back to that page, 0 by its own key.
-    var step by remember { mutableIntStateOf(0) }
-    fun show(next: Place, by: Int = 0) {
-        step = by
+    fun show(next: Place) {
         chosen = next.ordinal
     }
     val stacks = Place.entries.map { rememberNavBackStack(Destination(it.kind)) }
@@ -364,10 +360,6 @@ private fun Home(model: AppModel) {
     }
     var addingFriend by rememberSaveable { mutableStateOf(false) }
     var notesOnDesk by rememberSaveable { mutableStateOf(false) }
-    val back = {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex)
-        Unit
-    }
     // A narrow bar has room for five keys. The page of its last key lists the places with no key.
     val layout = remember(preferences.barLayout) { BarLayout.of(preferences.barLayout) }
     val keys = if (compact) {
@@ -376,12 +368,17 @@ private fun Home(model: AppModel) {
         listOf(Place.SESSIONS, Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.SETTINGS)
     }
     val rest = if (compact) layout.rest else emptyList()
-    // The first page of a place with no key goes back to the page that lists it.
-    val toList = { show(layout.last, by = -1) }.takeIf { place !in keys }
-    BackHandler(toList != null && stack.size == 1) { toList?.invoke() }
+    // A place with no key shows on top of the page that lists it, so that Back returns there as from a pushed page,
+    // with the gesture's preview.
+    val toList = { show(layout.last) }.takeIf { place !in keys }
+    val pages = if (toList != null) stacks[layout.last.ordinal] + stack else stack
+    val back = {
+        if (stack.size > 1) stack.removeAt(stack.lastIndex) else toList?.invoke()
+        Unit
+    }
     // A row of that page. My notes with no key fill the screen over it until Back lowers them.
     val openRest: (Place) -> Unit = {
-        if (it == Place.NOTES) stack.add(Destination("notes")) else show(it, by = 1)
+        if (it == Place.NOTES) stack.add(Destination("notes")) else show(it)
     }
     val openHere: (String) -> Unit = { openSession(it, tab) }
     val fading = fade<Float>()
@@ -390,13 +387,11 @@ private fun Home(model: AppModel) {
     val shift = with(LocalDensity.current) { PushShift.roundToPx() } * forward
     val content: @Composable () -> Unit = {
         NavDisplay(
-            backStack = stack,
+            backStack = pages,
             onBack = back,
             transitionSpec = {
                 if (initialState.root() == targetState.root()) {
                     push(shift, fading, sliding)
-                } else if (step != 0) {
-                    push(shift * step, fading, sliding)
                 } else {
                     fadeIn(fading) togetherWith fadeOut(fading)
                 }
@@ -462,7 +457,8 @@ private fun Home(model: AppModel) {
 
                         "settings" -> SettingsScreen(
                             model,
-                            back = toList,
+                            // Settings also shows under the place in view that it lists, and then has no Back.
+                            back = toList.takeIf { place == Place.SETTINGS },
                             narrow = compact,
                             // Settings with the last key of a narrow bar list the places with no key.
                             rest = rest.takeIf { layout.endsWithSettings }.orEmpty(),
@@ -643,7 +639,8 @@ private val PushShift = 32.dp
 // How far a page scrolls one way before the bar shrinks or opens.
 private val ShrinkReach = 24.dp
 
-// Each tab has its own root entry, so comparing roots distinguishes tab switches from pushes.
+// Each place has its own root entry, and a place with no key shows on top of the root of the page that lists it, so
+// comparing roots tells a switch of places from a push.
 private fun Scene<*>.root(): Any? = (previousEntries.firstOrNull() ?: entries.firstOrNull())?.contentKey
 
 private fun push(shift: Int, fading: FiniteAnimationSpec<Float>, sliding: FiniteAnimationSpec<IntOffset>) =
