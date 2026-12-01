@@ -732,33 +732,14 @@ impl BackendClient {
         }
         let mut befriended = None;
         match operation {
-            "friends.request.send" => {
+            "friends.befriend" => {
                 let user = wire::id(args, "userId")?.to_string();
-                self.send_friend_request(&credentials, typed, &user).await?;
+                befriended = Some(self.befriend(&credentials, typed, &user).await?);
             }
             "friends.request.accept" => {
                 let user = self.friend_user(&credentials, typed).await?;
-                self.accept_friend(&credentials, &user, typed).await?;
-            }
-            "friends.befriend" => {
-                let user = wire::id(args, "userId")?.to_string();
-                let (_, requests) = self.friend_directory(&credentials).await?;
-                let asked = requests["incoming"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|person| {
-                        person.get("userId").and_then(Value::as_str) == Some(user.as_str())
-                    })
-                    .map(|person| wire::text(person, "handle"))
-                    .transpose()?;
-                befriended = Some(if let Some(handle) = asked {
-                    self.accept_friend(&credentials, &user, handle).await?;
-                    Befriended::Accepted
-                } else {
-                    self.send_friend_request(&credentials, typed, &user).await?;
-                    Befriended::Requested
-                });
+                self.keep_friend(&credentials, &user, typed, None).await?;
+                self.friend_request(&credentials, "accept", typed).await?;
             }
             "friends.request.reject" => self.friend_request(&credentials, "reject", typed).await?,
             "friends.block" => {
@@ -868,30 +849,44 @@ impl BackendClient {
         Ok(events)
     }
 
-    /// Sends a friend request to an account, and keeps the person in the signed friend list, with
-    /// the identity of the invite when `typed` is one.
-    async fn send_friend_request(
+    /// Makes the person of an account a friend: accepts the request that they sent this account,
+    /// or else sends them one. `typed` is their user name or the text of their invite, which must
+    /// name the identity that this account keeps for them, if it keeps one.
+    async fn befriend(
         &self,
         credentials: &Credentials,
         typed: &str,
         user: &str,
-    ) -> Result<()> {
+    ) -> Result<Befriended> {
         let (handle, root) = match parse_invite(typed) {
             Some((handle, root)) => (handle, Some(root)),
-            None => (typed.to_owned(), None),
+            None => (typed.trim().to_owned(), None),
         };
-        let known = self
-            .sync_friends(credentials)
-            .await?
-            .0
-            .by_handle(&handle)
-            .and_then(|(_, friend)| friend.root());
-        if let (Some(root), Some(known)) = (root, known)
-            && root != known
+        if let Some(root) = root
+            && self
+                .sync_friends(credentials)
+                .await?
+                .0
+                .by_handle(&handle)
+                .and_then(|(_, friend)| friend.root())
+                .is_some_and(|known| known != root)
         {
             return Err(Error::Trust(text!(
                 "This invite is for another identity than the one that Kodosi has for this friend."
             )));
+        }
+        let (_, requests) = self.friend_directory(credentials).await?;
+        let asked = requests["incoming"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|person| person.get("userId").and_then(Value::as_str) == Some(user))
+            .map(|person| wire::text(person, "handle"))
+            .transpose()?;
+        if let Some(asked) = asked {
+            self.keep_friend(credentials, user, asked, root).await?;
+            self.friend_request(credentials, "accept", asked).await?;
+            return Ok(Befriended::Accepted);
         }
         let _response: Value = self
             .inner
@@ -903,9 +898,22 @@ impl BackendClient {
                 Some(json!({"userId":user})),
             )
             .await?;
+        self.keep_friend(credentials, user, &handle, root).await?;
+        Ok(Befriended::Requested)
+    }
+
+    /// Keeps a person in the signed friend list, verified with the identity of their invite when
+    /// one came with them.
+    async fn keep_friend(
+        &self,
+        credentials: &Credentials,
+        user: &str,
+        handle: &str,
+        root: Option<Root>,
+    ) -> Result<()> {
         self.change_friends(credentials, |list| {
             let mut friend = list.friends.get(user).cloned().unwrap_or_else(|| Friend {
-                handle: handle.clone(),
+                handle: handle.to_ascii_lowercase(),
                 root: None,
                 verified: false,
             });
@@ -915,32 +923,8 @@ impl BackendClient {
             }
             list.friends.insert(user.to_owned(), friend.clone()) != Some(friend)
         })
-        .await?;
-        Ok(())
-    }
-
-    async fn accept_friend(
-        &self,
-        credentials: &Credentials,
-        user: &str,
-        handle: &str,
-    ) -> Result<()> {
-        self.change_friends(credentials, |list| {
-            if list.friends.contains_key(user) {
-                return false;
-            }
-            list.friends.insert(
-                user.to_owned(),
-                Friend {
-                    handle: handle.to_ascii_lowercase(),
-                    root: None,
-                    verified: false,
-                },
-            );
-            true
-        })
-        .await?;
-        self.friend_request(credentials, "accept", handle).await
+        .await
+        .map(drop)
     }
 }
 

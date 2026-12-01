@@ -5109,7 +5109,7 @@
             "type": "string"
           },
           "type": {
-            "const": "friends.request.send"
+            "const": "friends.befriend"
           },
           "username": {
             "type": "string"
@@ -5583,52 +5583,6 @@
           "accountUserId",
           "accountEpoch",
           "type",
-          "requestId"
-        ],
-        "type": "object"
-      },
-      {
-        "additionalProperties": false,
-        "properties": {
-          "accountEpoch": {
-            "format": "u64",
-            "type": "integer"
-          },
-          "accountUserId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "computer": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "type": {
-            "const": "friends.befriend"
-          },
-          "username": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "accountUserId",
-          "accountEpoch",
-          "type",
-          "username",
           "requestId"
         ],
         "type": "object"

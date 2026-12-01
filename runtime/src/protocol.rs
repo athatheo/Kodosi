@@ -208,8 +208,11 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
-    #[serde(rename = "friends.request.send")]
-    RequestFriend {
+    /// Makes a person a friend, named by user name or by the text of their invite: accepts the
+    /// friend request that they sent this account, or else sends them one. An invite also verifies
+    /// who they are.
+    #[serde(rename = "friends.befriend")]
+    Befriend {
         username: String,
         #[serde(rename = "requestId")]
         request_id: String,
@@ -273,14 +276,6 @@ pub enum Command {
     },
     #[serde(rename = "friends.invite")]
     FriendInvite {
-        #[serde(rename = "requestId")]
-        request_id: String,
-    },
-    /// Makes a person a friend: accepts the friend request that they sent this account, or else
-    /// sends them one.
-    #[serde(rename = "friends.befriend")]
-    Befriend {
-        username: String,
         #[serde(rename = "requestId")]
         request_id: String,
     },
@@ -2610,7 +2605,7 @@ impl Command {
             Self::RegisterPush { .. } => "push.register",
             Self::UnregisterPush { .. } => "push.unregister",
             Self::RefreshFriends { .. } => "friends.refresh",
-            Self::RequestFriend { .. } => "friends.request.send",
+            Self::Befriend { .. } => "friends.befriend",
             Self::AcceptFriend { .. } => "friends.request.accept",
             Self::RejectFriend { .. } => "friends.request.reject",
             Self::CancelFriend { .. } => "friends.request.cancel",
@@ -2621,7 +2616,6 @@ impl Command {
             Self::TrustFriend { .. } => "friends.identity.trust",
             Self::VerifyFriend { .. } => "friends.verify",
             Self::FriendInvite { .. } => "friends.invite",
-            Self::Befriend { .. } => "friends.befriend",
             Self::ListSessions { .. } => "session.list",
             Self::RestoreSessions { .. } => "session.restore",
             Self::ListSessionDetails { .. } => "session.details",
@@ -2782,7 +2776,7 @@ impl Command {
             | Self::RegisterPush { request_id, .. }
             | Self::UnregisterPush { request_id }
             | Self::RefreshFriends { request_id }
-            | Self::RequestFriend { request_id, .. }
+            | Self::Befriend { request_id, .. }
             | Self::AcceptFriend { request_id, .. }
             | Self::RejectFriend { request_id, .. }
             | Self::CancelFriend { request_id, .. }
@@ -2793,7 +2787,6 @@ impl Command {
             | Self::TrustFriend { request_id, .. }
             | Self::VerifyFriend { request_id, .. }
             | Self::FriendInvite { request_id }
-            | Self::Befriend { request_id, .. }
             | Self::ListSessions { request_id }
             | Self::RestoreSessions { request_id }
             | Self::ListSessionDetails { request_id }
@@ -3432,9 +3425,8 @@ impl Command {
             | Self::LinkDevice {
                 code: Some(code), ..
             } => text(code, "code", DEVICE_CODE_BYTES)?,
-            Self::RequestFriend { username, .. } if parse_invite(username).is_some() => {}
-            Self::RequestFriend { username, .. }
-            | Self::Befriend { username, .. }
+            Self::Befriend { username, .. } if parse_invite(username).is_some() => {}
+            Self::Befriend { username, .. }
             | Self::AcceptFriend { username, .. }
             | Self::RejectFriend { username, .. }
             | Self::CancelFriend { username, .. }
@@ -3863,7 +3855,6 @@ pub(crate) mod tests {
             json!({"type":"devices.recovery.use","requestId":ID,"key":"ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789"}),
             json!({"type":"push.register","requestId":ID,"platform":"apns","token":"0f".repeat(32),"environment":"production"}),
             json!({"type":"push.register","requestId":ID,"platform":"fcm","token":"fcm:token-1"}),
-            json!({"type":"friends.request.send","username":"example","requestId":ID}),
             json!({"type":"friends.befriend","username":"example","requestId":ID}),
             json!({"type":"friends.block","username":"example","requestId":ID}),
             json!({"type":"friends.unblock","username":"example","requestId":ID}),
@@ -3933,7 +3924,7 @@ pub(crate) mod tests {
         );
         let invite = format!("kodosi:example:{}", "ab".repeat(32));
         values.extend([
-            json!({"type":"friends.request.send","username":invite,"requestId":ID}),
+            json!({"type":"friends.befriend","username":invite,"requestId":ID}),
             json!({"type":"friends.verify","requestId":ID,"username":"example","invite":invite}),
         ]);
         values.extend(["session.close","session.interrupt","session.leave"].into_iter().map(|kind| json!({"type":kind,"requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID})));

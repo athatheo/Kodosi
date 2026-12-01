@@ -109,18 +109,14 @@ public final class PeopleStore {
         return text
     }
 
-    /// Ends when the request went out, after the owner answered the runtime's question.
-    public func add(_ text: String) async throws {
+    /// Makes a person a friend, named by user name or invite text: the runtime accepts the request
+    /// that they sent, or else sends them one. Ends after the owner answered the runtime's question.
+    public func befriend(_ text: String) async throws {
         let username = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !username.isEmpty else { return }
         sendingRequest = true
         defer { sendingRequest = false }
-        _ = try await commands.request("friends.request.send", ["username": .string(username)])
-    }
-
-    /// Makes a person a friend, as the runtime decides: it accepts their request, or sends one.
-    public func befriend(_ handle: String) async throws {
-        _ = try await commands.request("friends.befriend", ["username": .string(handle)])
+        _ = try await commands.request("friends.befriend", ["username": .string(username)])
     }
 
     public func accept(_ request: FriendRequestEntry) {

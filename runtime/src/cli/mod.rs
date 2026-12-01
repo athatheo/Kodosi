@@ -1,7 +1,6 @@
 use crate::{
     Config, Error, EventBody, HostKind, Result,
     agents::{Output, Permissions},
-    identity::friends::parse_invite,
     local_host,
     protocol::{ClientKind, SessionKind},
     provider::Provider,
@@ -512,8 +511,8 @@ enum DeviceAction {
 enum FriendAction {
     /// List your friends and the open requests.
     List,
-    /// Make a person your friend: by username, accept the request that they sent you or else ask
-    /// them; by invite text, ask them and verify who they are.
+    /// Make a person your friend, by username or invite text: accept the request that they sent
+    /// you, or else ask them. An invite also verifies who they are.
     Add { username: String },
     /// Accept a request.
     Accept { username: String },
@@ -1693,9 +1692,6 @@ async fn attach_with_demand(
 fn friend_command(action: FriendAction, request: &str) -> Value {
     match action {
         FriendAction::List => json!({"type":"friends.refresh"}),
-        FriendAction::Add { username } if parse_invite(&username).is_some() => {
-            json!({"type":"friends.request.send","requestId":request,"username":username})
-        }
         FriendAction::Add { username } => {
             json!({"type":"friends.befriend","requestId":request,"username":username})
         }

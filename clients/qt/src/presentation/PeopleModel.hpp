@@ -25,7 +25,6 @@ public:
     QVariantList blocked() const { return m_blocked; }
     bool reporting() const { return !m_reportRequest.isEmpty(); }
 
-    Q_INVOKABLE void request(const QString& username);
     Q_INVOKABLE void befriend(const QString& username);
     Q_INVOKABLE void accept(const QString& username);
     Q_INVOKABLE void decline(const QString& username);

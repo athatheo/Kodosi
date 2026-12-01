@@ -64,7 +64,8 @@ pub(super) struct Held {
     command: Command,
     computer: Option<String>,
     requester: Requester,
-    /// The account that a friend request goes to, as this device found it before it asked.
+    /// The account of the person whom the command befriends, as this device found it before it
+    /// asked.
     account: Option<String>,
 }
 
@@ -169,7 +170,7 @@ pub(super) struct Facts {
     /// The device that shows the code of an approval, or why it cannot be approved. The question
     /// names the device, so an approval with no device read is refused.
     pub(super) device: Option<std::result::Result<String, Text>>,
-    /// The account that a friend request goes to, or why the request cannot go.
+    /// The account of the person whom the command befriends, or why it cannot go to them.
     pub(super) account: Option<std::result::Result<String, Text>>,
 }
 
@@ -192,7 +193,7 @@ struct Needs {
     named: Option<Named>,
 }
 
-/// A person whom a friend request names by user name.
+/// A person whom befriending names by user name.
 pub(super) struct Named {
     pub(super) handle: String,
     /// The account that the server lists with this user name as a friend or in a request.
@@ -488,8 +489,7 @@ impl Runtime {
                 needs.friends = true;
                 needs.terminals = true;
             }
-            Command::RequestFriend { .. }
-            | Command::Befriend { .. }
+            Command::Befriend { .. }
             | Command::AcceptFriend { .. }
             | Command::VerifyFriend { .. }
             | Command::TrustFriend { .. } => {
@@ -497,9 +497,7 @@ impl Runtime {
                 needs.terminals = true;
                 needs.holding = Some(self.local_projects());
                 needs.names = !matches!(command, Command::TrustFriend { .. });
-                if let Command::RequestFriend { username, .. }
-                | Command::Befriend { username, .. } = command
-                {
+                if let Command::Befriend { username, .. } = command {
                     let handle = invited(username).0;
                     needs.named = Some(Named {
                         listed: self.directory().account(&handle).map(str::to_owned),
@@ -559,8 +557,8 @@ impl Runtime {
         self.carry_out(&command, computer.as_deref(), requester, account)
     }
 
-    /// Runs a command here or on its computer. A friend request goes to the account that this
-    /// device found for it before it asked.
+    /// Runs a command here or on its computer. Befriending goes to the account that this device
+    /// found for it before it asked.
     fn carry_out(
         &mut self,
         command: &Command,
@@ -573,7 +571,7 @@ impl Runtime {
             account,
         ) {
             (Some(computer), _) => self.ask_computer(command, computer),
-            (None, Some(account)) => self.request_friend(command.clone(), account),
+            (None, Some(account)) => self.befriend(command.clone(), account),
             (None, None) => {
                 self.apply_for_consumer(command, requester.consumer, requester.lifetime)
             }
@@ -647,9 +645,7 @@ impl Runtime {
                 user_id,
                 ..
             } => Ok(Gate::ask(self.invite_question(project_id, user_id, facts))),
-            Command::RequestFriend { username, .. }
-            | Command::Befriend { username, .. }
-            | Command::AcceptFriend { username, .. } => {
+            Command::Befriend { username, .. } | Command::AcceptFriend { username, .. } => {
                 match &facts.account {
                     Some(Err(why)) => return Err(Error::Text(why.clone())),
                     Some(Ok(account)) if account == me => {
@@ -1553,7 +1549,6 @@ const fn changes_access(command: &Command) -> bool {
                 ..
             }
             | Command::InviteProject { .. }
-            | Command::RequestFriend { .. }
             | Command::Befriend { .. }
             | Command::AcceptFriend { .. }
             | Command::TrustFriend { .. }
@@ -1650,8 +1645,8 @@ async fn read_facts(network: &BackendClient, needs: Needs) -> Facts {
     }
 }
 
-/// The account that a friend request goes to: that of a person whom this device knows by the user
-/// name, or the one that the server finds when it checks that the request can go. The server counts
+/// The account that befriending goes to: that of a person whom this device knows by the user name,
+/// or the one that the server finds when it checks that a friend request can go. The server counts
 /// the check of a stranger's user name, so a known person goes without one.
 pub(super) async fn account_of(
     network: &BackendClient,
@@ -1762,7 +1757,7 @@ fn identity_in(root: &crate::identity::pins::Root) -> Text {
     )
 }
 
-/// The handle that a friend request names, and the identity of its invite when it is one.
+/// The handle that befriending names, and the identity of its invite when it is one.
 fn invited(username: &str) -> (String, Option<crate::identity::pins::Root>) {
     parse_invite(username).map_or_else(
         || (username.trim().to_ascii_lowercase(), None),

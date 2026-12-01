@@ -4132,7 +4132,7 @@ fn befriend(username: &str, accept: bool) -> Command {
             request_id,
         }
     } else {
-        Command::RequestFriend {
+        Command::Befriend {
             username,
             request_id,
         }
@@ -5505,16 +5505,21 @@ async fn a_project_choice_asks_when_its_people_cannot_be_verified_and_counts_onl
 }
 
 /// A server for an approved device of the owner that knows only the user name carl, lists carl in
-/// each project, and keeps the body of each friend request that it gets.
-async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
+/// each project, and has carl's friend request to the owner when `asked`. It keeps the body of each
+/// friend request that it gets, and `{"accept":"carl"}` for an accepted one.
+async fn friend_server(carl: &str, asked: bool) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
     let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
     let (kept, carl) = (Arc::clone(&requests), carl.to_owned());
     let address = crate::network::fake_backend::serve(move |request| {
         if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
             return answer;
         }
+        let person = json!({"userId":carl,"handle":"carl","displayName":"Carl",
+            "createdAt":"2026-12-01T09:00:00Z"});
         match request.line.as_str() {
-            "GET /api/sessions" => (200, json!([])),
+            "GET /api/sessions" | "GET /api/friends" | "GET /api/friends/blocked" => {
+                (200, json!([]))
+            }
             project
                 if project
                     .strip_prefix("GET /api/projects/")
@@ -5522,20 +5527,26 @@ async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>
             {
                 (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
             }
+            "GET /api/friends/requests" => (
+                200,
+                json!({"incoming":if asked { vec![person] } else { vec![] },"outgoing":[]}),
+            ),
+            "PUT /api/me/friend-list" => (204, Value::Null),
             "POST /api/friends/requests" => {
                 let asked: Value = serde_json::from_slice(&request.body).unwrap();
                 kept.lock().unwrap().push(asked.clone());
                 match (asked["check"].as_bool(), asked["username"].as_str()) {
-                    (Some(true), Some("carl")) => (
-                        200,
-                        json!({"userId":carl,"handle":"carl","displayName":"Carl"}),
-                    ),
+                    (Some(true), Some("carl")) => (200, person),
                     (Some(true), _) => (
                         404,
                         json!({"error":"No Kodosi account has this user name."}),
                     ),
                     _ => (204, Value::Null),
                 }
+            }
+            "POST /api/friends/requests/carl/accept" => {
+                kept.lock().unwrap().push(json!({"accept":"carl"}));
+                (204, Value::Null)
             }
             _ => (404, json!({})),
         }
@@ -5574,7 +5585,7 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
         ..
     } = sharing_fixture();
     let carl = Uuid::now_v7().to_string();
-    let (address, sent) = friend_server(&carl).await;
+    let (address, sent) = friend_server(&carl, false).await;
     let storage = tempfile::tempdir().unwrap();
     reaching(&mut runtime, &address, &storage);
     let (app, app_life) = joined(&mut runtime, Origin::App);
@@ -5636,7 +5647,7 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
         "the request that the owner allowed goes to the account of its check, so the server counts the user name once"
     );
 
-    let known = ask(&mut runtime, &mut events, "ben").await;
+    let known = ask(&mut runtime, &mut events, "carl").await;
     assert!(
         known
             .iter()
@@ -5662,53 +5673,20 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
     );
 }
 
-/// A server for an approved device of the owner that knows only carl, who asked the owner to be
-/// friends when `asked`. It keeps each friend request that a device sends or accepts.
-async fn befriending_server(
+/// Befriends carl, named by `username`, with the kodosi command and answers the owner's question
+/// in the app. Gives the question, the answer of the command, what went to the server after the
+/// checks of user names, and the friend list that this account signed then.
+async fn befriend_carl(
     carl: &str,
+    username: &str,
     asked: bool,
-) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
-    let changes = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let (kept, carl) = (Arc::clone(&changes), carl.to_owned());
-    let address = crate::network::fake_backend::serve(move |request| {
-        if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
-            return answer;
-        }
-        let person = json!({"userId":carl,"handle":"carl","displayName":"Carl",
-            "createdAt":"2026-12-01T09:00:00Z"});
-        match request.line.as_str() {
-            "GET /api/sessions" | "GET /api/friends" | "GET /api/friends/blocked" => {
-                (200, json!([]))
-            }
-            "GET /api/friends/requests" => (
-                200,
-                json!({"incoming":if asked { vec![person] } else { vec![] },"outgoing":[]}),
-            ),
-            "PUT /api/me/friend-list" => (204, Value::Null),
-            "POST /api/friends/requests" => {
-                let body: Value = serde_json::from_slice(&request.body).unwrap();
-                if body["check"] == true {
-                    return (200, person);
-                }
-                kept.lock()
-                    .unwrap()
-                    .push(format!("request {}", body["userId"].as_str().unwrap()));
-                (204, Value::Null)
-            }
-            "POST /api/friends/requests/carl/accept" => {
-                kept.lock().unwrap().push("accept carl".to_owned());
-                (204, Value::Null)
-            }
-            _ => (404, json!({})),
-        }
-    })
-    .await;
-    (address, changes)
-}
-
-/// Befriends carl with the kodosi command and answers the owner's question in the app. Gives the
-/// question, the answer of the command, and the friend requests that went to the server.
-async fn befriend_carl(carl: &str, asked: bool, allowed: bool) -> (Value, Value, Vec<String>) {
+    allowed: bool,
+) -> (
+    Value,
+    Value,
+    Vec<Value>,
+    crate::identity::friends::FriendList,
+) {
     let Sharing {
         mut runtime,
         mut events,
@@ -5725,17 +5703,13 @@ async fn befriend_carl(carl: &str, asked: bool, allowed: bool) -> (Value, Value,
         json!({"type":"friends.snapshot","friends":[],"incoming":incoming,"outgoing":[],
             "blocked":[]}),
     );
-    let (address, changes) = befriending_server(carl, asked).await;
+    let (address, sent) = friend_server(carl, asked).await;
     let storage = tempfile::tempdir().unwrap();
     reaching(&mut runtime, &address, &storage);
     let (app, app_life) = joined(&mut runtime, Origin::App);
     let (command, command_life) = joined(&mut runtime, Origin::Command);
-    let befriend = Command::Befriend {
-        username: "carl".to_owned(),
-        request_id: Uuid::now_v7().to_string(),
-    };
     runtime.command(
-        &as_client(&runtime, befriend),
+        &as_client(&runtime, befriend(username, false)),
         command,
         command_life,
         Origin::Command,
@@ -5763,15 +5737,22 @@ async fn befriend_carl(carl: &str, asked: bool, allowed: bool) -> (Value, Value,
         })
         .map(|(_, answer)| answer)
         .unwrap();
-    let changes = changes.lock().unwrap().clone();
-    (question, answer, changes)
+    let changes = sent
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|body| body["check"] != true)
+        .cloned()
+        .collect();
+    let (friends, _) = runtime.network.signed_friends().await.unwrap();
+    (question, answer, changes, friends)
 }
 
 #[tokio::test]
 async fn befriending_accepts_the_request_of_a_person_who_asked_and_else_asks_them() {
     let carl = Uuid::now_v7().to_string();
 
-    let (question, answer, changes) = befriend_carl(&carl, true, true).await;
+    let (question, answer, changes, _) = befriend_carl(&carl, "carl", true, true).await;
     assert_eq!(question["title"], "Accept @carl as a friend?");
     assert_eq!(
         (&answer["type"], &answer["befriended"]),
@@ -5779,25 +5760,59 @@ async fn befriending_accepts_the_request_of_a_person_who_asked_and_else_asks_the
     );
     assert_eq!(
         changes,
-        ["accept carl"],
+        [json!({"accept":"carl"})],
         "a person who asked gets no request of their own"
     );
 
-    let (question, answer, changes) = befriend_carl(&carl, false, true).await;
+    let (question, answer, changes, _) = befriend_carl(&carl, "carl", false, true).await;
     assert_eq!(question["title"], "Add @carl as a friend?");
     assert_eq!(
         (&answer["type"], &answer["befriended"]),
         (&json!("friends.result"), &json!("requested"))
     );
-    assert_eq!(changes, [format!("request {carl}")]);
+    assert_eq!(changes, [json!({"userId":carl})]);
 
-    let (_, answer, changes) = befriend_carl(&carl, true, false).await;
+    let (_, answer, changes, _) = befriend_carl(&carl, "carl", true, false).await;
     assert_eq!(
         (&answer["type"], &answer["refused"]),
         (&json!("friends.error"), &json!(true)),
         "an app ends quietly when the owner said no"
     );
-    assert_eq!(changes, Vec::<String>::new(), "a refusal sends nothing");
+    assert_eq!(changes, Vec::<Value>::new(), "a refusal sends nothing");
+}
+
+#[tokio::test]
+async fn an_invite_accepts_the_request_of_a_person_who_asked_or_sends_one_and_verifies_them() {
+    let carl = Uuid::now_v7().to_string();
+    let root = "ab".repeat(32);
+    let invite = format!("kodosi:carl:{root}");
+
+    let (question, answer, changes, friends) = befriend_carl(&carl, &invite, true, true).await;
+    assert_eq!(question["title"], "Accept @carl as a friend?");
+    assert!(
+        question["message"]
+            .as_str()
+            .unwrap()
+            .ends_with("The identity in the invite starts with abab abab abab abab."),
+        "{question}"
+    );
+    assert_eq!(answer["befriended"], "accepted");
+    assert_eq!(changes, [json!({"accept":"carl"})]);
+    let friend = &friends.friends[&carl];
+    assert_eq!(
+        (friend.root.as_deref(), friend.verified),
+        (Some(root.as_str()), true)
+    );
+
+    let (_, answer, changes, friends) = befriend_carl(&carl, &invite, false, true).await;
+    assert_eq!(answer["befriended"], "requested");
+    assert_eq!(changes, [json!({"userId":carl})]);
+    let friend = &friends.friends[&carl];
+    assert_eq!(
+        (friend.root.as_deref(), friend.verified),
+        (Some(root.as_str()), true),
+        "an invite verifies a person who did not ask as well"
+    );
 }
 
 #[tokio::test]
@@ -5814,7 +5829,7 @@ async fn a_request_reads_what_its_question_counts_before_it_asks() {
             json!({"type":"projects.snapshot","invitations":[],"projects":[
                 {"id":team,"name":"Team","ownerUserId":"owner"}]}),
         );
-        let (address, _sent) = friend_server("carl").await;
+        let (address, _sent) = friend_server("carl", false).await;
         let storage = tempfile::tempdir().unwrap();
         reaching(&mut runtime, &address, &storage);
         let (consumer, life) = joined(&mut runtime, Origin::Command);
@@ -6014,7 +6029,7 @@ async fn a_question_counts_the_project_of_a_terminal_here_as_this_computer_keeps
         "the project that has the terminal already asks nothing, also with nothing read"
     );
 
-    let (address, _sent) = friend_server("carl").await;
+    let (address, _sent) = friend_server("carl", false).await;
     let storage = tempfile::tempdir().unwrap();
     reaching(&mut runtime, &address, &storage);
     let (consumer, life) = joined(&mut runtime, Origin::Command);

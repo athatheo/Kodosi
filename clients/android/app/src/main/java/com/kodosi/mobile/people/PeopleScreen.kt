@@ -121,7 +121,7 @@ fun PeopleScreen(
         model.friendInvite.value = null
         adding = false
         showingInvite = false
-        befriend("friends.request.send", invite)
+        befriend("friends.befriend", invite)
     }
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.friends), back, actions = {
@@ -264,7 +264,7 @@ private fun AddFriendDialog(model: AppModel, dismiss: () -> Unit) {
         sending = true
         scope.launch {
             try {
-                model.people.act("friends.request.send", friend)
+                model.people.act("friends.befriend", friend)
                 dismiss()
             } catch (cancelled: CancellationException) {
                 throw cancelled
