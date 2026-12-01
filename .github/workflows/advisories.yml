@@ -8,6 +8,7 @@ on:
     paths:
       - browser/engine/Cargo.lock
       - runtime/Cargo.lock
+      - screen/Cargo.lock
       - documents/views/bun.lock
       - notes/views/bun.lock
       - sign-in/bun.lock
