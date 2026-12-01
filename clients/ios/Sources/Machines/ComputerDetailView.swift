@@ -141,7 +141,7 @@ struct ComputerDetailView: View {
                     .accessibilityIdentifier("computer.status")
             }
             if let busy = power?.busy {
-                Text(busy == .waking ? "Waking…" : "Checking…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                Text(verbatim: busy.label).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                     .accessibilityIdentifier("computer.busy")
             } else if power?.canWake == true {
                 Button("Wake") { model.power.wake(deviceId) }
