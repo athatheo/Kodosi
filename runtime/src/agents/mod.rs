@@ -134,7 +134,6 @@ impl Agent {
                 Some(&["--dangerously-bypass-approvals-and-sandbox"])
             }
             (Self::Copilot | Self::Cursor | Self::Opencode, Permissions::Ask) => Some(&[]),
-            (Self::Copilot, Permissions::Auto) => Some(&["--assisted-approval"]),
             (Self::Copilot, Permissions::Unrestricted) => Some(&["--yolo"]),
             (Self::Cursor, Permissions::Unrestricted) => Some(&["--force"]),
             (Self::Opencode, Permissions::Auto) => Some(&["--auto"]),
@@ -143,7 +142,11 @@ impl Agent {
             (Self::Antigravity, Permissions::Unrestricted) => {
                 Some(&["--dangerously-skip-permissions"])
             }
-            (Self::Cursor, Permissions::Auto) | (Self::Opencode, Permissions::Unrestricted) => None,
+            // Copilot CLI exits at --assisted-approval unless it runs a single prompt with -p, and
+            // no other start option gives its assisted mode; `/permissions assisted` switches a
+            // running Copilot to it.
+            (Self::Copilot | Self::Cursor, Permissions::Auto)
+            | (Self::Opencode, Permissions::Unrestricted) => None,
         }
     }
 
@@ -290,7 +293,6 @@ impl Agent {
                 ("--allow-all-tools", None, Permissions),
                 ("--allow-all-paths", None, Permissions),
                 ("--allow-all-urls", None, Permissions),
-                ("--assisted-approval", None, Permissions),
             ],
             Self::Cursor => &[
                 ("--force", None, Permissions),
