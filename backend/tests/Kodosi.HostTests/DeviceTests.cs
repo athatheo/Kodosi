@@ -366,12 +366,14 @@ public sealed class DeviceTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public void StrictIdentityParsersRejectTrailingBytesAndSignatureSubstitution()
+    public void StrictIdentityParsersRejectTrailingBytesInvalidUtf8AndSignatureSubstitution()
     {
         var fixture = new DeviceFixture(Guid.CreateVersion7(), "device");
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); var bytes = fixture.CertificateBody("device", now);
         Assert.Equal("device", DeviceCertificate.Parse(bytes).DeviceId);
         Assert.Throws<IdentityFormatException>(() => DeviceCertificate.Parse([.. bytes, 0]));
+        var invalidLabel = bytes.ToArray(); invalidLabel[bytes.AsSpan().IndexOf("Test device"u8)] = 0xFF;
+        Assert.Throws<IdentityFormatException>(() => DeviceCertificate.Parse(invalidLabel));
         var sig = fixture.Sign(Proofs.Tagged(DomainTags.DeviceCertV3, bytes));
         Assert.True(SignatureVerifier.Verify(fixture.SigningKey, Proofs.Tagged(DomainTags.DeviceCertV3, bytes), sig));
         bytes[^1] ^= 1; Assert.False(SignatureVerifier.Verify(fixture.SigningKey, Proofs.Tagged(DomainTags.DeviceCertV3, bytes), sig));
