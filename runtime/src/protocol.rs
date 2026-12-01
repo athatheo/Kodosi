@@ -40,8 +40,6 @@ fn validate_participants(users: &[String]) -> Result<()> {
 pub const VERSION: u32 = 124;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
-/// A notes view sends one page or one day per frame.
-const NOTES_FRAME_BYTES: usize = 256 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
 const MOST_WINDOW_WORDS: usize = 512;
 /// How long a command that lets someone new in waits for the owner's answer in the app.
@@ -3259,7 +3257,7 @@ impl Command {
                 parse_id(id).map(drop)?;
             }
             Self::FinishLogin { url, .. } => text(url, "url", 8192)?,
-            Self::NotesSend { frame, .. } if frame.len() > NOTES_FRAME_BYTES => {
+            Self::NotesSend { frame, .. } if frame.len() > notes::MOST_FRAME_BYTES => {
                 return Err(Error::Invalid(
                     "The message for the notes is too long.".to_owned(),
                 ));

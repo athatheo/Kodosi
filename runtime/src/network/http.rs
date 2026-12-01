@@ -363,6 +363,7 @@ async fn decode<T: DeserializeOwned>(response: reqwest::Response) -> Result<T> {
         return Err(Error::Backend {
             status: status.as_u16(),
             message: backend_message(status.as_u16(), &body),
+            limit: body.get("limit").and_then(Value::as_str).map(str::to_owned),
         });
     }
     if bytes.is_empty() {
