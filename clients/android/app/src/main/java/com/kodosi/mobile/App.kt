@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHost
@@ -59,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -567,6 +569,8 @@ private fun Home(model: AppModel) {
         }
     }
     val resizing = fade<IntSize>()
+    // The keyboard rises over the bar, so a page keeps clear of the keyboard from the top of the bar.
+    var barHeight by remember { mutableIntStateOf(0) }
     SharedTransitionLayout {
         Box(Modifier.fillMaxSize()) {
             NavigationSuiteScaffoldLayout(
@@ -576,7 +580,7 @@ private fun Home(model: AppModel) {
                         Unit
                     } else if (compact) {
                         // The room of the system's bar stays while the bar is shrunk.
-                        Column(Modifier.navigationBarsPadding()) {
+                        Column(Modifier.navigationBarsPadding().onSizeChanged { barHeight = it.height }) {
                             AnimatedVisibility(
                                 !shrunk,
                                 enter = expandVertically(resizing) + fadeIn(fading),
@@ -601,8 +605,10 @@ private fun Home(model: AppModel) {
                 Box(
                     Modifier.fillMaxSize().then(pane).then(
                         if (layoutType == NavigationSuiteType.NavigationBar) {
-                            Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                                .nestedScroll(shrinking)
+                            Modifier.consumeWindowInsets(
+                                WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                                    .union(WindowInsets(bottom = barHeight))
+                            ).nestedScroll(shrinking)
                         } else if (fullScreen && destination == "notes") {
                             // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of
                             // the keyboard.
