@@ -202,7 +202,10 @@ environment variables pointing to Kodosi's context note and skills stored inside
 directory. Kodosi leaves nothing behind in an agent's own folders: whatever it changes there while
 it runs, such as the Copilot CLI settings that [PRODUCT.md](../PRODUCT.md) describes or the link to
 its plugin that Antigravity CLI loads only from its own folder, it restores when it stops, and a
-host that starts after a crash takes over whatever the previous one left.
+host that starts after a crash takes over whatever the previous one left. Antigravity CLI's
+terminal app reports its state only to a title command, so Kodosi passes one for the session that
+runs the person's own title command when they have one and tells the host which conversation the
+app shows, which a restart resumes.
 
 When a project chat message mentions a session by name, the host types it into the agent running
 there; `kodosi` CLI commands can similarly message agents on any computer. Live changes to a
@@ -222,11 +225,11 @@ the host through their native extension or server protocol:
 - Copilot CLI loads a Node extension from Kodosi's plugin (passed on Copilot's launch command)
   that connects to the host socket, or to a named pipe on Windows because Node doesn't support
   Unix domain sockets there.
-- Antigravity CLI's terminal app has no extension interface. Kodosi keeps a chat for it in which
-  `kodosi acp -- agy acp` launches the user's own Antigravity ACP server in the session's folder
-  and environment, speaks the Agent Client Protocol to it like an editor, and relays events to the
-  host socket, but this chat is switched off: Google does not support embedding `agy` inside
-  another application on personal plans, so Antigravity CLI works in the terminal view.
+- Antigravity CLI's terminal app has no extension interface, so `kodosi acp -- agy acp` launches
+  the user's own Antigravity ACP server in the session's folder and environment, speaks the Agent
+  Client Protocol to it like an editor, and relays events to the host socket. Its chat is a
+  conversation of its own, in which the server asks the agent's questions in forms. Plan limits
+  come from the agent's own `agy -p /usage`, which answers without a model call.
 
 The host turns these reports into structured chat state: user messages, agent replies, tool calls,
 pending questions, the agent's task list, and conversation metadata. Replies, answers, and stops
@@ -236,10 +239,11 @@ The host keeps no copy of a conversation. When a chat links to its agent, as aft
 host starts again, the agent's extension or server reads the earlier messages back out of the
 agent's own record, so a view that opens again and every other device get the same chat.
 
-A message waits in the host's queue only until the agent's interface takes it. Codex and Copilot
-CLI take it into the running turn and read it before their next step. Claude Code takes a plugin's
-prompt into its own queue while it works, which its terminal shows, and gives the queued prompts to
-the model when the turn ends, while a prompt typed in its terminal joins the turn at the next step.
+A message waits in the host's queue only until the agent's interface takes it. Codex, Copilot CLI
+and Antigravity CLI's server take it into the running turn and read it before their next step.
+Claude Code takes a plugin's prompt into its own queue while it works, which its terminal shows, and
+gives the queued prompts to the model when the turn ends, while a prompt typed in its terminal joins
+the turn at the next step.
 
 The pictures of a message come with it from the app, and a picture pasted into a terminal goes to
 its agent the same way. Only the apps have the codecs of the pictures that people take, such as

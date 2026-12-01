@@ -111,7 +111,6 @@ enum Action {
         arguments: Vec<String>,
     },
     #[command(
-        hide = !crate::agents::CHAT_SESSIONS,
         about = "Run an agent's server for programs (ACP) in this session, and show its conversation in the session's chat: kodosi acp -- agy acp."
     )]
     Acp {
@@ -165,7 +164,7 @@ impl Internal {
                 config.host = HostKind::Background;
                 run_host(config, false).await?;
             }
-            Self::Title => internal_title()?,
+            Self::Title => internal_title().await?,
             Self::AgyContext => internal_agy_context()?,
         }
         Ok(0)
@@ -307,7 +306,7 @@ enum SessionAction {
         output: Option<Output>,
         #[arg(long, requires = "agent", help = FAST, value_parser = on_off())]
         fast: Option<bool>,
-        #[arg(long, requires = "agent", help = CHAT, value_parser = on_off(), hide = !crate::agents::CHAT_SESSIONS)]
+        #[arg(long, requires = "agent", help = CHAT, value_parser = on_off())]
         chat: Option<bool>,
         /// The agent's first prompt.
         #[arg(long, requires = "agent")]
@@ -335,7 +334,7 @@ enum SessionAction {
         output: Option<Output>,
         #[arg(long, help = FAST, value_parser = on_off())]
         fast: Option<bool>,
-        #[arg(long, help = CHAT, value_parser = on_off(), hide = !crate::agents::CHAT_SESSIONS)]
+        #[arg(long, help = CHAT, value_parser = on_off())]
         chat: Option<bool>,
     },
     /// Start a session that resumes a saved conversation of Claude Code or Copilot CLI.
@@ -651,11 +650,6 @@ async fn run_acp(
     mode: Option<String>,
     resume: Option<String>,
 ) -> Result<u8> {
-    if !crate::agents::CHAT_SESSIONS {
-        return Err(Error::Text(text!(
-            "Kodosi does not start Antigravity CLI in the chat now. Start agy in the terminal."
-        )));
-    }
     let choices = crate::chat::AcpChoices {
         model,
         effort,
@@ -680,8 +674,11 @@ fn run_acp(
     ))))
 }
 
-/// Antigravity CLI skips OSC 2 on empty stdout, so a space clears an earlier title.
-fn internal_title() -> Result<()> {
+/// Antigravity CLI runs its title command with its state at each change of the state. The title
+/// is the person's own title command's, when they have one, and the session hears which
+/// conversation the agent shows, which it resumes after a restart. Antigravity CLI skips OSC 2 on
+/// empty stdout, so a space clears an earlier title, and nothing keeps it.
+async fn internal_title() -> Result<()> {
     use io::Read as _;
     const MOST_BYTES: u64 = 64 * 1024;
     let mut input = Vec::new();
@@ -689,18 +686,37 @@ fn internal_title() -> Result<()> {
         .lock()
         .take(MOST_BYTES)
         .read_to_end(&mut input)?;
-    let title = antigravity_title(&input);
-    let mut out = io::stdout().lock();
-    out.write_all(title.as_bytes())?;
-    out.flush()?;
+    let state = serde_json::from_slice::<Value>(&input).unwrap_or_default();
+    let own = kodosi_os::fs::home_dir()
+        .ok()
+        .and_then(|home| crate::agents::antigravity_title_command(&home));
+    let title = match own {
+        None => antigravity_title(&state),
+        Some(crate::agents::OwnTitle::Off) => String::new(),
+        Some(crate::agents::OwnTitle::Command(command)) => own_title(&command, &input).await,
+    };
+    print_title(&title)?;
+    if let Some(session) = this_session() {
+        let conversation = state
+            .get("conversation_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        crate::chat::report_shown(&session, conversation).await;
+    }
     Ok(())
 }
 
-fn antigravity_title(input: &[u8]) -> String {
-    serde_json::from_slice::<Value>(input)
-        .ok()
-        .and_then(|value| {
-            let raw = value.get("conversation_title")?.as_str()?;
+fn print_title(title: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    out.write_all(title.as_bytes())?;
+    out.flush()
+}
+
+fn antigravity_title(state: &Value) -> String {
+    state
+        .get("conversation_title")
+        .and_then(Value::as_str)
+        .and_then(|raw| {
             let line = raw
                 .split(['\r', '\n'])
                 .map(str::trim)
@@ -708,6 +724,59 @@ fn antigravity_title(input: &[u8]) -> String {
             crate::terminal::title_words(line)
         })
         .unwrap_or_else(|| " ".to_owned())
+}
+
+/// The output of the person's own title command, which gets the same state on its input.
+async fn own_title(command: &str, input: &[u8]) -> String {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    const OWN_TIME: Duration = Duration::from_secs(4);
+    const MOST_TITLE: u64 = 4 * 1024;
+    let mut shell = if cfg!(windows) {
+        let mut shell = tokio::process::Command::new("cmd");
+        shell.arg("/c");
+        shell
+    } else {
+        let mut shell = tokio::process::Command::new("sh");
+        shell.arg("-c");
+        shell
+    };
+    let command = match (command.strip_prefix("~/"), kodosi_os::fs::home_dir()) {
+        (Some(rest), Ok(home)) => home.join(rest).to_string_lossy().into_owned(),
+        _ => command.to_owned(),
+    };
+    let ran = async {
+        let mut child = shell
+            .arg(command)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .ok()?;
+        let mut given = child.stdin.take()?;
+        let output = child.stdout.take()?;
+        let ((), printed) = tokio::join!(
+            async {
+                drop(given.write_all(input).await);
+                drop(given);
+            },
+            async {
+                let mut printed = Vec::new();
+                output
+                    .take(MOST_TITLE)
+                    .read_to_end(&mut printed)
+                    .await
+                    .ok()
+                    .map(|_| printed)
+            }
+        );
+        printed
+    };
+    tokio::time::timeout(OWN_TIME, ran)
+        .await
+        .ok()
+        .flatten()
+        .map_or_default(|printed| String::from_utf8_lossy(&printed).into_owned())
 }
 
 fn internal_agy_context() -> Result<()> {

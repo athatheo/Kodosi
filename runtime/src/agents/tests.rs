@@ -849,7 +849,7 @@ fn a_running_agent_changes_with_its_own_commands() {
     };
     let lines = |agent: Agent, change: AgentSettings| {
         agent
-            .live_lines(&change)
+            .live_lines(&change, None)
             .map(|lines| lines.into_iter().map(|(line, _)| line).collect::<Vec<_>>())
     };
     assert_eq!(
@@ -932,6 +932,20 @@ fn a_running_agent_changes_with_its_own_commands() {
     assert!(
         lines(Agent::Claude, settings(Some("opus\r/exit"), None, None)).is_err(),
         "a value is one word, so it types no other command"
+    );
+    let in_chat = |permissions| {
+        Agent::Antigravity
+            .live_lines(
+                &settings(None, None, Some(permissions)),
+                Some(crate::terminal::TerminalFace::Chat),
+            )
+            .map(|lines| lines.into_iter().map(|(line, _)| line).collect::<Vec<_>>())
+    };
+    assert_eq!(in_chat(Permissions::Auto).unwrap(), ["/mode auto"]);
+    assert_eq!(in_chat(Permissions::Ask).unwrap(), ["/mode default"]);
+    assert!(
+        in_chat(Permissions::Unrestricted).is_err(),
+        "only a new start of its server turns its checks off"
     );
 }
 

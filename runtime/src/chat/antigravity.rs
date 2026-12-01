@@ -12,10 +12,10 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatMode, ChatNote, ChatNow,
-    ChatOption, ChatPerson, ChatPicture, ChatQuestion, ChatTask, ChatTool, MOST_OPTIONS,
-    MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, TaskState, ToolDetail, ToolKind,
-    ToolState, TurnEnd,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatCommand, ChatContext, ChatMode,
+    ChatNote, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion, ChatTask, ChatTool,
+    MOST_OPTIONS, MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, TaskState, ToolDetail,
+    ToolKind, ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, list, open_items, pictured, remember, show_state, stop_open,
         text, words,
@@ -24,16 +24,22 @@ use super::{
     mention::{picture, with_pictures},
     state::{Chat, ends_of, start_of},
 };
-use crate::terminal::{Picture, TerminalFace};
+use crate::{
+    agents::UsageGroup,
+    terminal::{Picture, TerminalFace},
+};
 
 /// ACP JSON-RPC error code for "Authentication required".
 const SIGNED_OUT: i64 = -32000;
-/// Tool name for agent questions, which end the turn and expect the user's next message as the
-/// answer rather than a JSON-RPC reply.
+/// The tool whose questions the agent asks the person in a form.
 const ASK_QUESTION: &str = "ask_question";
-/// Synthetic commands handled by `acp.rs` rather than forwarded to the ACP server.
+const INVOKE_SUBAGENT: &str = "invoke_subagent";
+/// The free answer that a form takes beside the choices of its question `q1` is `q1_other`.
+const OTHER: &str = "_other";
+/// Synthetic command handled by `acp.rs` rather than forwarded to the ACP server.
 pub(super) const SIGN_IN: &str = "kodosi/signIn";
-pub(super) const ASKING: &str = "kodosi/asking";
+/// The request of the server that asks the person questions in a form.
+pub(super) const FORM: &str = "elicitation/create";
 
 #[derive(Default)]
 pub(super) struct Antigravity {
@@ -50,14 +56,13 @@ pub(super) struct Antigravity {
     asked: HashMap<String, Asked>,
     calls: VecDeque<Value>,
     sent: u64,
-    /// Follow-up text from a question answer or denial reason, sent as the next prompt.
+    /// The reason that a person gave for a denial, which goes to the agent as their next words.
     said: Option<(String, Option<ChatPerson>)>,
     options: Vec<Value>,
     modes: Vec<String>,
     models: Vec<String>,
-    /// First prompt of an open `ask_question` call, used to suppress the duplicate text the agent
-    /// echoes in `agent_message_chunk`.
-    questioned: Option<String>,
+    /// The limits of the plan by the group of models that shares them.
+    plan: Vec<UsageGroup>,
     now: Option<ChatNow>,
 }
 
@@ -69,9 +74,12 @@ struct Offers {
     pictures: bool,
 }
 
+/// A prompt sent while a turn runs steers that turn, and the server then ends the earlier prompt
+/// at once, so only the reply to the latest prompt ends the turn.
 struct Turn {
     at: u64,
     stopped: bool,
+    prompt: u64,
     handed: Option<Handed>,
 }
 
@@ -84,14 +92,42 @@ struct Handed {
 
 struct Asked {
     item: String,
-    options: Vec<Value>,
-    questions: Vec<String>,
+    asks: Asks,
+}
+
+enum Asks {
+    Permission { options: Vec<Value> },
+    Form { fields: Vec<Field> },
+}
+
+/// A question of a form: the key of its answer, the value of each choice by its label, and the
+/// key of the free answer that it takes beside them.
+struct Field {
+    key: String,
+    choices: Vec<(String, Value)>,
+    other: Option<String>,
+    multiple: bool,
 }
 
 impl Antigravity {
     pub(super) const NAME: &'static str = "antigravity";
 
     fn show(&self, chat: &mut Chat) {
+        let background = open_items(chat)
+            .iter()
+            .filter(|item| {
+                chat.tool(item).is_some_and(|tool| {
+                    matches!(
+                        tool.detail,
+                        Some(ToolDetail::Command {
+                            background: true,
+                            ..
+                        })
+                    )
+                })
+            })
+            .count();
+        chat.change_facts(|facts| facts.background = u32::try_from(background).unwrap_or(u32::MAX));
         show_state(chat, self.linked, self.turn.is_some(), self.now.clone());
     }
 
@@ -172,7 +208,7 @@ impl Antigravity {
                 self.choose(result);
             }
             ("session", None) => self.not_started(chat, name, event, at),
-            ("prompt", result) => self.end_turn(chat, result, event, at),
+            ("prompt", result) if self.is_latest(name) => self.end_turn(chat, result, event, at),
             ("mode" | "option", Some(result)) => {
                 self.took(chat, result);
                 // Available effort levels depend on the selected model, so apply effort only after
@@ -296,6 +332,7 @@ impl Antigravity {
     fn show_options(&self, chat: &mut Chat) {
         let model = self.model_option();
         let effort = self.effort_option();
+        let limits = self.plan_limits();
         chat.change_facts(|facts| {
             facts.model = model
                 .as_ref()
@@ -305,7 +342,25 @@ impl Antigravity {
                 .as_ref()
                 .and_then(|option| words(option, "currentValue"))
                 .or_else(|| facts.effort.take());
+            facts.limits = limits;
         });
+    }
+
+    /// The limits of the group of models that holds the current model. A group names its models
+    /// as the model option names them.
+    fn plan_limits(&self) -> Vec<crate::agents::UsageLimit> {
+        let Some(name) = self.model_option().and_then(|option| {
+            let current = text(&option, "currentValue").to_owned();
+            choices(&option)
+                .find(|choice| text(choice, "value") == current)
+                .and_then(|choice| words(choice, "name"))
+        }) else {
+            return Vec::new();
+        };
+        self.plan
+            .iter()
+            .find(|group| group.models.contains(&name))
+            .map_or_default(|group| group.limits.clone())
     }
 
     fn show_mode(&self, chat: &mut Chat, mode: &str) {
@@ -329,7 +384,7 @@ impl Antigravity {
             chat.unqueue(queued);
         }
         self.told = None;
-        self.answer_questions(chat, &handed.text);
+        self.finish_writing(chat);
         chat.push(at, pictured(&handed.text, handed.by, handed.pictures));
     }
 
@@ -396,6 +451,16 @@ impl Antigravity {
             })),
             "current_mode_update" => self.show_mode(chat, text(update, "currentModeId")),
             "config_option_update" => self.took(chat, update),
+            "available_commands_update" => {
+                chat.set_commands(list(update, "availableCommands").filter_map(|command| {
+                    Some(ChatCommand {
+                        name: words(command, "name")?,
+                        description: start_of(text(command, "description"), MOST_TARGET).to_owned(),
+                        opens: None,
+                        terminal: false,
+                    })
+                }));
+            }
             "usage_update" => {
                 if let (Some(tokens), Some(window)) = (
                     update.get("used").and_then(Value::as_u64),
@@ -445,13 +510,6 @@ impl Antigravity {
         let Some(more) = content_text(update) else {
             return;
         };
-        if self
-            .questioned
-            .take_if(|question| more.contains(question.as_str()))
-            .is_some()
-        {
-            return;
-        }
         self.told = None;
         if self.turn.is_some() {
             self.now = Some(ChatNow::Writing);
@@ -476,7 +534,7 @@ impl Antigravity {
         self.finish_writing(chat);
         let item = self.item_of(chat, &id, update, at);
         let stopped = self.turn.as_ref().is_some_and(|turn| turn.stopped);
-        let asking = self.asked.contains_key(&question_of(&id));
+        let asking = self.asked.values().any(|asked| asked.item == item);
         let places = Places::of(chat);
         chat.change_tool(&item, |tool| {
             news(tool, update, &places);
@@ -486,15 +544,6 @@ impl Antigravity {
                 tool.state = ToolState::Asking;
             }
         });
-        // Skip re-opening the ask when the agent sends a follow-up update after it was answered.
-        if text(update, "name") == ASK_QUESTION
-            && self.turn.is_some()
-            && chat
-                .tool(&item)
-                .is_some_and(|tool| tool.state.is_open() && !has_answers(tool))
-        {
-            self.question(chat, &id, &item, update);
-        }
         if self.turn.is_some() && chat.tool(&item).is_some_and(|tool| tool.state.is_open()) {
             self.now = Some(ChatNow::Tool { item });
         }
@@ -516,17 +565,25 @@ impl Antigravity {
     }
 
     fn request(&mut self, chat: &mut Chat, event: &Value) {
-        let params = event.get("p").unwrap_or(&Value::Null);
         let Some(ask) = event.get("id").and_then(ask_name) else {
             return;
         };
+        let params = event.get("p").unwrap_or(&Value::Null);
+        let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
+        self.finish_writing(chat);
+        if text(event, "m") == FORM {
+            self.form(chat, ask, params, at);
+        } else {
+            self.permission(chat, ask, params, at);
+        }
+    }
+
+    fn permission(&mut self, chat: &mut Chat, ask: String, params: &Value, at: u64) {
         let call = params.get("toolCall").unwrap_or(&Value::Null);
         let options = list(params, "options")
             .take(MOST_OPTIONS)
             .cloned()
             .collect::<Vec<_>>();
-        let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
-        self.finish_writing(chat);
         let item = self.item_of(chat, text(call, "toolCallId"), call, at);
         let places = Places::of(chat);
         chat.change_tool(&item, |tool| {
@@ -560,44 +617,43 @@ impl Antigravity {
             ask,
             Asked {
                 item,
-                options,
-                questions: Vec::new(),
+                asks: Asks::Permission { options },
             },
         );
     }
 
-    fn question(&mut self, chat: &mut Chat, id: &str, item: &str, update: &Value) {
-        let ask = question_of(id);
-        if self.asked.contains_key(&ask) {
-            return;
-        }
-        let input = update.get("rawInput").unwrap_or(&Value::Null);
-        let questions = list(input, "questions")
-            .take(MOST_QUESTIONS)
-            .filter_map(|entry| {
-                Some(ChatQuestion {
-                    question: start_of(&words(entry, "question")?, MOST_TARGET * 2).to_owned(),
-                    header: String::new(),
-                    options: list(entry, "options")
-                        .take(MOST_OPTIONS)
-                        .filter_map(Value::as_str)
-                        .map(|label| ChatOption {
-                            label: start_of(label, MOST_TARGET).to_owned(),
-                            description: String::new(),
-                        })
-                        .collect(),
-                    multiple: entry.get("is_multi_select").and_then(Value::as_bool) == Some(true),
-                })
-            })
-            .filter(|question| !question.options.is_empty())
-            .collect::<Vec<_>>();
-        let Some(first) = questions.first().map(|question| question.question.clone()) else {
-            return;
-        };
-        chat.change_tool(item, |tool| {
+    /// Opens the questions that the agent asks in a form, on the item of the tool that asks them.
+    fn form(&mut self, chat: &mut Chat, ask: String, params: &Value, at: u64) {
+        let (questions, fields): (Vec<_>, Vec<_>) =
+            form_questions(params.get("requestedSchema").unwrap_or(&Value::Null)).unzip();
+        let first = questions
+            .first()
+            .map(|question| question.question.clone())
+            .or_else(|| words(params, "message"))
+            .unwrap_or_default();
+        let item = self
+            .items
+            .get(text(params, "toolCallId"))
+            .cloned()
+            .unwrap_or_else(|| {
+                chat.push(
+                    at,
+                    ChatBody::Tool {
+                        tool: Box::new(ChatTool {
+                            name: ASK_QUESTION.to_owned(),
+                            kind: ToolKind::Question,
+                            state: ToolState::Asking,
+                            target: String::new(),
+                            detail: None,
+                            ms: None,
+                        }),
+                    },
+                )
+            });
+        chat.change_tool(&item, |tool| {
             tool.kind = ToolKind::Question;
             tool.state = ToolState::Asking;
-            first.clone_into(&mut tool.target);
+            tool.target.clone_from(&first);
             tool.detail = Some(ToolDetail::Question {
                 questions: questions.clone(),
                 answers: Vec::new(),
@@ -605,44 +661,16 @@ impl Antigravity {
         });
         chat.ask(ChatAsk {
             id: ask.clone(),
-            item: Some(item.to_owned()),
-            body: AskBody::Question {
-                questions: questions.clone(),
-            },
+            item: Some(item.clone()),
+            body: AskBody::Question { questions },
         });
-        self.questioned = Some(first);
-        self.calls.push_back(json!({"m": ASKING}));
         self.asked.insert(
             ask,
             Asked {
-                item: item.to_owned(),
-                options: Vec::new(),
-                questions: questions
-                    .into_iter()
-                    .map(|question| question.question)
-                    .collect(),
+                item,
+                asks: Asks::Form { fields },
             },
         );
-    }
-
-    fn answer_questions(&mut self, chat: &mut Chat, words: &str) {
-        let open = self
-            .asked
-            .iter()
-            .filter(|(_, asked)| !asked.questions.is_empty())
-            .map(|(ask, asked)| (ask.clone(), asked.item.clone()))
-            .collect::<Vec<_>>();
-        for (ask, item) in open {
-            self.asked.remove(&ask);
-            chat.close_asks(|open| open.id == ask);
-            chat.change_tool(&item, |tool| {
-                tool.state = ToolState::Done;
-                if let Some(ToolDetail::Question { answers, .. }) = &mut tool.detail {
-                    *answers = vec![start_of(words, MOST_TARGET).to_owned()];
-                }
-            });
-        }
-        self.questioned = None;
     }
 
     fn end_turn(&mut self, chat: &mut Chat, result: Option<&Value>, event: &Value, at: u64) {
@@ -662,17 +690,7 @@ impl Antigravity {
                 TurnEnd::Failed
             }
         };
-        self.questioned = None;
-        let asking = self
-            .asked
-            .values()
-            .filter(|asked| !asked.questions.is_empty())
-            .map(|asked| asked.item.clone())
-            .collect::<Vec<_>>();
-        for item in open_items(chat)
-            .into_iter()
-            .filter(|item| !asking.contains(item))
-        {
+        for item in open_items(chat) {
             chat.change_tool(&item, |tool| {
                 // Commands still running when a turn finishes normally continue in the background.
                 if let (ToolState::Running, Some(ToolDetail::Command { background, .. })) =
@@ -692,9 +710,44 @@ impl Antigravity {
                 ms: at.saturating_sub(turn.at),
             },
         );
-        self.asked.retain(|_, asked| !asked.questions.is_empty());
-        let open = self.asked.keys().cloned().collect::<Vec<_>>();
-        chat.close_asks(|ask| !open.contains(&ask.id));
+        // The server closes the permission requests and forms of a prompt when the prompt ends.
+        self.asked.clear();
+        chat.close_asks(|_| true);
+    }
+
+    fn is_latest(&self, prompt: &str) -> bool {
+        self.turn
+            .as_ref()
+            .is_some_and(|turn| prompt.parse() == Ok(turn.prompt))
+    }
+
+    /// The call that a line of a live change makes: `/model`, `/effort` or `/mode` and its value.
+    fn setting(&self, line: &str) -> Option<Value> {
+        let conversation = self.conversation.clone()?;
+        let (command, value) = line.trim().split_once(' ')?;
+        let value = value.trim();
+        if value.is_empty() {
+            return None;
+        }
+        if command == "/mode" {
+            return self.modes.iter().any(|mode| mode == value).then(|| {
+                json!({
+                    "tag": "mode",
+                    "m": "session/set_mode",
+                    "p": {"sessionId": conversation, "modeId": value},
+                })
+            });
+        }
+        let option = match command {
+            "/model" => self.model_option(),
+            "/effort" => self.effort_option(),
+            _ => None,
+        }?;
+        Some(json!({
+            "tag": "option",
+            "m": "session/set_config_option",
+            "p": {"sessionId": conversation, "configId": text(&option, "id"), "value": value},
+        }))
     }
 
     fn typed(&mut self, chat: &mut Chat, event: &Value) {
@@ -702,19 +755,20 @@ impl Antigravity {
         if line.is_empty() {
             return;
         }
-        let (command, value) = line.split_once(' ').unwrap_or((line, ""));
-        let option = match command {
-            "/model" => self.model_option(),
-            "/effort" => self.effort_option(),
-            _ => None,
-        };
-        if let (Some(option), Some(conversation), false) =
-            (option, self.conversation.clone(), value.trim().is_empty())
-        {
-            self.set("option", &conversation, &option, value.trim());
-            return;
+        match self.setting(line) {
+            Some(call) => self.calls.push_back(call),
+            None => {
+                chat.queue(line.to_owned(), None, Vec::new());
+            }
         }
-        chat.queue(line.to_owned(), None, Vec::new());
+    }
+
+    /// What an open ask gets when the turn stops before the person answers it.
+    fn cancelled(&self, ask: &str) -> Value {
+        match self.asked.get(ask).map(|asked| &asked.asks) {
+            Some(Asks::Form { .. }) => unanswered(FORM),
+            _ => unanswered("session/request_permission"),
+        }
     }
 }
 
@@ -741,6 +795,14 @@ impl Agent for Antigravity {
             }
             "typed" => {
                 self.typed(chat, event);
+                Vec::new()
+            }
+            "usage" => {
+                self.plan = crate::agents::antigravity_plan(
+                    event.get("usage").unwrap_or(&Value::Null),
+                    crate::identity::now_ms(),
+                );
+                self.show_options(chat);
                 Vec::new()
             }
             "interrupt" => {
@@ -801,18 +863,25 @@ impl Agent for Antigravity {
         answer: &ChatAnswer,
         by: Option<&ChatPerson>,
     ) -> Option<Value> {
-        let asked = self.asked.get(ask)?;
-        if !asked.questions.is_empty() {
-            let ChatAnswer::Answers { answers } = answer else {
-                return Some(json!({"answers": []}));
-            };
-            let said = answers_words(&asked.questions, answers)?;
-            self.said = Some((said, by.cloned()));
-            return Some(json!({"answers": answers}));
-        }
+        let options = match &self.asked.get(ask)?.asks {
+            Asks::Form { fields } => {
+                let content = match answer {
+                    ChatAnswer::Answers { answers } => form_content(fields, answers),
+                    ChatAnswer::Deny { .. } => serde_json::Map::new(),
+                    ChatAnswer::Allow | ChatAnswer::Always | ChatAnswer::Plan { .. } => {
+                        return None;
+                    }
+                };
+                return Some(if content.is_empty() {
+                    json!({"action": "decline"})
+                } else {
+                    json!({"action": "accept", "content": content})
+                });
+            }
+            Asks::Permission { options } => options,
+        };
         let chosen = |kind: &str| {
-            asked
-                .options
+            options
                 .iter()
                 .find(|option| text(option, "kind") == kind)
                 .and_then(|option| option.get("optionId"))
@@ -823,12 +892,14 @@ impl Agent for Antigravity {
             ChatAnswer::Always => chosen("allow_always")?,
             ChatAnswer::Deny { text } => {
                 // ACP rejection carries no reason field, so send refusal text as the next prompt.
-                self.said = text
+                let reason = text
                     .as_deref()
                     .map(str::trim)
                     .filter(|words| !words.is_empty())
                     .map(|words| (words.to_owned(), by.cloned()));
-                chosen("reject_once")?
+                let option = chosen("reject_once")?;
+                self.said = reason;
+                option
             }
             ChatAnswer::Answers { .. } | ChatAnswer::Plan { .. } => return None,
         };
@@ -840,53 +911,51 @@ impl Agent for Antigravity {
             return true;
         };
         chat.close_asks(|open| open.id == ask);
-        if !asked.questions.is_empty() {
-            let chosen = list(decision, "answers")
-                .flat_map(|labels| list_of(labels, ""))
-                .collect::<Vec<_>>();
-            chat.change_tool(&asked.item, |tool| {
-                tool.state = if chosen.is_empty() {
-                    ToolState::Stopped
-                } else {
-                    ToolState::Done
-                };
-                if let Some(ToolDetail::Question { answers, .. }) = &mut tool.detail {
-                    *answers = chosen;
-                }
-            });
-            self.questioned = None;
-            self.show(chat);
-            return false;
-        }
-        let chosen = decision.pointer("/outcome/optionId");
-        let refused = asked
-            .options
-            .iter()
-            .find(|option| Some(&option["optionId"]) == chosen)
-            .is_none_or(|option| text(option, "kind").starts_with("reject"));
-        chat.change_tool(&asked.item, |tool| {
-            if tool.state == ToolState::Asking {
-                tool.state = if refused {
-                    ToolState::Denied
-                } else {
-                    ToolState::Running
-                };
+        match &asked.asks {
+            Asks::Form { fields } => {
+                let given = form_labels(fields, decision.get("content").unwrap_or(&Value::Null));
+                let accepted = text(decision, "action") == "accept";
+                chat.change_tool(&asked.item, |tool| {
+                    tool.state = if accepted {
+                        ToolState::Running
+                    } else {
+                        ToolState::Stopped
+                    };
+                    if let Some(ToolDetail::Question { answers, .. }) = &mut tool.detail {
+                        *answers = given;
+                    }
+                });
             }
-        });
+            Asks::Permission { options } => {
+                let chosen = decision.pointer("/outcome/optionId");
+                let refused = options
+                    .iter()
+                    .find(|option| Some(&option["optionId"]) == chosen)
+                    .is_none_or(|option| text(option, "kind").starts_with("reject"));
+                chat.change_tool(&asked.item, |tool| {
+                    if tool.state == ToolState::Asking {
+                        tool.state = if refused {
+                            ToolState::Denied
+                        } else {
+                            ToolState::Running
+                        };
+                    }
+                });
+            }
+        }
         self.show(chat);
         true
     }
 
+    /// Sends the next message as soon as no question waits: a message while a turn runs steers
+    /// that turn, once the chat shows the message before it.
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value> {
         let mut commands = self.calls.drain(..).collect::<Vec<_>>();
-        // Permission requests block the next prompt, whereas open `ask_question` asks are
-        // answered by sending the next prompt.
-        let waits = chat.asks().iter().any(|ask| {
-            self.asked
-                .get(&ask.id)
-                .is_none_or(|asked| asked.questions.is_empty())
-        });
-        let ready = self.linked && !self.starting && self.turn.is_none() && !waits;
+        let steers = self
+            .turn
+            .as_ref()
+            .is_none_or(|turn| turn.handed.is_none() && !turn.stopped);
+        let ready = self.linked && !self.starting && chat.asks().is_empty() && steers;
         let (true, Some(conversation)) = (ready, self.conversation.clone()) else {
             return commands;
         };
@@ -913,21 +982,31 @@ impl Agent for Antigravity {
             "m": "session/prompt",
             "p": {"sessionId": conversation, "prompt": prompt},
         }));
-        self.turn = Some(Turn {
-            at: crate::identity::now_ms(),
-            stopped: false,
-            handed: Some(Handed {
-                queued,
-                text,
-                by,
-                pictures,
-            }),
+        let handed = Some(Handed {
+            queued,
+            text,
+            by,
+            pictures,
         });
+        match &mut self.turn {
+            Some(turn) => {
+                turn.prompt = self.sent;
+                turn.handed = handed;
+            }
+            None => {
+                self.turn = Some(Turn {
+                    at: crate::identity::now_ms(),
+                    stopped: false,
+                    prompt: self.sent,
+                    handed,
+                });
+            }
+        }
         commands
     }
 
-    /// Cancels the turn and replies `"cancelled"` to any open permission requests, as required by
-    /// ACP.
+    /// Cancels the turn and replies to any open permission request or form as cancelled, as
+    /// required by ACP.
     fn stop(&mut self, chat: &Chat) -> Stop {
         let Some(command) = self.cancel() else {
             return Stop::Nothing;
@@ -939,9 +1018,16 @@ impl Agent for Antigravity {
         Stop::Decisions(
             chat.asks()
                 .iter()
-                .map(|ask| (ask.id.clone(), json!({"outcome": {"outcome": "cancelled"}})))
+                .map(|ask| (ask.id.clone(), self.cancelled(&ask.id)))
                 .collect(),
         )
+    }
+
+    fn change(&mut self, line: &str) -> Option<Value> {
+        if !self.linked {
+            return None;
+        }
+        self.setting(line)
     }
 }
 
@@ -965,14 +1051,6 @@ fn failed(chat: &mut Chat, event: &Value, at: u64) {
     );
 }
 
-fn has_answers(tool: &ChatTool) -> bool {
-    matches!(&tool.detail, Some(ToolDetail::Question { answers, .. }) if !answers.is_empty())
-}
-
-fn question_of(call: &str) -> String {
-    format!("q{call}")
-}
-
 fn list_of(entries: &Value, key: &str) -> Vec<String> {
     entries
         .as_array()
@@ -991,29 +1069,173 @@ fn list_of(entries: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-fn offers(option: &Value, value: &str) -> bool {
-    list(option, "options")
-        .flat_map(|entry| {
-            if entry.get("value").is_some() {
-                vec![entry]
-            } else {
-                list(entry, "options").collect()
-            }
-        })
-        .any(|entry| text(entry, "value") == value)
+/// The choices of a config option, also where the server sorts them into groups.
+fn choices(option: &Value) -> impl Iterator<Item = &Value> {
+    list(option, "options").flat_map(|entry| {
+        if entry.get("value").is_some() {
+            vec![entry]
+        } else {
+            list(entry, "options").collect()
+        }
+    })
 }
 
-fn answers_words(questions: &[String], answers: &[Vec<String>]) -> Option<String> {
-    if let ([_], [chosen]) = (questions, answers) {
-        return Some(chosen.join(", ")).filter(|words| !words.is_empty());
+fn offers(option: &Value, value: &str) -> bool {
+    choices(option).any(|entry| text(entry, "value") == value)
+}
+
+/// What a request gets when its ask closes without the person's answer.
+pub(super) fn unanswered(method: &str) -> Value {
+    if method == FORM {
+        json!({"action": "cancel"})
+    } else {
+        json!({"outcome": {"outcome": "cancelled"}})
     }
-    let lines = questions
-        .iter()
-        .zip(answers)
-        .filter(|(_, chosen)| !chosen.is_empty())
-        .map(|(question, chosen)| format!("{question} {}", chosen.join(", ")))
+}
+
+/// The questions of a form and how each one takes its answer. A form keeps the free answer to its
+/// question `q1` in `q1_other`, and orders its questions by their numbers.
+fn form_questions(schema: &Value) -> impl Iterator<Item = (ChatQuestion, Field)> {
+    let properties = schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let mut keys = properties
+        .keys()
+        .filter(|key| !key.ends_with(OTHER))
+        .cloned()
         .collect::<Vec<_>>();
-    (!lines.is_empty()).then(|| lines.join("\n"))
+    keys.sort_by_key(|key| {
+        let digits = key.trim_start_matches(|letter: char| !letter.is_ascii_digit());
+        (digits.parse::<u64>().unwrap_or(u64::MAX), key.clone())
+    });
+    keys.into_iter()
+        .take(MOST_QUESTIONS)
+        .filter_map(move |key| {
+            let property = properties.get(&key)?;
+            let multiple = text(property, "type") == "array";
+            let shape = if multiple {
+                property.get("items").unwrap_or(&Value::Null)
+            } else {
+                property
+            };
+            let choices = form_choices(shape);
+            let other = format!("{key}{OTHER}");
+            let question = ChatQuestion {
+                question: start_of(
+                    &words(property, "title").or_else(|| words(property, "description"))?,
+                    MOST_TARGET * 2,
+                )
+                .to_owned(),
+                header: String::new(),
+                options: choices
+                    .iter()
+                    .map(|(label, _)| ChatOption {
+                        label: label.clone(),
+                        description: String::new(),
+                    })
+                    .collect(),
+                multiple,
+            };
+            Some((
+                question,
+                Field {
+                    other: properties.contains_key(&other).then_some(other),
+                    key,
+                    choices,
+                    multiple,
+                },
+            ))
+        })
+}
+
+fn form_choices(shape: &Value) -> Vec<(String, Value)> {
+    let named = list(shape, "oneOf")
+        .chain(list(shape, "anyOf"))
+        .filter_map(|choice| {
+            let value = choice.get("const")?.clone();
+            let label = words(choice, "title").or_else(|| value.as_str().map(str::to_owned))?;
+            Some((start_of(&label, MOST_TARGET).to_owned(), value))
+        });
+    let plain = list(shape, "enum").filter_map(|value| {
+        Some((
+            start_of(value.as_str()?, MOST_TARGET).to_owned(),
+            value.clone(),
+        ))
+    });
+    named.chain(plain).take(MOST_OPTIONS).collect()
+}
+
+/// The content of a form from the person's answers: each chosen label as its value, and words of
+/// their own as the free answer of the question.
+fn form_content(fields: &[Field], answers: &[Vec<String>]) -> serde_json::Map<String, Value> {
+    let mut content = serde_json::Map::new();
+    for (field, given) in fields.iter().zip(answers) {
+        let value_of = |label: &String| {
+            field
+                .choices
+                .iter()
+                .find(|(choice, _)| choice == label)
+                .map(|(_, value)| value.clone())
+        };
+        let values = given.iter().filter_map(value_of).collect::<Vec<_>>();
+        let own = given
+            .iter()
+            .filter(|label| value_of(label).is_none())
+            .map(|words| words.trim())
+            .filter(|words| !words.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if field.multiple && !values.is_empty() {
+            content.insert(field.key.clone(), Value::Array(values));
+        } else if let Some(value) = values.into_iter().next() {
+            content.insert(field.key.clone(), value);
+        }
+        if own.is_empty() {
+            continue;
+        }
+        if let Some(other) = &field.other {
+            content.insert(other.clone(), Value::String(own));
+        } else if field.choices.is_empty() {
+            content.insert(field.key.clone(), Value::String(own));
+        }
+    }
+    content
+}
+
+/// The answer to each question of a form, as the question's item in the chat shows it.
+fn form_labels(fields: &[Field], content: &Value) -> Vec<String> {
+    fields
+        .iter()
+        .map(|field| {
+            let given = content.get(&field.key);
+            let values = match given {
+                Some(Value::Array(values)) => values.iter().collect(),
+                Some(value) => vec![value],
+                None => Vec::new(),
+            };
+            let mut labels = values
+                .into_iter()
+                .filter_map(|value| {
+                    field
+                        .choices
+                        .iter()
+                        .find(|(_, choice)| choice == value)
+                        .map(|(label, _)| label.clone())
+                })
+                .collect::<Vec<_>>();
+            if field.choices.is_empty() {
+                labels.extend(
+                    given
+                        .and_then(Value::as_str)
+                        .map(|words| start_of(words, MOST_TARGET).to_owned()),
+                );
+            }
+            labels.extend(field.other.as_ref().and_then(|other| words(content, other)));
+            labels.join(", ")
+        })
+        .collect()
 }
 
 /// Strips the metadata header (timing and exit code) Antigravity prepends to command output.
@@ -1040,24 +1262,36 @@ fn content_text(update: &Value) -> Option<&str> {
 }
 
 fn described(update: &Value) -> ChatTool {
-    let kind = match text(update, "kind") {
-        "read" => ToolKind::Read,
-        "edit" | "delete" | "move" => ToolKind::Edit,
-        "search" => ToolKind::Search,
-        "execute" => ToolKind::Command,
-        "fetch" => ToolKind::Web,
+    let kind = match (text(update, "name"), text(update, "kind")) {
+        (ASK_QUESTION, _) => ToolKind::Question,
+        (INVOKE_SUBAGENT, _) => ToolKind::Agent,
+        (_, "read") => ToolKind::Read,
+        (_, "edit" | "delete" | "move") => ToolKind::Edit,
+        (_, "search") => ToolKind::Search,
+        (_, "execute") => ToolKind::Command,
+        (_, "fetch") => ToolKind::Web,
         _ => ToolKind::Other,
     };
+    let input = update.get("rawInput").unwrap_or(&Value::Null);
     ChatTool {
         name: words(update, "name").unwrap_or_else(|| text(update, "kind").to_owned()),
         kind,
         state: ToolState::Preparing,
         target: String::new(),
-        detail: (kind == ToolKind::Command).then(|| ToolDetail::Command {
-            command: String::new(),
-            output: String::new(),
-            background: false,
-        }),
+        detail: match kind {
+            ToolKind::Command => Some(ToolDetail::Command {
+                command: String::new(),
+                output: String::new(),
+                background: false,
+            }),
+            ToolKind::Agent => Some(ToolDetail::Agent {
+                name: start_of(text(input, "TypeName"), MOST_TARGET).to_owned(),
+                steps: 0,
+                doing: None,
+                said: String::new(),
+            }),
+            _ => None,
+        },
         ms: None,
     }
 }
@@ -1086,6 +1320,8 @@ fn news(tool: &mut ChatTool, update: &Value, places: &Places) {
         .clone()
         .or(place)
         .or_else(|| words(input, "query"))
+        .or_else(|| words(input, "Role"))
+        .or_else(|| list(input, "questions").find_map(|question| words(question, "question")))
         .or_else(|| words(update, "title"));
     if let Some(subject) = subject {
         start_of(&subject, MOST_TARGET).clone_into(&mut tool.target);
@@ -1126,6 +1362,12 @@ fn news(tool: &mut ChatTool, update: &Value, places: &Places) {
                 *output = ends_of(&printed, MOST_OUTPUT);
             }
         }
+        Some(ToolDetail::Agent { said, .. }) => {
+            if let Some(printed) = printed {
+                *said = ends_of(&printed, MOST_TEXT);
+            }
+        }
+        Some(ToolDetail::Question { .. }) => {}
         detail => {
             if let Some((path, lines)) = change {
                 if tool.kind == ToolKind::Edit && lines.removed == 0 {

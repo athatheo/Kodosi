@@ -80,6 +80,12 @@ pub(super) enum Job {
     Conversation {
         reply: oneshot::Sender<Option<String>>,
     },
+    /// The conversation that an agent's terminal app shows, as the program of the terminal reports
+    /// it, which has no chat.
+    Shown {
+        conversation: Option<String>,
+        process_session: Option<u32>,
+    },
     Change {
         line: String,
         reply: oneshot::Sender<bool>,
@@ -122,6 +128,7 @@ impl ChatHandle {
             agent: None,
             link: None,
             process_session: None,
+            shown: None,
             heard: 0,
             seen: Instant::now(),
             gone: None,
@@ -151,7 +158,7 @@ impl ChatHandle {
     }
 
     /// Returns the active conversation ID for agents whose session is tracked only by the chat
-    /// adapter (such as Codex and Antigravity).
+    /// adapter (such as Codex and Antigravity), else the one that a terminal app reported.
     pub(crate) async fn conversation(&self) -> Option<String> {
         let (reply, conversation) = oneshot::channel();
         self.jobs.send(Job::Conversation { reply }).await.ok()?;
@@ -206,6 +213,7 @@ struct Room {
     link: Option<String>,
     /// The process session of the terminal's own program, where the session's agent runs.
     process_session: Option<u32>,
+    shown: Option<String>,
     /// Last processed batch sequence number for the active link.
     heard: u64,
     seen: Instant,
@@ -361,8 +369,21 @@ impl Room {
                     .as_ref()
                     .filter(|agent| agent.is_linked())
                     .and_then(|agent| agent.conversation())
-                    .map(str::to_owned);
+                    .map(str::to_owned)
+                    .or_else(|| self.shown.clone());
                 drop(reply.send(conversation));
+            }
+            Job::Shown {
+                conversation,
+                process_session,
+            } => {
+                if self
+                    .process_session
+                    .zip(process_session)
+                    .is_none_or(|(own, sender)| own == sender)
+                {
+                    self.shown = conversation;
+                }
             }
             #[cfg(unix)]
             Job::Terminal { process_session } => self.process_session = Some(process_session),

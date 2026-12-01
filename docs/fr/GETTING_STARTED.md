@@ -202,6 +202,11 @@ telle qu'elle a été écrite et, sur un ordinateur, le même bouton apparaît �
 messages quand vous le survolez. Sur un téléphone ou une tablette, maintenez le doigt sur
 n'importe quel message, même un message qui attend encore l'agent, pour le copier.
 
+Sur un Mac ou un ordinateur Linux, Antigravity CLI peut s'ouvrir dans le chat plutôt que dans sa
+propre app dans le terminal ; vous choisissez au moment de le lancer. Dans le chat, il travaille
+dans sa propre conversation, visible seulement là, et il se connecte avec ses propres étapes dans le
+terminal.
+
 Dans le chat, tapez `@` pour mentionner un autre de vos agents en cours d'exécution afin que les
 deux puissent se parler : Kodosi indique à l'agent du chat de qui il s'agit et comment lui écrire.
 Pour transmettre le travail d'un agent à l'agent du chat, faites glisser la session de cet agent
