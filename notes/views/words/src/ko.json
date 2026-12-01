@@ -19,5 +19,6 @@
   "Undo": "실행 취소",
   "What is this day for?": "이 날은 무엇을 위한 날인가요?",
   "What is today for?": "오늘은 무엇을 위한 날인가요?",
+  "Your notebook has the most pages that it can have ({most}). Remove a page to make a new one.": "노트의 페이지 수가 최대({most})에 도달했어요. 새 페이지를 만들려면 페이지를 삭제하세요.",
   "Your notes open when Kodosi has connected.": "Kodosi가 연결되면 노트가 열려요."
 }

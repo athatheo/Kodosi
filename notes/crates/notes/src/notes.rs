@@ -12,16 +12,13 @@ use std::{
 use crate::{
     body::{Body, OPEN},
     book::{self, PAGES, PageEntry, Unit},
-    contract::{LeafState, ToNotes, ToView},
+    contract::{LeafState, MOST_NAME_CHARS, MOST_PAGES, ToNotes, ToView},
     date, merge,
     store::{Replica, Store},
 };
 
 /// Maximum size of one encoded unit, so that it fits in what the devices exchange.
 const MOST_UNIT_BYTES: usize = 30 * 1024;
-const MOST_PAGES: usize = 64;
-/// Longer names are truncated, so that the page list always fits in its unit.
-const MOST_NAME_CHARS: usize = 80;
 const MOST_SUGGESTIONS: usize = 32;
 /// How many past leaf revisions a notebook keeps, of all leaves and of one leaf, for edits made
 /// against an older revision.

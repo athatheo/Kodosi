@@ -467,7 +467,7 @@ The view is a single static page inside a locked-down webview with no network ac
 every app. Its messages go through the app to the runtime, which answers from the local notebook.
 A view sends one edit of a page at a time and names the revision it edited, so the notebook can
 merge an edit that crossed a change from another device. When the notebook opens on a new day,
-unfinished tasks from earlier days move to that day.
+and when midnight passes while it is open, unfinished tasks from earlier days move to that day.
 
 ## Localization
 
