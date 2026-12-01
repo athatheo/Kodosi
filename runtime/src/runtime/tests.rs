@@ -1166,6 +1166,7 @@ async fn chat_answer(events: &mut broadcast::Receiver<Event>, request: &str) -> 
 
 #[tokio::test]
 async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_what_the_chat_did() {
+    use crate::terminal::picture_fixtures::{PHOTO, assert_bare};
     let (mut runtime, root) = registry_fixture();
     let RemoteChat {
         pipe: mut chat,
@@ -1175,14 +1176,17 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
         _view,
     } = open_chat(&mut runtime).await;
     let photo = root.path().join("photo.jpg");
-    std::fs::write(&photo, include_bytes!("../terminal/fixtures/photo.jpg")).unwrap();
+    std::fs::write(&photo, PHOTO).unwrap();
     let photo = photo.to_string_lossy().into_owned();
     let mut events = runtime.events.subscribe();
 
     let (request, taken, sent_photo) =
         send_message(&mut runtime, &chat, ("a", &photo), &mut requests).await;
     assert_eq!(taken, "a");
-    assert!(!sent_photo.windows(6).any(|part| part == b"Exif\0\0"));
+    assert_bare(
+        PHOTO,
+        &crate::terminal::Picture::new(sent_photo.into()).unwrap(),
+    );
     frames.send(sent(&taken, None)).await.unwrap();
     runtime.change(changes.recv().await.unwrap());
     assert_eq!(
@@ -1243,6 +1247,40 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
     );
     send["messageId"] = json!("e");
     assert!(serde_json::from_value::<CommandEnvelope>(send).is_ok());
+}
+
+#[tokio::test]
+async fn a_pasted_picture_leaves_without_where_it_was_taken_and_with_its_pixels() {
+    use crate::terminal::picture_fixtures::{LOCATED, PHOTO, assert_bare};
+    let (mut runtime, root) = registry_fixture();
+    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let (_view, mut requests, _updates) = open_view(&mut runtime, &remote).await;
+    for (name, picture) in [("photo.jpg", PHOTO), ("located.png", LOCATED)] {
+        let path = root.path().join(name);
+        std::fs::write(&path, picture).unwrap();
+        let paste = Command::Picture {
+            request_id: Uuid::now_v7().to_string(),
+            session_id: remote.id.to_string(),
+            expected_runtime_incarnation_id: remote.incarnation_id.to_string(),
+            path: path.to_string_lossy().into_owned(),
+        };
+        runtime.command(
+            &as_client(&runtime, paste),
+            Uuid::now_v7(),
+            CancellationToken::new(),
+            Origin::App,
+        );
+        let (sent, reply) = loop {
+            if let crate::network::TestRemoteRequest::Picture { picture, reply } =
+                requests.recv().await.expect("the picture")
+            {
+                break (picture, reply);
+            }
+        };
+        assert_bare(picture, &sent);
+        reply.send(Ok(())).unwrap();
+        complete_next_job(&mut runtime).await;
+    }
 }
 
 #[tokio::test]

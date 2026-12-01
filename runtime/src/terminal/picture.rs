@@ -62,12 +62,7 @@ pub(crate) fn message_pictures(pictures: Vec<Bytes>) -> Result<Vec<Picture>> {
     }
     pictures
         .into_iter()
-        .map(|bytes| {
-            let picture = Picture::new(bytes)?;
-            metadata::without_metadata(&picture.bytes, picture.format)
-                .ok_or_else(|| Error::Text(unreadable_picture()))
-                .and_then(|bare| Picture::new(bare.into()))
-        })
+        .map(|bytes| Picture::bare(bytes, unreadable_picture))
         .collect()
 }
 
@@ -157,6 +152,16 @@ impl Picture {
         })
     }
 
+    /// The picture as it leaves this computer for an agent: without its metadata, such as where a
+    /// photo was taken. `unreadable` says why not when its structure is broken.
+    fn bare(bytes: Bytes, unreadable: fn() -> Text) -> Result<Self> {
+        let picture = Self::new(bytes)?;
+        metadata::without_metadata(&picture.bytes, picture.format)
+            .ok_or_else(|| Error::Text(unreadable()))
+            .and_then(|bare| Self::new(bare.into()))
+    }
+
+    /// Reads the picture that a person pastes into a terminal.
     pub(crate) async fn read(path: String) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
             use std::io::Read as _;
@@ -164,7 +169,9 @@ impl Picture {
             let mut bytes = Vec::new();
             file.take(TERMINAL_PICTURE_MAX_BYTES as u64 + 1)
                 .read_to_end(&mut bytes)?;
-            Self::new(Bytes::from(bytes))
+            Self::bare(Bytes::from(bytes), || {
+                text!("Kodosi cannot read this picture.")
+            })
         })
         .await
         .map_err(|error| Error::Other(format!("The picture could not be read: {error}")))?
@@ -236,10 +243,92 @@ pub(crate) fn paste_text(path: &std::path::Path) -> String {
     }
 }
 
-#[cfg(all(test, feature = "host"))]
-mod tests {
-    use super::*;
+/// Pictures with what cameras and apps keep beside their pixels, such as where a photo was taken.
+#[cfg(test)]
+pub(crate) mod fixtures {
+    use super::{Picture, PictureFormat, metadata};
 
+    /// A photo on its side, with EXIF that turns it upright and says where it was taken.
+    pub(crate) const PHOTO: &[u8] = include_bytes!("fixtures/photo.jpg");
+    /// A photo with where it was taken in its XMP only.
+    pub(crate) const EXPORTED: &[u8] = include_bytes!("fixtures/exported.jpg");
+    /// A picture on its side, with EXIF that turns it upright and says where it was taken.
+    pub(crate) const LOCATED: &[u8] = include_bytes!("fixtures/located.png");
+    /// A picture with where it was taken in its XMP only.
+    pub(crate) const SCREENSHOT: &[u8] = include_bytes!("fixtures/screenshot.png");
+    /// A GIF with a comment, where it was taken in its XMP, and words after its end.
+    pub(crate) const LOCATED_GIF: &[u8] = include_bytes!("fixtures/located.gif");
+
+    /// EXIF that only turns a picture on its side upright.
+    const TURNED: &[u8] = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+
+    fn has(bytes: &[u8], part: &[u8]) -> bool {
+        bytes.windows(part.len()).any(|window| window == part)
+    }
+
+    /// Asserts that `sent` holds the pixels of the JPEG or PNG `picture` and turns as it does, and
+    /// keeps nothing else of what was beside them.
+    pub(crate) fn assert_bare(picture: &[u8], sent: &Picture) {
+        let turns = metadata::may_turn(picture, sent.format);
+        for metadata in [&b"GPSLatitude"[..], b"iTXt", b"tEXt", b"zTXt"] {
+            assert!(!has(&sent.bytes, metadata));
+        }
+        let (exif, pixels) = match sent.format {
+            PictureFormat::Jpeg => {
+                let scan = picture
+                    .windows(2)
+                    .rposition(|marker| marker == [0xff, 0xda])
+                    .expect("the pixels");
+                (
+                    [&b"\xff\xe1\0\x22Exif\0\0"[..], TURNED].concat(),
+                    &picture[scan..],
+                )
+            }
+            PictureFormat::Png => {
+                let mut at = 8;
+                while at < sent.bytes.len() {
+                    let length = u32::from_be_bytes(sent.bytes[at..at + 4].try_into().unwrap());
+                    let end = at + 12 + length as usize;
+                    assert_eq!(
+                        metadata::crc32(&sent.bytes[at + 4..end - 4]),
+                        u32::from_be_bytes(sent.bytes[end - 4..end].try_into().unwrap()),
+                        "each chunk ends with its CRC"
+                    );
+                    at = end;
+                }
+                let data = picture
+                    .windows(4)
+                    .position(|kind| kind == b"IDAT")
+                    .expect("the pixels")
+                    - 4;
+                let length = u32::from_be_bytes(picture[data..data + 4].try_into().unwrap());
+                (
+                    [&b"\0\0\0\x1aeXIf"[..], TURNED].concat(),
+                    &picture[data..data + 12 + length as usize],
+                )
+            }
+            format => panic!("no fixture is a {format:?}"),
+        };
+        assert!(has(&sent.bytes, pixels));
+        let kept = sent
+            .bytes
+            .windows(4)
+            .filter(|kind| [&b"Exif"[..], b"eXIf"].contains(kind))
+            .count();
+        assert_eq!(
+            kept,
+            usize::from(turns),
+            "EXIF only where it turns the picture"
+        );
+        assert_eq!(has(&sent.bytes, &exif), turns, "with only its orientation");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fixtures::*, *};
+
+    #[cfg(feature = "host")]
     #[test]
     fn a_picture_is_known_by_its_first_bytes_and_named_by_its_content() {
         let png = Picture::new(Bytes::from_static(b"\x89PNG\r\n\x1a\nrest")).unwrap();
@@ -256,17 +345,6 @@ mod tests {
         assert!(Picture::new(Bytes::from_static(b"%PDF-1.7")).is_err());
         assert!(Picture::new(Bytes::from(vec![0xff; TERMINAL_PICTURE_MAX_BYTES + 1])).is_err());
     }
-
-    /// A photo on its side, with EXIF that turns it upright and says where it was taken.
-    const PHOTO: &[u8] = include_bytes!("fixtures/photo.jpg");
-    /// A photo with where it was taken in its XMP only.
-    const EXPORTED: &[u8] = include_bytes!("fixtures/exported.jpg");
-    /// A picture with EXIF that says where it was taken.
-    const LOCATED: &[u8] = include_bytes!("fixtures/located.png");
-    /// A picture with where it was taken in its XMP only.
-    const SCREENSHOT: &[u8] = include_bytes!("fixtures/screenshot.png");
-    /// A GIF with a comment, where it was taken in its XMP, and words after its end.
-    const LOCATED_GIF: &[u8] = include_bytes!("fixtures/located.gif");
 
     #[test]
     fn a_picture_goes_as_it_is_only_in_a_format_and_a_size_that_every_agent_reads() {
@@ -342,32 +420,12 @@ mod tests {
                 .collect(),
         )
         .expect("the pictures");
-        let has =
-            |bytes: &[u8], part: &[u8]| bytes.windows(part.len()).any(|window| window == part);
         for (picture, sent) in pictures.into_iter().zip(&sent) {
-            for metadata in [&b"Exif\0\0"[..], b"GPSLatitude", b"eXIf", b"iTXt"] {
-                assert!(!has(&sent.bytes, metadata));
-            }
-            let pixels = if sent.format == PictureFormat::Jpeg {
-                let scan = picture
-                    .windows(2)
-                    .rposition(|marker| marker == [0xff, 0xda])
-                    .expect("the pixels");
-                &picture[scan..]
-            } else {
-                let data = picture
-                    .windows(4)
-                    .position(|kind| kind == b"IDAT")
-                    .expect("the pixels")
-                    - 4;
-                let length = u32::from_be_bytes(picture[data..data + 4].try_into().unwrap());
-                &picture[data..data + 12 + length as usize]
-            };
-            assert!(has(&sent.bytes, pixels));
+            assert_bare(picture, sent);
             assert_eq!(
-                picture_side(&sent.bytes, 32, 16, sent.bytes.len() as u64),
-                None,
-                "nothing in it can turn it"
+                message_pictures(vec![sent.bytes.clone()]).expect("the picture")[0].bytes,
+                sent.bytes,
+                "a picture that left once leaves again as it is"
             );
         }
     }

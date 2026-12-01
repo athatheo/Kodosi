@@ -26,6 +26,8 @@ pub(crate) fn agent_asks() -> crate::text::Text {
 pub(crate) const NO_AGENT: &str = "No agent in this session reports its state, so it gets no messages. Type into it with kodosi session input.";
 
 pub use context::{ContextPlace, PlaceKind, TerminalContext};
+#[cfg(test)]
+pub(crate) use picture::fixtures as picture_fixtures;
 pub use picture::{
     MOST_KEPT_PICTURE_BYTES, MOST_MESSAGE_PICTURE_BYTES, MOST_MESSAGE_PICTURES, MOST_PICTURE_SIDE,
     PICTURE_HEAD_BYTES, PICTURE_QUALITY, Picture, PictureFormat, TERMINAL_PICTURE_MAX_BYTES,

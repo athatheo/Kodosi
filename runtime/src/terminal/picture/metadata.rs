@@ -1,5 +1,6 @@
 //! What cameras and apps keep in a picture beside its pixels: where a photo was taken, the device,
-//! names and dates. A picture that goes to an agent keeps none of it.
+//! names and dates. A picture that goes to an agent keeps none of it, only the EXIF orientation that
+//! turns it upright.
 
 use super::PictureFormat;
 
@@ -19,6 +20,7 @@ const GIF_APPLICATION: u8 = 0xff;
 /// The applications whose blocks in a GIF only make it loop.
 const GIF_LOOPS: [&[u8]; 2] = [b"NETSCAPE2.0", b"ANIMEXTS1.0"];
 const EXIF_ORIENTATION: u16 = 0x0112;
+const TIFF_SHORT: u16 = 3;
 const WEBP_EXIF: u8 = 0x08;
 const WEBP_XMP: u8 = 0x04;
 
@@ -37,8 +39,8 @@ pub(super) fn may_turn(head: &[u8], format: PictureFormat) -> bool {
     }
 }
 
-/// The picture without its metadata and without anything after its end, or `None` when its
-/// structure is broken.
+/// The picture without its metadata, but for an orientation that turns it, and without anything
+/// after its end, or `None` when its structure is broken.
 pub(super) fn without_metadata(bytes: &[u8], format: PictureFormat) -> Option<Vec<u8>> {
     match format {
         PictureFormat::Jpeg => bare_jpeg(bytes),
@@ -91,9 +93,24 @@ fn bare_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
         }
         let end = at.checked_add(jpeg_length(bytes, at)?)?;
         let segment = bytes.get(at..end)?;
-        if !matches!(marker, JPEG_APP1 | JPEG_APP13 | JPEG_COMMENT) {
-            bare.extend_from_slice(&[0xff, marker]);
-            bare.extend_from_slice(segment);
+        match marker {
+            JPEG_APP1 => {
+                if let Some(exif) = segment
+                    .get(2..)
+                    .and_then(|data| data.strip_prefix(b"Exif\0\0"))
+                    .and_then(turning_exif)
+                {
+                    bare.extend_from_slice(&[0xff, JPEG_APP1]);
+                    bare.extend_from_slice(&u16::try_from(2 + 6 + exif.len()).ok()?.to_be_bytes());
+                    bare.extend_from_slice(b"Exif\0\0");
+                    bare.extend_from_slice(&exif);
+                }
+            }
+            JPEG_APP13 | JPEG_COMMENT => {}
+            _ => {
+                bare.extend_from_slice(&[0xff, marker]);
+                bare.extend_from_slice(segment);
+            }
         }
         at = end;
         if marker == JPEG_START_OF_SCAN {
@@ -201,13 +218,33 @@ fn orientation(tiff: &[u8]) -> Option<u16> {
     Some(1)
 }
 
+/// EXIF with only the orientation of `tiff`, when that turns its picture.
+fn turning_exif(tiff: &[u8]) -> Option<[u8; 26]> {
+    let turn = orientation(tiff).filter(|turn| (2..=8).contains(turn))?;
+    let mut exif = [0; 26];
+    exif[..8].copy_from_slice(b"MM\0*\0\0\0\x08");
+    exif[8..10].copy_from_slice(&1_u16.to_be_bytes());
+    exif[10..12].copy_from_slice(&EXIF_ORIENTATION.to_be_bytes());
+    exif[12..14].copy_from_slice(&TIFF_SHORT.to_be_bytes());
+    exif[14..18].copy_from_slice(&1_u32.to_be_bytes());
+    exif[18..20].copy_from_slice(&turn.to_be_bytes());
+    Some(exif)
+}
+
 fn bare_png(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut bare = Vec::with_capacity(bytes.len());
     bare.extend_from_slice(bytes.get(..8)?);
     let mut at = 8;
     while at < bytes.len() {
         let (kind, end) = png_chunk(bytes, at)?;
-        if !PNG_METADATA.contains(&kind) {
+        if kind == b"eXIf" {
+            if let Some(exif) = turning_exif(bytes.get(at + 8..end - 4)?) {
+                let chunk = [&b"eXIf"[..], &exif].concat();
+                bare.extend_from_slice(&u32::try_from(exif.len()).ok()?.to_be_bytes());
+                bare.extend_from_slice(&chunk);
+                bare.extend_from_slice(&crc32(&chunk).to_be_bytes());
+            }
+        } else if !PNG_METADATA.contains(&kind) {
             bare.extend_from_slice(bytes.get(at..end)?);
         }
         if kind == b"IEND" {
@@ -216,6 +253,15 @@ fn bare_png(bytes: &[u8]) -> Option<Vec<u8>> {
         at = end;
     }
     Some(bare)
+}
+
+/// The CRC-32 that ends a PNG chunk, of its kind and data.
+pub(super) fn crc32(bytes: &[u8]) -> u32 {
+    !bytes.iter().fold(u32::MAX, |crc, &byte| {
+        (0..8).fold(crc ^ u32::from(byte), |crc, _| {
+            (crc >> 1) ^ (0xedb8_8320 & (crc & 1).wrapping_neg())
+        })
+    })
 }
 
 /// The kind of the chunk at `at`, and where it ends.
@@ -233,6 +279,7 @@ fn bare_webp(bytes: &[u8]) -> Option<Vec<u8>> {
     let end = riff.checked_add(8)?.min(bytes.len());
     let mut bare = Vec::with_capacity(end);
     bare.extend_from_slice(bytes.get(..12)?);
+    let mut turned = false;
     let mut at = 12;
     while at < end {
         let header = bytes.get(at..at.checked_add(8)?)?;
@@ -243,7 +290,16 @@ fn bare_webp(bytes: &[u8]) -> Option<Vec<u8>> {
             .checked_add(size & 1)?;
         let chunk = bytes.get(at..next.min(end))?;
         match &header[..4] {
-            b"EXIF" | b"XMP " => {}
+            b"EXIF" => {
+                let data = chunk.get(8..).unwrap_or_default();
+                if let Some(exif) = turning_exif(data.strip_prefix(b"Exif\0\0").unwrap_or(data)) {
+                    bare.extend_from_slice(b"EXIF");
+                    bare.extend_from_slice(&u32::try_from(exif.len()).ok()?.to_le_bytes());
+                    bare.extend_from_slice(&exif);
+                    turned = true;
+                }
+            }
+            b"XMP " => {}
             b"VP8X" => {
                 let flags = bare.len() + 8;
                 bare.extend_from_slice(chunk);
@@ -252,6 +308,9 @@ fn bare_webp(bytes: &[u8]) -> Option<Vec<u8>> {
             _ => bare.extend_from_slice(chunk),
         }
         at = next;
+    }
+    if turned && bare.get(12..16) == Some(&b"VP8X"[..]) {
+        *bare.get_mut(20)? |= WEBP_EXIF;
     }
     let riff = u32::try_from(bare.len() - 8).ok()?;
     bare[4..8].copy_from_slice(&riff.to_le_bytes());

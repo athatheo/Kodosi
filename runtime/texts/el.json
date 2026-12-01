@@ -80,6 +80,7 @@
 "Kodosi cannot open this folder: {error}": "Το Kodosi δεν μπορεί να ανοίξει αυτόν τον φάκελο: {error}",
 "Kodosi cannot reach the server. Check your connection and try again.": "Το Kodosi δεν μπορεί να επικοινωνήσει με τον διακομιστή. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
 "Kodosi cannot read a picture of this message. Add it again.": "Το Kodosi δεν μπορεί να διαβάσει μια εικόνα αυτού του μηνύματος. Προσθέστε την ξανά.",
+"Kodosi cannot read this picture.": "Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.",
 "Kodosi cannot read this recovery key.": "Το Kodosi δεν μπορεί να διαβάσει αυτό το κλειδί ανάκτησης.",
 "Kodosi cannot start an agent from this folder.": "Το Kodosi δεν μπορεί να ξεκινήσει agent από αυτόν τον φάκελο.",
 "Kodosi cannot wake it from outside its network.": "Το Kodosi δεν μπορεί να τον ξυπνήσει από άλλο δίκτυο.",

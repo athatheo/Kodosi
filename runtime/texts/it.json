@@ -80,6 +80,7 @@
 "Kodosi cannot open this folder: {error}": "Kodosi non riesce ad aprire questa cartella: {error}",
 "Kodosi cannot reach the server. Check your connection and try again.": "Kodosi non riesce a raggiungere il server. Controlla la connessione e riprova.",
 "Kodosi cannot read a picture of this message. Add it again.": "Kodosi non riesce a leggere un'immagine di questo messaggio. Aggiungila di nuovo.",
+"Kodosi cannot read this picture.": "Kodosi non riesce a leggere questa immagine.",
 "Kodosi cannot read this recovery key.": "Kodosi non riesce a leggere questa chiave di recupero.",
 "Kodosi cannot start an agent from this folder.": "Kodosi non può avviare un agente da questa cartella.",
 "Kodosi cannot wake it from outside its network.": "Kodosi non può riattivarlo dall'esterno della sua rete.",

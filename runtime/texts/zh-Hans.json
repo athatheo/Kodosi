@@ -80,6 +80,7 @@
 "Kodosi cannot open this folder: {error}": "Kodosi 无法打开此文件夹：{error}",
 "Kodosi cannot reach the server. Check your connection and try again.": "Kodosi 无法连接到服务器。请检查网络连接后重试。",
 "Kodosi cannot read a picture of this message. Add it again.": "Kodosi 无法读取此消息中的一张图片。请重新添加。",
+"Kodosi cannot read this picture.": "Kodosi 无法读取此图片。",
 "Kodosi cannot read this recovery key.": "Kodosi 无法读取此恢复密钥。",
 "Kodosi cannot start an agent from this folder.": "Kodosi 无法从此文件夹启动 Agent。",
 "Kodosi cannot wake it from outside its network.": "Kodosi 无法从它所在网络之外唤醒它。",
