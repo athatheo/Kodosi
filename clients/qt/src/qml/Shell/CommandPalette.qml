@@ -227,24 +227,16 @@ KPopover {
                     Keycap { Layout.rightMargin: 8; visible: entry.highlighted; glyph: "return" }
                 }
                 background: Item {
-                    Raised {
+                    SelectionPill {
                         anchors.fill: parent
                         radius: KodosiTheme.radiusMd
+                        fill: KodosiTheme.raised
                         visible: entry.highlighted
                     }
                     Rectangle {
                         anchors.fill: parent
                         radius: KodosiTheme.radiusMd
                         color: KodosiTheme.alpha(KodosiTheme.ink, !entry.highlighted && entry.hovered ? 0.05 : 0)
-                    }
-                    Rectangle {
-                        x: -1.5
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3
-                        height: 14
-                        radius: 1.5
-                        visible: entry.highlighted
-                        color: KodosiTheme.accent
                     }
                 }
 

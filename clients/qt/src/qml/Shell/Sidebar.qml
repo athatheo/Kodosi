@@ -730,22 +730,14 @@ Item {
                     listArrive.play()
             }
 
-            Raised {
+            SelectionPill {
                 id: pill
                 visible: false
                 radius: KodosiTheme.radiusMd
+                fill: KodosiTheme.raised
 
                 Behavior on y { NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutBack; easing.overshoot: KodosiTheme.overshoot } }
                 Behavior on height { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
-
-                Rectangle {
-                    x: -1.5
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 3
-                    height: 14
-                    radius: 1.5
-                    color: KodosiTheme.accent
-                }
             }
             Column {
                 id: content
