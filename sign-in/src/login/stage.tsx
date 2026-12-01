@@ -206,10 +206,10 @@ export function Stage({
       {
         type: "module",
         textContent: [
-          `import { startSessionPolling, checkAuthSession } from "${url.resourcesPath}/js/authChecker.js";`,
-          `startSessionPolling("${url.ssoLoginInOtherTabsUrl}");`,
+          `import { startSessionPolling, checkAuthSession } from ${JSON.stringify(`${url.resourcesPath}/js/authChecker.js`)};`,
+          `startSessionPolling(${JSON.stringify(url.ssoLoginInOtherTabsUrl)});`,
           kcContext.authenticationSession
-            ? `checkAuthSession("${kcContext.authenticationSession.authSessionIdHash}");`
+            ? `checkAuthSession(${JSON.stringify(kcContext.authenticationSession.authSessionIdHash)});`
             : "",
         ].join("\n"),
       },
