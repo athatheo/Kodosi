@@ -73,8 +73,8 @@ struct SessionTileView: View {
             .sessionDrag(session, when: !projectEmbedded)
             terminal.frame(maxWidth: .infinity, maxHeight: .infinity).padding(Self.terminalInsets)
         }
-        .terminalTile(radius: radius, selected: lit && !projectEmbedded && !alone, shown: !joinsCanvas,
-                      fill: showsChat ? theme.colors.chat : nil)
+        .sessionTile(radius: radius, selected: lit && !projectEmbedded && !alone, shown: !joinsCanvas,
+                     fill: showsChat ? theme.colors.chat : nil)
         .overlay {
             shape.fill(theme.colors.accent)
                 .opacity(veil)
@@ -182,7 +182,7 @@ struct SessionTileView: View {
                                     otherComputer: session.otherComputer, canvas: session.canvas,
                                     openCanvas: openCanvas,
                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
-                                    keys: chatKeys, openTerminal: openTerminal)
+                                    keys: chatKeys, openSession: openSession)
                     {
                         deps.pickFace(.terminal, for: session.id)
                     } modelKey: { name, effort, open in
@@ -194,8 +194,8 @@ struct SessionTileView: View {
         }
     }
 
-    /// Opens the terminal of an agent that a message of the chat names.
-    private func openTerminal(_ id: String) {
+    /// Opens the session of an agent that a message of the chat names.
+    private func openSession(_ id: String) {
         deps.activateSession(id)
     }
 

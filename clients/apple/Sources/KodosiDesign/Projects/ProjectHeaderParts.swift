@@ -15,7 +15,7 @@ public struct ProjectFacts: View {
     public var body: some View {
         HStack(spacing: 5) {
             Image(icon: .lock.fill).font(scaled: lock, weight: .semibold)
-            Text(verbatim: [people.map(Counted.people), Counted.terminals(terminals)].compactMap(\.self).joined(separator: " · "))
+            Text(verbatim: [people.map(Counted.people), Counted.sessions(terminals)].compactMap(\.self).joined(separator: " · "))
         }
         .appTextStyle(.caption)
         .fontWeight(.regular)

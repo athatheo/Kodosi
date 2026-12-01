@@ -5,7 +5,7 @@ public enum Counted {
         String(localized: "\(count) people", bundle: .module)
     }
 
-    public static func terminals(_ count: Int) -> String {
+    public static func sessions(_ count: Int) -> String {
         String(localized: "\(count) sessions", bundle: .module)
     }
 

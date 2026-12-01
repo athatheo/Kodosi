@@ -292,7 +292,7 @@ private struct SessionScreenContent: View {
     private func stage(_ session: RuntimeSession?) -> some View {
         stageContent(session)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .terminalTile(shown: !(chatting && session?.isConnected == true))
+            .sessionTile(shown: !(chatting && session?.isConnected == true))
             .overlay(alignment: .top) {
                 VStack(spacing: 8) {
                     if waitsForConnection(session) {
@@ -353,7 +353,7 @@ private struct SessionScreenContent: View {
                     SessionChatView(chat: model.terminals.canvas.chat(session.id), agent: session.agent, me: model.terminals.userId,
                                     otherComputer: session.otherComputer, canvas: session.canvas, openCanvas: showOnCanvas,
                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
-                                    keys: chatKeys, openTerminal: open,
+                                    keys: chatKeys, openSession: open,
                                     goOn: session.offersContinue ? { model.terminals.continueTask(session) } : nil)
                     {
                         model.terminals.pick(.terminal, of: session.id)

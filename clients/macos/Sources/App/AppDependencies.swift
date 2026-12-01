@@ -62,7 +62,7 @@ final class AppDependencies {
         didSet { consumeDeepLink() }
     }
 
-    @ObservationIgnored var notified: (terminal: String, until: ContinuousClock.Instant)?
+    @ObservationIgnored var notified: (session: String, until: ContinuousClock.Instant)?
     @ObservationIgnored var openMainWindow: () -> Void = {}
 
     var accountEpoch: UInt64 = 0
@@ -87,7 +87,7 @@ final class AppDependencies {
     let runtimeHandle: RuntimeHandle
     let terminalManager: TerminalSessionManager
     let terminalFocus: TerminalProcessFocusCoordinator
-    let terminalNotifications: SessionNotifications
+    let sessionNotifications: SessionNotifications
     let presence: PresenceReporter
     let typeAhead = TerminalTypeAhead()
     var shortcutMonitor: Any?
@@ -97,7 +97,7 @@ final class AppDependencies {
          notificationDriver: any DesktopNotificationDriving = SystemNotificationDriver(),
          presenceSource: PresenceSource = .system)
     {
-        terminalNotifications = SessionNotifications(driver: notificationDriver)
+        sessionNotifications = SessionNotifications(driver: notificationDriver)
         self.storageBootstrap = storageBootstrap
         let settings = DesktopSettings(defaults: defaults)
         self.settings = settings
@@ -174,7 +174,7 @@ final class AppDependencies {
         switch outcome {
         case .started:
             if !storageBootstrap.isIsolated {
-                terminalNotifications.activate()
+                sessionNotifications.activate()
             }
             appState = .ready
         case .incompatibleRuntime:
@@ -243,7 +243,7 @@ final class AppDependencies {
     func shutdownProcess(completion: @escaping @MainActor () -> Void = {}) {
         signInPresented = false
         account.endSignIn()
-        terminalNotifications.clear()
+        sessionNotifications.clear()
         presence.disconnected()
         reportedLook = nil
         activationTasks.values.forEach { $0.cancel() }
@@ -359,7 +359,7 @@ final class AppDependencies {
         }
     }
 
-    func openTerminal(in directory: String, computer: String? = nil, like: String? = nil) {
+    func openSession(in directory: String, computer: String? = nil, like: String? = nil) {
         Task { [weak self] in
             do {
                 try await self?.createSession(directory: directory, computer: computer, like: like)

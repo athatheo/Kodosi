@@ -4,7 +4,7 @@ import SwiftUI
 
 enum SidebarSelection: Hashable {
     case project(String)
-    case terminal(String)
+    case session(String)
     case people
     case settings
     case none
@@ -23,7 +23,7 @@ struct SidebarView: View {
     private var selection: SidebarSelection {
         let workbench = deps.workbench
         switch workbench.section {
-        case .sessions: return workbench.selectedSessionId.map(SidebarSelection.terminal) ?? .none
+        case .sessions: return workbench.selectedSessionId.map(SidebarSelection.session) ?? .none
         case .projects: return workbench.selectedProjectId.map(SidebarSelection.project) ?? .none
         case .people: return .people
         case .settings: return .settings
@@ -217,7 +217,7 @@ struct SidebarView: View {
             if !pinned.isEmpty {
                 SidebarPinnedHeader()
                 ForEach(pinned) { session in
-                    SidebarSessionRow(session: session, selected: selection == .terminal(session.id), pill: pill)
+                    SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill)
                         .transition(AnyTransition.rise)
                 }
             }
@@ -265,7 +265,7 @@ struct SidebarView: View {
         }
         if !collapsed {
             ForEach(group.sessions) { session in
-                SidebarSessionRow(session: session, selected: selection == .terminal(session.id), pill: pill, showsOwner: false)
+                SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill, showsOwner: false)
                     .transition(AnyTransition.rise)
             }
         }
@@ -284,7 +284,7 @@ struct SidebarView: View {
     private func foldMarks(_ sessions: [RuntimeSession]) -> some View {
         ZStack {
             ForEach(sessions) { session in
-                Color.clear.frame(width: 22, height: 22).fold(.terminal(session.id), at: .row)
+                Color.clear.frame(width: 22, height: 22).fold(.session(session.id), at: .row)
             }
         }
         .frame(width: 13)

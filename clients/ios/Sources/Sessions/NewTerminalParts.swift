@@ -34,7 +34,7 @@ struct FirstPrompt: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { typing.wrappedValue = true }
-        .terminalTile(radius: Radius.lg)
+        .sessionTile(radius: Radius.lg)
         .onChange(of: prompt) { _, words in
             guard words.contains(where: \.isNewline) else { return }
             prompt = String(words.map { $0.isNewline ? " " : $0 }).trimmingCharacters(in: .whitespaces)
