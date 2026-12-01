@@ -156,11 +156,11 @@ Item {
         target: Models.Sessions
     }
     Connections {
-        function onAttachmentReady(surface, id) {
+        function onAttachmentReady(surface: Models.TerminalView, id: string) {
             if (surface === terminal && id === root.sessionId)
                 root.terminalError = "";
         }
-        function onAttachmentRejected(surface, id, reason) {
+        function onAttachmentRejected(surface: Models.TerminalView, id: string, reason: string) {
             if (surface === terminal && id === root.sessionId)
                 root.terminalError = reason;
         }
@@ -670,7 +670,7 @@ Item {
             }
             Connections {
                 target: Models.Sessions
-                function onPictureFailed(sessionId, message) {
+                function onPictureFailed(sessionId: string, message: string) {
                     if (sessionId === root.sessionId)
                         root.terminalOperationError = message;
                 }

@@ -125,7 +125,7 @@ WebEngineView {
         WebChannel.id: "page"
     }
     Connections {
-        function onReceived(frame) {
+        function onReceived(frame: string) {
             bridge.received(frame);
         }
         function onLost() {
