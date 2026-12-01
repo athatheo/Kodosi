@@ -265,6 +265,8 @@ mod tests {
     const LOCATED: &[u8] = include_bytes!("fixtures/located.png");
     /// A picture with where it was taken in its XMP only.
     const SCREENSHOT: &[u8] = include_bytes!("fixtures/screenshot.png");
+    /// A GIF with a comment, where it was taken in its XMP, and words after its end.
+    const LOCATED_GIF: &[u8] = include_bytes!("fixtures/located.gif");
 
     #[test]
     fn a_picture_goes_as_it_is_only_in_a_format_and_a_size_that_every_agent_reads() {
@@ -368,6 +370,30 @@ mod tests {
                 "nothing in it can turn it"
             );
         }
+    }
+
+    #[test]
+    fn a_gif_reaches_an_agent_without_its_comments_and_xmp() {
+        let [sent] = <[Picture; 1]>::try_from(
+            message_pictures(vec![Bytes::from_static(LOCATED_GIF)]).expect("the picture"),
+        )
+        .ok()
+        .expect("one picture");
+        let has = |part: &[u8]| sent.bytes.windows(part.len()).any(|window| window == part);
+        for metadata in [
+            &b"XMP DataXMP"[..],
+            b"GPSLatitude",
+            b"Cupertino",
+            b"37.3349N",
+        ] {
+            assert!(!has(metadata));
+        }
+        let image = LOCATED_GIF
+            .windows(9)
+            .position(|block| block == b"\x2c\0\0\0\0\x10\0\x08\0")
+            .expect("the image");
+        assert!(has(&LOCATED_GIF[image..image + 32]));
+        assert_eq!(sent.bytes.last(), Some(&0x3b));
     }
 
     #[test]

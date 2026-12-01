@@ -11,6 +11,13 @@ const JPEG_APP1: u8 = 0xe1;
 const JPEG_APP13: u8 = 0xed;
 const JPEG_COMMENT: u8 = 0xfe;
 const PNG_METADATA: [&[u8; 4]; 4] = [b"eXIf", b"tEXt", b"iTXt", b"zTXt"];
+const GIF_EXTENSION: u8 = 0x21;
+const GIF_IMAGE: u8 = 0x2c;
+const GIF_END: u8 = 0x3b;
+const GIF_COMMENT: u8 = 0xfe;
+const GIF_APPLICATION: u8 = 0xff;
+/// The applications whose blocks in a GIF only make it loop.
+const GIF_LOOPS: [&[u8]; 2] = [b"NETSCAPE2.0", b"ANIMEXTS1.0"];
 const EXIF_ORIENTATION: u16 = 0x0112;
 const WEBP_EXIF: u8 = 0x08;
 const WEBP_XMP: u8 = 0x04;
@@ -37,7 +44,7 @@ pub(super) fn without_metadata(bytes: &[u8], format: PictureFormat) -> Option<Ve
         PictureFormat::Jpeg => bare_jpeg(bytes),
         PictureFormat::Png => bare_png(bytes),
         PictureFormat::Webp => bare_webp(bytes),
-        PictureFormat::Gif => Some(bytes.to_vec()),
+        PictureFormat::Gif => bare_gif(bytes),
     }
 }
 
@@ -249,4 +256,51 @@ fn bare_webp(bytes: &[u8]) -> Option<Vec<u8>> {
     let riff = u32::try_from(bare.len() - 8).ok()?;
     bare[4..8].copy_from_slice(&riff.to_le_bytes());
     Some(bare)
+}
+
+fn bare_gif(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut at = 13 + gif_colors(*bytes.get(10)?);
+    let mut bare = Vec::with_capacity(bytes.len());
+    bare.extend_from_slice(bytes.get(..at)?);
+    while let Some(&block) = bytes.get(at) {
+        let end = match block {
+            GIF_END => break,
+            GIF_EXTENSION => gif_blocks_end(bytes, at + 2)?,
+            GIF_IMAGE => gif_blocks_end(bytes, at + 11 + gif_colors(*bytes.get(at + 9)?))?,
+            _ => return None,
+        };
+        let kept = match (block, bytes.get(at + 1)) {
+            (GIF_EXTENSION, Some(&GIF_COMMENT)) => false,
+            (GIF_EXTENSION, Some(&GIF_APPLICATION)) => bytes
+                .get(at + 3..at + 14)
+                .is_some_and(|application| GIF_LOOPS.contains(&application)),
+            _ => true,
+        };
+        if kept {
+            bare.extend_from_slice(bytes.get(at..end)?);
+        }
+        at = end;
+    }
+    bare.push(GIF_END);
+    Some(bare)
+}
+
+/// The bytes of the color table that the flags of a GIF or of its image announce.
+const fn gif_colors(flags: u8) -> usize {
+    if flags & 0x80 == 0 {
+        0
+    } else {
+        3 << ((flags & 0x07) + 1)
+    }
+}
+
+/// Where the data blocks that start at `at` end, past the empty block that ends them.
+fn gif_blocks_end(bytes: &[u8], mut at: usize) -> Option<usize> {
+    loop {
+        let size = usize::from(*bytes.get(at)?);
+        at += 1 + size;
+        if size == 0 {
+            return Some(at);
+        }
+    }
 }
