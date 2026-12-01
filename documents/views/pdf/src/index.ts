@@ -29,11 +29,8 @@ import { ArrowDown, ArrowUp, Eraser, RotateCw, StickyNote, Trash2 } from "lucide
 // Use the legacy build because older host webviews (e.g. QtWebEngine 6.14) lack newer APIs
 // such as Map.getOrInsertComputed.
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import "./pdf.css";
 import { say } from "@documents/words";
-
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 // Max backing canvas pixel area; above this, zoom scales the rasterized canvas instead.
 const MOST_PIXELS = 4096 * 4096;
@@ -195,7 +192,9 @@ class PdfEditor implements Editor, Pictures {
   private opened: Promise<void> = Promise.resolve();
   // Opening the file again after a change of its pages keeps this worker, so pdf.js neither loads
   // its script nor fetches its WebAssembly again.
-  private readonly worker = new pdfjs.PDFWorker();
+  private readonly worker = pdfjs.PDFWorker.create({
+    port: new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
+  });
 
   constructor(root: HTMLElement, client: Client) {
     this.client = client;

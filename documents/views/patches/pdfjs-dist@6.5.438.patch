@@ -1,0 +1,116 @@
+diff --git a/legacy/build/pdf.worker.mjs b/legacy/build/pdf.worker.mjs
+index 7b0cb751f79191b4eb706ede7c3bd3dd891e428a..dab035c324e32753a5db3750d699c84f8ee609e8 100644
+--- a/legacy/build/pdf.worker.mjs
++++ b/legacy/build/pdf.worker.mjs
+@@ -8267,6 +8267,7 @@ class IccColorSpace extends ColorSpace {
+       throw new Error("No ICC color space support");
+     }
+     super(name, numComps);
++    this.iccProfile = iccProfile;
+     let inType;
+     switch (numComps) {
+       case 1:
+@@ -10904,6 +10905,57 @@ class JpegImage {
+ 
+ 
+ 
++const ICC_PROFILE_MARK = [0x49, 0x43, 0x43, 0x5f, 0x50, 0x52, 0x4f, 0x46, 0x49, 0x4c, 0x45, 0x00];
++const ICC_PROFILE_CHUNK = 0xffff - 2 - ICC_PROFILE_MARK.length - 2;
++// Kodosi: gives the JPEG the profile of its ICC colour space in APP2 segments, in place of any of
++// its own, so that the browser's decoder converts its colours as qcms would, many times faster
++// than pdf.js decodes it. Returns null for a JPEG whose segments it doesn't follow.
++function withIccProfile(data, profile) {
++  const count = Math.ceil(profile.length / ICC_PROFILE_CHUNK);
++  if (count === 0 || count > 255) {
++    return null;
++  }
++  const parts = [data.subarray(0, 2)];
++  for (let i = 0; i < count; i++) {
++    const chunk = profile.subarray(i * ICC_PROFILE_CHUNK, (i + 1) * ICC_PROFILE_CHUNK);
++    const length = 2 + ICC_PROFILE_MARK.length + 2 + chunk.length;
++    parts.push(new Uint8Array([0xff, 0xe2, length >> 8, length & 0xff, ...ICC_PROFILE_MARK, i + 1, count]), chunk);
++  }
++  let offset = 2;
++  while (true) {
++    if (offset + 4 > data.length || data[offset] !== 0xff) {
++      return null;
++    }
++    const marker = data[offset + 1];
++    if (marker === 0xff) {
++      offset++;
++      continue;
++    }
++    if (marker === 0xda) {
++      break;
++    }
++    if (marker < 0xc0 || marker >= 0xd0 && marker <= 0xd9) {
++      return null;
++    }
++    const length = data[offset + 2] << 8 | data[offset + 3];
++    if (length < 2 || offset + 2 + length > data.length) {
++      return null;
++    }
++    const isProfile = marker === 0xe2 && length >= 2 + ICC_PROFILE_MARK.length && ICC_PROFILE_MARK.every((byte, i) => data[offset + 4 + i] === byte);
++    if (!isProfile) {
++      parts.push(data.subarray(offset, offset + 2 + length));
++    }
++    offset += 2 + length;
++  }
++  parts.push(data.subarray(offset));
++  const jpeg = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
++  let at = 0;
++  for (const part of parts) {
++    jpeg.set(part, at);
++    at += part.length;
++  }
++  return jpeg;
++}
+ class JpegStream extends DecodeStream {
+   static #isImageDecoderSupported = FeatureTest.isImageDecoderSupported;
+   constructor(stream, maybeLength, params) {
+@@ -10972,7 +11024,7 @@ class JpegStream extends DecodeStream {
+   get canAsyncDecodeImageFromBuffer() {
+     return this.stream.isAsync;
+   }
+-  async getTransferableImage(width, height) {
++  async getTransferableImage(width, height, iccProfile = null) {
+     if (!(await JpegStream.canUseImageDecoder)) {
+       return null;
+     }
+@@ -11000,6 +11052,12 @@ class JpegStream extends DecodeStream {
+         data = data.slice();
+         data.fill(0x00, useImageDecoder.exifStart, useImageDecoder.exifEnd);
+       }
++      if (iccProfile) {
++        data = withIccProfile(data, iccProfile);
++        if (!data) {
++          return null;
++        }
++      }
+       const init = {
+         data,
+         type: "image/jpeg",
+@@ -39642,6 +39700,12 @@ class PDFImage {
+             isHandled = true;
+             break;
+         }
++        if (!isHandled && isOffscreenCanvasSupported && this.colorSpace instanceof IccColorSpace && this.colorSpace.numComps !== 4) {
++          const image = await this.#getImage(drawWidth, drawHeight, this.colorSpace.iccProfile);
++          if (image) {
++            return image;
++          }
++        }
+         if (isHandled) {
+           if (isOffscreenCanvasSupported) {
+             const image = await this.#getImage(drawWidth, drawHeight);
+@@ -40014,8 +40078,8 @@ class PDFImage {
+       interpolate: this.interpolate
+     };
+   }
+-  async #getImage(width, height) {
+-    const bitmap = await this.image.getTransferableImage(width, height);
++  async #getImage(width, height, iccProfile = null) {
++    const bitmap = await this.image.getTransferableImage(width, height, iccProfile);
+     if (!bitmap) {
+       return null;
+     }
