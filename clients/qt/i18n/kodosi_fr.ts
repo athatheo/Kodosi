@@ -3006,6 +3006,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>Ses sessions sont en pause jusqu&apos;à son réveil.</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>Terminé</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Échec</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>

@@ -2984,6 +2984,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>깨어날 때까지 그 컴퓨터의 세션이 일시 정지돼요.</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>완료</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>실패</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>

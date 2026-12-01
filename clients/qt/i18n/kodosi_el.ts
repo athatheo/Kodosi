@@ -3006,6 +3006,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>Οι συνεδρίες του σταματούν προσωρινά μέχρι να ξυπνήσει.</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>Τέλος</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Απέτυχε</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>

@@ -2984,6 +2984,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>在它被唤醒之前，它的会话将暂停。</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>完成</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>

@@ -2984,6 +2984,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>スリープが解除されるまで、そのセッションは一時停止します。</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>完了</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失敗</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
