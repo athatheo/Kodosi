@@ -110,14 +110,23 @@ fn read_sent(path: &Path, most: usize) -> Result<Bytes> {
 }
 
 /// Fails as reading a file fails when one of `paths` is not there, so that a paste into a session
-/// of this computer does not type a path that leads nowhere.
+/// of this computer does not type a path that leads nowhere, and when one has a character that a
+/// terminal drops from a paste, which would type another path.
 #[cfg(feature = "host")]
 pub(crate) async fn all_there(paths: Vec<PathBuf>) -> Result<()> {
     tokio::task::spawn_blocking(move || {
-        paths
-            .iter()
-            .find(|path| !path.exists())
-            .map_or(Ok(()), |path| Err(Error::Text(unreadable(&name_of(path)))))
+        for path in &paths {
+            if path.to_string_lossy().contains(char::is_control) {
+                return Err(Error::Text(text!(
+                    "Kodosi cannot type the path of {name}, which has a line break or a tab in it. Rename it and paste it again.",
+                    name = name_of(path)
+                )));
+            }
+            if !path.exists() {
+                return Err(Error::Text(unreadable(&name_of(path))));
+            }
+        }
+        Ok(())
     })
     .await
     .map_err(|error| Error::Other(format!("The files could not be found: {error}")))?
@@ -286,32 +295,30 @@ fn holds(path: &Path, size: u64, sha256: &[u8; 32]) -> bool {
         && std::fs::read(path).is_ok_and(|bytes| digest(&SHA256, &bytes).as_ref() == sha256)
 }
 
-/// The words that a shell of this computer reads as each of `paths`, one after the other, escaped
-/// as Ghostty escapes the path of a file that a person drops on it, which agents know.
+/// The words that the session's `shell`, named as `agents::shell_name` names it, reads as each of
+/// `paths`, one after the other. PowerShell and cmd get each path in their quotes, since they read
+/// `$` and `%` in a word. Every other program gets it as Ghostty types the path of a file that a
+/// person drops on it, which agents know: escaped with backslashes on Unix, and in double quotes on
+/// Windows.
 #[cfg(feature = "host")]
-pub(crate) fn paste_text<'a>(paths: impl IntoIterator<Item = &'a Path>) -> String {
+pub(crate) fn paste_text<'a>(shell: &str, paths: impl IntoIterator<Item = &'a Path>) -> String {
     paths
         .into_iter()
-        .map(|path| escaped(&path.to_string_lossy()))
+        .map(|path| escaped(shell, &path.to_string_lossy()))
         .collect::<Vec<_>>()
         .join(" ")
 }
 
 #[cfg(feature = "host")]
-fn escaped(path: &str) -> String {
-    if cfg!(windows) {
-        let quotes = path.contains(|character: char| {
-            character.is_whitespace() || "&()[]{}^=;!'+,`~".contains(character)
-        });
-        return if quotes {
-            format!("\"{path}\"")
-        } else {
-            path.to_owned()
-        };
-    }
-    // A backslash before a line break joins the lines, so only quotes keep it.
-    if path.contains(char::is_control) {
-        return format!("'{}'", path.replace('\'', r"'\''"));
+fn escaped(shell: &str, path: &str) -> String {
+    let plain = path
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || "._-:\\/".contains(character));
+    match shell {
+        _ if plain => return path.to_owned(),
+        "pwsh" | "powershell" | "cmd" => return crate::agents::quote_part(shell, path),
+        _ if cfg!(windows) => return format!("\"{path}\""),
+        _ => {}
     }
     let mut escaped = String::with_capacity(path.len());
     for character in path.chars() {
@@ -374,18 +381,32 @@ mod tests {
         let paths = [
             Path::new("/Users/me/Library/Application Support/kodosi/files/1/report.pdf"),
             Path::new("/tmp/it's $HOME (1).txt"),
-            Path::new("/tmp/two\nlines.txt"),
             Path::new("/tmp/plain-name_2.md"),
         ];
         assert_eq!(
-            paste_text(paths),
+            paste_text("zsh", paths),
             [
                 r"/Users/me/Library/Application\ Support/kodosi/files/1/report.pdf",
                 r"/tmp/it\'s\ \$HOME\ \(1\).txt",
-                "'/tmp/two\nlines.txt'",
                 "/tmp/plain-name_2.md",
             ]
             .join(" ")
         );
+    }
+
+    #[cfg(feature = "host")]
+    #[test]
+    fn a_path_reaches_powershell_and_cmd_as_they_take_it_without_running_it() {
+        let invoice = Path::new(r"C:\Users\me\invoice$(Start-Process calc) ’24.pdf");
+        assert_eq!(
+            paste_text("pwsh", [invoice]),
+            r"'C:\Users\me\invoice$(Start-Process calc) ’’24.pdf'"
+        );
+        assert_eq!(
+            paste_text("cmd", [Path::new(r"C:\Users\me\a b.txt")]),
+            r#""C:\Users\me\a b.txt""#
+        );
+        let plain = Path::new(r"C:\Users\me\plain-name_2.md");
+        assert_eq!(paste_text("powershell", [plain]), plain.to_string_lossy());
     }
 }

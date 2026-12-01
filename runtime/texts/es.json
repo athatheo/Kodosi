@@ -82,6 +82,7 @@
 "Kodosi cannot read this recovery key.": "Kodosi no puede leer esta clave de recuperación.",
 "Kodosi cannot read {name}.": "Kodosi no puede leer {name}.",
 "Kodosi cannot start an agent from this folder.": "Kodosi no puede iniciar un agente desde esta carpeta.",
+"Kodosi cannot type the path of {name}, which has a line break or a tab in it. Rename it and paste it again.": "Kodosi no puede escribir la ruta de {name} porque contiene un salto de línea o una tabulación. Cámbiale el nombre y vuelve a pegarlo.",
 "Kodosi cannot wake it from outside its network.": "Kodosi no puede reactivarlo desde fuera de su red.",
 "Kodosi cannot wake it over Wi-Fi.": "Kodosi no puede reactivarlo por Wi-Fi.",
 "Kodosi cannot wake it.": "Kodosi no puede reactivarlo.",

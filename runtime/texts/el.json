@@ -82,6 +82,7 @@
 "Kodosi cannot read this recovery key.": "Το Kodosi δεν μπορεί να διαβάσει αυτό το κλειδί ανάκτησης.",
 "Kodosi cannot read {name}.": "Το Kodosi δεν μπορεί να διαβάσει το {name}.",
 "Kodosi cannot start an agent from this folder.": "Το Kodosi δεν μπορεί να ξεκινήσει agent από αυτόν τον φάκελο.",
+"Kodosi cannot type the path of {name}, which has a line break or a tab in it. Rename it and paste it again.": "Το Kodosi δεν μπορεί να πληκτρολογήσει τη διαδρομή του {name}, επειδή περιέχει αλλαγή γραμμής ή στηλοθέτη. Μετονομάστε το και επικολλήστε το ξανά.",
 "Kodosi cannot wake it from outside its network.": "Το Kodosi δεν μπορεί να τον ξυπνήσει από άλλο δίκτυο.",
 "Kodosi cannot wake it over Wi-Fi.": "Το Kodosi δεν μπορεί να τον ξυπνήσει μέσω Wi-Fi.",
 "Kodosi cannot wake it.": "Το Kodosi δεν μπορεί να τον ξυπνήσει.",

@@ -621,6 +621,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         account: None,
         agent: RunningAgent::default(),
         clear_line: "\x05\x15",
+        shell: "zsh".to_owned(),
         start: None,
         typed_line: None,
         output_at: None,

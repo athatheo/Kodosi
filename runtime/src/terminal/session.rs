@@ -171,6 +171,7 @@ impl TerminalSession {
         changes: mpsc::Sender<SessionChange>,
     ) -> Result<Self> {
         let clear_line = clear_line_keys(&program);
+        let shell = crate::agents::shell_name(&program);
         let launch_directory = directory.clone();
         canvas.moved_to(directory.clone());
         let SessionChat {
@@ -252,6 +253,7 @@ impl TerminalSession {
             account: None,
             agent: RunningAgent::default(),
             clear_line,
+            shell,
             start: None,
             typed_line: None,
             output_at: None,
@@ -797,6 +799,8 @@ struct LocalActor {
     account: Option<u8>,
     agent: RunningAgent,
     clear_line: &'static str,
+    /// The name of the program that the session started, which decides how a paste types a path.
+    shell: String,
     start: Option<StartLine>,
     typed_line: Option<TypedLine>,
     output_at: Option<tokio::time::Instant>,
@@ -1784,7 +1788,7 @@ impl LocalActor {
                 paste: Paste::Files(paths),
                 reply,
             } => {
-                let text = super::paste_text(paths.iter().map(PathBuf::as_path));
+                let text = super::paste_text(&self.shell, paths.iter().map(PathBuf::as_path));
                 self.paste_text(None, &text, InputCompletion::Local(reply))
                     .await;
             }
@@ -2157,7 +2161,7 @@ impl LocalActor {
         } = saved;
         match path {
             Ok(Some(path)) => {
-                let text = super::paste_text([path.as_path()]);
+                let text = super::paste_text(&self.shell, [path.as_path()]);
                 let text = if following { format!(" {text}") } else { text };
                 self.paste_text(authorization, &text, completion).await;
             }

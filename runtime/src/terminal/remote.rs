@@ -1878,6 +1878,16 @@ impl RemoteActor {
         for waiting in std::mem::take(&mut self.files) {
             if let Some(done) = waiting.done {
                 drop(done.send(Err(Error::Text(reason.clone()))));
+            } else {
+                let total = waiting.file.bytes.len() as u64;
+                self.tell_file(
+                    waiting.shown,
+                    FileState::Failed,
+                    0,
+                    total,
+                    Some(reason.clone()),
+                )
+                .await;
             }
         }
         for waiting in self.pending {

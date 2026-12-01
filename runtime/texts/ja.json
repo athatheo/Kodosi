@@ -82,6 +82,7 @@
 "Kodosi cannot read this recovery key.": "Kodosi はこのリカバリーキーを読み取れません。",
 "Kodosi cannot read {name}.": "Kodosi は {name} を読み込めません。",
 "Kodosi cannot start an agent from this folder.": "Kodosi はこのフォルダからエージェントを起動できません。",
+"Kodosi cannot type the path of {name}, which has a line break or a tab in it. Rename it and paste it again.": "{name} のパスに改行またはタブが含まれているため、Kodosi は入力できません。名前を変更して、もう一度貼り付けてください。",
 "Kodosi cannot wake it from outside its network.": "Kodosi は別のネットワークからはスリープから復帰させられません。",
 "Kodosi cannot wake it over Wi-Fi.": "Kodosi は Wi-Fi 経由ではスリープから復帰させられません。",
 "Kodosi cannot wake it.": "Kodosi はスリープから復帰させられません。",

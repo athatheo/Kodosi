@@ -82,6 +82,7 @@
 "Kodosi cannot read this recovery key.": "Kodosi 无法读取此恢复密钥。",
 "Kodosi cannot read {name}.": "Kodosi 无法读取 {name}。",
 "Kodosi cannot start an agent from this folder.": "Kodosi 无法从此文件夹启动 Agent。",
+"Kodosi cannot type the path of {name}, which has a line break or a tab in it. Rename it and paste it again.": "{name} 的路径中含有换行符或制表符，Kodosi 无法输入。请重命名后再粘贴。",
 "Kodosi cannot wake it from outside its network.": "Kodosi 无法从它所在网络之外唤醒它。",
 "Kodosi cannot wake it over Wi-Fi.": "Kodosi 无法通过 Wi-Fi 唤醒它。",
 "Kodosi cannot wake it.": "Kodosi 无法唤醒它。",

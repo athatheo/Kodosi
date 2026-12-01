@@ -82,6 +82,7 @@
 "Kodosi cannot read this recovery key.": "Kodosi가 이 복구 키를 읽을 수 없어요.",
 "Kodosi cannot read {name}.": "Kodosi가 {name}을(를) 읽을 수 없어요.",
 "Kodosi cannot start an agent from this folder.": "Kodosi는 이 폴더에서 에이전트를 시작할 수 없어요.",
+"Kodosi cannot type the path of {name}, which has a line break or a tab in it. Rename it and paste it again.": "{name}의 경로에 줄바꿈이나 탭이 있어서 Kodosi가 입력할 수 없어요. 이름을 바꾼 뒤 다시 붙여 넣으세요.",
 "Kodosi cannot wake it from outside its network.": "Kodosi가 다른 네트워크에서는 깨울 수 없어요.",
 "Kodosi cannot wake it over Wi-Fi.": "Kodosi가 Wi-Fi로는 깨울 수 없어요.",
 "Kodosi cannot wake it.": "Kodosi가 깨울 수 없어요.",
