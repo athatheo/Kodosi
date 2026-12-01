@@ -585,7 +585,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             typing: HashMap::new(),
             inputs: 0,
             unsent: HashMap::new(),
-            detail_asks: HashMap::new(),
+            details: session_details::Details::new(watch::channel(0).0),
             link_connects: 0,
             next_reconnects: Instant::now(),
             pausing: None,
@@ -804,6 +804,7 @@ async fn a_client_that_goes_lets_go_of_the_terminals_that_it_opened_at_once() {
             request_id: Uuid::now_v7().to_string(),
             session_ids: vec![remote.id.to_string()],
             watching: true,
+            on_screen: false,
         },
     };
     let mut events = runtime.events.subscribe();
@@ -855,6 +856,7 @@ async fn a_stream_of_document_parts_leaves_room_for_the_requests_of_its_client()
         request_id: Uuid::now_v7().to_string(),
         session_ids: Vec::new(),
         watching: true,
+        on_screen: false,
     };
     runtime.command(&envelope(visible), consumer, lifetime, Origin::App);
     let answers: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
@@ -3524,7 +3526,8 @@ async fn a_wake_that_the_computer_does_not_take_is_no_result() {
 
 fn asking(runtime: &Runtime) -> Vec<&str> {
     let mut computers = runtime
-        .detail_asks
+        .details
+        .watches
         .iter()
         .filter(|(_, ask)| ask.asking)
         .map(|(computer, _)| computer.as_str())
@@ -3534,21 +3537,32 @@ fn asking(runtime: &Runtime) -> Vec<&str> {
 }
 
 fn details_from(runtime: &Runtime, computer: &str, details: Value) -> Job {
-    let mut answer = json!({"type":"session.result","requestId":Uuid::now_v7().to_string(),"operation":"session.details"});
+    let mut answer = json!({"type":"session.result","requestId":Uuid::now_v7().to_string(),
+        "operation":"session.details","detailsVersion":7});
     answer["details"] = details;
+    asked_computer(runtime, computer, Ok(answer))
+}
+
+fn asked_computer(runtime: &Runtime, computer: &str, result: Result<Value>) -> Job {
     Job {
         scope: runtime.scope.clone(),
         completion: Completion::SessionDetails {
             device: computer.to_owned(),
-            result: Ok(answer),
+            result,
         },
     }
 }
 
-async fn answer_nothing(runtime: &mut Runtime, computer: &str) {
-    runtime.jobs.shutdown().await;
-    let answer = details_from(runtime, computer, json!([]));
-    runtime.complete(answer);
+fn on_screen(runtime: &mut Runtime, app: Uuid, lifetime: &CancellationToken, shown: bool) {
+    runtime.see(
+        app,
+        Shown {
+            lifetime: lifetime.clone(),
+            ids: BTreeSet::new(),
+            watching: shown,
+            on_screen: shown,
+        },
+    );
 }
 
 fn shown(runtime: &Runtime, remote: &RemoteSession) -> Option<String> {
@@ -3560,74 +3574,90 @@ fn shown(runtime: &Runtime, remote: &RemoteSession) -> Option<String> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_device_asks_its_other_computers_that_are_online_about_their_sessions() {
+async fn a_device_asks_its_other_computers_only_while_one_of_its_apps_is_on_the_screen() {
     let (mut runtime, _root) = registry_fixture();
-    sign_in(&mut runtime, false);
-    let (api, web) = (my_terminal("laptop"), my_terminal("laptop"));
+    sign_in(&mut runtime, true);
     let away = RemoteSession {
         online: false,
         ..my_terminal("desk")
     };
     let friends = remote_session(Uuid::now_v7(), Uuid::now_v7());
-    let mut listed = vec![api.clone(), web.clone(), away.clone(), friends];
+    runtime.replace_remotes(vec![
+        my_terminal("laptop"),
+        my_terminal("laptop"),
+        away.clone(),
+        friends,
+    ]);
     let nobody = Vec::<&str>::new();
-    runtime.replace_remotes(listed.clone());
-    assert_eq!(
-        asking(&runtime),
-        nobody,
-        "a device that is not approved asks nobody"
-    );
+    let (app, lifetime) = (Uuid::now_v7(), CancellationToken::new());
+    let asks = |runtime: &mut Runtime| {
+        runtime.watch_details();
+        asking(runtime)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let answer = async |runtime: &mut Runtime, result: Result<Value>| {
+        runtime.jobs.shutdown().await;
+        let job = asked_computer(runtime, "laptop", result);
+        runtime.complete(job);
+    };
+    assert_eq!(asks(&mut runtime), nobody, "nobody looks at a list");
 
-    sign_in(&mut runtime, true);
-    runtime.replace_remotes(listed.clone());
-    assert_eq!(asking(&runtime), ["laptop"]);
-    runtime.ask_details();
+    on_screen(&mut runtime, app, &lifetime, true);
+    assert_eq!(asks(&mut runtime), ["laptop"]);
     assert_eq!(
         runtime.jobs.len(),
         1,
-        "one call at a time for each computer"
+        "one request at a time for each computer"
     );
-    {
-        let unanswered = timeout(Duration::from_secs(30), runtime.jobs.join_next())
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-        assert!(matches!(&unanswered.completion,
-            Completion::SessionDetails { device, result: Err(_) } if device == "laptop"));
-        runtime.complete(unanswered);
-    }
+    runtime.jobs.shutdown().await;
+    runtime.complete(details_from(&runtime, "laptop", json!([])));
+    assert_eq!(runtime.details.watches["laptop"].version, Some(7));
     assert_eq!(
-        asking(&runtime),
+        asks(&mut runtime),
+        nobody,
+        "the next request waits a moment, so that a burst of changes comes in one answer"
+    );
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert_eq!(asks(&mut runtime), ["laptop"]);
+
+    answer(&mut runtime, Err(Error::Stopped)).await;
+    tokio::time::advance(Duration::from_secs(29)).await;
+    assert_eq!(
+        asks(&mut runtime),
         nobody,
         "a computer that did not answer waits"
     );
-    runtime.replace_remotes(
-        listed
-            .iter()
-            .cloned()
-            .chain([my_terminal("laptop")])
-            .collect(),
-    );
-    assert_eq!(asking(&runtime), nobody, "also with a new session there");
-    tokio::time::advance(Duration::from_secs(30)).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), ["laptop"]);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert_eq!(asks(&mut runtime), ["laptop"]);
+    answer(&mut runtime, Err(Error::Stopped)).await;
+    tokio::time::advance(Duration::from_secs(59)).await;
+    assert_eq!(asks(&mut runtime), nobody, "and longer after each time");
 
-    answer_nothing(&mut runtime, "laptop").await;
-    runtime.replace_remotes(listed.clone());
+    runtime.network.inner.link.set_background(true);
+    tokio::time::advance(Duration::from_mins(5)).await;
     assert_eq!(
-        asking(&runtime),
+        asks(&mut runtime),
         nobody,
-        "a computer that just answered is not asked again at once"
+        "a phone in the background asks nobody"
     );
-    listed.push(my_terminal("laptop"));
-    runtime.replace_remotes(listed);
+    runtime.network.inner.link.set_background(false);
     assert_eq!(
-        asking(&runtime),
+        asks(&mut runtime),
         ["laptop"],
-        "a new session is asked about at once"
+        "an app back on the screen asks at once"
     );
+    answer(&mut runtime, Err(Error::Stopped)).await;
+
+    on_screen(&mut runtime, app, &lifetime, false);
+    tokio::time::advance(Duration::from_mins(5)).await;
+    assert_eq!(
+        asks(&mut runtime),
+        nobody,
+        "an app off the screen asks nobody"
+    );
+    on_screen(&mut runtime, app, &lifetime, true);
     let generation = runtime.network.generation();
     runtime.network_event(BackendEvent {
         generation,
@@ -3635,70 +3665,64 @@ async fn a_device_asks_its_other_computers_that_are_online_about_their_sessions(
         event: json!({"type":"network.terminal","sessionId":away.id,
             "incarnationId":away.incarnation_id,"online":true,"status":null}),
     });
-    assert_eq!(asking(&runtime), ["desk", "laptop"]);
+    assert_eq!(asks(&mut runtime), ["desk", "laptop"]);
+    lifetime.cancel();
     runtime.jobs.shutdown().await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_computer_is_asked_again_soon_after_news_of_its_agents_and_else_now_and_then() {
+async fn a_list_that_nobody_looks_at_asks_each_other_computer_once() {
     let (mut runtime, _root) = registry_fixture();
     sign_in(&mut runtime, true);
-    let api = my_terminal("laptop");
-    runtime.replace_remotes(vec![api.clone()]);
-    answer_nothing(&mut runtime, "laptop").await;
-    let nobody = Vec::<&str>::new();
-    let half_a_minute = Duration::from_secs(30);
-    let tell = |runtime: &mut Runtime, state: &str| {
-        runtime.terminal_changed(&json!({
-            "sessionId": api.id, "incarnationId": api.incarnation_id, "online": true,
-            "status": {"program": "claude", "state": state},
-        }));
-    };
-
-    tokio::time::advance(half_a_minute).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), nobody, "no news");
-    tokio::time::advance(Duration::from_secs(9 * 60 + 30)).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), ["laptop"]);
-    answer_nothing(&mut runtime, "laptop").await;
-
-    tokio::time::advance(Duration::from_secs(10)).await;
-    tell(&mut runtime, "working");
-    tell(&mut runtime, "idle");
-    assert_eq!(
-        asking(&runtime),
-        nobody,
-        "a computer that just answered is not asked again at once"
-    );
-    tokio::time::advance(Duration::from_secs(20)).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), ["laptop"], "an agent there had a turn");
-    answer_nothing(&mut runtime, "laptop").await;
-
-    tell(&mut runtime, "working");
-    for _ in 0..2 {
-        tokio::time::advance(half_a_minute).await;
-        runtime.ask_details();
-        assert_eq!(asking(&runtime), ["laptop"], "an agent there works");
-        answer_nothing(&mut runtime, "laptop").await;
-    }
-    tell(&mut runtime, "idle");
-    tokio::time::advance(half_a_minute).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), ["laptop"], "and once more after it stops");
-    answer_nothing(&mut runtime, "laptop").await;
-    tokio::time::advance(half_a_minute).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), nobody);
-
-    runtime.replace_remotes(vec![api.clone()]);
-    assert_eq!(
-        asking(&runtime),
-        ["laptop"],
-        "the list comes again, as after a time away from the network"
-    );
+    runtime.replace_remotes(vec![my_terminal("laptop"), my_terminal("desk")]);
+    runtime.refresh_details();
+    assert_eq!(asking(&runtime), ["desk", "laptop"]);
     runtime.jobs.shutdown().await;
+    for computer in ["desk", "laptop"] {
+        let told = details_from(&runtime, computer, json!([]));
+        runtime.complete(told);
+    }
+    runtime.refresh_details();
+    runtime.watch_details();
+    assert_eq!(asking(&runtime), Vec::<&str>::new());
+}
+
+#[cfg(feature = "host")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_device_that_has_the_details_of_this_computer_hears_of_a_change_at_once() {
+    let runtime = TestRuntime::new().await;
+    let caller = runtime.handle.command_client(Origin::Device);
+    let ask = |after: Option<u64>| json!({"type":"session.details","requestId":Uuid::now_v7().to_string(),"after":after});
+    let first = caller.answer_call(ask(None)).await;
+    assert_eq!(first["details"], json!([]), "{first}");
+    let version = first["detailsVersion"].as_u64().unwrap();
+    let other = caller.answer_call(ask(Some(version.wrapping_add(1)))).await;
+    assert_eq!(
+        (other["details"].clone(), other["detailsVersion"].as_u64()),
+        (json!([]), Some(version)),
+        "a device with another version hears at once"
+    );
+
+    let held = tokio::spawn({
+        let caller = caller.clone();
+        async move { caller.answer_call(ask(Some(version))).await }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!held.is_finished(), "nothing changed, so the request waits");
+    let (session, _) = runtime.create().await;
+    let changed = timeout(Duration::from_secs(5), held)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        changed["details"][0]["sessionId"].as_str(),
+        Some(session.to_string().as_str()),
+        "{changed}"
+    );
+    assert_ne!(changed["detailsVersion"].as_u64(), Some(version));
+    drop(caller);
+    runtime.shutdown().await;
+    drop(runtime);
 }
 
 #[tokio::test]
@@ -3730,6 +3754,14 @@ async fn a_view_that_pauses_while_nobody_shows_it_keeps_its_title_and_learns_its
     }
     let instance = runtime.connections[&id].instance_id;
     runtime.remote_paused(id, remote.incarnation_id, instance);
+    on_screen(
+        &mut runtime,
+        Uuid::now_v7(),
+        &CancellationToken::new(),
+        true,
+    );
+    runtime.watch_details();
+    runtime.jobs.shutdown().await;
     runtime.complete(details_from(
         &runtime,
         "laptop",
@@ -3764,6 +3796,13 @@ async fn details_from_another_computer_fill_only_its_sessions_and_an_open_view_k
         desk.clone(),
         friends.clone(),
     ]);
+    on_screen(
+        &mut runtime,
+        Uuid::now_v7(),
+        &CancellationToken::new(),
+        true,
+    );
+    runtime.watch_details();
     runtime.jobs.shutdown().await;
     let folder =
         |runtime: &Runtime, remote: &RemoteSession| runtime.remotes[&remote.id].working_dir.clone();
@@ -3857,22 +3896,36 @@ async fn details_from_another_computer_fill_only_its_sessions_and_an_open_view_k
     assert_eq!(folder(&runtime, &web).as_deref(), Some("/srv/web/docs"));
     assert_eq!(shown(&runtime, &web).as_deref(), Some("Ship the release"));
 
-    let list = Command::ListSessionDetails {
-        request_id: Uuid::now_v7().to_string(),
-    };
-    runtime
-        .expect_answer(&list, Uuid::now_v7(), CancellationToken::new())
-        .unwrap();
     let mut events = runtime.events.subscribe();
-    runtime.apply(&list).unwrap();
-    let answer = std::iter::from_fn(|| events.try_recv().ok())
-        .map(|event| serde_json::to_value(event).unwrap())
-        .find(|event| event["requestId"] == list.request_id())
-        .unwrap();
+    let mut list = |runtime: &mut Runtime, after: Option<u64>| {
+        let list = Command::ListSessionDetails {
+            request_id: Uuid::now_v7().to_string(),
+            after,
+        };
+        runtime
+            .expect_answer(&list, Uuid::now_v7(), CancellationToken::new())
+            .unwrap();
+        runtime.apply(&list).unwrap();
+        std::iter::from_fn(|| events.try_recv().ok())
+            .map(|event| serde_json::to_value(event).unwrap())
+            .find(|event| event["requestId"] == list.request_id())
+            .unwrap()
+    };
+    let answer = list(&mut runtime, None);
     assert_eq!(
         answer["details"],
         json!([]),
         "a device tells nothing about the sessions of other computers"
+    );
+    let version = answer["detailsVersion"].as_u64();
+    let unchanged = list(&mut runtime, version);
+    assert_eq!(
+        (
+            unchanged.get("details"),
+            unchanged["detailsVersion"].as_u64()
+        ),
+        (None, version),
+        "a device that has the details of this version gets none"
     );
 }
 
@@ -7285,9 +7338,12 @@ async fn a_line_waits_for_enter_while_a_person_types_in_the_pause() {
 fn show(runtime: &mut Runtime, consumer: Uuid, lifetime: &CancellationToken, ids: &[Uuid]) {
     runtime.see(
         consumer,
-        lifetime.clone(),
-        ids.iter().map(ToString::to_string).collect(),
-        true,
+        Shown {
+            lifetime: lifetime.clone(),
+            ids: ids.iter().map(ToString::to_string).collect(),
+            watching: true,
+            on_screen: false,
+        },
     );
 }
 
