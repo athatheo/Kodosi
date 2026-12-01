@@ -477,21 +477,25 @@ impl Stage {
 
     fn follow_list(&mut self, sessions: &[Listed], effects: &mut Vec<Effect>) {
         let listed = |id: &str| sessions.iter().find(|session| session.id == id);
-        let restart = |id: &str, origin: &Origin| {
-            sessions.iter().find(|session| {
-                session.restored_from.as_deref() == Some(id) && session.origin() == *origin
-            })
-        };
         let mut here = BTreeMap::new();
         for session in sessions.iter().filter(|session| session.local) {
             if let Some(before) = &session.restored_from {
-                here.entry(before.as_str()).or_insert(session.id.as_str());
+                here.entry(before.as_str()).or_insert(session);
             }
         }
-        let now = |id: &String| {
-            here.get(id.as_str())
-                .map_or_else(|| id.clone(), |next| (*next).to_owned())
+        // This computer knows the sessions that it restored, also before the server names their
+        // computer. Another computer's restart must have the owner and the computer of the session
+        // before it, so that nobody else's session takes its place.
+        let restart = |id: &str, origin: Option<&Origin>| {
+            here.get(id).copied().or_else(|| {
+                let origin = origin?;
+                sessions.iter().find(|session| {
+                    session.restored_from.as_deref() == Some(id) && session.origin() == *origin
+                })
+            })
         };
+        let now =
+            |id: &String| restart(id, None).map_or_else(|| id.clone(), |next| next.id.clone());
         self.waiting = self.waiting.iter().map(now).collect();
         self.waiting_selected = self.waiting_selected.as_ref().map(now);
 
@@ -499,7 +503,7 @@ impl Stage {
             let id = self.staged[place].clone();
             if let Some(session) = listed(&id) {
                 self.origins.insert(id.clone(), session.origin());
-                if restart(&id, &session.origin()).is_none() {
+                if restart(&id, Some(&session.origin())).is_none() {
                     continue;
                 }
             }
@@ -519,12 +523,8 @@ impl Stage {
         for id in &self.pins {
             let next = if listed(id).is_some() {
                 id.clone()
-            } else if let Some(next) = here.get(id.as_str()) {
-                (*next).to_owned()
             } else {
-                self.pin_origins
-                    .get(id)
-                    .and_then(|origin| restart(id, origin))
+                restart(id, self.pin_origins.get(id))
                     .map_or_else(|| id.clone(), |next| next.id.clone())
             };
             if !pins.contains(&next) {
@@ -566,7 +566,7 @@ impl Stage {
 
         let mut arrived = Vec::new();
         for departure in self.departures.clone().into_iter().rev() {
-            let Some(next) = restart(&departure.id, &departure.origin) else {
+            let Some(next) = restart(&departure.id, Some(&departure.origin)) else {
                 continue;
             };
             self.departures.retain(|kept| kept.id != departure.id);

@@ -183,6 +183,30 @@ fn a_session_that_this_computer_started_again_takes_the_place_of_the_one_before(
 }
 
 #[test]
+fn a_session_that_this_computer_restored_while_the_app_runs_takes_its_place_before_the_server_names_it()
+ {
+    let published = |id: &str| json!({"id": id, "owner": "ana", "host": "mini", "local": true});
+    let mut app = App::new();
+    app.account(&Saved::default());
+    app.list(&[published("before"), published("other")]);
+    app.show("before");
+    app.show("other");
+    app.does("select", "before");
+
+    assert_eq!(app.list(&[]), [] as [&str; 0]);
+    let mut next = here("next");
+    next["restoredFrom"] = json!("before");
+    let mut other = here("other 2");
+    other["restoredFrom"] = json!("other");
+    assert_eq!(app.list(&[next, other]), ["next", "other 2"]);
+    assert_eq!(app.staged(), ["next", "other 2"]);
+    assert_eq!(
+        (app.selected(), app.focused()),
+        (Some("next"), Some("next"))
+    );
+}
+
+#[test]
 fn a_session_that_another_computer_started_again_takes_the_place_and_the_focus_of_the_one_that_ended()
  {
     let mut app = App::new();
