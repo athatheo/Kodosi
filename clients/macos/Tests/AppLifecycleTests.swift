@@ -131,6 +131,7 @@ import Testing
     app.reportVisible()
     #expect(reports.last?["sessionIds"] == .array([.string(ids[1])]))
     #expect(reports.last?["watching"] == .bool(false))
+    #expect(reports.last?["onScreen"] == .bool(true), "a window behind another app is still on the screen")
     app.workbench.toggleFocus(ids[1])
     app.isFront = { true }
     app.reportVisible()
@@ -142,6 +143,7 @@ import Testing
     onScreen = false
     app.reportVisible()
     #expect(reports.last?["sessionIds"] == .array([]))
+    #expect(reports.last?["onScreen"] == .bool(false))
     let sent = reports.count
     app.reportVisible()
     #expect(reports.count == sent)
