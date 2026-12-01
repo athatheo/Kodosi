@@ -180,5 +180,6 @@ Simplified Chinese. The `kodosi` CLI, logs, and internal error details stay in E
 - The iOS (iPhone and iPad) and Android apps don't host sessions; they watch, answer, and control
   sessions running on your computers.
 - Desktop apps download updates in the background and restart to install them only while nobody
-  uses Kodosi, no agent is busy, and no session runs another program, so an update never ends
-  someone's work. One setting turns this off for people who want to choose the moment.
+  uses Kodosi, no agent is busy, no session runs another program, and no desktop runs on a virtual
+  screen, so an update never ends someone's work. One setting turns this off for people who want to
+  choose the moment.

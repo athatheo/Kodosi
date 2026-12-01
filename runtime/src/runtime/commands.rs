@@ -744,14 +744,12 @@ impl Runtime {
         self.spawn(async move {
             let result = async {
                 if let Some((question, vouch)) = question {
-                    screen.offered().await?;
-                    screen.turn_on(question, vouch).await;
+                    screen.turn_on(question, vouch).await?;
                 }
                 let access = screen.access().await;
-                let available = screen.available().await;
                 Ok::<_, crate::text::Text>(json!({
                     "allowed": *screen.allowed().borrow(),
-                    "available": available,
+                    "available": screen.shares_a_display().await,
                     "access": access,
                 }))
             }

@@ -365,27 +365,38 @@ grant, while an X11 desktop, which has no such portal, lets the helper capture t
 without asking, as Windows does. A Linux host shares the person's desktop: the one that it runs in,
 else the desktop of another program of the same person, so how the host started, by the app or in an
 SSH login, does not matter. Another program counts only when its environment names its desktop, so a
-server's virtual display is no desktop. The host offers the sharing on an X11 desktop that an X
-server on the computer runs, and on Wayland where the portal shares the screen and takes input. An
-account with no display gets its installed desktop on a virtual screen instead: when a device opens
-the screen, the host starts the account's own X session, else an installed X11 desktop, on an Xvfb
-server. Nobody sits at a virtual screen, so nobody at the computer allows it, and it gives the
-owner's devices no more than the account's terminals do. A script runs the X server, and the desktop
-as a systemd service of the account with a message bus and a runtime folder of its own: the desktop
-gets the account's environment from systemd, without the identity of another session, and what it
-starts at runtime, such as agents, mounts and the settings that it hands on, stays inside the
-virtual screen. The script watches a pipe from the host. When the desktop logs out, or when the pipe
-closes some minutes after the last device stopped watching or as the host ends in any way, systemd
-ends every program of the desktop, and the script ends the X server, unmounts what the desktop
-mounted in its runtime folder, and removes the folder. An account without a systemd user manager
-gets no virtual screen, because only systemd ends every program of a desktop. Only the X server
-carries a mark that it is Kodosi's, because desktops hand their environment on to the account's
-services, so a virtual screen never passes for a display of the account. An account with a display
-never gets a virtual screen, and a server with no desktop installed offers no screen. For a display,
-the host starts the helper only while the person at the computer allows the sharing and when they
-turn it on or, on a Mac, off, which only the computer's own app does. While anyone watches, the
-helper shows which devices watch, in the menu bar or the tray, with a way to stop that turns the
-sharing off on every canvas.
+server's virtual display is no desktop, and a desktop found in another program brings its session
+bus and its login session, whose lock the helper follows. An X server counts only when it runs as
+the account, or as root for a login session of the account: on its display, as display managers run
+it, or inside the session, as `startx` runs it. So another account's display, which may let anyone
+in, never passes for the account's, and the helper connects only to the server that the host found,
+through its socket: when that server leaves the display, the helper quits, and the host looks for
+the account's screen again. The host offers the sharing on an X11 desktop that such an X server
+runs, and on Wayland where the portal shares the screen and takes input; it never shares the X
+server that a Wayland desktop runs for its X11 programs. An account with no display gets its
+installed desktop on a virtual screen instead: when a device opens the screen, the host starts the
+desktop that the person chose at a sign-in screen, else the account's own X session, else an
+installed X11 desktop, a light one first, on an Xvfb server, through the distribution's `Xsession`
+as a display manager does. Nobody sits at a virtual screen, so nobody at the computer allows it, the
+helper shows no notice and follows no lock there, and it gives the owner's devices no more than the
+account's terminals do. Only a viewer starts it, never the computer's own settings. A script runs
+the X server, and the desktop as a systemd service of the account with a message bus and a runtime
+folder of its own: the desktop gets the account's environment from systemd, without the identity of
+another session, and what it starts at runtime, such as agents, mounts and the settings that it
+hands on, stays inside the virtual screen. The script watches a pipe from the host. The virtual
+screen outlives the helpers that show it, so a helper that starts again finds its apps open. When
+the desktop logs out, or when the pipe closes some minutes after the last device stopped watching or
+as the host ends in any way, systemd ends every program of the desktop, and the script ends the X
+server, unmounts what the desktop mounted in its runtime folder, and removes the folder. An account
+without a systemd user manager gets no virtual screen, because only systemd ends every program of a
+desktop. Only the X server carries a mark that it is Kodosi's, because desktops hand their
+environment on to the account's services, so a virtual screen never passes for a display of the
+account. An account with a display never gets a virtual screen, and a server with no desktop
+installed offers no screen. For a display, the host starts the helper only while the person at the
+computer allows the sharing and when they turn it on or, on a Mac, off, which only the computer's
+own app does. While anyone watches, the helper shows which devices watch, in the menu bar or the
+tray, with a way to stop that turns the sharing off on every canvas. An X11 desktop that shows no
+tray gets a notification that stays instead, and where it shows neither, the host's log says so.
 
 One capture serves every viewer of a computer. It shows a display or one window, sized to the view
 that the person opened or used last, with as many pixels as that view shows, fewer while a phone
@@ -400,15 +411,18 @@ for frames.
 The helper handles what recovers by itself, so viewers see one state and words only when someone
 must act. It tells the host when the screen is locked, another account has the display, or the
 display sleeps although the helper woke it; meanwhile nothing is captured, and the capture starts
-again when the screen comes back. Opening the screen wakes its display, which stays awake while
-captured. The screen stays on the canvas while its computer does not share it, so viewers say why
-and watch again as soon as it is shared. An agent's window that goes away comes back on the canvas
-when it returns, unless a viewer chose another source. Shortcuts go by the letter they type, so
-they mean the same whatever the two keyboards' layouts are, and a Command key takes Control's place
-on computers that are not Macs. While the person at the computer uses its mouse or keyboard,
-viewers' input waits a moment. Text copied on the computer goes to the device in control, and a
-paste on a viewer gives the computer that device's text first; the helper leaves alone what
-password managers mark as private and does not send text back to where it came from.
+again when the screen comes back. A helper that cannot capture the screen, as on an X server whose
+pixels it does not take, says why instead of its hello, and the host's log keeps the reason, as it
+does for each new reason that a capture fails. On X11 the screen takes no input where the server has
+no test devices. Opening the screen wakes its display, which stays awake while captured. The screen
+stays on the canvas while its computer does not share it, so viewers say why and watch again as soon
+as it is shared. An agent's window that goes away comes back on the canvas when it returns, unless a
+viewer chose another source. Shortcuts go by the letter they type, so they mean the same whatever
+the two keyboards' layouts are, and a Command key takes Control's place on computers that are not
+Macs. While the person at the computer uses its mouse or keyboard, viewers' input waits a moment.
+Text copied on the computer goes to the device in control, and a paste on a viewer gives the
+computer that device's text first; the helper leaves alone what password managers mark as private
+and does not send text back to where it came from.
 
 A computer's screen belongs to its owner: only the owner's devices list it on a canvas, and only
 while the host says that it can share it, which a server without a desktop cannot. The host refuses

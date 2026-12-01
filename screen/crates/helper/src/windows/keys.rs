@@ -7,22 +7,6 @@ pub(super) fn scan_code(code: &str) -> Option<u16> {
         .map(|(_, scan)| *scan)
 }
 
-/// Keys that change what the others do rather than type.
-pub(super) fn is_modifier(code: &str) -> bool {
-    matches!(
-        code,
-        "ShiftLeft"
-            | "ShiftRight"
-            | "ControlLeft"
-            | "ControlRight"
-            | "AltLeft"
-            | "AltRight"
-            | "MetaLeft"
-            | "MetaRight"
-            | "CapsLock"
-    )
-}
-
 const KEYS: [(&str, u16); 136] = [
     ("Escape", 0x0001),
     ("Digit1", 0x0002),
