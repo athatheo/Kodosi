@@ -73,12 +73,19 @@ bool sandboxed()
 struct Bundle {
     QByteArray scheme;
     QString folder;
+    QByteArray policy;
 };
-const std::array bundles { Bundle { QByteArrayLiteral("kodosi-document"), QStringLiteral("DocumentViews") },
-    Bundle { QByteArrayLiteral("kodosi-notes"), QStringLiteral("NotesViews") } };
-const auto viewPolicy = QByteArrayLiteral(
-    "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'");
+// Only the document views compile WebAssembly: pdf.js decodes scanned images and converts ICC colours with it.
+const std::array bundles {
+    Bundle { QByteArrayLiteral("kodosi-document"), QStringLiteral("DocumentViews"),
+        QByteArrayLiteral("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; "
+                          "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
+                          "connect-src 'self'; form-action 'none'; base-uri 'none'") },
+    Bundle { QByteArrayLiteral("kodosi-notes"), QStringLiteral("NotesViews"),
+        QByteArrayLiteral("default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; "
+                          "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'; "
+                          "base-uri 'none'") },
+};
 const auto scheme = QByteArrayLiteral("kodosi-canvas");
 const auto policy = QByteArrayLiteral(
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; "
@@ -115,9 +122,10 @@ private:
 
 class ViewHandler final : public QWebEngineUrlSchemeHandler {
 public:
-    ViewHandler(const QString& folder, QObject* parent)
+    ViewHandler(const Bundle& bundle, QObject* parent)
         : QWebEngineUrlSchemeHandler(parent)
-        , m_root(QCoreApplication::applicationDirPath() + u'/' + folder)
+        , m_root(QCoreApplication::applicationDirPath() + u'/' + bundle.folder)
+        , m_policy(bundle.policy)
     {
     }
 
@@ -130,7 +138,7 @@ public:
             job->fail(QWebEngineUrlRequestJob::UrlNotFound);
             return;
         }
-        job->setAdditionalResponseHeaders({ { QByteArrayLiteral("Content-Security-Policy"), viewPolicy } });
+        job->setAdditionalResponseHeaders({ { QByteArrayLiteral("Content-Security-Policy"), m_policy } });
         job->reply(typeOf(path), file);
     }
 
@@ -151,6 +159,7 @@ private:
     }
 
     QDir m_root;
+    QByteArray m_policy;
 };
 
 class RequestGuard final : public QWebEngineUrlRequestInterceptor {
@@ -202,7 +211,7 @@ QQuickWebEngineProfile* CanvasWeb::viewProfile()
         return m_viewProfile;
     m_viewProfile = QQuickWebEngineProfile::defaultProfile();
     for (const auto& bundle : bundles)
-        m_viewProfile->installUrlSchemeHandler(bundle.scheme, new ViewHandler(bundle.folder, m_viewProfile));
+        m_viewProfile->installUrlSchemeHandler(bundle.scheme, new ViewHandler(bundle, m_viewProfile));
     guard(m_viewProfile);
     return m_viewProfile;
 }

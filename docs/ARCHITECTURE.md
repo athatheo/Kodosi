@@ -358,6 +358,8 @@ user rather than risking double-application. The host maintains a journal, saves
 and merges external modifications made by other programs.
 
 Document UIs load as a single static page inside a locked-down webview with no network access.
+The page runs only its own scripts, and the PDF view also compiles pdf.js's WebAssembly, which
+decodes scanned images and converts ICC colours; nothing in a view evaluates text as code.
 Messages route through the app to the host (over the encrypted terminal channel for remote devices).
 Agents edit live documents through the same server via `kodosi doc`. The Tauri app in
 `documents/app/` is an independent desktop wrapper around the same crates.
