@@ -1166,60 +1166,62 @@ async fn a_terminal_closes_only_on_a_request_that_a_device_of_a_person_with_acce
 
 #[tokio::test]
 async fn the_host_reads_the_identity_again_when_the_one_that_it_keeps_does_not_name_a_device() {
-    let storage = tempfile::tempdir().unwrap();
-    let said = Arc::new(std::sync::Mutex::new(None::<String>));
-    let given = Arc::clone(&said);
-    let address = server(move |request| {
-        let identity = given.lock().unwrap().clone();
-        identity
-            .filter(|_| request.starts_with("GET /api/me/identity"))
-            .map_or_else(|| (304, String::new()), |identity| (200, identity))
-    })
-    .await;
-    let (network, credentials, laptop, owner, bundle) =
-        owner_on_a_laptop(&address, storage.path(), &[]);
-    network
-        .verify_bundle(&bundle, Some(bundle.root().unwrap()))
-        .await
-        .unwrap();
-    let (publication, mut host) =
-        publication(&published(&owner, &laptop.device_id, None, &[]), &[]);
-    let (phone, tablet) = (
-        DeviceKeys::generate().unwrap(),
-        DeviceKeys::generate().unwrap(),
-    );
-    let viewers = Viewers::default();
-    let enters = async |device: &DeviceKeys| {
-        admit(
-            &network,
-            &publication,
-            &credentials,
-            (&owner, &device.device_id),
-            device.signing_public(),
-            &viewers,
-        )
-        .await
-        .map_err(|refused| refused.code)
-    };
-
-    assert_eq!(enters(&phone).await, Err("access".to_owned()));
-    let with_the_phone = approving(&bundle, &laptop, &phone);
-    *said.lock().unwrap() = Some(serde_json::to_string(&with_the_phone).unwrap());
-    assert_eq!(enters(&phone).await, Ok(()));
-
-    let with_the_tablet = approving(&with_the_phone, &laptop, &tablet);
-    *said.lock().unwrap() = Some(serde_json::to_string(&with_the_tablet).unwrap());
-    asks_to_close(&publication, &owner, &tablet.device_id, &tablet).await;
-    close_when_asked(&network, &publication, &credentials)
-        .await
-        .unwrap();
-    assert!(matches!(
-        host.try_recv(),
-        Ok(HostRequest::Control {
-            control: TerminalControl::Close,
-            ..
+    for project in [None, Some(Uuid::now_v7())] {
+        let storage = tempfile::tempdir().unwrap();
+        let said = Arc::new(std::sync::Mutex::new(None::<String>));
+        let given = Arc::clone(&said);
+        let address = server(move |request| {
+            let identity = given.lock().unwrap().clone();
+            identity
+                .filter(|_| request.starts_with("GET /api/me/identity"))
+                .map_or_else(|| (304, String::new()), |identity| (200, identity))
         })
-    ));
+        .await;
+        let (network, credentials, laptop, owner, bundle) =
+            owner_on_a_laptop(&address, storage.path(), &[]);
+        network
+            .verify_bundle(&bundle, Some(bundle.root().unwrap()))
+            .await
+            .unwrap();
+        let (publication, mut host) =
+            publication(&published(&owner, &laptop.device_id, project, &[]), &[]);
+        let (phone, tablet) = (
+            DeviceKeys::generate().unwrap(),
+            DeviceKeys::generate().unwrap(),
+        );
+        let viewers = Viewers::default();
+        let enters = async |device: &DeviceKeys| {
+            admit(
+                &network,
+                &publication,
+                &credentials,
+                (&owner, &device.device_id),
+                device.signing_public(),
+                &viewers,
+            )
+            .await
+            .map_err(|refused| refused.code)
+        };
+
+        assert_eq!(enters(&phone).await, Err("access".to_owned()));
+        let with_the_phone = approving(&bundle, &laptop, &phone);
+        *said.lock().unwrap() = Some(serde_json::to_string(&with_the_phone).unwrap());
+        assert_eq!(enters(&phone).await, Ok(()));
+
+        let with_the_tablet = approving(&with_the_phone, &laptop, &tablet);
+        *said.lock().unwrap() = Some(serde_json::to_string(&with_the_tablet).unwrap());
+        asks_to_close(&publication, &owner, &tablet.device_id, &tablet).await;
+        close_when_asked(&network, &publication, &credentials)
+            .await
+            .unwrap();
+        assert!(matches!(
+            host.try_recv(),
+            Ok(HostRequest::Control {
+                control: TerminalControl::Close,
+                ..
+            })
+        ));
+    }
 }
 
 #[tokio::test]

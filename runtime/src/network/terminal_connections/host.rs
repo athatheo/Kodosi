@@ -344,33 +344,10 @@ async fn close_when_asked(
     if allowed(network, publication, credentials, &request.user_id).await
         && !crate::identity::recovery::is_recovery_device(&request.device_id)
     {
-        let project = publication.info.read().await.project_id;
-        let key = |identity: &crate::identity::pins::VerifiedIdentity| {
-            identity
-                .devices
-                .get(&request.device_id)
-                .map(|certificate| certificate.sig_public_key.clone())
-        };
-        let mut identity = match project.filter(|_| request.user_id != credentials.user_id) {
-            Some(project) => {
-                network
-                    .project_identity(credentials, project, &request.user_id)
-                    .await
-            }
-            None => network.known_identity(credentials, &request.user_id).await,
-        };
-        if project.is_none()
-            && identity
-                .as_ref()
-                .is_ok_and(|identity| key(identity).is_none())
-        {
-            identity = network
-                .fetch_identity_with(credentials, &request.user_id)
-                .await;
-        }
-        match identity {
-            Ok(identity) => {
-                if key(&identity).is_some_and(|public| {
+        let device = (request.user_id.as_str(), request.device_id.as_str());
+        match device_key(network, publication, credentials, device).await {
+            Ok(key) => {
+                if key.is_some_and(|public| {
                     crate::network::backend_client::close_signature_holds(&dto, &public)
                 }) {
                     return close(publication).await;
@@ -565,23 +542,8 @@ async fn admit(
             text!("Too many devices are connected to this session."),
         ));
     }
-    let approved = |identity: &crate::identity::pins::VerifiedIdentity| {
-        identity
-            .devices
-            .get(device)
-            .is_some_and(|certificate| certificate.sig_public_key == key)
-    };
-    let project = publication.info.read().await.project_id;
-    let mut identity = if let Some(project) = project.filter(|_| user != credentials.user_id) {
-        network.project_identity(credentials, project, user).await
-    } else {
-        network.known_identity(credentials, user).await
-    };
-    if project.is_none() && identity.as_ref().is_ok_and(|identity| !approved(identity)) {
-        identity = network.fetch_identity_with(credentials, user).await;
-    }
-    match identity {
-        Ok(identity) if approved(&identity) => Ok(()),
+    match device_key(network, publication, credentials, (user, device)).await {
+        Ok(Some(approved)) if approved == key => Ok(()),
         Ok(_) => Err(refuse("access", text!("This device is not approved."))),
         Err(Error::Trust(_)) => Err(refuse(
             "access",
@@ -591,6 +553,38 @@ async fn admit(
             "busy",
             text!("The session's computer could not check this device. Try again."),
         )),
+    }
+}
+
+/// The key that the identity of `user` names for `device`. Another member of the session's project
+/// is known through the project's key state. Anyone else, the owner included, is known through
+/// their own identity, which is read again when the one kept does not name the device: it may have
+/// been approved since.
+async fn device_key(
+    network: &BackendClient,
+    publication: &Publication,
+    credentials: &Credentials,
+    (user, device): (&str, &str),
+) -> Result<Option<Vec<u8>>> {
+    let key = |identity: crate::identity::pins::VerifiedIdentity| {
+        identity
+            .devices
+            .get(device)
+            .map(|certificate| certificate.sig_public_key.clone())
+    };
+    let project = publication.info.read().await.project_id;
+    if let Some(project) = project.filter(|_| user != credentials.user_id) {
+        return network
+            .project_identity(credentials, project, user)
+            .await
+            .map(key);
+    }
+    match network.known_identity(credentials, user).await.map(key)? {
+        Some(known) => Ok(Some(known)),
+        None => network
+            .fetch_identity_with(credentials, user)
+            .await
+            .map(key),
     }
 }
 
