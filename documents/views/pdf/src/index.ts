@@ -35,6 +35,17 @@ import { say } from "@documents/words";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
+// The build copies the files that pdf.js loads by name to pdfjs/ next to the page.
+const DATA = new URL("pdfjs/", document.baseURI);
+const LOADING = {
+  cMapUrl: new URL("cmaps/", DATA).href,
+  standardFontDataUrl: new URL("standard_fonts/", DATA).href,
+  wasmUrl: new URL("wasm/", DATA).href,
+  // The apps' content security policy for the views forbids compiling WebAssembly, so pdf.js
+  // decodes JBIG2, CCITT and JPEG 2000 images with its JavaScript decoders.
+  useWasm: false,
+};
+
 interface Page {
   id: string;
   width: number;
@@ -308,7 +319,7 @@ class PdfEditor implements Editor, Pictures {
     if (!snapshot) return;
     const bytes = await this.client.asset(snapshot.asset);
     await this.loading?.destroy();
-    this.loading = pdfjs.getDocument({ data: bytes.slice() });
+    this.loading = pdfjs.getDocument({ ...LOADING, data: bytes.slice() });
     this.document = await this.loading.promise;
     this.buildPages(snapshot);
   }

@@ -6251,7 +6251,12 @@ fn a_restored_server_of_the_chat_loads_its_conversation_again() {
             .iter()
             .map(|argument| (*argument).to_owned())
             .collect::<Vec<_>>();
-        restore::resumed_server_line(&arguments, id, Path::new("/bin/zsh"))
+        restore::resumed_server_line(
+            &arguments,
+            &crate::agents::AgentSettings::default(),
+            id,
+            Path::new("/bin/zsh"),
+        )
     };
     assert_eq!(
         line(&[
@@ -6283,6 +6288,74 @@ fn a_restored_server_of_the_chat_loads_its_conversation_again() {
     );
     assert_eq!(line(&["agy", "acp"]), None);
     assert_eq!(line(&["kodosi", "acp", "agy", "acp"]), None);
+    let changed = crate::agents::AgentSettings {
+        model: Some("claude-opus-5-5".to_owned()),
+        permissions: Some(crate::agents::Permissions::Ask),
+        ..crate::agents::AgentSettings::default()
+    };
+    let arguments = [
+        "kodosi",
+        "acp",
+        "--prompt",
+        "Fix the failing test",
+        "--model",
+        "gemini-4-neon",
+        "--mode",
+        "auto",
+        "--",
+        "agy",
+        "acp",
+    ]
+    .map(str::to_owned);
+    assert_eq!(
+        restore::resumed_server_line(&arguments, &changed, id, Path::new("/bin/zsh")).unwrap(),
+        format!("kodosi acp --resume {id} --model claude-opus-5-5 --mode= -- agy acp"),
+        "the choices made while it ran come back with it, and its first prompt does not run again"
+    );
+}
+
+#[cfg(feature = "host")]
+#[test]
+fn a_restored_antigravity_app_continues_the_conversation_that_it_showed() {
+    let id = "c0ffee00-1111-4222-8333-444455556666";
+    let line = |arguments: &[&str], changed: &crate::agents::AgentSettings| {
+        let arguments = arguments
+            .iter()
+            .map(|argument| (*argument).to_owned())
+            .collect::<Vec<_>>();
+        restore::resumed_app_line(&arguments, changed, id, Path::new("/bin/zsh"))
+    };
+    let settings = r#"{"title":{"command":"kodosi internal-title","type":"command"}}"#;
+    let changed = crate::agents::AgentSettings {
+        model: Some("claude-opus-5-5".to_owned()),
+        ..crate::agents::AgentSettings::default()
+    };
+    assert_eq!(
+        line(
+            &[
+                "agy",
+                "--model",
+                "gemini-4-neon",
+                "--effort",
+                "high",
+                "--settings",
+                settings,
+                "-r",
+                "old",
+                "-i",
+                "Fix the failing test",
+            ],
+            &changed
+        )
+        .unwrap(),
+        format!("agy --effort high --settings '{settings}' --model claude-opus-5-5 --resume {id}"),
+        "its first prompt does not run again"
+    );
+    assert_eq!(
+        line(&["kodosi", "acp", "--", "agy", "acp"], &changed),
+        None,
+        "the chat's server resumes its own way"
+    );
 }
 
 #[cfg(feature = "host")]

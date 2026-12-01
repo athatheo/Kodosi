@@ -18,7 +18,7 @@ pub(crate) fn kept<T: PartialEq>(old: &[T], new: &[T]) -> Vec<(usize, usize)> {
         .take_while(|(one, other)| one == other)
         .count();
     let (one, other) = (&old[head..old.len() - tail], &new[head..new.len() - tail]);
-    let mut pairs: Vec<(usize, usize)> = (0..head).map(|line| (line, line)).collect();
+    let mut pairs = Vec::from_fn(head, |line| (line, line));
     if one.len().saturating_mul(other.len()) <= MOST_CELLS {
         let width = other.len() + 1;
         let mut longest = vec![0_u32; (one.len() + 1) * width];

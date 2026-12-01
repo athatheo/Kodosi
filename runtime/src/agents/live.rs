@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "host")]
 use super::last_value;
 use super::{Agent, Output, Permissions};
+use crate::terminal::TerminalFace;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -63,10 +64,16 @@ pub(crate) fn asks(questions: &[&str], screen: &str) -> bool {
     screen.lines().any(|line| questions.contains(&line.trim()))
 }
 
-pub(crate) fn live_of(program: Option<&str>) -> Option<AgentLive> {
+/// What the agent of a session changes while it runs, where `face` is where it works and
+/// `settings` are the choices that it runs with.
+pub(crate) fn live_of(
+    program: Option<&str>,
+    face: Option<TerminalFace>,
+    settings: Option<&AgentSettings>,
+) -> Option<AgentLive> {
     program
         .and_then(Agent::named)
-        .map(Agent::live)
+        .map(|agent| agent.live_in(face, settings.and_then(|settings| settings.permissions)))
         .filter(|live| !live.is_empty())
 }
 
@@ -97,6 +104,24 @@ impl Agent {
             Self::Claude => &CLAUDE_QUESTIONS,
             Self::Codex | Self::Copilot | Self::Cursor | Self::Opencode | Self::Antigravity => &[],
         }
+    }
+
+    /// Antigravity CLI changes its mode while it runs only through its server, which runs in the
+    /// chat; its terminal app changes it only with keys. No mode turns back on the checks that its
+    /// server started without.
+    pub(crate) fn live_in(
+        self,
+        face: Option<TerminalFace>,
+        permissions: Option<Permissions>,
+    ) -> AgentLive {
+        let mut live = self.live();
+        if self == Self::Antigravity
+            && face == Some(TerminalFace::Chat)
+            && permissions != Some(Permissions::Unrestricted)
+        {
+            live.permissions = vec![Permissions::Ask, Permissions::Auto];
+        }
+        live
     }
 
     pub fn live(self) -> AgentLive {
@@ -148,9 +173,11 @@ impl Agent {
     pub(crate) fn live_lines(
         self,
         change: &AgentSettings,
+        face: Option<TerminalFace>,
+        running: Option<Permissions>,
     ) -> Result<Vec<(String, AgentSettings)>, String> {
         let label = self.label();
-        let can = self.live();
+        let can = self.live_in(face, running);
         if change.is_empty() {
             return Err("Choose what to change.".to_owned());
         }
@@ -230,6 +257,10 @@ impl Agent {
                 (Self::Copilot, Permissions::Unrestricted) => "/permissions allow-all",
                 (Self::Cursor, Permissions::Ask) => "/run-everything off",
                 (Self::Cursor, Permissions::Unrestricted) => "/run-everything on",
+                // Kodosi's chat takes these lines for the agent's server; the agent has no such
+                // command of its own.
+                (Self::Antigravity, Permissions::Ask) => "/mode default",
+                (Self::Antigravity, Permissions::Auto) => "/mode auto",
                 _ => return Err(unchanged("permissions")),
             };
             lines.push((
@@ -308,7 +339,6 @@ impl Agent {
                 _ => None,
             },
             Self::Copilot if has(&["--yolo", "--allow-all"]) => Some(Permissions::Unrestricted),
-            Self::Copilot if has(&["--assisted-approval"]) => Some(Permissions::Auto),
             Self::Cursor if has(&["--force", "-f", "--yolo"]) => Some(Permissions::Unrestricted),
             Self::Antigravity => match value("--mode") {
                 Some("auto") => Some(Permissions::Auto),

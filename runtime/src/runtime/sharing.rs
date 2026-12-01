@@ -448,16 +448,11 @@ impl Runtime {
     }
 
     fn computer_online(&self, computer: &str) -> Result<()> {
-        let online = self
-            .cached_events
+        self.cached_events
             .get("devices.hosts")
             .and_then(|hosts| hosts["deviceIds"].as_array())
-            .is_none_or(|hosts| hosts.iter().any(|host| host.as_str() == Some(computer)));
-        if online {
-            Ok(())
-        } else {
-            Err(Error::Text(text!("That computer is not online.")))
-        }
+            .is_none_or(|hosts| hosts.iter().any(|host| host.as_str() == Some(computer)))
+            .ok_or_else(|| Error::Text(text!("That computer is not online.")))
     }
 
     fn needs(&self, command: &Command, origin: Origin) -> Result<Option<Needs>> {

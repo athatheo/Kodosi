@@ -96,14 +96,10 @@ function bodies(pipe: TestPipe): unknown[] {
 }
 
 async function quietly(run: () => Promise<void>): Promise<number> {
-  const logged = spyOn(console, "error").mockImplementation(() => {});
-  try {
-    await run();
-    await settled();
-    return logged.mock.calls.length;
-  } finally {
-    logged.mockRestore();
-  }
+  using logged = spyOn(console, "error").mockImplementation(() => {});
+  await run();
+  await settled();
+  return logged.mock.calls.length;
 }
 
 test("an edit made while the client joins goes once the document took it in", async () => {

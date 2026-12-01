@@ -179,10 +179,7 @@ fn named<'peers>(words: &str, peers: &'peers [Peer]) -> Vec<&'peers Peer> {
 }
 
 fn mention_in(line: &str) -> Option<ChatMention> {
-    let (head, name) = line
-        .strip_prefix(NAMED)?
-        .strip_suffix('"')?
-        .rsplit_once(DETAILS)?;
+    let (head, name) = line.strip_circumfix(NAMED, '"')?.rsplit_once(DETAILS)?;
     let label = head.strip_prefix(name)?.strip_prefix(" is ")?;
     Some(ChatMention {
         name: name.to_owned(),
@@ -192,8 +189,7 @@ fn mention_in(line: &str) -> Option<ChatMention> {
 
 fn handoff_in(line: &str) -> Option<ChatMention> {
     let (head, name) = line
-        .strip_prefix(HANDED)?
-        .strip_suffix(READ_END)?
+        .strip_circumfix(HANDED, READ_END)?
         .rsplit_once(READ_IT)?;
     let label = head.strip_prefix(name)?.strip_prefix(", ")?;
     Some(ChatMention {

@@ -163,14 +163,10 @@ private fun entries(rows: List<ChatRow>, me: String?, working: Boolean, now: Boo
                 add(ThreadEntry.Person(row, kind, mine, opens = previous == null, closes = true))
             }
 
-            is ChatRow.Kind.Note -> if (kind.note is ChatNote.Compacted) {
+            is ChatRow.Kind.Note if kind.note is ChatNote.Compacted -> {
                 grouped = false
                 anchor = row.id
                 add(ThreadEntry.Compacted(row))
-            } else {
-                if (!grouped) add(ThreadEntry.Head("head.$anchor", row.at, working = false))
-                grouped = true
-                add(ThreadEntry.Agent(row))
             }
 
             else -> {
