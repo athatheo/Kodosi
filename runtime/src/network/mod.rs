@@ -220,8 +220,7 @@ pub(crate) fn stagger(delay: Duration) -> Duration {
     delay.mul_f64(0.5 + f64::from(u32::from_le_bytes(random)) / f64::from(u32::MAX) / 2.0)
 }
 
-/// The retry delay for what a device is holding for the server: it grows after each failed
-/// attempt.
+/// The retry delay of what a device does with the server: it grows after each failed attempt.
 pub(crate) struct Backoff {
     delay: Duration,
 }
