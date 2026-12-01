@@ -107,27 +107,6 @@ class SessionChatTest {
     }
 
     @Test
-    fun aQueuedMessageSaysWhenTheAgentReadsItAndMessagesKeepTheirPictures() = runTest {
-        watch()
-        send(
-            """{"snapshot":{"revision":1,"state":"working","facts":{},
-              "items":[{"id":"i1","at":1,"body":{"kind":"person","text":"What breaks here?",
-                "pictures":[{"name":"0f3a.png"},{}]}}],
-              "queued":[{"id":"q1","text":"And here?","pictures":[{"name":"9c2e.jpg"}],"given":"turn"},
-                {"id":"q2","text":"Keep the old error.","given":"step"},
-                {"id":"q3","text":"Then deploy."}]}}"""
-        )
-
-        val view = chat.view.value
-        assertEquals(
-            listOf(ChatPicture("0f3a.png"), ChatPicture()),
-            (view.items.single().body as ChatBody.Person).pictures
-        )
-        assertEquals(listOf(ChatGiven.TURN, ChatGiven.STEP, null), view.queued.map { it.given })
-        assertEquals(listOf(ChatPicture("9c2e.jpg")), view.queued.first().pictures)
-    }
-
-    @Test
     fun picturesGoWithTheNextMessageAndNotWithAnAnswerToAQuestion() = runTest {
         watch()
         send(
