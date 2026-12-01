@@ -160,6 +160,7 @@ pub(super) fn picture(file: &str) -> ChatPicture {
             .next()
             .unwrap_or_default()
             .to_owned(),
+        ..ChatPicture::default()
     }
 }
 

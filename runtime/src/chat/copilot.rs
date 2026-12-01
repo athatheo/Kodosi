@@ -1214,6 +1214,7 @@ fn described(data: &Value, places: &Places) -> ChatTool {
         target: start_of(&target, MOST_TARGET).to_owned(),
         detail,
         ms: None,
+        pictures: Vec::new(),
     }
 }
 

@@ -37,7 +37,7 @@ pub use picture::{
 pub(crate) use picture::{
     message_pictures, pictures_root, save_all as save_pictures, unreadable_picture,
 };
-pub(crate) use picture::{read_message_pictures, too_many_pictures};
+pub(crate) use picture::{is_picture_name, read_message_pictures, too_many_pictures};
 pub(crate) use remote::RemoteTerminal;
 #[cfg(feature = "host")]
 pub(crate) use session::{TerminalSession, pipe};

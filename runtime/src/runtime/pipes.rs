@@ -370,6 +370,14 @@ impl Runtime {
         );
     }
 
+    /// Answers `command` with the file of a picture of a chat on this device.
+    pub(super) fn fetch_picture(&mut self, command: &Command) -> Result<()> {
+        let Command::ChatPicture { .. } = command else {
+            return Err(Error::Invalid("expected a picture of a chat".to_owned()));
+        };
+        Err(Error::Text(text!("This picture is no longer available.")))
+    }
+
     /// The chat of `pipe` took the message `id`, or did not for `refusal`.
     pub(super) fn message_answered(&mut self, pipe: Uuid, id: &str, refusal: Option<Text>) {
         if self

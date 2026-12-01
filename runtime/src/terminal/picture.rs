@@ -192,6 +192,19 @@ pub(crate) fn name(digest: &[u8; 32], format: PictureFormat) -> String {
     format!("picture-{}.{}", hex(&digest[..8]), format.extension())
 }
 
+/// Whether `name` is the name of a picture's file as `name` makes it, which names no other file.
+pub(crate) fn is_picture_name(name: &str) -> bool {
+    let Some((hash, extension)) = name
+        .strip_prefix("picture-")
+        .and_then(|rest| rest.split_once('.'))
+    else {
+        return false;
+    };
+    hash.len() == 16
+        && hash.bytes().all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
+        && matches!(extension, "png" | "jpg" | "gif" | "webp")
+}
+
 /// Uses the short space-free IPC directory on Unix so pasted picture paths rarely need quoting.
 #[cfg(feature = "host")]
 pub(crate) fn pictures_root(data_root: &std::path::Path) -> std::path::PathBuf {

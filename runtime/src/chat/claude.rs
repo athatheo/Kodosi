@@ -391,9 +391,7 @@ impl Claude {
         // words.
         let mut pictures = list(event, "content")
             .filter(|block| text(block, "type") == "image")
-            .map(|_| ChatPicture {
-                name: String::new(),
-            })
+            .map(|_| ChatPicture::default())
             .collect::<Vec<_>>();
         for block in list(event, "content") {
             match (door, text(block, "type")) {
@@ -1771,6 +1769,7 @@ fn described(name: &str, input: &Value, places: &Places) -> ChatTool {
         target: start_of(target, MOST_TARGET).to_owned(),
         detail,
         ms: None,
+        pictures: Vec::new(),
     }
 }
 

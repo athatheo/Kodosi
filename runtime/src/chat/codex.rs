@@ -790,9 +790,7 @@ impl Codex {
         let pictures = list(item, "content")
             .filter_map(|part| match text(part, "type") {
                 "localImage" => Some(picture(text(part, "path"))),
-                "image" => Some(ChatPicture {
-                    name: String::new(),
-                }),
+                "image" => Some(ChatPicture::default()),
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -911,6 +909,7 @@ impl Codex {
                         answers: Vec::new(),
                     }),
                     ms: None,
+                    pictures: Vec::new(),
                 }),
             },
         );
@@ -1478,6 +1477,7 @@ fn command(item: &Value, places: &Places) -> ChatTool {
             background: false,
         }),
         ms: None,
+        pictures: Vec::new(),
     }
 }
 
@@ -1511,6 +1511,7 @@ fn change(item: &Value, places: &Places) -> Option<ChatTool> {
         target: start_of(&names, MOST_TARGET).to_owned(),
         detail: Some(lines.detail(text(first, "path").to_owned())),
         ms: None,
+        pictures: Vec::new(),
     })
 }
 
@@ -1528,6 +1529,7 @@ fn plan(item: &Value, done: bool) -> ChatTool {
             text: start_of(text(item, "text"), MOST_TEXT).to_owned(),
         }),
         ms: None,
+        pictures: Vec::new(),
     }
 }
 
@@ -1550,6 +1552,7 @@ fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
         target: subject.unwrap_or_default(),
         detail: None,
         ms: None,
+        pictures: Vec::new(),
     })
 }
 

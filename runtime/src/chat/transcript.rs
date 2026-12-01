@@ -41,24 +41,29 @@ pub(crate) fn transcript(chat: &ChatSnapshot, pictures: Option<&Path>) -> Option
                     ),
                     _ => paragraph(&mut text, &format!("{person}: {words}")),
                 }
-                for picture in sent {
-                    match pictures.and_then(|folder| file_of(picture, folder)) {
-                        Some(file) => {
-                            step_words(&mut text, &format!("(sent a picture: {})", file.display()));
-                        }
-                        None => step_words(&mut text, "(sent a picture)"),
-                    }
-                }
+                pictured(&mut text, sent, pictures, "sent");
             }
             ChatBody::Text { text: words, .. } => {
                 paragraph(&mut text, &format!("{agent}: {words}"));
             }
-            ChatBody::Tool { tool } => match &tool.detail {
-                Some(ToolDetail::Plan { text: plan }) if !plan.is_empty() => {
-                    paragraph(&mut text, &format!("{agent}, plan: {plan}"));
+            ChatBody::Pictures {
+                pictures: shown,
+                text: about,
+            } => {
+                if !about.is_empty() {
+                    paragraph(&mut text, &format!("{agent}, pictures: {about}"));
                 }
-                _ => step(&mut text, tool),
-            },
+                pictured(&mut text, shown, pictures, "showed");
+            }
+            ChatBody::Tool { tool } => {
+                match &tool.detail {
+                    Some(ToolDetail::Plan { text: plan }) if !plan.is_empty() => {
+                        paragraph(&mut text, &format!("{agent}, plan: {plan}"));
+                    }
+                    _ => step(&mut text, tool),
+                }
+                pictured(&mut text, &tool.pictures, pictures, "got");
+            }
             ChatBody::Turn { end, .. } => match end {
                 TurnEnd::Done => {}
                 TurnEnd::Stopped => step_words(&mut text, "(stopped)"),
@@ -88,6 +93,16 @@ pub(crate) fn transcript(chat: &ChatSnapshot, pictures: Option<&Path>) -> Option
         "(The earlier part is left out.)\n\n{}",
         &text[start..]
     ))
+}
+
+/// A line for each of `shown`, which someone `did`, with its file where the reader can open it.
+fn pictured(text: &mut String, shown: &[ChatPicture], folder: Option<&Path>, did: &str) {
+    for picture in shown {
+        match folder.and_then(|folder| file_of(picture, folder)) {
+            Some(file) => step_words(text, &format!("({did} a picture: {})", file.display())),
+            None => step_words(text, &format!("({did} a picture)")),
+        }
+    }
 }
 
 fn file_of(picture: &ChatPicture, folder: &Path) -> Option<std::path::PathBuf> {

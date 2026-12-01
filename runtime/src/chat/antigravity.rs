@@ -423,9 +423,7 @@ impl Antigravity {
             "text" => (text(content, "text"), None),
             "image" => (
                 "",
-                Some(ChatPicture {
-                    name: String::new(),
-                }),
+                Some(ChatPicture::default()),
             ),
             _ => return,
         };
@@ -1059,6 +1057,7 @@ fn described(update: &Value) -> ChatTool {
             background: false,
         }),
         ms: None,
+        pictures: Vec::new(),
     }
 }
 

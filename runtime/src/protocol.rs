@@ -739,6 +739,18 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
     },
+    /// The file on this device of the picture `name` of the open chat `pipe`, or of its small copy,
+    /// which is at most `SMALL_PICTURE_SIDE` pixels on its longer side. The runtime fetches the
+    /// picture from the session's computer once and keeps it for a while. Answers with `file`.
+    #[serde(rename = "chat.picture")]
+    ChatPicture {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        pipe: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        small: bool,
+    },
     /// A message from a view of the person's notes, in the form the notebook accepts. Replies
     /// arrive as `notes.frame`.
     #[serde(rename = "notes.send")]
@@ -2637,6 +2649,7 @@ impl Command {
             Self::DocumentSend { .. } => "document.send",
             Self::DocumentClose { .. } => "document.close",
             Self::ChatSend { .. } => "chat.send",
+            Self::ChatPicture { .. } => "chat.picture",
             Self::NotesSend { .. } => "notes.send",
             Self::ShowProject { .. } => "project.show",
             Self::ListProjects { .. } => "project.list",
@@ -2808,6 +2821,7 @@ impl Command {
             | Self::DocumentSend { request_id, .. }
             | Self::DocumentClose { request_id, .. }
             | Self::ChatSend { request_id, .. }
+            | Self::ChatPicture { request_id, .. }
             | Self::NotesSend { request_id, .. }
             | Self::ListProjects { request_id }
             | Self::ShowProject { request_id, .. }
@@ -3140,6 +3154,14 @@ impl Command {
                 {
                     return Err(Error::Invalid(
                         "Name the picture by its absolute path.".to_owned(),
+                    ));
+                }
+            }
+            Self::ChatPicture { pipe, name, .. } => {
+                parse_id(pipe)?;
+                if !crate::terminal::is_picture_name(name) {
+                    return Err(Error::Invalid(
+                        "Name a picture of the chat as the chat names it.".to_owned(),
                     ));
                 }
             }

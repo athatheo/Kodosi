@@ -540,7 +540,7 @@ impl Room {
             .get(&viewer)
             .map(|viewer| viewer.person.clone());
         match request {
-            ChatRequest::Send { .. } => {}
+            ChatRequest::Send { .. } | ChatRequest::Picture { .. } => {}
             ChatRequest::HandOff { terminal } => {
                 let Some(peer) = peers.iter().find(|peer| peer.shown.terminal == terminal) else {
                     return;

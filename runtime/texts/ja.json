@@ -343,6 +343,7 @@
 "This person is no longer in the project.": "この人はもうプロジェクトにいません。",
 "This person is not in your friends or requests.": "この人はフレンドにもリクエストにもいません。",
 "This person started fresh. Trust their new identity in Friends first.": "この人は新しく始めました。先にフレンドで新しい ID を信頼してください。",
+"This picture is no longer available.": "この画像はもう利用できません。",
 "This project has the most people that it can have ({most}), with its open invitations.": "このプロジェクトの人数は、未処理の招待を含めて上限（{most}）に達しています。",
 "This project is full, because its tasks and repositories use all of its space. Make a new project to continue.": "タスクとリポジトリで容量を使い切ったため、このプロジェクトはいっぱいです。続けるには新しいプロジェクトを作成してください。",
 "This project item changed; refresh before retrying.": "このプロジェクトの項目が変わりました。再試行する前に更新してください。",

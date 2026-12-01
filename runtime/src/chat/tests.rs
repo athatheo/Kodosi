@@ -750,6 +750,7 @@ fn a_picture_reaches_codex_and_copilot_as_their_own_and_shows_with_the_words() {
     let file = "/run/kodosi/pictures/t/picture-0a1b2c3d4e5f6a7b.png";
     let shown = [ChatPicture {
         name: "picture-0a1b2c3d4e5f6a7b.png".to_owned(),
+        ..ChatPicture::default()
     }];
     let mut codex = Play::codex(&[codex!("first")], &[]);
     codex.chat.queue(
@@ -850,6 +851,7 @@ fn a_picture_reaches_antigravity_as_its_own_and_shows_with_the_words() {
             "What is on it?",
             &[ChatPicture {
                 name: "picture-0a1b2c3d4e5f6a7b.png".to_owned(),
+                ..ChatPicture::default()
             }][..]
         ))
     );
@@ -1978,6 +1980,7 @@ async fn answered_and_waiting(
                     .map(|queued| queued.text)
                     .collect();
             }
+            ChatFrame::Picture { .. } => {}
         }
     }
     (heard, queued)
@@ -2138,10 +2141,9 @@ fn another_agent_reads_where_the_pictures_of_a_message_are_on_this_computer() {
                 pictures: vec![
                     ChatPicture {
                         name: "picture-0a1b2c3d4e5f6a7b.png".to_owned(),
+                        ..ChatPicture::default()
                     },
-                    ChatPicture {
-                        name: String::new(),
-                    },
+                    ChatPicture::default(),
                 ],
             },
         }],
