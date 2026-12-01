@@ -167,8 +167,9 @@ final class ChatTalk {
             return
         }
         chat.draft = TalkWords.joined(chat.draft.trimmingCharacters(in: .whitespacesAndNewlines), message)
-        chat.submit()
-        sent += 1
+        if chat.submit() {
+            sent += 1
+        }
     }
 
     private func keep(_ words: String) {
