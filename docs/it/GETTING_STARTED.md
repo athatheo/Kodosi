@@ -199,6 +199,11 @@ com'è scritta e, su un computer, lo stesso pulsante compare accanto a un tuo me
 passi sopra con il puntatore. Su un telefono o un tablet, tieni premuto un messaggio qualsiasi,
 anche uno che aspetta ancora l'agente, per copiarlo.
 
+La chat mostra le immagini stesse: le tue, quelle incollate nel terminale dell'agente, quelle che
+uno strumento ha dato all'agente, dentro quel passaggio, e quelle che l'agente disegna, a parte. Fai
+clic o tocca un'immagine per vederla in grande; con i tasti freccia o scorrendo passi tra le
+immagini della chat.
+
 Nella chat, digita `@` per menzionare un altro dei tuoi agenti in esecuzione, così i due possono
 parlarsi: Kodosi dice all'agente della chat chi è e come scrivergli. Per passare il lavoro di un
 agente all'agente della chat, trascina la sessione di quell'agente sulla chat e scegli **Passa le

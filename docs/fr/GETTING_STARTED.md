@@ -202,6 +202,11 @@ telle qu'elle a été écrite et, sur un ordinateur, le même bouton apparaît �
 messages quand vous le survolez. Sur un téléphone ou une tablette, maintenez le doigt sur
 n'importe quel message, même un message qui attend encore l'agent, pour le copier.
 
+Le chat affiche les images elles-mêmes : les vôtres, celles collées dans le terminal de l'agent,
+celles qu'un outil a données à l'agent, dans cette étape, et celles que l'agent dessine, à part.
+Cliquez ou touchez une image pour la voir en grand ; les flèches ou un balayage parcourent les
+images du chat.
+
 Dans le chat, tapez `@` pour mentionner un autre de vos agents en cours d'exécution afin que les
 deux puissent se parler : Kodosi indique à l'agent du chat de qui il s'agit et comment lui écrire.
 Pour transmettre le travail d'un agent à l'agent du chat, faites glisser la session de cet agent
