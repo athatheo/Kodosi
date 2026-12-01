@@ -64,13 +64,9 @@ pub(super) fn intact() -> Result<(), String> {
         .ok_or("Kodosi Screen cannot find its bundle")?;
     // SAFETY: `on_disk` is a valid code object.
     let valid = unsafe { on_disk.check_validity(SecCSFlags(kSecCSStrictValidate), None) };
-    if valid == errSecSuccess {
-        Ok(())
-    } else {
-        Err(format!(
-            "Kodosi Screen's bundle is not as its team signed it ({valid}), so it asks nothing"
-        ))
-    }
+    (valid == errSecSuccess).ok_or_else(|| {
+        format!("Kodosi Screen's bundle is not as its team signed it ({valid}), so it asks nothing")
+    })
 }
 
 /// Shows alert number `alert` on the main thread, which answers through `events`.

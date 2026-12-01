@@ -263,7 +263,6 @@ impl Converter {
         buffer.waitUntilCompleted();
         let status = buffer.status();
         (status == MTLCommandBufferStatus::Completed)
-            .then_some(())
             .ok_or_else(|| format!("the colour conversion failed: {}", status.0))
     }
 }

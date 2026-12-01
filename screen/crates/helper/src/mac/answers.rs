@@ -61,11 +61,8 @@ impl Answers {
         let item = self.query(&item);
         // SAFETY: the item maps keychain keys to values of their types, and no result is asked.
         let status = unsafe { SecItemAdd(item.as_opaque(), ptr::null_mut()) };
-        if status == errSecSuccess || status == errSecDuplicateItem {
-            Ok(())
-        } else {
-            Err(refused("kept no answer", status))
-        }
+        (status == errSecSuccess || status == errSecDuplicateItem)
+            .ok_or_else(|| refused("kept no answer", status))
     }
 
     /// Forgets every account that the person allowed.
@@ -73,11 +70,8 @@ impl Answers {
         let query = self.query(&[]);
         // SAFETY: the query maps keychain keys to values of their types.
         let status = unsafe { SecItemDelete(query.as_opaque()) };
-        if status == errSecSuccess || status == errSecItemNotFound {
-            Ok(())
-        } else {
-            Err(refused("forgot no answer", status))
-        }
+        (status == errSecSuccess || status == errSecItemNotFound)
+            .ok_or_else(|| refused("forgot no answer", status))
     }
 
     /// Every call names the data protection keychain and the group, so that it never reaches

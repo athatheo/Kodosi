@@ -1,6 +1,7 @@
 #include "SessionFixture.hpp"
 #include "presentation/DesktopSettings.hpp"
 #include "presentation/DesktopStateModel.hpp"
+#include "presentation/Link.hpp"
 #include "presentation/Workspace.hpp"
 #include "runtime/RuntimeBridge.hpp"
 #include <QJsonArray>
@@ -76,6 +77,20 @@ QJsonObject accountEvent(const QString& userId, int epoch)
 class WorkspaceTest final : public QObject {
     Q_OBJECT
 private slots:
+    void aClosedWindowAsksUntilThePersonChoosesWhetherKodosiKeepsRunning()
+    {
+        QTemporaryDir dir;
+        const auto file = dir.path() + QStringLiteral("/terminal.ini");
+        {
+            kodosi::DesktopSettings settings { std::make_unique<QSettings>(file, QSettings::IniFormat) };
+            QVERIFY(!settings.keepRunningChosen());
+            settings.setKeepRunning(true);
+            QVERIFY(settings.keepRunningChosen());
+        }
+        kodosi::DesktopSettings again { std::make_unique<QSettings>(file, QSettings::IniFormat) };
+        QVERIFY(again.keepRunningChosen());
+        QVERIFY(again.keepRunning());
+    }
     void projectChangesPublishTheMatchingDraftAndIdentity()
     {
         Fixture f;
@@ -127,6 +142,23 @@ private slots:
         f.workspace.apply(shown(QStringLiteral("Writing the fix")), 0);
         QCOMPARE(views.count(), 1);
         QCOMPARE(f.sessions.sessions().first().toMap().value(QStringLiteral("activity")).toString(), QStringLiteral("Writing the fix"));
+    }
+    void aTerminalSaysTheContextWindowOfItsAgentAndWhetherItChangesWhileItRuns()
+    {
+        Fixture f;
+        auto entry = test::session(1);
+        entry.insert(QStringLiteral("program"), QStringLiteral("copilot"));
+        entry.insert(QStringLiteral("programSettings"),
+            QJsonObject { { QStringLiteral("model"), QStringLiteral("gpt-6.1-sol") }, { QStringLiteral("context"), QStringLiteral("long_context") } });
+        entry.insert(QStringLiteral("programPending"), QJsonObject { { QStringLiteral("context"), QStringLiteral("default") } });
+        entry.insert(QStringLiteral("programLive"),
+            QJsonObject { { QStringLiteral("model"), true }, { QStringLiteral("effort"), true }, { QStringLiteral("context"), true },
+                { QStringLiteral("fast"), false }, { QStringLiteral("permissions"), QJsonArray {} }, { QStringLiteral("keeps"), false } });
+        f.sessions.apply(test::snapshot({ entry }));
+        const auto shown = f.sessions.presentationForSession(test::id(1));
+        QCOMPARE(shown.value(QStringLiteral("programSettings")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("long_context"));
+        QCOMPARE(shown.value(QStringLiteral("programPending")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("default"));
+        QVERIFY(shown.value(QStringLiteral("programLive")).toMap().value(QStringLiteral("context")).toBool());
     }
     void folderGroupsKeepNamesAndRemoteDirectoriesPresentationOnly()
     {
@@ -195,6 +227,7 @@ private slots:
         QCOMPARE(f.commands.values.last().value(QStringLiteral("type")).toString(), QStringLiteral("session.visible"));
         QCOMPARE(visible(), QJsonArray { test::id(2) });
         QCOMPARE(f.commands.values.last().value(QStringLiteral("watching")), QJsonValue(false));
+        QCOMPARE(f.commands.values.last().value(QStringLiteral("onScreen")), QJsonValue(false));
         f.sessions.setVisible(test::id(1), true);
         f.sessions.setVisible(test::id(1), true);
         QCOMPARE(visible(), (QJsonArray { test::id(1), test::id(2) }));
@@ -481,6 +514,60 @@ private slots:
         QCOMPARE(last.value(QStringLiteral("type")).toString(), QStringLiteral("session.disconnect"));
         QCOMPARE(last.value(QStringLiteral("sessionId")).toString(), test::id(1));
     }
+    void aListKeepsTheOrderOfADropUntilTheRuntimeAnswersAlsoThroughAListThatItSentBefore()
+    {
+        Fixture f;
+        const auto shown = [&f] {
+            QStringList ids;
+            for (const auto& session : f.sessions.folderGroups().first().toMap().value(QStringLiteral("sessions")).toList())
+                ids.append(session.toMap().value(QStringLiteral("id")).toString());
+            return ids;
+        };
+        const auto answer = [&f](const QString& type) {
+            return QJsonObject { { QStringLiteral("type"), type },
+                { QStringLiteral("requestId"), f.commands.values.last().value(QStringLiteral("requestId")) },
+                { QStringLiteral("operation"), QStringLiteral("session.arrange") },
+                { QStringLiteral("message"), QStringLiteral("The runtime is busy.") } };
+        };
+        const QStringList listed { test::id(1), test::id(2), test::id(3) };
+        const auto listing = test::snapshot({ test::session(1), test::session(2), test::session(3) });
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        f.workspace.apply(listing, 1);
+        QCOMPARE(shown(), listed);
+        const QStringList arranged { test::id(3), test::id(1), test::id(2) };
+        f.workspace.sessionActions().arrange(arranged);
+        QCOMPARE(shown(), arranged);
+        const auto sent = f.commands.values.last();
+        QCOMPARE(sent.value(QStringLiteral("type")).toString(), QStringLiteral("session.arrange"));
+        QCOMPARE(sent.value(QStringLiteral("sessionIds")).toArray(), QJsonArray::fromStringList(arranged));
+        f.workspace.apply(listing, 1);
+        QCOMPARE(shown(), arranged);
+        const auto older = answer(QStringLiteral("session.result"));
+        f.workspace.sessionActions().arrange({ test::id(2), test::id(3), test::id(1) });
+        f.workspace.apply(older, 1);
+        f.workspace.apply(listing, 1);
+        QCOMPARE(shown(), (QStringList { test::id(2), test::id(3), test::id(1) }));
+        f.workspace.apply(answer(QStringLiteral("session.result")), 1);
+        f.workspace.apply(listing, 1);
+        QCOMPARE(shown(), listed);
+        f.workspace.sessionActions().arrange(arranged);
+        f.workspace.apply(answer(QStringLiteral("session.error")), 1);
+        QCOMPARE(shown(), listed);
+    }
+    void thePinnedSessionsKeepTheOrderThatThePersonPutThemIn()
+    {
+        QTemporaryDir dir;
+        {
+            Fixture first(dir.path());
+            first.workspace.apply(accountEvent(test::id(50), 1), 1);
+            first.desktop.togglePin(test::id(1));
+            first.desktop.togglePin(test::id(2));
+            first.desktop.arrangePins({ test::id(2), test::id(1) });
+        }
+        Fixture reopened(dir.path());
+        reopened.workspace.apply(accountEvent(test::id(50), 1), 1);
+        QCOMPARE(reopened.desktop.pinnedSessionIds(), (QStringList { test::id(2), test::id(1) }));
+    }
     void aRequestThatWaitsWhenTheAppFallsBehindEndsWithTheWordsAndTheChosenProjectStays()
     {
         Fixture f;
@@ -587,10 +674,10 @@ private slots:
         QVERIFY(f.workspace.sessionActions().busy());
         end(QStringLiteral("session.error"), QStringLiteral("You did not allow this in Kodosi."), true);
         QVERIFY(!f.workspace.sessionActions().busy());
-        f.workspace.people().request(QStringLiteral("ana"));
+        f.workspace.people().befriend(QStringLiteral("ana"));
         end(QStringLiteral("friends.error"), QStringLiteral("Kodosi did not get your OK in time."), true);
         QVERIFY(f.workspace.error().isEmpty());
-        f.workspace.people().request(QStringLiteral("ben"));
+        f.workspace.people().befriend(QStringLiteral("ben"));
         end(QStringLiteral("friends.error"), QStringLiteral("No one has this username."), false);
         QCOMPARE(f.workspace.error(), QStringLiteral("No one has this username."));
     }
@@ -687,6 +774,29 @@ private slots:
         grid.workspace.apply(test::snapshot({ test::session(3), test::session(4) }), 1);
         QCOMPARE(grid.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Grid);
         QCOMPARE(grid.desktop.selectedSessionId(), test::id(4));
+    }
+    void aPathInTheAnswerOfAnotherComputersDosiIsOnThatComputer()
+    {
+        Fixture f;
+        const auto answered = [&f](const QString& id, const QString& computer) {
+            QJsonObject item { { QStringLiteral("id"), id }, { QStringLiteral("turn"), QStringLiteral("t1") },
+                { QStringLiteral("at"), 1000 },
+                { QStringLiteral("body"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("text") },
+                                              { QStringLiteral("text"), QStringLiteral("See /home/ana/plan.md") },
+                                              { QStringLiteral("live"), false } } } };
+            if (!computer.isEmpty())
+                item.insert(QStringLiteral("computer"), computer);
+            f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("dosi.item") }, { QStringLiteral("item"), item } }, 0);
+        };
+        answered(QStringLiteral("elsewhere"), QStringLiteral("studio"));
+        answered(QStringLiteral("here"), {});
+        QHash<QString, QString> computers;
+        for (const auto& row : f.workspace.dosi().rows())
+            computers.insert(row.toMap().value(QStringLiteral("id")).toString(), row.toMap().value(QStringLiteral("computer")).toString());
+        QCOMPARE(computers.value(QStringLiteral("here")), QString());
+        const auto decision = kodosi::decideLink(QStringLiteral("/home/ana/plan.md"), computers.value(QStringLiteral("elsewhere")));
+        QCOMPARE(decision.action, kodosi::LinkDecision::Action::Refuse);
+        QCOMPARE(decision.reason, QStringLiteral("The file is on studio."));
     }
 };
 QTEST_MAIN(WorkspaceTest)

@@ -18,8 +18,7 @@ final class SessionStore {
     var watchingSessionId: String? {
         didSet {
             guard watchingSessionId != oldValue else { return }
-            let visible = watchingSessionId.map { [JSONValue.string($0)] } ?? []
-            commands.perform("session.visible", ["sessionIds": .array(visible), "watching": .bool(watchingSessionId != nil)])
+            reportVisible()
         }
     }
 
@@ -66,6 +65,15 @@ final class SessionStore {
         fresh = false
     }
 
+    /// Tells the runtime what the app shows, also when the runtime starts again. The app is on the
+    /// screen while it is in the foreground, and `app.lifecycle` tells the runtime when it is not.
+    func reportVisible() {
+        let visible = watchingSessionId.map { [JSONValue.string($0)] } ?? []
+        commands.perform("session.visible", [
+            "sessionIds": .array(visible), "watching": .bool(watchingSessionId != nil), "onScreen": .bool(true),
+        ])
+    }
+
     func releaseAll() {
         releaseLive()
         watchingSessionId = nil
@@ -85,7 +93,7 @@ final class SessionStore {
     }
 
     func sign(of session: RuntimeSession) -> StatusSign.Form? {
-        session.sign(unseen: session.attention)
+        session.sign(unseen: session.unseen)
     }
 
     func watch(_ sessionId: String, _ watching: Bool) {
@@ -200,6 +208,17 @@ final class SessionStore {
 
     func interrupt(_ session: RuntimeSession) {
         act("session.interrupt", on: session)
+    }
+
+    /// Marks the session unread, or read, on all of the person's devices.
+    func markUnread(_ session: RuntimeSession, _ unread: Bool) {
+        Task {
+            do {
+                _ = try await commands.request("session.unread", ["sessionId": .string(session.id), "unread": .bool(unread)])
+            } catch {
+                notices.show(error)
+            }
+        }
     }
 
     /// Lets the session's agent go on with the task that a restart cut off.

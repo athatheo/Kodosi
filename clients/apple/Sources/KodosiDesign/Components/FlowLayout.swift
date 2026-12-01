@@ -6,9 +6,12 @@ public struct FillsRow: LayoutValueKey {
 
 public struct FlowLayout: Layout {
     let spacing: CGFloat
+    /// An item shorter than its row sits at the row's top, rather than in its middle.
+    let alignsTops: Bool
 
-    public init(spacing: CGFloat = 6) {
+    public init(spacing: CGFloat = 6, alignsTops: Bool = false) {
         self.spacing = spacing
+        self.alignsTops = alignsTops
     }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
@@ -23,8 +26,8 @@ public struct FlowLayout: Layout {
         for row in rows(width: bounds.width, subviews: subviews) {
             var x = bounds.minX
             for (index, size) in row.items {
-                let top = subviews[index][FillsRow.self] == nil ? (row.line - size.height) / 2 : 0
-                subviews[index].place(at: CGPoint(x: x, y: y + top), anchor: .topLeading, proposal: ProposedViewSize(size))
+                let down = subviews[index][FillsRow.self] == nil && !alignsTops ? (row.line - size.height) / 2 : 0
+                subviews[index].place(at: CGPoint(x: x, y: y + down), anchor: .topLeading, proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
             y += row.height + spacing

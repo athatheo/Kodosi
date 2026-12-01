@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://updates.kodosi.com/download/macos"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Mac-c98566?style=for-the-badge&labelColor=2a211d" alt="Télécharger Kodosi pour Mac"></a>
   <a href="https://updates.kodosi.com/download/linux"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Linux-c98566?style=for-the-badge&labelColor=2a211d" alt="Télécharger Kodosi pour Linux"></a>
-  <a href="https://updates.kodosi.com/download/windows"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Télécharger Kodosi pour Windows"></a>
+  <a href="https://kodosi.com/download#windows"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Télécharger Kodosi pour Windows"></a>
   <a href="https://updates.kodosi.com/download/android"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Android-c98566?style=for-the-badge&labelColor=2a211d" alt="Télécharger Kodosi pour Android"></a>
 </p>
 
@@ -86,7 +86,7 @@ vous-même.
 | --- | --- | --- |
 | Mac | Apple Silicon, macOS 26 ou ultérieur | Ouvrez l'image disque et glissez Kodosi dans Applications, ou lancez `brew install --cask johnkozaris/tap/kodosi`. L'app se met à jour automatiquement. |
 | Linux | x86-64, Ubuntu 24.04 ou Debian 13 ou ultérieur | Installez le paquet Debian. Il ajoute le dépôt apt de Kodosi afin que les mises à jour du système maintiennent Kodosi à jour. La [dernière version](https://github.com/johnkozaris/Kodosi/releases/latest) inclut aussi un paquet Arch et une archive portable. |
-| Windows | x64, Windows 11 24H2 ou ultérieur | Avant d'ouvrir l'installeur pour la première fois, ajoutez en tant qu'administrateur le [certificat de Kodosi](https://updates.kodosi.com/windows/Kodosi.cer) dans Ordinateur local › Personnes autorisées. L'app se met à jour automatiquement. |
+| Windows | x64, Windows 11 24H2 ou ultérieur | Avant la première installation, approuvez une fois le certificat de Kodosi. La [page de téléchargement](https://kodosi.com/download#windows) (en anglais) donne les deux commandes. L'app se met à jour automatiquement. |
 | Android | ARM64, Android 15 ou ultérieur | Téléchargez l'APK sur votre appareil, ouvrez-le et autorisez l'installation lorsque Android vous le demande. Les mises à jour s'installent de la même manière. |
 | iPhone et iPad | iOS 26 ou ultérieur | Compilez Kodosi depuis les sources pour [iPhone et iPad](../../clients/ios/README.md). |
 

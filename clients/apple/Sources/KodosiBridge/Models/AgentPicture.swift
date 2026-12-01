@@ -86,10 +86,11 @@ public enum AgentPicture {
         return stride(from: 3, to: width * height * 4, by: 4).allSatisfy { pixels[$0] == .max }
     }
 
+    /// Decoded at once, so that drawing it never decodes it on the main thread.
     static func upright(_ source: CGImageSource, side: Int) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side,
-            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true,
         ] as CFDictionary)
     }
 }

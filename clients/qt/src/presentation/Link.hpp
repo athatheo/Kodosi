@@ -24,4 +24,8 @@ struct LinkDecision {
 
 [[nodiscard]] LinkDecision decideLink(const QString& value, const QString& otherComputer = {});
 
+// Opens the link when the runtime's rule opens it at once, and gives the decision, so that the caller
+// asks about any other link or says why Kodosi does not open it.
+LinkDecision followLink(const QString& value, const QString& otherComputer = {});
+
 }

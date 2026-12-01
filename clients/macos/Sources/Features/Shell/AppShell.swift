@@ -5,6 +5,7 @@ import SwiftUI
 struct AppShell: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
+    @State private var picture: ChatPictureViewing?
 
     var body: some View {
         @Bindable var workbench = deps.workbench
@@ -33,6 +34,8 @@ struct AppShell: View {
             .accessibilityHidden(covered)
             .overlay(alignment: .top) { notice }
             .disabled(covered)
+            .onChatPictureViewing { picture = $0 }
+            ChatPictureLayer(viewing: picture)
             if workbench.showsPalette {
                 CommandPalette()
             }
@@ -86,7 +89,7 @@ struct AppShell: View {
     }
 
     private var covered: Bool {
-        sheet != nil || deps.notes.raised
+        sheet != nil || deps.notes.raised || picture != nil
     }
 
     private enum Sheet: Equatable {

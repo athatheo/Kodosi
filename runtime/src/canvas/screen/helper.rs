@@ -59,6 +59,7 @@ impl Screens {
                 }
             }),
             stopped: Arc::new(stopped),
+            problem: Arc::new(|problem| tracing::warn!(%problem, "Kodosi Screen")),
             owner,
         })))
     }
@@ -108,6 +109,11 @@ impl Screens {
                 tracing::warn!(%problem, "Kodosi Screen did not allow this account");
                 false
             })
+    }
+
+    /// Whether a desktop runs on a virtual screen, whose apps would close with Kodosi.
+    pub(super) fn keeps_a_desktop(&self) -> bool {
+        self.0.keeps_a_desktop()
     }
 
     pub(super) async fn forget(self) {

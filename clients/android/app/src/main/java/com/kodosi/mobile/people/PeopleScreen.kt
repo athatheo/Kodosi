@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,8 +112,8 @@ fun PeopleScreen(
             }
         }
     }
-    LaunchedEffect(addFriend) {
-        if (!addFriend) return@LaunchedEffect
+    SideEffect(addFriend) {
+        if (!addFriend) return@SideEffect
         adding = true
         addFriendOpened()
     }
@@ -121,7 +122,7 @@ fun PeopleScreen(
         model.friendInvite.value = null
         adding = false
         showingInvite = false
-        befriend("friends.request.send", invite)
+        befriend("friends.befriend", invite)
     }
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.friends), back, actions = {
@@ -264,7 +265,7 @@ private fun AddFriendDialog(model: AppModel, dismiss: () -> Unit) {
         sending = true
         scope.launch {
             try {
-                model.people.act("friends.request.send", friend)
+                model.people.act("friends.befriend", friend)
                 dismiss()
             } catch (cancelled: CancellationException) {
                 throw cancelled

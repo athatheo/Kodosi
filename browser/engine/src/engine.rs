@@ -86,9 +86,7 @@ pub(crate) fn start(link: Link) {
     link.send(&FromEngine::Encodes {
         codecs: Encoder::encodable(),
     });
-    ENGINE.with(|engine| {
-        *engine.borrow_mut() = Some(Engine::new(link));
-    });
+    ENGINE.set(Some(Engine::new(link)));
 }
 
 pub(crate) fn post(command: ToEngine) {

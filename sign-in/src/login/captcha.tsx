@@ -1,5 +1,5 @@
 import { RotateCw, TriangleExclamationPoint } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { cn } from "../parts/cn";
 import { RowAction, rule } from "../parts/rows";
@@ -130,7 +130,7 @@ export function usePersonCheck(kcContext: KcContext, form: string, i18n: I18n) {
     else names.grecaptcha?.reset();
   }, [service]);
 
-  const hold = (event: FormEvent) => {
+  const hold = (event: SubmitEvent) => {
     if (passed || free.current) {
       free.current = false;
       return false;

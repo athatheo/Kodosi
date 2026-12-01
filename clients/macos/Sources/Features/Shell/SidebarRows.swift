@@ -79,6 +79,9 @@ struct SidebarProjectRow: View {
             .overlay { DropSlot(radius: Radius.md, shown: dropping) }
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button(project.unread ? "Mark as read" : "Mark as unread") { deps.projects.markUnread(project.id, !project.unread) }
+        }
         .projectDrop(project.id, deps: deps, targeted: $dropping)
         .animation(theme.motion.snappy, value: dropping)
         .accessibilityIdentifier("projects.project.\(AccessibilityIdentifier.token(project.id))")
@@ -322,7 +325,7 @@ struct SidebarSessionRow: View {
         .animation(theme.motion.snappy, value: session.workingHelpers > 0)
         .help(session.isConnected && !troubled ? (staged ? String(localized: "Open") : String(localized: "Minimized")) : deps.statusLabel(of: session))
         .contextMenu { menu }
-        .sessionDrag(session)
+        .sessionDrag(session, fromSidebar: true)
         .confirmationDialog("Close \(session.name)?", isPresented: $confirmingClose, titleVisibility: .visible) {
             Button("Close", role: .destructive) { Task { await deps.close(session) } }
             Button("Cancel", role: .cancel) {}
@@ -436,6 +439,7 @@ struct SidebarSessionRow: View {
         Button(deps.workbench.isPinned(session.id) ? "Unpin" : "Pin") {
             withAnimation(theme.motion.spring) { deps.workbench.togglePin(session.id) }
         }
+        Button(session.unseen ? "Mark as read" : "Mark as unread") { deps.markUnread(session, !session.unseen) }
         if session.isOwner {
             Button("Rename…") { draft = session.name; renaming = true; nameFocused = true }
             Button("Share…") {

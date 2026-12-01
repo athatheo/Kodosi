@@ -18,6 +18,7 @@ class SessionCatalogModel final : public QAbstractListModel {
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY folderGroupsChanged FINAL)
     Q_PROPERTY(QVariantList listedSessions READ listedSessions NOTIFY folderGroupsChanged FINAL)
     Q_PROPERTY(QStringList attention READ attention NOTIFY attentionChanged FINAL)
+    Q_PROPERTY(QStringList unseen READ unseen NOTIFY attentionChanged FINAL)
     Q_PROPERTY(QVariantMap pictures READ pictures NOTIFY picturesChanged FINAL)
     Q_PROPERTY(AuthorityState authorityState READ authorityState NOTIFY authorityStateChanged FINAL)
     Q_PROPERTY(QString authorityError READ authorityError NOTIFY authorityStateChanged FINAL)
@@ -78,6 +79,7 @@ public:
         QVariantMap canvas;
         bool isOwner = false;
         bool attention = false;
+        bool unread = false;
         bool hidden = false;
     };
     struct PresentationSession {
@@ -98,6 +100,9 @@ public:
     [[nodiscard]] QVariantList sessions() const;
     [[nodiscard]] QVariantList listedSessions() const;
     [[nodiscard]] QStringList attention() const { return m_attention; }
+    // The sessions whose state waits for the person or that they marked unread. Only attention
+    // notifies.
+    [[nodiscard]] QStringList unseen() const { return m_unseen; }
     [[nodiscard]] QVariantMap pictures() const { return m_pictures; }
     void receivePicture(const QJsonObject& event);
     [[nodiscard]] QStringList visible() const;
@@ -121,6 +126,15 @@ public:
     [[nodiscard]] std::optional<PresentationSession> presentationSession(const QString& id) const;
     [[nodiscard]] std::optional<QString> incarnationForSession(const QString& id) const;
     void apply(const QJsonObject& event);
+    // The person put these sessions, which share a list in the sidebar, in this order. The list
+    // keeps it until the runtime answers the request, also through a list that the runtime sent
+    // before it took the order.
+    void arrange(const QStringList& ids, const QString& request);
+    // The runtime answered this request of an order: its lists have the order from then on, or
+    // keep theirs when it refused, and so does this list then.
+    void answered(const QString& request, bool refused);
+    // The answer is lost, as when the app fell behind the runtime.
+    void forgetArrangement();
     void resetRuntimeAuthority();
     void beginRefresh();
     void fail(QString error);
@@ -137,10 +151,14 @@ signals:
 
 private:
     QVector<Session> m_sessions;
+    QStringList m_arrangement;
+    QStringList m_arrangedFrom;
+    QString m_arrangementRequest;
     mutable std::optional<QVariantList> m_sessionsCache;
     mutable std::optional<QVariantList> m_listedCache;
     mutable std::optional<QVariantList> m_groupsCache;
     QStringList m_attention;
+    QStringList m_unseen;
     QVariantMap m_pictures;
     QHash<QString, int> m_views;
     AuthorityState m_state = Loading;
@@ -157,6 +175,7 @@ private:
     [[nodiscard]] static QString placeLabel(const Session& session);
     [[nodiscard]] QVariantMap fields(const Session& session) const;
     [[nodiscard]] bool samePresentation(const QVector<Session>& before, const QVector<Session>& after) const;
+    void reorder(const QStringList& ids);
 };
 
 }

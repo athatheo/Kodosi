@@ -21,9 +21,8 @@ public extension AgentPermissions {
     func detail(for kind: AgentKind) -> String {
         switch (self, kind) {
         case (.ask, _): String(localized: "Asks before it changes files or runs commands.", bundle: .module)
-        case (.auto, .claude), (.auto, .copilot):
+        case (.auto, .claude), (.auto, .codex), (.auto, .copilot):
             String(localized: "A safety check approves what is safe and asks you for the rest. The check uses tokens.", bundle: .module)
-        case (.auto, .codex): String(localized: "Works in this folder on its own and asks you for the rest.", bundle: .module)
         case (.auto, .antigravity):
             String(localized: "Edits files and runs safe commands on its own, and asks before what it cannot undo.", bundle: .module)
         case (.auto, _): String(localized: "Accepts its own actions, except what you denied.", bundle: .module)
@@ -54,6 +53,36 @@ public extension AgentOutput {
         case .quiet: String(localized: "Shows less of its work.", bundle: .module)
         case .standard: String(localized: "Shows its work as the agent is set up.", bundle: .module)
         case .detailed: String(localized: "Shows each step of its work in full.", bundle: .module)
+        }
+    }
+}
+
+public extension SessionFace {
+    init(chat: Bool) {
+        self = chat ? .chat : .terminal
+    }
+
+    var label: String {
+        switch self {
+        case .terminal: String(localized: "Terminal", bundle: .module)
+        case .chat: String(localized: "Chat", bundle: .module)
+        }
+    }
+
+    var symbol: KodosiIcon {
+        switch self {
+        case .terminal: .terminal
+        case .chat: .message
+        }
+    }
+
+    /// What shows first of a session whose agent opens in this view.
+    func opening(ownChat: Bool) -> String {
+        switch (self, ownChat) {
+        case (.terminal, true): String(localized: "Its own app runs in the terminal.", bundle: .module)
+        case (.chat, true): String(localized: "It works in the chat, in a conversation of its own.", bundle: .module)
+        case (.terminal, false): String(localized: "Its own app shows first. You can switch to its chat at any time.", bundle: .module)
+        case (.chat, false): String(localized: "Its chat shows first. Its own app keeps running in the terminal.", bundle: .module)
         }
     }
 }

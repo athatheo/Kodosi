@@ -14,7 +14,8 @@ conversation history stay desktop-only.
 The app is designed around agents waiting for input. Every session displays its status, common
 short answers for waiting agents are one tap away, and tapping a push notification jumps straight
 into the session that needs you, even from a cold launch. An agent that a restart stopped in the
-middle of a task goes on with one tap too.
+middle of a task goes on with one tap too. A long press on a session or a project in a list marks
+it unread or read.
 
 ### Terminal input and sizing
 You can type directly into the terminal (with an accessory row for keys missing from the iOS
@@ -23,13 +24,14 @@ only resizes a terminal while that terminal has focus.
 
 ### Screen and chat views
 Sessions with chat-capable agents can toggle between the terminal screen (with the accessory key
-row) and the chat view. Each session opens in whichever view its agent runs in, and you can
-switch views at any time. In the chat, a long press on a message, a finished answer, or a message
-that waits for the agent copies it whole, as written, opens it to select part of it, or reads it
-aloud in the voice of its language. The answer that ends a turn also has the keys that copy it and
-read it aloud right under it. Typing `@` lists your other running agents to mention, and a
-long press on one hands its work over instead. The picture key beside the mic adds pictures from
-the photo library to your next message; on an iPad you can also drop them on the chat.
+row) and the chat view at any time. In the chat, a long press on a message, a finished
+answer, or a message that waits for the agent copies it whole, as written, opens it to select part
+of it, or reads it aloud in the voice of its language. The answer that ends a turn also has the keys
+that copy it and read it aloud right under it. Typing `@` lists your other running agents to
+mention, and a long press on one hands its work over instead. The picture key beside the mic adds
+pictures from the photo library to your next message; on an iPad you can also drop them on the chat.
+A tap on a picture of the chat opens it over the whole screen: pinch or double-tap to zoom, swipe to
+the chat's other pictures, swipe down to close it, and Share saves or sends it.
 
 ### Talking in chat
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your

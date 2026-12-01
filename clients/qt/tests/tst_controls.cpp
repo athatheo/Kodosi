@@ -371,22 +371,22 @@ void ControlsTest::messageTextKeepsSpacesEscapesMarkupAndSkipsYourself()
                 { id: "u2", name: "Maya Chen", kind: "person" },
                 { id: "t\"1", name: "Amber Wren", kind: "terminal", program: "" }
             ]
-            readonly property var parts: Mentions.segments("a  <b> @maya chen\n  @Amber Wren a@Maya.com", targets)
-            readonly property string html: Mentions.html(parts, "u1", KodosiTheme.look, false)
+            readonly property var parts: Mentions.said("a  <b> @maya chen\n  @Amber Wren a@Maya.com", targets)
+            readonly property string html: Mentions.html(parts, "u1", KodosiTheme.look)
             readonly property string chips: projectWords.chips.map(chip => chip.start + "-" + chip.end + " " + chip.color).join(",")
-            readonly property var chatParts: Mentions.segments("**go** `x` @Amber Wren and @Leo Park",
+            readonly property var chatParts: Mentions.said("**go** `x` @Amber Wren and @Leo Park",
                 Mentions.mentionTargets([{ name: "Amber Wren", agent: "" }, { name: "Leo Park", agent: "" }],
                     [{ terminal: "t2", name: "Amber Wren", agent: "", place: "" }]))
-            readonly property string chatHtml: Mentions.html(chatParts, "", KodosiTheme.look, true)
+            readonly property string chatHtml: Mentions.html(chatParts, "", KodosiTheme.look)
             readonly property string chatChips: chatWords.chips.map(chip => chip.start + "-" + chip.end).join(",")
             readonly property string offered: Mentions.suggestions("@", targets, "u1").map(target => target.id).join(",")
             readonly property string ranked: Mentions.suggestions("@ma", [{ id: "e", name: "Emma" }, { id: "m", name: "Maya" }], "")
                 .map(target => target.id).join(",")
             readonly property string threeWords: Mentions.query("ask @Amber Wren now")
             readonly property string fourWords: Mentions.query("ask @Amber Wren and more")
-            readonly property bool mine: Mentions.mentions(Mentions.segments("ping @Leo Park", targets), "u1")
-            readonly property bool mineByName: Mentions.mentions(Mentions.segments("thanks @leo.", targets), "u1")
-            readonly property bool notMine: Mentions.mentions(Mentions.segments("@leopard", targets), "u1")
+            readonly property bool mine: Mentions.mentions(Mentions.said("ping @Leo Park", targets), "u1")
+            readonly property bool mineByName: Mentions.mentions(Mentions.said("thanks @leo.", targets), "u1")
+            readonly property bool notMine: Mentions.mentions(Mentions.said("@leopard", targets), "u1")
 
             MentionText { id: projectWords; width: 600; text: parent.html; parts: parent.parts; selfId: "u1" }
             MentionText { id: chatWords; width: 600; text: parent.chatHtml; parts: parent.chatParts }

@@ -15,6 +15,9 @@ const LOGIN: &str = "org.freedesktop.login1";
 const LOGIN_PATH: &str = "/org/freedesktop/login1";
 /// The caller's session, or the user's graphical one when the caller runs outside of a session.
 const AUTO_SESSION: &str = "/org/freedesktop/login1/session/auto";
+/// The login session of the desktop, which the host names when it found the desktop in another
+/// program, as for a host that an SSH login started.
+const DESKTOP_SESSION: &str = "XDG_SESSION_ID";
 const LOGIN_MANAGER: &str = "org.freedesktop.login1.Manager";
 const LOGIN_SESSION: &str = "org.freedesktop.login1.Session";
 /// KDE's screen saver, which is its lock, and GNOME's.
@@ -121,18 +124,23 @@ async fn connect(bus: Builder<'static>) -> Option<Connection> {
 
 async fn login_session() -> Option<Proxy<'static>> {
     let system = connect(Builder::system()).await?;
-    let auto = Proxy::new(&system, LOGIN, AUTO_SESSION, LOGIN_SESSION)
-        .await
-        .ok()?;
-    let id = auto.get_property::<String>("Id").await.ok()?;
     let manager = Proxy::new(&system, LOGIN, LOGIN_PATH, LOGIN_MANAGER)
         .await
         .ok()?;
-    let path = manager
-        .call::<_, _, OwnedObjectPath>("GetSession", &(id,))
-        .await
-        .ok()?;
+    let named = std::env::var(DESKTOP_SESSION).ok();
+    let path = if let Some(path) = session_path(&manager, named).await {
+        path
+    } else {
+        let auto = Proxy::new(&system, LOGIN, AUTO_SESSION, LOGIN_SESSION)
+            .await
+            .ok()?;
+        session_path(&manager, auto.get_property::<String>("Id").await.ok()).await?
+    };
     Proxy::new(&system, LOGIN, path, LOGIN_SESSION).await.ok()
+}
+
+async fn session_path(manager: &Proxy<'_>, id: Option<String>) -> Option<OwnedObjectPath> {
+    manager.call("GetSession", &(id?,)).await.ok()
 }
 
 async fn follow_login<E: Told>(

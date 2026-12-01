@@ -82,7 +82,7 @@ struct SidebarView: View {
         .animation(theme.motion.spring, value: deps.listedSessions.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.invitations.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.entries.map(\.id))
-        .animation(theme.motion.spring, value: deps.listedSessions.map(\.attention))
+        .animation(theme.motion.spring, value: deps.listedSessions.map(\.unseen))
     }
 
     private var header: some View {
@@ -116,7 +116,7 @@ struct SidebarView: View {
                 StageLayoutSwitch()
             }
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
-            ScrollView {
+            SteadyScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     projects
                     terminals
@@ -134,8 +134,7 @@ struct SidebarView: View {
     }
 
     private var projects: some View {
-        let hint = !deps.account.isReady && !deps.account.signingIn
-        let foldable = hint || !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
+        let foldable = !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
         let collapsed = foldable && deps.workbench.projectsCollapsed
         let unread = collapsed && (!deps.projects.invitations.isEmpty || deps.projects.entries.contains(where: \.unread))
         let waitingSign: StatusSign.Form? = collapsed && !unread
@@ -171,21 +170,6 @@ struct SidebarView: View {
                 }
             }
             if !collapsed {
-                if hint {
-                    Button { deps.beginSignIn() } label: {
-                        HStack(spacing: 9) {
-                            Image(icon: .invitations).font(scaled: 12, weight: .semibold).frame(width: 22)
-                            Text(deps.account.userId == nil
-                                ? String(localized: "Sign in to work together") : String(localized: "Trust this Mac to work together"))
-                                .appTextStyle(.footnote)
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(theme.colors.inkMuted)
-                        .padding(.horizontal, 8).frame(height: 32).hoverRow()
-                    }
-                    .buttonStyle(.plain).accessibilityIdentifier("sidebar.signIn.hint")
-                    .transition(AnyTransition.rise)
-                }
                 ForEach(deps.projects.invitations) { invitation in
                     SidebarInvitationRow(invitation: invitation).transition(AnyTransition.rise)
                 }
@@ -204,9 +188,9 @@ struct SidebarView: View {
     }
 
     private var terminals: some View {
-        let listed = deps.listedSessions
-        let pinned = deps.workbench.pinnedSessionIds.compactMap { id in listed.first { $0.id == id } }
-        let computers = SessionComputerGroup.groups(listed, pinned: Set(deps.workbench.pinnedSessionIds))
+        let listing = deps.sidebarListing
+        let pinned = listing.pinned
+        let computers = listing.computers
         let titled = computers.contains { $0.computer != nil }
         return VStack(alignment: .leading, spacing: 2) {
             if !titled {
@@ -216,10 +200,10 @@ struct SidebarView: View {
             }
             if !pinned.isEmpty {
                 SidebarPinnedHeader()
-                ForEach(pinned) { session in
+                ArrangedRows(sessions: pinned, arrange: deps.workbench.arrangePins) { session in
                     SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill)
-                        .transition(AnyTransition.rise)
                 }
+                .transition(AnyTransition.rise)
             }
             ForEach(computers) { computer in
                 let collapsed = titled && collapsedComputers.contains(computer.id)
@@ -264,10 +248,10 @@ struct SidebarView: View {
             }
         }
         if !collapsed {
-            ForEach(group.sessions) { session in
+            ArrangedRows(sessions: group.sessions, arrange: deps.arrange) { session in
                 SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill, showsOwner: false)
-                    .transition(AnyTransition.rise)
             }
+            .transition(AnyTransition.rise)
         }
     }
 
@@ -363,6 +347,8 @@ extension SidebarSectionHeader where Trail == EmptyView, Accessory == EmptyView 
 
 struct NewSessionButton: View {
     @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
+    @State private var hovered = false
 
     var body: some View {
         Button { deps.openLauncher() } label: {
@@ -371,11 +357,13 @@ struct NewSessionButton: View {
                 Text("New")
                 Spacer(minLength: 0)
                 Text(verbatim: deps.settings.shortcuts.keys(for: .newTerminal).first?.label ?? "")
-                    .appTextStyle(.caption).opacity(0.6)
+                    .appTextStyle(.caption).opacity(hovered ? 0.6 : 0)
             }
             .frame(height: 34).contentShape(Rectangle())
         }
         .buttonStyle(.kodosi(.primary))
+        .onHover { hovered = $0 }
+        .animation(theme.motion.hover, value: hovered)
         .fold(FoldPart.newTerminal)
         .accessibilityIdentifier("sidebar.newSession")
     }

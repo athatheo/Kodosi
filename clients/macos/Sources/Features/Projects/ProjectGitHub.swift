@@ -26,7 +26,7 @@ struct RepositoryPicker: View {
 
     private var address: String? {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let looksLikeOne = text.contains("://") || text.hasPrefix("git@") || text.filter { $0 == "/" }.count >= 2
+        let looksLikeOne = text.contains("://") || text.hasPrefix("git@") || text.count(where: { $0 == "/" }) >= 2
         return looksLikeOne && !text.contains(" ") ? text : nil
     }
 
@@ -43,7 +43,7 @@ struct RepositoryPicker: View {
             if let github = choices?.github, github != .ready {
                 notice(github)
             }
-            ScrollView {
+            SteadyScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     if let address {
                         row(RepositoryChoice(name: address, url: address), link: true)

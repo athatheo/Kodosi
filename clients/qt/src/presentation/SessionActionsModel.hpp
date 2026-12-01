@@ -61,6 +61,8 @@ public:
     Q_INVOKABLE bool takeCreated(const QString& sessionId);
     Q_INVOKABLE void giveTypedKeys(const QString& sessionId);
     Q_INVOKABLE void pickFace(const QString& sessionId, const QString& face);
+    Q_INVOKABLE void arrange(const QStringList& sessionIds);
+    Q_INVOKABLE void markUnread(const QString& sessionId, bool unread);
     Q_INVOKABLE bool share(const QString& sessionId, const QStringList& userIds,
         const QStringList& expectedUserIds = {});
     Q_INVOKABLE bool leave(const QString& sessionId);
@@ -93,7 +95,7 @@ private:
     QSet<QString> m_created;
     TerminalTypeAhead m_typeAhead;
     std::function<QJsonObject()> m_startSize;
-    void completeCreation(const QString& sessionId, const QString& projectId, bool chat = false);
+    void completeCreation(const QString& sessionId, const QString& projectId);
     void showInProject(const QString& sessionId, const QString& projectId);
     bool activateSession(const QString& sessionId, bool inProject);
     bool opening(const QString& sessionId) const;

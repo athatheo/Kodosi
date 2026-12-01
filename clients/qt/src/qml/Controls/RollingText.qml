@@ -13,6 +13,7 @@ Item {
     property bool rising: true
     property real progress: 1
     property bool ready: false
+    property bool instant: false
 
     implicitWidth: current.implicitWidth
     implicitHeight: current.implicitHeight
@@ -25,7 +26,7 @@ Item {
         ready = true
     }
     onTextChanged: {
-        if (!ready || !visible || KodosiTheme.reduceMotion) {
+        if (!ready || instant || !visible || KodosiTheme.reduceMotion) {
             roll.stop()
             progress = 1
             shown = text

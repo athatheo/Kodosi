@@ -54,10 +54,6 @@
         <translation>안전 검사가 안전한 작업은 승인하고 나머지는 물어봐요. 검사에 토큰이 들어요.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>이 폴더 안에서는 스스로 작업하고 나머지는 물어봐요.</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>파일 편집과 안전한 명령 실행은 스스로 하고, 되돌릴 수 없는 작업 전에는 물어봐요.</translation>
     </message>
@@ -124,6 +120,18 @@
     <message>
         <source>Answers faster and costs more.</source>
         <translation>더 빨리 답하고 비용이 더 들어요.</translation>
+    </message>
+    <message>
+        <source>Opens in</source>
+        <translation>여는 곳</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>터미널</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>채팅</translation>
     </message>
 </context>
 <context>
@@ -309,16 +317,8 @@
         <translation>여는 곳</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>자체 앱이 터미널에서 실행됩니다.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>채팅</translation>
-    </message>
-    <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>채팅에서 자체 대화로 작업합니다.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -343,10 +343,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>안전 검사가 안전한 작업은 승인하고 나머지는 물어봐요. 검사에 토큰이 들어요.</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>이 폴더 안에서는 스스로 작업하고 나머지는 물어봐요.</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -1023,6 +1019,14 @@
         <source>Settings</source>
         <translation>설정</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>AI 크레딧: %1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>이 대화의 한도: %1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -1040,6 +1044,42 @@
     <message>
         <source>Hand off</source>
         <translation>인계</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>복사됨</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>이미지</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>%2장 중 %1번째</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>이전 이미지</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>다음 이미지</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>이미지 복사</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>이미지 저장…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
     </message>
 </context>
 <context>
@@ -1359,6 +1399,17 @@
     <message>
         <source>Nothing matches.</source>
         <translation>일치하는 항목이 없어요.</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>컨텍스트 창</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>모델 기본 창</translation>
     </message>
 </context>
 <context>
@@ -2468,10 +2519,6 @@
         <source>Effort</source>
         <translation>추론 수준</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -2819,6 +2866,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>창을 닫아도 Kodosi를 계속 실행할까요?</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>계속 실행</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Kodosi 종료</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>세션은 계속 실행되고, Kodosi는 시스템 트레이에 남아요.</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Kodosi를 종료하면 세션은 멈추고 Kodosi를 열면 다시 시작돼요.</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>나중에 설정에서 바꿀 수 있어요.</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -3050,6 +3124,17 @@
     <message>
         <source>Open Settings</source>
         <translation>설정 열기</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>이 모델에서는 비용이 더 들어요.</translation>
     </message>
 </context>
 <context>
@@ -3982,6 +4067,10 @@
         <translation>프로젝트에서 제거</translation>
     </message>
     <message>
+        <source>Costs more with this model.</source>
+        <translation>이 모델에서는 비용이 더 들어요.</translation>
+    </message>
+    <message>
         <source>Only at start</source>
         <translation>시작할 때만</translation>
     </message>
@@ -4028,6 +4117,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1은(는) 다음에 시작할 때도 이 모델, 추론 수준, 빠른 모드를 그대로 써요.</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>컨텍스트 창</translation>
     </message>
 </context>
 <context>
@@ -4492,14 +4585,6 @@
         <translation>새 프로젝트</translation>
     </message>
     <message>
-        <source>Approve this device to work together</source>
-        <translation>함께 작업하려면 이 기기를 승인하세요</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>함께 작업하려면 로그인하세요</translation>
-    </message>
-    <message>
         <source>%1 invited you</source>
         <translation>%1 님이 초대했어요</translation>
     </message>
@@ -4534,6 +4619,14 @@
     <message>
         <source>Expanded</source>
         <translation>펼침</translation>
+    </message>
+    <message>
+        <source>Mark as read</source>
+        <translation>읽음으로 표시</translation>
+    </message>
+    <message>
+        <source>Mark as unread</source>
+        <translation>읽지 않음으로 표시</translation>
     </message>
     <message>
         <source>%1 on %2</source>
@@ -4993,6 +5086,33 @@
     </message>
 </context>
 <context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>터미널로 열까요, 채팅으로 열까요?</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>%1을(를) 어떻게 열지 골라 주세요.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>터미널</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>채팅</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>모든 에이전트의 기본값으로 쓰기</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>나중에 설정에서 바꿀 수 있어요.</translation>
+    </message>
+</context>
+<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>
@@ -5358,6 +5478,22 @@
         <translation>최대</translation>
     </message>
     <message>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>채팅에서 자체 대화로 작업합니다.</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>자체 앱이 터미널에서 실행됩니다.</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</translation>
+    </message>
+    <message>
         <source>Choose valid terminal settings.</source>
         <translation>올바른 터미널 설정을 고르세요.</translation>
     </message>
@@ -5386,14 +5522,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi 종료</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi가 계속 실행 중이에요</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>세션은 계속 실행돼요. 시스템 트레이에서 Kodosi를 열거나 종료하세요.</translation>
     </message>
 </context>
 <context>

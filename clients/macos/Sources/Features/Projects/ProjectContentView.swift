@@ -105,7 +105,7 @@ private struct ProjectSessions: View {
                     }
                 }
             } else {
-                ScrollView {
+                SteadyScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Open a session").appTextStyle(.title).foregroundStyle(theme.colors.ink)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 12)], alignment: .leading, spacing: 12) {
@@ -279,13 +279,9 @@ private struct ProjectSessions: View {
     }
 
     private func befriend(_ member: ProjectMemberEntry) {
-        if let request = deps.people.incoming.first(where: { $0.userId == member.userId }) {
-            deps.people.accept(request)
-            return
-        }
         Task {
             do {
-                try await deps.people.add(member.handle)
+                try await deps.people.befriend(member.handle)
             } catch RuntimeError.refused {
             } catch {
                 state.failure = error.localizedDescription

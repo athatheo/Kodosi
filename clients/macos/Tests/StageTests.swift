@@ -89,3 +89,15 @@ import Testing
     #expect(reopenedGrid.selectedSessionId == secondRestarted.id)
     #expect(reopenedGrid.focusedSessionId == nil)
 }
+
+@Test func `the pinned sessions keep the order that the person put them in`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "PinOrder"))
+    let ids = (0 ..< 2).map { "01992e43-53db-7040-8e02-f6ebf4149d1\($0)" }
+    let first = WorkbenchState(defaults: defaults)
+    first.switchAccount("ana")
+    ids.forEach(first.togglePin)
+    first.arrangePins([ids[1], ids[0]])
+    let reopened = WorkbenchState(defaults: defaults)
+    reopened.switchAccount("ana")
+    #expect(reopened.pinnedSessionIds == [ids[1], ids[0]])
+}

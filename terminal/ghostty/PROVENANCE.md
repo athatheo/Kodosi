@@ -16,9 +16,11 @@ distribution.
 - `Toolchain.env` pins Zig, and `scripts/install-zig.sh` applies `Patches/zig`.
 - `VERSION` tracks this wrapper package version, not Ghostty's version.
 
-Run `just ghostty-check` to verify pins, digests, and notices without rebuilding. The Windows
-Ghostty library workflow rebuilds the Windows x64 artifact from a clean checkout and compares its
-manifest and headers against the committed copy.
+Run `just ghostty-check` to verify pins, digests, and notices without rebuilding. On macOS,
+`./scripts/build.sh` also runs the Zig tests that the patches add, in Ghostty's tests and in
+libghostty-vt's, and fails when one of them does not run. The Windows Ghostty library workflow
+rebuilds the Windows x64 artifact from a clean checkout and compares its manifest and headers
+against the committed copy.
 
 ## Updating Ghostty
 

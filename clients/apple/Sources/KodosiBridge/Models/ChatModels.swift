@@ -160,11 +160,14 @@ public enum ChatBody: Decodable, Equatable, Sendable {
     case person(ChatSaid, by: ChatPerson?)
     case text(String, live: Bool)
     case tool(ChatTool)
+    /// Pictures that the agent made or showed for the people of the chat, apart from those that it
+    /// only looked at, with what it said that they show.
+    case pictures([ChatPicture], text: String)
     case turn(TurnEnd, ms: UInt64)
     case note(ChatNote)
 
     private enum Key: String, CodingKey {
-        case kind, text, by, live, tool, end, ms, note
+        case kind, text, by, live, tool, pictures, end, ms, note
     }
 
     public init(from decoder: any Decoder) throws {
@@ -174,6 +177,8 @@ public enum ChatBody: Decodable, Equatable, Sendable {
             self = try .person(ChatSaid(from: decoder), by: fields.decodeIfPresent(ChatPerson.self, forKey: .by))
         case "text": self = try .text(fields.decode(String.self, forKey: .text), live: fields.decodeIfPresent(Bool.self, forKey: .live) ?? false)
         case "tool": self = try .tool(fields.decode(ChatTool.self, forKey: .tool))
+        case "pictures":
+            self = try .pictures(fields.decode([ChatPicture].self, forKey: .pictures), text: fields.decodeIfPresent(String.self, forKey: .text) ?? "")
         case "turn": self = try .turn(fields.decode(TurnEnd.self, forKey: .end), ms: fields.decodeIfPresent(UInt64.self, forKey: .ms) ?? 0)
         case "note": self = try .note(fields.decode(ChatNote.self, forKey: .note))
         case let kind:
@@ -219,9 +224,11 @@ public struct ChatTool: Decodable, Equatable, Sendable {
     /// Short summary of what the tool operates on (command, file path, pattern, or URL).
     public let target: String
     public let detail: ChatToolDetail?
+    /// The pictures that the call gave the agent, such as a screenshot that it looked at.
+    public let pictures: [ChatPicture]
 
     private enum Key: String, CodingKey {
-        case name, kind, state, target, detail
+        case name, kind, state, target, detail, pictures
     }
 
     public init(name: String, kind: ChatToolKind, state: ChatToolState, target: String = "", detail: ChatToolDetail? = nil) {
@@ -230,6 +237,7 @@ public struct ChatTool: Decodable, Equatable, Sendable {
         self.state = state
         self.target = target
         self.detail = detail
+        pictures = []
     }
 
     public init(from decoder: any Decoder) throws {
@@ -239,6 +247,7 @@ public struct ChatTool: Decodable, Equatable, Sendable {
         state = try fields.decode(ChatToolState.self, forKey: .state)
         target = try fields.decodeIfPresent(String.self, forKey: .target) ?? ""
         detail = try fields.decodeIfPresent(ChatToolDetail.self, forKey: .detail)
+        pictures = try fields.decodeIfPresent([ChatPicture].self, forKey: .pictures) ?? []
     }
 }
 
@@ -449,11 +458,12 @@ public struct ChatFacts: Decodable, Equatable, Sendable {
     public var limits: [UsageLimit]
     /// Estimated conversation cost in USD.
     public var cost: Double?
+    public var credits: ChatCredits?
     /// Running background command count.
     public var background: Int
 
     private enum Key: String, CodingKey {
-        case agent, model, folder, effort, mode, context, limits, cost, background
+        case agent, model, folder, effort, mode, context, limits, cost, credits, background
     }
 
     public init() {
@@ -471,6 +481,7 @@ public struct ChatFacts: Decodable, Equatable, Sendable {
         context = try fields.decodeIfPresent(ChatContext.self, forKey: .context)
         limits = try fields.decodeIfPresent([UsageLimit].self, forKey: .limits) ?? []
         cost = try fields.decodeIfPresent(Double.self, forKey: .cost)
+        credits = try fields.decodeIfPresent(ChatCredits.self, forKey: .credits)
         background = try fields.decodeIfPresent(Int.self, forKey: .background) ?? 0
     }
 }
@@ -480,5 +491,16 @@ public struct ChatContext: Decodable, Equatable, Sendable {
     public let window: UInt64
     /// The share of the window that the tokens fill, in percent.
     public let used: Int
+    public let level: UsageLevel
+}
+
+/// The AI credits that the conversation used, for an agent that bills by them.
+public struct ChatCredits: Decodable, Equatable, Sendable {
+    public let used: Double
+    /// The person's own limit for the conversation. The agent checks it after each call of its
+    /// model, so the use can pass it.
+    public let limit: Double?
+    /// The share of the limit that the conversation used, in percent, at most all of it.
+    public let share: Int?
     public let level: UsageLevel
 }

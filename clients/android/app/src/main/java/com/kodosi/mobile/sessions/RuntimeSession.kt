@@ -73,14 +73,15 @@ data class RuntimeSession(
     val message: String? = null,
     val projectName: String? = null,
     val attention: Boolean = false,
+    val unread: Boolean = false,
     val hidden: Boolean = false,
     val projectId: String? = null,
     val sharedWith: List<String> = emptyList(),
     val restoredFrom: String? = null,
     val canvas: Canvas? = null,
-    // Preferred face reported by the agent (chat vs terminal), or null if none.
+    /** While an agent reports to the chat: the chat when the person chose it for that agent, else where it works. */
     val face: SessionFace? = null,
-    /** The face that this device shows: the person's pick while it holds, else where the agent works. */
+    /** The face that this device shows: the person's pick while it holds, else [face], else the terminal. */
     val shownFace: SessionFace = SessionFace.TERMINAL,
     /** How many helpers of the terminal's agent are working now. */
     val helpers: Int = 0,

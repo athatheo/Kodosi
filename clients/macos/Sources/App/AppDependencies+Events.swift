@@ -7,6 +7,9 @@ import KodosiTerminalSessions
 struct VisibleReport: Equatable {
     var sessionIds: [String]
     var watching: Bool
+    /// The window is on the screen, also behind another app, so its sidebar shows what the
+    /// sessions of other computers do.
+    var onScreen: Bool
 }
 
 extension AppDependencies {
@@ -25,6 +28,7 @@ extension AppDependencies {
                 terminalFocus.releaseSession(sessionId: id); terminalManager.releaseSession(for: id)
             }
             sessions.removeAll()
+            arrangement = nil
             sessionNotifications.reconcile(sessions: [], accountEpoch: event.accountEpoch)
             account.reset(userId: event.accountUserId)
             people.reset(userId: event.accountUserId); inviteRequested = nil
@@ -261,9 +265,12 @@ extension AppDependencies {
 
     private func receiveSessions(_ event: RuntimeEvent) throws {
         guard event.type == "sessions.snapshot" else { return }
-        let received: [RuntimeSession] = try event.value("sessions")
+        var received: [RuntimeSession] = try event.value("sessions")
         guard Set(received.map(\.id)).count == received.count else {
             throw RuntimeError.invalidResponse(String(localized: "Kodosi got a session list it cannot read."))
+        }
+        if let arrangement {
+            received = received.arranging(arrangement)
         }
         guard received != sessions else { return }
         let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
@@ -309,11 +316,12 @@ extension AppDependencies {
     }
 
     func reportVisible() {
-        let report = VisibleReport(sessionIds: shownSessionIds, watching: isFront())
+        let report = VisibleReport(sessionIds: shownSessionIds, watching: isFront(), onScreen: windowShown())
         guard report != reportedVisible, commandSink.transport != nil else { return }
         reportedVisible = report
         commandSink.perform("session.visible", [
             "sessionIds": .array(report.sessionIds.map(JSONValue.string)), "watching": .bool(report.watching),
+            "onScreen": .bool(report.onScreen),
         ])
     }
 

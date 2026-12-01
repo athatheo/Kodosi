@@ -11,6 +11,28 @@
 
 namespace kodosi {
 namespace {
+// Puts the sessions with these ids in this order in the places that they take, so the others stay
+// where they are.
+QVector<SessionCatalogModel::Session> arranged(QVector<SessionCatalogModel::Session> sessions, const QStringList& ids)
+{
+    const QSet<QString> wanted(ids.cbegin(), ids.cend());
+    QHash<QString, SessionCatalogModel::Session> moved;
+    for (const auto& session : std::as_const(sessions)) {
+        if (wanted.contains(session.id))
+            moved.insert(session.id, session);
+    }
+    QVector<SessionCatalogModel::Session> order;
+    for (const auto& id : ids) {
+        if (moved.contains(id))
+            order.append(moved.take(id));
+    }
+    auto next = order.cbegin();
+    for (auto& session : sessions) {
+        if (wanted.contains(session.id))
+            session = *next++;
+    }
+    return sessions;
+}
 // A Windows host writes `C:\…` or `\\server\share\…`, and Qt writes the same folder with `/`.
 QString withSlashes(QString path)
 {
@@ -393,6 +415,7 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
     if (o.value(QStringLiteral("sharedWith")).toArray().size()>256) return std::nullopt;
     s.isOwner = o.value(QStringLiteral("isOwner")).toBool();
     s.attention = o.value(QStringLiteral("attention")).toBool();
+    s.unread = o.value(QStringLiteral("unread")).toBool();
     const auto hidden = o.value(QStringLiteral("hidden"));
     if (!hidden.isUndefined() && !hidden.isBool())
         return std::nullopt;
@@ -554,6 +577,7 @@ std::optional<QVariantMap> SessionCatalogModel::decodeAgentSettings(const QJsonV
     if (!value.isObject())
         return std::nullopt;
     const auto settings = value.toObject();
+    const QStringList ids { QStringLiteral("model"), QStringLiteral("effort"), QStringLiteral("context") };
     const QStringList permissions { QStringLiteral("ask"), QStringLiteral("auto"), QStringLiteral("unrestricted") };
     const QStringList outputs { QStringLiteral("quiet"), QStringLiteral("standard"), QStringLiteral("detailed") };
     QVariantMap decoded;
@@ -562,7 +586,7 @@ std::optional<QVariantMap> SessionCatalogModel::decodeAgentSettings(const QJsonV
         const auto word = entry.value().toString();
         const bool valid = key == QStringLiteral("fast") ? entry.value().isBool()
             : entry.value().isString()
-                && ((key == QStringLiteral("model") || key == QStringLiteral("effort")) ? !word.isEmpty() && word.size() <= 128
+                && (ids.contains(key) ? !word.isEmpty() && word.size() <= 128
                     : key == QStringLiteral("permissions") ? permissions.contains(word)
                     : key == QStringLiteral("output") && outputs.contains(word));
         if (!valid)
@@ -584,11 +608,12 @@ std::optional<QVariantMap> SessionCatalogModel::decodeAgentLive(const QJsonValue
         permissions.append(entry.toString());
     }
     if (!value.isObject() || !live.value(QStringLiteral("model")).isBool() || !live.value(QStringLiteral("effort")).isBool()
-        || !live.value(QStringLiteral("fast")).isBool() || !live.value(QStringLiteral("keeps")).isBool()
-        || !live.value(QStringLiteral("permissions")).isArray())
+        || !live.value(QStringLiteral("context")).isBool() || !live.value(QStringLiteral("fast")).isBool()
+        || !live.value(QStringLiteral("keeps")).isBool() || !live.value(QStringLiteral("permissions")).isArray())
         return std::nullopt;
     return QVariantMap { { QStringLiteral("model"), live.value(QStringLiteral("model")).toBool() },
         { QStringLiteral("effort"), live.value(QStringLiteral("effort")).toBool() },
+        { QStringLiteral("context"), live.value(QStringLiteral("context")).toBool() },
         { QStringLiteral("fast"), live.value(QStringLiteral("fast")).toBool() },
         { QStringLiteral("keeps"), live.value(QStringLiteral("keeps")).toBool() },
         { QStringLiteral("permissions"), permissions } };
@@ -690,15 +715,20 @@ void SessionCatalogModel::apply(const QJsonObject& event)
         ids.insert(s->id);
         result.append(*s);
     }
+    if (!m_arrangement.isEmpty())
+        result = arranged(std::move(result), m_arrangement);
     QStringList attention;
+    QStringList unseen;
     QStringList hidden;
     for (const auto& next : result) {
         if (next.attention)
             attention.append(next.id);
+        if (next.attention || next.unread)
+            unseen.append(next.id);
         if (const auto before = session(next.id); next.hidden && before && !before->hidden)
             hidden.append(next.id);
     }
-    const bool attentionMoved = attention != m_attention;
+    const bool attentionMoved = attention != m_attention || unseen != m_unseen;
     // A program that animates its title sends a snapshot for each frame. When nothing
     // that Kodosi shows changed, keep the views as they are.
     if (m_state == Loaded && !attentionMoved && samePresentation(m_sessions, result)) {
@@ -710,6 +740,7 @@ void SessionCatalogModel::apply(const QJsonObject& event)
     beginResetModel();
     m_sessions = std::move(result);
     m_attention = std::move(attention);
+    m_unseen = std::move(unseen);
     m_state = Loaded;
     m_error.clear();
     endResetModel();
@@ -721,6 +752,39 @@ void SessionCatalogModel::apply(const QJsonObject& event)
     emit authoritativeSnapshotApplied();
     if (!hidden.isEmpty())
         emit sessionsHidden(hidden);
+}
+void SessionCatalogModel::arrange(const QStringList& ids, const QString& request)
+{
+    m_arrangedFrom.clear();
+    for (const auto& session : std::as_const(m_sessions)) {
+        if (ids.contains(session.id))
+            m_arrangedFrom.append(session.id);
+    }
+    m_arrangement = ids;
+    m_arrangementRequest = request;
+    reorder(ids);
+}
+void SessionCatalogModel::answered(const QString& request, bool refused)
+{
+    if (request.isEmpty() || request != m_arrangementRequest)
+        return;
+    if (refused)
+        reorder(m_arrangedFrom);
+    forgetArrangement();
+}
+void SessionCatalogModel::forgetArrangement()
+{
+    m_arrangement.clear();
+    m_arrangedFrom.clear();
+    m_arrangementRequest.clear();
+}
+void SessionCatalogModel::reorder(const QStringList& ids)
+{
+    if (m_state != Loaded)
+        return;
+    beginResetModel();
+    m_sessions = arranged(std::move(m_sessions), ids);
+    endResetModel();
 }
 bool SessionCatalogModel::samePresentation(const QVector<Session>& before, const QVector<Session>& after) const
 {
@@ -734,7 +798,9 @@ void SessionCatalogModel::resetRuntimeAuthority()
 {
     beginResetModel();
     m_sessions.clear();
+    forgetArrangement();
     m_attention.clear();
+    m_unseen.clear();
     endResetModel();
     emit attentionChanged();
     m_state = Loading;

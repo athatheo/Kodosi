@@ -1,15 +1,9 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::Path,
-};
+use std::{collections::BTreeMap, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use super::saver::Saver;
-use crate::{
-    protocol::{SessionEntry, SessionKind},
-    terminal::TerminalFace,
-};
+use super::{account, saver::Saver};
+use crate::{protocol::SessionEntry, terminal::TerminalFace};
 
 const MOST_BYTES: usize = 1024 * 1024;
 const MOST_PICKS: usize = 64;
@@ -34,12 +28,8 @@ impl Pick {
         entry.id == self.id
     }
 
-    /// This device knows the sessions that it restored itself. For another computer's session,
-    /// the owner and the computer must be those of the pick, so nobody else's session takes it.
     fn continued_by(&self, entry: &SessionEntry) -> bool {
-        entry.restored_from.as_deref() == Some(&self.id)
-            && (entry.kind == SessionKind::Local
-                || entry.owner_user_id == self.owner && entry.host_device_id == self.host)
+        super::continues(entry, &self.id, self.owner.as_deref(), self.host.as_deref())
     }
 }
 
@@ -114,11 +104,7 @@ impl Faces {
                 })
             })
             .collect::<Vec<_>>();
-        // A pick that moved to a session with a newer pick of its own gives way to that one.
-        let mut newest = BTreeSet::new();
-        followed.reverse();
-        followed.retain(|pick| newest.insert(pick.id.clone()));
-        followed.reverse();
+        super::keep_newest(&mut followed, |pick| pick.id.as_str());
         if followed != *picks {
             *picks = followed;
             self.save();
@@ -145,11 +131,6 @@ impl Faces {
     pub(super) async fn saved(&self) {
         self.saver.saved().await;
     }
-}
-
-/// A computer keeps the picks of its sessions also while nobody is signed in.
-fn account(user: Option<&str>) -> &str {
-    user.unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -293,6 +293,9 @@
     <string name="parent_folder">親フォルダ</string>
     <string name="model">モデル</string>
     <string name="effort">推論レベル</string>
+    <string name="context_window">コンテキストウィンドウ</string>
+    <string name="context_window_own">モデル既定のウィンドウ</string>
+    <string name="context_window_costs_more">このモデルでは料金が高くなります。</string>
     <string name="first_prompt">最初のプロンプト</string>
     <string name="type_task">タスクを入力</string>
     <string name="open_terminal">ターミナルを開く</string>
@@ -397,6 +400,8 @@
     <string name="close_session_message">全員に対してセッションとそのプログラムを終了します。</string>
     <string name="hide_session">オンラインになるまで非表示</string>
     <string name="leave_session">セッションから退出</string>
+    <string name="mark_unread">未読にする</string>
+    <string name="mark_read">既読にする</string>
     <string name="paste">貼り付け</string>
     <string name="select_text">テキストを選択</string>
     <string name="read_aloud">読み上げ</string>
@@ -450,8 +455,14 @@
     <string name="agent_permissions">権限</string>
     <string name="agent_output">詳細度</string>
     <string name="opens_in">開く場所</string>
-    <string name="opens_in_terminal_detail">専用のアプリがターミナルで動きます。</string>
-    <string name="opens_in_chat_detail">チャットで、専用の会話の中で動きます。</string>
+    <string name="opens_in_terminal_detail">まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</string>
+    <string name="opens_in_chat_detail">まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</string>
+    <string name="opens_in_own_terminal_detail">専用のアプリがターミナルで動きます。</string>
+    <string name="opens_in_own_chat_detail">チャットで、専用の会話の中で動きます。</string>
+    <string name="view_question">ターミナルとチャットのどちらにしますか？</string>
+    <string name="view_question_message">%1$s の開き方を選んでください。</string>
+    <string name="view_every_agent">すべてのエージェントの既定にする</string>
+    <string name="view_change_later">あとでセッションを始めるときに変更できます。</string>
     <string name="agent_ask">確認</string>
     <string name="agent_auto">自動</string>
     <string name="agent_unrestricted">制限なし</string>
@@ -461,7 +472,6 @@
     <string name="agent_ask_detail">ファイルを変更したりコマンドを実行したりする前に確認します。</string>
     <string name="agent_unrestricted_detail">確認せずに、すべてのコマンドをあなたの権限で実行します。</string>
     <string name="agent_auto_check_detail">安全チェックが安全な操作を承認し、それ以外は確認します。チェックにはトークンを使います。</string>
-    <string name="agent_auto_folder_detail">このフォルダー内では自分で作業し、それ以外は確認します。</string>
     <string name="agent_auto_safe_detail">ファイルの編集と安全なコマンドの実行は自分で行い、元に戻せない操作の前に確認します。</string>
     <string name="agent_auto_detail">拒否したもの以外の自分の操作を承認します。</string>
     <string name="agent_quiet_detail">作業の表示を減らします。</string>
@@ -610,6 +620,7 @@
     <string name="chat_reads_after_turn">%1$s は今のターンが終わるとこれを読みます。</string>
     <string name="chat_add_picture">画像を追加</string>
     <string name="chat_picture">画像</string>
+    <string name="chat_picture_of">%2$d 枚中 %1$d 枚目</string>
     <string name="picture_unreadable">Kodosi はこの画像を読み込めません。</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="other">1 つのメッセージに添付できる画像は %1$d 枚、合計 %2$d MB までです。</item>
@@ -626,6 +637,8 @@
     <string name="chat_tokens_of">%2$s トークン中 %1$s</string>
     <string name="chat_resets_in">%1$s後にリセット</string>
     <string name="chat_this_conversation">この会話</string>
+    <string name="chat_credits">AI クレジット：%1$s</string>
+    <string name="chat_credits_limit">この会話の上限：%1$s</string>
     <string name="chat_usage">使用量</string>
     <plurals name="chat_count_failed">
         <item quantity="other">%d 件失敗</item>

@@ -18,4 +18,7 @@ control is keyboard-accessible, works with screen readers, and shows visible foc
   My notes.
 - The app shows another computer's screen on the canvas of that computer's sessions, as the Mac
   app does. Settings offer to share this computer's own screen only where the system lets Kodosi
-  capture it.
+  capture a display of the account; a desktop that Kodosi starts on a virtual screen needs no
+  setting.
+- The app reads no WebP pictures, so a WebP picture in a chat shows only as large as its small copy,
+  also when it opens, and its viewer neither copies nor saves it.

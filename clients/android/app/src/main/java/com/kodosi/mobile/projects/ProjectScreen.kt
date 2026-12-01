@@ -29,9 +29,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -58,6 +61,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.chat.MentionTarget
+import com.kodosi.mobile.chat.PersonWords
 import com.kodosi.mobile.people.BlockDialog
 import com.kodosi.mobile.people.Person
 import com.kodosi.mobile.people.ReportDialog
@@ -74,6 +79,7 @@ import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.DockItem
 import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.ErrorNote
+import com.kodosi.mobile.ui.KodosiColors
 import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -87,11 +93,12 @@ import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.ProjectMark
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.SectionDock
-import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
+import com.kodosi.mobile.ui.personTint
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
+import com.kodosi.mobile.ui.tint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -272,6 +279,11 @@ private fun ProjectChat(
     val colors = KodosiTheme.colors
     val scope = rememberCoroutineScope()
     val account by model.account.state.collectAsStateWithLifecycle()
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
+    val sessions = catalog.sessions.filter { it.projectId == projectId }
+    val targets = remember(members, sessions, account.userId, colors) {
+        mentionTargets(members, sessions, account.userId, colors)
+    }
     var blocking by remember { mutableStateOf<Person?>(null) }
     var reporting by remember { mutableStateOf<Person?>(null) }
     val draft = rememberSaveable(projectId, saver = TextFieldState.Saver) {
@@ -287,14 +299,11 @@ private fun ProjectChat(
     val messages = snapshot?.messages.orEmpty()
     val following by remember { computedStateOf { !scroll.canScrollBackward } }
     LifecycleResumeEffect(projectId, following) {
-        if (following) {
-            model.projects.reading = projectId
-            model.projects.markRead(projectId)
-        }
-        onPauseOrDispose { if (model.projects.reading == projectId) model.projects.reading = null }
+        if (following) model.projects.startReading(projectId)
+        onPauseOrDispose { model.projects.stopReading(projectId) }
     }
-    LaunchedEffect(messages.lastOrNull()?.id, following) {
-        if (following && model.projects.reading == projectId) model.projects.markRead(projectId)
+    SideEffect(messages.lastOrNull()?.id, following) {
+        if (following) model.projects.keepReading(projectId)
     }
     Column(Modifier.fillMaxSize().background(colors.sheet)) {
         LazyColumn(
@@ -316,6 +325,7 @@ private fun ProjectChat(
                         message.isOwn(account.userId),
                         message.deletable(account.userId),
                         members.firstOrNull { it.userId == message.authorId && it.userId != account.userId }?.person,
+                        targets,
                         { reporting = it },
                         { blocking = it },
                         terminal,
@@ -390,6 +400,23 @@ private fun ProjectChat(
     reporting?.let { ReportDialog(model, it) { reporting = null } }
 }
 
+/**
+ * The members and sessions of the project that a message can mention: a member by name or handle, in the tint of the
+ * person or in the accent for the reader, and a session by name, in the tint of its agent.
+ */
+private fun mentionTargets(
+    members: List<ProjectMember>,
+    sessions: List<RuntimeSession>,
+    userId: String?,
+    colors: KodosiColors
+): List<MentionTarget> = members.map { member ->
+    val ink = if (member.userId == userId) colors.accentStrong else lerp(personTint(member.userId), colors.ink, 0.25f)
+    MentionTarget(listOf(member.name, member.handle), ink)
+} + sessions.map { session ->
+    val ink = if (session.agent.isAgent) lerp(session.agent.tint(), colors.ink, 0.2f) else colors.accentStrong
+    MentionTarget(listOf(session.name), ink, session.id)
+}
+
 @Composable
 private fun DeletedMessage(own: Boolean, modifier: Modifier = Modifier) {
     Text(
@@ -410,6 +437,7 @@ private fun MessageRow(
     own: Boolean,
     deletable: Boolean,
     author: Person?,
+    targets: List<MentionTarget>,
     report: (Person) -> Unit,
     block: (Person) -> Unit,
     terminal: (String) -> Unit,
@@ -448,12 +476,16 @@ private fun MessageRow(
                 bottomStart = if (own) 14.dp else 4.dp,
                 bottomEnd = if (own) 4.dp else 14.dp
             )
-            SelectableWords(
-                message.text,
-                Modifier.widthIn(max = 640.dp).background(if (own) colors.accentSoft else colors.raised, shape)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                markdown = true
-            )
+            val fill = if (own) colors.accentSoft else colors.raised
+            SelectionContainer {
+                PersonWords(
+                    message.text,
+                    targets,
+                    fill,
+                    Modifier.widthIn(max = 640.dp).background(fill, shape).padding(horizontal = 12.dp, vertical = 8.dp),
+                    terminal
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(projectTime(message.createdAt), style = KodosiType.caption, color = colors.inkFaint)
                 Box {
@@ -560,8 +592,7 @@ private fun ProjectSessions(model: AppModel, projectId: String, terminal: (Strin
         failure = null
         scope.launch {
             try {
-                val asks = people.incoming.any { it.userId == member.userId }
-                model.people.act(if (asks) "friends.request.accept" else "friends.request.send", member.handle)
+                model.people.act("friends.befriend", member.handle)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Refused) {

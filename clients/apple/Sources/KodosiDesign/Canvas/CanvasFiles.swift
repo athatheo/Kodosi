@@ -64,7 +64,7 @@ public struct CanvasFilesBar<Actions: View>: View {
             .accessibilityAddTraits(shelf ? .isSelected : [])
             .accessibilityIdentifier("canvas.files.all")
             ScrollViewReader { reader in
-                ScrollView(.horizontal) {
+                SteadyScrollView(.horizontal) {
                     HStack(spacing: 2) {
                         ForEach(files) { file in
                             tab(file, selected: !shelf && file.key == chosen)
@@ -177,7 +177,7 @@ public struct CanvasShelf<Actions: View>: View {
 
     public var body: some View {
         let files = (session.canvas?.files ?? []).reversed()
-        ScrollView {
+        SteadyScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96, maximum: 120), spacing: 14)], spacing: 16) {
                 ForEach(Array(files)) { file in
                     CanvasCard(file: file, content: store.stored(file, in: session.id), news: store.isNew(.item(file), in: session.id),

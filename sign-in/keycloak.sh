@@ -199,11 +199,14 @@ calm kc create clients -r $realm -s clientId=kodosi-app -s name=Kodosi -s public
   -s 'protocolMappers=[{"name":"kodosi-app audience","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper","config":{"included.client.audience":"kodosi-app","id.token.claim":"false","access.token.claim":"true","introspection.token.claim":"true"}}]'
 
 backend_secret=$(openssl rand -hex 16)
-calm kc create clients -r $realm -s clientId=kodosi-backend -s publicClient=false \
+backend=$(kc create clients -r $realm -s clientId=kodosi-backend -s publicClient=false \
   -s serviceAccountsEnabled=true -s standardFlowEnabled=false -s directAccessGrantsEnabled=false \
-  -s "secret=$backend_secret" -s 'optionalClientScopes=["kc-admin-api"]'
+  -s fullScopeAllowed=false -s "secret=$backend_secret" -s 'optionalClientScopes=["kc-admin-api"]' -i)
 calm kc add-roles -r $realm --uusername service-account-kodosi-backend --cclientid realm-management \
   --rolename view-events
+management=$(kc get clients -r $realm -q clientId=realm-management --fields id --format csv --noquotes)
+calm kc create "clients/$backend/scope-mappings/clients/$management" -r $realm \
+  -b "[$(kc get "clients/$management/roles/view-events" -r $realm)]"
 
 # Built-in flows cannot be edited, so copy them; copying drops the priority of the terms step
 # relative to account creation, so restore it below.

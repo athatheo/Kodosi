@@ -142,21 +142,21 @@ Item {
         function onChanged() {
             Qt.callLater(root.markSeen);
         }
-        function onLoaded(id, key) {
+        function onLoaded(id: string, key: string) {
             if (id === root.sessionId && root.current && key === root.current.key) {
                 root.readyKey = key;
                 ++root.readyCount;
             }
         }
-        function onFailed(id, key, message) {
+        function onFailed(id: string, key: string, message: string) {
             if (id === root.sessionId && root.current && key === root.current.key)
                 root.failure = message;
         }
-        function onLinkQuestionRequested(id, link, target) {
+        function onLinkQuestionRequested(id: string, link: url, target: string) {
             if (id === root.sessionId)
                 linkReview.ask(link, target);
         }
-        function onLinkRefused(id, target, reason) {
+        function onLinkRefused(id: string, target: string, reason: string) {
             if (id === root.sessionId)
                 linkReview.refuse(target, reason);
         }

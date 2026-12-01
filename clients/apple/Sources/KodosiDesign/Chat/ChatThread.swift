@@ -58,7 +58,7 @@ extension ChatRow {
         switch kind {
         case .person: false
         case let .note(note): note != .compacted
-        case .answer, .plan, .work, .end: true
+        case .answer, .plan, .work, .pictures, .end: true
         }
     }
 }
@@ -91,7 +91,7 @@ struct ChatThread: View {
         let newest = start < lines.endIndex ? lines[start].id : nil
         let working = chat.state == .working ? lines.last(where: \.lead)?.id : nil
         ScrollViewReader { proxy in
-            ScrollView {
+            SteadyScrollView {
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(lines[..<start]) { line in
@@ -250,7 +250,7 @@ struct ChatRowView: View {
                 }
                 .padding(.top, 18)
             } else {
-                PersonBubble(text: said.text, targets: targets, pictures: said.pictures.count, copies: true)
+                PersonBubble(text: said.text, targets: targets, pictures: said.pictures, copies: true)
                     .padding(.top, 18)
             }
         case let .answer(text, live, end):
@@ -278,6 +278,8 @@ struct ChatRowView: View {
             .padding(.top, 8)
         case let .work(items):
             ChatWork(items: items, hold: hold).padding(.top, 4)
+        case let .pictures(pictures, text):
+            ChatShownPictures(pictures: pictures, text: text).padding(.top, 8).padding(.bottom, 4)
         case let .end(end):
             ChatTurnFoot(end: end, row: row.id).padding(.top, 8)
         case let .note(note):
@@ -303,6 +305,9 @@ private struct ChatOtherPerson: View {
                         ProjectMessageTime(date: time)
                     }
                 }
+                if !said.pictures.isEmpty {
+                    MessagePictures(pictures: said.pictures)
+                }
                 Group {
                     if let handoff = said.handoff {
                         ChatHandOffLine(handoff: handoff)
@@ -312,9 +317,6 @@ private struct ChatOtherPerson: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !said.pictures.isEmpty {
-                    ChatPictureTiles(count: said.pictures.count)
-                }
             }
         }
     }

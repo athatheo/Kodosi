@@ -83,7 +83,10 @@ struct GeneralSettingsView: View {
                 }
             }
             ListGroup(footer: closeFooter) {
-                Toggle(isOn: $settings.keepRunning) {
+                Toggle(isOn: Binding(get: { settings.keepRunning }, set: { keeps in
+                    settings.keepRunning = keeps
+                    settings.keepRunningChosen = true
+                })) {
                     HStack(spacing: 12) {
                         IconTile(symbol: .window, tint: TileTint.blue, size: 28)
                         Text("Keep running when the window closes")

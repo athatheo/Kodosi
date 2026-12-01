@@ -325,7 +325,7 @@ class AppModel(
             sessions.absorb(event)
             if (event.type == "document.error") canvas.receive(event)
             if (delivery != CommandSink.Delivery.APP) return
-            if (event.failedRefresh || event.refused) return
+            if (event.failedQuietly || event.refused) return
             val message = event.string("message") ?: words.didNotWork
             if (event.type == "auth.error" && !account.state.value.authResolved) {
                 fail(message)
@@ -339,6 +339,7 @@ class AppModel(
                 phase.value = Phase.Ready
                 reportPresence()
                 reportLifecycle()
+                sessions.reportVisible()
                 refresh()
             }
 

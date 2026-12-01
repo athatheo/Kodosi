@@ -104,9 +104,10 @@ que esto necesita, así que los programas de tus terminales no los obtienen. En 
 autoriza a Kodosi a compartir la pantalla mediante su portal de pantalla compartida y muestra su
 propio aviso cuando la pantalla se está compartiendo. Un escritorio en X11 no tiene ese portal y
 deja que cualquier programa del escritorio vea y controle la pantalla, así que allí basta con
-activar la función en Kodosi. Mientras alguien mira, la barra de menús o la bandeja del sistema del
-ordenador indica qué dispositivos están mirando; desactivar la función, o pulsar **Dejar de
-compartir** allí, termina todas las vistas.
+activar la función en Kodosi. Kodosi solo comparte una pantalla de tu propia cuenta, nunca la de
+otra cuenta del mismo ordenador. Mientras alguien mira, la barra de menús o la bandeja del sistema
+del ordenador, o una notificación en un escritorio X11 sin bandeja, indica qué dispositivos están
+mirando; desactivar la función, o pulsar **Dejar de compartir** allí, termina todas las vistas.
 
 En Linux, una cuenta que no ha iniciado sesión en ningún escritorio no necesita este ajuste. Cuando
 uno de tus dispositivos aprobados abre la pantalla, Kodosi inicia el escritorio de esa cuenta en una

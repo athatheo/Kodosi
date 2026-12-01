@@ -51,14 +51,18 @@ Kurzbefehle** anpassen:
 - Standardmäßig starten Agents ohne Einschränkungen, sodass sie Dateien bearbeiten und Befehle
   ausführen können, ohne nachzufragen. Eine Ausnahme ist Antigravity CLI: Es startet im eigenen
   Auto-Modus, der vor nicht umkehrbaren Aktionen weiterhin nachfragt. Soll ein Agent vorher um
-  Erlaubnis fragen, wähle **Fragen** unter **Mehr** (nach der Modellauswahl).
+  Erlaubnis fragen, wähle **Fragen** unter **Mehr** (nach der Modellauswahl). Mit **Auto** genehmigt
+  die eigene Sicherheitsprüfung des Agents, was sicher ist, und fragt dich bei allem anderen.
 - Unter **Mehr** legst du außerdem die Ausführlichkeit der Ausgabe für Claude Code, Codex, Copilot
-  CLI und Antigravity CLI fest (standardmäßig **Knapp**). Da Copilot CLI die Ausführlichkeit nur
-  aus seinen gespeicherten Einstellungen liest, passt Kodosi die Konfiguration von Copilot
-  vorübergehend an, solange Copilot CLI im Modus **Knapp** läuft, und stellt sie danach wieder her.
+  CLI und Antigravity CLI im Terminal fest (standardmäßig **Knapp**). Da Copilot CLI die
+  Ausführlichkeit nur aus seinen gespeicherten Einstellungen liest, passt Kodosi die Konfiguration
+  von Copilot vorübergehend an, solange Copilot CLI im Modus **Knapp** läuft, und stellt sie danach
+  wieder her.
 - Claude Code und Codex bieten einen Schnellmodus (schnellere Antworten zu höheren Kosten), der
   neben der Auswahl für Modell und Denkaufwand umgeschaltet wird. Der Schnellmodus gilt nur für
   diesen einen Start und ist beim nächsten Mal wieder ausgeschaltet.
+- Für Modelle von Copilot CLI mit einem längeren Kontextfenster wählst du es, wenn du eine Session
+  startest. Ein längeres Fenster kostet oft mehr; **Auto** behält die Wahl von Copilot bei.
 
 ### Konten und Wechsel im laufenden Betrieb
 
@@ -66,10 +70,14 @@ Kurzbefehle** anpassen:
   Beispiel `~/.claude-work`. Kodosi erkennt auch Konten, die über Shell-Aliase eingerichtet sind,
   etwa `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - Während ein Agent läuft, kannst du über den Aktionen-Button (zwei Regler) in der Kopfzeile ohne
-  Neustart das Modell, den Denkaufwand, den Schnellmodus und (bei unterstützten Agents) die
-  Berechtigungen wechseln. Kodosi sendet dafür den eigenen Slash-Befehl des Agents, sobald der
-  laufende Schritt abgeschlossen ist. Beachte, dass Claude Code Änderungen an Modell, Denkaufwand
-  und Schnellmodus auch für künftige Unterhaltungen speichert.
+  Neustart das Modell, den Denkaufwand, das Kontextfenster, den Schnellmodus und (bei unterstützten
+  Agents) die Berechtigungen wechseln. Kodosi sendet dafür den eigenen Slash-Befehl des Agents,
+  sobald der laufende Schritt abgeschlossen ist; Copilot CLI ändert seinen Denkaufwand und sein
+  Kontextfenster über seinen Chat. Beachte, dass Claude Code Änderungen an Modell, Denkaufwand und
+  Schnellmodus auch für künftige Unterhaltungen speichert.
+- Wenn du eine Session umbenennst, benennen Claude Code und Copilot CLI auch ihre Unterhaltung um,
+  und in einer Session, die du benannt hast, starten sie gleich mit deren Namen, damit ihre eigenen
+  Unterhaltungslisten dazu passen.
 
 ### Links, Bilder, Worktrees und Designs
 
@@ -130,11 +138,12 @@ sehen.
 
 ### Schließen, Beenden und macOS-Berechtigungen
 
-Jede Session ist eine echte Shell auf ihrem Host-Computer. **Minimieren** blendet eine Session
-aus, lässt sie aber weiterlaufen; **Schließen** beendet die Shell samt ihren Kindprozessen. Wenn du
-das App-Fenster schließt, laufen Kodosi und deine Sessions in der Menüleiste oder im Infobereich
-weiter (außer auf Linux-Desktops ohne Infobereich, wo das Schließen des Fensters Kodosi beendet).
-Das Verhalten beim Schließen des Fensters kannst du in den **Einstellungen** ändern.
+Jede Session ist eine echte Shell auf ihrem Host-Computer. **Minimieren** blendet eine Session aus,
+lässt sie aber weiterlaufen; **Schließen** beendet die Shell samt ihren Kindprozessen. Wenn du das
+App-Fenster schließt, laufen Kodosi und deine Sessions in der Menüleiste oder im Infobereich weiter
+(außer auf Linux-Desktops ohne Infobereich, wo das Schließen des Fensters Kodosi beendet). Wenn du
+es zum ersten Mal schließt, während Sessions laufen, fragt Kodosi, ob es weiterlaufen oder sich
+beenden soll. Das Verhalten beim Schließen des Fensters kannst du in den **Einstellungen** ändern.
 
 Wenn du Kodosi beendest, werden deine Sessions gestoppt, und Kodosi speichert ihren
 Bildschirminhalt lokal auf deinem Computer (niemals auf dem Server). Beim nächsten Start öffnet
@@ -196,12 +205,26 @@ Antwort-Buttons. Du kannst direkt im Chat antworten oder den Agent stoppen; gibs
 Rückfrage eigenen Text ein, erfährt der Agent, was er stattdessen tun soll. Alles, was du im Chat
 machst, passiert zugleich im zugrunde liegenden Terminal.
 
+Auf einem Mac oder einem Linux-Computer kann sich Antigravity CLI statt in seiner eigenen App im
+Terminal im Chat öffnen. Im Chat arbeitet es in einem eigenen Gespräch, das nur dort zu sehen ist,
+und es meldet sich mit seinen eigenen Schritten im Terminal an.
+
+Wenn du einen dieser Agents zum ersten Mal startest, fragt Kodosi, ob er in seinem Terminal oder in
+seinem Chat geöffnet wird. Lass **Für alle Agents als Standard verwenden** angehakt, um deine
+Antwort zu behalten. Ändern kannst du sie später unter **Öffnet in**, wenn du eine Session startest,
+oder auf einem Computer unter **Einstellungen › Agents**.
+
 Um Bilder mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein, ziehe sie auf den
 Chat oder wähle sie auf dem iPhone, iPad und Android mit der Bild-Taste aus. Kodosi komprimiert sie
 vor dem Senden. Die Kopieren-Taste unter der Antwort, mit der ein Schritt endet, kopiert diese
 Antwort so, wie sie geschrieben ist; auf einem Computer erscheint dieselbe Taste neben einer deiner
 Nachrichten, wenn du mit dem Zeiger darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine
 Nachricht gedrückt, auch eine, die noch auf den Agent wartet, um sie zu kopieren.
+
+Der Chat zeigt die Bilder selbst: deine, die in das Terminal des Agents eingefügten, die ein
+Werkzeug dem Agent gegeben hat, in diesem Schritt, und die, die der Agent zeichnet, für sich. Klicke
+oder tippe auf ein Bild, um es groß zu sehen; mit den Pfeiltasten oder einem Wischen gehst du durch
+die Bilder des Chats.
 
 Tippe im Chat `@`, um einen anderen deiner laufenden Agents zu erwähnen, damit die beiden
 miteinander sprechen können: Kodosi sagt dem Agent des Chats, wer das ist und wie er ihm schreiben
@@ -213,6 +236,9 @@ Agent bekommt keine Nachricht.
 Bei Claude Code öffnet das Zahnrad unter dem Nachrichtenfeld oder `/config` die eigenen
 Einstellungen von Claude Code. Claude Code prüft und speichert jede Änderung und sagt, warum, wenn
 es eine nicht übernimmt.
+
+Bei Copilot CLI zeigt die Nutzungsansicht des Chats außerdem die von der Unterhaltung verbrauchten
+KI-Credits und ihr Limit, wenn du in Copilot CLI eines festlegst.
 
 Auf dem Mac, iPhone, iPad und Android klickst oder tippst du auf das Mikrofon neben dem
 Nachrichtenfeld, um zu sprechen statt zu tippen. Deine Worte erscheinen beim Sprechen als deine
@@ -307,8 +333,10 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
     Teilen, deshalb bieten deine anderen Geräte ihn nicht an. Bist du auf einem Computer mit
     installiertem Desktop an keinem Desktop angemeldet, startet Kodosi deinen Desktop auf einem
     virtuellen Bildschirm, wenn du den Bildschirm öffnest, ohne Rückfrage an diesem Computer. Der
-    virtuelle Bildschirm endet, wenn du dich von ihm abmeldest oder einige Minuten lang kein Gerät
-    zusieht.
+    virtuelle Bildschirm braucht Xvfb. Er endet und schließt seine Apps, wenn du dich von ihm
+    abmeldest, einige Minuten nachdem kein Gerät mehr zusieht oder wenn Kodosi beendet wird; solange
+    er läuft, startet Kodosi für ein Update nicht neu. Sperrt die Bildschirmsperre des Desktops ihn,
+    entsperre ihn mit deinem Passwort oder schalte die Sperre in den Einstellungen des Desktops aus.
   - Windows braucht keine Berechtigung. Programme, die als Administrator laufen, kann Kodosi nicht
     steuern, und solange Windows um die Zustimmung eines Administrators bittet, erscheint der
     Bildschirm als gesperrt. Das Symbol, das zeigt, wer zusieht, kann sich hinter dem ^ in der
@@ -323,8 +351,9 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   Ruhezustand oder offline, ein anderes Konto ist darauf aktiv, oder das Teilen ist aus. Sobald sich
   das ändert, erscheint er von selbst wieder.
 - Nur deine eigenen Geräte sehen den Bildschirm, auch in einer Session, die du mit Freunden teilst.
-  Solange jemand zusieht, zeigt die Menüleiste oder der Infobereich des Computers, welche Geräte
-  zusehen, mit einem Button, der das Teilen beendet, bis jemand am Computer es wieder einschaltet.
+  Solange jemand zusieht, zeigt die Menüleiste oder der Infobereich des Computers, auf einem
+  X11-Desktop ohne Infobereich eine Mitteilung, welche Geräte zusehen, mit einem Button, der das
+  Teilen beendet, bis jemand am Computer es wieder einschaltet.
 
 ## 5. Dosi fragen
 
@@ -484,7 +513,7 @@ der App sofort sichtbar.
 
 | Befehl | Was er tut |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | Startet einen Agent mit deinen zuletzt genutzten Einstellungen. Mit `--account`, `--model`, `--effort`, `--fast`, `--permissions` und `--output` kannst du sie überschreiben. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Startet einen Agent mit deinen zuletzt genutzten Einstellungen. Mit `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output` und `--chat` kannst du sie überschreiben. |
 | `kodosi session start --directory <repository> --branch <name>` | Startet eine Session auf einem neuen Branch in einem eigenen Git-Worktree. |
 | `kodosi session start --computer <computer> --directory <folder>` | Startet eine Session auf einem anderen deiner Computer. Relative Pfade und `~` werden dort relativ zu deinem Home-Verzeichnis aufgelöst. Mit `kodosi devices list` siehst du, welche Computer online sind. |
 | `kodosi agent list` | Listet installierte Agents, ihre Konten und deine zuletzt genutzten Einstellungen auf. |

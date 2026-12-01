@@ -174,10 +174,22 @@ void SessionActionsModel::pickFace(const QString& id, const QString& face)
         QStringLiteral("session.face"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("face"), face } });
 }
 
-void SessionActionsModel::completeCreation(const QString& id, const QString& projectId, bool chat)
+void SessionActionsModel::arrange(const QStringList& ids)
 {
-    if (chat)
-        pickFace(id, QStringLiteral("chat"));
+    const auto request = m_workspace.sendRequest(
+        QStringLiteral("session.arrange"), { { QStringLiteral("sessionIds"), QJsonArray::fromStringList(ids) } });
+    if (!request.isEmpty())
+        m_sessions.arrange(ids, request);
+}
+
+void SessionActionsModel::markUnread(const QString& id, bool unread)
+{
+    m_workspace.sendUntracked(
+        QStringLiteral("session.unread"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("unread"), unread } });
+}
+
+void SessionActionsModel::completeCreation(const QString& id, const QString& projectId)
+{
     if (m_created.size() > 64)
         m_created.clear();
     m_created.insert(id);

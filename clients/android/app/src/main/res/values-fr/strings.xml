@@ -293,6 +293,9 @@
     <string name="parent_folder">Dossier parent</string>
     <string name="model">Modèle</string>
     <string name="effort">Raisonnement</string>
+    <string name="context_window">Fenêtre de contexte</string>
+    <string name="context_window_own">Fenêtre du modèle</string>
+    <string name="context_window_costs_more">Coûte plus cher avec ce modèle.</string>
     <string name="first_prompt">Premier prompt</string>
     <string name="type_task">Saisissez une tâche</string>
     <string name="open_terminal">Ouvrir un terminal</string>
@@ -407,6 +410,8 @@
     <string name="close_session_message">Cela ferme la session et ses programmes pour tout le monde.</string>
     <string name="hide_session">Masquer jusqu\'à la reconnexion</string>
     <string name="leave_session">Quitter la session</string>
+    <string name="mark_unread">Marquer comme non lu</string>
+    <string name="mark_read">Marquer comme lu</string>
     <string name="paste">Coller</string>
     <string name="select_text">Sélectionner du texte</string>
     <string name="read_aloud">Lire à voix haute</string>
@@ -464,8 +469,14 @@
     <string name="agent_permissions">Autorisations</string>
     <string name="agent_output">Verbosité</string>
     <string name="opens_in">S’ouvre dans</string>
-    <string name="opens_in_terminal_detail">Sa propre app s’exécute dans le terminal.</string>
-    <string name="opens_in_chat_detail">Il travaille dans le chat, dans sa propre conversation.</string>
+    <string name="opens_in_terminal_detail">Sa propre app s’affiche d’abord. Vous pouvez passer à son chat à tout moment.</string>
+    <string name="opens_in_chat_detail">Son chat s’affiche d’abord. Sa propre app continue de s’exécuter dans le terminal.</string>
+    <string name="opens_in_own_terminal_detail">Sa propre app s’exécute dans le terminal.</string>
+    <string name="opens_in_own_chat_detail">Il travaille dans le chat, dans sa propre conversation.</string>
+    <string name="view_question">Terminal ou chat ?</string>
+    <string name="view_question_message">Choisissez comment %1$s s’ouvre.</string>
+    <string name="view_every_agent">En faire mon choix par défaut pour tous les agents</string>
+    <string name="view_change_later">Vous pourrez le modifier plus tard en lançant une session.</string>
     <string name="agent_ask">Demander</string>
     <string name="agent_auto">Auto</string>
     <string name="agent_unrestricted">Accès total</string>
@@ -475,7 +486,6 @@
     <string name="agent_ask_detail">Demande avant de modifier des fichiers ou d\'exécuter des commandes.</string>
     <string name="agent_unrestricted_detail">Ne demande jamais et exécute chaque commande avec vos droits.</string>
     <string name="agent_auto_check_detail">Un contrôle de sécurité approuve ce qui est sûr et vous demande pour le reste. Le contrôle consomme des jetons.</string>
-    <string name="agent_auto_folder_detail">Travaille seul dans ce dossier et vous demande pour le reste.</string>
     <string name="agent_auto_safe_detail">Modifie les fichiers et exécute les commandes sûres seul, et demande avant ce qui ne peut pas être annulé.</string>
     <string name="agent_auto_detail">Accepte ses propres actions, sauf ce que vous avez refusé.</string>
     <string name="agent_quiet_detail">Montre moins de son travail.</string>
@@ -656,6 +666,7 @@
     <string name="chat_reads_after_turn">%1$s le lit à la fin de son tour.</string>
     <string name="chat_add_picture">Ajouter une image</string>
     <string name="chat_picture">Image</string>
+    <string name="chat_picture_of">%1$d sur %2$d</string>
     <string name="picture_unreadable">Kodosi ne peut pas lire cette image.</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="one">Un message accepte jusqu’à %1$d image, %2$d Mo au total.</item>
@@ -674,6 +685,8 @@
     <string name="chat_tokens_of">%1$s sur %2$s jetons</string>
     <string name="chat_resets_in">Se réinitialise dans %1$s</string>
     <string name="chat_this_conversation">Cette conversation</string>
+    <string name="chat_credits">Crédits IA : %1$s</string>
+    <string name="chat_credits_limit">Limite de cette conversation : %1$s</string>
     <string name="chat_usage">Utilisation</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d a échoué</item>

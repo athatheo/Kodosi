@@ -11,6 +11,7 @@
 #include "runtime/RuntimeBridge.hpp"
 #include "presentation/AppearanceModel.hpp"
 #include "presentation/CanvasDocuments.hpp"
+#include "presentation/ChatImages.hpp"
 #include "presentation/ChatProse.hpp"
 #include "presentation/SessionChat.hpp"
 #include "presentation/CanvasModel.hpp"
@@ -319,16 +320,14 @@ int main(int argc, char* argv[])
     QObject::connect(&files, &kodosi::DesktopFileIntegration::filesPicked, &workspace, &kodosi::Workspace::addFiles);
     QObject::connect(&files, &kodosi::DesktopFileIntegration::pageFilesPicked, &canvas, &kodosi::CanvasModel::giveFiles);
     QObject::connect(&canvas, &kodosi::CanvasModel::copyReady, &files, &kodosi::DesktopFileIntegration::saveCopy);
+    QObject::connect(&chats, &kodosi::SessionChats::copyReady, &files, &kodosi::DesktopFileIntegration::saveCopy);
     QObject::connect(&canvas, &kodosi::CanvasModel::problem, &workspace, &kodosi::Workspace::setError);
-    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &workspace, [&](Qt::ApplicationState state) {
-        if (state == Qt::ApplicationActive)
-            workspace.projects().readWatched();
-    });
     QQmlApplicationEngine engine;
     kodosi::qml::provideModels(engine, workspace, history, providerFiles, launcher, appearance, desktopSettings,
         desktop, sessions, tiling, files, lifecycle, surfaces, tray, canvas, documents, notes, canvasWeb, shortcuts, chats,
         prose);
     engine.addImageProvider(QStringLiteral("canvas"), new kodosi::CanvasImages(canvas));
+    engine.addImageProvider(QStringLiteral("chat"), new kodosi::ChatImages(chats));
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);

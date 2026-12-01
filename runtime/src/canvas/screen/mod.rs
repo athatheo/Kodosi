@@ -101,9 +101,15 @@ impl ScreenHost {
         self.0.allowed.subscribe()
     }
 
-    /// Whether the owner's devices may watch the screen now.
     pub(crate) fn watchable(&self) -> watch::Receiver<bool> {
         self.0.watchable.subscribe()
+    }
+
+    /// Whether the person at the computer turns the sharing of its display on here: Kodosi Screen
+    /// came with the app and the account has a display that it can share. A desktop on a virtual
+    /// screen needs no switch, as nobody sits at it.
+    pub(crate) async fn shares_a_display(&self) -> bool {
+        self.available().await && !self.0.virtual_screen.load(Ordering::Relaxed)
     }
 
     /// The person at the computer turns the sharing on there. Kodosi Screen asks them first
@@ -111,14 +117,22 @@ impl ScreenHost {
     /// it before, and on a Mac only with the `vouch` of the app for their click. The command waits
     /// for their answer. Then it is the time for the system to ask them for what Kodosi Screen may
     /// not do yet.
-    pub(crate) async fn turn_on(&self, question: screen::Question, vouch: Option<String>) {
+    pub(crate) async fn turn_on(
+        &self,
+        question: screen::Question,
+        vouch: Option<String>,
+    ) -> Result<(), Text> {
+        if !self.shares_a_display().await {
+            return Err(cannot_share());
+        }
         let Some(screens) = self.0.screens.clone() else {
-            return;
+            return Ok(());
         };
         if screens.allow(question, vouch).await {
             self.0.set(true);
             screens.ask().await;
         }
+        Ok(())
     }
 
     /// The person at the computer turns the sharing off there, which also takes back every
@@ -130,30 +144,33 @@ impl ScreenHost {
         }
     }
 
-    /// What Kodosi Screen may do, while the sharing is on.
+    /// What Kodosi Screen may do with the display, while the sharing is on.
     pub(crate) async fn access(&self) -> Option<ScreenAccess> {
+        if !self.shares_a_display().await {
+            return None;
+        }
         self.screens().await.ok()?.access().await
+    }
+
+    /// Whether a desktop runs on a virtual screen, whose apps would close with Kodosi.
+    pub(crate) fn keeps_a_desktop(&self) -> bool {
+        self.0
+            .screens
+            .as_ref()
+            .is_some_and(Screens::keeps_a_desktop)
     }
 
     /// Refuses where Kodosi Screen did not come with the app or the desktop does not let it share
     /// the screen, so the screen never shows.
     pub(crate) async fn offered(&self) -> Result<(), Text> {
-        if self.available().await {
-            Ok(())
-        } else {
-            Err(text!("This computer cannot share its screen."))
-        }
+        self.available().await.ok_or_else(cannot_share)
     }
 
     /// Refuses unless the person at the computer allowed the sharing, which a virtual screen does
     /// not need.
     async fn check(&self) -> Result<(), Text> {
         self.offered().await?;
-        if *self.0.watchable.borrow() {
-            Ok(())
-        } else {
-            Err(off())
-        }
+        self.0.watchable.borrow().ok_or_else(off)
     }
 
     pub(crate) async fn watch(&self, viewer: Viewer) -> Result<PipeEnds, Text> {
@@ -196,7 +213,7 @@ impl Shared {
         let available = sharing.is_some();
         self.available
             .send_if_modified(|now| std::mem::replace(now, available) != available);
-        self.follow();
+        self.update_watchable();
         available
     }
 
@@ -205,7 +222,7 @@ impl Shared {
         let changed = self
             .allowed
             .send_if_modified(|now| std::mem::replace(now, allowed) != allowed);
-        self.follow();
+        self.update_watchable();
         if changed {
             match serde_json::to_vec(&Setting { allowed }) {
                 Ok(bytes) => self.saver.save(bytes),
@@ -215,7 +232,7 @@ impl Shared {
         changed
     }
 
-    fn follow(&self) {
+    fn update_watchable(&self) {
         let watchable = *self.allowed.borrow() || self.virtual_screen.load(Ordering::Relaxed);
         self.watchable
             .send_if_modified(|now| std::mem::replace(now, watchable) != watchable);
@@ -330,6 +347,10 @@ async fn watch_desktop(host: Weak<Shared>) {
     if let Some(shared) = host.upgrade() {
         ScreenHost(shared).available().await;
     }
+}
+
+fn cannot_share() -> Text {
+    text!("This computer cannot share its screen.")
 }
 
 fn off() -> Text {

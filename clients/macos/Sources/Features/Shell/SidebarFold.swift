@@ -165,7 +165,7 @@ struct FoldFlights: View {
         guard let frames, !theme.motion.reduced else { return }
         flight += 1
         let current = flight
-        let marks = deps.listedSessions.map { FoldMark.session($0.id) } + deps.projects.entries.map { FoldMark.project($0.id) }
+        let marks = deps.sidebarListing.sessions.map { FoldMark.session($0.id) } + deps.projects.entries.map { FoldMark.project($0.id) }
         var start = flights
         var starts = lanes
         var fresh: Set<FoldMark> = []

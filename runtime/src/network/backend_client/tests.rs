@@ -150,7 +150,7 @@ async fn a_sign_out_does_not_wait_for_a_remote_terminal_that_waits_for_the_devic
     let dto: SessionDto = serde_json::from_value(json!({
         "id":id,"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":"friend","ownerName":"Friend",
         "hostDeviceId":"laptop","hostName":"Laptop","projectId":null,"projectName":null,"sharedWith":[user],
-        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false
+        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false,"markedUnread":false
     }))
     .unwrap();
     network.inner.sessions.lock().unwrap().insert(id, dto);
@@ -232,6 +232,7 @@ async fn failed_unpublish_retains_the_cleanup_obligation() {
             hidden: false,
             close_request: None,
             restored_from: None,
+            marked_unread: false,
         },
     ));
     network
@@ -294,6 +295,7 @@ async fn missing_publication_discards_pending_grants_before_reconciliation() {
             hidden: false,
             close_request: None,
             restored_from: None,
+            marked_unread: false,
         },
     ));
     *publication.pending_shares.lock().await = Some(BTreeSet::from([friend]));
@@ -367,6 +369,7 @@ fn the_people_of_a_project_never_become_the_host_s_own_choice() {
         hidden: false,
         close_request: None,
         restored_from: None,
+        marked_unread: false,
     };
     let (_, shown) = follow_sharing(&mut info, &dto, None);
     assert_eq!(shown, BTreeSet::from([member.clone()]));
@@ -395,7 +398,7 @@ async fn retiring_a_terminal_leaves_operations_free_while_its_host_drains() {
     let dto: SessionDto = serde_json::from_value(json!({
         "id":id,"incarnationId":incarnation,"name":"Terminal","ownerUserId":"owner","ownerName":"Owner",
         "hostDeviceId":"device","hostName":"Host","projectId":null,"projectName":null,"sharedWith":[],
-        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false
+        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false,"markedUnread":false
     }))
     .unwrap();
     let info = LocalPublication {
@@ -1180,6 +1183,37 @@ async fn a_sign_in_that_the_owner_did_not_allow_ends_without_an_error_to_show() 
     );
     assert!(network.identity().is_none(), "the account never signed in");
     assert_eq!(server.await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_friend_list_that_cannot_be_read_lets_no_friend_request_out() {
+    let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = Arc::clone(&sent);
+    let address = crate::network::fake_backend::serve(move |request| {
+        if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
+            return answer;
+        }
+        match request.line.as_str() {
+            "GET /api/me/friend-list" => (503, Value::Null),
+            "GET /api/friends" => (200, json!([])),
+            "GET /api/friends/requests" => (200, json!({"incoming":[],"outgoing":[]})),
+            line => {
+                kept.lock().unwrap().push(line.to_owned());
+                (204, Value::Null)
+            }
+        }
+    })
+    .await;
+    let (_root, network, _user) = signed_in_at(&address).await;
+    let carl = Uuid::now_v7().to_string();
+    for username in [
+        "carl".to_owned(),
+        format!("kodosi:carl:{}", "ab".repeat(32)),
+    ] {
+        let args = json!({"requestId":REQUEST,"username":username,"userId":carl});
+        assert!(network.execute("friends.befriend", args).await.is_err());
+    }
+    assert_eq!(*sent.lock().unwrap(), Vec::<String>::new());
 }
 
 #[cfg(feature = "host")]
