@@ -229,11 +229,13 @@ the model when the turn ends, while a prompt typed in its terminal joins the tur
 The pictures of a message come with it from the app. Only the apps have the codecs of the pictures
 that people take, such as HEIC, so each app makes a picture ready for an agent by one rule of the
 runtime, which it reads through the runtime's library: a picture in a format and a size that every
-agent reads goes as it is, and any other is encoded again, upright, as small as the agents' vision
-reads it and without the metadata of the original, such as where a photo was taken. The app reads
-and encodes pictures off its main thread and hands the runtime their files with the message, and
-the runtime checks them and sends them with the message. The session's computer saves the pictures
-once the chat takes the message and keeps them as files for as long as its host runs. Codex and
+agent reads, and that its EXIF does not turn, goes as it is, and any other is encoded again,
+upright, as small as the agents' vision reads it and within the bytes that the runtime keeps for
+one. The app reads and encodes pictures off its main thread and hands the runtime their files with
+the message. The runtime takes the metadata out of every picture, such as where a photo was taken,
+before it leaves the computer, and the chat answers each message: the app clears a message from its
+composer only once the chat took it, and otherwise says why. The session's computer saves the
+pictures once the chat takes the message and keeps them as files for as long as its host runs. Codex and
 Copilot CLI get the files as their own picture input, and Antigravity CLI gets the pictures in the
 prompt where its ACP server takes images. Claude Code takes only text from a plugin, so the message
 names each file in a line from Kodosi, and Claude Code reads the picture with its Read tool.
