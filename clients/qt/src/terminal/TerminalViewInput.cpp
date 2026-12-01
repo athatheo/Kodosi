@@ -1,14 +1,13 @@
 #include "terminal/TerminalView.hpp"
+#include "presentation/AgentPictures.hpp"
 #include "presentation/Link.hpp"
 #include "terminal/TerminalLink.hpp"
 
 #include <kodosi_runtime.h>
 
-#include <QBuffer>
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QCursor>
-#include <QDir>
-#include <QImage>
 #include <QDesktopServices>
 #include <QGuiApplication>
 #include <QHoverEvent>
@@ -17,9 +16,11 @@
 #include <QKeySequence>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QSet>
 #include <QStyleHints>
+#include <QThreadPool>
 #include <QTimer>
 #include <QWheelEvent>
 
@@ -794,34 +795,29 @@ void TerminalView::pasteClipboard(const QClipboard::Mode mode)
 
 void TerminalView::pastePicture(const QMimeData& mime)
 {
-    // Agents accept these image formats directly; convert any other clipboard image to PNG.
-    QByteArray picture;
-    for (const auto* type : { "image/png", "image/jpeg", "image/gif", "image/webp" }) {
-        picture = mime.data(QString::fromLatin1(type));
-        if (!picture.isEmpty()) {
-            break;
-        }
-    }
-    if (picture.isEmpty() && mime.hasImage()) {
-        QBuffer png(&picture);
-        png.open(QIODevice::WriteOnly);
-        qvariant_cast<QImage>(mime.imageData()).save(&png, "PNG");
-    }
-    if (picture.isEmpty()) {
+    auto source = pictureIn(mime);
+    if (!source) {
         return;
     }
-    auto file = std::make_unique<QTemporaryFile>(QDir::temp().filePath(QStringLiteral("kodosi-picture-XXXXXX")));
-    if (!file->open() || file->write(picture) != picture.size() || !file->flush()) {
-        emit operationError(tr("Kodosi could not keep the picture to paste it."));
-        return;
-    }
-    const auto path = file->fileName();
-    file->close();
-    m_pictures.push_back(std::move(file));
-    while (m_pictures.size() > 4) {
-        m_pictures.pop_front();
-    }
-    emit picturePasted(path);
+    QThreadPool::globalInstance()->start([view = QPointer(this), source = std::move(source), file = agentPictureFile()] {
+        const auto picture = source();
+        const auto ready = picture != nullptr && readyPicture(*picture, file).has_value();
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [view, ready, file] {
+            if (view == nullptr || !ready) {
+                removePictureFiles({ file });
+                if (view != nullptr) {
+                    emit view->operationError(unreadablePicture());
+                }
+                return;
+            }
+            view->m_pictures.push_back(file);
+            if (view->m_pictures.size() > 4) {
+                removePictureFiles({ view->m_pictures.front() });
+                view->m_pictures.pop_front();
+            }
+            emit view->picturePasted(file);
+        });
+    });
 }
 
 void TerminalView::applyClipboard(const TerminalClipboardOperations& operations)
