@@ -6,7 +6,9 @@ checkout and its worktrees. The folder keeps its builds, so the next run builds 
 
 from __future__ import annotations
 
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +17,15 @@ from worktree import file_lock, shared_root
 
 ROOT = Path(__file__).resolve().parents[1]
 COPIED = ".tools/copied-files"
+# A connection that stops answering ends the check, which then gives back its turn.
+SSH = ["ssh", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
+# Runs in sh there. The copy deletes what left the working tree, so it goes only into an empty folder
+# or one that it copied to before, and never into the home folder or one that holds it.
+PREPARE = """mkdir -p {folder} && cd {folder} || exit
+here=$(pwd -P) home=$(cd && pwd -P)
+case "$home/" in "${{here%/}}"/*) echo "it is your home folder or holds it"; exit 3 ;; esac
+if [ ! -e {copied} ] && [ -n "$(ls -A)" ]; then echo "it holds files that this check did not copy"; exit 3; fi
+mkdir -p .tools && touch {copied} && printf "%s\\0" "$here" && cat {copied}"""
 
 
 def place(recipe: str) -> tuple[str, str]:
@@ -30,25 +41,57 @@ def place(recipe: str) -> tuple[str, str]:
     return computer, folder
 
 
+def for_shell(folder: str) -> str:
+    """Quote a folder for the shell there, which expands a leading ~ to a home folder."""
+    home = re.fullmatch(r"(~[\w.-]*)(?:/(.*))?", folder, re.DOTALL)
+    if not home:
+        return shlex.quote(folder)
+    return f"{home[1]}/{shlex.quote(home[2])}" if home[2] else home[1]
+
+
 def there(computer: str, command: str, *, given: bytes | None = None) -> bytes:
-    return subprocess.run(["ssh", computer, command], input=given, check=True, stdout=subprocess.PIPE).stdout
+    return subprocess.run([*SSH, computer, command], input=given, check=True, stdout=subprocess.PIPE).stdout
+
+
+def prepare(recipe: str, computer: str, folder: str) -> tuple[str, list[bytes]]:
+    """The full path of the folder there, and the files that the last copy put there."""
+    script = PREPARE.format(folder=for_shell(folder), copied=COPIED)
+    prepared = subprocess.run([*SSH, computer, f"sh -c {shlex.quote(script)}"], check=False, stdout=subprocess.PIPE)
+    if prepared.returncode == 3:
+        raise SystemExit(
+            f"{recipe} does not copy the working tree to {folder} on {computer}: "
+            f"{prepared.stdout.decode(errors='replace').strip()}. Name a folder that only this check uses:\n"
+            f"  git config kodosi.{recipe} <user>@<computer>:<folder>"
+        )
+    if prepared.returncode != 0:
+        sys.exit(prepared.returncode)
+    full, *copied = prepared.stdout.split(b"\0")
+    if not full.startswith(b"/") or full == b"/":
+        raise SystemExit(f"{computer} named no full path for {folder}, so {recipe} copies nothing there.")
+    return full.decode(), copied
 
 
 def main() -> None:
     recipe = sys.argv[1]
     computer, folder = place(recipe)
+    if not shutil.which("rsync"):
+        raise SystemExit(
+            f"{recipe} copies the working tree to {computer} with rsync, which this computer lacks. "
+            f"Install rsync, or run just {recipe} on {computer}."
+        )
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, check=True, capture_output=True
     ).stdout.split(b"\0")
     paths = ((name, ROOT / name.decode()) for name in listed if name)
     names = [name for name, path in paths if path.is_symlink() or path.is_file()]
-    remote = shlex.quote(folder)
     # The worktrees of a checkout share the folder, so one copies and checks at a time.
     with file_lock(shared_root(ROOT) / ".tools" / f"{recipe}.elsewhere.lock"):
-        before = there(computer, f"mkdir -p {remote}/.tools && cat {remote}/{COPIED} 2>/dev/null || true").split(b"\0")
+        folder, before = prepare(recipe, computer, folder)
+        remote = shlex.quote(folder)
         # A file that keeps its content keeps its time there, so the build there sees only real changes.
         subprocess.run(
-            ["rsync", "-rlp", "--checksum", "--from0", "--files-from=-", "./", f"{computer}:{folder}/"],
+            ["rsync", "-rlp", "--checksum", "--from0", "--files-from=-", "-e", shlex.join(SSH)]
+            + ["./", f"{computer}:{folder}/"],
             input=b"\0".join(names),
             cwd=ROOT,
             check=True,
@@ -57,7 +100,8 @@ def main() -> None:
         if gone:
             there(computer, f"cd {remote} && xargs -0 rm -f --", given=b"\0".join(gone))
         there(computer, f"cat > {remote}/{COPIED}", given=b"\0".join(names))
-        check = subprocess.run(["ssh", computer, f"cd {remote} && exec bash -lc {shlex.quote('just ' + recipe)}"], check=False)
+        command = f"cd {remote} && exec bash -lc {shlex.quote('just ' + recipe)}"
+        check = subprocess.run([*SSH, computer, command], check=False)
     sys.exit(check.returncode)
 
 

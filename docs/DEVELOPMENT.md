@@ -93,16 +93,18 @@ checks that run together slow each other and fail tests that have time limits.
   `just android-release-build`, then install the app on a phone and use it, because what R8 removes
   fails only when it runs. `just check` names these builds for the files that it knows.
 - Linux or Windows app code on a computer with another system. For Linux, name once a Linux
-  computer that you reach over SSH and that can [build the app](../clients/qt/README.md):
+  computer that you reach over SSH and that can [build the app](../clients/qt/README.md), and a
+  folder there that only this check uses:
 
   ```sh
   git config kodosi.linux-check <user>@<computer>:<folder>
   ```
 
-  `just linux-check`, and so `just check`, then copies the working tree to that folder and runs the
-  check there. For Windows, or with no such computer, `just check` names the check that it cannot
-  run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and wait for
-  it to pass:
+  `just linux-check`, and so `just check`, then copies the working tree to that folder with `rsync`,
+  which both computers need and Git for Windows lacks, deletes there what left the working tree, and
+  runs the check there. For Windows, or with no such computer, `just check` names the check that it
+  cannot run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and
+  wait for it to pass:
 
   ```sh
   gh workflow run "Linux app" --ref <branch>
