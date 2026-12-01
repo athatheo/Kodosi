@@ -20,7 +20,8 @@ another device always starts inside Kodosi. Connection failures explain the caus
 
 The **Sessions** tab groups sessions by computer and folder (your own computers first, then each
 friend's), displaying each agent's icon and status indicator. The tab badge counts waiting
-sessions you can answer. Tapping the name of one of your computers opens its page.
+sessions you can answer. Tapping the name of one of your computers opens its page. A long press on
+a session, or on a project in the Projects tab, marks it unread or read.
 
 Tapping `+` launches a shell or agent on any of your online computers running Kodosi, letting you
 pick account, model, effort, fast mode, permissions, verbosity, folder, and initial prompt. You can

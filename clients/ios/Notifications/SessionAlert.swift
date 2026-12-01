@@ -1,16 +1,16 @@
 import Foundation
 
 nonisolated struct SessionAlert: Equatable {
-    let terminal: String
+    let session: String
     let agent: String?
     let state: String
     let kind: String?
 
     init?(_ userInfo: [AnyHashable: Any]) {
-        guard let fields = userInfo["kodosi"] as? [String: Any], let terminal = fields["terminal"] as? String,
+        guard let fields = userInfo["kodosi"] as? [String: Any], let session = fields["terminal"] as? String,
               let state = fields["state"] as? String
         else { return nil }
-        self.terminal = terminal
+        self.session = session
         agent = fields["agent"] as? String
         self.state = state
         kind = fields["kind"] as? String

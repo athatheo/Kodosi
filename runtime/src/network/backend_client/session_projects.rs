@@ -133,7 +133,7 @@ mod tests {
             "id":Uuid::now_v7(),"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":"owner",
             "ownerName":"Owner","hostDeviceId":"host","hostName":"Host","projectId":project,"projectName":null,
             "sharedWith":[],"authorizationRevision":1,"hostOnline":true,"projectSequence":sequence,"projectChoice":null,
-            "hidden":false
+            "hidden":false,"markedUnread":false
         }))
         .unwrap()
     }

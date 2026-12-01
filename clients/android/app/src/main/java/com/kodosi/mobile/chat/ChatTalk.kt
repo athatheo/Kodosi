@@ -49,7 +49,7 @@ private const val UNSTABLE_TEXT = "android.speech.extra.UNSTABLE_TEXT"
 internal enum class TalkNote { MICROPHONE, UNAVAILABLE, FAILED }
 
 /**
- * Talk mode of a terminal's chat: the device recognizes the person's speech itself, with a
+ * Talk mode of a session's chat: the device recognizes the person's speech itself, with a
  * recognizer that lives only while talk mode is on, and [TalkTurn] decides when the words go out.
  * [asking] tells whether the agent asks a question now, which words would answer.
  */

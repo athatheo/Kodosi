@@ -193,7 +193,13 @@ struct CommandPalette: View {
             actions.append(Item(id: "action.project", group: group, title: String(localized: "New project"), icon: .symbol(.projects.fill, TileTint.purple)) {
                 deps.workbench.showsNewProject = true
             })
+            actions.append(Item(id: "action.notes", group: group, title: String(localized: "My notes"), icon: .symbol(.notes.fill, TileTint.amber)) {
+                deps.notes.raise(.desk)
+            })
         }
+        actions.append(Item(id: "action.machines", group: group, title: String(localized: "My machines"), icon: .symbol(.machines.fill, TileTint.teal)) {
+            deps.workbench.showMachines()
+        })
         actions.append(Item(id: "action.people", group: group, title: String(localized: "Friends"), icon: .symbol(.friends.fill, TileTint.blue)) {
             deps.workbench.section = .people
         })

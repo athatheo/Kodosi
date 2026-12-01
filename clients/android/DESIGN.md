@@ -13,9 +13,8 @@ and ergonomics:
   states, and recessed fields with copper focus rings. Standard buttons and fields use a 13 dp
   corner radius (matching iOS) instead of Material capsules. User avatars are circles, and project
   and agent icons match across all platforms.
-- Icons are the [Kodosi icons](../icons/README.md), drawn as fills in one color: the line form at
-  rest, and the solid form for the selected section of a selector and for a filled mark, such as a
-  session's status sign. The bar and the rail show the solid place keys. People's initials are
+- Icons are the [Kodosi icons](../icons/README.md), each in the form that their README gives its
+  use, drawn as fills in one color. The bar and the rail show the place keys. People's initials are
   capitals in Kodosi NF, and a letter that it does not have shows in the system font.
 - Terminals sit inside a rounded tile matching their host computer's light or dark theme
   regardless of the app's theme, using JetBrains Mono at 12 dp on phones and 14 dp on tablets
@@ -35,8 +34,9 @@ and ergonomics:
   illustrations and in battery-saver mode. Section selectors use a recessed track with a sliding
   raised thumb showing only the active label. Message composers lift on focus and keep their send
   button inside the field. The chat composer shows the pictures of the next message as thumbnails
-  above the words, each with a small raised remove key, and a message shows a small tile with a
-  picture glyph for each of its pictures.
+  above the words, each with a small raised remove key, and a spinner in the place of a picture
+  that still gets ready, which Send waits for; a message shows a small tile with a picture glyph for
+  each of its pictures.
 - My notes is paper in the lifted color. On phones the paper fills the screen behind the system
   bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
   sheet, shadow, and index tabs instead of a native card.

@@ -770,7 +770,7 @@ ColumnLayout {
                         ToolTip.visible: hovered && !open
                         ToolTip.text: root.shown(root.directory)
                         ToolTip.delay: Tip.delay
-                        glyph: KIcon { width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "folder"; solid: true; color: "#4f9bb0" }
+                        glyph: KIcon { width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "folder"; solid: true; color: KodosiTheme.tileTeal }
                         onClicked: root.toggleMenu("folder")
                     }
                     Text {

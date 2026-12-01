@@ -21,7 +21,7 @@ final class AppModel {
     let commands: CommandSink
     let account: AccountStore
     let power: PowerStore
-    let terminals: SessionStore
+    let sessions: SessionStore
     let projects: ProjectStore
     let people: PeopleStore
     let dosi: DosiStore
@@ -55,7 +55,7 @@ final class AppModel {
         self.runtime = runtime
         account = AccountStore(commands: commands, browser: "app")
         power = PowerStore(commands: commands)
-        terminals = SessionStore(commands: commands, notices: notices, runtime: runtime)
+        sessions = SessionStore(commands: commands, notices: notices, runtime: runtime)
         projects = ProjectStore(commands: commands)
         people = PeopleStore(commands: commands)
         dosi = DosiStore(commands: commands)
@@ -129,7 +129,7 @@ final class AppModel {
         lock.sceneChanged(to: scenePhase)
         scene = scenePhase
         if scenePhase == .background {
-            terminals.stale()
+            sessions.stale()
         }
         reportPresence()
         reportLifecycle()
@@ -202,7 +202,7 @@ final class AppModel {
     }
 
     func refresh() {
-        terminals.list()
+        sessions.list()
         guard account.userId != nil else { return }
         commands.perform("auth.refresh")
         commands.perform("friends.refresh")
@@ -225,7 +225,7 @@ final class AppModel {
     /// Inbox overflow may have dropped replies or document frames, so reset waiters and resync.
     private func catchUp() {
         commands.abandonPending()
-        terminals.canvas.renewPipes()
+        sessions.canvas.renewPipes()
         notes.renewAfterLoss()
         approvals.reset()
         commands.send("app.resync")
@@ -243,7 +243,7 @@ final class AppModel {
         pausing?.cancel()
         pausing = nil
         endBackgroundTask()
-        terminals.releaseAll()
+        sessions.releaseAll()
         approvals.reset()
         notes.release()
         commands.cancelPending()
@@ -258,7 +258,7 @@ final class AppModel {
         launchers.removeAll()
         projectScreens.removeAll()
         account.reset(userId: userId)
-        terminals.reset(userId: userId)
+        sessions.reset(userId: userId)
         projects.reset(userId: userId)
         people.reset(userId: userId)
         dosi.reset()
@@ -310,7 +310,7 @@ final class AppModel {
         case "devices": try account.receiveDevices(event)
         case "connection" where event.type == "connection.state": try account.receiveConnection(event)
         case "power": try power.receive(event)
-        case "sessions", "session", "term", "document": try receiveTerminals(event)
+        case "sessions", "session", "term", "document": try receiveSessions(event)
         case "friends": try people.receive(event)
         case "project", "projects": try projects.receive(event)
         case "dosi": try dosi.receive(event)
@@ -320,10 +320,10 @@ final class AppModel {
         }
     }
 
-    private func receiveTerminals(_ event: RuntimeEvent) throws {
-        try terminals.receive(event)
-        if terminals.fresh, ["sessions.snapshot", "session.result"].contains(event.type) {
-            push.settle(terminals.sessions)
+    private func receiveSessions(_ event: RuntimeEvent) throws {
+        try sessions.receive(event)
+        if sessions.fresh, ["sessions.snapshot", "session.result"].contains(event.type) {
+            push.settle(sessions.entries)
         }
     }
 
@@ -350,19 +350,19 @@ final class AppModel {
         try account.receiveAuth(event)
         switch event.type {
         case "auth.ready":
-            terminals.list()
+            sessions.list()
             commands.perform("friends.refresh")
             commands.perform("devices.refresh")
             commands.perform("project.list")
         case "auth.required":
-            terminals.list()
+            sessions.list()
         default:
             break
         }
     }
 
     private func receiveError(_ event: RuntimeEvent, delivery: CommandSink.Delivery) {
-        terminals.absorb(error: event)
+        sessions.absorb(error: event)
         guard delivery == .app, !["provider.", "canvas.", "document.", "app."].contains(where: event.type.hasPrefix),
               event.string("operation") != "project.act" else { return }
         let message = event.string("message") ?? String(localized: "That did not work.")

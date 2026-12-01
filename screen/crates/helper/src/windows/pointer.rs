@@ -17,6 +17,8 @@ use windows::Win32::Graphics::Dxgi::{
     DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME, IDXGIOutputDuplication,
 };
 
+use crate::common::png;
+
 /// What the host knows of the pointer.
 #[derive(Clone, Copy, PartialEq)]
 enum Known {
@@ -216,17 +218,6 @@ fn rgba(buffer: &[u8], info: &DXGI_OUTDUPL_POINTER_SHAPE_INFO) -> Option<(Vec<u8
         u32::try_from(width).ok()?,
         u32::try_from(height).ok()?,
     ))
-}
-
-fn png(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, width, height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(rgba).ok()?;
-    writer.finish().ok()?;
-    Some(bytes)
 }
 
 #[cfg(test)]

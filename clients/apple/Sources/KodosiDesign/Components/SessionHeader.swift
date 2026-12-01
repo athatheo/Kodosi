@@ -31,6 +31,7 @@ public struct ComputerCaption: View {
         Text(title).appTextStyle(style).lineLimit(1).layoutPriority(1)
         if away {
             Image(icon: .offline).font(.system(size: size * 8 / 13, weight: .bold))
+                .accessibilityRepresentation { Text("Offline", bundle: .module) }
         }
     }
 }

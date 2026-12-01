@@ -3243,6 +3243,7 @@ dependencies = [
  "getrandom 0.4.3",
  "objc2-core-foundation",
  "objc2-security",
+ "rustix",
  "serde",
  "serde_json",
  "stream",

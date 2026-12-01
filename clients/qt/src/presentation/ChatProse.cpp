@@ -3,6 +3,7 @@
 #include <kodosi_runtime.h>
 
 #include <QByteArray>
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -191,8 +192,10 @@ QJsonArray runtimeBlocks(const QString& text, const QString& folder, const QStri
         blocks.resize(static_cast<qsizetype>(length));
         length = readInto();
     }
-    if (length < 0 || length > blocks.size())
+    if (length < 0 || length > blocks.size()) {
+        qWarning().noquote() << QStringLiteral("The words of an agent could not be read: error %1").arg(length);
         return {};
+    }
     return QJsonDocument::fromJson(blocks.first(static_cast<qsizetype>(length))).array();
 }
 
@@ -204,7 +207,7 @@ QString fileAddress(const QString& path)
     return QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
 }
 
-QString richText(const QJsonArray& runs)
+QString runsHtml(const QJsonArray& runs)
 {
     const auto tagged = [](const QString& words, const QString& tag) {
         return u'<' + tag + u'>' + words + QStringLiteral("</") + tag + u'>';
@@ -228,7 +231,12 @@ QString richText(const QJsonArray& runs)
             words = QStringLiteral("<a href=\"") + escaped(target) + QStringLiteral("\">") + words + QStringLiteral("</a>");
         out += words;
     }
-    return preWrapped(out);
+    return out;
+}
+
+QString richText(const QJsonArray& runs)
+{
+    return preWrapped(runsHtml(runs));
 }
 
 QVariantMap shaped(const QJsonObject& block)
@@ -278,6 +286,61 @@ QVariantList ChatProse::blocks(const QString& text, const QString& folder, const
         blocks.append(shown);
     }
     return blocks;
+}
+
+ChatProse::Lines ChatProse::lines(const QString& text, const QString& folder, const QStringList& shown)
+{
+    const auto plain = [](const QJsonArray& runs) {
+        QString words;
+        for (const auto& run : runs)
+            words += run.toObject().value(QStringLiteral("text")).toString();
+        return words;
+    };
+    const auto row = [](const QJsonArray& cells, const auto& words) {
+        QStringList row;
+        for (const auto& cell : cells)
+            row.append(words(cell.toArray()));
+        return row.join(QStringLiteral(", "));
+    };
+    QStringList rich;
+    QStringList plainLines;
+    for (const auto& value : runtimeBlocks(text, folder, shown)) {
+        const auto block = value.toObject();
+        const auto kind = block.value(QStringLiteral("kind")).toString();
+        QString line;
+        QString words;
+        if (kind == QStringLiteral("code")) {
+            words = block.value(QStringLiteral("text")).toString();
+            line = QStringLiteral("<code>") + escaped(words) + QStringLiteral("</code>");
+        } else if (kind == QStringLiteral("table")) {
+            QStringList rows { row(block.value(QStringLiteral("header")).toArray(), runsHtml) };
+            QStringList plainRows { row(block.value(QStringLiteral("header")).toArray(), plain) };
+            for (const auto& cells : block.value(QStringLiteral("rows")).toArray()) {
+                rows.append(row(cells.toArray(), runsHtml));
+                plainRows.append(row(cells.toArray(), plain));
+            }
+            line = rows.join(u'\n');
+            words = plainRows.join(u'\n');
+        } else if (kind != QStringLiteral("rule")) {
+            line = runsHtml(block.value(QStringLiteral("runs")).toArray());
+            words = plain(block.value(QStringLiteral("runs")).toArray());
+        }
+        if (line.isEmpty())
+            continue;
+        const auto mark = block.value(QStringLiteral("mark")).toString();
+        QString sign;
+        if (mark == QStringLiteral("number"))
+            sign = QString::number(block.value(QStringLiteral("number")).toInteger()) + QStringLiteral(". ");
+        else if (mark == QStringLiteral("done"))
+            sign = QStringLiteral("\u2713 ");
+        else if (!mark.isEmpty())
+            sign = QStringLiteral("\u2022 ");
+        rich.append(sign + line);
+        plainLines.append(sign + words);
+    }
+    if (rich.isEmpty())
+        return {};
+    return { .rich = preWrapped(rich.join(u'\n')), .plain = plainLines.join(u'\n') };
 }
 
 QString ChatProse::text(const QString& text)

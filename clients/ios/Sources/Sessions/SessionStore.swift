@@ -6,7 +6,7 @@ import Observation
 
 @Observable
 final class SessionStore {
-    private(set) var sessions: [RuntimeSession] = []
+    private(set) var entries: [RuntimeSession] = []
     private(set) var userId: String?
     private(set) var loaded = false
     private(set) var listed = false
@@ -47,13 +47,13 @@ final class SessionStore {
     }
 
     var needsYou: [RuntimeSession] {
-        SessionCatalog.needsYou(sessions)
+        SessionCatalog.needsYou(entries)
     }
 
     func reset(userId: String?) {
         releaseLive()
         self.userId = userId
-        sessions = []
+        entries = []
         canvas.observe([])
         loaded = false
         listed = false
@@ -72,12 +72,12 @@ final class SessionStore {
     }
 
     func session(_ id: String) -> RuntimeSession? {
-        sessions.first { $0.id == id }
+        entries.first { $0.id == id }
     }
 
     func replacement(of session: RuntimeSession) -> RuntimeSession? {
         guard let owner = session.ownerUserId, let host = session.hostDeviceId else { return nil }
-        return sessions.restart(of: session.id, owner: owner, host: host)
+        return entries.restart(of: session.id, owner: owner, host: host)
     }
 
     func pick(_ face: SessionFace, of id: String) {
@@ -85,7 +85,7 @@ final class SessionStore {
     }
 
     func sign(of session: RuntimeSession) -> StatusSign.Form? {
-        session.sign(unseen: session.attention)
+        session.sign(unseen: session.unseen)
     }
 
     func watch(_ sessionId: String, _ watching: Bool) {
@@ -119,10 +119,10 @@ final class SessionStore {
             throw RuntimeError.invalidResponse(String(localized: "Kodosi got a session list it cannot read."))
         }
         revision += 1
-        guard !loaded || received != sessions else { return }
-        let before = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        guard !loaded || received != entries else { return }
+        let before = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
         let ids = Set(received.map(\.id))
-        sessions = received
+        entries = received
         canvas.observe(received)
         loaded = true
         for value in received {
@@ -161,15 +161,15 @@ final class SessionStore {
     }
 
     func notificationTarget(_ id: String) async -> RuntimeSession? {
-        if let known = sessions.notificationTarget(id) {
+        if let known = entries.notificationTarget(id) {
             return known
         }
         _ = try? await commands.request("session.list")
-        return sessions.notificationTarget(id)
+        return entries.notificationTarget(id)
     }
 
-    func start(_ terminal: SessionStart) async throws -> String? {
-        try await commands.request("session.create", terminal.fields).string("sessionId")
+    func start(_ session: SessionStart) async throws -> String? {
+        try await commands.request("session.create", session.fields).string("sessionId")
     }
 
     func open(_ sessionId: String) async throws {
@@ -202,12 +202,23 @@ final class SessionStore {
         act("session.interrupt", on: session)
     }
 
-    /// Lets the terminal's agent go on with the task that a restart cut off.
+    /// Marks the session unread, or read, on all of the person's devices.
+    func markUnread(_ session: RuntimeSession, _ unread: Bool) {
+        Task {
+            do {
+                _ = try await commands.request("session.unread", ["sessionId": .string(session.id), "unread": .bool(unread)])
+            } catch {
+                notices.show(error)
+            }
+        }
+    }
+
+    /// Lets the session's agent go on with the task that a restart cut off.
     func continueTask(_ session: RuntimeSession) {
         act("session.continue", on: session)
     }
 
-    /// Shows what the terminal's branch folder changed on its canvas.
+    /// Shows what the session's branch folder changed on its canvas.
     func showChanges(_ session: RuntimeSession) {
         act("session.changes", on: session)
     }
@@ -224,7 +235,7 @@ final class SessionStore {
         try await mutate("session.attachProject", session: session, fields: ["projectId": projectId.map(JSONValue.string) ?? .null])
     }
 
-    /// `expected` is who had the terminal when the sheet opened, so that a change made elsewhere
+    /// `expected` is who had the session when the sheet opened, so that a change made elsewhere
     /// since then is refused instead of undone.
     func share(_ session: RuntimeSession, with people: Set<String>, expected: Set<String>) async throws {
         try await mutate("session.share", session: session, fields: [
@@ -244,7 +255,7 @@ final class SessionStore {
     }
 
     private func releaseLive() {
-        for session in sessions {
+        for session in entries {
             focus.releaseSession(sessionId: session.id)
         }
         live.reconcileSessions(liveSessionIds: [])

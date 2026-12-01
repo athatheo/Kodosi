@@ -1,4 +1,4 @@
-//! Structured chat view of a terminal's coding agent.
+//! Structured chat view of a session's coding agent.
 //!
 //! Agents report events through their own link interfaces; the chat never scrapes terminal output.
 
@@ -41,24 +41,31 @@ pub(crate) use claude::MODULE as CLAUDE_MODULE;
 #[cfg(feature = "host")]
 pub(crate) use copilot::EXTENSION as COPILOT_EXTENSION;
 #[cfg(feature = "host")]
-pub(crate) use link::{Links, TerminalChat};
+pub(crate) use link::{Links, SessionChat};
 #[cfg(feature = "host")]
 pub(crate) use mention::Peer;
 #[cfg(feature = "host")]
 pub(crate) use room::ChatHandle;
 pub(crate) use transcript::transcript;
 
-/// Env var with the Unix socket path where terminal agents report chat events.
+/// Env var with the Unix socket path where the agents of sessions report chat events.
 #[cfg(feature = "host")]
 pub(crate) const LINK_VARIABLE: &str = "KODOSI_AGENT_LINK";
 /// Env var with the Windows named pipe path used by Node-based agent links.
 #[cfg(feature = "host")]
 pub(crate) const PIPE_VARIABLE: &str = "KODOSI_AGENT_PIPE";
-/// Env var with the per-terminal Codex app-server address.
+/// Env var with the per-session Codex app-server address.
 #[cfg(feature = "host")]
 pub(crate) const CODEX_VARIABLE: &str = "KODOSI_CODEX_SERVER";
 
 pub const CHAT_PIPE: &str = "chat";
+/// The bytes of a message's id, which its chat keeps for a while once it took the message.
+pub const MOST_MESSAGE_ID: usize = 64;
+
+/// Whether `id` can name a message.
+pub fn is_message_id(id: &str) -> bool {
+    (1..=MOST_MESSAGE_ID).contains(&id.len())
+}
 #[cfg(feature = "host")]
 const MOST_ITEMS: usize = 400;
 #[cfg(feature = "host")]
@@ -89,9 +96,6 @@ const MOST_COMMANDS: usize = 256;
 const MOST_SETTINGS: usize = 256;
 #[cfg(feature = "host")]
 const MOST_CHOICES: usize = 64;
-/// The pictures of one message.
-#[cfg(feature = "host")]
-const MOST_PICTURES: usize = 8;
 
 /// Host sends a `Snapshot` on attach, then sequential `Update` frames.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -99,6 +103,14 @@ const MOST_PICTURES: usize = 8;
 pub enum ChatFrame {
     Snapshot(Box<ChatSnapshot>),
     Update(ChatUpdate),
+    /// Whether the chat took the message `id` of the viewer that gets this frame, or why not.
+    /// The runtime of the viewer answers the app's `chat.send` with it, so no app gets it.
+    #[serde(rename_all = "camelCase")]
+    Sent {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        refusal: Option<crate::text::Text>,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -163,7 +175,7 @@ pub enum ChatChange {
     Settings {
         settings: Vec<ChatSetting>,
     },
-    /// The agents that this terminal's agent can reach, whole.
+    /// The agents that this session's agent can reach, whole.
     Peers {
         peers: Vec<ChatPeer>,
     },
@@ -183,7 +195,7 @@ pub enum ChatChange {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum ChatState {
-    /// No agent is currently linked to this terminal.
+    /// No agent is currently linked to this session.
     #[default]
     Away,
     Idle,
@@ -218,7 +230,7 @@ pub enum ChatBody {
         /// Sender when submitted from chat; `None` if typed directly in the terminal.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<ChatPerson>,
-        /// The agents of other terminals that the words name with `@`.
+        /// The agents of other sessions that the words name with `@`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mentions: Vec<ChatMention>,
         /// The agent whose work the person handed to this one with this message.
@@ -279,8 +291,8 @@ pub struct ChatTool {
     pub name: String,
     pub kind: ToolKind,
     pub state: ToolState,
-    /// Short subject (command, file, search pattern, or URL). Files under the terminal's
-    /// working directory use their basename; files outside use a `~`-relative or full path.
+    /// Short subject (command, file, search pattern, or URL). Files under the agent's folder use
+    /// their basename; files outside use a `~`-relative or full path.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub target: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -504,7 +516,7 @@ pub struct ChatQueued {
     /// The whole message that the agent gets: the words and the lines that Kodosi adds.
     #[serde(skip)]
     pub said: String,
-    /// The files of `pictures` on the terminal's computer, for the agent.
+    /// The files of `pictures` on the session's computer, for the agent.
     #[serde(skip)]
     pub files: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -532,7 +544,7 @@ pub enum ChatGiven {
     Turn,
 }
 
-/// A picture that came with a person's message, saved on the terminal's computer.
+/// A picture that came with a person's message, saved on the session's computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatPicture {
@@ -614,7 +626,7 @@ pub enum TaskState {
     Done,
 }
 
-/// The agent of another terminal that this terminal's agent can reach, which a person names with
+/// The agent of another session that this session's agent can reach, which a person names with
 /// `@` or hands the work of to this agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -628,11 +640,11 @@ pub struct ChatPeer {
     pub place: String,
 }
 
-/// An agent of another terminal, as a message named it to this terminal's agent.
+/// An agent of another session, as a message named it to this session's agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatMention {
-    /// The name of its terminal.
+    /// The name of its session.
     pub name: String,
     /// The agent's kind, such as `claude`, when Kodosi knows it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -687,6 +699,36 @@ const fn is_zero(count: &u32) -> bool {
 pub struct ChatContext {
     pub tokens: u64,
     pub window: u64,
+    /// The share of the window that the tokens fill, in percent.
+    pub used: u8,
+    pub level: crate::agents::UsageLevel,
+}
+
+#[cfg(feature = "host")]
+impl ChatContext {
+    /// A conversation nears the end of its window from 65% and reaches it past 85%, where agents
+    /// start to compact it.
+    pub(super) fn of(tokens: u64, window: u64) -> Self {
+        use crate::agents::UsageLevel;
+
+        let filled = u128::from(tokens.min(window)) * 100;
+        let whole = u128::from(window);
+        let level = if whole > 0 && filled > whole * 85 {
+            UsageLevel::Reached
+        } else if whole > 0 && filled >= whole * 65 {
+            UsageLevel::Near
+        } else {
+            UsageLevel::Normal
+        };
+        Self {
+            tokens,
+            window,
+            used: (filled + whole / 2)
+                .checked_div(whole)
+                .map_or(0, |used| u8::try_from(used).unwrap_or(u8::MAX)),
+            level,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -713,9 +755,13 @@ pub enum ChatRequest {
     /// so pasted logs keep both the start and the trailing prompt. Each peer that the words name
     /// with `@` gets a line after them that tells the agent who it is and how to message it.
     /// The words may be empty when pictures come with them.
+    /// The chat answers the viewer with `ChatFrame::Sent` of the same `id`, which the app of the
+    /// message chose. It takes a message whose id it took lately only once.
     Send {
+        id: String,
         text: String,
-        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, together up to 32 MB.
+        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, up to `MOST_MESSAGE_PICTURES`
+        /// of `MOST_MESSAGE_PICTURE_BYTES` together.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
     },
@@ -738,4 +784,24 @@ pub enum ChatRequest {
         key: String,
         value: String,
     },
+}
+
+impl ChatRequest {
+    /// The message `id` of `text` with `pictures`, as the pipe of a chat carries it.
+    pub(crate) fn message_frame(
+        id: String,
+        text: String,
+        pictures: &[crate::terminal::Picture],
+    ) -> Vec<u8> {
+        use base64::Engine as _;
+        let message = Self::Send {
+            id,
+            text,
+            pictures: pictures
+                .iter()
+                .map(|picture| base64::engine::general_purpose::STANDARD.encode(&picture.bytes))
+                .collect(),
+        };
+        serde_json::to_vec(&message).unwrap_or_default()
+    }
 }

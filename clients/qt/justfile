@@ -49,8 +49,9 @@ dependency-pins-check:
 native-license-check: tools-install
     python3 scripts/release/verify-native-license-evidence.py
 
-# Lint and test the Linux app and check its dependency pins and license evidence.
+# Lint and test the Linux app and check its icons, dependency pins and license evidence.
 check: dependency-pins-check native-license-check lint strings-check test
+    python3 scripts/build/generate-icons.py --check
 
 # Build the Windows app in Git Bash on Windows 11.
 windows-build: tools-install

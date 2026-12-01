@@ -293,7 +293,7 @@ Item {
                     glyph: "chat"
                     size: 30
                     active: true
-                    Accessible.name: qsTr("Hide conversation")
+                    Accessible.name: qsTr("Hide chat")
                     onClicked: Models.Projects.setPresentation("conversation", false)
                     objectName: "project.conversation.hide"
                     Accessible.id: objectName
@@ -311,7 +311,7 @@ Item {
                     scale: pressed ? 0.96 : 1
                     objectName: "project.conversation.toggle"
                     Accessible.id: objectName
-                    Accessible.name: qsTr("Show conversation")
+                    Accessible.name: qsTr("Show chat")
                     Accessible.description: root.unread > 0 ? qsTr("%n new messages", "", root.unread) : ""
                     background: Raised {
                         radius: height / 2
@@ -401,7 +401,7 @@ Item {
                     radius: KodosiTheme.radiusXl
                     label: qsTr("Share with project %1").arg(root.project.name || "")
                     objectName: "project.drop"
-                    onTerminalDropped: id => Models.SessionActions.dropOnProject(id, Models.Projects.selectedProjectId)
+                    onSessionDropped: id => Models.SessionActions.dropOnProject(id, Models.Projects.selectedProjectId)
                 }
 
                 StackLayout {
@@ -556,7 +556,7 @@ Item {
                                                         }
                                                         AvatarStack { visible: tab.viewers.length > 0; userIds: tab.viewers; size: 16; limit: 2; look: tab.selected ? tab.look : KodosiTheme.look; ring: tab.selected ? tab.look.bandSelected : KodosiTheme.well }
                                                         HelperMarks { session: tab.session }
-                                                        StatusSign { session: tab.session; look: tab.selected ? tab.look : KodosiTheme.look; unseen: Models.Sessions.attention.indexOf(tab.sessionId) >= 0 && !tab.selected; size: 12 }
+                                                        StatusSign { session: tab.session; look: tab.selected ? tab.look : KodosiTheme.look; unseen: Models.Sessions.unseen.indexOf(tab.sessionId) >= 0 && !tab.selected; size: 12 }
                                                     }
                                                 }
                                                 background: Rectangle {
@@ -788,7 +788,7 @@ Item {
 
                                                         Layout.rightMargin: card.viewers.length > 0 ? 0 : 12
                                                         session: card.session
-                                                        unseen: Models.Sessions.attention.indexOf(card.modelData) >= 0
+                                                        unseen: Models.Sessions.unseen.indexOf(card.modelData) >= 0
                                                         size: 13
                                                     }
                                                     AvatarStack { Layout.rightMargin: 12; visible: card.viewers.length > 0; userIds: card.viewers; size: 20; limit: 2; ring: KodosiTheme.raised }
@@ -859,7 +859,7 @@ Item {
                     property real startX: 0
                     property real startWidth: 0
                     Accessible.role: Accessible.Slider
-                    Accessible.name: qsTr("Resize conversation")
+                    Accessible.name: qsTr("Resize chat")
                     onPressed: mouse => { startX = mapToItem(root, mouse.x, 0).x; startWidth = root.sheetWidth; }
                     onPositionChanged: mouse => {
                         if (pressed)
@@ -893,7 +893,7 @@ Item {
             width: 340
             color: KodosiTheme.inkMuted
             wrapMode: Text.WordWrap
-            text: root.owner ? qsTr("Kodosi deletes the conversation and tasks for everyone. The sessions keep running.") : qsTr("You lose its sessions, conversation and tasks.")
+            text: root.owner ? qsTr("Kodosi deletes the chat and tasks for everyone. The sessions keep running.") : qsTr("You lose its sessions, chat and tasks.")
         }
     }
     KPopover {

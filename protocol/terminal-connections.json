@@ -1,7 +1,7 @@
 {
   "terminalConnectionProtocolVersion": 28,
   "oldestTerminalConnectionProtocolVersion": 28,
-  "channelProtocolVersion": 21,
+  "channelProtocolVersion": 22,
   "compatibilityPolicy": {
     "deviceConnection": "the server admits each device whose hello protocolVersion is from oldestTerminalConnectionProtocolVersion to terminalConnectionProtocolVersion; it refuses others with refused, reason version",
     "channel": "each side offers the ALPN protocols kodosi-channel/ with each version from its channelProtocolVersion down to 1, and the host selects the newest that both have; a side whose own version is not the selected one, or that has no selected protocol, closes the channel and shows that the other computer must update Kodosi. The accept frame carries the host's channelProtocolVersion; a host that selected an older version sends only the accept frame and closes, and a viewer whose version differs from it closes the channel and shows which side must update Kodosi"
@@ -244,7 +244,7 @@
     "lost": "a picture whose channel is lost does not arrive and is not sent again"
   },
   "calls": {
-    "purpose": "a device asks another computer of its person for the choices of a new terminal and starts one there",
+    "purpose": "a device sends another computer of its person the requests below, which only that computer can answer",
     "requests": [
       "provider.agents",
       "provider.agentModels",
@@ -252,7 +252,14 @@
       "provider.addAccount",
       "provider.choose",
       "folders.list",
-      "session.create"
+      "session.details",
+      "session.create",
+      "session.share",
+      "power.sleep",
+      "power.keepAwake",
+      "power.describe",
+      "power.signal",
+      "power.tested"
     ],
     "start": "a call has no accept frame: the caller sends requests at once, and the host answers each request with one answer frame, in any order, or sends refuse and closes the channel",
     "limits": "a request is at most 65536 bytes and an answer at most 524288 bytes; the host works on at most 4 requests of one call at once and reads the next request when it sends an answer",

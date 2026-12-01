@@ -554,7 +554,7 @@ impl Codex {
                     usage.get("modelContextWindow").and_then(Value::as_u64),
                 ) {
                     chat.change_facts(|facts| {
-                        facts.context = Some(ChatContext { tokens, window });
+                        facts.context = Some(ChatContext::of(tokens, window));
                     });
                 }
             }

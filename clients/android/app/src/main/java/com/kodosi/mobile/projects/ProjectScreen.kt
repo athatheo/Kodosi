@@ -182,7 +182,7 @@ fun ProjectScreen(
             return@Column
         }
         val sections = listOf(
-            DockItem(stringResource(R.string.conversation), AppSymbol.CHAT),
+            DockItem(stringResource(R.string.chat), AppSymbol.CHAT),
             DockItem(stringResource(R.string.tasks), AppSymbol.TASKS, snapshot?.tasks?.count { !it.closed } ?: 0),
             DockItem(stringResource(R.string.sessions), AppSymbol.TERMINAL),
             DockItem(stringResource(R.string.repositories), AppSymbol.REPOSITORY)
@@ -211,7 +211,7 @@ fun ProjectScreen(
                             .raised(KodosiTheme.colors, shape, fill = KodosiTheme.colors.sheet)
                             .clip(shape)
                     ) {
-                        Conversation(model, projectId, snapshot, members.orEmpty(), failure, loading, terminal)
+                        ProjectChat(model, projectId, snapshot, members.orEmpty(), failure, loading, terminal)
                     }
                 }
             } else {
@@ -229,7 +229,7 @@ fun ProjectScreen(
                         label = "section"
                     ) { shown ->
                         when (shown) {
-                            0 -> Conversation(model, projectId, snapshot, members.orEmpty(), failure, loading, terminal)
+                            0 -> ProjectChat(model, projectId, snapshot, members.orEmpty(), failure, loading, terminal)
                             4 -> ProjectInfo(model, projectId, back)
                             else -> ProjectWork(model, projectId, snapshot, shown, loading, terminal, start)
                         }
@@ -261,7 +261,7 @@ fun ProjectScreen(
 }
 
 @Composable
-private fun Conversation(
+private fun ProjectChat(
     model: AppModel,
     projectId: String,
     snapshot: ProjectSnapshot?,
@@ -288,14 +288,11 @@ private fun Conversation(
     val messages = snapshot?.messages.orEmpty()
     val following by remember { computedStateOf { !scroll.canScrollBackward } }
     LifecycleResumeEffect(projectId, following) {
-        if (following) {
-            model.projects.reading = projectId
-            model.projects.markRead(projectId)
-        }
-        onPauseOrDispose { if (model.projects.reading == projectId) model.projects.reading = null }
+        if (following) model.projects.startReading(projectId)
+        onPauseOrDispose { model.projects.stopReading(projectId) }
     }
     SideEffect(messages.lastOrNull()?.id, following) {
-        if (following && model.projects.reading == projectId) model.projects.markRead(projectId)
+        if (following) model.projects.keepReading(projectId)
     }
     Column(Modifier.fillMaxSize().background(colors.sheet)) {
         LazyColumn(
@@ -546,7 +543,7 @@ private fun ProjectWork(
 
 @Composable
 private fun ProjectSessions(model: AppModel, projectId: String, terminal: (String) -> Unit, start: (String) -> Unit) {
-    val terminals by model.terminals.state.collectAsStateWithLifecycle()
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val projects by model.projects.state.collectAsStateWithLifecycle()
@@ -555,7 +552,7 @@ private fun ProjectSessions(model: AppModel, projectId: String, terminal: (Strin
     var choosing by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
-    val sessions = terminals.sessions.filter { it.projectId == projectId }
+    val sessions = catalog.sessions.filter { it.projectId == projectId }
     val friendOnly = projects.details[projectId]?.members.orEmpty().filter { it.friendOnlyTerminals > 0 }
     fun befriend(member: ProjectMember) {
         failure = null
@@ -571,7 +568,7 @@ private fun ProjectSessions(model: AppModel, projectId: String, terminal: (Strin
             }
         }
     }
-    val mine = terminals.sessions.filter {
+    val mine = catalog.sessions.filter {
         it.isOwner && it.projectId != projectId && it.status != RuntimeSession.Status.CLOSING && !it.hidden
     }
     fun add(session: RuntimeSession) {
@@ -579,7 +576,7 @@ private fun ProjectSessions(model: AppModel, projectId: String, terminal: (Strin
         failure = null
         scope.launch {
             try {
-                model.terminals.act("session.attachProject", session, fields("projectId" to projectId))
+                model.sessions.act("session.attachProject", session, fields("projectId" to projectId))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Refused) {

@@ -70,7 +70,7 @@ mod tests {
             "id":Uuid::now_v7(),"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":"owner",
             "ownerName":"Owner","hostDeviceId":"host","hostName":"Host","projectId":null,"projectName":null,
             "sharedWith":[],"authorizationRevision":1,"hostOnline":false,"projectSequence":0,"projectChoice":null,
-            "hidden":false
+            "hidden":false,"markedUnread":false
         }))
         .unwrap();
         let preimage = crypto::terminal_close_preimage(

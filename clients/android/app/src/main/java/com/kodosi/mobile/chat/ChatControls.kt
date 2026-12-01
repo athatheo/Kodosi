@@ -62,7 +62,6 @@ import com.kodosi.mobile.ui.bezel
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 /** The agent's slash commands that start as a person types after a slash, then the ones that hold the typed letters. */
 internal object ChatCommandMatch {
@@ -283,10 +282,10 @@ internal fun ChatUsageKey(facts: ChatFacts, form: FactsForm, open: Boolean, setO
     Box {
         FactKey({ setOpen(true) }, open, Modifier.semantics { contentDescription = words }) {
             facts.context?.let { context ->
-                val percent = (context.used * 100).roundToInt()
+                val percent = context.used
                 UsageMark(
-                    context.used,
-                    contextLevel(context),
+                    percent / 100f,
+                    context.level,
                     when (form) {
                         FactsForm.WHOLE -> stringResource(R.string.chat_context_percent, percent)
                         FactsForm.SHORT, FactsForm.TIGHT -> "$percent%"
@@ -361,9 +360,9 @@ private fun ChatUsage(facts: ChatFacts) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         facts.context?.let { context ->
-            val percent = (context.used * 100).roundToInt()
+            val percent = context.used
             UsageLine(
-                { UsageRing(context.used, contextLevel(context), Modifier.size(20.dp), stroke = 2.5.dp) },
+                { UsageRing(percent / 100f, context.level, Modifier.size(20.dp), stroke = 2.5.dp) },
                 stringResource(R.string.chat_context_used, percent),
                 stringResource(
                     R.string.chat_tokens_of,
@@ -410,12 +409,6 @@ private fun UsageLine(sign: @Composable () -> Unit, title: String, detail: Strin
             detail?.let { Text(it, style = KodosiType.caption, color = colors.inkMuted) }
         }
     }
-}
-
-internal fun contextLevel(context: ChatContext): UsageLevel = when {
-    context.used > 0.85f -> UsageLevel.REACHED
-    context.used >= 0.65f -> UsageLevel.NEAR
-    else -> UsageLevel.NORMAL
 }
 
 /** How long until a limit of a plan starts again, in words, rounded up to its two largest units. */

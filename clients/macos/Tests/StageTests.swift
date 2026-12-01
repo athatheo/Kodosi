@@ -57,7 +57,7 @@ import Testing
     #expect(app.workbench.section == .sessions)
 }
 
-@Test func `the stage layout and the selected terminal survive a restart`() throws {
+@Test func `the stage layout and the selected session survive a restart`() throws {
     let defaults = try #require(EphemeralUserDefaults(prefix: "StageLayoutPersistence"))
     let first = try runtimeSession("01992e43-53db-7040-8e02-f6ebf4149c10", kind: "local", connection: "local")
     let second = try runtimeSession("01992e43-53db-7040-8e02-f6ebf4149c11", kind: "local", connection: "local")
@@ -88,4 +88,16 @@ import Testing
     #expect(reopenedGrid.stagedSessionIds == [first.id, secondRestarted.id])
     #expect(reopenedGrid.selectedSessionId == secondRestarted.id)
     #expect(reopenedGrid.focusedSessionId == nil)
+}
+
+@Test func `the pinned sessions keep the order that the person put them in`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "PinOrder"))
+    let ids = (0 ..< 2).map { "01992e43-53db-7040-8e02-f6ebf4149d1\($0)" }
+    let first = WorkbenchState(defaults: defaults)
+    first.switchAccount("ana")
+    ids.forEach(first.togglePin)
+    first.arrangePins([ids[1], ids[0]])
+    let reopened = WorkbenchState(defaults: defaults)
+    reopened.switchAccount("ana")
+    #expect(reopened.pinnedSessionIds == [ids[1], ids[0]])
 }

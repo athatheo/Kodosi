@@ -149,6 +149,12 @@ public sealed class HiddenSession
     public Guid SessionId { get; set; }
 }
 
+public sealed class UnreadSession
+{
+    public Guid UserId { get; set; }
+    public Guid SessionId { get; set; }
+}
+
 public sealed class Project
 {
     public Guid Id { get; set; }
@@ -173,6 +179,12 @@ public sealed class ClearedConversation
     public Guid UserId { get; set; }
     public Guid ProjectId { get; set; }
     public long Position { get; set; }
+}
+
+public sealed class UnreadConversation
+{
+    public Guid UserId { get; set; }
+    public Guid ProjectId { get; set; }
 }
 
 public sealed class ProjectInvitation

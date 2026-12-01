@@ -81,6 +81,10 @@ pub(crate) struct Account {
 
 pub(super) enum Heard {
     RecordsLost,
+    /// The conversation has no instructions since it lost its records, as after the person
+    /// started fresh.
+    #[cfg(feature = "host")]
+    Uninstructed,
     ConversationReplaced,
     #[cfg_attr(
         not(feature = "host"),
@@ -475,6 +479,7 @@ impl Chat {
             body: DosiBody::Person {
                 text: text.to_owned(),
             },
+            computer: None,
         };
         conversation.place(item.clone());
         let id = conversation.id.clone();
@@ -583,7 +588,10 @@ impl Chat {
         };
         let record = DosiRecord::Item {
             conversation: conversation.id.clone(),
-            item,
+            item: DosiItem {
+                computer: None,
+                ..item
+            },
         };
         self.append(record, out);
     }
@@ -775,6 +783,8 @@ impl Chat {
         let known = shared.synced().unwrap_or_default();
         let again = shared.synced_to(log.sequence);
         #[cfg(feature = "host")]
+        let uninstructed = shared.offers(log.instructions.is_some());
+        #[cfg(feature = "host")]
         let instructions = log.instructions.filter(|_| !shared.saving());
         #[cfg(not(feature = "host"))]
         let instructions = None;
@@ -802,6 +812,10 @@ impl Chat {
         self.store.append(book, &entries);
         let heard = self.hold(|chat| {
             let mut heard = Vec::new();
+            #[cfg(feature = "host")]
+            if uninstructed {
+                heard.push(Heard::Uninstructed);
+            }
             for entry in entries {
                 heard.extend(chat.record(entry, restoring, out));
             }
@@ -974,6 +988,9 @@ impl Chat {
         }
         if seen.mine {
             return;
+        }
+        if let Some(conversation) = self.conversation.as_mut() {
+            conversation.taken_on(&turn, &writer.name);
         }
         if open {
             self.remote_turn(turn, writer.name, at, out);

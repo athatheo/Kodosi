@@ -91,8 +91,7 @@ bool SessionActionsModel::activateSession(const QString& id, bool inProject)
             m_workspace.setError(tr("The session link is invalid."));
             return false;
         }
-        if (!m_desktop.hasRoom(id)) {
-            m_workspace.setError(tr("Six sessions are open. Minimize one to open another."));
+        if (!m_desktop.roomFor(id)) {
             if (m_activeLink && m_activeLink->sessionId == id)
                 m_activeLink.reset();
             return false;
@@ -173,6 +172,20 @@ void SessionActionsModel::pickFace(const QString& id, const QString& face)
 {
     m_workspace.sendUntracked(
         QStringLiteral("session.face"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("face"), face } });
+}
+
+void SessionActionsModel::arrange(const QStringList& ids)
+{
+    const auto request = m_workspace.sendRequest(
+        QStringLiteral("session.arrange"), { { QStringLiteral("sessionIds"), QJsonArray::fromStringList(ids) } });
+    if (!request.isEmpty())
+        m_sessions.arrange(ids, request);
+}
+
+void SessionActionsModel::markUnread(const QString& id, bool unread)
+{
+    m_workspace.sendUntracked(
+        QStringLiteral("session.unread"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("unread"), unread } });
 }
 
 void SessionActionsModel::completeCreation(const QString& id, const QString& projectId, bool chat)
@@ -296,10 +309,8 @@ bool SessionActionsModel::openQuick(const QString& like)
 {
     if (m_typeAhead.holding())
         return false;
-    if (!m_desktop.hasRoom(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
-        m_workspace.setError(tr("Six sessions are open. Minimize one to open another."));
+    if (!m_desktop.roomFor(QUuid::createUuid().toString(QUuid::WithoutBraces)))
         return false;
-    }
     const auto selected = m_sessions.session(m_desktop.selectedSessionId());
     const auto folder = selected && selected->kind == QStringLiteral("local") ? selected->workingDirectory : QString();
     if (!create({}, QFileInfo(folder).isDir() ? folder : m_settings.effectiveWorkingDirectory(), {}, {}, {}, {}, {},

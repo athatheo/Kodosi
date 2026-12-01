@@ -147,6 +147,7 @@ fn refused(code: &str, message: Text) -> Error {
         _ => Error::Backend {
             status: 403,
             message,
+            limit: None,
         },
     }
 }

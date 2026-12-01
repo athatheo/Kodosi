@@ -66,7 +66,8 @@ device-build: xcode-gen
         {{ derived_data }} \
         build
 
-# Lint and test the iOS app, and check translations.
+# Lint and test the iOS app, and check its icons and translations.
 check: lint deployment-targets-check test
+    python3 ../apple/scripts/generate-icons.py --check
     python3 ../apple/scripts/sync-string-catalogs.py --check
     python3 ../../scripts/check-translations.py

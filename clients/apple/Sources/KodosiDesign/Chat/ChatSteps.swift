@@ -41,7 +41,6 @@ struct ChatWork: View {
                     }
                     Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
-                        .accessibilityHidden(true)
                 }
                 .controlHeight(26).touchTarget(Rectangle())
             }
@@ -80,7 +79,6 @@ struct StepSymbol: View {
         Image(icon: ChatWords.symbol(kind)).font(mac: 10, ios: .caption, weight: .semibold)
             .foregroundStyle(theme.colors.inkFaint)
             .frame(width: 15)
-            .accessibilityHidden(true)
     }
 }
 
@@ -127,7 +125,6 @@ struct ChatStepLine: View {
             if opens {
                 Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
                     .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
-                    .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
         }
@@ -240,7 +237,7 @@ struct ChatStepDetail: View {
                     }
                 }
                 if !said.isEmpty {
-                    Text(ProjectMessageText.formatted(said)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    AgentLines(text: said).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .lineLimit(6).textSelection(.enabled)
                 }
             }

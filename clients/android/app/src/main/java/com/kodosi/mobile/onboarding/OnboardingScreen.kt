@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -68,6 +67,7 @@ import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.ProgressCaption
+import com.kodosi.mobile.ui.ProjectMark
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.ScanCode
 import com.kodosi.mobile.ui.ScanCodeCard
@@ -178,6 +178,9 @@ private fun Welcome(account: AccountStore, failure: String?, starting: Boolean) 
                     AgentMark(AgentKind.CODEX, 34.dp)
                     StatusSign(StatusForm.HAND, 11.dp, Modifier.align(Alignment.TopEnd).padding(start = 30.dp))
                 }
+            }
+            Feature(stringResource(R.string.feature_projects_title), stringResource(R.string.feature_projects_detail)) {
+                ProjectMark("kodosi-room", 34.dp)
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

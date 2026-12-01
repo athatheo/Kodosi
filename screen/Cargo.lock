@@ -999,6 +999,7 @@ dependencies = [
  "getrandom",
  "objc2-core-foundation",
  "objc2-security",
+ "rustix",
  "serde",
  "serde_json",
  "stream",

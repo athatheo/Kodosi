@@ -102,10 +102,11 @@ autorizzazioni di registrazione dello schermo e di accessibilità necessarie, co
 tuoi terminali non le ottengono. Su Linux il desktop concede la condivisione a Kodosi tramite il
 proprio portale di condivisione dello schermo e mostra un suo avviso finché lo schermo è condiviso.
 Un desktop su X11 non ha questo portale e lascia che ogni programma sul desktop veda e
-controlli lo schermo, quindi lì basta attivare la condivisione in Kodosi. Mentre qualcuno guarda, la
-barra dei menu o l'area di notifica del computer indica quali dispositivi stanno guardando;
-disattivare la condivisione, o premere lì **Interrompi la condivisione**, chiude ogni
-visualizzazione.
+controlli lo schermo, quindi lì basta attivare la condivisione in Kodosi. Kodosi condivide solo uno
+schermo del tuo account, mai quello di un altro account sullo stesso computer. Mentre qualcuno
+guarda, la barra dei menu o l'area di notifica del computer, o una notifica su un desktop X11 senza
+area di notifica, indica quali dispositivi stanno guardando; disattivare la condivisione, o premere
+lì **Interrompi la condivisione**, chiude ogni visualizzazione.
 
 Su Linux, un account che non ha effettuato l'accesso a nessun desktop non ha bisogno di questa
 impostazione. Quando uno dei tuoi dispositivi approvati apre lo schermo, Kodosi avvia il desktop di
@@ -153,8 +154,10 @@ dispositivo attivo. Non vede come si riattivano i tuoi computer: i loro indirizz
 impostazioni di riattivazione viaggiano solo tra i tuoi dispositivi, crittografati end-to-end.
 
 Le tue note sono archiviate come i contenuti dei progetti: i tuoi dispositivi le cifrano e le
-firmano, e il backend conserva solo il testo cifrato. Eliminando il tuo account vengono eliminate
-anche loro.
+firmano, e il backend conserva solo il testo cifrato. Può comunque capire quali settimane hanno note,
+quanto contiene ogni settimana o pagina e quando cambia, ma non cosa dicono. Eliminando il tuo account
+vengono eliminate anche loro. Se avvii una nuova identità, il backend le elimina a sua volta, e ogni
+dispositivo che approvi di nuovo riporta le note che ha conservato.
 
 Le notifiche push mobili transitano tramite APNs di Apple o FCM di Google. Questi provider vedono
 gli ID delle sessioni in attesa, completate o non riuscite insieme al tipo di agente e allo stato,

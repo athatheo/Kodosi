@@ -151,7 +151,7 @@ struct ProjectTaskRow: View {
                     ProjectTaskTitle(task: task, lines: 3)
                     ProjectTaskChips(
                         task: task, repositories: model.projects.snapshots[projectId]?.repositories ?? [],
-                        terminal: task.terminalId.flatMap { model.terminals.session($0) },
+                        terminal: task.terminalId.flatMap { model.sessions.session($0) },
                     )
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

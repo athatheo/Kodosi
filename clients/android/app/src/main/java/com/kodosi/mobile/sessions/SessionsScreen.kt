@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -55,7 +56,6 @@ import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.DarkColors
 import com.kodosi.mobile.ui.HelperMarks
-import com.kodosi.mobile.ui.KodosiCard
 import com.kodosi.mobile.ui.KodosiField
 import com.kodosi.mobile.ui.KodosiSpinner
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -65,6 +65,7 @@ import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.Still
+import com.kodosi.mobile.ui.UnreadMarkCard
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
@@ -177,7 +178,8 @@ fun SessionsScreen(
                                 summaryFirst = summaryFirst,
                                 showsFolder = false,
                                 onClick = { open(session.id) },
-                                modifier = Modifier.animateItem(fade(), snappy(), fade()).padding(vertical = 5.dp)
+                                modifier = Modifier.animateItem(fade(), snappy(), fade()).padding(vertical = 5.dp),
+                                markUnread = { store.markUnread(session.id, it) }
                             )
                         }
                     }
@@ -269,7 +271,10 @@ private fun GroupHeader(
             Spacer(Modifier.width(10.dp))
             Text(stringResource(R.string.waking), style = KodosiType.caption, color = colors.inkMuted)
         } else if (power?.canWake == true) {
-            KodosiTextButton(onClick = wake) { Text(stringResource(R.string.wake_computer)) }
+            val wakeName = stringResource(R.string.wake_named, group.place.name)
+            KodosiTextButton(onClick = wake, Modifier.semantics { contentDescription = wakeName }) {
+                Text(stringResource(R.string.wake_computer))
+            }
         }
         if (start != null) ActionIcon(AppSymbol.ADD, R.string.new_session, start)
     }
@@ -282,11 +287,12 @@ fun SessionCard(
     summaryFirst: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showsFolder: Boolean = true
+    showsFolder: Boolean = true,
+    markUnread: ((unread: Boolean) -> Unit)? = null
 ) {
     val colors = KodosiTheme.colors
     val sign = session.sign()
-    KodosiCard(modifier.fillMaxWidth(), onClick = onClick) {
+    UnreadMarkCard(session.unseen, markUnread, onClick, modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 10.dp)

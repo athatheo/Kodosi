@@ -15,6 +15,6 @@ mod store;
 
 pub use body::Body;
 pub use book::{Kind, PageEntry};
-pub use contract::{CONTRACT, LeafState, ToNotes, ToView};
+pub use contract::{LeafState, MOST_FRAME_BYTES, ToNotes, ToView};
 pub use ink::{Ink, Stroke};
-pub use notes::{Frame, MOST_UNIT_BYTES, Notes, Push, plain};
+pub use notes::{Notes, Push};

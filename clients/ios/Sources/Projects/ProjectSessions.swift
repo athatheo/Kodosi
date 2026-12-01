@@ -9,11 +9,11 @@ struct ProjectSessions: View {
     let projectId: String
     @State private var moving: String?
     @State private var added = 0
-    @State private var newTerminal: NewSessionRequest?
+    @State private var newSession: NewSessionRequest?
 
     var body: some View {
-        let sessions = model.terminals.sessions.filter { $0.projectId == projectId }
-        let mine = model.terminals.sessions.filter { $0.isOwner && $0.projectId != projectId && $0.status != .closing }
+        let sessions = model.sessions.entries.filter { $0.projectId == projectId }
+        let mine = model.sessions.entries.filter { $0.isOwner && $0.projectId != projectId && $0.status != .closing }
         let friendOnly = model.projects.friendOnly(in: projectId)
         VStack(spacing: 0) {
             if !friendOnly.isEmpty {
@@ -63,7 +63,7 @@ struct ProjectSessions: View {
         }
         .animation(theme.motion.spring, value: sessions.map(\.id))
         .sensoryFeedback(.success, trigger: added)
-        .newTerminalSheet($newTerminal)
+        .newSessionSheet($newSession)
     }
 
     @ContentBuilder
@@ -71,7 +71,7 @@ struct ProjectSessions: View {
         if stacked {
             addKey(mine)
         }
-        Button { newTerminal = NewSessionRequest(projectId: projectId) } label: {
+        Button { newSession = NewSessionRequest(projectId: projectId) } label: {
             Label("New session", icon: .terminal)
         }
         .buttonStyle(.kodosi(mine.isEmpty ? .primary : .secondary))
@@ -93,7 +93,7 @@ struct ProjectSessions: View {
 
     @ContentBuilder
     private func slots(_ mine: [RuntimeSession]) -> some View {
-        Button { newTerminal = NewSessionRequest(projectId: projectId) } label: {
+        Button { newSession = NewSessionRequest(projectId: projectId) } label: {
             slot("New session", symbol: .terminal)
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -121,7 +121,7 @@ struct ProjectSessions: View {
     }
 
     private func card(_ session: RuntimeSession) -> some View {
-        SessionListCard(session: session, sign: model.terminals.sign(of: session), viewers: model.viewers(of: session), badged: false) {
+        SessionListCard(session: session, sign: model.sessions.sign(of: session), viewers: model.viewers(of: session), badged: false) {
             openRoute(SessionRoute(sessionId: session.id))
         }
         .disabled(!session.canOpen || moving == session.id)
@@ -170,9 +170,9 @@ struct ProjectSessions: View {
 
     private func move(_ session: RuntimeSession, to project: String?) {
         guard moving == nil else { return }
-        let terminals = model.terminals
+        let sessions = model.sessions
         let projects = model.projects
-        guard let current = terminals.session(session.id), current.incarnationId == session.incarnationId else {
+        guard let current = sessions.session(session.id), current.incarnationId == session.incarnationId else {
             model.notices.show(String(localized: "This session changed. Try again."))
             return
         }
@@ -180,7 +180,7 @@ struct ProjectSessions: View {
         Task {
             defer { moving = nil }
             do {
-                try await terminals.mutate("session.attachProject", session: current, fields: ["projectId": project.map(JSONValue.string) ?? .null])
+                try await sessions.share(current, inProject: project)
                 if project != nil {
                     added += 1
                 }

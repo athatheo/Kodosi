@@ -50,7 +50,7 @@ void ApplicationLifecycleModelTest::anOutdatedHostRestartsOnlyWhenItRunsInTheBac
     model.retry();
     QTRY_COMPARE(starts, 2);
     QCOMPARE(model.state(), State::Failed);
-    QCOMPARE(model.hostTerminals(), 2);
+    QCOMPARE(model.hostSessions(), 2);
     model.restartHost();
     QCOMPARE(model.state(), State::Starting);
     QVERIFY(stopping);

@@ -99,13 +99,14 @@ backend with only timing and frame sizes.
 ### Remote host calls
 A device opens the same encrypted channel to another computer on its own account to work with that
 computer from afar: to read its agents, with their accounts, models and plan use, and its folders;
-to launch a session, and add an agent account or change an agent's choices for it; to change who a
-session on that computer is shared with; and to put the computer to sleep, set when it stays awake,
-learn how it wakes, have it send the wake signal for another computer, and tell it how a wake test
-went. The caller pins the host's approved key, and the host accepts only verified, non-recovery
-devices from its own account and restricts requests to those operations. A sharing change still runs
-the host's own checks and is written by the host, so the backend never learns of a person before the
-host has chosen them.
+to learn the folder of each of its sessions and what each shows under its name; to launch a
+session, and add an agent account or change an agent's choices for it; to change who a session on
+that computer is shared with; and to put the computer to sleep, set when it stays awake, learn how
+it wakes, have it send the wake signal for another computer, and tell it how a wake test went. The
+caller pins the host's approved key, and the host accepts only verified, non-recovery devices from
+its own account and restricts requests to those operations. A sharing change still runs the host's
+own checks and is written by the host, so the backend never learns of a person before the host has
+chosen them.
 
 ### Session project assignments
 Adding a session to a project or removing it from one is signed by the acting device with a
@@ -139,7 +140,7 @@ unit's name, so two devices that create the same unit while apart write the same
 
 ### Session status
 Each session's agent type and reported state are sent to the backend unencrypted, accepted only
-from that session's host. Terminal titles and contents remain encrypted.
+from that session's host. Session names and terminal contents remain encrypted.
 
 ## Known limitations
 

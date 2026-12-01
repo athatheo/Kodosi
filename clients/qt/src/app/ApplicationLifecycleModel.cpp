@@ -65,7 +65,7 @@ bool ApplicationLifecycleModel::hostForeground() const noexcept
     return m_outdatedHost ? m_outdatedHost->foreground : m_runtime.hostForeground();
 }
 
-int ApplicationLifecycleModel::hostTerminals() const noexcept
+int ApplicationLifecycleModel::hostSessions() const noexcept
 {
     return m_outdatedHost ? static_cast<int>(m_outdatedHost->terminals) : 0;
 }

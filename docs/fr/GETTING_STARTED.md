@@ -195,6 +195,13 @@ des boutons cliquables. Vous pouvez répondre à l'agent ou l'arrêter directeme
 si vous saisissez un texte libre pendant qu'il pose une question, cela lui indique quoi faire à la
 place. Tout ce que vous faites dans le chat se répercute aussi dans le terminal sous-jacent.
 
+Pour envoyer des images avec votre message, collez-les dans le champ de message, déposez-les sur le
+chat ou choisissez-les avec le bouton d'image sur iPhone, iPad et Android. Kodosi les compresse
+avant de les envoyer. Le bouton de copie sous la réponse qui termine un tour copie cette réponse
+telle qu'elle a été écrite et, sur un ordinateur, le même bouton apparaît à côté d'un de vos
+messages quand vous le survolez. Sur un téléphone ou une tablette, maintenez le doigt sur
+n'importe quel message, même un message qui attend encore l'agent, pour le copier.
+
 Dans le chat, tapez `@` pour mentionner un autre de vos agents en cours d'exécution afin que les
 deux puissent se parler : Kodosi indique à l'agent du chat de qui il s'agit et comment lui écrire.
 Pour transmettre le travail d'un agent à l'agent du chat, faites glisser la session de cet agent
@@ -299,8 +306,11 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
     l'écran et retient votre réponse. Un serveur sans bureau n'a pas d'écran à partager, donc vos
     autres appareils ne le proposent pas. Si vous n'êtes connecté à aucun bureau sur un ordinateur
     doté d'un bureau, Kodosi démarre votre bureau sur un écran virtuel quand vous ouvrez l'écran,
-    sans question sur cet ordinateur. L'écran virtuel s'arrête quand vous vous déconnectez de ce
-    bureau ou quand aucun appareil ne le regarde pendant quelques minutes.
+    sans question sur cet ordinateur. L'écran virtuel a besoin de Xvfb. Il s'arrête, et ferme ses
+    applications, quand vous vous déconnectez de ce bureau, quelques minutes après qu'aucun appareil
+    ne le regarde plus ou quand Kodosi quitte ; tant qu'il tourne, Kodosi ne redémarre pas pour une
+    mise à jour. Si le verrouillage d'écran du bureau le verrouille, déverrouillez-le avec votre mot
+    de passe ou désactivez le verrouillage dans les réglages du bureau.
   - Windows n'a besoin d'aucune autorisation. Kodosi ne peut pas contrôler les programmes exécutés
     en tant qu'administrateur, et l'écran apparaît comme verrouillé pendant que Windows demande
     l'approbation d'un administrateur. L'icône indiquant qui regarde peut se cacher derrière le ^ de
@@ -315,9 +325,9 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
   verrouillé, en veille, hors ligne ou sur un autre compte, ou le partage est désactivé. Il
   réapparaît de lui-même dès que cela change.
 - Seuls vos propres appareils voient l'écran, même dans une session que vous partagez avec des amis.
-  Tant que quelqu'un regarde, la barre des menus ou la zone de notification de l'ordinateur indique
-  quels appareils regardent, avec un bouton qui arrête le partage jusqu'à ce que quelqu'un devant
-  l'ordinateur le réactive.
+  Tant que quelqu'un regarde, la barre des menus ou la zone de notification de l'ordinateur, ou une
+  notification sur un bureau X11 sans zone de notification, indique quels appareils regardent, avec
+  un bouton qui arrête le partage jusqu'à ce que quelqu'un devant l'ordinateur le réactive.
 
 ## 5. Demander à Dosi
 

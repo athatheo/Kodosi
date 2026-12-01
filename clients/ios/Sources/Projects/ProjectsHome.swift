@@ -130,7 +130,9 @@ struct ProjectsHome: View {
             }
             .contextMenu {
                 if project.unread {
-                    Button { projects.markRead(project.id) } label: { Label("Mark as read", icon: .answered) }
+                    Button { projects.markUnread(project.id, false) } label: { Label("Mark as read", icon: .answered) }
+                } else {
+                    Button { projects.markUnread(project.id, true) } label: { Label("Mark as unread", icon: .appBadge) }
                 }
                 Button(role: .destructive) { confirming = project } label: {
                     if owner {
@@ -183,7 +185,7 @@ struct ProjectsHome: View {
 
     private var facts: String {
         guard !projects.entries.isEmpty else { return "" }
-        let shared = model.terminals.sessions.count { $0.projectId != nil && $0.status != .closing }
+        let shared = model.sessions.entries.count { $0.projectId != nil && $0.status != .closing }
         return "\(Counted.projects(projects.entries.count)) · " + String(localized: "\(shared) shared sessions")
     }
 

@@ -103,9 +103,11 @@ Bildschirmaufnahme und Bedienungshilfen, die das braucht, damit die Programme in
 sie nicht bekommen. Unter Linux erlaubt der Desktop Kodosi das Teilen über sein Portal zur
 Bildschirmfreigabe und zeigt einen eigenen Hinweis an, während der Bildschirm geteilt wird. Ein
 Desktop unter X11 hat kein solches Portal und lässt jedes Programm auf dem Desktop den Bildschirm
-sehen und bedienen; dort genügt es, das Teilen in Kodosi einzuschalten. Solange jemand zusieht,
-zeigt die Menüleiste oder der Infobereich des Computers, welche Geräte zusehen. Wenn du das Teilen
-ausschaltest oder dort auf **Teilen beenden** klickst, endet jede Ansicht.
+sehen und bedienen; dort genügt es, das Teilen in Kodosi einzuschalten. Kodosi teilt nur eine
+Anzeige deines eigenen Kontos, nie die eines anderen Kontos auf demselben Computer. Solange jemand
+zusieht, zeigt die Menüleiste oder der Infobereich des Computers, auf einem X11-Desktop ohne
+Infobereich eine Mitteilung, welche Geräte zusehen. Wenn du das Teilen ausschaltest oder dort auf
+**Teilen beenden** klickst, endet jede Ansicht.
 
 Unter Linux braucht ein Konto, das an keinem Desktop angemeldet ist, diese Einstellung nicht. Wenn
 eines deiner freigegebenen Geräte den Bildschirm öffnet, startet Kodosi den Desktop dieses Kontos
@@ -153,8 +155,11 @@ nicht, wie deine Computer aufwachen: Ihre Netzwerkadressen und Aufweck-Einstellu
 Ende-zu-Ende-verschlüsselt zwischen deinen eigenen Geräten hin und her.
 
 Deine Notizen werden wie Projektinhalte gespeichert: Deine Geräte verschlüsseln und signieren sie,
-und das Backend bewahrt nur den Chiffretext auf. Wenn du dein Konto löschst, werden auch sie
-gelöscht.
+und das Backend bewahrt nur den Chiffretext auf. Es kann dennoch erkennen, für welche Wochen es
+Notizen gibt, wie viel jede Woche oder Seite enthält und wann sich das ändert, aber nicht, was darin
+steht. Wenn du dein Konto löschst, werden auch sie gelöscht. Legst du eine neue Identität an, löscht
+das Backend sie ebenfalls, und jedes Gerät, das du erneut genehmigst, bringt die Notizen zurück, die
+es behalten hat.
 
 Mobile Push-Mitteilungen laufen über APNs von Apple oder FCM von Google. Diese Anbieter sehen die
 IDs von wartenden, fertigen oder fehlgeschlagenen Sessions sowie deren Agent-Typ und Status,

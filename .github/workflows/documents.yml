@@ -10,6 +10,7 @@ on:
       - stream/**
       - screen/**
       - rust-toolchain.toml
+      - .cargo/config.toml
       - .bun-version
       - scripts/bun.py
       - scripts/worktree.py

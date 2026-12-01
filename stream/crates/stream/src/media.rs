@@ -23,7 +23,7 @@ use crate::viewer;
 pub const SHARD: u8 = 0x01;
 pub const REPORT: u8 = 0x02;
 /// Kind, flow, frame, index, originals, recoveries and length.
-pub const SHARD_HEADER: usize = 1 + 2 + 2 + 2 + 2 + 2 + 4;
+const SHARD_HEADER: usize = 1 + 2 + 2 + 2 + 2 + 2 + 4;
 const REPORT_HEADER: usize = 1 + 2 + 1;
 const ENTRY_HEADER: usize = 2 + 1 + 2;
 const COMPLETE: u8 = 0;
@@ -59,7 +59,7 @@ const PACKET_BYTES: usize = 40;
 
 /// How long the viewer waits for a frame's next shard before it gives up on the frame: long
 /// enough for one resend of a lost shard.
-pub fn frame_wait(rtt: Duration) -> Duration {
+fn frame_wait(rtt: Duration) -> Duration {
     (rtt * 3 / 2 + WAIT_MARGIN).max(LEAST_WAIT)
 }
 

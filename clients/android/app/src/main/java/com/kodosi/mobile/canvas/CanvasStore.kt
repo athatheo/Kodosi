@@ -12,6 +12,7 @@ import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.value
 import com.kodosi.mobile.sessions.RuntimeSession
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,12 +83,28 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     }
         .also { links.add(it) }
 
-    // Keep each terminal's chat (and draft input) alive in the store for the life of the session.
+    // Keep each session's chat (and draft input) alive in the store for the life of the session.
     fun chat(session: String): SessionChat =
         chats.getOrPut(session) { SessionChat(this, session) { unreadableChatFrame(it) } }
 
     suspend fun ask(session: String, request: JsonObject): JsonObject =
         commands.request("canvas.request", fields("sessionId" to session, "request" to request)).value("answer")
+
+    /**
+     * Sends a message on the chat [pipe], and returns once the runtime has it on its way. The runtime reads the
+     * [pictures] from their files off the main thread.
+     */
+    suspend fun sendMessage(pipe: String, id: String, text: String, pictures: List<File>) {
+        commands.request(
+            "chat.send",
+            fields(
+                "pipe" to pipe,
+                "messageId" to id,
+                "text" to text,
+                "pictures" to pictures.map(File::getAbsolutePath)
+            )
+        )
+    }
 
     fun stored(session: String, item: CanvasItem): ByteArray? = cache[Cached(session, item.key, item.revision)]
 

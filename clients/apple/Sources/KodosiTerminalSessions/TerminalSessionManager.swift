@@ -380,21 +380,20 @@ public final class TerminalSessionManager {
     public func pastePicture(_ picture: Data, sessionId: String) {
         guard let incarnation = runtimeIncarnationsBySession[sessionId] else { return }
         Task {
-            var file: URL?
+            guard let ready = await AgentPicture.ready(picture) else {
+                inputErrorsBySession[sessionId] = String(localized: "Kodosi cannot read this picture.", bundle: .module)
+                return
+            }
             do {
-                file = try await TerminalPictureFile.write(picture)
+                let files = try await AgentPicture.write([ready])
+                defer { Task.detached { AgentPicture.remove(files) } }
                 _ = try await commandSink.request("session.picture", [
                     "sessionId": .string(sessionId),
                     "expectedRuntimeIncarnationId": .string(incarnation),
-                    "path": .string(file?.path ?? ""),
+                    "path": .string(files[0].path),
                 ])
-            } catch is CocoaError {
-                inputErrorsBySession[sessionId] = String(localized: "Kodosi cannot read this picture.", bundle: .module)
             } catch {
                 inputErrorsBySession[sessionId] = error.localizedDescription
-            }
-            if let file {
-                try? FileManager.default.removeItem(at: file)
             }
         }
     }

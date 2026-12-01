@@ -125,7 +125,6 @@ struct AddFriendSheet: View {
             Image(icon: .personAdd)
                 .font(.system(size: glyph, weight: .semibold))
                 .foregroundStyle(focused ? theme.colors.accentStrong : theme.colors.inkFaint)
-                .accessibilityHidden(true)
             TextField("Their invite or username", text: $text)
                 .textFieldStyle(.plain)
                 .tint(theme.colors.accent)

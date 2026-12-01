@@ -76,7 +76,7 @@ version.workspace = true
 
 [features]
 default = ["host"]
-host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:shared-browser", "dep:tar", "shared-browser/host", "tokio/process", "tokio/signal"]
+host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
 ghostty-vt = { path = "crates/ghostty-vt" }
@@ -119,7 +119,7 @@ uuid = { workspace = true }
 zeroize = { workspace = true }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 httparse = { version = "1.10.1", optional = true }
-pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 
 
 [build-dependencies]

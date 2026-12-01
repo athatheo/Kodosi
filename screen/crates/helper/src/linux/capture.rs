@@ -16,10 +16,7 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
-use fast_image_resize::{
-    FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
-    images::{Image, ImageRef},
-};
+use fast_image_resize::Resizer;
 use pipewire::{
     self as pw,
     spa::{
@@ -41,17 +38,17 @@ use stream::Region;
 use stream_encode::{Crop, Dmabuf, Imported, Picture};
 use tokio::sync::mpsc;
 
-use super::frames::Frames;
-use super::{hand::Hand, session::Event};
+use super::{
+    frames::{self, Frames, LARGEST_POINTER},
+    hand::Hand,
+    session::Event,
+};
+use crate::common::png;
 
 /// Frames a second at most, as viewers show them.
 const FRAME_RATE: u32 = 60;
-/// The largest pointer picture that the helper takes, in pixels.
-const LARGEST_POINTER: i32 = 256;
 /// The changed rectangles that a frame lists at most.
 const DAMAGE_RECTANGLES: i32 = 16;
-/// A region this close to the whole display shows all of it.
-const WHOLE: f64 = 0.5;
 /// `DRM_FORMAT_MOD_LINEAR`: rows one after the other, which a GPU reads whichever GPU drew them.
 const LINEAR: u64 = 0;
 
@@ -551,7 +548,7 @@ impl Drawing {
             usize::try_from(format.width).unwrap_or_default(),
             usize::try_from(format.height).unwrap_or_default(),
         );
-        let (crop, region) = crop(&self.wanted, format);
+        let (crop, region) = self.crop(format);
         let target = (self.wanted.width, self.wanted.height);
         if region.is_none() && target == (format.width, format.height) && stride == width * 4 {
             if !format.red_first {
@@ -568,8 +565,20 @@ impl Drawing {
             }
             self.scaled.clear();
             self.scaled.extend_from_slice(&pixels[..width * height * 4]);
-        } else if !self.scale(pixels, stride, format, crop) {
-            return;
+        } else {
+            let Ok(row) = u32::try_from(stride / 4) else {
+                return;
+            };
+            if !frames::scale(
+                pixels,
+                (row, format.height),
+                crop,
+                target,
+                &mut self.resizer,
+                &mut self.scaled,
+            ) {
+                return;
+            }
         }
         if format.red_first {
             for pixel in self.scaled.as_chunks_mut::<4>().0 {
@@ -607,7 +616,7 @@ impl Drawing {
         let Some(imported) = self.imported.get(&held) else {
             return false;
         };
-        let (crop, region) = crop(&self.wanted, format);
+        let (crop, region) = self.crop(format);
         let size = (
             usize::try_from(self.wanted.width).unwrap_or_default(),
             usize::try_from(self.wanted.height).unwrap_or_default(),
@@ -616,66 +625,14 @@ impl Drawing {
             .encode_imported(imported, crop, size, region, changed)
     }
 
-    /// Scales `crop` of the frame into the wanted size.
-    fn scale(&mut self, pixels: &[u8], stride: usize, format: Format, crop: Crop) -> bool {
-        let Ok(row) = u32::try_from(stride / 4) else {
-            return false;
-        };
-        let Ok(source) = ImageRef::new(row, format.height, pixels, PixelType::U8x4) else {
-            return false;
-        };
-        let (width, height) = (self.wanted.width, self.wanted.height);
-        self.scaled.resize(
-            usize::try_from(width).unwrap_or_default()
-                * usize::try_from(height).unwrap_or_default()
-                * 4,
-            0,
-        );
-        let Ok(mut scaled) = Image::from_slice_u8(width, height, &mut self.scaled, PixelType::U8x4)
-        else {
-            return false;
-        };
-        let options = ResizeOptions::new()
-            .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
-            .crop(crop.left, crop.top, crop.width, crop.height)
-            .use_alpha(false);
-        self.resizer.resize(&source, &mut scaled, &options).is_ok()
-    }
-}
-
-/// The pixels of the frame that `wanted` shows, and the region of the display in its points,
-/// or `None` for all of it.
-fn crop(wanted: &Wanted, format: Format) -> (Crop, Option<Region>) {
-    let (width, height) = (f64::from(format.width), f64::from(format.height));
-    let whole = Crop {
-        left: 0.0,
-        top: 0.0,
-        width,
-        height,
-    };
-    let Some(region) = wanted.region else {
-        return (whole, None);
-    };
-    let (across, down) = (
-        width / wanted.logical.0.max(1.0),
-        height / wanted.logical.1.max(1.0),
-    );
-    let left = (region.x * across).clamp(0.0, width - 1.0);
-    let top = (region.y * down).clamp(0.0, height - 1.0);
-    let crop = Crop {
-        left,
-        top,
-        width: (region.width * across).clamp(1.0, width - left),
-        height: (region.height * down).clamp(1.0, height - top),
-    };
-    let shows_all = crop.left < WHOLE
-        && crop.top < WHOLE
-        && (crop.width - width).abs() < WHOLE
-        && (crop.height - height).abs() < WHOLE;
-    if shows_all {
-        (whole, None)
-    } else {
-        (crop, Some(region))
+    /// The pixels of the frame that the host wants, and the region of the display in its points,
+    /// or `None` for all of it.
+    fn crop(&self, format: Format) -> (Crop, Option<Region>) {
+        frames::crop(
+            self.wanted.region,
+            self.wanted.logical,
+            (f64::from(format.width), f64::from(format.height)),
+        )
     }
 }
 
@@ -869,8 +826,8 @@ fn bitmap<'m>(
         || height == 0
         || stride < row
         || start.checked_add(length)? > size
-        || i32::try_from(width).ok()? > LARGEST_POINTER
-        || i32::try_from(height).ok()? > LARGEST_POINTER
+        || width > u32::from(LARGEST_POINTER)
+        || height > u32::from(LARGEST_POINTER)
     {
         return None;
     }
@@ -1047,17 +1004,6 @@ pub(super) fn unpremultiplied(color: u8, alpha: u8) -> u8 {
     u8::try_from(straight).unwrap_or(u8::MAX)
 }
 
-pub(super) fn png(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, width, height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(rgba).ok()?;
-    writer.finish().ok()?;
-    Some(bytes)
-}
-
 /// A format that the helper takes: four bytes a pixel, at most as many frames as viewers show; in
 /// the GPU's memory with `modifier`, else in shared memory.
 fn format(modifier: Option<u64>) -> Option<Vec<u8>> {
@@ -1167,7 +1113,7 @@ fn metas() -> Vec<Vec<u8>> {
         ),
         (
             spa_sys::SPA_META_Cursor,
-            range(cursor(64), cursor(1), cursor(LARGEST_POINTER)),
+            range(cursor(64), cursor(1), cursor(i32::from(LARGEST_POINTER))),
         ),
     ]
     .into_iter()

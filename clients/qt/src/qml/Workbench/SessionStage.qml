@@ -300,7 +300,7 @@ Item {
                             Component {
                                 id: dividerComponent
 
-                                TerminalDivider {
+                                SessionDivider {
                                     enabled: root.interactionEnabled
                                     dividerId: layoutEntry.stableId
                                     orientation: layoutEntry.orientation

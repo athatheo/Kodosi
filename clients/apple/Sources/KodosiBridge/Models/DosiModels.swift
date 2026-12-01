@@ -71,12 +71,16 @@ public struct DosiItem: Decodable, Equatable, Sendable, Identifiable {
     public let turn: String
     public let at: Int64
     public let body: DosiBody
+    /// The computer whose Dosi took the item's turn, when it is another computer than this one: a
+    /// path in the item names a file of that computer.
+    public let computer: String?
 
-    public init(id: String, turn: String, at: Int64, body: DosiBody) {
+    public init(id: String, turn: String, at: Int64, body: DosiBody, computer: String? = nil) {
         self.id = id
         self.turn = turn
         self.at = at
         self.body = body
+        self.computer = computer
     }
 
     public var date: Date {

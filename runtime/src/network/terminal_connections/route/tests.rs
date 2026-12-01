@@ -292,6 +292,7 @@ async fn the_service_ends_the_route_by_its_relay_pipe_while_the_messages_go_stra
         .send(Err(Error::Backend {
             status: 403,
             message: text!("This session is not shared with you."),
+            limit: None,
         }))
         .unwrap();
     assert!(matches!(

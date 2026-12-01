@@ -129,7 +129,7 @@ struct DosiMoreSessions: View {
         .background {
             ZStack {
                 ForEach(sessions) { session in
-                    Color.clear.frame(width: 20, height: 20).fold(.terminal(session.id), at: .slot, tucked: true)
+                    Color.clear.frame(width: 20, height: 20).fold(.session(session.id), at: .slot, tucked: true)
                 }
             }
         }

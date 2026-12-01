@@ -21,7 +21,10 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -61,10 +64,13 @@ import com.kodosi.mobile.ui.InlineMarkdown
 import com.kodosi.mobile.ui.KodosiColors
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LinkOpener
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.appendRun
 import java.net.URI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -74,6 +80,7 @@ import kotlinx.serialization.decodeFromString
  * A block of an agent's words. The runtime reads the agent's Markdown into the same blocks for
  * every app, in the order that the app draws them. Only the fields of the block's [kind] are set.
  */
+@Immutable
 @Serializable
 internal data class ProseBlock(
     val kind: Kind,
@@ -166,6 +173,7 @@ internal data class ProseBlock(
     }
 }
 
+@Immutable
 @Serializable
 internal data class ProseRun(
     val text: String,
@@ -189,9 +197,7 @@ internal val LocalProseShown = staticCompositionLocalOf<List<String>> { emptyLis
 
 @Composable
 internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifier) {
-    val folder = LocalProseFolder.current
-    val shown = LocalProseShown.current
-    val blocks = remember(text, folder, shown) { ProseBlock.of(text, folder, shown) }
+    val blocks = rememberBlocks(text, LocalProseFolder.current, LocalProseShown.current)
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
             ProseRow(block, blocks.getOrNull(index - 1), live && index == blocks.lastIndex)
@@ -200,6 +206,22 @@ internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifie
             TypingCursor(Modifier.padding(top = if (blocks.isEmpty()) 0.dp else BlockSpace).size(6.dp, 14.dp))
         }
     }
+}
+
+/**
+ * The blocks of an agent's words. The first words read at once, and words that change, as an answer that streams, read
+ * again off the main thread while the blocks of their last reading stay.
+ */
+@Composable
+private fun rememberBlocks(text: String, folder: String?, shown: List<String>): List<ProseBlock> {
+    val words = Triple(text, folder, shown)
+    var read by remember { mutableStateOf(words to ProseBlock.of(text, folder, shown)) }
+    LaunchedEffect(words) {
+        if (read.first != words) {
+            read = words to withContext(Dispatchers.Default) { ProseBlock.of(text, folder, shown) }
+        }
+    }
+    return read.second
 }
 
 /** A heading starts a part, the items of a list stay together, and other blocks stand apart. */
@@ -353,21 +375,68 @@ private val cursor = mapOf(
 private fun rememberRuns(runs: List<ProseRun>): AnnotatedString {
     val colors = KodosiTheme.colors
     val links = LocalLinkOpener.current
-    return remember(runs, colors, links) {
+    return remember(runs, colors, links) { buildAnnotatedString { appendRuns(runs, colors, links) } }
+}
+
+/**
+ * An agent's words in a few lines of small text, as the runtime reads them, such as what a helper said: the words of
+ * each block on a line, and each item of a list with its sign.
+ */
+@Composable
+internal fun rememberLines(text: String): AnnotatedString {
+    val blocks = rememberBlocks(text, LocalProseFolder.current, LocalProseShown.current)
+    val colors = KodosiTheme.colors
+    val links = LocalLinkOpener.current
+    return remember(blocks, colors, links) {
         buildAnnotatedString {
-            for (run in runs) {
-                val target = run.link ?: run.file?.let(::fileLink)
-                val words = InlineMarkdown.Run(run.text, run.strong, run.emphasis, run.code, run.struck, target)
-                appendRun(words, colors, links)
+            for (block in blocks) {
+                val runs = when (block.kind) {
+                    ProseBlock.Kind.TEXT, ProseBlock.Kind.HEADING -> block.runs
+
+                    ProseBlock.Kind.CODE -> listOf(ProseRun(block.text, code = true))
+
+                    ProseBlock.Kind.TABLE -> (listOf(block.header) + block.rows).flatMapIndexed { index, row ->
+                        val cells = row.flatMapIndexed { at, cell ->
+                            if (at == 0) cell else listOf(ProseRun(", ")) + cell
+                        }
+                        if (index == 0) cells else listOf(ProseRun("\n")) + cells
+                    }
+
+                    ProseBlock.Kind.RULE -> emptyList()
+                }
+                if (runs.all { it.text.isEmpty() }) continue
+                if (length > 0) append('\n')
+                when (block.mark) {
+                    ProseBlock.Mark.NUMBER -> append("${block.number}. ")
+                    ProseBlock.Mark.DONE -> append("\u2713 ")
+                    ProseBlock.Mark.BULLET, ProseBlock.Mark.TODO -> append("\u2022 ")
+                    null -> Unit
+                }
+                appendRuns(runs, colors, links)
             }
         }
     }
 }
 
-/** The link opener takes a file of the terminal's computer as a `file:` link, with `~` for the person's home. */
-private fun fileLink(path: String): String? = when {
-    path.startsWith("~/") -> "file:$path"
+private fun AnnotatedString.Builder.appendRuns(runs: List<ProseRun>, colors: KodosiColors, links: LinkOpener) {
+    for (run in runs) {
+        val target = run.link ?: run.file?.let(::fileLink)
+        appendRun(InlineMarkdown.Run(run.text, run.strong, run.emphasis, run.code, run.struck, target), colors, links)
+    }
+}
+
+/**
+ * The link opener takes a file of the session's computer as a `file:` link, also from the drive of a Windows computer,
+ * and a path from its home as written, as only the runtime knows the home of the session's computer.
+ */
+internal fun fileLink(path: String): String? = when {
+    path.startsWith("~/") -> path
+
     path.startsWith("/") -> URI("file", null, path, null).toString()
+
+    path.length > 2 && path[0].lowercaseChar() in 'a'..'z' && path[1] == ':' && path[2] in "\\/" ->
+        URI("file", "", "/" + path.replace('\\', '/'), null).toString()
+
     else -> null
 }
 

@@ -2,6 +2,7 @@
 #include "app/AppActivation.hpp"
 #include "presentation/CanvasModel.hpp"
 #include "presentation/SessionCatalogModel.hpp"
+#include <QDebug>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QJsonDocument>
@@ -38,9 +39,19 @@ QJsonObject stepped(const QJsonObject& stage, const QJsonObject& action)
         reply.resize(static_cast<qsizetype>(length));
         length = run();
     }
-    if (length < 0 || length > reply.size())
+    if (length < 0 || length > reply.size()) {
+        qWarning().noquote() << QStringLiteral("The stage could not take the step %1: error %2")
+                                    .arg(action[QStringLiteral("type")].toString())
+                                    .arg(length);
         return {};
+    }
     return QJsonDocument::fromJson(reply.first(static_cast<qsizetype>(length))).object();
+}
+
+bool holds(const QJsonArray& effects, QLatin1StringView type)
+{
+    return std::ranges::any_of(
+        effects, [type](const auto& effect) { return effect[QStringLiteral("type")].toString() == type; });
 }
 
 QStringList named(const QJsonArray& effects, QLatin1StringView type)
@@ -170,8 +181,8 @@ bool DesktopStateModel::stageSession(const QString& id, bool revealStage)
         return false;
     const auto effects = step(showing(id));
     if (!m_staged.contains(id)) {
-        m_error = tr("Six sessions are open. Minimize one to open another.");
-        emit lastErrorChanged();
+        if (holds(effects, QLatin1StringView("full")))
+            reportFullStage();
         return false;
     }
     for (const auto& leaving : named(effects, QLatin1StringView("madeRoom")))
@@ -182,9 +193,19 @@ bool DesktopStateModel::stageSession(const QString& id, bool revealStage)
 }
 bool DesktopStateModel::hasRoom(const QString& id) const
 {
-    const auto effects = stepped(m_stage, showing(id))[QStringLiteral("effects")].toArray();
-    return std::ranges::none_of(
-        effects, [](const auto& effect) { return effect[QStringLiteral("type")].toString() == QLatin1StringView("full"); });
+    return !holds(stepped(m_stage, showing(id))[QStringLiteral("effects")].toArray(), QLatin1StringView("full"));
+}
+bool DesktopStateModel::roomFor(const QString& id)
+{
+    if (hasRoom(id))
+        return true;
+    reportFullStage();
+    return false;
+}
+void DesktopStateModel::reportFullStage()
+{
+    m_error = tr("Six sessions are open. Minimize one to open another.");
+    emit lastErrorChanged();
 }
 bool DesktopStateModel::selectSession(const QString& id)
 {
@@ -193,6 +214,13 @@ bool DesktopStateModel::selectSession(const QString& id)
     step(act(QLatin1StringView("select"), id));
     clearError();
     return true;
+}
+void DesktopStateModel::selectAdjacentSession(int offset)
+{
+    auto action = act(QLatin1StringView("step"));
+    action.insert(QStringLiteral("offset"), offset);
+    step(action);
+    clearError();
 }
 void DesktopStateModel::openCanvas(const QString& id, const QString& section)
 {
@@ -397,6 +425,10 @@ void DesktopStateModel::togglePin(const QString& id)
     action.insert(QStringLiteral("origin"), origin(id));
     step(action);
 }
+void DesktopStateModel::arrangePins(const QStringList& ids)
+{
+    step({ { QStringLiteral("type"), QStringLiteral("arrangePins") }, { QStringLiteral("ids"), QJsonArray::fromStringList(ids) } });
+}
 bool DesktopStateModel::moveStaged(const QString& id, const QString& target)
 {
     if (id == target || !m_staged.contains(id) || !m_staged.contains(target))
@@ -506,16 +538,24 @@ void DesktopStateModel::bringToFront(const QString& activationToken)
         m_window->requestActivate();
     });
 }
-// Unlike bringToFront, this leaves the keyboard where the person types: a window closed to the tray
-// shows again, a minimized one stays minimized, and the desktop marks the window, for example with
-// a taskbar entry that flashes until the person turns to it.
+// Unlike bringToFront, this neither takes the keyboard nor covers the window where the person works:
+// a window closed to the tray shows again, a minimized one stays minimized, and the desktop marks the
+// window, for example with a taskbar entry that flashes until the person turns to it.
 void DesktopStateModel::askForAttention()
 {
     if (!m_window)
         return;
     m_window->setVisible(true);
-    m_window->raise();
     m_window->alert(0);
+}
+// The kodosi command asks to show a session or a project, often for an agent, so the window takes the
+// keyboard only while the person uses Kodosi.
+void DesktopStateModel::answerShowRequest()
+{
+    if (QGuiApplication::applicationState() == Qt::ApplicationActive)
+        bringToFront();
+    else
+        askForAttention();
 }
 void DesktopStateModel::saveWindow()
 {

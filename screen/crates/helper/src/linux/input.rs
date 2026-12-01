@@ -25,6 +25,7 @@ use super::{
     keys,
     session::Event,
 };
+use crate::common::{is_modifier, single, typed};
 
 const LEFT_BUTTON: u32 = 0x110;
 const RIGHT_BUTTON: u32 = 0x111;
@@ -284,7 +285,8 @@ impl Played {
     )]
     fn point(&mut self, x: f64, y: f64) {
         let at = (x as f32, y as f32);
-        if self.at == Some(at) {
+        // The person at the computer may have moved the pointer since the helper put it there.
+        if self.at == Some(at) && self.hand.showed((x, y)) {
             return;
         }
         // A desktop may give each display an absolute pointer of its own.
@@ -349,7 +351,7 @@ impl Played {
     /// means the same with the computer's own layout, and by the key's place when the layout has
     /// no such character. Other keys type the text that they typed on the viewer's keyboard.
     fn key(&mut self, down: bool, character: &str, code: &str, text: Option<&str>, modifiers: u8) {
-        let shortcut = modifiers & (CONTROL | META) != 0 && !keys::is_modifier(code);
+        let shortcut = modifiers & (CONTROL | META) != 0 && !is_modifier(code);
         if !down {
             if let Some(key) = self.held.remove(code) {
                 self.press(key, false);
@@ -372,7 +374,7 @@ impl Played {
         if let Some(repeated) = self.held.insert(code.to_owned(), key) {
             self.press(repeated, false);
         }
-        if keys::is_modifier(code) {
+        if is_modifier(code) {
             self.press(key, true);
         } else {
             self.holding(modifiers, |hands| hands.press(key, true));
@@ -513,16 +515,6 @@ fn holds(region: &reis::event::Region, x: f64, y: f64) -> bool {
     let (left, top) = (f64::from(region.x), f64::from(region.y));
     (left..left + f64::from(region.width)).contains(&x)
         && (top..top + f64::from(region.height)).contains(&y)
-}
-
-/// Text that a key types, rather than a control character such as Enter's.
-pub(super) fn typed(text: &str) -> bool {
-    !text.is_empty() && !text.chars().any(char::is_control)
-}
-
-pub(super) fn single(text: &str) -> Option<char> {
-    let mut characters = text.chars();
-    characters.next().filter(|_| characters.next().is_none())
 }
 
 /// libei's time: microseconds of the monotonic clock.

@@ -182,6 +182,16 @@ public sealed partial class ProjectService
         connections.Notify([userId], "projectContent", id);
     }
 
+    public async Task MarkUnreadAsync(Guid id, Guid userId, bool unread, CancellationToken ct)
+    {
+        RefuseHidden(await RequireMemberAsync(id, userId, ct));
+        var changed = unread
+            ? await db.Database.ExecuteSqlAsync(
+                $"INSERT INTO unread_conversations (\"ProjectId\", \"UserId\") VALUES ({id}, {userId}) ON CONFLICT DO NOTHING", ct)
+            : await db.UnreadConversations.Where(x => x.ProjectId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
+        if (changed > 0) connections.Notify([userId], "projects", id);
+    }
+
     private static object ItemDto(ProjectItem item) => new
     { item.Id, item.Kind, item.Version, item.Sequence, item.Position, item.KeyVersion, item.UserId, item.DeviceId, item.CreatedAt,
         body = Convert.ToBase64String(item.Body), signature = Convert.ToBase64String(item.Signature) };
@@ -247,7 +257,7 @@ public sealed partial class ProjectService
                 .Where(x => x.ProjectId == project.Id && x.Kind == "message" && x.Position > after).OrderBy(x => x.Position).Take(64)
                 .Select(x => new { x.Id, x.Position, Size = (long)x.Body.Length + x.Signature.Length }).ToListAsync(ct);
             if (oldest.Count == 0)
-                throw ApiException.Forbidden("This project is full, because its tasks and repositories use all of its space. Make a new project to continue.");
+                throw ApiException.OverLimit("project-data", most, "This project is full, because its tasks and repositories use all of its space. Make a new project to continue.");
             foreach (var message in oldest.TakeWhile(_ => freed < excess))
             {
                 removed.Add(message.Id); freed += message.Size; after = message.Position;

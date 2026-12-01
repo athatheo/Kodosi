@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -36,7 +37,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,9 +49,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -470,6 +475,7 @@ fun CheckRow(
 fun KodosiCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     radius: Dp = Radius.lg,
     content: @Composable () -> Unit
 ) {
@@ -505,13 +511,53 @@ fun KodosiCard(
                 if (onClick == null) {
                     Modifier
                 } else {
-                    Modifier.clickable(
+                    Modifier.combinedClickable(
                         interaction,
                         indication = null,
                         role = Role.Button,
+                        onLongClick = onLongClick,
                         onClick = onClick
                     )
                 }
             )
     ) { content() }
+}
+
+@Composable
+fun UnreadMarkCard(
+    unread: Boolean,
+    markUnread: ((unread: Boolean) -> Unit)?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    radius: Dp = Radius.lg,
+    content: @Composable () -> Unit
+) {
+    if (markUnread == null) {
+        KodosiCard(modifier, onClick, radius = radius, content = content)
+        return
+    }
+    var marking by remember { mutableStateOf(false) }
+    val label = stringResource(if (unread) R.string.mark_read else R.string.mark_unread)
+    val mark = { markUnread(!unread) }
+    KodosiCard(
+        modifier.semantics {
+            customActions = listOf(
+                CustomAccessibilityAction(label) {
+                    mark()
+                    true
+                }
+            )
+        },
+        onClick,
+        onLongClick = { marking = true },
+        radius = radius
+    ) {
+        content()
+        KodosiMenu(marking, { marking = false }) {
+            KodosiMenuItem(text = { Text(label) }, onClick = {
+                marking = false
+                mark()
+            })
+        }
+    }
 }

@@ -160,6 +160,11 @@ pub enum Action {
         #[serde(default)]
         origin: Origin,
     },
+    /// The person puts the pinned sessions that the sidebar shows in this order. They count as
+    /// the newest pins, so pins that it does not show are the first to go when there are too many.
+    ArrangePins {
+        ids: Vec<String>,
+    },
     /// The person drops the tile of a session on the tile of another.
     Move {
         id: String,
@@ -263,6 +268,7 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
                 stage.pins.push(id);
             }
         }
+        Action::ArrangePins { ids } => stage.arrange_pins(&ids),
         Action::Move { id, target } => stage.move_tile(&id, &target),
         Action::Closing { id } => {
             stage.closing.insert(id);
@@ -460,6 +466,17 @@ impl Stage {
                 }
             }
         }
+    }
+
+    fn arrange_pins(&mut self, ids: &[String]) {
+        let mut arranged = Vec::new();
+        for id in ids {
+            if self.pins.contains(id) && !arranged.contains(id) {
+                arranged.push(id.clone());
+            }
+        }
+        self.pins.retain(|pin| !arranged.contains(pin));
+        self.pins.extend(arranged);
     }
 
     fn move_tile(&mut self, id: &str, target: &str) {

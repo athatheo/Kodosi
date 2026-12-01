@@ -8,21 +8,21 @@ struct SessionsHome: View {
     @Environment(\.openRoute) private var openRoute
     @State private var query = ""
     @State private var prompt: SessionPrompt?
-    @State private var newTerminal: NewSessionRequest?
+    @State private var newSession: NewSessionRequest?
 
     private var store: SessionStore {
-        model.terminals
+        model.sessions
     }
 
     var body: some View {
-        let sessions = SessionCatalog.matching(store.sessions.filter { !$0.hidden }, query: query)
+        let sessions = SessionCatalog.matching(store.entries.filter { !$0.hidden }, query: query)
         let computers = SessionComputerGroup.groups(sessions)
         let online = model.account.computers.map(\.deviceId)
         let placeholder = Placeholder(isEmpty: sessions.isEmpty, listed: store.loaded && store.listed, searching: !query.isEmpty)
         List {
             ForEach(computers) { computer in
                 let power = computer.computerId.flatMap { model.power.computers[$0] }
-                ComputerHeader(group: computer, newTerminal: starting(SessionCatalog.newTerminal(on: computer, online: online)),
+                ComputerHeader(group: computer, newSession: starting(SessionCatalog.newSession(on: computer, online: online)),
                                power: power, open: power.map { power in { openRoute(ComputerRoute(deviceId: power.deviceId)) } })
                 {
                     if let id = computer.computerId {
@@ -32,7 +32,7 @@ struct SessionsHome: View {
                 .cardRow(top: computer.id == computers.first?.id ? 4 : 18, bottom: 0)
                 ForEach(computer.folders) { folder in
                     if folder.directory != nil {
-                        FolderHeader(folder: folder, newTerminal: starting(SessionCatalog.newTerminal(in: folder, online: online)))
+                        FolderHeader(folder: folder, newSession: starting(SessionCatalog.newSession(in: folder, online: online)))
                             .cardRow(top: folder.id == computer.folders.first?.id ? 0 : 6, bottom: 0, indent: Self.folderIndent)
                     }
                     ForEach(folder.sessions) { session in
@@ -53,7 +53,7 @@ struct SessionsHome: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 IconButton(title: "New session", symbol: .add, identifier: "terminals.new", size: 32) {
-                    newTerminal = NewSessionRequest()
+                    newSession = NewSessionRequest()
                 }
             }
             .sharedBackgroundVisibility(.hidden)
@@ -66,8 +66,8 @@ struct SessionsHome: View {
         .navigationDestination(for: ComputerRoute.self) { route in
             ComputerDetailView(deviceId: route.deviceId)
         }
-        .terminalPrompts($prompt)
-        .newTerminalSheet($newTerminal)
+        .sessionPrompts($prompt)
+        .newSessionSheet($newSession)
         .sensoryFeedback(.impact(weight: .medium), trigger: store.listed ? store.needsYou.map(\.id) : nil) { old, new in
             arrived(old, new)
         }
@@ -80,7 +80,7 @@ struct SessionsHome: View {
     private static let folderIndent: CGFloat = 8
 
     private func starting(_ request: NewSessionRequest?) -> (() -> Void)? {
-        request.map { request in { newTerminal = request } }
+        request.map { request in { newSession = request } }
     }
 
     private func arrived(_ old: [String]?, _ new: [String]?) -> Bool {
@@ -89,7 +89,7 @@ struct SessionsHome: View {
     }
 
     private var finished: [String] {
-        store.sessions.filter { $0.waiting == .done && $0.attention }.map(\.id)
+        store.entries.filter { $0.waiting == .done && $0.attention }.map(\.id)
     }
 
     private func row(_ session: RuntimeSession, indent: CGFloat) -> some View {
@@ -125,6 +125,11 @@ struct SessionsHome: View {
 
     @ContentBuilder
     private func actions(for session: RuntimeSession) -> some View {
+        if session.unseen {
+            Button("Mark as read", icon: .answered) { store.markUnread(session, false) }
+        } else {
+            Button("Mark as unread", icon: .appBadge) { store.markUnread(session, true) }
+        }
         if session.isOwner {
             Button("Rename", icon: .edit) { prompt = .rename(session) }
         }
@@ -170,7 +175,7 @@ struct SessionsHome: View {
 private struct ComputerHeader: View {
     @Environment(\.theme) private var theme
     let group: SessionComputerGroup
-    let newTerminal: (() -> Void)?
+    let newSession: (() -> Void)?
     let power: ComputerPower?
     let open: (() -> Void)?
     let wake: () -> Void
@@ -198,10 +203,10 @@ private struct ComputerHeader: View {
                     .accessibilityLabel(Text("Wake \(group.title)"))
                     .accessibilityIdentifier("terminals.group.wake.\(AccessibilityIdentifier.token(group.id))")
             }
-            if let newTerminal {
+            if let newSession {
                 IconButton(
                     title: "New session", symbol: .add, identifier: "terminals.group.new.\(AccessibilityIdentifier.token(group.id))", size: 28,
-                    action: newTerminal,
+                    action: newSession,
                 )
                 .accessibilityValue(Text(verbatim: group.title))
             }
@@ -231,7 +236,7 @@ private struct ComputerHeader: View {
 private struct FolderHeader: View {
     @Environment(\.theme) private var theme
     let folder: SessionFolderGroup
-    let newTerminal: (() -> Void)?
+    let newSession: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -248,15 +253,15 @@ private struct FolderHeader: View {
         .frame(minHeight: 30)
         .contentShape(Rectangle())
         .contextMenu {
-            if let newTerminal {
-                Button("New session here", icon: .add, action: newTerminal)
+            if let newSession {
+                Button("New session here", icon: .add, action: newSession)
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityActions {
-            if let newTerminal {
-                Button("New session here", action: newTerminal)
+            if let newSession {
+                Button("New session here", action: newSession)
             }
         }
         .accessibilityIdentifier("terminals.folder.\(AccessibilityIdentifier.token(folder.id))")

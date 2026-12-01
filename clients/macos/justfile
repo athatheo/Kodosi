@@ -21,10 +21,12 @@ xcode-gen: tools-install
     mkdir -p build
     KODOSI_VERSION="{{ version }}" KODOSI_MACOS_DEPLOYMENT_TARGET="$(cat Config/macOSDeploymentTarget)" "{{ xcodegen }}" generate --quiet --use-cache --cache-path build/xcodegen.cache
 
-# Test the shared Swift package in clients/apple.
+# Test the shared Swift package in clients/apple and the terminal view in terminal/ghostty.
 apple-test:
     swift test \
         --package-path ../apple
+    swift test \
+        --package-path ../../terminal/ghostty
 
 # Lint Swift sources for the Mac app and shared Apple package.
 lint: tools-install
@@ -35,7 +37,7 @@ lint: tools-install
 format: tools-install
     "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift
 
-# Test the shared Swift package and the Mac app.
+# Test the shared Swift packages and the Mac app.
 test: xcode-gen apple-test
     xcodebuild -project KodosiDesktop.xcodeproj \
         -scheme KodosiDesktop \
@@ -80,8 +82,9 @@ working-tree-build: xcode-gen
 deployment-targets-check:
     ../apple/scripts/verify-deployment-targets.py
 
-# Lint and test the Mac app, and check translations.
+# Lint and test the Mac app, and check its icons and translations.
 check: lint deployment-targets-check test
+    python3 ../apple/scripts/generate-icons.py --check
     python3 ../apple/scripts/sync-string-catalogs.py --check
     python3 ../../scripts/check-translations.py
 

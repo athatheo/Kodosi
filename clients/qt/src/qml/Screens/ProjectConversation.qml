@@ -65,7 +65,7 @@ Item {
             Layout.leftMargin: 16
             Layout.rightMargin: 10
 
-            PlainLabel { text: qsTr("Conversation"); font.weight: Font.DemiBold; Layout.fillWidth: true }
+            PlainLabel { text: qsTr("Chat"); font.weight: Font.DemiBold; Layout.fillWidth: true }
             KButton {
                 compact: true
                 variant: KButton.Ghost
@@ -119,7 +119,7 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width - 48
                 visible: !root.content.projectId && !!root.presentation.failure
-                title: qsTr("The conversation did not load")
+                title: qsTr("The chat did not load")
                 KButton { text: qsTr("Try again"); variant: KButton.Primary; onClicked: Models.Projects.act({ type: "read" }) }
             }
             ColumnLayout {
@@ -139,7 +139,7 @@ Item {
                     model: [
                         { icon: "terminal", tint: "#d97757", text: qsTr("Add a session. Everyone here can use it.") },
                         { icon: "agent", tint: "#8660d9", text: qsTr("Bring an agent. It reads and writes here.") },
-                        { icon: "at", tint: "#4f9bb0", text: qsTr("Type @ to mention a person or a session.") }
+                        { icon: "at", tint: KodosiTheme.tileTeal, text: qsTr("Type @ to mention a person or a session.") }
                     ]
                     delegate: RowLayout {
                         id: step

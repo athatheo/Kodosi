@@ -36,11 +36,17 @@ pub(crate) struct Worktree {
     base: String,
 }
 
+/// The folder of the Git repository that holds `directory`.
 #[cfg(feature = "host")]
-pub(crate) fn is_repository(directory: &Path) -> bool {
+pub(crate) fn repository(directory: &Path) -> Option<&Path> {
     directory
         .ancestors()
-        .any(|folder| folder.join(".git").exists())
+        .find(|folder| folder.join(".git").exists())
+}
+
+#[cfg(feature = "host")]
+pub(crate) fn is_repository(directory: &Path) -> bool {
+    repository(directory).is_some()
 }
 
 pub(crate) fn branch_name(name: &str) -> Result<()> {

@@ -11,12 +11,28 @@ public final class SessionChat {
     public private(set) var failure: String?
     /// Locally submitted answers by ask ID, until their ask is gone or a fresh snapshot arrives.
     public private(set) var answers: [String: ChatAnswer] = [:]
-    public var draft = ""
+    public var draft = "" {
+        didSet {
+            if draft != oldValue {
+                draftMessage = nil
+            }
+        }
+    }
+
     /// Counts the words that came into the draft from outside its field, which then takes the focus.
     public var drafted = 0
     /// The pictures that go with the next message.
-    public private(set) var pictures: [ChatDraftPicture] = []
-    /// Why the last picture that the person added did not join them.
+    public private(set) var pictures: [ChatDraftPicture] = [] {
+        didSet {
+            draftMessage = nil
+        }
+    }
+
+    /// The pictures that get ready for the next message, which Send waits for.
+    public private(set) var preparing = 0
+    /// The runtime does not have the message that the person sent yet.
+    public private(set) var sending = false
+    /// Why the last picture that the person added did not join them, or the message did not go.
     public private(set) var refusal: ChatDraftPicture.Refusal?
 
     @ObservationIgnored private let store: CanvasStore
@@ -25,6 +41,12 @@ public final class SessionChat {
     @ObservationIgnored private var watchers = 0
     /// Ignores incremental updates until the host sends a full snapshot after each pipe open.
     @ObservationIgnored private var awaitsSnapshot = true
+    /// The picture that got ready last. One picture gets ready at a time, in the order that the
+    /// person gave them, so that a few large photos never take much memory at once.
+    @ObservationIgnored private var readying: Task<Void, Never>?
+    /// The id of the message that the draft makes. It stays while the person sends the same draft
+    /// again, so that a chat that took the message already takes it once.
+    @ObservationIgnored private var draftMessage: String?
 
     init(store: CanvasStore, session: String) {
         self.store = store
@@ -149,37 +171,68 @@ public final class SessionChat {
     }
 
     /// Submitting text while a prompt is pending denies the prompt with that text as feedback so
-    /// the agent adjusts and continues; the pictures wait for the next message.
-    public func submit() {
+    /// the agent adjusts and continues; the pictures wait for the next message. A message waits for
+    /// its pictures to get ready, and keeps its words and pictures until the runtime has it.
+    @discardableResult
+    public func submit() -> Bool {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canWrite else { return }
+        guard canWrite else { return false }
         if let question {
-            guard !text.isEmpty else { return }
+            guard !text.isEmpty else { return false }
             draft = ""
             answer(question, .deny(text))
-        } else if !text.isEmpty || !pictures.isEmpty {
-            draft = ""
-            request(.send(text, pictures: pictures.map(\.data)))
-            pictures = []
-            refusal = nil
+            return true
         }
+        guard !text.isEmpty || !pictures.isEmpty, preparing == 0, !sending, let link else { return false }
+        let typed = draft
+        let sent = pictures
+        let message = draftMessage ?? UUIDv7.generate()
+        draftMessage = message
+        sending = true
+        refusal = nil
+        Task {
+            defer { sending = false }
+            do {
+                try await link.sendMessage(message, text, pictures: sent.map(\.data))
+                if draft.hasPrefix(typed) {
+                    draft = String(draft.dropFirst(typed.count).drop(while: \.isWhitespace))
+                }
+                pictures.removeAll { picture in sent.contains(picture) }
+                draftMessage = nil
+            } catch {
+                refusal = .unsent(error.localizedDescription)
+            }
+        }
+        return true
     }
 
-    /// Adds a picture to the next message: PNG, JPEG, GIF or WebP bytes, which together stay within
-    /// what one message takes. `nil` bytes are a picture that could not be read.
-    public func attach(_ data: Data?) {
-        guard let data, ChatDraftPicture.isPicture(data) else {
-            refusal = .unreadable
-            return
-        }
-        guard pictures.count < ChatDraftPicture.most,
-              pictures.reduce(data.count, { $0 + $1.data.count }) <= ChatDraftPicture.mostBytes
-        else {
+    /// Adds the picture that `load` gives to the next message once it is ready for an agent, if the
+    /// message still takes it then. `load` gives `nil` for a picture that cannot be read.
+    public func attach(_ load: @escaping @Sendable @concurrent () async throws -> Data?) {
+        guard pictures.count + preparing < ChatDraftPicture.most else {
             refusal = .full
             return
         }
-        pictures.append(ChatDraftPicture(data: data))
+        preparing += 1
         refusal = nil
+        let earlier = readying
+        readying = Task {
+            let data = try? await load()
+            await earlier?.value
+            let ready = await ChatDraftPicture.ready(data)
+            preparing -= 1
+            guard let ready else {
+                refusal = .unreadable
+                return
+            }
+            guard pictures.count < ChatDraftPicture.most,
+                  pictures.reduce(ready.data.count, { $0 + $1.data.count }) <= ChatDraftPicture.mostBytes
+            else {
+                refusal = .full
+                return
+            }
+            pictures.append(ready)
+        }
     }
 
     public func remove(_ picture: ChatDraftPicture) {

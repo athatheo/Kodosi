@@ -8,6 +8,7 @@
 #include <QGuiApplication>
 #include <QClipboard>
 #include <algorithm>
+#include <utility>
 
 namespace kodosi {
 ProjectsModel::ProjectsModel(Workspace& workspace, SessionCatalogModel& sessions)
@@ -16,7 +17,12 @@ ProjectsModel::ProjectsModel(Workspace& workspace, SessionCatalogModel& sessions
     , m_sessions(sessions)
 {
     connect(&sessions, &SessionCatalogModel::authorityStateChanged, this, &ProjectsModel::selectionChanged);
-    connect(&workspace.m_desktop, &DesktopStateModel::activeViewChanged, this, &ProjectsModel::readWatched);
+    // Queued, because a switch to the projects comes before the opening of the chosen project, and
+    // the project chosen before must not count as read in between.
+    connect(&workspace.m_desktop, &DesktopStateModel::activeViewChanged, this, &ProjectsModel::readWatched,
+        Qt::QueuedConnection);
+    // Leaving the app ends a look, so that coming back starts a new one.
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, &ProjectsModel::readWatched);
 }
 
 bool ProjectsModel::watching(const QString& projectId) const
@@ -29,22 +35,24 @@ bool ProjectsModel::watching(const QString& projectId) const
 
 void ProjectsModel::readWatched()
 {
-    see(m_selectedId);
+    const auto before = std::exchange(m_reading, watching(m_selectedId) ? m_selectedId : QString {});
+    see(m_selectedId, m_reading != before);
     seeSection();
 }
 
-void ProjectsModel::see(const QString& projectId)
+void ProjectsModel::see(const QString& projectId, bool startedReading)
 {
     if (!watching(projectId))
         return;
     quint64 latest = 0;
     for (const auto& value : m_contents.value(projectId).value(QStringLiteral("messages")).toList())
         latest = std::max(latest, value.toMap().value(QStringLiteral("position")).toULongLong());
-    if (latest == 0 || (latest <= m_seen.value(projectId) && !unreadProjects().contains(projectId)))
+    if (latest <= m_seen.value(projectId) && !(startedReading && unreadProjects().contains(projectId)))
         return;
-    m_seen.insert(projectId, latest);
-    m_workspace.sendUntracked(QStringLiteral("project.seen"),
-        { { QStringLiteral("projectId"), projectId }, { QStringLiteral("position"), static_cast<qint64>(latest) } });
+    if (m_workspace.sendUntracked(QStringLiteral("project.seen"),
+            { { QStringLiteral("projectId"), projectId }, { QStringLiteral("position"), static_cast<qint64>(latest) },
+                { QStringLiteral("looking"), startedReading } }))
+        m_seen.insert(projectId, latest);
 }
 
 QStringList ProjectsModel::unreadProjects() const
@@ -171,6 +179,14 @@ void ProjectsModel::declineInvitation(const QString& id)
     m_workspace.sendTracked(Workspace::PendingDomain::Project,
         QStringLiteral("project.invitation.reject"),
         { { QStringLiteral("invitationId"), id } });
+}
+
+void ProjectsModel::markUnread(const QString& projectId, bool unread)
+{
+    if (!unread && m_presentations[projectId].remove(QStringLiteral("unread")) > 0 && projectId == m_selectedId)
+        emit presentationChanged();
+    m_workspace.sendUntracked(QStringLiteral("project.unread"),
+        { { QStringLiteral("projectId"), projectId }, { QStringLiteral("unread"), unread } });
 }
 
 void ProjectsModel::act(const QVariantMap& action)
@@ -337,7 +353,7 @@ void ProjectsModel::applyContent(const QJsonObject& content)
         if (view != before)
             emit presentationChanged();
     }
-    see(projectId);
+    see(projectId, false);
 }
 
 void ProjectsModel::seeSection()
@@ -360,6 +376,7 @@ void ProjectsModel::reset()
     m_members.clear();
     m_selectedId.clear(); m_content.clear(); m_contents.clear(); m_presentations.clear(); m_issueRepository.clear(); m_issues.clear(); m_issuesByRepository.clear(); m_repositoryChoices.clear(); emit contentChanged(); emit presentationChanged(); emit repositoryChoicesChanged();
     m_seen.clear();
+    m_reading.clear();
     m_catalogTruncated = false;
     if (m_workspace.m_desktop.activeView() == DesktopStateModel::Projects)
         m_workspace.m_desktop.setActiveView(DesktopStateModel::Sessions);

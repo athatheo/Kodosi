@@ -505,6 +505,21 @@ fn a_pin_follows_the_restart_of_its_session_and_the_last_32_pins_are_saved() {
 }
 
 #[test]
+fn the_pins_keep_the_order_that_the_person_put_them_in_and_those_not_shown_go_first() {
+    let mut app = App::new();
+    app.account(&Saved::default());
+    for number in 0..MOST_SAVED_PINS {
+        app.act(json!({"type": "pin", "id": format!("gone {number}")}));
+    }
+    for id in ["a", "b"] {
+        app.act(json!({"type": "pin", "id": id}));
+    }
+    app.act(json!({"type": "arrangePins", "ids": ["b", "a", "gone", "b"]}));
+    assert_eq!(app.saved.pins.len(), MOST_SAVED_PINS);
+    assert_eq!(app.saved.pins[MOST_SAVED_PINS - 2..], ["b", "a"]);
+}
+
+#[test]
 fn a_dropped_tile_takes_the_place_of_its_target_and_is_selected() {
     let mut app = grid_of(&["a", "b", "c"]);
     assert_eq!(

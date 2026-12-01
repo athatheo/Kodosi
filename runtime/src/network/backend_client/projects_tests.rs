@@ -1256,6 +1256,15 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
     assert_eq!(later.entries, Vec::new());
     assert_eq!((later.instructions, later.sequence), (Some(standard), 4));
 
+    // The records on this device came from a project that Dosi had before the person started fresh.
+    let earlier = Some(Uuid::now_v7());
+    network
+        .keep_project(dosi::RECORDS, &credentials, earlier)
+        .unwrap();
+    assert!(network.dosi_read(4).await.unwrap().reset);
+    assert_eq!(network.dosi_read(0).await.unwrap().sequence, 4);
+    assert!(!network.dosi_read(4).await.unwrap().reset);
+
     fake.items.lock().unwrap().truncate(1);
     assert!(network.dosi_read(4).await.unwrap().reset);
 

@@ -4,7 +4,10 @@ import com.kodosi.mobile.account.byName
 
 enum class StatusForm { CHANGED, HAND, QUESTION, KEY, DONE, FAILED }
 
-fun RuntimeSession.sign(unseen: Boolean = attention): StatusForm? = when (waitState) {
+/** Its state waits for the person, or they marked it unread. Only the state's attention notifies. */
+val RuntimeSession.unseen: Boolean get() = attention || unread
+
+fun RuntimeSession.sign(unseen: Boolean = this.unseen): StatusForm? = when (waitState) {
     ProgramStatus.State.BLOCKED -> when (programStatus?.kind) {
         ProgramStatus.Kind.QUESTION -> StatusForm.QUESTION
         ProgramStatus.Kind.AUTH -> StatusForm.KEY

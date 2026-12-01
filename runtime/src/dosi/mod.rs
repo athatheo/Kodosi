@@ -128,6 +128,10 @@ pub struct DosiItem {
     pub turn: String,
     pub at: i64,
     pub body: DosiBody,
+    /// The computer whose Dosi took the item's turn, when it is another computer than this one: a
+    /// path in the item names a file of that computer. Each device names it, and a record does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -359,8 +363,7 @@ pub struct DosiLog {
     pub devices: std::collections::BTreeSet<String>,
 }
 
-/// Dosi runs on an agent that one of its adapters speaks to.
 #[cfg(feature = "host")]
 pub(crate) fn runs_on(agent: Agent) -> bool {
-    adapters::Adapter::new(agent).is_some()
+    AGENTS.contains(&agent)
 }
