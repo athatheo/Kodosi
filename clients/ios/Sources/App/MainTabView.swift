@@ -49,7 +49,7 @@ private enum BarKey: Hashable {
 struct MainTabView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.wideLayout) private var wide
     @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
     @State private var key = BarKey.place(.terminals)
     @State private var terminals = NavigationPath()
@@ -61,7 +61,7 @@ struct MainTabView: View {
 
     /// A narrow bar has room for five keys. A wide screen shows each place.
     private var narrow: Bool {
-        sizeClass != .regular
+        !wide
     }
 
     private var keys: [BarKey] {
