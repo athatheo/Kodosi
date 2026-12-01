@@ -82,6 +82,7 @@ public:
     void attachWindow(QWindow* window, std::optional<QSize> sizeOverride = std::nullopt);
     Q_INVOKABLE void bringToFront(const QString& activationToken = {});
     void askForAttention();
+    void answerShowRequest();
     Q_INVOKABLE bool selectSession(const QString& id);
     Q_INVOKABLE void selectAdjacentSession(int offset);
     bool stageSession(const QString& id, bool revealStage = true);

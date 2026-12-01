@@ -534,16 +534,24 @@ void DesktopStateModel::bringToFront(const QString& activationToken)
         m_window->requestActivate();
     });
 }
-// Unlike bringToFront, this leaves the keyboard where the person types: a window closed to the tray
-// shows again, a minimized one stays minimized, and the desktop marks the window, for example with
-// a taskbar entry that flashes until the person turns to it.
+// Unlike bringToFront, this neither takes the keyboard nor covers the window where the person works:
+// a window closed to the tray shows again, a minimized one stays minimized, and the desktop marks the
+// window, for example with a taskbar entry that flashes until the person turns to it.
 void DesktopStateModel::askForAttention()
 {
     if (!m_window)
         return;
     m_window->setVisible(true);
-    m_window->raise();
     m_window->alert(0);
+}
+// The kodosi command asks to show a session or a project, often for an agent, so the window takes the
+// keyboard only while the person uses Kodosi.
+void DesktopStateModel::answerShowRequest()
+{
+    if (QGuiApplication::applicationState() == Qt::ApplicationActive)
+        bringToFront();
+    else
+        askForAttention();
 }
 void DesktopStateModel::saveWindow()
 {

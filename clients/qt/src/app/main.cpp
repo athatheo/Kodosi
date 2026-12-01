@@ -335,7 +335,7 @@ int main(int argc, char* argv[])
         [&](const QString& id, const QString& token) { workspace.sessionActions().openNotified(id, token); });
     QObject::connect(&workspace, &kodosi::Workspace::showRequested, &app, [&](const QString& id) {
         if (workspace.sessionActions().activate(id))
-            desktop.bringToFront();
+            desktop.answerShowRequest();
     });
     QObject::connect(&tray, &kodosi::DesktopTray::openRequested, &app, [&] { desktop.bringToFront(); });
 #ifdef Q_OS_LINUX

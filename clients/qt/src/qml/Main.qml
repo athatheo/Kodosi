@@ -421,7 +421,6 @@ ApplicationWindow {
     }
     Connections {
         function onActivated(sessionId) {
-            Models.DesktopState.bringToFront();
             const currentStage = stageLoader.item as SessionStage;
             if (currentStage) currentStage.scheduleTerminalFocus();
         }
