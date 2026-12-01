@@ -5,6 +5,7 @@ import SwiftUI
 struct SessionTitle: View {
     @Environment(\.theme) private var theme
     let session: RuntimeSession
+    let system: ComputerPower.System?
     let sign: StatusSign.Form?
     let unreachable: Bool
     let rename: (() -> Void)?
@@ -123,12 +124,12 @@ struct SessionTitle: View {
             if let place = session.place {
                 SessionLocation(
                     host: session.kind == .remote ? session.hostLabel : nil,
-                    system: model.power.system(of: session.hostDeviceId),
+                    system: system,
                     glyph: PlaceGlyph.symbol(for: place.kind),
                     name: place.name,
                 )
             } else {
-                SessionLocation(host: session.hostLabel, system: model.power.system(of: session.hostDeviceId), glyph: .folder, name: session.folderName)
+                SessionLocation(host: session.hostLabel, system: system, glyph: .folder, name: session.folderName)
             }
         }
     }

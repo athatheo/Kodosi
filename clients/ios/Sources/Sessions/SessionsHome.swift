@@ -217,7 +217,7 @@ private struct ComputerHeader: View {
 
     private var caption: some View {
         HStack(spacing: 7) {
-            ComputerCaption(title: group.title, system: model.power.system(of: group.computerId), ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away, size: 18,
+            ComputerCaption(title: group.title, system: power?.system, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away, size: 18,
                             style: .subhead)
             Text(group.sessions.count, format: .number)
                 .appTextStyle(.caption)
