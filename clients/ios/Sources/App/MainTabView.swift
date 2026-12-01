@@ -90,7 +90,7 @@ struct MainTabView: View {
         // give way to Sessions, where a copied prompt is going.
         .onChange(of: model.notes.raised) { _, raised in
             if !raised, key == .notes {
-                show(.terminals)
+                show(.sessions)
             }
         }
         .onChange(of: narrow) { _, _ in settle() }
