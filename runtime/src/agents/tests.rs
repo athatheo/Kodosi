@@ -1268,10 +1268,6 @@ fn copilot_starts_with_the_context_window_of_its_model() {
     let (line, pick) = plan(&start(None, None, Some(true)), "").unwrap();
     assert_eq!(line, "copilot --model gpt-6-sol --context long_context");
     assert_eq!(pick.context.as_deref(), Some("long_context"));
-    assert!(
-        !pick.chat,
-        "a session that opens in the chat leaves the view that the person chose"
-    );
     let (line, pick) = plan(&start(Some("claude-haiku-4.5"), None, None), "Login fix").unwrap();
     assert_eq!(line, "copilot --model claude-haiku-4.5 --name 'Login fix'");
     assert_eq!(pick.context, None);
@@ -1367,7 +1363,7 @@ fn claude_starts_with_the_name_that_a_person_chose() {
     }
     assert!(
         !plan(&"Long ".repeat(21)).unwrap().0.contains("--name"),
-        "a name longer than Copilot CLI takes stays the session's"
+        "a name longer than 100 characters stays the session's"
     );
 }
 

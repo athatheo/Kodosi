@@ -943,8 +943,8 @@ impl LocalActor {
         }
     }
 
-    /// Where the agent that reports to the chat works. An agent of the chat waits for its sign-in
-    /// in the terminal, where its own steps ask the person.
+    /// The face that the session opens in while its agent reports to the chat. An agent of the chat
+    /// waits for its sign-in in the terminal, where its own steps ask the person.
     fn face(&self) -> Option<TerminalFace> {
         let face = self.chat_linked.borrow().as_ref()?.face;
         let signs_in = face == TerminalFace::Chat

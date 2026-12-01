@@ -19,11 +19,7 @@ Item {
     readonly property var models: launcher ? launcher.models[agent] || null : null
     readonly property string model: facts.model || ""
     readonly property string modelName: Models.Chats.modelName(model, models || ({}))
-    readonly property var levels: {
-        const offer = models ? models.models || [] : []
-        const allowed = (offer.find(option => option.id === model) || {}).efforts
-        return (models ? models.efforts || [] : []).filter(option => !allowed || allowed.includes(option.id))
-    }
+    readonly property var levels: models ? Models.Launcher.efforts(models, model) : []
     readonly property int level: levels.findIndex(option => option.id === facts.effort)
     readonly property string effortWords: level >= 0 ? Models.DesktopSettings.effortLabel(facts.effort) : facts.effort || ""
     readonly property string modeWords: (facts.mode || "").length > 0 ? facts.modeLabel || "" : ""

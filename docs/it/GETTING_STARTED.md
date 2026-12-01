@@ -54,15 +54,15 @@ Le scorciatoie riprendono quelle predefinite di Ghostty e si possono personalizz
   selettore del modello). Con **Auto**, il controllo di sicurezza proprio dell'agente approva ciò
   che è sicuro e ti chiede conferma per il resto.
 - Sempre in **Altro** puoi regolare la verbosità dell'output per Claude Code, Codex, Copilot CLI e
-  Antigravity CLI (il valore predefinito è **Essenziale**). Poiché Copilot CLI legge la verbosità
-  solo dalle proprie impostazioni salvate, Kodosi aggiorna temporaneamente la configurazione di
-  Copilot mentre Copilot CLI è in esecuzione in modalità Essenziale e la ripristina al termine.
+  Antigravity CLI nel suo terminale (il valore predefinito è **Essenziale**). Poiché Copilot CLI
+  legge la verbosità solo dalle proprie impostazioni salvate, Kodosi aggiorna temporaneamente la
+  configurazione di Copilot mentre Copilot CLI è in esecuzione in modalità Essenziale e la
+  ripristina al termine.
 - Claude Code e Codex supportano una modalità veloce (risposte più rapide a un costo maggiore),
   attivabile accanto ai selettori di modello e livello di ragionamento. Vale solo per quel singolo
   avvio e si disattiva di nuovo al lancio successivo.
-- Per i modelli di Copilot CLI che offrono una finestra di contesto più lunga, sceglila sotto il
-  selettore del livello di ragionamento. Una finestra più lunga spesso costa di più; **Auto**
-  mantiene la scelta di Copilot.
+- Per i modelli di Copilot CLI che offrono una finestra di contesto più lunga, sceglila quando avvii
+  una sessione. Una finestra più lunga spesso costa di più; **Auto** mantiene la scelta di Copilot.
 
 ### Account e modifiche al volo
 
@@ -201,6 +201,10 @@ Puoi rispondere o fermare l'agente direttamente dalla chat; se scrivi un testo p
 l'agente sta ponendo una domanda, gli indichi cosa fare in alternativa. Tutto ciò che fai in chat
 avviene anche nel terminale sottostante.
 
+Su un Mac o su un computer Linux, Antigravity CLI può aprirsi nella chat invece che nella sua app
+nel terminale. Nella chat lavora in una conversazione tutta sua, che si vede solo lì, e accede con
+i suoi passaggi nel terminale.
+
 La prima volta che avvii uno di questi agenti, Kodosi chiede se si apre nel suo terminale o nella
 sua chat. Lascia selezionato **Usalo come predefinito per tutti gli agenti** per mantenere la tua
 risposta. Puoi cambiarla più tardi in **Si apre in** quando avvii una sessione, oppure in
@@ -212,10 +216,6 @@ di inviarle. Il pulsante di copia sotto la risposta che chiude un turno copia qu
 com'è scritta e, su un computer, lo stesso pulsante compare accanto a un tuo messaggio quando ci
 passi sopra con il puntatore. Su un telefono o un tablet, tieni premuto un messaggio qualsiasi,
 anche uno che aspetta ancora l'agente, per copiarlo.
-
-Su un Mac o su un computer Linux, Antigravity CLI può aprirsi nella chat invece che nella sua app
-nel terminale: lo scegli quando lo avvii. Nella chat lavora in una conversazione tutta sua, che si
-vede solo lì, e accede con i suoi passaggi nel terminale.
 
 Nella chat, digita `@` per menzionare un altro dei tuoi agenti in esecuzione, così i due possono
 parlarsi: Kodosi dice all'agente della chat chi è e come scrivergli. Per passare il lavoro di un

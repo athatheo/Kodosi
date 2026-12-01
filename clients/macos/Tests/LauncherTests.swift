@@ -55,6 +55,13 @@ private let catalog: JSONValue = .object([
             "ownChat": .bool(false), "dosi": .bool(true), "accounts": .array([]),
         ]),
         .object([
+            "agent": .string("copilot"), "program": .string("copilot"), "installed": .bool(true), "install": .string(""),
+            "addsAccounts": .bool(true), "reportsUsage": .bool(true), "permissions": .array(["ask", "unrestricted"].map(JSONValue.string)),
+            "outputs": .array(["quiet", "standard"].map(JSONValue.string)), "defaultPermissions": .string("unrestricted"),
+            "defaultOutput": .string("quiet"), "fast": .bool(false), "chat": .bool(true), "ownChat": .bool(false), "dosi": .bool(true),
+            "accounts": .array([.object(["name": .string("default"), "command": .string("copilot"), "identity": .null, "folder": .null])]),
+        ]),
+        .object([
             "agent": .string("antigravity"), "program": .string("agy"), "installed": .bool(false), "install": .string(""),
             "addsAccounts": .bool(false), "reportsUsage": .bool(true),
             "permissions": .array(["ask", "auto", "unrestricted"].map(JSONValue.string)),
@@ -68,18 +75,19 @@ private let catalog: JSONValue = .object([
 private let models: JSONValue = .object([
     "models": .array([
         .object([
-            "id": .string("opus"), "label": .string("Claude Opus 5.5"), "argument": .string("--model opus"), "efforts": .array([.string("high")]),
+            "id": .string("gpt-6.1-sol"), "label": .string("GPT-6.1 Sol"), "argument": .string("--model gpt-6.1-sol"),
+            "efforts": .array([.string("high")]),
             "contexts": .array([
-                .object(["id": .string("default"), "label": .string("200K"), "costsMore": .bool(false)]),
-                .object(["id": .string("long_context"), "label": .string("1M"), "costsMore": .bool(true)]),
+                .object(["id": .string("default"), "label": .string("272K"), "costsMore": .bool(false)]),
+                .object(["id": .string("long_context"), "label": .string("922K"), "costsMore": .bool(true)]),
             ]),
         ]),
         .object([
-            "id": .string("haiku"), "label": .string("Claude Haiku 5.5"), "argument": .string("--model haiku"), "efforts": .array([.string("high")]),
-            "contexts": .array([]),
+            "id": .string("claude-haiku-4.5"), "label": .string("Claude Haiku 4.5"), "argument": .string("--model claude-haiku-4.5"),
+            "efforts": .array([.string("high")]), "contexts": .array([]),
         ]),
     ]),
-    "efforts": .array([.object(["id": .string("high"), "argument": .string("--effort high")])]),
+    "efforts": .array([.object(["id": .string("high"), "argument": .string("--reasoning-effort high")])]),
     "choice": choice,
 ])
 
@@ -138,7 +146,7 @@ private func answer(
     let (app, sent) = try launcherApp("LauncherPlan")
     defer { app.shutdownProcess() }
     try await answerAgentRequests(app, sent: sent)
-    #expect(app.launcher.installed.map(\.agent) == ["claude"])
+    #expect(app.launcher.installed.map(\.agent) == ["claude", "copilot"])
     #expect(LaunchPlan(launcher: app.launcher).start == AgentStart(
         agent: "claude", account: "work", model: "", effort: "high", context: "", permissions: .unrestricted, output: .quiet, fast: true,
         chat: false,
@@ -155,18 +163,18 @@ private func answer(
     let (app, sent) = try launcherApp("LauncherContext")
     defer { app.shutdownProcess() }
     try await answerAgentRequests(app, sent: sent)
-    let loading = Task { await app.launcher.loadModels("claude") }
-    try await answer("provider.agentModels", with: models, app: app, sent: sent) { app.launcher.models["claude"] != nil }
+    let loading = Task { await app.launcher.loadModels("copilot") }
+    try await answer("provider.agentModels", with: models, app: app, sent: sent) { app.launcher.models["copilot"] != nil }
     await loading.value
 
-    app.launcher.choose(.pick(AgentPick(agent: "claude", account: "work", model: "opus", context: "long_context")))
-    var plan = LaunchPlan(launcher: app.launcher)
-    #expect(plan.context?.label == "1M")
+    app.launcher.choose(.pick(AgentPick(agent: "copilot", model: "gpt-6.1-sol", context: "long_context")))
+    var plan = LaunchPlan(launcher: app.launcher, agent: "copilot")
+    #expect(plan.context?.label == "922K")
     #expect(try plan.start?.json.decode(as: [String: JSONValue].self)["context"] == .string("long_context"))
-    app.launcher.choose(.pick(AgentPick(agent: "claude", account: "work", model: "opus")))
-    #expect(LaunchPlan(launcher: app.launcher).start?.context == "")
-    app.launcher.choose(.pick(AgentPick(agent: "claude", account: "work", model: "haiku", context: "long_context")))
-    plan = LaunchPlan(launcher: app.launcher)
+    app.launcher.choose(.pick(AgentPick(agent: "copilot", model: "gpt-6.1-sol")))
+    #expect(LaunchPlan(launcher: app.launcher, agent: "copilot").start?.context == "")
+    app.launcher.choose(.pick(AgentPick(agent: "copilot", model: "claude-haiku-4.5", context: "long_context")))
+    plan = LaunchPlan(launcher: app.launcher, agent: "copilot")
     #expect(plan.contexts.isEmpty && plan.contextId == nil && plan.start?.context == "")
 }
 

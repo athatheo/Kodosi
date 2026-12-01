@@ -147,16 +147,16 @@ private slots:
     {
         Fixture f;
         auto entry = test::session(1);
-        entry.insert(QStringLiteral("program"), QStringLiteral("claude"));
+        entry.insert(QStringLiteral("program"), QStringLiteral("copilot"));
         entry.insert(QStringLiteral("programSettings"),
-            QJsonObject { { QStringLiteral("model"), QStringLiteral("opus") }, { QStringLiteral("context"), QStringLiteral("1m") } });
+            QJsonObject { { QStringLiteral("model"), QStringLiteral("gpt-6.1-sol") }, { QStringLiteral("context"), QStringLiteral("long_context") } });
         entry.insert(QStringLiteral("programPending"), QJsonObject { { QStringLiteral("context"), QStringLiteral("default") } });
         entry.insert(QStringLiteral("programLive"),
             QJsonObject { { QStringLiteral("model"), true }, { QStringLiteral("effort"), true }, { QStringLiteral("context"), true },
-                { QStringLiteral("fast"), true }, { QStringLiteral("permissions"), QJsonArray {} }, { QStringLiteral("keeps"), true } });
+                { QStringLiteral("fast"), false }, { QStringLiteral("permissions"), QJsonArray {} }, { QStringLiteral("keeps"), false } });
         f.sessions.apply(test::snapshot({ entry }));
         const auto shown = f.sessions.presentationForSession(test::id(1));
-        QCOMPARE(shown.value(QStringLiteral("programSettings")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("1m"));
+        QCOMPARE(shown.value(QStringLiteral("programSettings")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("long_context"));
         QCOMPARE(shown.value(QStringLiteral("programPending")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("default"));
         QVERIFY(shown.value(QStringLiteral("programLive")).toMap().value(QStringLiteral("context")).toBool());
     }
