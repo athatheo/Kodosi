@@ -348,7 +348,7 @@ Item {
                                             if (terminal.length > 0)
                                                 root.terminalRequested(terminal);
                                             else
-                                                linkReview.follow(link);
+                                                linkReview.follow(link, "");
                                         }
                                     }
                                 }

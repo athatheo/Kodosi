@@ -268,9 +268,9 @@ QVariantList ChatProse::said(const QString& text, const QStringList& names)
     return parts;
 }
 
-QVariantMap ChatProse::follow(const QString& link)
+QVariantMap ChatProse::follow(const QString& link, const QString& otherComputer)
 {
-    const auto decision = followLink(link);
+    const auto decision = followLink(link, otherComputer);
     switch (decision.action) {
     case LinkDecision::Action::Open:
         return { { QStringLiteral("action"), QStringLiteral("open") } };

@@ -32,9 +32,10 @@ KDialog {
     }
 
     // Opens a link of words that belong to no session when the rule of every link opens it at once,
-    // and otherwise asks about it or says why Kodosi does not open it.
-    function follow(link: string): void {
-        const decision = Models.Markdown.follow(link);
+    // and otherwise asks about it or says why Kodosi does not open it. A file in words that came
+    // from `computer`, another computer, is on that computer.
+    function follow(link: string, computer: string): void {
+        const decision = Models.Markdown.follow(link, computer);
         if (decision.action === "ask")
             ask(decision.url, decision.shown);
         else if (decision.action === "refuse")

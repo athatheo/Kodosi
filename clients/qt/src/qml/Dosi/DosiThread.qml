@@ -249,7 +249,7 @@ Item {
 
                         width: parent.width
                         text: entry.row.text || ""
-                        onLinkActivated: link => linkReview.follow(link)
+                        onLinkActivated: link => linkReview.follow(link, entry.row.computer || "")
                     }
                     Row {
                         id: waiting
@@ -311,7 +311,7 @@ Item {
                 AgentProse {
                     blocks: Models.Markdown.blocks(entry.row.text || "")
                     live: entry.row.live === true
-                    onLinkActivated: link => linkReview.follow(link)
+                    onLinkActivated: link => linkReview.follow(link, entry.row.computer || "")
                 }
             }
             Component {

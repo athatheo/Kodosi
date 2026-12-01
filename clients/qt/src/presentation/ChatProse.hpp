@@ -36,8 +36,9 @@ public:
     Q_INVOKABLE [[nodiscard]] QVariantList said(const QString& text, const QStringList& names);
     // Follows a link in the words of a chat that belongs to no session, by the rule of every link:
     // opens it when the rule opens it at once, and otherwise gives `action` "ask" with the `url` and
-    // the `shown` link, or "refuse" with the `shown` link and the `reason`.
-    Q_INVOKABLE [[nodiscard]] static QVariantMap follow(const QString& link);
+    // the `shown` link, or "refuse" with the `shown` link and the `reason`. A file in words that
+    // came from `otherComputer` is on that computer.
+    Q_INVOKABLE [[nodiscard]] static QVariantMap follow(const QString& link, const QString& otherComputer);
 
 private:
     QCache<QString, QVariantList> m_said { 1024 };
