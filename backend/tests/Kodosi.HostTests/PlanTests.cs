@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Kodosi.Data;
 using Kodosi.Devices;
 using Kodosi.Projects;
 using Kodosi.Plans;
@@ -20,20 +19,6 @@ public sealed class PlanTests(PostgresFixture postgres)
 
     private static PlanCatalog Catalog() =>
         PlanCatalog.Of("free", new Dictionary<string, PlanLimits> { ["free"] = Small, ["unlimited"] = PlanLimits.Safety });
-
-    private static async Task RefusedAsync(string message, Func<Task> action)
-    {
-        var refusal = await Assert.ThrowsAsync<ApiException>(action);
-        Assert.Equal(403, refusal.Status);
-        Assert.Equal(message, refusal.Message);
-    }
-
-    private static async Task BefriendAsync(TestStore store, Guid a, Guid b)
-    {
-        var (first, second) = Kodosi.Friends.FriendService.Pair(a, b);
-        store.Db.Friendships.Add(new Friendship { FirstUserId = first, SecondUserId = second, RequestedBy = a, Accepted = true, CreatedAt = DateTimeOffset.UtcNow });
-        await store.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
-    }
 
     private static async Task<Guid> KeyedProjectAsync(TestStore store, TestUser owner, bool dosi = false, bool notes = false)
     {
@@ -66,25 +51,25 @@ public sealed class PlanTests(PostgresFixture postgres)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
-        store.Plans = Catalog();
         var alice = await store.UserAsync("alice"); var bob = await store.UserAsync("bob"); var carol = await store.UserAsync("carol");
-        await BefriendAsync(store, alice.User.Id, bob.User.Id); await BefriendAsync(store, alice.User.Id, carol.User.Id);
+        await store.BefriendAsync(alice, bob); await store.BefriendAsync(alice, carol);
+        store.Plans = Catalog();
         var project = Guid.CreateVersion7();
         await store.Projects.CreateAsync(alice.User.Id, new(project, "Workspace"), ct);
-        await RefusedAsync("You own 1 project, the most that you can own. Delete a project to make a new one.",
+        await store.RefusedAsync(403, "You own 1 project, the most that you can own. Delete a project to make a new one.",
             () => store.Projects.CreateAsync(alice.User.Id, new(Guid.CreateVersion7(), "Second"), ct));
         await store.Projects.InviteAsync(project, alice.User.Id, new(Guid.CreateVersion7(), bob.User.Id), ct);
-        await RefusedAsync("This project can have at most 2 people, with its open invitations.",
+        await store.RefusedAsync(403, "This project can have at most 2 people, with its open invitations.",
             () => store.Projects.InviteAsync(project, alice.User.Id, new(Guid.CreateVersion7(), carol.User.Id), ct));
-        var terminal = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
-        await store.Sessions.CreateAsync(alice.User.Id, alice.Approved, new(terminal, incarnation, "Shell", alice.Device.Id, "Mac", null), ct);
-        await RefusedAsync("You can share a terminal with at most 1 person.",
-            () => store.Sessions.ShareAsync(terminal, alice.User.Id, alice.Device.Id, new(incarnation, 1, [bob.User.Id, carol.User.Id]), ct));
+        var session = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
+        await store.Sessions.CreateAsync(alice.User.Id, alice.Approved, new(session, incarnation, "Shell", alice.Device.Id, "Mac", null), ct);
+        await store.RefusedAsync(403, "You can share a session with at most 1 person.",
+            () => store.Sessions.ShareAsync(session, alice.User.Id, alice.Device.Id, new(incarnation, 1, [bob.User.Id, carol.User.Id]), ct));
 
-        alice.User.Plan = "unlimited"; await store.Db.SaveChangesAsync(ct);
+        (await store.Db.Users.FindAsync([alice.User.Id], ct))!.Plan = "unlimited"; await store.Db.SaveChangesAsync(ct);
         await store.Projects.CreateAsync(alice.User.Id, new(Guid.CreateVersion7(), "Second"), ct);
         await store.Projects.InviteAsync(project, alice.User.Id, new(Guid.CreateVersion7(), carol.User.Id), ct);
-        await store.Sessions.ShareAsync(terminal, alice.User.Id, alice.Device.Id, new(incarnation, 1, [bob.User.Id, carol.User.Id]), ct);
+        await store.Sessions.ShareAsync(session, alice.User.Id, alice.Device.Id, new(incarnation, 1, [bob.User.Id, carol.User.Id]), ct);
     }
 
     [Fact]
@@ -96,14 +81,14 @@ public sealed class PlanTests(PostgresFixture postgres)
         var alice = await store.UserAsync("alice"); var bob = await store.UserAsync("bob");
         var carol = await store.UserAsync("carol"); var dave = await store.UserAsync("dave");
         await store.Friends.MutateAsync(alice.User.Id, "bob", "send", ct);
-        await RefusedAsync("You have 1 open friend request. Wait for an answer, or cancel a request.",
+        await store.RefusedAsync(403, "You have 1 open friend request. Wait for an answer, or cancel a request.",
             () => store.Friends.MutateAsync(alice.User.Id, "carol", "send", ct));
-        await RefusedAsync("This person has too many open friend requests. Try again later.",
+        await store.RefusedAsync(403, "This person has too many open friend requests. Try again later.",
             () => store.Friends.MutateAsync(carol.User.Id, "bob", "send", ct));
         await store.Friends.MutateAsync(bob.User.Id, "alice", "accept", ct);
-        await RefusedAsync("You have 1 friend, the most that you can have. Remove a friend first.",
+        await store.RefusedAsync(403, "You have 1 friend, the most that you can have. Remove a friend first.",
             () => store.Friends.MutateAsync(alice.User.Id, "dave", "send", ct));
-        await RefusedAsync("This person has the most friends that they can have.",
+        await store.RefusedAsync(403, "This person has the most friends that they can have.",
             () => store.Friends.MutateAsync(dave.User.Id, "alice", "send", ct));
     }
 
@@ -118,16 +103,16 @@ public sealed class PlanTests(PostgresFixture postgres)
             new(device.DeviceId, "New", Convert.ToBase64String(device.SigningKey), DeviceFixture.LinkNonce, DeviceFixture.LinkProof);
         var second = new DeviceFixture(owner.User.Id, "second-device");
         const string full = "This account has 1 device, the most that it can have. Remove a device in Settings on one of your devices, then try again.";
-        await RefusedAsync(full, () => store.Devices.StartLinkAsync(owner.User.Id, Init(second), ct));
+        await store.RefusedAsync(403, full, () => store.Devices.StartLinkAsync(owner.User.Id, Init(second), ct));
 
-        owner.User.Plan = "unlimited"; await store.Db.SaveChangesAsync(ct);
+        (await store.Db.Users.FindAsync([owner.User.Id], ct))!.Plan = "unlimited"; await store.Db.SaveChangesAsync(ct);
         var link = JsonSerializer.SerializeToElement(await store.Devices.StartLinkAsync(owner.User.Id, Init(second), ct), TestJson.Options);
-        owner.User.Plan = null; await store.Db.SaveChangesAsync(ct);
+        (await store.Db.Users.FindAsync([owner.User.Id], ct))!.Plan = null; await store.Db.SaveChangesAsync(ct);
         var some = Convert.ToBase64String(new byte[32]);
-        await RefusedAsync(full, () => store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
+        await store.RefusedAsync(403, full, () => store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved,
             new(link.GetProperty("requestId").GetGuid(), some, some, some, some, some), ct));
 
-        owner.Device.Revoked = true; await store.Db.SaveChangesAsync(ct);
+        (await store.Db.Devices.FindAsync([owner.Device.Id], ct))!.Revoked = true; await store.Db.SaveChangesAsync(ct);
         await store.Devices.StartLinkAsync(owner.User.Id, Init(new DeviceFixture(owner.User.Id, "third-device")), ct);
     }
 
@@ -168,7 +153,7 @@ public sealed class PlanTests(PostgresFixture postgres)
         stored.ContentBytes = ProjectService.NotesProjectBytes - stored.ContentBytes;
         await store.Db.SaveChangesAsync(ct);
         await WriteAsync(kept[1], "task");
-        await RefusedAsync("This project is full, because its tasks and repositories use all of its space. Make a new project to continue.",
+        await store.RefusedAsync(403, "This project is full, because its tasks and repositories use all of its space. Make a new project to continue.",
             () => WriteAsync(Guid.CreateVersion7(), "task"));
         store.Db.ChangeTracker.Clear();
         Assert.Equal(kept, await store.Db.ProjectItems.Where(x => x.ProjectId == project).OrderBy(x => x.Sequence).Select(x => x.Id).ToListAsync(ct));
@@ -198,7 +183,7 @@ public sealed class PlanTests(PostgresFixture postgres)
         foreach (var id in new[] { Guid.CreateVersion7(), Guid.CreateVersion7() })
             await store.Projects.PutContentAsync(tasks, id, bob.User.Id, Item(bob, tasks, id, "task"), ct);
         var full = Guid.CreateVersion7();
-        await RefusedAsync("This project is full, because its tasks and repositories use all of its space. Make a new project to continue.",
+        await store.RefusedAsync(403, "This project is full, because its tasks and repositories use all of its space. Make a new project to continue.",
             () => store.Projects.PutContentAsync(tasks, full, bob.User.Id, Item(bob, tasks, full, "task"), ct));
         store.Db.ChangeTracker.Clear();
         Assert.Equal(2, await store.Db.ProjectItems.CountAsync(x => x.ProjectId == tasks, ct));
