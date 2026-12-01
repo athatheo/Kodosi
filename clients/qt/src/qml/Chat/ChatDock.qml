@@ -15,7 +15,7 @@ Item {
     required property Look look
     required property string agent
     property real room: 600
-    readonly property real askRoom: room - 16 - composerArea.implicitHeight - factsRow.implicitHeight - 2 * dock.spacing
+    readonly property real askRoom: room - 16 - composerArea.implicitHeight - dock.spacing
         - (tasks.visible ? tasks.implicitHeight + dock.spacing : 0) - (helpers.visible ? helpers.implicitHeight + dock.spacing : 0)
     readonly property bool typed: chat.draft.trim().length > 0
     // Only words answer a question of the agent; the pictures wait in the draft.
