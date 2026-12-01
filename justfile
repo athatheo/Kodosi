@@ -1,29 +1,28 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 main_checkout := `python3 scripts/worktree.py root`
-cargo_tools_root := main_checkout + "/.tools/rust"
-cargo_tools_bin := cargo_tools_root + "/bin"
 cargo_deny_version := "0.22.0"
 cargo_machete_version := "0.10.1"
-cargo_ndk_version := "4.1.2"
+cargo_deny := main_checkout + "/.tools/rust/cargo-deny-" + cargo_deny_version
+cargo_machete := main_checkout + "/.tools/rust/cargo-machete-" + cargo_machete_version
 ghostty_dir := env('KODOSI_GHOSTTY_DIR', justfile_directory() + "/terminal/ghostty")
 test_lints := "-D warnings -A clippy::unwrap_used -A clippy::expect_used"
 
 path_separator := if os_family() == "windows" { ";" } else { ":" }
 bun_bin := main_checkout + "/.tools/bun/" + trim(read(".bun-version"))
 
-export PATH := bun_bin + path_separator + main_checkout + "/backend/.tools/dotnet" + path_separator + cargo_tools_bin + path_separator + env('PATH')
+export PATH := bun_bin + path_separator + main_checkout + "/backend/.tools/dotnet" + path_separator + cargo_deny + "/bin" + path_separator + cargo_machete + "/bin" + path_separator + env('PATH')
 export KODOSI_CONPTY_DIR := env('KODOSI_CONPTY_DIR', justfile_directory() + "/runtime/target/debug")
 
 [private]
 default:
     @just --list
 
-# Install the Rust check tools in .tools/rust.
+# Install the Rust check tools in .tools/rust, one folder for each tool and version.
 [group('tools')]
 rust-tools-install:
-    cargo install --root "{{ cargo_tools_root }}" cargo-deny --version {{ cargo_deny_version }}
-    cargo install --root "{{ cargo_tools_root }}" cargo-machete --version {{ cargo_machete_version }}
+    cargo install --root "{{ cargo_deny }}" cargo-deny --version {{ cargo_deny_version }}
+    cargo install --root "{{ cargo_machete }}" cargo-machete --version {{ cargo_machete_version }}
 
 [private]
 bun-install:
@@ -40,7 +39,7 @@ check *arguments:
 
 [private]
 rust-tool-check tool version:
-    @"{{ cargo_tools_bin }}/{{ tool }}" --version 2>/dev/null | grep -qF "{{ version }}" || { printf '%s\n' 'Run just rust-tools-install first.' >&2; exit 1; }
+    @{{ tool }} --version 2>/dev/null | grep -qF "{{ version }}" || { printf '%s\n' 'Run just rust-tools-install first.' >&2; exit 1; }
 
 # Check Ghostty pins, digests, and notices without building.
 [group('ghostty')]
@@ -329,8 +328,7 @@ ios-rust-lint:
 # Install the Rust target for Android devices and cargo-ndk in .tools/rust.
 [group('android')]
 android-tools-install:
-    rustup target add aarch64-linux-android
-    cargo install --root "{{ cargo_tools_root }}" cargo-ndk --version {{ cargo_ndk_version }}
+    just --justfile clients/android/justfile tools-install
 
 # Build the viewer runtime for Android as a shared library, for the dev or dist profile.
 [group('android')]
