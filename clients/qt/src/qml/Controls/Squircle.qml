@@ -16,10 +16,10 @@ Shape {
     property real shadowRadius: Math.min(width, height) * 0.1
     property real shadowX: width * 0.03
     property real shadowY: height * 0.07
+    property var outline: (x, y, width, height, grown) => KodosiTheme.squircle(x, y, width, height, root.radius + grown)
 
     function shade(spread: real): string {
-        return KodosiTheme.squircle(shadowX - spread * 0.6, shadowY - spread * 0.3,
-            width + spread * 1.6, height + spread * 1.5, radius + spread)
+        return outline(shadowX - spread * 0.6, shadowY - spread * 0.3, width + spread * 1.6, height + spread * 1.5, spread)
     }
 
     preferredRendererType: Shape.CurveRenderer
@@ -66,6 +66,6 @@ Shape {
             GradientStop { position: 1; color: Qt.rgba(0, 0, 0, root.rimShade) }
         }
 
-        PathSvg { path: KodosiTheme.squircle(root.rim / 2, root.rim / 2, root.width - root.rim, root.height - root.rim, root.radius - root.rim / 2) }
+        PathSvg { path: root.outline(root.rim / 2, root.rim / 2, root.width - root.rim, root.height - root.rim, -root.rim / 2) }
     }
 }
