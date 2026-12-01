@@ -1585,6 +1585,58 @@
         }
       }
     },
+    "Kodosi cannot read this file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi kann diese Datei nicht lesen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi δεν μπορεί να διαβάσει αυτό το αρχείο."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi no puede leer este archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi ne peut pas lire ce fichier."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi non riesce a leggere questo file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi はこのファイルを読み込めません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi가 이 파일을 읽을 수 없어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 无法读取此文件。"
+          }
+        }
+      }
+    },
     "Kodosi cannot tell if that worked. Check before you try again." : {
       "localizations" : {
         "de" : {
@@ -1893,6 +1945,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 尚未就绪。"
+          }
+        }
+      }
+    },
+    "Kodosi sends files up to 32 MB." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi sendet Dateien bis 32 MB."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi στέλνει αρχεία έως 32 MB."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi envía archivos de hasta 32 MB."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi envoie des fichiers jusqu’à 32 Mo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi invia file fino a 32 MB."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi で送れるファイルは 32 MB までです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi에서는 32MB 이하의 파일만 보낼 수 있어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 可发送最大 32 MB 的文件。"
           }
         }
       }
@@ -3193,58 +3297,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 服务器没有响应。Kodosi 会重试。"
-          }
-        }
-      }
-    },
-    "The canvas takes files up to 32 MB." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Canvas nimmt Dateien bis 32 MB an."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το canvas δέχεται αρχεία έως 32 MB."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El lienzo admite archivos de hasta 32 MB."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le canvas accepte les fichiers jusqu'à 32 Mo."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il canvas accetta file fino a 32 MB."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キャンバスに置けるファイルは 32 MB までです。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "캔버스에는 32MB까지 파일을 올릴 수 있어요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画布只接受 32 MB 以内的文件。"
           }
         }
       }

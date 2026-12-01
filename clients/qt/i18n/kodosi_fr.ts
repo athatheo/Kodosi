@@ -894,6 +894,13 @@
     </message>
 </context>
 <context>
+    <name>ChatAttachments</name>
+    <message>
+        <source>Picture</source>
+        <translation>Image</translation>
+    </message>
+</context>
+<context>
     <name>ChatDock</name>
     <message>
         <source>Tasks: %1 of %2 done</source>
@@ -1044,13 +1051,6 @@
     <message>
         <source>Hand off</source>
         <translation>Transmettre</translation>
-    </message>
-</context>
-<context>
-    <name>ChatPictures</name>
-    <message>
-        <source>Picture</source>
-        <translation>Image</translation>
     </message>
 </context>
 <context>
@@ -4356,6 +4356,14 @@
         <source>Open devices</source>
         <translation>Voir les appareils</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>Envoi de %1 à %2</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>%1 envoyé à %2</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -5180,6 +5188,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Kodosi ne peut pas lire cette image.</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Kodosi ne peut pas lire ce fichier.</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5259,14 +5271,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Kodosi a reçu une réponse du canvas qu&apos;il ne peut pas lire.</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Kodosi n&apos;a pas pu lire ce fichier.</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>Le canvas accepte les fichiers jusqu&apos;à 32 Mo.</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5674,10 +5678,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>Un message accepte jusqu’à %1 images, %2 Mo au total.</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>Approuver</translation>
     </message>
@@ -5731,6 +5731,10 @@
     <message>
         <source>worked for %1</source>
         <translation>a travaillé pendant %1</translation>
+    </message>
+    <message>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>Un message accepte jusqu’à %1 fichiers, %2 Mo au total.</translation>
     </message>
 </context>
 <context>

@@ -75,7 +75,7 @@ struct ChatDock<ModelKey: View>: View {
             }
             if let refusal = chat.refusal {
                 ChatDockFailure(text: Self.words(of: refusal))
-                    .accessibilityIdentifier("chat.picture.refusal")
+                    .accessibilityIdentifier("chat.refusal")
             }
             if away {
                 Text("No agent runs in this session", bundle: .module)
@@ -109,6 +109,7 @@ struct ChatDock<ModelKey: View>: View {
         .animation(theme.motion.fade, value: chat.failure)
         .animation(theme.motion.fade, value: chat.refusal)
         .animation(theme.motion.snappy, value: chat.pictures.map(\.id))
+        .animation(theme.motion.snappy, value: chat.files.map(\.id))
         .animation(theme.motion.snappy, value: chat.preparing)
         .animation(theme.motion.snappy, value: stops)
         .animation(theme.motion.snappy, value: chat.unsent)
@@ -134,12 +135,12 @@ struct ChatDock<ModelKey: View>: View {
         #endif
     }
 
-    /// One object: the pictures of the next message, its words, and a row of keys under them, with
-    /// the facts of the session at the start and what sends the message at the end.
+    /// One object: the pictures and files of the next message, its words, and a row of keys under
+    /// them, with the facts of the session at the start and what sends the message at the end.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !chat.pictures.isEmpty || chat.preparing > 0 {
-                ChatDraftPictures(chat: chat).transition(AnyTransition.rise)
+            if !chat.pictures.isEmpty || !chat.files.isEmpty || chat.preparing > 0 {
+                ChatDraftFiles(chat: chat).transition(AnyTransition.rise)
             }
             field
             keys
@@ -180,7 +181,7 @@ struct ChatDock<ModelKey: View>: View {
             }
             .accessibilityIdentifier("chat.input")
         #if os(macOS)
-            .modifier(ChatPicturePaste(chat: chat, focused: focused.wrappedValue))
+            .modifier(ChatFilePaste(chat: chat, focused: focused.wrappedValue))
         #endif
     }
 
@@ -190,7 +191,7 @@ struct ChatDock<ModelKey: View>: View {
                          settings: chat.commands.contains { $0.opens == .settings } ? chat : nil,
                          settingsOpen: $settingsOpen)
             #if os(iOS)
-                ChatPictureKey(chat: chat)
+                ChatAttachKey(chat: chat)
             #endif
             if canTalk {
                 TalkKey(enabled: chat.canWrite, action: startTalking)
@@ -211,12 +212,11 @@ struct ChatDock<ModelKey: View>: View {
         }
     }
 
-    private static func words(of refusal: ChatDraftPicture.Refusal) -> Text {
+    private static func words(of refusal: SessionChat.Refusal) -> Text {
         switch refusal {
         case .unreadable: Text("Kodosi cannot read this picture.", bundle: .module)
-        case .full: Text("A message takes up to \(ChatDraftPicture.most) pictures, \(ChatDraftPicture.mostBytes >> 20) MB in all.",
-                         bundle: .module)
-        case let .unsent(words): Text(words)
+        case .full: Text("A message takes up to \(SessionChat.mostFiles) files, \(SessionChat.mostBytes >> 20) MB in all.", bundle: .module)
+        case let .said(words): Text(words)
         }
     }
 

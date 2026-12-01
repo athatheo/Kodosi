@@ -1,8 +1,10 @@
 package com.kodosi.mobile.sessions
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -11,6 +13,7 @@ import android.net.Uri
 import android.text.Html
 import android.text.InputType
 import android.view.ActionMode
+import android.view.DragEvent
 import android.view.GestureDetector
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -50,7 +53,9 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
     var onLink: (String) -> Unit = {}
     var onClipboardRead: (((String) -> Boolean) -> Unit) = { it("") }
     var onFailure: () -> Unit = {}
-    var onPastePicture: (Uri) -> Unit = {}
+
+    /** Gets the items of other apps that a paste or a drop gives, as their content's addresses. */
+    var onPasteFiles: (List<Uri>) -> Unit = {}
     var onSelectionChanged: (Boolean) -> Unit = {}
 
     private val regular = resources.getFont(R.font.jetbrains_mono_regular)
@@ -194,16 +199,30 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
 
     fun pasteClipboard() {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
-        val content = clipboard.primaryClip ?: return
-        if (content.itemCount == 0) return
-        val item = content.getItemAt(0)
-        if (item.uri != null && content.description.hasMimeType("image/*")) {
-            onPastePicture(item.uri)
+        take(clipboard.primaryClip ?: return)
+    }
+
+    /** Pastes the files of [clip], or else its text. */
+    private fun take(clip: ClipData) {
+        if (clip.itemCount == 0) return
+        val files = (0 until clip.itemCount).mapNotNull { index ->
+            clip.getItemAt(index).uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
+        }
+        if (files.isNotEmpty()) {
+            onPasteFiles(files)
             return
         }
-        item.coerceToText(context)?.let {
+        clip.getItemAt(0).coerceToText(context)?.let {
             paste(it.toString())
         }
+    }
+
+    override fun onDragEvent(event: DragEvent): Boolean {
+        if (event.action == DragEvent.ACTION_DROP) {
+            (context as? Activity)?.requestDragAndDropPermissions(event)
+            take(event.clipData ?: return false)
+        }
+        return true
     }
 
     override fun performClick(): Boolean {

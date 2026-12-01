@@ -73,10 +73,10 @@ class SessionChat internal constructor(
     val attempt: StateFlow<Attempt?>
         field = MutableStateFlow(null)
 
-    /** A message: its id, its words, and the files of its pictures. */
-    data class Attempt(val id: String, val words: String, val pictures: List<String>) {
+    /** A message: its id, its words, and the paths of its pictures and its other files. */
+    data class Attempt(val id: String, val words: String, val files: List<String>) {
         /** The message as the app keeps it while the system ends the app. */
-        fun saved(): List<String> = listOf(id, words) + pictures
+        fun saved(): List<String> = listOf(id, words) + files
 
         companion object {
             fun of(saved: List<String>): Attempt? =
@@ -91,17 +91,17 @@ class SessionChat internal constructor(
         this.attempt.value = attempt
     }
 
-    /** The pictures that go with the next message. */
-    val pictures: StateFlow<List<DraftPicture>>
+    /** The pictures and the other files that go with the next message. */
+    val attached: StateFlow<List<DraftAttachment>>
         field = MutableStateFlow(emptyList())
 
-    /** The pictures that get ready for the next message, which a message waits for. */
+    /** The files that get ready for the next message, which a message waits for. */
     val preparing: StateFlow<Int>
         field = MutableStateFlow(0)
 
     /**
-     * One picture gets ready at a time, in the order that the person gave them, so that a few large photos never take
-     * much memory at once.
+     * One file gets ready at a time, in the order that the person gave them, so that a few large photos never take
+     * much memory at once, and each file knows the room that the files before it left.
      */
     private val readying = Mutex()
 
@@ -168,10 +168,10 @@ class SessionChat internal constructor(
     }
 
     /**
-     * Submits [text] as the next message with the pictures, and returns whether it goes. While a prompt is pending,
-     * the text denies it as feedback instead, and the pictures wait for the next message. A message goes only once its
-     * pictures are ready and no other message is on its way, and keeps its pictures until the runtime has it. [done]
-     * hears whether the runtime took it, and when it did not, [unsent] says why.
+     * Submits [text] as the next message with the files, and returns whether it goes. While a prompt is pending, the
+     * text denies it as feedback instead, and the files wait for the next message. A message goes only once its files
+     * are ready and no other message is on its way, and keeps its files until the runtime has it. [done] hears whether
+     * the runtime took it, and when it did not, [unsent] says why.
      */
     fun submit(text: String, scope: CoroutineScope, done: (Boolean) -> Unit): Boolean {
         val words = text.trim()
@@ -184,19 +184,25 @@ class SessionChat internal constructor(
             done(true)
             return true
         }
-        val sent = pictures.value
+        val sent = attached.value
         val pipe = link?.pipe
         if ((words.isEmpty() && sent.isEmpty()) || preparing.value > 0 || sending.value || pipe == null) return false
         val files = sent.map { it.file.absolutePath }
-        val message = attempt.value?.takeIf { it.words == words && it.pictures == files }
+        val message = attempt.value?.takeIf { it.words == words && it.files == files }
             ?: Attempt(UuidV7.generate(), words, files)
         attempt.value = message
         sending.value = true
         unsent.value = null
         scope.launch {
             val taken = try {
-                store.sendMessage(pipe, message.id, words, sent.map { it.file })
-                pictures.update { attached -> attached - sent.toSet() }
+                store.sendMessage(
+                    pipe,
+                    message.id,
+                    words,
+                    sent.filterIsInstance<DraftPicture>().map { it.file },
+                    sent.filterIsInstance<DraftFile>().map { it.file }
+                )
+                attached.update { held -> held - sent.toSet() }
                 attempt.value = null
                 true
             } catch (failure: RuntimeFailure) {
@@ -212,33 +218,35 @@ class SessionChat internal constructor(
     }
 
     /**
-     * Adds the picture that [prepare] makes ready to the next message, if [fits] lets the message take it then. Until it
-     * is ready, [preparing] counts it. Returns whether it joined the message.
+     * Adds the file that [prepare] makes ready beside the files that the next message holds to the message, if [fits]
+     * lets the message take it then. Until it is ready, [preparing] counts it. Returns whether it joined the message.
      */
     suspend fun attach(
-        prepare: suspend () -> DraftPicture,
-        fits: (attached: List<DraftPicture>, picture: DraftPicture) -> Boolean
+        prepare: suspend (attached: List<DraftAttachment>) -> DraftAttachment,
+        fits: (attached: List<DraftAttachment>, added: DraftAttachment) -> Boolean
     ): Boolean {
         preparing.update { it + 1 }
-        val picture = try {
-            readying.withLock { prepare() }
+        try {
+            return readying.withLock {
+                val added = prepare(attached.value)
+                if (!fits(attached.value, added)) {
+                    added.discard()
+                    return@withLock false
+                }
+                attached.update { it + added }
+                attempt.value = null
+                unsent.value = null
+                true
+            }
         } finally {
             preparing.update { it - 1 }
         }
-        if (!fits(pictures.value, picture)) {
-            picture.discard()
-            return false
-        }
-        pictures.update { it + picture }
-        attempt.value = null
-        unsent.value = null
-        return true
     }
 
-    suspend fun detach(picture: DraftPicture) {
-        pictures.update { attached -> attached.filterNot { it === picture } }
+    suspend fun detach(attachment: DraftAttachment) {
+        attached.update { held -> held.filterNot { it === attachment } }
         attempt.value = null
-        picture.discard()
+        attachment.discard()
     }
 
     fun answer(ask: ChatAsk, answer: ChatAnswer) {

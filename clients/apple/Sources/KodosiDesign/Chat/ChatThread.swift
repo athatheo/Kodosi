@@ -250,7 +250,8 @@ struct ChatRowView: View {
                 }
                 .padding(.top, 18)
             } else {
-                PersonBubble(text: said.text, targets: targets, pictures: said.pictures.count, copies: true)
+                PersonBubble(text: said.text, targets: targets, pictures: said.pictures.count, files: said.files.map(\.name),
+                             copies: true)
                     .padding(.top, 18)
             }
         case let .answer(text, live, end):
@@ -312,8 +313,8 @@ private struct ChatOtherPerson: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !said.pictures.isEmpty {
-                    ChatPictureTiles(count: said.pictures.count)
+                if !said.pictures.isEmpty || !said.files.isEmpty {
+                    ChatAttachments(pictures: said.pictures.count, files: said.files.map(\.name))
                 }
             }
         }

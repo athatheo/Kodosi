@@ -232,6 +232,7 @@ TerminalView::TerminalView(QQuickItem* parent)
     setFlag(ItemHasContents, true);
     setClip(true);
     setFlag(ItemAcceptsInputMethod, true);
+    setFlag(ItemAcceptsDrops, true);
     setActiveFocusOnTab(true);
     setAcceptedMouseButtons(Qt::AllButtons);
     setAcceptHoverEvents(true);

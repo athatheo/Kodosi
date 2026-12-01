@@ -63,7 +63,7 @@ public struct SessionChatView<ModelKey: View>: View {
             .layoutPriority(1)
         }
         .background(theme.colors.chat)
-        .takesPictures(chat)
+        .takesFiles(chat)
         .environment(\.proseFolder, chat.facts.folder)
         .environment(\.proseShown, openCanvas == nil ? [] : canvas?.items.map(\.key) ?? [])
         .environment(\.openURL, OpenURLAction { url in

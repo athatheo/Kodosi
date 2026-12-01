@@ -98,10 +98,16 @@ internal object NativeRuntime {
     /** The bytes that a picture that [pictureSide] has the app encode holds at most. */
     @JvmStatic external fun pictureMaxBytes(): Long
 
-    /** The pictures of one chat message, and their bytes together. */
-    @JvmStatic external fun messagePictures(): Int
+    /** The bytes of a file that a person sends to a session at most. */
+    @JvmStatic external fun fileMaxBytes(): Long
 
-    @JvmStatic external fun messagePictureBytes(): Long
+    /** The files of one paste into a terminal. */
+    @JvmStatic external fun pasteFiles(): Int
+
+    /** The files of one chat message, pictures among them, and their bytes together. */
+    @JvmStatic external fun messageFiles(): Int
+
+    @JvmStatic external fun messageBytes(): Long
 
     @JvmStatic
     external fun terminalConnect(handle: Long, sessionId: String, subscriptionId: String, generation: Long): Int

@@ -11,8 +11,10 @@ import java.util.Base64
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -51,14 +53,18 @@ class CanvasStoreTest {
     }
 
     @Test
-    fun anAccountResetStopsAnUploadBeforeItsNextChunk() = runTest {
-        val uploading = async(start = CoroutineStart.UNDISPATCHED) {
-            runCatching { store.attach("terminal", "report", ByteArray(CanvasStore.PART_BYTES + 1)) }
+    fun aFileGoesToThePageAsOneAttachOfItsPathThatWaitsAsLongAsTheFileTakes() = runTest {
+        val attaching = async(start = CoroutineStart.UNDISPATCHED) {
+            store.attach("terminal", "/data/sent-files/1/report.pdf", page = true)
         }
-        store.reset()
-        sent.reply("canvas.request", """"answer":{"answer":"attached","key":null}""")
-        assertEquals(TestWords.accountChanged, uploading.await().exceptionOrNull()?.message)
-        assertEquals(1, sent.commands.size)
+        val command = sent.last("canvas.attach")
+        assertEquals("terminal", command.string("sessionId"))
+        assertEquals("/data/sent-files/1/report.pdf", command.string("path"))
+        assertEquals(JsonPrimitive(true), command["page"])
+        advanceTimeBy(10 * 60_000L)
+        sent.reply("canvas.attach", """"answer":{"answer":"attached","key":"/home/ann/session/report.pdf"}""")
+        assertEquals("/home/ann/session/report.pdf", attaching.await())
+        assertEquals(listOf("canvas.attach"), sent.types)
     }
 
     @Test

@@ -11,6 +11,7 @@ Item {
     property var parts: []
     property var handoff: null
     property int pictures: 0
+    property var files: []
     property Look look: KodosiTheme.look
     readonly property real widest: Math.max(0, width - 56 - 24)
     // Where the bubble starts, for a key that stands in the free room before it.
@@ -61,8 +62,10 @@ Item {
                     widest: root.widest
                 }
             }
-            ChatPictures {
-                count: root.pictures
+            ChatAttachments {
+                pictures: root.pictures
+                files: root.files
+                widest: root.widest
                 look: root.look
             }
         }

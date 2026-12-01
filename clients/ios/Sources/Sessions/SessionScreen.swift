@@ -314,8 +314,8 @@ private struct SessionScreenContent: View {
                 .padding(8)
             }
             .overlay(alignment: .bottomTrailing) {
-                if let picture = controller.picture, let computer = session?.otherComputer {
-                    PictureNotice(computer: computer, fraction: picture.fraction, arrived: picture.arrived)
+                if let file = controller.file, let computer = session?.otherComputer {
+                    FileNotice(name: file.name, computer: computer, fraction: file.fraction, arrived: file.arrived)
                         .padding(10)
                         .transition(.opacity.combined(with: .offset(y: 8)))
                         .allowsHitTesting(false)
@@ -325,7 +325,7 @@ private struct SessionScreenContent: View {
             .animation(theme.motion.soft, value: liveKey)
             .animation(theme.motion.spring, value: waitsForConnection(session))
             .animation(theme.motion.soft, value: controller.sizeNote)
-            .animation(theme.motion.spring, value: controller.picture == nil)
+            .animation(theme.motion.spring, value: controller.file == nil)
             .animation(theme.motion.spring, value: arrival)
     }
 

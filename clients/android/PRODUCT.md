@@ -39,16 +39,18 @@ terminal, and landscape mode hides the header while typing.
 
 Sessions with chat-capable agents support toggling between the terminal screen and chat view in
 the header, opening on whichever view the agent uses. Dragging scrolls the terminal (or sends
-scroll-wheel events when a program enables mouse reporting). Text selection, copy/paste (including
-images), shared link rules, header renaming, live agent setting changes (with a notice when
-queued for the next turn), and Android's predictive back gesture are all supported. In the chat
+scroll-wheel events when a program enables mouse reporting). Text selection, copy/paste, shared
+link rules, header renaming, live agent setting changes (with a notice when queued for the next
+turn), and Android's predictive back gesture are all supported. Pictures and other files pasted or
+dropped onto the terminal go to the session's computer, which types their paths. In the chat
 view, a long press on a message, also one that still waits for the agent, or on a finished agent
 answer offers to copy it as written, to select part of it, or to read it aloud in the voice of
 its language. The answer that ends a turn also has the keys that copy it and read it aloud right
 under it. Typing `@` lists your other running agents to mention, and a long press on one
-hands its work over instead. The picture key in the composer adds pictures from the system photo
-picker, and a picture pasted into the field joins the message too; they wait above your words
-until Send takes them, with or without words.
+hands its work over instead. The attach key in the composer adds pictures from the system photo
+picker or any files from the system file picker, and pictures and files pasted or dropped into the
+field join the message too; they wait above your words until Send takes them, with or without
+words.
 
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your
 next message while you speak, after any words you typed, and the message sends after a long pause,

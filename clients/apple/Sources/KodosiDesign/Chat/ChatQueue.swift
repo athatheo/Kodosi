@@ -33,8 +33,8 @@ struct ChatQueuedRow: View {
                             Text(queued.said.text).appTextStyle(.footnote).foregroundStyle(theme.colors.ink).lineLimit(2)
                                 .messageTextSelection()
                         }
-                        if !queued.said.pictures.isEmpty {
-                            ChatPictureTiles(count: queued.said.pictures.count, size: 20)
+                        if !queued.said.pictures.isEmpty || !queued.said.files.isEmpty {
+                            ChatAttachments(pictures: queued.said.pictures.count, files: queued.said.files.map(\.name), size: 20)
                         }
                     }
                 }

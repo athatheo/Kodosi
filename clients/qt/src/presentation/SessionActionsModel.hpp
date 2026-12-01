@@ -58,6 +58,8 @@ public:
     Q_INVOKABLE bool changeAgent(const QString& sessionId, const QVariantMap& change);
     Q_INVOKABLE bool input(const QString& sessionId, const QString& text);
     Q_INVOKABLE bool pastePicture(const QString& sessionId, const QString& path);
+    // Pastes the first files that a paste takes, by their paths on this computer.
+    Q_INVOKABLE bool pasteFiles(const QString& sessionId, const QStringList& paths);
     Q_INVOKABLE bool takeCreated(const QString& sessionId);
     Q_INVOKABLE void giveTypedKeys(const QString& sessionId);
     Q_INVOKABLE void pickFace(const QString& sessionId, const QString& face);

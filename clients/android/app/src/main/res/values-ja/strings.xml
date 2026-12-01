@@ -317,8 +317,9 @@
     <string name="remove_from_canvas">キャンバスから削除</string>
     <string name="remove_all_from_canvas">すべてキャンバスから削除</string>
     <string name="move_to_trash">ゴミ箱に移動</string>
-    <string name="file_too_large">キャンバスに置けるファイルは 32 MB までです。</string>
+    <string name="file_too_large">Kodosi で送れるファイルは %1$d MB までです。</string>
     <string name="file_unavailable">このファイルは利用できません。</string>
+    <string name="file_unreadable">Kodosi はこのファイルを読み込めません。</string>
     <string name="uploading">ファイルを送信中</string>
     <string name="loading">読み込み中</string>
     <string name="reading_usage">プランの使用量を読み込み中</string>
@@ -608,11 +609,13 @@
     <string name="chat_recap">振り返り</string>
     <string name="chat_reads_before_next_step">%1$s は次のステップの前にこれを読みます。</string>
     <string name="chat_reads_after_turn">%1$s は今のターンが終わるとこれを読みます。</string>
-    <string name="chat_add_picture">画像を追加</string>
+    <string name="chat_attach">添付</string>
+    <string name="photos">写真</string>
     <string name="chat_picture">画像</string>
+    <string name="chat_file">ファイル</string>
     <string name="picture_unreadable">Kodosi はこの画像を読み込めません。</string>
-    <plurals name="chat_pictures_too_many">
-        <item quantity="other">1 つのメッセージに添付できる画像は %1$d 枚、合計 %2$d MB までです。</item>
+    <plurals name="chat_files_too_many">
+        <item quantity="other">1 つのメッセージに添付できるファイルは %1$d 個、合計 %2$d MB までです。</item>
     </plurals>
     <string name="chat_waiting_for">%1$s を待っています</string>
     <string name="chat_needs_terminal_view">ターミナル表示が必要なコマンド</string>

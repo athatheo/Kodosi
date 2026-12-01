@@ -123,8 +123,8 @@ extension AppDependencies {
             activateSession(id)
             return
         }
-        if event.type == "session.picture" {
-            terminalManager.receivePicture(event)
+        if event.type == "session.file" {
+            terminalManager.receiveFile(event)
             return
         }
         guard let cue = event.string("cue").flatMap(SessionNotifications.Cue.init) else { return }

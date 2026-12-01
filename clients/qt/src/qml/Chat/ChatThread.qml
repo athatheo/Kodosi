@@ -228,6 +228,7 @@ Item {
                     parts: Mentions.segments(mine.text, Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
                     handoff: entry.line.handoff || null
                     pictures: entry.line.pictures || 0
+                    files: entry.line.files || []
                     look: root.look
                     onLinkActivated: link => root.linkActivated(link)
 
@@ -311,12 +312,14 @@ Item {
                             widest: other.width - 38
                         }
                     }
-                    ChatPictures {
+                    ChatAttachments {
                         id: tiles
 
                         x: 38
                         y: other.wordsEnd + 8
-                        count: entry.line.pictures || 0
+                        pictures: entry.line.pictures || 0
+                        files: entry.line.files || []
+                        widest: other.width - 38
                         look: root.look
                     }
                 }

@@ -11,7 +11,8 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
             val by: ChatPerson?,
             val mentions: List<ChatMention>,
             val handoff: ChatMention?,
-            val pictures: List<ChatPicture>
+            val pictures: List<ChatPicture>,
+            val files: List<ChatFile>
         ) : Kind
 
         /** [end] is on the last words of a turn that ended: its keys and its end show under them. */
@@ -85,7 +86,7 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                             ChatRow(
                                 item.id,
                                 item.at,
-                                Kind.Person(body.text, body.by, body.mentions, body.handoff, body.pictures)
+                                Kind.Person(body.text, body.by, body.mentions, body.handoff, body.pictures, body.files)
                             )
                         )
                     }

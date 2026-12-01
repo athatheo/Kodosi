@@ -338,11 +338,11 @@ qt_add_qml_module(kodosi-ui
         qml/Settings/DocumentSettings.qml
         qml/Settings/DosiSettings.qml
         qml/Chat/ChatAskCard.qml
+        qml/Chat/ChatAttachments.qml
         qml/Chat/ChatDock.qml
         qml/Chat/ChatFacts.qml
         qml/Chat/ChatHandOff.qml
         qml/Chat/ChatPeerMenu.qml
-        qml/Chat/ChatPictures.qml
         qml/Chat/ChatSettings.qml
         qml/Chat/ChatStep.qml
         qml/Chat/ChatThread.qml

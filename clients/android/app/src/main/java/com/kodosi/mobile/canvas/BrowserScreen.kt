@@ -80,6 +80,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.number
@@ -159,8 +160,8 @@ fun BrowserScreen(
             val paths = mutableListOf<String>()
             model.runAction {
                 for (file in files.take(if (several) files.size else 1)) {
-                    val content = readPickedFile(context, file)
-                    model.canvas.attach(session, content.first, content.second, page = true)?.let(paths::add)
+                    SentFiles.withCopy(context, file) { model.canvas.attach(session, it.absolutePath, page = true) }
+                        ?.let(paths::add)
                 }
             }
             feed.input(fields("kind" to "files", "paths" to paths))

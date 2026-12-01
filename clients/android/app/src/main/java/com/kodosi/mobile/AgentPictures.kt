@@ -1,5 +1,6 @@
 package com.kodosi.mobile
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
@@ -17,13 +18,26 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Pictures on their way to an agent, from a chat message or a paste into a terminal. */
+/** Pictures on their way to an agent, from a chat message or a paste or a drop into a terminal. */
 internal object AgentPictures {
     private val HEAD: Int by lazy { NativeRuntime.pictureHeadBytes() }
     private val MOST_PICTURE_BYTES: Long by lazy { NativeRuntime.pictureMaxBytes() }
 
     /** A new file for a picture on its way to an agent, which [ready] writes and its caller deletes. */
-    fun file(context: Context): File = File(folder(context), "picture-${UuidV7.generate()}")
+    fun file(context: Context): File = File(SentFiles.folder(context), "picture-${UuidV7.generate()}")
+
+    /**
+     * Whether [uri] holds a picture that the app decodes, which goes to an agent as a picture and not as a file. One
+     * that the app cannot read is no picture, and as a file it says why it does not go.
+     */
+    suspend fun decodes(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        try {
+            resolver.getType(uri)?.startsWith("image/") == true && bounds(resolver, uri) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /**
      * Writes to [file] the picture at [uri] as the runtime's rule for every app has it go to an agent: as it is, or
@@ -31,7 +45,7 @@ internal object AgentPictures {
      */
     suspend fun ready(context: Context, uri: Uri, file: File) {
         withContext(Dispatchers.IO) {
-            keep(folder(context))
+            SentFiles.keep(context)
             val resolver = context.contentResolver
             try {
                 val head = resolver.openInputStream(uri)?.use { it.readNBytes(HEAD) } ?: unreadable(context)
@@ -40,10 +54,8 @@ internal object AgentPictures {
                 } catch (_: IOException) {
                     null
                 } ?: AssetFileDescriptor.UNKNOWN_LENGTH
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) unreadable(context)
-                val longest = NativeRuntime.pictureSide(head, bounds.outWidth, bounds.outHeight, length)
+                val bounds = bounds(resolver, uri) ?: unreadable(context)
+                val longest = NativeRuntime.pictureSide(head, bounds.width, bounds.height, length)
                 if (longest == 0) {
                     resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
                         ?: unreadable(context)
@@ -102,20 +114,14 @@ internal object AgentPictures {
         }
     }
 
-    fun unreadable(context: Context): Nothing = throw RuntimeFailure(context.getString(R.string.picture_unreadable))
-
-    private fun folder(context: Context) = File(context.cacheDir, "agent-pictures")
-
-    /** Starts [folder] empty in each run of the app, as no picture waits for an agent from one run to the next. */
-    private fun keep(folder: File) = synchronized(this) {
-        if (!cleared) {
-            folder.deleteRecursively()
-            cleared = true
-        }
-        folder.mkdirs()
+    /** The pixels of the picture at [uri], or null when the app does not decode it. */
+    private fun bounds(resolver: ContentResolver, uri: Uri): Size? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        return if (bounds.outWidth > 0 && bounds.outHeight > 0) Size(bounds.outWidth, bounds.outHeight) else null
     }
 
-    private var cleared = false
+    fun unreadable(context: Context): Nothing = throw RuntimeFailure(context.getString(R.string.picture_unreadable))
 }
 
 /** Decodes the picture at [scale] times its [size] when that makes it smaller. */

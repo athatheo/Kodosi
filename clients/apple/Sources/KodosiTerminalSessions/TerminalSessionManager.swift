@@ -1,5 +1,6 @@
 import Foundation
 import KodosiBridge
+import KodosiKit
 import KodosiTerminal
 import Observation
 import os
@@ -49,7 +50,7 @@ public final class TerminalSessionManager {
     ) -> Void
 
     private var inputErrorsBySession: [String: String] = [:]
-    private var picturesBySession: [String: TerminalPicture] = [:]
+    private var filesBySession: [String: TerminalFile] = [:]
     var renderStateBySession: [String: TerminalRenderState] = [:]
     var resizeNotesBySession: [String: String] = [:]
     private var runtimeIncarnationsBySession: [String: String] = [:]
@@ -210,7 +211,7 @@ public final class TerminalSessionManager {
         existing?.resizeDelivery.reset()
         existing?.token.deactivate()
         inputErrorsBySession.removeValue(forKey: sessionId)
-        picturesBySession.removeValue(forKey: sessionId)
+        filesBySession.removeValue(forKey: sessionId)
         renderStateBySession.removeValue(forKey: sessionId)
         resizeNotesBySession.removeValue(forKey: sessionId)
         TerminalInputQueue.shared.cancel(sessionId: sessionId)
@@ -261,6 +262,10 @@ public final class TerminalSessionManager {
             },
         )
 
+        renderer.pasteFiles = { [weak self, token] files in
+            guard token.isActive else { return }
+            self?.pasteFiles(files, sessionId: sessionId)
+        }
         renderer.pastePicture = { [weak self, token] picture in
             guard token.isActive else { return }
             self?.pastePicture(picture, sessionId: sessionId)
@@ -373,8 +378,58 @@ public final class TerminalSessionManager {
         inputErrorsBySession.removeValue(forKey: sessionId)
     }
 
-    public func picture(for sessionId: String) -> TerminalPicture? {
-        picturesBySession[sessionId]
+    public func file(for sessionId: String) -> TerminalFile? {
+        filesBySession[sessionId]
+    }
+
+    #if os(macOS)
+        /// Sends the files of this computer that a person pastes or drops into the terminal, as many
+        /// as a paste takes: the runtime types their paths, or sends them to the session's computer.
+        public func pasteFiles(_ files: [URL], sessionId: String) {
+            Task { await paste(files.prefix(Int(KODOSI_PASTE_MAX_FILES)).map(\.path), sessionId: sessionId) }
+        }
+    #else
+        /// Sends what other apps give the terminal, as many as a paste takes: pictures as pasted
+        /// pictures, and copies of the other files, which keep their names.
+        public func pasteFiles(_ files: [NSItemProvider], sessionId: String) {
+            let given = files.prefix(Int(KODOSI_PASTE_MAX_FILES))
+            Task {
+                var pictures: [Data] = []
+                var copies: [URL] = []
+                defer { FileCopy.remove(copies) }
+                do {
+                    for item in given {
+                        if item.pictureType != nil {
+                            try await pictures.append(FileCopy.picture(of: item))
+                        } else if item.fileType != nil {
+                            try await copies.append(FileCopy.make(of: item))
+                        }
+                    }
+                } catch {
+                    inputErrorsBySession[sessionId] = error.localizedDescription
+                    return
+                }
+                for picture in pictures {
+                    pastePicture(picture, sessionId: sessionId)
+                }
+                if !copies.isEmpty {
+                    await paste(copies.map(\.path), sessionId: sessionId)
+                }
+            }
+        }
+    #endif
+
+    private func paste(_ paths: [String], sessionId: String) async {
+        guard let incarnation = runtimeIncarnationsBySession[sessionId] else { return }
+        do {
+            _ = try await commandSink.request("session.files", [
+                "sessionId": .string(sessionId),
+                "expectedRuntimeIncarnationId": .string(incarnation),
+                "paths": .array(paths.map(JSONValue.string)),
+            ])
+        } catch {
+            inputErrorsBySession[sessionId] = error.localizedDescription
+        }
     }
 
     public func pastePicture(_ picture: Data, sessionId: String) {
@@ -398,25 +453,27 @@ public final class TerminalSessionManager {
         }
     }
 
-    public func receivePicture(_ event: RuntimeEvent) {
+    public func receiveFile(_ event: RuntimeEvent) {
         guard let sessionId = event.string("sessionId"), sessions[sessionId] != nil else { return }
+        let name = event.string("name")
         let total = (try? event.value("total", as: UInt64.self)) ?? 0
         switch event.string("state") {
         case "sending":
             let sent = (try? event.value("sent", as: UInt64.self)) ?? 0
-            picturesBySession[sessionId] = TerminalPicture(sent: sent, total: total, arrived: false)
+            filesBySession[sessionId] = TerminalFile(name: name, sent: sent, total: total, arrived: false)
         case "sent":
-            let arrived = TerminalPicture(sent: total, total: total, arrived: true)
-            picturesBySession[sessionId] = arrived
+            let arrived = TerminalFile(name: name, sent: total, total: total, arrived: true)
+            filesBySession[sessionId] = arrived
             Task {
                 try? await Task.sleep(for: .seconds(2))
-                if picturesBySession[sessionId] == arrived {
-                    picturesBySession.removeValue(forKey: sessionId)
+                if filesBySession[sessionId] == arrived {
+                    filesBySession.removeValue(forKey: sessionId)
                 }
             }
         default:
-            picturesBySession.removeValue(forKey: sessionId)
+            filesBySession.removeValue(forKey: sessionId)
             inputErrorsBySession[sessionId] = event.string("message")
+                ?? name.map { String(localized: "\($0) did not arrive. Send it again.", bundle: .module) }
                 ?? String(localized: "The picture did not arrive. Paste it again.", bundle: .module)
         }
     }

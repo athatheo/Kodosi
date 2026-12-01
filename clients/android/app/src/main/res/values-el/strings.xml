@@ -317,8 +317,9 @@
     <string name="remove_from_canvas">Αφαίρεση από το canvas</string>
     <string name="remove_all_from_canvas">Αφαίρεση όλων από το canvas</string>
     <string name="move_to_trash">Μετακίνηση στον κάδο</string>
-    <string name="file_too_large">Το canvas δέχεται αρχεία έως 32 MB.</string>
+    <string name="file_too_large">Το Kodosi στέλνει αρχεία έως %1$d MB.</string>
     <string name="file_unavailable">Αυτό το αρχείο δεν είναι διαθέσιμο.</string>
+    <string name="file_unreadable">Το Kodosi δεν μπορεί να διαβάσει αυτό το αρχείο.</string>
     <string name="uploading">Αποστολή αρχείου</string>
     <string name="loading">Φόρτωση</string>
     <string name="reading_usage">Διαβάζει τη χρήση του πλάνου</string>
@@ -631,12 +632,14 @@
     <string name="chat_recap">Ανακεφαλαίωση</string>
     <string name="chat_reads_before_next_step">Το %1$s το διαβάζει πριν από το επόμενο βήμα του.</string>
     <string name="chat_reads_after_turn">Το %1$s το διαβάζει όταν τελειώσει τη σειρά του.</string>
-    <string name="chat_add_picture">Προσθήκη εικόνας</string>
+    <string name="chat_attach">Επισύναψη</string>
+    <string name="photos">Φωτογραφίες</string>
     <string name="chat_picture">Εικόνα</string>
+    <string name="chat_file">Αρχείο</string>
     <string name="picture_unreadable">Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</string>
-    <plurals name="chat_pictures_too_many">
-        <item quantity="one">Ένα μήνυμα παίρνει έως %1$d εικόνα, συνολικά έως %2$d MB.</item>
-        <item quantity="other">Ένα μήνυμα παίρνει έως %1$d εικόνες, συνολικά έως %2$d MB.</item>
+    <plurals name="chat_files_too_many">
+        <item quantity="one">Ένα μήνυμα παίρνει έως %1$d αρχείο, συνολικά έως %2$d MB.</item>
+        <item quantity="other">Ένα μήνυμα παίρνει έως %1$d αρχεία, συνολικά έως %2$d MB.</item>
     </plurals>
     <string name="chat_waiting_for">Περιμένει το %1$s</string>
     <string name="chat_needs_terminal_view">Η εντολή χρειάζεται την προβολή τερματικού</string>

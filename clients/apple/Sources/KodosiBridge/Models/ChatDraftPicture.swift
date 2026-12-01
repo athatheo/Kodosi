@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import KodosiKit
+import UniformTypeIdentifiers
 
 /// A picture that a person added to the message that they write, ready for an agent.
 public struct ChatDraftPicture: Identifiable, Equatable, Sendable {
@@ -11,19 +11,7 @@ public struct ChatDraftPicture: Identifiable, Equatable, Sendable {
     /// The picture upright, as small as the draft shows it.
     public let thumbnail: CGImage?
 
-    /// The pictures that the runtime takes in one message, and their bytes together.
-    public static let most = Int(KODOSI_MESSAGE_MAX_PICTURES)
-    public static let mostBytes = Int(KODOSI_MESSAGE_MAX_PICTURE_BYTES)
     private static let thumbnailPixels = 144
-
-    public enum Refusal: Equatable, Sendable {
-        /// The bytes are no picture that this device reads.
-        case unreadable
-        /// The message would hold more pictures, or more of their bytes, than it takes.
-        case full
-        /// The runtime's words for why the message did not go.
-        case unsent(String)
-    }
 
     public static func == (left: Self, right: Self) -> Bool {
         left.id == right.id
@@ -37,5 +25,12 @@ public struct ChatDraftPicture: Identifiable, Equatable, Sendable {
               let shown = CGImageSourceCreateWithData(ready as CFData, nil)
         else { return nil }
         return ChatDraftPicture(data: ready, thumbnail: AgentPicture.upright(shown, side: thumbnailPixels))
+    }
+
+    /// The picture in the file at `file`, or `nil` when the file holds no picture that this device reads.
+    @concurrent
+    static func ready(file: URL) async -> ChatDraftPicture? {
+        guard (try? file.resourceValues(forKeys: [.contentTypeKey]))?.contentType?.conforms(to: .image) == true else { return nil }
+        return await ready(try? Data(contentsOf: file))
     }
 }

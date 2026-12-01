@@ -317,8 +317,9 @@
     <string name="remove_from_canvas">Aus dem Canvas entfernen</string>
     <string name="remove_all_from_canvas">Alle aus dem Canvas entfernen</string>
     <string name="move_to_trash">In den Papierkorb verschieben</string>
-    <string name="file_too_large">Das Canvas nimmt Dateien bis 32 MB an.</string>
+    <string name="file_too_large">Kodosi sendet Dateien bis %1$d MB.</string>
     <string name="file_unavailable">Diese Datei ist nicht verfügbar.</string>
+    <string name="file_unreadable">Kodosi kann diese Datei nicht lesen.</string>
     <string name="uploading">Datei wird gesendet</string>
     <string name="loading">Wird geladen</string>
     <string name="reading_usage">Liest die Plannutzung</string>
@@ -631,12 +632,14 @@
     <string name="chat_recap">Rückblick</string>
     <string name="chat_reads_before_next_step">%1$s liest das vor seinem nächsten Schritt.</string>
     <string name="chat_reads_after_turn">%1$s liest das, wenn es mit seiner Antwort fertig ist.</string>
-    <string name="chat_add_picture">Bild hinzufügen</string>
+    <string name="chat_attach">Anhängen</string>
+    <string name="photos">Fotos</string>
     <string name="chat_picture">Bild</string>
+    <string name="chat_file">Datei</string>
     <string name="picture_unreadable">Kodosi kann dieses Bild nicht lesen.</string>
-    <plurals name="chat_pictures_too_many">
-        <item quantity="one">Eine Nachricht nimmt bis zu %1$d Bild mit zusammen %2$d MB.</item>
-        <item quantity="other">Eine Nachricht nimmt bis zu %1$d Bilder mit zusammen %2$d MB.</item>
+    <plurals name="chat_files_too_many">
+        <item quantity="one">Eine Nachricht nimmt bis zu %1$d Datei mit zusammen %2$d MB.</item>
+        <item quantity="other">Eine Nachricht nimmt bis zu %1$d Dateien mit zusammen %2$d MB.</item>
     </plurals>
     <string name="chat_waiting_for">Wartet auf %1$s</string>
     <string name="chat_needs_terminal_view">Befehl braucht die Terminalansicht</string>

@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -42,11 +43,11 @@ constexpr qsizetype mostAskLines = 14;
 // Three times the size at which the draft shows a picture.
 constexpr int thumbnailPixels = 144;
 
-QString tooManyPictures()
+QString tooManyFiles()
 {
-    return SessionChat::tr("A message takes up to %1 pictures, %2 MB in all.")
-        .arg(KODOSI_MESSAGE_MAX_PICTURES)
-        .arg(KODOSI_MESSAGE_MAX_PICTURE_BYTES >> 20);
+    return SessionChat::tr("A message takes up to %1 files, %2 MB in all.")
+        .arg(KODOSI_MESSAGE_MAX_FILES)
+        .arg(KODOSI_MESSAGE_MAX_BYTES >> 20);
 }
 
 // The picture of `file`, read only as large as its thumbnail needs.
@@ -78,6 +79,15 @@ QString text(const QJsonObject& object, const char* key)
 QJsonObject body(const QJsonObject& item)
 {
     return item.value(QStringLiteral("body")).toObject();
+}
+
+// The names of the files other than pictures that went with a message.
+QStringList fileNames(const QJsonObject& message)
+{
+    QStringList names;
+    for (const auto& file : message.value(QStringLiteral("files")).toArray())
+        names.append(text(file.toObject(), "name"));
+    return names;
 }
 
 QString kindOf(const QJsonObject& item)
@@ -453,26 +463,30 @@ bool SessionChat::submit()
         answer(waiting, { { QStringLiteral("kind"), QStringLiteral("deny") }, { QStringLiteral("text"), words } });
         return true;
     }
-    if ((words.isEmpty() && m_pictures.isEmpty()) || !m_waiting.isEmpty() || sending() || !m_documents || m_pipe.isEmpty())
+    if ((words.isEmpty() && m_pictures.isEmpty() && m_files.isEmpty()) || !m_waiting.isEmpty() || sending() || !m_documents
+        || m_pipe.isEmpty())
         return false;
-    QStringList files;
+    QStringList pictures;
     for (const auto& picture : std::as_const(m_pictures))
-        files.append(picture.file);
+        pictures.append(picture.file);
+    QStringList files;
+    for (const auto& file : std::as_const(m_files))
+        files.append(file.path);
     const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     if (m_message.isEmpty())
         m_message = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
         { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), m_message }, { QStringLiteral("text"), words },
-        { QStringLiteral("pictures"), QJsonArray::fromStringList(files) } };
+        { QStringLiteral("pictures"), QJsonArray::fromStringList(pictures) }, { QStringLiteral("files"), QJsonArray::fromStringList(files) } };
     if (const auto sent = m_documents->commands().send(QJsonDocument(message).toJson(QJsonDocument::Compact)); !sent) {
-        m_pictureRefusal = sent.error().message;
-        emit picturesChanged();
+        m_refusal = sent.error().message;
+        emit attachedChanged();
         return false;
     }
-    m_sent = { .request = request, .draft = m_draft, .files = files };
-    m_pictureRefusal.clear();
+    m_sent = { .request = request, .draft = m_draft, .pictures = pictures, .files = files };
+    m_refusal.clear();
     emit sendingChanged();
-    emit picturesChanged();
+    emit attachedChanged();
     return true;
 }
 
@@ -489,14 +503,15 @@ bool SessionChat::answered(const QJsonObject& event)
                 ++start;
             setDraft(m_draft.sliced(start));
         }
-        m_pictures.removeIf([&sent](const Picture& picture) { return sent.files.contains(picture.file); });
+        m_pictures.removeIf([&sent](const Picture& picture) { return sent.pictures.contains(picture.file); });
+        m_files.removeIf([&sent](const File& file) { return sent.files.contains(file.path); });
         m_message.clear();
-        removePictureFiles(sent.files);
+        removePictureFiles(sent.pictures);
     } else {
-        m_pictureRefusal = event.value(QStringLiteral("message")).toString();
+        m_refusal = event.value(QStringLiteral("message")).toString();
     }
     emit sendingChanged();
-    emit picturesChanged();
+    emit attachedChanged();
     return true;
 }
 
@@ -505,9 +520,9 @@ void SessionChat::abandonSend(const QString& reason)
     if (!sending())
         return;
     m_sent = {};
-    m_pictureRefusal = reason;
+    m_refusal = reason;
     emit sendingChanged();
-    emit picturesChanged();
+    emit attachedChanged();
 }
 
 QVariantList SessionChat::pictures() const
@@ -518,69 +533,104 @@ QVariantList SessionChat::pictures() const
     return shown;
 }
 
-bool SessionChat::pastePictures()
+QVariantList SessionChat::files() const
 {
-    const auto* mime = QGuiApplication::clipboard()->mimeData();
-    return mime != nullptr && addPicturesOf(*mime);
+    QVariantList shown;
+    for (const auto& file : m_files)
+        shown.append(QVariantMap { { QStringLiteral("name"), file.name } });
+    return shown;
 }
 
-// Picture files come first, then a picture, then words: a browser's copy of a picture also holds
-// its address as words.
-bool SessionChat::addPicturesOf(const QMimeData& mime)
+bool SessionChat::pasteFiles()
+{
+    const auto* mime = QGuiApplication::clipboard()->mimeData();
+    return mime != nullptr && addFilesOf(*mime);
+}
+
+// Files come first, then a picture, then words: a browser's copy of a picture also holds its
+// address as words.
+bool SessionChat::addFilesOf(const QMimeData& mime)
 {
     QList<QUrl> files;
     for (const auto& url : mime.urls()) {
         if (url.isLocalFile())
             files.append(url);
     }
-    const QMimeDatabase types;
-    if (std::ranges::any_of(files, [&types](const QUrl& file) {
-            return types.mimeTypeForFile(file.toLocalFile()).name().startsWith(QStringLiteral("image/"));
-        })) {
-        addPictures(files);
+    if (!files.isEmpty()) {
+        addFiles(files);
         return true;
     }
     auto picture = pictureIn(mime);
     if (!picture)
         return false;
-    m_pictureRefusal.clear();
-    prepare(std::move(picture));
-    emit picturesChanged();
+    m_refusal.clear();
+    prepare({ .open = std::move(picture), .file = {} });
+    emit attachedChanged();
     return true;
 }
 
-void SessionChat::addPictures(const QList<QUrl>& files)
+void SessionChat::addFiles(const QList<QUrl>& files)
 {
-    m_pictureRefusal.clear();
-    for (const auto& file : files) {
-        if (!file.isLocalFile()) {
-            m_pictureRefusal = unreadablePicture();
-            continue;
+    m_refusal.clear();
+    const QMimeDatabase types;
+    for (const auto& url : files) {
+        const QFileInfo file(url.toLocalFile());
+        if (!url.isLocalFile() || !file.isFile() || !file.isReadable()) {
+            m_refusal = unreadableFile();
+        } else if (types.mimeTypeForFile(file).name().startsWith(QStringLiteral("image/"))) {
+            prepare({ .open = [path = file.filePath()]() -> std::unique_ptr<QIODevice> {
+                         auto source = std::make_unique<QFile>(path);
+                         if (!source->open(QIODevice::ReadOnly))
+                             return nullptr;
+                         return source;
+                     },
+                .file = file.filePath() });
+        } else {
+            attach(file);
         }
-        prepare([path = file.toLocalFile()]() -> std::unique_ptr<QIODevice> {
-            auto source = std::make_unique<QFile>(path);
-            if (!source->open(QIODevice::ReadOnly))
-                return nullptr;
-            return source;
-        });
     }
-    emit picturesChanged();
+    emit attachedChanged();
 }
 
-void SessionChat::prepare(std::function<std::unique_ptr<QIODevice>()> open)
+void SessionChat::attach(const QFileInfo& file)
 {
-    if (m_pictures.size() + m_waiting.size() >= KODOSI_MESSAGE_MAX_PICTURES) {
-        m_pictureRefusal = tooManyPictures();
+    const auto path = QDir::toNativeSeparators(file.absoluteFilePath());
+    if (std::ranges::any_of(m_files, [&path](const File& kept) { return kept.path == path; }))
+        return;
+    if (attached() >= KODOSI_MESSAGE_MAX_FILES || attachedBytes() + file.size() > KODOSI_MESSAGE_MAX_BYTES) {
+        m_refusal = tooManyFiles();
         return;
     }
-    m_waiting.append(std::move(open));
+    m_files.append({ .path = path, .name = file.fileName(), .bytes = file.size() });
+    m_message.clear();
+}
+
+qsizetype SessionChat::attached() const
+{
+    return m_pictures.size() + m_waiting.size() + m_files.size();
+}
+
+qint64 SessionChat::attachedBytes() const
+{
+    const auto pictures = std::accumulate(m_pictures.cbegin(), m_pictures.cend(), qint64(0),
+        [](qint64 sum, const Picture& picture) { return sum + picture.bytes; });
+    return std::accumulate(m_files.cbegin(), m_files.cend(), pictures, [](qint64 sum, const File& file) { return sum + file.bytes; });
+}
+
+void SessionChat::prepare(Waiting waiting)
+{
+    if (attached() >= KODOSI_MESSAGE_MAX_FILES) {
+        m_refusal = tooManyFiles();
+        return;
+    }
+    m_waiting.append(std::move(waiting));
     if (m_waiting.size() == 1)
         prepareNext();
 }
 
 void SessionChat::prepareNext()
 {
-    QThreadPool::globalInstance()->start([owner = QPointer(this), open = m_waiting.first(), file = agentPictureFile()] {
+    QThreadPool::globalInstance()->start([owner = QPointer(this), open = m_waiting.first().open, file = agentPictureFile()] {
         const auto source = open();
         auto picture = source ? ready(*source, file) : std::nullopt;
         QMetaObject::invokeMethod(QCoreApplication::instance(), [owner, picture = std::move(picture), file] {
@@ -594,22 +644,23 @@ void SessionChat::prepareNext()
 
 void SessionChat::take(const std::optional<Picture>& picture, const QString& file)
 {
-    m_waiting.removeFirst();
+    const auto taken = m_waiting.takeFirst();
     if (!m_waiting.isEmpty())
         prepareNext();
-    const auto held = std::accumulate(m_pictures.cbegin(), m_pictures.cend(), qint64(0),
-        [](qint64 sum, const Picture& kept) { return sum + kept.bytes; });
     if (!picture) {
-        m_pictureRefusal = unreadablePicture();
         QFile::remove(file);
-    } else if (m_pictures.size() >= KODOSI_MESSAGE_MAX_PICTURES || held + picture->bytes > KODOSI_MESSAGE_MAX_PICTURE_BYTES) {
-        m_pictureRefusal = tooManyPictures();
+        if (taken.file.isEmpty())
+            m_refusal = unreadablePicture();
+        else
+            attach(QFileInfo(taken.file));
+    } else if (attached() >= KODOSI_MESSAGE_MAX_FILES || attachedBytes() + picture->bytes > KODOSI_MESSAGE_MAX_BYTES) {
+        m_refusal = tooManyFiles();
         QFile::remove(file);
     } else {
         m_pictures.append(*picture);
         m_message.clear();
     }
-    emit picturesChanged();
+    emit attachedChanged();
 }
 
 std::optional<SessionChat::Picture> SessionChat::ready(QIODevice& source, const QString& file)
@@ -628,8 +679,18 @@ void SessionChat::removePicture(int index)
         return;
     removePictureFiles({ m_pictures.takeAt(index).file });
     m_message.clear();
-    m_pictureRefusal.clear();
-    emit picturesChanged();
+    m_refusal.clear();
+    emit attachedChanged();
+}
+
+void SessionChat::removeFile(int index)
+{
+    if (index < 0 || index >= m_files.size())
+        return;
+    m_files.removeAt(index);
+    m_message.clear();
+    m_refusal.clear();
+    emit attachedChanged();
 }
 
 void SessionChat::answer(const QString& ask, const QVariantMap& answer)
@@ -1100,7 +1161,8 @@ void SessionChat::shape()
             const auto by = values.value(QStringLiteral("by")).toObject();
             line.insert({ { QStringLiteral("text"), text(values, "text") }, { QStringLiteral("byId"), text(by, "id") },
                 { QStringLiteral("byName"), text(by, "name") },
-                { QStringLiteral("pictures"), static_cast<int>(values.value(QStringLiteral("pictures")).toArray().size()) } });
+                { QStringLiteral("pictures"), static_cast<int>(values.value(QStringLiteral("pictures")).toArray().size()) },
+                { QStringLiteral("files"), fileNames(values) } });
             insertMentions(line, values);
         } else if (row.kind == QStringLiteral("answer") || row.kind == QStringLiteral("plan")) {
             kept.insert(row.id);
@@ -1176,7 +1238,8 @@ void SessionChat::shape()
             { QStringLiteral("refused"), text(waiting, "refused") },
             { QStringLiteral("terminal"), waiting.value(QStringLiteral("terminal")).toBool() },
             { QStringLiteral("given"), text(waiting, "given") },
-            { QStringLiteral("pictures"), static_cast<int>(waiting.value(QStringLiteral("pictures")).toArray().size()) } };
+            { QStringLiteral("pictures"), static_cast<int>(waiting.value(QStringLiteral("pictures")).toArray().size()) },
+            { QStringLiteral("files"), fileNames(waiting) } };
         insertMentions(entry, waiting);
         queued.append(entry);
     }

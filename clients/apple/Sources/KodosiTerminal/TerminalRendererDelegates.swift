@@ -13,11 +13,12 @@ final class TerminalRendererDelegateProxy:
     TerminalSurfaceLifecycleDelegate,
     TerminalSurfaceOpenURLDelegate,
     TerminalSurfaceClipboardReadDelegate,
-    TerminalSurfacePictureDelegate
+    TerminalSurfacePasteDelegate
 {
     weak var target: TerminalViewState?
     var viewportDidResize: (() -> Void)?
     var clipboardReadRequested: ((@escaping @MainActor (Bool) -> Void) -> Void)?
+    var filesPasted: ((TerminalFiles) -> Void)?
     var picturePasted: ((Data) -> Void)?
     var asksBeforeClipboardRead = true
     var otherComputer: String?
@@ -81,6 +82,10 @@ final class TerminalRendererDelegateProxy:
         case .ask, .refuse:
             linkReviewRequested?(link)
         }
+    }
+
+    func terminalDidPasteFiles(_ files: TerminalFiles) {
+        filesPasted?(files)
     }
 
     func terminalDidPastePicture(_ picture: Data) {

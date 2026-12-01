@@ -584,6 +584,7 @@ Item {
                 onLinkRefused: (target, reason) => linkReview.refuse(target, reason)
                 onOperationError: message => root.terminalOperationError = message
                 onPicturePasted: path => Models.SessionActions.pastePicture(root.sessionId, path)
+                onFilesPasted: paths => Models.SessionActions.pasteFiles(root.sessionId, paths)
                 onTerminalClosed: root.terminalError = qsTr("The session closed.")
                 onTerminalError: message => root.terminalError = message
             }
@@ -618,25 +619,28 @@ Item {
                 objectName: root.objectName + ".reconnecting"
             }
             Item {
-                id: pictureCard
-                readonly property var picture: root.session.kind === "remote" ? Models.Sessions.pictures[root.sessionId] || null : null
+                id: fileCard
+                readonly property var file: root.session.kind === "remote" ? Models.Sessions.sending[root.sessionId] || null : null
                 property var shown: null
-                readonly property string label: shown && shown.arrived
-                    ? qsTr("Picture sent to %1").arg(root.session.hostLabel || "")
-                    : qsTr("Sending picture to %1").arg(root.session.hostLabel || "")
+                readonly property string host: root.session.hostLabel || ""
+                readonly property bool arrived: !!shown && shown.arrived
+                // A pasted picture has no name.
+                readonly property string label: shown && shown.name
+                    ? (arrived ? qsTr("%1 sent to %2").arg(shown.name, host) : qsTr("Sending %1 to %2").arg(shown.name, host))
+                    : (arrived ? qsTr("Picture sent to %1").arg(host) : qsTr("Sending picture to %1").arg(host))
                 readonly property string percent: shown ? qsTr("%1%").arg(Math.round(shown.fraction * 100)) : ""
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 10
-                width: pictureRow.implicitWidth + 24
+                width: Math.min(fileRow.implicitWidth + 24, parent.width - 20)
                 height: KodosiTheme.scaled(34)
-                opacity: picture ? 1 : 0
+                opacity: file ? 1 : 0
                 visible: opacity > 0
-                objectName: root.objectName + ".picture"
+                objectName: root.objectName + ".file"
                 Accessible.role: Accessible.StaticText
-                Accessible.name: shown && !shown.arrived ? label + " " + percent : label
+                Accessible.name: shown && !arrived ? label + " " + percent : label
 
-                onPictureChanged: if (picture) shown = picture
+                onFileChanged: if (file) shown = file
                 Behavior on opacity { NumberAnimation { duration: KodosiTheme.reduceMotion ? 0 : KodosiTheme.motionFade } }
 
                 Raised {
@@ -647,19 +651,26 @@ Item {
                     elevation: 2
                 }
                 RowLayout {
-                    id: pictureRow
+                    id: fileRow
                     anchors.verticalCenter: parent.verticalCenter
                     x: 10
+                    width: parent.width - 24
                     spacing: 9
 
                     ProgressRing {
-                        progress: pictureCard.shown ? (pictureCard.shown.arrived ? 1 : pictureCard.shown.fraction) : 0
+                        progress: fileCard.arrived ? 1 : fileCard.shown ? fileCard.shown.fraction : 0
                         track: KodosiTheme.alpha(root.look.ink, 0.22)
                     }
-                    PlainLabel { text: pictureCard.label; color: root.look.ink; font.pixelSize: KodosiTheme.fontFootnote }
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: fileCard.label
+                        color: root.look.ink
+                        font.pixelSize: KodosiTheme.fontFootnote
+                        elide: Text.ElideMiddle
+                    }
                     RollingText {
-                        visible: pictureCard.shown && !pictureCard.shown.arrived
-                        text: pictureCard.percent
+                        visible: !!fileCard.shown && !fileCard.arrived
+                        text: fileCard.percent
                         color: root.look.inkMuted
                         font.pixelSize: KodosiTheme.fontFootnote
                     }
@@ -667,7 +678,7 @@ Item {
             }
             Connections {
                 target: Models.Sessions
-                function onPictureFailed(sessionId, message) {
+                function onSendFailed(sessionId, message) {
                     if (sessionId === root.sessionId)
                         root.terminalOperationError = message;
                 }

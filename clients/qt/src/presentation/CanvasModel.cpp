@@ -1,4 +1,5 @@
 #include "presentation/CanvasModel.hpp"
+#include "presentation/AgentPictures.hpp"
 #include "presentation/Link.hpp"
 #include "presentation/SessionCatalogModel.hpp"
 #include "runtime/RuntimeBridge.hpp"
@@ -7,8 +8,7 @@
 
 #include <QDateTime>
 #include <QDesktopServices>
-#include <QFile>
-#include <QFileInfo>
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -23,7 +23,6 @@ namespace kodosi {
 namespace {
 constexpr qsizetype mostStoredBytes = 64 * 1024 * 1024;
 constexpr qint64 mostItemBytes = 32 * 1024 * 1024;
-constexpr qsizetype partBytes = 256 * 1024;
 constexpr qsizetype mostWords = 600;
 constexpr int mostPublished = 16;
 constexpr int mostRounds = 4;
@@ -775,17 +774,17 @@ void CanvasModel::saveCopy(const QString& sessionId, const QString& key)
 
 bool CanvasModel::attach(const QString& sessionId, const QUrl& file)
 {
-    return upload(sessionId, file, false);
+    return attach(sessionId, file, Asked::Attach);
 }
 
-// Upload page-picker files to the terminal's host first, since the shared browser runs there.
+// The files for a page go to the session's computer first, since the shared browser runs there.
 void CanvasModel::giveFiles(const QString& sessionId, const QList<QUrl>& files)
 {
     auto& giving = m_giving[sessionId];
     giving.waiting = 1;
     giving.paths.clear();
     for (const auto& file : files)
-        giving.waiting += upload(sessionId, file, true) ? 1 : 0;
+        giving.waiting += attach(sessionId, file, Asked::Give) ? 1 : 0;
     gave(sessionId, {});
 }
 
@@ -800,40 +799,24 @@ void CanvasModel::gave(const QString& sessionId, const QString& path)
         emit filesGiven(sessionId, m_giving.take(sessionId).paths);
 }
 
-bool CanvasModel::upload(const QString& sessionId, const QUrl& file, const bool forPage)
+// The runtime reads the file at its path on this computer, and sends it when the session runs on
+// another computer.
+bool CanvasModel::attach(const QString& sessionId, const QUrl& file, const Asked asked)
 {
-    QFile source(file.toLocalFile());
-    if (!file.isLocalFile() || !source.open(QIODevice::ReadOnly)) {
-        emit problem(tr("Kodosi could not read this file."));
+    if (!file.isLocalFile()) {
+        emit problem(unreadableFile());
         return false;
     }
-    if (source.size() > mostItemBytes) {
-        emit problem(tr("The canvas takes files up to 32 MB."));
+    const auto id = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
+    const QJsonObject command { { QStringLiteral("type"), QStringLiteral("canvas.attach") },
+        { QStringLiteral("requestId"), id }, { QStringLiteral("sessionId"), sessionId },
+        { QStringLiteral("path"), QDir::toNativeSeparators(file.toLocalFile()) },
+        { QStringLiteral("page"), asked == Asked::Give } };
+    if (const auto sent = m_commands.send(QJsonDocument(command).toJson(QJsonDocument::Compact)); !sent) {
+        emit problem(sent.error().message);
         return false;
     }
-    const auto upload = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
-    m_uploads.insert(upload, { sessionId, QFileInfo(source).fileName(), source.readAll(), 0, forPage });
-    return sendPart(upload);
-}
-
-bool CanvasModel::sendPart(const QString& upload)
-{
-    const auto found = m_uploads.find(upload);
-    if (found == m_uploads.end())
-        return false;
-    const auto part = found->data.mid(found->offset, partBytes);
-    const QJsonObject request { { QStringLiteral("type"), QStringLiteral("attach") },
-        { QStringLiteral("upload"), upload }, { QStringLiteral("name"), found->name },
-        { QStringLiteral("offset"), static_cast<qint64>(found->offset) },
-        { QStringLiteral("data"), QString::fromLatin1(part.toBase64()) },
-        { QStringLiteral("last"), found->offset + part.size() >= found->data.size() },
-        { QStringLiteral("page"), found->forPage } };
-    found->offset += part.size();
-    if (const auto error = ask(Asked::Attach, found->sessionId, request, upload); !error.isEmpty()) {
-        m_uploads.erase(found);
-        emit problem(error);
-        return false;
-    }
+    m_requests.insert(id, { asked, sessionId, {}, now() });
     return true;
 }
 
@@ -1159,21 +1142,17 @@ void CanvasModel::apply(const QJsonObject& event)
             emit problem(message);
         return;
     case Asked::Attach:
-        if (!failed && !answer.contains(QStringLiteral("key"))) {
-            if (const auto forPage = m_uploads.value(request.key).forPage; !sendPart(request.key) && forPage)
-                gave(request.sessionId, {});
-            return;
-        }
-        if (const auto upload = m_uploads.take(request.key); failed) {
+        if (failed) {
             emit problem(message);
-            if (upload.forPage)
-                gave(request.sessionId, {});
-        } else if (upload.forPage) {
-            gave(request.sessionId, answer.value(QStringLiteral("key")).toString());
         } else {
             show(request.sessionId, QStringLiteral("files"));
             pick(request.sessionId, answer.value(QStringLiteral("key")).toString());
         }
+        return;
+    case Asked::Give:
+        if (failed)
+            emit problem(message);
+        gave(request.sessionId, failed ? QString() : answer.value(QStringLiteral("key")).toString());
         return;
     }
 }
@@ -1212,7 +1191,6 @@ void CanvasModel::reset()
     m_storedOrder.clear();
     m_readings.clear();
     m_requests.clear();
-    m_uploads.clear();
     m_giving.clear();
     m_published.clear();
     m_browserChecked.reset();

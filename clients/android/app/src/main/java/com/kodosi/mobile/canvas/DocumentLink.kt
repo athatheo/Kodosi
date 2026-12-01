@@ -70,7 +70,7 @@ class DocumentLink(
         val pipe = pipe ?: return
         var offset = 0
         while (offset < bytes.size) {
-            val end = minOf(offset + CanvasStore.PART_BYTES, bytes.size)
+            val end = minOf(offset + PART_BYTES, bytes.size)
             val result = commands.send(
                 "document.send",
                 fields(
@@ -188,5 +188,6 @@ class DocumentLink(
 
     private companion object {
         const val MAX_FRAME_BYTES = 64 * 1024 * 1024
+        const val PART_BYTES = 256 * 1024
     }
 }

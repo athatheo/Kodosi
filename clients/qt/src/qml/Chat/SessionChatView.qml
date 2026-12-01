@@ -116,23 +116,23 @@ FocusScope {
         }
     }
     DropArea {
-        id: pictureDrop
+        id: fileDrop
 
         anchors.fill: parent
         anchors.margins: 6
         enabled: root.chat.canWrite
         keys: ["text/uri-list"]
-        objectName: root.objectName + ".pictures"
+        objectName: root.objectName + ".files"
 
         onDropped: drop => {
             drop.accept(Qt.CopyAction)
-            root.chat.addPictures(drop.urls)
+            root.chat.addFiles(drop.urls)
             dock.focusComposer()
         }
 
         DropSlot {
             anchors.fill: parent
-            shown: pictureDrop.containsDrag
+            shown: fileDrop.containsDrag
             radius: KodosiTheme.radiusLg
         }
     }

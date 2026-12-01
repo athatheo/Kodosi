@@ -317,8 +317,9 @@
     <string name="remove_from_canvas">Quitar del lienzo</string>
     <string name="remove_all_from_canvas">Quitar todo del lienzo</string>
     <string name="move_to_trash">Mover a la papelera</string>
-    <string name="file_too_large">El lienzo admite archivos de hasta 32 MB.</string>
+    <string name="file_too_large">Kodosi envía archivos de hasta %1$d MB.</string>
     <string name="file_unavailable">Este archivo no está disponible.</string>
+    <string name="file_unreadable">Kodosi no puede leer este archivo.</string>
     <string name="uploading">Enviando archivo</string>
     <string name="loading">Cargando</string>
     <string name="reading_usage">Leyendo el uso del plan</string>
@@ -654,13 +655,15 @@
     <string name="chat_recap">Resumen</string>
     <string name="chat_reads_before_next_step">%1$s lo lee antes de su siguiente paso.</string>
     <string name="chat_reads_after_turn">%1$s lo lee cuando termina su turno.</string>
-    <string name="chat_add_picture">Añadir imagen</string>
+    <string name="chat_attach">Adjuntar</string>
+    <string name="photos">Fotos</string>
     <string name="chat_picture">Imagen</string>
+    <string name="chat_file">Archivo</string>
     <string name="picture_unreadable">Kodosi no puede leer esta imagen.</string>
-    <plurals name="chat_pictures_too_many">
-        <item quantity="one">Un mensaje admite hasta %1$d imagen, %2$d MB en total.</item>
-        <item quantity="many">Un mensaje admite hasta %1$d imágenes, %2$d MB en total.</item>
-        <item quantity="other">Un mensaje admite hasta %1$d imágenes, %2$d MB en total.</item>
+    <plurals name="chat_files_too_many">
+        <item quantity="one">Un mensaje admite hasta %1$d archivo, %2$d MB en total.</item>
+        <item quantity="many">Un mensaje admite hasta %1$d archivos, %2$d MB en total.</item>
+        <item quantity="other">Un mensaje admite hasta %1$d archivos, %2$d MB en total.</item>
     </plurals>
     <string name="chat_waiting_for">Esperando a %1$s</string>
     <string name="chat_needs_terminal_view">El comando necesita la vista de terminal</string>

@@ -5,6 +5,8 @@
 #include "presentation/SessionCatalogModel.hpp"
 #include "presentation/Workspace.hpp"
 
+#include <kodosi_runtime.h>
+
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonValue>
@@ -421,6 +423,13 @@ bool SessionActionsModel::input(const QString& id, const QString& text)
 bool SessionActionsModel::pastePicture(const QString& id, const QString& path)
 {
     return !path.isEmpty() && command(QStringLiteral("session.picture"), id, { { QStringLiteral("path"), path } });
+}
+
+bool SessionActionsModel::pasteFiles(const QString& id, const QStringList& paths)
+{
+    return !paths.isEmpty()
+        && command(QStringLiteral("session.files"), id,
+            { { QStringLiteral("paths"), QJsonArray::fromStringList(paths.mid(0, KODOSI_PASTE_MAX_FILES)) } });
 }
 
 bool SessionActionsModel::share(

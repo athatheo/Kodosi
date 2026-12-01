@@ -43,8 +43,8 @@ agent works in, the header switches between them, the terminal screen stays live
 shown, and you can switch the agent's model from either view. The answer that ends a turn has a
 key under it that copies it whole, as written, and pointing at a message of yours shows that key
 beside it. Typing `@` lists your other running agents to mention, and dropping a session from the sidebar or its
-header onto a chat asks whether to mention its agent or hand its work over. Pasting a picture into
-the message field, or dropping one on the chat, adds it to your next message.
+header onto a chat asks whether to mention its agent or hand its work over. Pasting pictures or
+other files into the message field, or dropping them on the chat, adds them to your next message.
 
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your
 next message while you speak, after any words you typed, and the message sends after a long pause,

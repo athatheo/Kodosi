@@ -9,6 +9,8 @@
 #include <QCoreApplication>
 #include <QCursor>
 #include <QDesktopServices>
+#include <QDir>
+#include <QDropEvent>
 #include <QGuiApplication>
 #include <QHoverEvent>
 #include <QInputMethodEvent>
@@ -320,6 +322,17 @@ QClipboard::Mode selectionOrClipboard()
 {
     const auto* clipboard = QGuiApplication::clipboard();
     return clipboard != nullptr && clipboard->supportsSelection() ? QClipboard::Selection : QClipboard::Clipboard;
+}
+
+// The files of this computer that a copy or a drag holds, as a file manager gives them.
+QStringList localFiles(const QMimeData& mime)
+{
+    QStringList files;
+    for (const auto& url : mime.urls()) {
+        if (url.isLocalFile())
+            files.append(QDir::toNativeSeparators(url.toLocalFile()));
+    }
+    return files;
 }
 
 }
@@ -772,9 +785,14 @@ void TerminalView::pasteClipboard(const QClipboard::Mode mode)
     if (clipboard == nullptr) {
         return;
     }
+    const auto* mime = clipboard->mimeData(mode);
+    if (auto files = mime != nullptr ? localFiles(*mime) : QStringList(); !files.isEmpty()) {
+        emit filesPasted(std::move(files));
+        return;
+    }
     auto text = clipboard->text(mode).toUtf8();
     if (text.isEmpty()) {
-        if (const auto* mime = clipboard->mimeData(mode); mime != nullptr) {
+        if (mime != nullptr) {
             pastePicture(*mime);
         }
         return;
@@ -818,6 +836,39 @@ void TerminalView::pastePicture(const QMimeData& mime)
             emit view->picturePasted(file);
         });
     });
+}
+
+bool TerminalView::takesFiles(const QDropEvent& event) const
+{
+    return interactionAvailable() && m_canSendInput && m_registry != nullptr && m_runtime != nullptr && m_terminalReady
+        && event.possibleActions().testFlag(Qt::CopyAction) && event.mimeData() != nullptr
+        && !localFiles(*event.mimeData()).isEmpty();
+}
+
+void TerminalView::dragEnterEvent(QDragEnterEvent* event)
+{
+    dragMoveEvent(event);
+}
+
+void TerminalView::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (!takesFiles(*event)) {
+        event->ignore();
+        return;
+    }
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+}
+
+void TerminalView::dropEvent(QDropEvent* event)
+{
+    if (!takesFiles(*event)) {
+        event->ignore();
+        return;
+    }
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+    emit filesPasted(localFiles(*event->mimeData()));
 }
 
 void TerminalView::applyClipboard(const TerminalClipboardOperations& operations)

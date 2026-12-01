@@ -317,8 +317,9 @@
     <string name="remove_from_canvas">Retirer du canvas</string>
     <string name="remove_all_from_canvas">Tout retirer du canvas</string>
     <string name="move_to_trash">Placer dans la corbeille</string>
-    <string name="file_too_large">Le canvas accepte les fichiers jusqu\'à 32 Mo.</string>
+    <string name="file_too_large">Kodosi envoie des fichiers jusqu\'à %1$d Mo.</string>
     <string name="file_unavailable">Ce fichier n\'est pas disponible.</string>
+    <string name="file_unreadable">Kodosi ne peut pas lire ce fichier.</string>
     <string name="uploading">Envoi du fichier</string>
     <string name="loading">Chargement</string>
     <string name="reading_usage">Lecture de l\'utilisation du forfait</string>
@@ -654,13 +655,15 @@
     <string name="chat_recap">Récapitulatif</string>
     <string name="chat_reads_before_next_step">%1$s le lit avant sa prochaine étape.</string>
     <string name="chat_reads_after_turn">%1$s le lit à la fin de son tour.</string>
-    <string name="chat_add_picture">Ajouter une image</string>
+    <string name="chat_attach">Joindre</string>
+    <string name="photos">Photos</string>
     <string name="chat_picture">Image</string>
+    <string name="chat_file">Fichier</string>
     <string name="picture_unreadable">Kodosi ne peut pas lire cette image.</string>
-    <plurals name="chat_pictures_too_many">
-        <item quantity="one">Un message accepte jusqu’à %1$d image, %2$d Mo au total.</item>
-        <item quantity="many">Un message accepte jusqu’à %1$d images, %2$d Mo au total.</item>
-        <item quantity="other">Un message accepte jusqu’à %1$d images, %2$d Mo au total.</item>
+    <plurals name="chat_files_too_many">
+        <item quantity="one">Un message accepte jusqu’à %1$d fichier, %2$d Mo au total.</item>
+        <item quantity="many">Un message accepte jusqu’à %1$d fichiers, %2$d Mo au total.</item>
+        <item quantity="other">Un message accepte jusqu’à %1$d fichiers, %2$d Mo au total.</item>
     </plurals>
     <string name="chat_waiting_for">En attente de %1$s</string>
     <string name="chat_needs_terminal_view">La commande demande la vue terminal</string>

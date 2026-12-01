@@ -106,8 +106,8 @@ final class SessionStore {
             settleList(event, fresh: true)
         case "document.opened", "document.lost", "document.frame", "document.closed":
             canvas.receive(event)
-        case "session.picture":
-            live.receivePicture(event)
+        case "session.file":
+            live.receiveFile(event)
         default:
             break
         }
