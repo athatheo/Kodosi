@@ -376,6 +376,11 @@ impl<'a> Place<'a> {
     }
 }
 
+/// A slash command for the agent: words that start with a slash, as its own composer reads them.
+pub(super) fn is_command(text: &str) -> bool {
+    text.trim_start().starts_with('/')
+}
+
 pub(super) fn plan_command(text: &str) -> Option<&str> {
     let rest = text.trim_start().strip_prefix("/plan")?;
     (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())

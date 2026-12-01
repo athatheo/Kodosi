@@ -64,7 +64,7 @@ impl Message {
     /// its words alone, because the agent reads what follows its name as the command's arguments.
     pub(super) fn naming(words: String, peers: &[Peer]) -> Self {
         let named = named(&words, peers);
-        if named.is_empty() || words.starts_with('/') {
+        if named.is_empty() || super::agent::is_command(&words) {
             return words.into();
         }
         let lines = named

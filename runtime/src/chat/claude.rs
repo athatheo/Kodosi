@@ -13,8 +13,8 @@ use super::{
     ChatSettingKind, ChatStep, ChatTool, MOST_CALLS, MOST_CHOICES, MOST_OUTPUT, MOST_QUESTIONS,
     MOST_QUEUED, MOST_TARGET, MOST_TEXT, PlanChoice, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, list, person, pictured, question, show_state, stop_open, text,
-        words,
+        Agent, Places, Stop, answer, is_command, list, person, pictured, question, show_state,
+        stop_open, text, words,
     },
     diff,
     mention::with_pictures,
@@ -1029,7 +1029,7 @@ impl Claude {
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
             return;
         };
-        if error.is_empty() && drop.is_empty() && !self.handed[index].text.starts_with('/') {
+        if error.is_empty() && drop.is_empty() && !is_command(&self.handed[index].text) {
             return;
         }
         let Some(handed) = self.handed.remove(index) else {
@@ -1046,7 +1046,7 @@ impl Claude {
             self.held = true;
             return;
         }
-        if handed.text.starts_with('/') {
+        if is_command(&handed.text) {
             self.ran_command(chat, handed, at);
         } else {
             chat.unqueue(&handed.queued);
@@ -1236,9 +1236,9 @@ impl Agent for Claude {
         for queued in shown {
             chat.unqueue(&queued);
         }
-        // A prompt that Claude Code holds stays with it while its link is silent; the session's
+        // A prompt that Claude Code holds stays with it while its link is silent; Claude Code's
         // end or another link takes it back.
-        self.handed.retain(|handed| !handed.text.starts_with('/'));
+        self.handed.retain(|handed| !is_command(&handed.text));
         self.picker = None;
         self.changes.clear();
         for helper in self.helpers.values_mut() {
@@ -1395,7 +1395,7 @@ impl Agent for Claude {
             if self.handed.iter().any(|handed| handed.queued == queued.id) {
                 continue;
             }
-            let command = queued.said.trim_start().starts_with('/');
+            let command = is_command(&queued.said);
             if command && (!commands.is_empty() || !self.can_start(chat)) {
                 break;
             }

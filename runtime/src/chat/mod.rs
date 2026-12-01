@@ -89,7 +89,6 @@ const MOST_COMMANDS: usize = 256;
 const MOST_SETTINGS: usize = 256;
 #[cfg(feature = "host")]
 const MOST_CHOICES: usize = 64;
-/// The pictures of one message.
 #[cfg(feature = "host")]
 const MOST_PICTURES: usize = 8;
 
@@ -715,7 +714,8 @@ pub enum ChatRequest {
     /// The words may be empty when pictures come with them.
     Send {
         text: String,
-        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, together up to 32 MB.
+        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, at most `MOST_PICTURES` of
+        /// them and together at most `TERMINAL_PICTURE_MAX_BYTES`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
     },

@@ -12,8 +12,8 @@ use super::{
     ChatNow, ChatOption, ChatPerson, ChatQuestion, ChatStep, ChatTask, ChatTool, MOST_OUTPUT,
     MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, list, person, pictured, plan_command, remember, show_state,
-        stop_open, text, words,
+        Agent, Places, Stop, answer, is_command, list, person, pictured, plan_command, remember,
+        show_state, stop_open, text, words,
     },
     diff,
     mention::picture,
@@ -1031,7 +1031,7 @@ impl Agent for Copilot {
             return Vec::new();
         };
         if let Some(turn) = &self.turn
-            && (turn.stopped || turn.refuses_messages || queued.said.trim_start().starts_with('/'))
+            && (turn.stopped || turn.refuses_messages || is_command(&queued.said))
         {
             return Vec::new();
         }
