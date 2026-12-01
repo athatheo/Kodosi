@@ -258,7 +258,7 @@ struct ChatRowView: View {
                 AgentProse(text: text, live: live).frame(maxWidth: .infinity, alignment: .leading)
                     .copiesMessage(live ? nil : text)
                 if let end {
-                    ChatTurnFoot(end: end, words: text)
+                    ChatTurnFoot(end: end, row: row.id, words: text)
                 }
             }
             .animation(theme.motion.fade, value: end)
@@ -271,7 +271,7 @@ struct ChatRowView: View {
                     .raised(Radius.lg, fill: theme.colors.raised)
                     .copiesMessage(live ? nil : text)
                 if let end {
-                    ChatTurnFoot(end: end, words: text)
+                    ChatTurnFoot(end: end, row: row.id, words: text)
                 }
             }
             .animation(theme.motion.fade, value: end)
@@ -279,7 +279,7 @@ struct ChatRowView: View {
         case let .work(items):
             ChatWork(items: items, hold: hold).padding(.top, 4)
         case let .end(end):
-            ChatTurnFoot(end: end).padding(.top, 8)
+            ChatTurnFoot(end: end, row: row.id).padding(.top, 8)
         case let .note(note):
             ChatNoteView(note: note).padding(.top, 10)
         }
@@ -345,13 +345,14 @@ struct ChatNowLine: View {
 struct ChatTurnFoot: View {
     @Environment(\.theme) private var theme
     let end: ChatRow.End
+    let row: String
     /// The last words of the turn, which the keys take.
     var words: String?
 
     var body: some View {
         HStack(spacing: 8) {
             if let words {
-                MessageKeys(text: words)
+                MessageKeys(text: words, row: row)
             }
             switch end.how {
             case .stopped: tag(Text("Stopped", bundle: .module))
@@ -399,7 +400,7 @@ struct ChatNoteView: View {
         case let .recap(text):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(icon: .textAppend).font(mac: 11, ios: .footnote, weight: .semibold)
-                    .foregroundStyle(theme.colors.inkFaint).accessibilityHidden(true)
+                    .foregroundStyle(theme.colors.inkFaint)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Recap", bundle: .module).appTextStyle(.footnote).fontWeight(.semibold)
                         .foregroundStyle(theme.colors.inkMuted)

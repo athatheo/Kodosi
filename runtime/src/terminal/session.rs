@@ -27,7 +27,7 @@ use super::{
 use crate::{
     Error, Result,
     canvas::{Canvas, CanvasHandle},
-    chat::{ChatHandle, TerminalChat},
+    chat::{ChatHandle, SessionChat},
     network::{CheckpointCut, HostPicture, HostRequest, PublishedFrame, TerminalControl},
     text::Text,
 };
@@ -165,7 +165,7 @@ impl TerminalSession {
         screen: Vec<u8>,
         (size, cell): (TerminalSize, CellPixels),
         canvas: CanvasHandle,
-        chat: TerminalChat,
+        chat: SessionChat,
         host_look: watch::Receiver<TerminalLook>,
         pictures: PathBuf,
         changes: mpsc::Sender<SessionChange>,
@@ -173,7 +173,7 @@ impl TerminalSession {
         let clear_line = clear_line_keys(&program);
         let launch_directory = directory.clone();
         canvas.moved_to(directory.clone());
-        let TerminalChat {
+        let SessionChat {
             handle: chat,
             variables: chat_variables,
         } = chat;

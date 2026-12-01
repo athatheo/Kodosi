@@ -129,3 +129,19 @@ extension ClickedLink {
         "mobileconfig", "mpkg", "pkg", "scpt", "terminal", "tool", "url", "webloc", "workflow",
     ]
 }
+
+public extension URL {
+    /// A link to a path from the home of a session's computer, which keeps the path as written: only
+    /// the runtime knows the home of the session's computer.
+    init?(fromHome path: String) {
+        guard path.hasPrefix("~"), let address = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+        else { return nil }
+        self.init(string: address)
+    }
+
+    /// The link as the words wrote it, which the runtime decides: a path from a home as written, and
+    /// any other link as its address.
+    var written: String {
+        scheme == nil ? path(percentEncoded: false) : absoluteString
+    }
+}

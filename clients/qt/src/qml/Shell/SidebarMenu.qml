@@ -9,6 +9,7 @@ AbstractButton {
     id: root
 
     property bool selected: false
+    property bool notesOffered: false
     property int size: 34
     property bool opensRight: false
     readonly property bool lit: hovered || menu.visible || selected
@@ -85,7 +86,7 @@ AbstractButton {
         }
 
         KMenuItem {
-            visible: Models.Account.signedIn && Models.Devices.localDeviceEnrolled && Models.CanvasWeb.available
+            visible: root.notesOffered
             height: visible ? implicitHeight : 0
             text: qsTr("My notes")
             iconName: "notes"

@@ -47,7 +47,6 @@ struct CanvasBanner: View {
             Image(icon: news.shown.symbol)
                 .font(.system(size: glyph, weight: .semibold))
                 .foregroundStyle(theme.colors.accentStrong)
-                .accessibilityHidden(true)
             Text(news.shown.title)
                 .appTextStyle(.footnote)
                 .foregroundStyle(theme.colors.ink)
@@ -84,7 +83,7 @@ struct CanvasFilePicker: ViewModifier {
             Task {
                 do {
                     for file in files {
-                        try await model.terminals.canvas.attach(file, in: session.id)
+                        try await model.sessions.canvas.attach(file, in: session.id)
                     }
                     added()
                 } catch { model.notices.show(error) }
@@ -104,11 +103,11 @@ struct CanvasScreen: View {
     @State private var copy: CanvasCopy?
 
     private var store: CanvasStore {
-        model.terminals.canvas
+        model.sessions.canvas
     }
 
     var body: some View {
-        let session = model.terminals.session(sessionId)
+        let session = model.sessions.session(sessionId)
         let current = session.flatMap(store.current)
         let shelf = current?.section == .files && store.showsShelf(sessionId)
         let shows = session.map(store.showsSomething) == true || store.isOpening(sessionId)
@@ -134,7 +133,7 @@ struct CanvasScreen: View {
                             actions(item, in: session)
                         }
                     } else if let session, let current {
-                        CanvasItemView(session: session, shown: current, store: store, frames: frames, pages: model.terminals.documentPages,
+                        CanvasItemView(session: session, shown: current, store: store, frames: frames, pages: model.sessions.documentPages,
                                        typing: typing && !model.lock.locked, ask: ask(current, in: session))
                             .id(current.key)
                     } else if store.isOpening(sessionId) {
@@ -247,8 +246,8 @@ struct CanvasScreen: View {
                 nil
             }
             do {
-                try await model.terminals.mutate("session.input", session: session,
-                                                 fields: ["text": .string(CanvasQuestion.about(shown, words: words))])
+                try await model.sessions.mutate("session.input", session: session,
+                                                fields: ["text": .string(CanvasQuestion.about(shown, words: words))])
                 dismiss()
             } catch { model.notices.show(error) }
         }
@@ -258,7 +257,7 @@ struct CanvasScreen: View {
         if let words = await frames.selectedWords(of: item.key) {
             return words
         }
-        return await model.terminals.documentPages.selectedWords(of: item.key, in: session.id)
+        return await model.sessions.documentPages.selectedWords(of: item.key, in: session.id)
     }
 
     private func save(_ item: CanvasItem, from session: RuntimeSession) {

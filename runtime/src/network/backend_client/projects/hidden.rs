@@ -168,20 +168,46 @@ impl BackendClient {
             .map(|()| project)
     }
 
-    fn hidden_pins(&self, hidden: Hidden) -> Result<(PathBuf, BTreeMap<String, Uuid>)> {
-        let path = self.inner.config.data_root.join(hidden.pins());
-        let pins = match std::fs::read(&path) {
+    /// Reads a file of this device that names a project for each person.
+    fn projects_kept(&self, file: &str) -> Result<(PathBuf, BTreeMap<String, Uuid>)> {
+        let path = self.inner.config.data_root.join(file);
+        let kept = match std::fs::read(&path) {
             Ok(bytes) if bytes.len() <= PINS_LIMIT => serde_json::from_slice(&bytes)?,
-            Ok(_) => {
-                return Err(invalid(format!(
-                    "The projects saved for {} exceed their limit.",
-                    hidden.whose()
-                )));
-            }
+            Ok(_) => return Err(invalid(format!("{file} exceeds its limit."))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
             Err(error) => return Err(error.into()),
         };
-        Ok((path, pins))
+        Ok((path, kept))
+    }
+
+    pub(super) fn project_kept(
+        &self,
+        file: &str,
+        credentials: &Credentials,
+    ) -> Result<Option<Uuid>> {
+        Ok(self
+            .projects_kept(file)?
+            .1
+            .get(&credentials.user_id)
+            .copied())
+    }
+
+    pub(super) fn keep_project(
+        &self,
+        file: &str,
+        credentials: &Credentials,
+        project: Option<Uuid>,
+    ) -> Result<()> {
+        let (path, mut kept) = self.projects_kept(file)?;
+        let user = credentials.user_id.clone();
+        let changed = match project {
+            Some(project) => kept.insert(user, project) != Some(project),
+            None => kept.remove(&user).is_some(),
+        };
+        if changed {
+            kodosi_os::fs::write_private(&path, &serde_json::to_vec(&kept)?)?;
+        }
+        Ok(())
     }
 
     pub(super) fn pinned_hidden(
@@ -189,11 +215,7 @@ impl BackendClient {
         credentials: &Credentials,
         hidden: Hidden,
     ) -> Result<Option<Uuid>> {
-        Ok(self
-            .hidden_pins(hidden)?
-            .1
-            .get(&credentials.user_id)
-            .copied())
+        self.project_kept(hidden.pins(), credentials)
     }
 
     fn pin_hidden(
@@ -202,16 +224,7 @@ impl BackendClient {
         hidden: Hidden,
         project: Option<Uuid>,
     ) -> Result<()> {
-        let (path, mut pins) = self.hidden_pins(hidden)?;
-        let user = credentials.user_id.clone();
-        let changed = match project {
-            Some(project) => pins.insert(user, project) != Some(project),
-            None => pins.remove(&user).is_some(),
-        };
-        if changed {
-            kodosi_os::fs::write_private(&path, &serde_json::to_vec(&pins)?)?;
-        }
-        Ok(())
+        self.keep_project(hidden.pins(), credentials, project)
     }
 
     async fn make_hidden(&self, credentials: &Credentials, hidden: Hidden) -> Result<Uuid> {

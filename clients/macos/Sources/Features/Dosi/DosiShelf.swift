@@ -194,7 +194,7 @@ private struct DosiSessionChip: View {
         Button { deps.activateSession(session.id) } label: {
             DosiChip(
                 name: session.name, width: width, selected: selected, shown: deps.workbench.stagedSessionIds.contains(session.id),
-                mark: AgentMark(session: session, size: 20, activity: deps.activity(of: session)).fold(.terminal(session.id), at: .slot),
+                mark: AgentMark(session: session, size: 20, activity: deps.activity(of: session)).fold(.session(session.id), at: .slot),
                 sign: deps.sign(of: session).map { AnyView(StatusSign(form: $0, size: 9)) },
             )
             .glint(trigger: glints, delay: glintDelay, radius: Radius.sm)

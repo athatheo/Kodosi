@@ -524,6 +524,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
     (
         Runtime {
             pipes: HashMap::new(),
+            messages: HashMap::new(),
             direct: HashMap::new(),
             #[cfg(feature = "host")]
             services: crate::canvas::CanvasServices::new(
@@ -922,8 +923,8 @@ struct OpenDocument {
     events: mpsc::Receiver<Event>,
 }
 
-/// A terminal that runs on this computer, as the runtime lists it, with the given fields over it.
-pub(super) fn listed_terminal(fields: Value) -> SessionEntry {
+/// A session that runs on this computer, as the runtime lists it, with the given fields over it.
+pub(super) fn listed_session(fields: Value) -> SessionEntry {
     let mut entry = json!({
         "id": Uuid::nil(), "incarnationId": Uuid::nil(), "kind": "local", "name": "Build",
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
@@ -1077,6 +1078,288 @@ async fn a_document_opens_again_as_soon_as_its_terminal_runs_again() {
     pipe_opened(&mut requests).await;
     assert_eq!(heard(&mut document).await.event.kind(), "document.opened");
     assert!(back.elapsed() < Duration::from_millis(100));
+}
+
+/// The chat pipe of a terminal on another computer, open, with what the computer hears and the
+/// frames that its chat sends.
+struct RemoteChat {
+    pipe: OpenDocument,
+    requests: mpsc::Receiver<crate::network::TestRemoteRequest>,
+    frames: mpsc::Sender<Vec<u8>>,
+    changes: mpsc::Receiver<SessionChange>,
+    _view: (Subscription, mpsc::Sender<crate::network::RemoteUpdate>),
+}
+
+async fn open_chat(runtime: &mut Runtime) -> RemoteChat {
+    let changes = changes_of(runtime);
+    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let (view, mut requests, updates) = open_view(runtime, &remote).await;
+    let mut pipe = open_pipe(runtime, remote.id, crate::chat::CHAT_PIPE);
+    attempt_finished(runtime).await;
+    let frames = pipe_opened(&mut requests).await;
+    assert_eq!(heard(&mut pipe).await.event.kind(), "document.opened");
+    RemoteChat {
+        pipe,
+        requests,
+        frames,
+        changes,
+        _view: (view, updates),
+    }
+}
+
+/// Sends the message `id` with `picture` through `chat`, and gives its request, the id that its
+/// frame carries, and the bytes of the picture as they go.
+async fn send_message(
+    runtime: &mut Runtime,
+    chat: &OpenDocument,
+    (id, picture): (&str, &str),
+    requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>,
+) -> (String, String, Vec<u8>) {
+    use base64::Engine as _;
+    let request = Uuid::now_v7().to_string();
+    let send = Command::ChatSend {
+        request_id: request.clone(),
+        pipe: chat.pipe.to_string(),
+        message_id: id.to_owned(),
+        text: "What is on it?".to_owned(),
+        pictures: vec![picture.to_owned()],
+    };
+    runtime.command(
+        &as_client(runtime, send),
+        chat.consumer,
+        chat.lifetime.clone(),
+        Origin::App,
+    );
+    complete_next_job(runtime).await;
+    let mut frame = Vec::new();
+    loop {
+        frame.extend_from_slice(&pipe_part(requests).await);
+        if let Ok(crate::chat::ChatRequest::Send { id, pictures, .. }) =
+            serde_json::from_slice(&frame)
+        {
+            let picture = base64::engine::general_purpose::STANDARD
+                .decode(&pictures[0])
+                .unwrap();
+            return (request, id, picture);
+        }
+    }
+}
+
+fn sent(id: &str, refusal: Option<crate::text::Text>) -> Vec<u8> {
+    serde_json::to_vec(&crate::chat::ChatFrame::Sent {
+        id: id.to_owned(),
+        refusal,
+    })
+    .unwrap()
+}
+
+async fn chat_answer(events: &mut broadcast::Receiver<Event>, request: &str) -> Value {
+    loop {
+        let event = events.recv().await.unwrap();
+        if event.event.request_id() == Some(request) {
+            let mut event = serde_json::to_value(event).unwrap();
+            crate::text::render(&mut event, crate::text::Language::English);
+            return event;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_what_the_chat_did() {
+    use crate::terminal::picture_fixtures::{PHOTO, assert_bare};
+    let (mut runtime, root) = registry_fixture();
+    let RemoteChat {
+        pipe: mut chat,
+        mut requests,
+        frames,
+        mut changes,
+        _view,
+    } = open_chat(&mut runtime).await;
+    let photo = root.path().join("photo.jpg");
+    std::fs::write(&photo, PHOTO).unwrap();
+    let photo = photo.to_string_lossy().into_owned();
+    let mut events = runtime.events.subscribe();
+
+    let (request, taken, sent_photo) =
+        send_message(&mut runtime, &chat, ("a", &photo), &mut requests).await;
+    assert_eq!(taken, "a");
+    assert_bare(
+        PHOTO,
+        &crate::terminal::Picture::new(sent_photo.into()).unwrap(),
+    );
+    frames.send(sent(&taken, None)).await.unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    assert_eq!(
+        chat_answer(&mut events, &request).await["type"],
+        "chat.result"
+    );
+
+    let (request, refused, _) =
+        send_message(&mut runtime, &chat, ("b", &photo), &mut requests).await;
+    let away = text!("The agent takes no messages now. Send it again once it is back.");
+    frames
+        .send(sent(&refused, Some(away.clone())))
+        .await
+        .unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    let refusal = chat_answer(&mut events, &request).await;
+    assert_eq!(refusal["type"], "chat.error");
+    assert_eq!(refusal["message"], away.to_string());
+    assert!(
+        chat.events.try_recv().is_err(),
+        "the app hears no frame of the answers"
+    );
+
+    let (request, _, _) = send_message(&mut runtime, &chat, ("c", &photo), &mut requests).await;
+    drop(frames);
+    pipe_ended(&mut runtime, &mut changes).await;
+    runtime.expire_messages();
+    assert_eq!(
+        chat_answer(&mut events, &request).await["message"],
+        "Kodosi does not know whether the message arrived. Look at the chat before you send it again."
+    );
+
+    runtime.keep_pipes();
+    attempt_finished(&mut runtime).await;
+    pipe_opened(&mut requests).await;
+    for id in ["c", "d"] {
+        let (_, sent, _) = send_message(&mut runtime, &chat, (id, &photo), &mut requests).await;
+        assert_eq!(
+            sent, id,
+            "the app says which message it sends again, and which is new"
+        );
+    }
+
+    let mut send = serde_json::to_value(as_client(
+        &runtime,
+        Command::ChatSend {
+            request_id: Uuid::now_v7().to_string(),
+            pipe: chat.pipe.to_string(),
+            message_id: "x".repeat(crate::chat::MOST_MESSAGE_ID + 1),
+            text: "Keep this id".to_owned(),
+            pictures: Vec::new(),
+        },
+    ))
+    .unwrap();
+    assert!(
+        serde_json::from_value::<CommandEnvelope>(send.clone()).is_err(),
+        "a message id is short"
+    );
+    send["messageId"] = json!("e");
+    assert!(serde_json::from_value::<CommandEnvelope>(send).is_ok());
+}
+
+#[tokio::test]
+async fn a_pasted_picture_leaves_without_where_it_was_taken_and_with_its_pixels() {
+    use crate::terminal::picture_fixtures::{LOCATED, PHOTO, assert_bare};
+    let (mut runtime, root) = registry_fixture();
+    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let (_view, mut requests, _updates) = open_view(&mut runtime, &remote).await;
+    for (name, picture) in [("photo.jpg", PHOTO), ("located.png", LOCATED)] {
+        let path = root.path().join(name);
+        std::fs::write(&path, picture).unwrap();
+        let paste = Command::Picture {
+            request_id: Uuid::now_v7().to_string(),
+            session_id: remote.id.to_string(),
+            expected_runtime_incarnation_id: remote.incarnation_id.to_string(),
+            path: path.to_string_lossy().into_owned(),
+        };
+        runtime.command(
+            &as_client(&runtime, paste),
+            Uuid::now_v7(),
+            CancellationToken::new(),
+            Origin::App,
+        );
+        let (sent, reply) = loop {
+            if let crate::network::TestRemoteRequest::Picture { picture, reply } =
+                requests.recv().await.expect("the picture")
+            {
+                break (picture, reply);
+            }
+        };
+        assert_bare(picture, &sent);
+        reply.send(Ok(())).unwrap();
+        complete_next_job(&mut runtime).await;
+    }
+}
+
+#[tokio::test]
+async fn a_message_sent_again_while_it_waits_goes_once_and_its_last_request_hears_the_chat() {
+    let (mut runtime, root) = registry_fixture();
+    let RemoteChat {
+        pipe: chat,
+        mut requests,
+        frames,
+        mut changes,
+        _view,
+    } = open_chat(&mut runtime).await;
+    let photo = root.path().join("photo.jpg");
+    std::fs::write(&photo, crate::terminal::picture_fixtures::PHOTO).unwrap();
+    let photo = photo.to_string_lossy().into_owned();
+    let mut events = runtime.events.subscribe();
+    let (_, id, _) = send_message(&mut runtime, &chat, ("a", &photo), &mut requests).await;
+
+    let again = Uuid::now_v7().to_string();
+    let send = Command::ChatSend {
+        request_id: again.clone(),
+        pipe: chat.pipe.to_string(),
+        message_id: id.clone(),
+        text: "What is on it?".to_owned(),
+        pictures: vec![photo],
+    };
+    runtime.command(
+        &as_client(&runtime, send),
+        chat.consumer,
+        chat.lifetime.clone(),
+        Origin::App,
+    );
+    assert!(runtime.jobs.is_empty() && requests.try_recv().is_err());
+    frames.send(sent(&id, None)).await.unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    assert_eq!(
+        chat_answer(&mut events, &again).await["type"],
+        "chat.result"
+    );
+}
+
+#[tokio::test]
+async fn a_message_waits_for_its_chat_as_long_as_its_pictures_take_to_upload() {
+    let (mut runtime, root) = registry_fixture();
+    let RemoteChat {
+        pipe: chat,
+        mut requests,
+        frames,
+        mut changes,
+        _view,
+    } = open_chat(&mut runtime).await;
+    let mut large =
+        b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x04\0\0\0\x04\0\x08\x06\0\0\0\0\0\0\0".to_vec();
+    large.extend_from_slice(&3_000_000_u32.to_be_bytes());
+    large.extend_from_slice(b"IDAT");
+    large.resize(large.len() + 3_000_000 + 4, 0);
+    large.extend_from_slice(b"\0\0\0\0IEND\xaeB`\x82");
+    let picture = root.path().join("large.png");
+    std::fs::write(&picture, large).unwrap();
+    let mut events = runtime.events.subscribe();
+
+    let (request, id, _) = send_message(
+        &mut runtime,
+        &chat,
+        ("a", &picture.to_string_lossy()),
+        &mut requests,
+    )
+    .await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(60)).await;
+    runtime.expire_messages();
+    assert!(events.try_recv().is_err(), "the pictures still upload");
+
+    frames.send(sent(&id, None)).await.unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    assert_eq!(
+        chat_answer(&mut events, &request).await["type"],
+        "chat.result"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -2595,14 +2878,14 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
         Vec::new(),
         Default::default(),
         stand_in_canvas(),
-        crate::chat::TerminalChat::alone(),
+        crate::chat::SessionChat::alone(),
         runtime.look.watch(),
         std::env::temp_dir().join(Uuid::now_v7().to_string()),
         runtime.changes.clone(),
     )
     .await
     .unwrap();
-    let entry = listed_terminal(json!({"id": id, "incarnationId": terminal.incarnation_id}));
+    let entry = listed_session(json!({"id": id, "incarnationId": terminal.incarnation_id}));
     runtime.local.insert(
         id,
         Local {
@@ -3126,7 +3409,7 @@ fn folders_from(runtime: &Runtime, computer: &str, asked: &[Uuid], folders: Valu
     answer["folders"] = folders;
     Job {
         scope: runtime.scope.clone(),
-        completion: Completion::TerminalFolders {
+        completion: Completion::SessionFolders {
             device: computer.to_owned(),
             asked: asked.iter().copied().collect(),
             result: Ok(answer),
@@ -3169,7 +3452,7 @@ async fn a_device_asks_its_other_computers_that_are_online_for_the_folders_of_th
             .unwrap()
             .unwrap();
         assert!(matches!(&unanswered.completion,
-            Completion::TerminalFolders { device, asked, result: Err(_) }
+            Completion::SessionFolders { device, asked, result: Err(_) }
                 if device == "laptop" && *asked == BTreeSet::from([api.id, web.id])));
         runtime.complete(unanswered);
     }
@@ -4867,80 +5150,40 @@ async fn a_project_choice_asks_when_its_people_cannot_be_verified_and_counts_onl
 /// A server for an approved device of the owner that knows only the user name carl, lists carl in
 /// each project, and keeps the body of each friend request that it gets.
 async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
-    use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-    use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
     let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
     let (kept, carl) = (Arc::clone(&requests), carl.to_owned());
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let mut reader = tokio::io::BufReader::new(stream);
-            let mut head = String::new();
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
-                    break;
-                }
-                head.push_str(&line);
-            }
-            let length = head
-                .lines()
-                .find_map(|line| {
-                    let line = line.to_ascii_lowercase();
-                    line.strip_prefix("content-length: ")?
-                        .trim()
-                        .parse::<usize>()
-                        .ok()
-                })
-                .unwrap_or(0);
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).await.unwrap();
-            let request = head.lines().next().unwrap_or_default();
-            let (status, reply) = match request.rsplit_once(' ').map_or("", |(start, _)| start) {
-                "GET /health/ready" => (200, crate::network::current_versions()),
-                "POST /api/me/devices/challenge" => (
-                    200,
-                    json!({"challengeId":Uuid::now_v7(),"challengeBytes":BASE64.encode([7; 32])}),
-                ),
-                "POST /api/me/device-sessions" => (200, json!({"session":"session"})),
-                "GET /api/sessions" => (200, json!([])),
-                project
-                    if project
-                        .strip_prefix("GET /api/projects/")
-                        .is_some_and(|id| !id.contains('/')) =>
-                {
-                    (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
-                }
-                "POST /api/friends/requests" => {
-                    let asked: Value = serde_json::from_slice(&body).unwrap();
-                    kept.lock().unwrap().push(asked.clone());
-                    match (asked["check"].as_bool(), asked["username"].as_str()) {
-                        (Some(true), Some("carl")) => (
-                            200,
-                            json!({"userId":carl,"handle":"carl","displayName":"Carl"}),
-                        ),
-                        (Some(true), _) => (
-                            404,
-                            json!({"error":"No Kodosi account has this user name."}),
-                        ),
-                        _ => (204, Value::Null),
-                    }
-                }
-                _ => (404, json!({})),
-            };
-            let body = if reply.is_null() {
-                String::new()
-            } else {
-                reply.to_string()
-            };
-            let response = format!(
-                "HTTP/1.1 {status} Reply\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            drop(reader.into_inner().write_all(response.as_bytes()).await);
+    let address = crate::network::fake_backend::serve(move |request| {
+        if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
+            return answer;
         }
-    });
+        match request.line.as_str() {
+            "GET /api/sessions" => (200, json!([])),
+            project
+                if project
+                    .strip_prefix("GET /api/projects/")
+                    .is_some_and(|id| !id.contains('/')) =>
+            {
+                (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
+            }
+            "POST /api/friends/requests" => {
+                let asked: Value = serde_json::from_slice(&request.body).unwrap();
+                kept.lock().unwrap().push(asked.clone());
+                match (asked["check"].as_bool(), asked["username"].as_str()) {
+                    (Some(true), Some("carl")) => (
+                        200,
+                        json!({"userId":carl,"handle":"carl","displayName":"Carl"}),
+                    ),
+                    (Some(true), _) => (
+                        404,
+                        json!({"error":"No Kodosi account has this user name."}),
+                    ),
+                    _ => (204, Value::Null),
+                }
+            }
+            _ => (404, json!({})),
+        }
+    })
+    .await;
     (address, requests)
 }
 
@@ -5721,7 +5964,7 @@ async fn a_stopping_agent_gives_the_line_that_continues_its_conversation_with_it
             Vec::new(),
             Default::default(),
             stand_in_canvas(),
-            crate::chat::TerminalChat::alone(),
+            crate::chat::SessionChat::alone(),
             watch::channel(crate::terminal::TerminalLook::Dark).1,
             home.join("pictures"),
             changes.clone(),
@@ -6143,7 +6386,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
         Vec::new(),
         Default::default(),
         stand_in_canvas(),
-        crate::chat::TerminalChat::alone(),
+        crate::chat::SessionChat::alone(),
         runtime.look.watch(),
         std::env::temp_dir().join(Uuid::now_v7().to_string()),
         runtime.changes.clone(),
@@ -6151,7 +6394,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
     .await
     .unwrap();
     let replaced = Uuid::now_v7();
-    let entry = listed_terminal(
+    let entry = listed_session(
         json!({"id": id, "incarnationId": terminal.incarnation_id, "restoredFrom": replaced}),
     );
     let chosen = Uuid::now_v7().to_string();
@@ -6370,7 +6613,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
         Vec::new(),
         Default::default(),
         stand_in_canvas(),
-        crate::chat::TerminalChat::alone(),
+        crate::chat::SessionChat::alone(),
         runtime.look.watch(),
         std::env::temp_dir().join(Uuid::now_v7().to_string()),
         runtime.changes.clone(),
@@ -6378,7 +6621,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
     .await
     .unwrap();
     let project = Uuid::now_v7().to_string();
-    let mut entry = listed_terminal(
+    let mut entry = listed_session(
         json!({"id": id, "incarnationId": terminal.incarnation_id, "sharedWith": ["ana"], "projectId": project, "projectName": "Launch"}),
     );
     entry.program = Some("claude".to_owned());
@@ -6517,14 +6760,14 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
         Vec::new(),
         Default::default(),
         stand_in_canvas(),
-        crate::chat::TerminalChat::alone(),
+        crate::chat::SessionChat::alone(),
         runtime.look.watch(),
         std::env::temp_dir().join(Uuid::now_v7().to_string()),
         changes,
     )
     .await
     .unwrap();
-    let mut entry = listed_terminal(
+    let mut entry = listed_session(
         json!({"id": id, "incarnationId": terminal.incarnation_id, "name": "Fix login"}),
     );
     entry.program = Some("claude".to_owned());
@@ -6824,6 +7067,7 @@ async fn a_blocked_terminal_is_not_connected_again_when_it_shows() {
         Error::from(crate::network::Error::Backend {
             status: 403,
             message: plain("Refused."),
+            limit: None,
         }),
         Error::from(crate::network::Error::SignedOut),
     ] {
@@ -6910,14 +7154,14 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
         Vec::new(),
         Default::default(),
         stand_in_canvas(),
-        crate::chat::TerminalChat::alone(),
+        crate::chat::SessionChat::alone(),
         runtime.look.watch(),
         std::env::temp_dir().join(Uuid::now_v7().to_string()),
         runtime.changes.clone(),
     )
     .await
     .unwrap();
-    let mut entry = listed_terminal(json!({"id": id, "incarnationId": terminal.incarnation_id}));
+    let mut entry = listed_session(json!({"id": id, "incarnationId": terminal.incarnation_id}));
     entry.program = Some("claude".to_owned());
     entry.program_settings = Some(crate::agents::AgentSettings {
         model: Some("opus".to_owned()),
@@ -7275,12 +7519,13 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     }
 }
 
-fn notes_frames(events: &mut broadcast::Receiver<Event>) -> Vec<Value> {
-    std::iter::from_fn(|| events.try_recv().ok())
-        .filter_map(|event| match event.event {
-            crate::EventBody::NotesFrame { frame } => serde_json::from_str(&frame).ok(),
-            _ => None,
-        })
+/// The next messages of the notebook for its views, which the runtime's loop would send.
+async fn notes_frames(runtime: &mut Runtime) -> Vec<Value> {
+    timeout(Duration::from_secs(20), runtime.notes.said())
+        .await
+        .unwrap()
+        .iter()
+        .map(|frame| serde_json::from_str(frame).unwrap())
         .collect()
 }
 
@@ -7302,7 +7547,6 @@ fn notes_send(message: &Value) -> Command {
 #[tokio::test]
 async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_in() {
     let (mut runtime, _root) = registry_fixture();
-    let mut events = runtime.events.subscribe();
     let client = Uuid::now_v7();
     let send = |runtime: &mut Runtime, message: &Value| {
         let send = as_client(runtime, notes_send(message));
@@ -7321,15 +7565,16 @@ async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_i
     let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "base": 1,
         "text": "Finish the total"});
     send(&mut runtime, &open);
-    assert_eq!(notes_frames(&mut events), Vec::<Value>::new());
+    assert!(runtime.notes.said().now_or_never().is_none());
 
     let (ana, ben) = (Uuid::now_v7(), Uuid::now_v7());
     sign_in(&mut runtime, ana);
     send(&mut runtime, &open);
-    assert_eq!(notes_frames(&mut events)[0]["leaves"], json!([]));
+    assert_eq!(notes_frames(&mut runtime).await[0]["leaves"], json!([]));
     send(&mut runtime, &write);
     assert_eq!(
-        notes_frames(&mut events)
+        notes_frames(&mut runtime)
+            .await
             .iter()
             .map(|answer| answer["type"].as_str().unwrap())
             .collect::<Vec<_>>(),
@@ -7343,17 +7588,17 @@ async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_i
             "projects": [{"id": Uuid::now_v7(), "name": "Launch", "ownerUserId": ana}]}),
     });
     assert_eq!(
-        notes_frames(&mut events),
+        notes_frames(&mut runtime).await,
         [json!({"type": "suggestions", "names": ["Launch"]})]
     );
 
     sign_in(&mut runtime, ben);
     send(&mut runtime, &open);
-    assert_eq!(notes_frames(&mut events)[0]["leaves"], json!([]));
+    assert_eq!(notes_frames(&mut runtime).await[0]["leaves"], json!([]));
     sign_in(&mut runtime, ana);
     send(&mut runtime, &open);
     assert_eq!(
-        notes_frames(&mut events)[0]["leaves"][0]["body"]["text"],
+        notes_frames(&mut runtime).await[0]["leaves"][0]["body"]["text"],
         "Finish the total"
     );
 }

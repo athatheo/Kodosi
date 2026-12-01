@@ -93,7 +93,7 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, PushSett
         {
             var now = clock.GetUtcNow();
             if (!backgrounds.TryGetValue(deviceId, out var background)) backgrounds[deviceId] = background = new Background();
-            if (background.Pushed?.SequenceEqual(notice.Pushed.Select(x => x.TerminalId)) == true)
+            if (background.Pushed?.SequenceEqual(notice.Pushed.Select(x => x.SessionId)) == true)
             {
                 background.HeldFor = null;
                 return false;
@@ -118,7 +118,7 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, PushSett
         lock (sync)
         {
             if (!backgrounds.TryGetValue(deviceId, out var background)) backgrounds[deviceId] = background = new Background();
-            background.Pushed = [.. notice.Pushed.Select(x => x.TerminalId)];
+            background.Pushed = [.. notice.Pushed.Select(x => x.SessionId)];
             background.Got = clock.GetUtcNow();
             if (notice.Alert is not null) background.HeldFor = null;
         }

@@ -21,6 +21,7 @@ class AppearanceModel final : public QObject {
     Q_PROPERTY(bool summaryFirst READ summaryFirst NOTIFY summaryFirstChanged FINAL)
     Q_PROPERTY(TextSize textSize READ textSize NOTIFY textSizeChanged FINAL)
     Q_PROPERTY(qreal textScale READ textScale NOTIFY textSizeChanged FINAL)
+    Q_PROPERTY(QString initialsFamily READ initialsFamily NOTIFY initialsFamilyChanged FINAL)
     Q_PROPERTY(QString settingsError READ settingsError NOTIFY settingsErrorChanged FINAL)
 
 public:
@@ -60,6 +61,9 @@ public:
     [[nodiscard]] bool summaryFirst() const noexcept;
     [[nodiscard]] TextSize textSize() const noexcept;
     [[nodiscard]] qreal textScale() const noexcept;
+    // The family that the font database gives Kodosi NF, which sets people's initials.
+    [[nodiscard]] QString initialsFamily() const;
+    void setInitialsFamily(const QString& family);
     [[nodiscard]] QString settingsError() const;
 
     Q_INVOKABLE [[nodiscard]] bool setPreference(int preference);
@@ -83,6 +87,7 @@ signals:
     void reduceMotionChanged();
     void summaryFirstChanged();
     void textSizeChanged();
+    void initialsFamilyChanged();
     void settingsErrorChanged();
 
 private:
@@ -95,6 +100,7 @@ private:
     bool m_reducesMotion = false;
     bool m_summaryFirst = false;
     TextSize m_textSize = TextSize::Normal;
+    QString m_initialsFamily;
     QString m_settingsError;
 
     [[nodiscard]] bool store(const QString& key, const QVariant& value);

@@ -47,8 +47,8 @@ private struct FriendDetailList: View {
         model.people
     }
 
-    private var terminals: [RuntimeSession] {
-        model.terminals.sessions.filter { $0.ownerUserId == friend.userId && !$0.hidden }
+    private var shared: [RuntimeSession] {
+        model.sessions.entries.filter { $0.ownerUserId == friend.userId && !$0.hidden }
     }
 
     private var projects: [ProjectEntry] {
@@ -75,16 +75,16 @@ private struct FriendDetailList: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    ListHeader(title: "Shared with you", count: terminals.count)
+                    ListHeader(title: "Shared with you", count: shared.count)
                         .padding(.leading, 4)
-                    if terminals.isEmpty {
+                    if shared.isEmpty {
                         Text("Nothing shared with you yet")
                             .appTextStyle(.footnote)
                             .foregroundStyle(theme.colors.inkFaint)
                             .padding(.leading, 4)
                     }
-                    ForEach(terminals) { session in
-                        SessionListCard(session: session, sign: model.terminals.sign(of: session), viewers: model.viewers(of: session),
+                    ForEach(shared) { session in
+                        SessionListCard(session: session, sign: model.sessions.sign(of: session), viewers: model.viewers(of: session),
                                         showsOwner: false)
                         {
                             openRoute(SessionRoute(sessionId: session.id))
@@ -149,7 +149,7 @@ private struct FriendDetailList: View {
             .sharedBackgroundVisibility(.hidden)
         }
         .animation(theme.motion.spring, value: friend)
-        .animation(theme.motion.spring, value: terminals.map(\.id))
+        .animation(theme.motion.spring, value: shared.map(\.id))
         .sensoryFeedback(.success, trigger: friend.isVerified) { _, verified in verified }
     }
 }

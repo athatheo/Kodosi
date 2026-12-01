@@ -24,7 +24,7 @@ import {
   words,
 } from "./lines";
 
-export type Inks = Readonly<Record<string, Ink>>;
+type Inks = Readonly<Record<string, Ink>>;
 
 export interface Page {
   readonly lines: readonly Line[];

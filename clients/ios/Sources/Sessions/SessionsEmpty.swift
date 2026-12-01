@@ -53,7 +53,7 @@ private struct ArtTile: View {
         }
         .padding(14)
         .frame(width: 128, height: 84, alignment: .topLeading)
-        .terminalTile()
+        .sessionTile()
     }
 }
 

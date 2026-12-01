@@ -1,6 +1,6 @@
 // A page's text as lines, and the edits that keys make to them. Pure functions; no DOM.
 
-export type LineKind = "text" | "open" | "done" | "ink";
+type LineKind = "text" | "open" | "done" | "ink";
 
 /** For an ink line, `text` holds the drawing's ID. */
 export interface Line {
@@ -236,7 +236,7 @@ export function words(lines: readonly Line[], from: Place, to: Place): string {
 }
 
 /** On a copy page, consecutive non-empty lines form one block: a name line followed by the text to copy. */
-export interface Block {
+interface Block {
   readonly name: number;
   readonly text: string;
 }

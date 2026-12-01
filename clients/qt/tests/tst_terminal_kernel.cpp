@@ -14,11 +14,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFocusEvent>
+#include <QImage>
 #include <QInputMethodEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -378,6 +380,7 @@ private slots:
     void wheelScrollsGhosttyViewportWithoutChangingSequence();
     void terminalViewGatesDeniedCommandsAndRevocation();
     void terminalViewPastesClipboardThroughBoundedAuthority();
+    void terminalViewPastesAPictureAsItGoesToAnAgent();
     void terminalViewGivesTheCopyKeyToTheProgramWhenNothingIsSelected();
     void terminalProgramsWriteTheClipboardAndTheFocusedViewOfTheirOwnTerminalAnswersReads();
     void terminalProgramsReadTheClipboardOnlyWhenAllowed();
@@ -896,6 +899,42 @@ void TerminalKernelTest::terminalViewPastesClipboardThroughBoundedAuthority()
     QCoreApplication::sendEvent(&view, &oversized);
     QCOMPARE(dispatcher.inputCommands.size(), 4);
     QCOMPARE(errors.count(), 1);
+}
+
+void TerminalKernelTest::terminalViewPastesAPictureAsItGoesToAnAgent()
+{
+    kodosi::TerminalSessionRegistry registry;
+    FakeTerminalDispatcher dispatcher;
+    kodosi::TerminalView view(m_window.contentItem());
+    const kodosi::TerminalSubscription subscription {
+        QStringLiteral("picture"),
+        QStringLiteral("picture-subscription"),
+        22,
+    };
+    view.setWidth(800);
+    view.setHeight(400);
+    view.setTerminalInteraction(true, false);
+    QVERIFY(view.attach(
+        registry,
+        dispatcher,
+        subscription,
+        QStringLiteral("picture-incarnation")));
+    makeTerminalReady(registry, subscription);
+    QSignalSpy pasted(&view, &kodosi::TerminalView::picturePasted);
+    QFile photo(QStringLiteral(KODOSI_PICTURE_FIXTURES "/photo.jpg"));
+    QVERIFY(photo.open(QIODevice::ReadOnly));
+    auto* copied = new QMimeData;
+    copied->setData(QStringLiteral("image/jpeg"), photo.readAll());
+    QGuiApplication::clipboard()->setMimeData(copied);
+
+    view.pasteFromClipboard();
+
+    QTRY_COMPARE(pasted.count(), 1);
+    QFile sent(pasted.constFirst().constFirst().toString());
+    QVERIFY(sent.open(QIODevice::ReadOnly));
+    const auto bytes = sent.readAll();
+    QVERIFY(!bytes.contains("Exif"));
+    QCOMPARE(QImage::fromData(bytes).size(), QSize(16, 32));
 }
 
 void TerminalKernelTest::terminalViewGivesTheCopyKeyToTheProgramWhenNothingIsSelected()

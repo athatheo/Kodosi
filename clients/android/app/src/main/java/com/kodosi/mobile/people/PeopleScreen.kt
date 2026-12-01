@@ -91,7 +91,7 @@ fun PeopleScreen(
     open: (String) -> Unit
 ) {
     val state by model.people.state.collectAsStateWithLifecycle()
-    val terminals by model.terminals.state.collectAsStateWithLifecycle()
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
     val opened by model.friendInvite.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
     var showingInvite by remember { mutableStateOf(false) }
@@ -178,7 +178,7 @@ fun PeopleScreen(
             items(state.friends, key = { it.userId }) { person ->
                 FriendCard(
                     person,
-                    terminals.sessions.filter { it.ownerUserId == person.userId && !it.hidden },
+                    catalog.sessions.filter { it.ownerUserId == person.userId && !it.hidden },
                     Modifier.animateItem(fade(), snappy(), fade())
                 ) {
                     open(person.userId)
@@ -536,7 +536,7 @@ private fun FriendCard(
 @Composable
 fun FriendScreen(model: AppModel, id: String, back: () -> Unit, terminal: (String) -> Unit) {
     val people by model.people.state.collectAsStateWithLifecycle()
-    val terminals by model.terminals.state.collectAsStateWithLifecycle()
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val person = people.friends.firstOrNull { it.userId == id }
@@ -551,7 +551,7 @@ fun FriendScreen(model: AppModel, id: String, back: () -> Unit, terminal: (Strin
         if (person == null) return@Column
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             item {
-                FriendCard(person, terminals.sessions.filter { it.ownerUserId == id && !it.hidden })
+                FriendCard(person, catalog.sessions.filter { it.ownerUserId == id && !it.hidden })
             }
             if (person.trusted) {
                 item {
@@ -581,7 +581,7 @@ fun FriendScreen(model: AppModel, id: String, back: () -> Unit, terminal: (Strin
                 }
             }
             item { SectionTitle(stringResource(R.string.sessions)) }
-            items(terminals.sessions.filter { it.ownerUserId == id && !it.hidden }, key = { it.id }) { session ->
+            items(catalog.sessions.filter { it.ownerUserId == id && !it.hidden }, key = { it.id }) { session ->
                 SessionCard(
                     session,
                     account.online,

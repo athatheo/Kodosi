@@ -6,7 +6,7 @@ import SwiftUI
 #endif
 
 public extension View {
-    func terminalTile(radius: CGFloat = Radius.tile, selected: Bool = false, shown: Bool = true, fill: Color? = nil) -> some View {
+    func sessionTile(radius: CGFloat = Radius.tile, selected: Bool = false, shown: Bool = true, fill: Color? = nil) -> some View {
         modifier(SessionTile(radius: radius, selected: selected, shown: shown, fill: fill))
     }
 }

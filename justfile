@@ -95,12 +95,14 @@ rust-lint:
 [group('rust')]
 rust-deny-check: (rust-tool-check "cargo-deny" cargo_deny_version)
     cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph bans licenses sources
+    cargo deny --manifest-path screen/Cargo.toml --workspace --locked check --hide-inclusion-graph bans licenses sources
 
-# Check app and Kodosi Browser Rust dependencies for security advisories with cargo-deny.
+# Check app, Kodosi Screen and Kodosi Browser Rust dependencies for security advisories with cargo-deny.
 [group('rust')]
 rust-advisories-check: (rust-tool-check "cargo-deny" cargo_deny_version)
     cargo deny --manifest-path browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
     cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
+    cargo deny --manifest-path screen/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
 
 # Check the Bun packages of the document views, the notes view and sign-in for security advisories.
 [group('rust')]
@@ -115,7 +117,7 @@ bun-advisories-check: bun-install
 # Find unused Rust dependencies with cargo-machete.
 [group('rust')]
 rust-machete-check: (rust-tool-check "cargo-machete" cargo_machete_version)
-    cargo machete --skip-target-dir runtime
+    cargo machete --skip-target-dir runtime screen
 
 # Check that all Linux and Windows runtime Rust dependencies have license text.
 [group('rust')]
@@ -294,7 +296,7 @@ apple-strings-sync:
 mac-build:
     just --justfile clients/macos/justfile build
 
-# Lint and test the Mac app and check its translations.
+# Lint and test the Mac app and check its icons and translations.
 [group('mac')]
 mac-check: (turn "--justfile clients/macos/justfile check")
 
@@ -307,7 +309,7 @@ mac-release-build: (turn "--justfile clients/macos/justfile release-build")
 ios-build:
     just --justfile clients/ios/justfile build
 
-# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its translations.
+# Lint the runtime for iOS, lint and test the iPhone and iPad app, then check its icons and translations.
 [group('ios')]
 ios-check: (turn "ios-rust-lint") (turn "--justfile clients/ios/justfile check")
 
@@ -377,7 +379,7 @@ android-test:
 android-device-test:
     just --justfile clients/android/justfile device-test
 
-# Lint the runtime for Android, lint and test the Android app, build it, then check its translations.
+# Lint the runtime for Android, lint and test the Android app, build it, then check its icons and translations.
 [group('android')]
 android-check: (turn "android-rust-lint") (turn "--justfile clients/android/justfile check")
 
@@ -386,7 +388,7 @@ android-check: (turn "android-rust-lint") (turn "--justfile clients/android/just
 linux-build:
     just --justfile clients/qt/justfile build
 
-# Lint and test the Linux app and check its dependency pins and license evidence.
+# Lint and test the Linux app and check its icons, dependency pins and license evidence.
 [group('linux')]
 [linux]
 linux-check: (turn "--justfile clients/qt/justfile check")

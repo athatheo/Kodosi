@@ -436,7 +436,7 @@ impl BackendClient {
     /// Whether this account's devices signed a person as a friend. A list that cannot be read has
     /// nobody in it. A change of friends that the server reports syncs the kept list, so a person
     /// whom it does not have fetches the list only once in a while: anybody in a project of the
-    /// owner can try to enter its terminals again and again.
+    /// owner can try to enter its sessions again and again.
     #[cfg(feature = "host")]
     pub(crate) async fn signed_friend(&self, credentials: &Credentials, user: &str) -> bool {
         if self
@@ -894,7 +894,7 @@ impl BackendClient {
     }
 }
 
-/// A terminal is shared only with friends of the signed list whose identity did not change.
+/// A session is shared only with friends of the signed list whose identity did not change.
 pub(crate) fn shareable(
     list: &FriendList,
     changed: &BTreeSet<String>,

@@ -26,6 +26,8 @@
     <string name="feature_answer_title">Responde cuando pregunten</string>
     <string name="feature_follow_detail">Sesiones en directo de cada ordenador que usas.</string>
     <string name="feature_follow_title">Sigue a tus agentes</string>
+    <string name="feature_projects_detail">Habla, comparte sesiones y organiza las tareas con tu equipo.</string>
+    <string name="feature_projects_title">Trabaja en proyectos</string>
     <string name="host_offline">%1$s está sin conexión</string>
     <string name="key_control">Control</string>
     <string name="key_down">Flecha abajo</string>
@@ -99,6 +101,9 @@
     <string name="my_machines">Mis equipos</string>
     <string name="next_to_sessions">Junto a Sesiones</string>
     <string name="bar_no_place">Ninguno</string>
+    <string name="bar_key">Botón %1$d</string>
+    <string name="bar_last_key">Último botón</string>
+    <string name="show_places">Mostrar secciones</string>
     <string name="new_session">Nueva sesión</string>
     <string name="new_project">Nuevo proyecto</string>
     <string name="new_task">Nueva tarea</string>
@@ -117,7 +122,6 @@
     <string name="refresh">Actualizar</string>
     <string name="more">Más</string>
     <string name="create">Crear</string>
-    <string name="conversation">Conversación</string>
     <string name="tasks">Tareas</string>
     <string name="repositories">Repositorios</string>
     <string name="project_info">Información del proyecto</string>
@@ -133,7 +137,7 @@
     <string name="leave_project_message">Necesitas una invitación para volver a entrar en este proyecto.</string>
     <string name="project_unavailable">Este proyecto ya no está disponible.</string>
     <string name="projects_empty_title">Tus proyectos</string>
-    <string name="projects_empty_message">Conversaciones, tareas y sesiones, juntas.</string>
+    <string name="projects_empty_message">Chat, tareas y sesiones, juntos.</string>
     <string name="projects_truncated">Hay más proyectos. Actualiza para ver los más recientes.</string>
     <string name="invitations">Invitaciones</string>
     <string name="accept">Aceptar…</string>
@@ -289,7 +293,7 @@
     <string name="effort">Razonamiento</string>
     <string name="first_prompt">Primer prompt</string>
     <string name="type_task">Escribe una tarea</string>
-    <string name="open_session">Abrir un terminal</string>
+    <string name="open_terminal">Abrir un terminal</string>
     <string name="start_agent">Iniciar %1$s</string>
     <string name="no_computer">Abre Kodosi en un ordenador</string>
     <string name="no_computer_message">Tus sesiones se ejecutan allí. Este dispositivo las sigue y controla.</string>
@@ -650,8 +654,12 @@
     <string name="chat_reads_after_turn">%1$s lo lee cuando termina su turno.</string>
     <string name="chat_add_picture">Añadir imagen</string>
     <string name="chat_picture">Imagen</string>
-    <string name="chat_picture_unreadable">Kodosi no puede leer esta imagen.</string>
-    <string name="chat_pictures_too_many">Un mensaje admite hasta 8 imágenes, 32 MB en total.</string>
+    <string name="picture_unreadable">Kodosi no puede leer esta imagen.</string>
+    <plurals name="chat_pictures_too_many">
+        <item quantity="one">Un mensaje admite hasta %1$d imagen, %2$d MB en total.</item>
+        <item quantity="many">Un mensaje admite hasta %1$d imágenes, %2$d MB en total.</item>
+        <item quantity="other">Un mensaje admite hasta %1$d imágenes, %2$d MB en total.</item>
+    </plurals>
     <string name="chat_waiting_for">Esperando a %1$s</string>
     <string name="chat_needs_terminal_view">El comando necesita la vista de terminal</string>
     <string name="chat_find_setting">Buscar un ajuste</string>

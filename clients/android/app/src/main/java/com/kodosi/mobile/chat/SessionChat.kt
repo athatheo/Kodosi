@@ -2,14 +2,19 @@ package com.kodosi.mobile.chat
 
 import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.canvas.DocumentLink
+import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.RuntimeJson
+import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.fields
-import java.util.Base64
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 
 // answers tracks locally submitted responses until the host clears the ask or sends a new snapshot.
@@ -55,10 +60,58 @@ class SessionChat internal constructor(
         field = MutableStateFlow(ChatView())
 
     var draft = ""
+        set(value) {
+            if (value != field) attempt.value = null
+            field = value
+        }
+
+    /**
+     * The message that the person sent last and that the chat did not take. It keeps its id while they send it again
+     * unchanged, so that a chat that took it already takes it once, also after the system ended the app and [resume]
+     * brought the draft back.
+     */
+    val attempt: StateFlow<Attempt?>
+        field = MutableStateFlow(null)
+
+    /** A message: its id, its words, and the files of its pictures. */
+    data class Attempt(val id: String, val words: String, val pictures: List<String>) {
+        /** The message as the app keeps it while the system ends the app. */
+        fun saved(): List<String> = listOf(id, words) + pictures
+
+        companion object {
+            fun of(saved: List<String>): Attempt? =
+                if (saved.size < 2) null else Attempt(saved[0], saved[1], saved.drop(2))
+        }
+    }
+
+    /** Takes up the draft and the message that did not go, which the app kept while the system ended it. */
+    fun resume(draft: String, attempt: Attempt?) {
+        if (this.draft.isNotEmpty() || this.attempt.value != null) return
+        this.draft = draft
+        this.attempt.value = attempt
+    }
 
     /** The pictures that go with the next message. */
     val pictures: StateFlow<List<DraftPicture>>
         field = MutableStateFlow(emptyList())
+
+    /** The pictures that get ready for the next message, which a message waits for. */
+    val preparing: StateFlow<Int>
+        field = MutableStateFlow(0)
+
+    /**
+     * One picture gets ready at a time, in the order that the person gave them, so that a few large photos never take
+     * much memory at once.
+     */
+    private val readying = Mutex()
+
+    /** The runtime does not have the message that the person sent yet. */
+    val sending: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
+    /** The runtime's words for why the last message did not go. */
+    val unsent: StateFlow<String?>
+        field = MutableStateFlow(null)
 
     private var link: DocumentLink? = null
     private var watchers = 0
@@ -115,10 +168,12 @@ class SessionChat internal constructor(
     }
 
     /**
-     * Sends [text] with the pictures as the next message. While a prompt is pending, the text denies it
-     * as feedback instead, and the pictures wait for the next message.
+     * Submits [text] as the next message with the pictures, and returns whether it goes. While a prompt is pending,
+     * the text denies it as feedback instead, and the pictures wait for the next message. A message goes only once its
+     * pictures are ready and no other message is on its way, and keeps its pictures until the runtime has it. [done]
+     * hears whether the runtime took it, and when it did not, [unsent] says why.
      */
-    fun submit(text: String): Boolean {
+    fun submit(text: String, scope: CoroutineScope, done: (Boolean) -> Unit): Boolean {
         val words = text.trim()
         val current = view.value
         if (!current.canWrite) return false
@@ -126,25 +181,65 @@ class SessionChat internal constructor(
         if (question != null) {
             if (words.isEmpty()) return false
             answer(question, ChatAnswer.Deny(words))
+            done(true)
             return true
         }
         val sent = pictures.value
-        if (words.isEmpty() && sent.isEmpty()) return false
-        request(ChatRequest.Send(words, sent.map { it.bytes }))
-        pictures.value = emptyList()
+        val pipe = link?.pipe
+        if ((words.isEmpty() && sent.isEmpty()) || preparing.value > 0 || sending.value || pipe == null) return false
+        val files = sent.map { it.file.absolutePath }
+        val message = attempt.value?.takeIf { it.words == words && it.pictures == files }
+            ?: Attempt(UuidV7.generate(), words, files)
+        attempt.value = message
+        sending.value = true
+        unsent.value = null
+        scope.launch {
+            val taken = try {
+                store.sendMessage(pipe, message.id, words, sent.map { it.file })
+                pictures.update { attached -> attached - sent.toSet() }
+                attempt.value = null
+                true
+            } catch (failure: RuntimeFailure) {
+                unsent.value = failure.message
+                false
+            } finally {
+                sending.value = false
+            }
+            done(taken)
+            if (taken) sent.forEach { it.discard() }
+        }
         return true
     }
 
-    /** Adds [picture] to the next message, unless the message has all the pictures that it takes. */
-    fun attach(picture: DraftPicture): Boolean {
-        val current = pictures.value
-        val bytes = current.sumOf { it.bytes.size } + picture.bytes.size
-        if (current.size >= ChatPictures.MOST || bytes > ChatPictures.MOST_BYTES) return false
-        pictures.value = current + picture
+    /**
+     * Adds the picture that [prepare] makes ready to the next message, if [fits] lets the message take it then. Until it
+     * is ready, [preparing] counts it. Returns whether it joined the message.
+     */
+    suspend fun attach(
+        prepare: suspend () -> DraftPicture,
+        fits: (attached: List<DraftPicture>, picture: DraftPicture) -> Boolean
+    ): Boolean {
+        preparing.update { it + 1 }
+        val picture = try {
+            readying.withLock { prepare() }
+        } finally {
+            preparing.update { it - 1 }
+        }
+        if (!fits(pictures.value, picture)) {
+            picture.discard()
+            return false
+        }
+        pictures.update { it + picture }
+        attempt.value = null
+        unsent.value = null
         return true
     }
 
-    fun detach(picture: DraftPicture) = pictures.update { attached -> attached.filterNot { it === picture } }
+    suspend fun detach(picture: DraftPicture) {
+        pictures.update { attached -> attached.filterNot { it === picture } }
+        attempt.value = null
+        picture.discard()
+    }
 
     fun answer(ask: ChatAsk, answer: ChatAnswer) {
         val current = view.value
@@ -299,9 +394,8 @@ internal fun ChatSnapshot.applying(update: ChatUpdate): ChatSnapshot {
     )
 }
 
+/** What a person asks of the chat, other than a message, which goes with `chat.send`. */
 internal sealed interface ChatRequest {
-    data class Send(val text: String, val pictures: List<ByteArray>) : ChatRequest
-
     data class HandOff(val terminal: String) : ChatRequest
 
     data class Unqueue(val id: String) : ChatRequest
@@ -315,22 +409,11 @@ internal sealed interface ChatRequest {
     data class Set(val key: String, val value: String) : ChatRequest
 
     fun json(): JsonObject = when (this) {
-        is Send -> fields(
-            "do" to "send",
-            "text" to text,
-            "pictures" to pictures.map { Base64.getEncoder().encodeToString(it) }
-        )
-
         is HandOff -> fields("do" to "handOff", "terminal" to terminal)
-
         is Unqueue -> fields("do" to "unqueue", "id" to id)
-
         is Answer -> fields("do" to "answer", "ask" to ask, "answer" to answer.json())
-
         Stop -> fields("do" to "stop")
-
         Settings -> fields("do" to "settings")
-
         is Set -> fields("do" to "set", "key" to key, "value" to value)
     }
 }

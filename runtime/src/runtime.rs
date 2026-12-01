@@ -57,8 +57,8 @@ mod restart;
 #[cfg(feature = "host")]
 mod restore;
 pub(crate) mod saver;
+mod session_folders;
 mod sharing;
-mod terminal_folders;
 mod wake;
 
 #[cfg(test)]
@@ -776,6 +776,12 @@ enum Completion {
         command: Command,
         result: Result<String>,
     },
+    /// The frame of a message for the chat of `pipe`, or why the message cannot go.
+    ChatMessage {
+        command: Command,
+        pipe: Uuid,
+        frame: Result<Vec<u8>>,
+    },
     Canvas {
         command: Command,
         result: std::result::Result<crate::canvas::CanvasAnswer, crate::text::Text>,
@@ -855,7 +861,7 @@ enum Completion {
         command: Command,
         signal: Result<crate::protocol::WakeSignal>,
     },
-    TerminalFolders {
+    SessionFolders {
         device: String,
         asked: BTreeSet<Uuid>,
         result: Result<Value>,
@@ -1325,6 +1331,8 @@ struct Runtime {
     creating: HashMap<Uuid, Command>,
     listed: HashMap<Uuid, RemoteSession>,
     pipes: HashMap<Uuid, pipes::Kept>,
+    /// The messages on their way to the chats of the pipes, by their ids.
+    messages: HashMap<String, pipes::Unanswered>,
     direct: HashMap<Uuid, mpsc::Sender<Event>>,
     remotes: HashMap<Uuid, SessionEntry>,
     starting: HashMap<Uuid, Starting>,
@@ -1341,7 +1349,7 @@ struct Runtime {
     typing: HashMap<Uuid, usize>,
     inputs: u64,
     unsent: HashMap<Uuid, u64>,
-    folder_asks: HashMap<String, terminal_folders::FolderAsk>,
+    folder_asks: HashMap<String, session_folders::FolderAsk>,
     link_connects: u64,
     next_reconnects: tokio::time::Instant,
     pausing: Option<CancellationToken>,
@@ -1477,6 +1485,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let runtime = Runtime {
         host: cfg!(feature = "host").then_some(config.host),
         pipes: HashMap::new(),
+        messages: HashMap::new(),
         direct: HashMap::new(),
         #[cfg(feature = "host")]
         services: crate::canvas::CanvasServices::new(
@@ -2163,6 +2172,7 @@ impl Runtime {
         self.expire_approvals();
         self.advance_lane();
         self.keep_pipes();
+        self.expire_messages();
         if tokio::time::Instant::now() >= self.next_reconnects {
             self.reconnect_views();
         }
@@ -2525,7 +2535,7 @@ impl Runtime {
                         .filter_map(|path| path.into_string().ok())
                         .collect(),
                     browser: local.terminal.canvas.address(),
-                    screen: local.terminal.canvas.state().borrow().screen.is_some(),
+                    screen: local.terminal.canvas.holds_screen(),
                     quiet_settings,
                     busy: local
                         .entry
@@ -4300,6 +4310,9 @@ impl Runtime {
                 attempt,
                 carried,
             } => self.document_ended(pipe, attempt, carried),
+            SessionChange::ChatSent { pipe, id, refusal } => {
+                self.message_answered(pipe, &id, refusal);
+            }
             SessionChange::RemoteRoute {
                 id,
                 incarnation,

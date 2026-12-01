@@ -154,7 +154,10 @@ dispositivo activo. No ve cómo se reactivan tus ordenadores: sus direcciones de
 reactivación solo viajan entre tus propios dispositivos, cifrados de extremo a extremo.
 
 Tus notas se guardan igual que el contenido de los proyectos: tus dispositivos las cifran y las
-firman, y el servidor solo conserva el texto cifrado. Al eliminar tu cuenta, también se eliminan.
+firman, y el servidor solo conserva el texto cifrado. Aun así, puede saber qué semanas tienen notas,
+cuánto contiene cada semana o página y cuándo cambia, pero no lo que dicen. Al eliminar tu cuenta,
+también se eliminan. Si inicias una identidad nueva, el servidor también las elimina, y cada
+dispositivo que vuelvas a aprobar trae de vuelta las notas que conservó.
 
 Las notificaciones push móviles viajan a través de APNs de Apple o FCM de Google. Esos proveedores
 ven los ID de las sesiones que están esperando, han terminado o han fallado junto con su tipo de

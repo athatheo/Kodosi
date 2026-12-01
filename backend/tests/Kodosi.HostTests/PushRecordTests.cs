@@ -12,25 +12,25 @@ namespace Kodosi.HostTests;
 public sealed class PushRecordTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task APushStaysSavedForATerminalThatHasNotEndedUntilItsStateChangesOrItIsTakenBack()
+    public async Task APushStaysSavedForASessionThatHasNotEndedUntilItsStateChangesOrItIsTakenBack()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("ana");
         var now = DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        Session Terminal(bool ended) => new()
+        Session NewSession(bool ended) => new()
         {
             Id = Guid.CreateVersion7(), IncarnationId = Guid.CreateVersion7(), OwnerUserId = owner.User.Id, HostDeviceId = owner.Device.Id,
             HostName = "Studio", Name = "Terminal", Ended = ended, CreatedAt = now, ExpiresAt = now.AddDays(1),
         };
-        var (waiting, ended) = (Terminal(ended: false), Terminal(ended: true));
+        var (waiting, ended) = (NewSession(ended: false), NewSession(ended: true));
         store.Db.Sessions.AddRange(waiting, ended);
         await store.Db.SaveChangesAsync(ct);
         await using var services = new ServiceCollection()
             .AddDbContext<KodosiDbContext>(options => options.UseNpgsql(store.Db.Database.GetConnectionString())).BuildServiceProvider();
         var records = new PushRecords(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<PushRecords>.Instance);
-        PushRecord Record(Guid terminal, string state) =>
-            new(owner.User.Id, terminal, new SessionStatus("claude", state, state == "blocked" ? "question" : null, 1, true), now);
+        PushRecord Record(Guid session, string state) =>
+            new(owner.User.Id, session, new SessionStatus("claude", state, state == "blocked" ? "question" : null, 1, true), now);
         var gone = Guid.CreateVersion7();
 
         Assert.True(await records.SaveAsync(new Dictionary<Guid, PushRecord?>

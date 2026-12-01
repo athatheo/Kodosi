@@ -40,6 +40,7 @@ struct State {
     unanswered: usize,
     full: bool,
     refused_as_full: usize,
+    unapproved: bool,
 }
 
 fn number(query: &str, name: &str) -> Option<u64> {
@@ -115,11 +116,18 @@ impl State {
                 json!({"error": "This project item changed; refresh before retrying."}),
             );
         }
+        if self.unapproved {
+            return (
+                403,
+                json!({"error": "Approve this device before you use shared sessions."}),
+            );
+        }
         if self.full {
             self.refused_as_full += 1;
             return (
                 403,
-                json!({"error": "This project is full, because its tasks and repositories use all of its space. Make a new project to continue."}),
+                json!({"error": "This project is full, because its tasks and repositories use all of its space. Make a new project to continue.",
+                    "limit": "project-data", "most": 33_554_432}),
             );
         }
         self.sequence += 1;
@@ -360,6 +368,11 @@ impl NotesServer {
         self.kept.state().refused_as_full
     }
 
+    /// The server refuses the writes of the devices until they are approved again.
+    fn unapprove(&self, unapproved: bool) {
+        self.kept.state().unapproved = unapproved;
+    }
+
     /// Rolls the server back to a state before it had any notes.
     pub(crate) fn lose_the_notes(&self) {
         let mut state = self.kept.state();
@@ -432,6 +445,25 @@ async fn the_notes_project_is_made_once_and_no_app_lists_it() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn a_write_is_full_only_when_the_server_says_that_the_notes_have_no_room() {
+    let server = NotesServer::start().await;
+    let (_root, device) = server.device().await;
+    let project = device.notes_read(None).await.unwrap().project;
+
+    server.unapprove(true);
+    assert!(matches!(
+        device.notes_write(project, "pages", 0, b"[]").await,
+        Err(Error::Backend { status: 403, .. })
+    ));
+    server.unapprove(false);
+    server.fill(true);
+    assert!(matches!(
+        device.notes_write(project, "pages", 0, b"[]").await,
+        Ok(NoteWrite::Full)
+    ));
 }
 
 /// A person's devices can find a unit written by an earlier Kodosi release only as long as its

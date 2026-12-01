@@ -37,11 +37,9 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 124;
+pub const VERSION: u32 = 125;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
-/// A notes view sends one page or one day per frame.
-const NOTES_FRAME_BYTES: usize = 256 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
 const MOST_WINDOW_WORDS: usize = 512;
 /// How long a command that lets someone new in waits for the owner's answer in the app.
@@ -321,8 +319,8 @@ pub enum Command {
         agent: Option<AgentStart>,
         #[serde(default)]
         prompt: Option<String>,
-        /// A running terminal of the host that makes the new one, whose agent the new
-        /// terminal starts with the same account and choices.
+        /// A running session of the host that makes the new one, whose agent the new
+        /// session starts with the same account and choices.
         #[serde(default)]
         like: Option<String>,
         #[serde(default)]
@@ -356,7 +354,7 @@ pub enum Command {
         #[serde(rename = "expectedRuntimeIncarnationId")]
         expected_runtime_incarnation_id: String,
     },
-    /// Lets the terminal's agent go on with the task that a stop of its computer's Kodosi cut off.
+    /// Lets the session's agent go on with the task that a stop of its computer's Kodosi cut off.
     #[serde(rename = "session.continue")]
     ContinueSession {
         #[serde(rename = "requestId")]
@@ -366,7 +364,7 @@ pub enum Command {
         #[serde(rename = "expectedRuntimeIncarnationId")]
         expected_runtime_incarnation_id: String,
     },
-    /// Shows what the terminal's branch folder changed on the terminal's canvas.
+    /// Shows what the session's branch folder changed on the session's canvas.
     #[serde(rename = "session.changes")]
     ShowChanges {
         #[serde(rename = "requestId")]
@@ -445,7 +443,7 @@ pub enum Command {
         expected_runtime_incarnation_id: String,
         #[serde(default)]
         history: bool,
-        /// The agent's conversation as the terminal's chat shows it, in place of the screen.
+        /// The agent's conversation as the session's chat shows it, in place of the screen.
         #[serde(default)]
         conversation: bool,
     },
@@ -492,8 +490,8 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
-    /// The app of a computer that hosts terminals sends it at its start and on each change of
-    /// the look that it gives them.
+    /// The app of a computer that hosts sessions sends it at its start and on each change of
+    /// the look that it gives their terminals.
     #[serde(rename = "app.look")]
     Look {
         #[serde(rename = "requestId")]
@@ -549,7 +547,7 @@ pub enum Command {
         #[serde(rename = "expectedRuntimeIncarnationId")]
         expected_runtime_incarnation_id: String,
     },
-    /// The person picked the face that this device shows of a terminal.
+    /// The person picked the face that this device shows of a session.
     #[serde(rename = "session.face")]
     PickFace {
         #[serde(rename = "requestId")]
@@ -708,6 +706,21 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         pipe: String,
+    },
+    /// Sends a message on the open chat `pipe`, with the pictures in the files of `pictures`, each
+    /// named by its absolute path. The runtime reads and checks the pictures before the message
+    /// goes, and answers once the chat took the message, or with why it did not. The app keeps
+    /// `message_id` while it sends the same draft again, so that a chat takes the message once.
+    #[serde(rename = "chat.send")]
+    ChatSend {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        pipe: String,
+        #[serde(rename = "messageId")]
+        message_id: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pictures: Vec<String>,
     },
     /// A message from a view of the person's notes, in the form the notebook accepts. Replies
     /// arrive as `notes.frame`.
@@ -1057,7 +1070,7 @@ pub enum Command {
     },
 }
 
-/// The grid of the view that will show a new terminal, so its program starts at its final width.
+/// The grid of the view that will show a new session, so its program starts at its final width.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartSize {
@@ -1109,7 +1122,7 @@ pub struct ResizeIdentity {
 #[serde(rename_all = "camelCase")]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "each flag is a separate fact about one terminal"
+    reason = "each flag is a separate fact about one session"
 )]
 pub struct SessionEntry {
     pub attention: bool,
@@ -1135,7 +1148,7 @@ pub struct SessionEntry {
     pub repository: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// This device learns a remote terminal's title only while it streams the terminal, so the
+    /// This device learns a remote session's title only while it streams its terminal, so the
     /// title belongs to the program that ran then.
     #[serde(skip)]
     pub title_program: Option<String>,
@@ -1150,14 +1163,14 @@ pub struct SessionEntry {
     pub context: Option<crate::terminal::TerminalContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<crate::canvas::Canvas>,
-    /// Where the agent that reports to the terminal's chat works, while one does: the apps show
-    /// that face of the terminal first, and the pipe `chat` carries the chat.
+    /// Where the agent that reports to the session's chat works, while one does: the apps show
+    /// that face of the session first, and the pipe `chat` carries the chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<crate::terminal::TerminalFace>,
     /// The face that this device shows: the one that its person picked, until the agent reports
     /// another face than it had at the pick, else the agent's, else the terminal.
     pub shown_face: crate::terminal::TerminalFace,
-    /// The helpers of the terminal's agent that work now.
+    /// The helpers of the session's agent that work now.
     #[serde(default, skip_serializing_if = "crate::terminal::no_helpers")]
     pub helpers: u8,
     pub look: crate::terminal::TerminalLook,
@@ -1183,11 +1196,11 @@ pub struct SessionEntry {
     /// in order once it answers.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stalled: bool,
-    /// This device's connection to the terminal's computer goes straight between the two devices,
+    /// This device's connection to the session's computer goes straight between the two devices,
     /// not through the service.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub direct: bool,
-    /// This device offers the screen of the terminal's computer: the terminal runs on another
+    /// This device offers the screen of the session's computer: the session runs on another
     /// computer of this device's person, and that computer can share its screen. A server without
     /// a desktop cannot.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1206,7 +1219,7 @@ pub struct SessionEntry {
     /// offer to let it go on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stopped: bool,
-    /// What the terminal's branch folder changed since its branch started.
+    /// What the session's branch folder changed since its branch started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<crate::worktree::WorktreeChanges>,
 }
@@ -1291,8 +1304,8 @@ pub enum EventBody {
     },
     #[serde(rename = "system.updateRequired")]
     SystemUpdateRequired {},
-    /// Whether restarting this computer's Kodosi now loses nothing while nobody uses its terminals,
-    /// and how many terminals would lose a program that does not come back.
+    /// Whether restarting this computer's Kodosi now loses nothing while nobody uses its sessions,
+    /// and how many sessions would lose a program that does not come back.
     #[serde(rename = "system.restart")]
     SystemRestart { quiet: bool, stops: u32 },
     /// Whether the account reaches the server. A short drop, such as when the computer wakes,
@@ -1681,9 +1694,21 @@ pub enum EventBody {
         more: bool,
         data: String,
     },
-    /// The terminal of the pipe is gone, so the pipe never opens again.
+    /// The session of the pipe is gone, so the pipe never opens again.
     #[serde(rename = "document.closed")]
     DocumentClosed { pipe: String },
+    /// The chat took the message.
+    #[serde(rename = "chat.result")]
+    ChatResult {
+        request_id: String,
+        operation: String,
+    },
+    #[serde(rename = "chat.error")]
+    ChatError {
+        request_id: String,
+        operation: String,
+        message: Text,
+    },
     /// A message from the person's notebook for their views. Each view picks out the messages
     /// addressed to it.
     #[serde(rename = "notes.frame")]
@@ -1714,7 +1739,7 @@ pub enum EventBody {
     },
     #[serde(rename = "power.state")]
     PowerState {
-        /// When this computer stays awake. A device that hosts no terminals has no such setting.
+        /// When this computer stays awake. A device that hosts no sessions has no such setting.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         keep_awake: Option<KeepAwake>,
         /// The computers of the person whose wake this device knows.
@@ -1771,7 +1796,7 @@ pub enum EventBody {
     },
     #[serde(rename = "term.bell")]
     TerminalBell { session_id: String },
-    /// Show a notification for this terminal on this device.
+    /// Show a notification for this session on this device.
     #[serde(rename = "term.attention")]
     TerminalAttention { session_id: String, cue: Cue },
     #[serde(rename = "term.notification")]
@@ -2119,7 +2144,7 @@ pub enum WakeProof {
     Tested,
     /// Its settings allow a wake, and no test ran.
     Untested,
-    /// It does not wake until the person does what the note names.
+    /// Kodosi cannot wake it; the note says why.
     Blocked,
 }
 
@@ -2213,8 +2238,8 @@ pub struct ProjectMemberEntry {
     pub handle: String,
     pub display_name: String,
     pub is_owner: bool,
-    /// How many terminals of this member in the project the person cannot use, because a
-    /// project terminal reaches only the friends of its owner.
+    /// How many sessions of this member in the project the person cannot use, because a
+    /// project session reaches only the friends of its owner.
     #[serde(default)]
     pub friend_only_terminals: u32,
 }
@@ -2333,6 +2358,8 @@ impl EventBody {
             | Self::ScreenError { request_id, .. }
             | Self::DocumentResult { request_id, .. }
             | Self::DocumentError { request_id, .. }
+            | Self::ChatResult { request_id, .. }
+            | Self::ChatError { request_id, .. }
             | Self::PowerResult { request_id, .. }
             | Self::PowerError { request_id, .. }
             | Self::RepositoriesResult { request_id, .. }
@@ -2417,6 +2444,8 @@ impl EventBody {
             Self::DocumentLost { .. } => "document.lost",
             Self::DocumentFrame { .. } => "document.frame",
             Self::DocumentClosed { .. } => "document.closed",
+            Self::ChatResult { .. } => "chat.result",
+            Self::ChatError { .. } => "chat.error",
             Self::NotesFrame { .. } => "notes.frame",
             Self::TerminalBell { .. } => "term.bell",
             Self::TerminalAttention { .. } => "term.attention",
@@ -2552,6 +2581,7 @@ impl Command {
             Self::DocumentOpen { .. } => "document.open",
             Self::DocumentSend { .. } => "document.send",
             Self::DocumentClose { .. } => "document.close",
+            Self::ChatSend { .. } => "chat.send",
             Self::NotesSend { .. } => "notes.send",
             Self::ShowProject { .. } => "project.show",
             Self::ListProjects { .. } => "project.list",
@@ -2719,6 +2749,7 @@ impl Command {
             | Self::DocumentOpen { request_id, .. }
             | Self::DocumentSend { request_id, .. }
             | Self::DocumentClose { request_id, .. }
+            | Self::ChatSend { request_id, .. }
             | Self::NotesSend { request_id, .. }
             | Self::ListProjects { request_id }
             | Self::ShowProject { request_id, .. }
@@ -3026,6 +3057,31 @@ impl Command {
             Self::DocumentClose { pipe, .. } => {
                 parse_id(pipe)?;
             }
+            Self::ChatSend {
+                pipe,
+                message_id,
+                pictures,
+                ..
+            } => {
+                parse_id(pipe)?;
+                if !crate::chat::is_message_id(message_id) {
+                    return Err(Error::Invalid(format!(
+                        "A message id has 1 to {} bytes.",
+                        crate::chat::MOST_MESSAGE_ID
+                    )));
+                }
+                if pictures.len() > crate::terminal::MOST_MESSAGE_PICTURES {
+                    return Err(Error::Text(crate::terminal::too_many_pictures()));
+                }
+                if pictures
+                    .iter()
+                    .any(|picture| !std::path::Path::new(picture).is_absolute())
+                {
+                    return Err(Error::Invalid(
+                        "Name the picture by its absolute path.".to_owned(),
+                    ));
+                }
+            }
             Self::CanvasAsk { request, .. } if !request.is_valid() => {
                 return Err(Error::Invalid(
                     "The canvas request is not valid.".to_owned(),
@@ -3099,7 +3155,7 @@ impl Command {
                 }
                 if !keys.is_empty() && (terminal.is_none() || keys.len() != options.len()) {
                     return Err(Error::Invalid(
-                        "Give the keys of every choice, and the terminal they go to.".to_owned(),
+                        "Give the keys of every choice, and the session they go to.".to_owned(),
                     ));
                 }
                 if terminal.is_some() && options.iter().any(|option| is_bare_key(option)) {
@@ -3165,7 +3221,7 @@ impl Command {
             Self::Visible { session_ids, .. } => {
                 if session_ids.len() > 256 {
                     return Err(Error::Invalid(
-                        "Name at most 256 visible terminals.".to_owned(),
+                        "Name at most 256 visible sessions.".to_owned(),
                     ));
                 }
                 for id in session_ids {
@@ -3261,7 +3317,7 @@ impl Command {
                 parse_id(id).map(drop)?;
             }
             Self::FinishLogin { url, .. } => text(url, "url", 8192)?,
-            Self::NotesSend { frame, .. } if frame.len() > NOTES_FRAME_BYTES => {
+            Self::NotesSend { frame, .. } if frame.len() > notes::MOST_FRAME_BYTES => {
                 return Err(Error::Invalid(
                     "The message for the notes is too long.".to_owned(),
                 ));
@@ -3539,8 +3595,21 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
         "auth.deleteAccount" => crate::network::DELETION_LIFE + std::time::Duration::from_mins(1),
         "project.act" => std::time::Duration::from_mins(1),
         "canvas.browser" | "canvas.document" => std::time::Duration::from_mins(3),
+        // More than the base64 of the most pictures of a message.
+        "chat.send" => {
+            message_wait(2 * crate::terminal::MOST_MESSAGE_PICTURE_BYTES)
+                + std::time::Duration::from_mins(1)
+        }
         _ => std::time::Duration::from_secs(30),
     }
+}
+
+/// How long a message of `bytes` waits for its chat to say whether it took the message: as long as
+/// its pictures take to reach another computer from a phone with a weak signal, and a little more.
+pub fn message_wait(bytes: usize) -> std::time::Duration {
+    const SLOWEST_UPLOAD: u64 = 64 * 1024;
+    std::time::Duration::from_secs(20)
+        + std::time::Duration::from_millis(bytes as u64 * 1000 / SLOWEST_UPLOAD)
 }
 
 /// The frames of a document get no answer: its pipe closes when it fails. The notebook replies to
@@ -3739,6 +3808,7 @@ pub(crate) mod tests {
             json!({"type":"dosi.history","requestId":ID,"before":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
+            json!({"type":"chat.send","requestId":ID,"pipe":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
         ]);
         values.extend(
             [

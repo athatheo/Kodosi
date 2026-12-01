@@ -8,6 +8,7 @@ import argparse
 import filecmp
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -20,17 +21,29 @@ ROOT = Path(__file__).resolve().parent.parent
 LIBRARIES = ("documents", "notes")
 NOT_SOURCES = {"node_modules", "dist"}
 KEEP_CACHED = 4
+SCRIPTS = {".ts", ".tsx", ".js", ".mjs", ".css"}
+RELATIVE_IMPORT = re.compile(r"""\b(?:from|import)\s*\(?\s*["'](\.{1,2}/[^"']+)["']""")
 
 
 def source_digest(views: Path) -> str:
+    """A digest of the sources of the views and of the files outside them that they import, such as
+    the schema of a document's crate."""
     hasher = hashlib.sha256()
     hasher.update((ROOT / ".bun-version").read_bytes())
     entries: list[tuple[str, Path]] = []
+    imported: set[Path] = set()
     for folder, folders, files in os.walk(views):
         folders[:] = sorted(name for name in folders if name not in NOT_SOURCES)
         for name in sorted(files):
             path = Path(folder) / name
             entries.append((path.relative_to(views).as_posix(), path))
+            if path.suffix in SCRIPTS:
+                for target in RELATIVE_IMPORT.findall(path.read_text(encoding="utf-8", errors="replace")):
+                    imported.add((path.parent / target).resolve())
+    inside, root = views.resolve(), ROOT.resolve()
+    for path in sorted(imported):
+        if path.is_file() and inside not in path.parents and root in path.parents:
+            entries.append((path.relative_to(root).as_posix(), path))
     for relative, path in entries:
         hasher.update(relative.encode("utf-8"))
         hasher.update(b"\0")

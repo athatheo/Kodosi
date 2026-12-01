@@ -19,5 +19,7 @@
   "Undo": "元に戻す",
   "What is this day for?": "この日は何のための日ですか？",
   "What is today for?": "今日は何のための日ですか？",
+  "Your notebook has the most pages that it can have ({most}). Remove a page to make a new one.": "ノートのページ数が上限（{most}）に達しています。新しく作るにはページを削除してください。",
+  "Your notes are full and no longer sync. Remove pages that you do not need.": "ノートがいっぱいのため、同期されなくなりました。不要なページを削除してください。",
   "Your notes open when Kodosi has connected.": "Kodosi が接続されるとノートが開きます。"
 }

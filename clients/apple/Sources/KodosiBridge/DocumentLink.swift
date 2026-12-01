@@ -130,6 +130,19 @@ public final class DocumentLink: Sendable {
         }
     }
 
+    /// Sends the message `id` on a chat's pipe, and returns once the chat took it. The pictures go
+    /// to the runtime as files, which it reads off the app's main thread.
+    @MainActor
+    public func sendMessage(_ id: String, _ text: String, pictures: [Data]) async throws {
+        guard let pipe else { throw RuntimeError.unavailable }
+        let files = try await AgentPicture.write(pictures)
+        defer { Task.detached { AgentPicture.remove(files) } }
+        _ = try await commands.request("chat.send", [
+            "pipe": .string(pipe), "messageId": .string(id), "text": .string(text),
+            "pictures": .array(files.map { .string($0.path) }),
+        ])
+    }
+
     public func close() {
         let pipe = state.withLock { state in
             defer { state.pipe = nil }

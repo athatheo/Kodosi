@@ -1,6 +1,8 @@
 use super::*;
 use std::mem::DropGuard;
 
+const ACCEPT_AGAIN: Duration = Duration::from_millis(100);
+
 pub struct LocalServer {
     pub(super) cancel: CancellationToken,
     pub(super) task: Option<tokio::task::JoinHandle<()>>,
@@ -40,6 +42,30 @@ pub(super) fn lock_root(root: &Path) -> Result<File> {
     Ok(file)
 }
 
+/// An accept fails while the process has no free file descriptor or a client gave up as it
+/// connected. An endpoint that stopped listening then would shut its clients out for as long as its
+/// process runs, and the host keeps its lock, so it tries again after a moment.
+pub(super) async fn next_client(
+    listener: &mut kodosi_os::ipc::Listener,
+    failure: &mut crate::diagnostics::Repeats,
+    endpoint: &str,
+) -> kodosi_os::ipc::Stream {
+    loop {
+        match listener.accept().await {
+            Ok(stream) => {
+                failure.worked();
+                return stream;
+            }
+            Err(error) => {
+                if failure.new_failure(&error) {
+                    tracing::warn!(%error, endpoint, "a local endpoint could not accept a client; it tries again");
+                }
+                tokio::time::sleep(ACCEPT_AGAIN).await;
+            }
+        }
+    }
+}
+
 pub(super) fn local_error(error: io::Error) -> Error {
     match error.kind() {
         io::ErrorKind::InvalidInput | io::ErrorKind::PermissionDenied => {
@@ -76,33 +102,31 @@ pub async fn serve(
         let _host_lock = host_lock;
         let slots = std::sync::Arc::new(Semaphore::new(MAX_CONNECTIONS));
         let mut connections = JoinSet::new();
+        let mut failure = crate::diagnostics::Repeats::new();
         loop {
             tokio::select! {
                 biased;
                 () = stop.cancelled() => break,
-                connection = listener.accept() => match connection {
-                    Ok(stream) => {
-                        let Ok(permit) = std::sync::Arc::clone(&slots).try_acquire_owned() else { continue; };
-                        let handle = runtime.clone(); let expected = identity.clone(); let cancel = stop.child_token();
-                        clients.send_modify(|count| *count += 1);
-                        let slot = DropGuard::new(std::sync::Arc::clone(&clients), |clients| {
-                            clients.send_modify(|count| *count = count.saturating_sub(1));
-                        });
-                        connections.spawn(async move {
-                            let _permit = permit;
-                            let _slot = slot;
-                            tokio::select! {
-                                biased;
-                                () = cancel.cancelled() => {},
-                                result = serve_connection(stream, handle, expected, cancel.clone(), host) => {
-                                    if let Err(error) = result {
-                                        tracing::debug!(%error, "local client disconnected");
-                                    }
+                stream = next_client(&mut listener, &mut failure, "host") => {
+                    let Ok(permit) = std::sync::Arc::clone(&slots).try_acquire_owned() else { continue; };
+                    let handle = runtime.clone(); let expected = identity.clone(); let cancel = stop.child_token();
+                    clients.send_modify(|count| *count += 1);
+                    let slot = DropGuard::new(std::sync::Arc::clone(&clients), |clients| {
+                        clients.send_modify(|count| *count = count.saturating_sub(1));
+                    });
+                    connections.spawn(async move {
+                        let _permit = permit;
+                        let _slot = slot;
+                        tokio::select! {
+                            biased;
+                            () = cancel.cancelled() => {},
+                            result = serve_connection(stream, handle, expected, cancel.clone(), host) => {
+                                if let Err(error) = result {
+                                    tracing::debug!(%error, "local client disconnected");
                                 }
                             }
-                        });
-                    }
-                    Err(error) => { tracing::warn!(%error,"local endpoint accept failed"); break; }
+                        }
+                    });
                 },
                 _ = connections.join_next(), if !connections.is_empty() => {}
             }

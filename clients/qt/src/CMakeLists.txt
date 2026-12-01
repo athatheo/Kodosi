@@ -58,6 +58,8 @@ qt_add_library(kodosi-application STATIC
     presentation/AccountModel.hpp
     presentation/AgentLauncherModel.cpp
     presentation/AgentLauncherModel.hpp
+    presentation/AgentPictures.cpp
+    presentation/AgentPictures.hpp
     presentation/ConversationHistoryModel.cpp
     presentation/ConversationHistoryModel.hpp
     presentation/DevicesModel.cpp
@@ -489,7 +491,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/ShareSheet.qml
         qml/Workbench/StageOverview.qml
         qml/Workbench/SessionActionsMenu.qml
-        qml/Workbench/TerminalDivider.qml
+        qml/Workbench/SessionDivider.qml
         qml/Workbench/SessionStage.qml
         qml/Workbench/SessionTile.qml
         qml/Workbench/VideoCover.qml

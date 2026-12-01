@@ -261,9 +261,9 @@ private fun OwnerChoices(
             scope.launch {
                 try {
                     if (projectChanged) {
-                        model.terminals.act("session.attachProject", live, fields("projectId" to projectId))
+                        model.sessions.act("session.attachProject", live, fields("projectId" to projectId))
                     } else {
-                        model.terminals.act(
+                        model.sessions.act(
                             "session.share",
                             live,
                             fields("userIds" to chosen.sorted(), "expectedUserIds" to had.sorted())

@@ -363,6 +363,7 @@ async fn decode<T: DeserializeOwned>(response: reqwest::Response) -> Result<T> {
         return Err(Error::Backend {
             status: status.as_u16(),
             message: backend_message(status.as_u16(), &body),
+            limit: body.get("limit").and_then(Value::as_str).map(str::to_owned),
         });
     }
     if bytes.is_empty() {
@@ -454,7 +455,6 @@ fn backend_refusals() -> Vec<Text> {
         text!("Approve this device before you use shared sessions."),
         text!("Choose another person."),
         text!("Delete your account on the account page of the sign-in service."),
-        text!("Dosi already has a conversation."),
         text!("Invalid device code."),
         text!("Invite an accepted friend."),
         text!("Leave a project before you join or make another."),
@@ -521,7 +521,6 @@ fn backend_refusals() -> Vec<Text> {
         text!("You cannot leave your own session."),
         text!("You have too many sessions."),
         text!("You tried too many user names. You can try another one in 30 minutes."),
-        text!("Your notes already exist."),
     ]
 }
 

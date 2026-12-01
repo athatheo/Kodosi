@@ -12,7 +12,7 @@ struct KeptSessionsTests {
         return UNNotificationRequest(identifier: terminal ?? "elsewhere", content: content, trigger: nil)
     }
 
-    @Test func `a push takes back the notifications of the terminals that it does not name`() throws {
+    @Test func `a push takes back the notifications of the sessions that it does not name`() throws {
         let delivered = [shown("t-1"), shown("t-2", "done"), shown("t-3"), shown(nil)]
         let alert = try #require(KeptSessions(pushed: [
             "aps": ["alert": ["loc-key": "An agent finished"], "mutable-content": 1],

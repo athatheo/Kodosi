@@ -24,7 +24,7 @@ struct DosiWaiting: View {
 
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(icon: .clock).font(mac: 9, ios: .caption2, weight: .semibold).accessibilityHidden(true)
+            Image(icon: .clock).font(mac: 9, ios: .caption2, weight: .semibold)
             Text("Waiting for \(computer.name)", bundle: .module)
         }
         .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)

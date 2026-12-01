@@ -94,7 +94,7 @@ private struct SessionPrompts: ViewModifier {
         content
             .sheet(item: renaming) { session in
                 RenameSheet(title: "Rename session", field: "Name", name: session.name, identifier: "terminal.rename") { name in
-                    model.terminals.rename(session, to: name)
+                    model.sessions.rename(session, to: name)
                 }
             }
             .confirmationDialog(
@@ -104,7 +104,7 @@ private struct SessionPrompts: ViewModifier {
                 presenting: prompt,
             ) { current in
                 Button("Close session", role: .destructive) {
-                    model.terminals.close(current.session)
+                    model.sessions.close(current.session)
                     onEnd()
                 }
                 .accessibilityIdentifier("terminal.close.confirm")
@@ -118,19 +118,19 @@ private struct SessionPrompts: ViewModifier {
                 presenting: prompt,
             ) { current in
                 Button("Hide until it's back") {
-                    model.terminals.hide(current.session)
+                    model.sessions.hide(current.session)
                     onEnd()
                 }
                 .accessibilityIdentifier("terminal.offline.hide")
                 Button("Close forever", role: .destructive) {
-                    model.terminals.close(current.session)
+                    model.sessions.close(current.session)
                     onEnd()
                 }
                 .accessibilityIdentifier("terminal.offline.close")
             }
             .confirmationDialog("Leave this session?", isPresented: leaving, titleVisibility: .visible, presenting: prompt) { current in
                 Button("Leave", role: .destructive) {
-                    model.terminals.leave(current.session)
+                    model.sessions.leave(current.session)
                     onEnd()
                 }
                 .accessibilityIdentifier("terminal.leave.confirm")
@@ -141,7 +141,7 @@ private struct SessionPrompts: ViewModifier {
 }
 
 extension View {
-    func terminalPrompts(_ prompt: Binding<SessionPrompt?>, onEnd: @escaping () -> Void = {}) -> some View {
+    func sessionPrompts(_ prompt: Binding<SessionPrompt?>, onEnd: @escaping () -> Void = {}) -> some View {
         modifier(SessionPrompts(prompt: prompt, onEnd: onEnd))
     }
 }

@@ -108,12 +108,9 @@ ApplicationWindow {
         if (staged.length > 0)
             Models.SessionActions.activate(staged[number === 9 ? staged.length - 1 : Math.min(number, staged.length) - 1]);
     }
-    function openAdjacentTerminal(offset: int): void {
-        const staged = Models.DesktopState.stagedSessionIds;
-        if (staged.length === 0)
-            return;
-        const index = Math.max(0, staged.indexOf(Models.DesktopState.selectedSessionId));
-        Models.SessionActions.activate(staged[(index + offset + staged.length) % staged.length]);
+    function selectAdjacentSession(offset: int): void {
+        Models.DesktopState.selectAdjacentSession(offset);
+        (stageLoader.item as SessionStage)?.scheduleTerminalFocus();
     }
 
     color: KodosiTheme.ground
@@ -167,6 +164,22 @@ ApplicationWindow {
         value: window.visible && window.visibility !== Window.Minimized
     }
 
+    // The title bar that the window draws on Windows stays usable while a page such as My notes
+    // covers the app, so it lies outside the part that the page turns off.
+    Item {
+        visible: window.drawsTitleBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: KodosiTheme.titleBarHeight
+
+        DragHandler {
+            target: null
+            onActiveChanged: if (active) window.startSystemMove()
+        }
+        TapHandler {
+            onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
+        }
+    }
     Models.AccessibilityScope {
         anchors.fill: parent
         enabled: !window.modalOpen
@@ -200,20 +213,6 @@ ApplicationWindow {
                 PathRectangle { width: glow.width; height: glow.height }
             }
         }
-        Item {
-            visible: window.drawsTitleBar
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: KodosiTheme.titleBarHeight
-
-            DragHandler {
-                target: null
-                onActiveChanged: if (active) window.startSystemMove()
-            }
-            TapHandler {
-                onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
-            }
-        }
         RowLayout {
             anchors.fill: parent
             spacing: 0
@@ -222,6 +221,7 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 Layout.preferredWidth: implicitWidth
                 titleBar: window.drawsTitleBar
+                notesOffered: notes.offered
 
                 onDetailsRequested: sessionId => window.sessionDetails().openSession(sessionId)
                 onShareRequested: sessionId => window.shareSheet().openSession(sessionId)
@@ -360,13 +360,13 @@ ApplicationWindow {
                 }
             }
         }
-        WindowControls {
-            visible: window.drawsTitleBar
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.topMargin: (KodosiTheme.titleBarHeight - height) / 2
-            anchors.rightMargin: KodosiTheme.frameInset
-        }
+    }
+    WindowControls {
+        visible: window.drawsTitleBar
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: (KodosiTheme.titleBarHeight - height) / 2
+        anchors.rightMargin: KodosiTheme.frameInset
     }
     Component {
         id: tipBackground
@@ -424,7 +424,6 @@ ApplicationWindow {
     }
     Connections {
         function onActivated(sessionId) {
-            Models.DesktopState.bringToFront();
             const currentStage = stageLoader.item as SessionStage;
             if (currentStage) currentStage.scheduleTerminalFocus();
         }
@@ -490,6 +489,8 @@ ApplicationWindow {
     SharingApprovalDialog {}
     NotesSheet {
         id: notes
+
+        keepsTitleBar: window.drawsTitleBar
     }
     Shortcut {
         enabled: !window.modalOpen
@@ -540,13 +541,13 @@ ApplicationWindow {
         enabled: !window.modalOpen && Models.DesktopState.activeView === Models.DesktopState.Sessions
         sequences: Models.Shortcuts.keys.previousTerminal
 
-        onActivated: window.openAdjacentTerminal(-1)
+        onActivated: window.selectAdjacentSession(-1)
     }
     Shortcut {
         enabled: !window.modalOpen && Models.DesktopState.activeView === Models.DesktopState.Sessions
         sequences: Models.Shortcuts.keys.nextTerminal
 
-        onActivated: window.openAdjacentTerminal(1)
+        onActivated: window.selectAdjacentSession(1)
     }
     Instantiator {
         model: ["left", "right", "up", "down"]

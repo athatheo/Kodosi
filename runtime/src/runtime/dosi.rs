@@ -178,7 +178,7 @@ impl Runtime {
         }
         #[cfg(feature = "host")]
         for typing in out.typing {
-            self.type_for_dosi(&typing.terminal, typing.text);
+            self.type_for_dosi(&typing.session, typing.text);
         }
         if let Some(record) = out.write {
             self.dosi_write(record);

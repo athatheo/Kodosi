@@ -18,21 +18,21 @@ use kodosi_os::fs::write_private;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CertificateEnvelope {
+pub(crate) struct CertificateEnvelope {
     pub certificate: String,
     pub certificate_signature: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DeviceListEnvelope {
+pub(crate) struct DeviceListEnvelope {
     pub body: String,
     pub signature: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IdentityBundle {
+pub(crate) struct IdentityBundle {
     pub user_id: String,
     pub identity_incarnation_id: Uuid,
     pub device_list: DeviceListEnvelope,
@@ -112,13 +112,13 @@ struct StoredPins {
     pins: BTreeMap<String, Pin>,
 }
 
-pub struct Pins {
+pub(crate) struct Pins {
     path: PathBuf,
     pins: BTreeMap<String, Pin>,
 }
 
 impl Pins {
-    pub fn load(path: PathBuf) -> Result<Self> {
+    pub(crate) fn load(path: PathBuf) -> Result<Self> {
         let pins = match std::fs::read(&path) {
             Ok(bytes) => {
                 if bytes.len() > 16 * 1024 * 1024 {

@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kodosi.mobile.R
 
 data class NavigationItem(val title: String, val symbol: AppSymbol, val count: Int = 0)
 
@@ -67,12 +69,13 @@ fun PlacesRail(items: List<NavigationItem>, selection: Int, select: (Int) -> Uni
 
 /**
  * The bar of a narrow window: a key for each place, with its icon alone. While [visibility] changes, the icon of the
- * place in view moves between its key and the [ShrunkBar].
+ * place in view moves between its key and the [ShrunkBar], when the place in view is [keyed].
  */
 @Composable
 fun SharedTransitionScope.PlacesBar(
     items: List<NavigationItem>,
     selection: Int,
+    keyed: Boolean,
     visibility: AnimatedVisibilityScope,
     select: (Int) -> Unit
 ) {
@@ -82,7 +85,7 @@ fun SharedTransitionScope.PlacesBar(
     ) {
         items.forEachIndexed { index, item ->
             val selected = index == selection
-            val mark = if (selected) {
+            val mark = if (selected && keyed) {
                 Modifier.sharedElement(rememberSharedContentState(PLACE_IN_VIEW), visibility)
             } else {
                 Modifier
@@ -98,7 +101,7 @@ fun SharedTransitionScope.ShrunkBar(item: NavigationItem, visibility: AnimatedVi
     val colors = KodosiTheme.colors
     Box(
         Modifier.size(52.dp).raised(colors, CircleShape, elevation = Elevation.LIFTED).clip(CircleShape)
-            .clickable(role = Role.Button, onClick = open)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.show_places), onClick = open)
             .semantics {
                 contentDescription = item.title
                 if (item.count > 0) stateDescription = item.count.toString()

@@ -5,14 +5,19 @@ from __future__ import annotations
 
 import argparse
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from worktree import shared_root
 
 ROOT = Path(__file__).resolve().parents[1]
+# What an interrupted install or build leaves behind. None of them runs for a day.
+LEFTOVER = re.compile(r"\.stage[.-]|^\.fetch-|\.tmp\.\d+$")
+LEFTOVER_AGE = 24 * 60 * 60
 
 
 def directory_bytes(path: Path) -> int:
@@ -58,16 +63,23 @@ def pinned_agent_browser_commit(root: Path) -> str | None:
     return None
 
 
-def pinned_apple_tools(root: Path) -> set[str]:
+def apple_pins(root: Path) -> dict[str, str]:
     pins = root / "clients/apple/Tools.env"
     if not pins.is_file():
-        return set()
-    tools = set()
-    for line in pins.read_text(encoding="utf-8").splitlines():
-        key, _, value = line.partition("=")
-        if key.endswith("_VERSION"):
-            tools.add(f"{key.removesuffix('_VERSION').lower()}-{value.strip()}")
-    return tools
+        return {}
+    return dict(line.partition("=")[::2] for line in pins.read_text(encoding="utf-8").splitlines() if "=" in line)
+
+
+def pinned_apple_tools(root: Path) -> set[str]:
+    return {
+        f"{key.removesuffix('_VERSION').lower()}-{value.strip()}"
+        for key, value in apple_pins(root).items()
+        if key.endswith("_VERSION")
+    }
+
+
+def pinned_apple_downloads(root: Path) -> set[str]:
+    return {value.strip().rpartition("/")[2] for key, value in apple_pins(root).items() if key.endswith("_URL")}
 
 
 def prune_others(folder: Path, kept: set[str], reason: str, dry_run: bool) -> int:
@@ -80,12 +92,27 @@ def prune_others(folder: Path, kept: set[str], reason: str, dry_run: bool) -> in
     )
 
 
+def prune_leftovers(folder: Path, dry_run: bool) -> int:
+    if not folder.is_dir():
+        return 0
+    old = time.time() - LEFTOVER_AGE
+    return sum(
+        prune_path(entry, "left by an interrupted install", dry_run)
+        for entry in sorted(folder.iterdir())
+        if LEFTOVER.search(entry.name) and entry.lstat().st_mtime < old
+    )
+
+
 def prune_path(path: Path, reason: str, dry_run: bool) -> int:
-    size = directory_bytes(path)
+    size = directory_bytes(path) if path.is_dir() else path.lstat().st_size
     action = "Would remove" if dry_run else "Removing"
     print(f"{action} {path} ({format_size(size)}) — {reason}")
-    if not dry_run:
+    if dry_run:
+        return size
+    if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
     return size
 
 
@@ -143,6 +170,15 @@ def main() -> None:
         reclaimed += prune_others(
             main_root / "clients/apple/.tools", apple_tools | {"downloads"}, "old Apple tool version", arguments.dry_run
         )
+    downloads = main_root / "clients/apple/.tools/downloads"
+    pinned_downloads = set().union(*map(pinned_apple_downloads, pinning))
+    if pinned_downloads and downloads.is_dir():
+        for entry in sorted(downloads.iterdir()):
+            if entry.is_file() and not LEFTOVER.search(entry.name) and entry.name not in pinned_downloads:
+                reclaimed += prune_path(entry, "download of an old Apple tool", arguments.dry_run)
+    tools = main_root / ".tools"
+    for folder in (tools / "agent-browser", *sorted((tools / "views").glob("*")), downloads.parent, downloads):
+        reclaimed += prune_leftovers(folder, arguments.dry_run)
 
     verb = "Reclaimable" if arguments.dry_run else "Reclaimed"
     print(f"{verb}: {format_size(reclaimed)}")

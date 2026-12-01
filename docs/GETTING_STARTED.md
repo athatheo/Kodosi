@@ -175,6 +175,12 @@ activity, and any pending questions with clickable buttons. You can reply or sto
 from chat; if you type custom text while it's asking a question, it tells the agent what to do
 instead. Everything you do in chat happens in the underlying terminal as well.
 
+To send pictures with your message, paste them into the message field, drop them on the chat, or
+pick them with the picture button on iPhone, iPad and Android. Kodosi compresses them before they
+go. The copy button under the answer that ends a turn copies that answer as written, and on a
+computer, pointing at a message of yours shows the same button beside it. On a phone or tablet,
+touch and hold any message, also one that still waits for the agent, to copy it.
+
 In chat, type `@` to mention another of your running agents so the two can talk: Kodosi tells the
 chat's agent who that agent is and how to message it. To hand an agent's work to the chat's agent,
 drag that agent's session onto the chat and choose **Hand off**, or touch and hold the agent in the
