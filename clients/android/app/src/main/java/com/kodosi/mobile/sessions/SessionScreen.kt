@@ -456,7 +456,8 @@ private suspend fun pasteFiles(model: AppModel, context: Context, session: Runti
         return
     }
     if (items.size > SentFiles.MOST_PASTED) {
-        throw RuntimeFailure(context.getString(R.string.paste_too_many_files, SentFiles.MOST_PASTED))
+        val most = SentFiles.MOST_PASTED
+        throw RuntimeFailure(context.resources.getQuantityString(R.plurals.paste_too_many_files, most, most))
     }
     val files = mutableListOf<File>()
     try {

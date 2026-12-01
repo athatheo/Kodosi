@@ -323,7 +323,11 @@
     <string name="file_too_large">Kodosi invia file fino a %1$d MB.</string>
     <string name="file_unavailable">Questo file non è disponibile.</string>
     <string name="file_unreadable">Kodosi non riesce a leggere questo file.</string>
-    <string name="paste_too_many_files">Kodosi invia fino a %1$d file alla volta a una sessione di un altro computer.</string>
+    <plurals name="paste_too_many_files">
+        <item quantity="one">Kodosi invia fino a %1$d file alla volta a una sessione di un altro computer.</item>
+        <item quantity="many">Kodosi invia fino a %1$d file alla volta a una sessione di un altro computer.</item>
+        <item quantity="other">Kodosi invia fino a %1$d file alla volta a una sessione di un altro computer.</item>
+    </plurals>
     <string name="uploading">Invio del file</string>
     <string name="loading">Caricamento</string>
     <string name="reading_usage">Lettura dell\'utilizzo del piano</string>

@@ -397,7 +397,7 @@ public final class TerminalSessionManager {
             guard files.count <= most else {
                 inputErrorsBySession[sessionId] = String(
                     localized: "Kodosi sends up to \(most) files at a time to a session of another computer.",
-                    bundle: .module
+                    bundle: .module,
                 )
                 return
             }

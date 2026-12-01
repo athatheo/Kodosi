@@ -323,7 +323,10 @@
     <string name="file_too_large">Το Kodosi στέλνει αρχεία έως %1$d MB.</string>
     <string name="file_unavailable">Αυτό το αρχείο δεν είναι διαθέσιμο.</string>
     <string name="file_unreadable">Το Kodosi δεν μπορεί να διαβάσει αυτό το αρχείο.</string>
-    <string name="paste_too_many_files">Το Kodosi στέλνει έως %1$d αρχεία τη φορά σε μια συνεδρία άλλου υπολογιστή.</string>
+    <plurals name="paste_too_many_files">
+        <item quantity="one">Το Kodosi στέλνει έως %1$d αρχείο τη φορά σε μια συνεδρία άλλου υπολογιστή.</item>
+        <item quantity="other">Το Kodosi στέλνει έως %1$d αρχεία τη φορά σε μια συνεδρία άλλου υπολογιστή.</item>
+    </plurals>
     <string name="uploading">Αποστολή αρχείου</string>
     <string name="loading">Φόρτωση</string>
     <string name="reading_usage">Διαβάζει τη χρήση του πλάνου</string>
