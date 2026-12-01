@@ -72,7 +72,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -> Unit, initialKey: String? = null) {
-    val catalog by model.terminals.state.collectAsStateWithLifecycle()
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val session = catalog.sessions.firstOrNull { it.id == sessionId }
     val canvas = session?.canvas
@@ -138,7 +138,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
                 } else {
                     resources.getString(R.string.canvas_question_words, place, line)
                 }
-                model.terminals.act("session.input", terminal, fields("text" to prompt.trimEnd() + " "))
+                model.sessions.act("session.input", terminal, fields("text" to prompt.trimEnd() + " "))
                 ask()
             }
         }

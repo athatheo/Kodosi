@@ -289,7 +289,7 @@
     <string name="effort">Raisonnement</string>
     <string name="first_prompt">Premier prompt</string>
     <string name="type_task">Saisissez une tâche</string>
-    <string name="open_session">Ouvrir un terminal</string>
+    <string name="open_terminal">Ouvrir un terminal</string>
     <string name="start_agent">Démarrer %1$s</string>
     <string name="no_computer">Ouvrez Kodosi sur un ordinateur</string>
     <string name="no_computer_message">Vos sessions y fonctionnent. Cet appareil les suit et les contrôle.</string>

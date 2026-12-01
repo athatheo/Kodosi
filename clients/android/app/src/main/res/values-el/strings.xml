@@ -289,7 +289,7 @@
     <string name="effort">Ένταση σκέψης</string>
     <string name="first_prompt">Πρώτο prompt</string>
     <string name="type_task">Γράψτε μια εργασία</string>
-    <string name="open_session">Άνοιγμα τερματικού</string>
+    <string name="open_terminal">Άνοιγμα τερματικού</string>
     <string name="start_agent">Έναρξη %1$s</string>
     <string name="no_computer">Ανοίξτε το Kodosi σε έναν υπολογιστή</string>
     <string name="no_computer_message">Οι συνεδρίες σας τρέχουν εκεί. Αυτή η συσκευή τις παρακολουθεί και τις ελέγχει.</string>

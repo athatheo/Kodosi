@@ -289,7 +289,7 @@
     <string name="effort">推論レベル</string>
     <string name="first_prompt">最初のプロンプト</string>
     <string name="type_task">タスクを入力</string>
-    <string name="open_session">ターミナルを開く</string>
+    <string name="open_terminal">ターミナルを開く</string>
     <string name="start_agent">%1$sを開始</string>
     <string name="no_computer">コンピューターでKodosiを開く</string>
     <string name="no_computer_message">セッションはそこで動作します。このデバイスで状況を確認し、操作できます。</string>

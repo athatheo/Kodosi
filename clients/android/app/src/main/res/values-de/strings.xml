@@ -289,7 +289,7 @@
     <string name="effort">Denkaufwand</string>
     <string name="first_prompt">Erster Prompt</string>
     <string name="type_task">Aufgabe eingeben</string>
-    <string name="open_session">Terminal öffnen</string>
+    <string name="open_terminal">Terminal öffnen</string>
     <string name="start_agent">%1$s starten</string>
     <string name="no_computer">Öffne Kodosi auf einem Computer</string>
     <string name="no_computer_message">Deine Sessions laufen dort. Dieses Gerät verfolgt und steuert sie.</string>

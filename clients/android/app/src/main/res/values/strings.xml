@@ -297,7 +297,7 @@
     <string name="effort">Effort</string>
     <string name="first_prompt">First prompt</string>
     <string name="type_task">Type a task</string>
-    <string name="open_session">Open a terminal</string>
+    <string name="open_terminal">Open a terminal</string>
     <string name="start_agent">Start %1$s</string>
     <string name="no_computer">Open Kodosi on a computer</string>
     <string name="no_computer_message">Your sessions run there. This device follows and controls them.</string>

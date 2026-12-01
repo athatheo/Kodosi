@@ -289,7 +289,7 @@
     <string name="effort">推理强度</string>
     <string name="first_prompt">首条提示词</string>
     <string name="type_task">输入任务</string>
-    <string name="open_session">打开终端</string>
+    <string name="open_terminal">打开终端</string>
     <string name="start_agent">启动%1$s</string>
     <string name="no_computer">在电脑上打开 Kodosi</string>
     <string name="no_computer_message">你的会话在那里运行。此设备用于查看和控制它们。</string>

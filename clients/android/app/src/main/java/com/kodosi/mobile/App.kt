@@ -229,20 +229,20 @@ private fun Home(model: AppModel) {
     }
     val stacks = Place.entries.map { rememberNavBackStack(Destination(it.kind)) }
     val stack = stacks[tab]
-    val terminals by model.terminals.state.collectAsStateWithLifecycle()
-    val visibleTerminal = (stack.lastOrNull() as? Destination)?.takeIf {
-        it.kind == "terminal" || it.kind == "canvas"
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
+    val visibleSessionId = (stack.lastOrNull() as? Destination)?.takeIf {
+        it.kind == "session" || it.kind == "canvas"
     }?.id
-    val visibleSession = terminals.sessions.firstOrNull { it.id == visibleTerminal }
-    LaunchedEffect(visibleTerminal, visibleSession?.canOpen) {
-        visibleSession?.takeIf { it.canOpen }?.let { model.terminals.open(it.id) }
+    val visibleSession = catalog.sessions.firstOrNull { it.id == visibleSessionId }
+    LaunchedEffect(visibleSessionId, visibleSession?.canOpen) {
+        visibleSession?.takeIf { it.canOpen }?.let { model.sessions.open(it.id) }
     }
-    LifecycleResumeEffect(visibleTerminal) {
-        visibleTerminal?.let { model.terminals.watch(it, true) }
-        onPauseOrDispose { visibleTerminal?.let { model.terminals.watch(it, false) } }
+    LifecycleResumeEffect(visibleSessionId) {
+        visibleSessionId?.let { model.sessions.watch(it, true) }
+        onPauseOrDispose { visibleSessionId?.let { model.sessions.watch(it, false) } }
     }
-    DisposableEffect(visibleTerminal) {
-        onDispose { visibleTerminal?.let(model.terminals::disconnect) }
+    DisposableEffect(visibleSessionId) {
+        onDispose { visibleSessionId?.let(model.sessions::disconnect) }
     }
     val links = LocalLinkOpener.current
     val projects by model.projects.state.collectAsStateWithLifecycle()
@@ -266,8 +266,8 @@ private fun Home(model: AppModel) {
     }
     var opening by rememberSaveable { mutableStateOf<String?>(null) }
     var openingTab by rememberSaveable { mutableIntStateOf(0) }
-    fun showTerminal(id: String, at: Int) {
-        val destination = Destination("terminal", id)
+    fun showSession(id: String, at: Int) {
+        val destination = Destination("session", id)
         val entries = stacks[at]
         val previous = entries.indexOf(destination)
         if (previous >= 0) {
@@ -279,16 +279,16 @@ private fun Home(model: AppModel) {
     var askingNetwork by rememberSaveable { mutableStateOf(false) }
     fun showOpening() {
         opening?.let { id ->
-            if (model.terminals.state.value.sessions.any { it.id == id }) {
-                showTerminal(id, openingTab)
+            if (model.sessions.state.value.sessions.any { it.id == id }) {
+                showSession(id, openingTab)
             }
         }
         opening = null
     }
     val network = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { showOpening() }
-    fun openTerminal(id: String, at: Int) {
-        // Only terminals hosted on the user's own computer connect directly over the LAN.
-        val own = model.terminals.state.value.sessions.any { it.id == id && it.isOwner }
+    fun openSession(id: String, at: Int) {
+        // Only sessions hosted on the user's own computer connect directly over the LAN.
+        val own = model.sessions.state.value.sessions.any { it.id == id && it.isOwner }
         if (opening != null) {
             opening = id
             openingTab = at
@@ -301,7 +301,7 @@ private fun Home(model: AppModel) {
             openingTab = at
             askingNetwork = true
         } else {
-            showTerminal(id, at)
+            showSession(id, at)
         }
     }
     // Android names this permission "nearby devices", which says nothing of a person's own computer.
@@ -325,7 +325,7 @@ private fun Home(model: AppModel) {
         )
     }
     var starting by remember { mutableStateOf<NewSessionRequest?>(null) }
-    val waiting = terminals.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
+    val waiting = catalog.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
     val count: (Place) -> Int = {
         when (it) {
             Place.SESSIONS -> waiting
@@ -347,7 +347,7 @@ private fun Home(model: AppModel) {
         show(Place.SESSIONS)
         val entries = stacks[Place.SESSIONS.ordinal]
         while (entries.size > 1) entries.removeAt(entries.lastIndex)
-        shown?.let { openTerminal(it.id, Place.SESSIONS.ordinal) }
+        shown?.let { openSession(it.id, Place.SESSIONS.ordinal) }
         if (model.sessionTarget.value == requested) model.sessionTarget.value = null
     }
     fun showFriends() {
@@ -383,7 +383,7 @@ private fun Home(model: AppModel) {
     val openRest: (Place) -> Unit = {
         if (it == Place.NOTES) stack.add(Destination("notes")) else show(it, by = 1)
     }
-    val terminal: (String) -> Unit = { openTerminal(it, tab) }
+    val openHere: (String) -> Unit = { openSession(it, tab) }
     val fading = fade<Float>()
     val sliding = fade<IntOffset>()
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
@@ -406,8 +406,8 @@ private fun Home(model: AppModel) {
             entryProvider = entryProvider {
                 entry<Destination> { destination ->
                     when (destination.kind) {
-                        "terminals" -> SessionsScreen(
-                            model.terminals,
+                        "sessions" -> SessionsScreen(
+                            model.sessions,
                             account.computers.map {
                                 it.deviceId
                             }.toSet(),
@@ -415,7 +415,7 @@ private fun Home(model: AppModel) {
                             model.account::wakeComputer,
                             account.online,
                             summaryFirst = preferences.summaryFirst,
-                            open = terminal,
+                            open = openHere,
                             computer = { stack.add(Destination("computer", it)) },
                             start = {
                                 starting = it
@@ -428,7 +428,7 @@ private fun Home(model: AppModel) {
 
                         "projects" -> ProjectsScreen(model, toList) { stack.add(Destination("project", it)) }
 
-                        "project" -> ProjectScreen(model, destination.id, back, terminal) {
+                        "project" -> ProjectScreen(model, destination.id, back, openHere) {
                             starting =
                                 NewSessionRequest(project = it)
                         }
@@ -440,13 +440,13 @@ private fun Home(model: AppModel) {
                             addFriendOpened = { addingFriend = false }
                         ) { stack.add(Destination("friend", it)) }
 
-                        "friend" -> FriendScreen(model, destination.id, back, terminal)
+                        "friend" -> FriendScreen(model, destination.id, back, openHere)
 
                         "dosi" -> DosiScreen(model, toList) { kind, value ->
                             when (kind) {
-                                "terminal" -> model.terminals.state.value.sessions.firstOrNull {
+                                "terminal" -> model.sessions.state.value.sessions.firstOrNull {
                                     it.id == value || it.name == value
-                                }?.let { terminal(it.id) }
+                                }?.let { openHere(it.id) }
 
                                 "project" -> projects.projects.firstOrNull { it.id == value || it.name == value }?.let {
                                     stack.add(Destination("project", it.id))
@@ -483,7 +483,7 @@ private fun Home(model: AppModel) {
                             if (stack.size > 1) stack.remove(destination) else show(Place.SESSIONS)
                         }
 
-                        "terminal" -> SessionScreen(
+                        "session" -> SessionScreen(
                             model,
                             destination.id,
                             account.online,
@@ -494,7 +494,7 @@ private fun Home(model: AppModel) {
                             },
                             canvas = { at ->
                                 val current =
-                                    model.terminals.state.value.sessions.firstOrNull { it.id == destination.id }
+                                    model.sessions.state.value.sessions.firstOrNull { it.id == destination.id }
                                 val selected = current?.canvas?.openKey(
                                     at,
                                     model.preferences.state.value.closedCanvasParts(destination.id, current.canvas)
@@ -502,7 +502,7 @@ private fun Home(model: AppModel) {
                                 model.preferences.canvasPart(destination.id, canvasPart(selected), true)
                                 stack.add(Destination("canvas", destination.id, selected))
                             },
-                            terminal = terminal
+                            terminal = openHere
                         )
 
                         "canvas" -> CanvasScreen(model, destination.id, back, ask = back, initialKey = destination.part)
@@ -512,7 +512,7 @@ private fun Home(model: AppModel) {
         )
     }
     val destination = (stack.lastOrNull() as? Destination)?.kind
-    val fullScreen = destination in setOf("terminal", "canvas") || (destination == "notes" && stack.size > 1) ||
+    val fullScreen = destination in setOf("session", "canvas") || (destination == "notes" && stack.size > 1) ||
         (destination == "project" && compact)
     val layoutType = if (fullScreen) {
         NavigationSuiteType.None
@@ -630,7 +630,7 @@ private fun Home(model: AppModel) {
     }
     if (notesOnDesk) NotesDesk(model) { notesOnDesk = false }
     starting?.let { request ->
-        NewSessionSheet(model, request, dismiss = { starting = null }, started = terminal)
+        NewSessionSheet(model, request, dismiss = { starting = null }, started = openHere)
     }
     val approvals by model.sharing.waiting.collectAsStateWithLifecycle()
     approvals.firstOrNull()?.let { approval ->

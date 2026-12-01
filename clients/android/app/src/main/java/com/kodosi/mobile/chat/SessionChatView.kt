@@ -43,25 +43,25 @@ import com.kodosi.mobile.ui.LocalLinkOpener
 import kotlinx.coroutines.launch
 
 /**
- * A terminal's chat, shown in place of its screen on the app's surface. The chat's pipe stays open
- * while the chat is visible, links in it follow the rules of the terminal's computer, and its rows
- * keep the name of the agent that wrote them after that agent ends. A terminal that a message names
- * opens with [openTerminal]. A link to what the terminal's canvas shows opens there with [openCanvas],
+ * A session's chat, shown in place of its terminal on the app's surface. The chat's pipe stays open
+ * while the chat is visible, links in it follow the rules of the session's computer, and its rows
+ * keep the name of the agent that wrote them after that agent ends. A session that a message names
+ * opens with [openSession]. A link to what the session's canvas shows opens there with [openCanvas],
  * and so does the name of a file that the canvas shows.
  */
 @Composable
 fun SessionChatView(
     model: AppModel,
     session: RuntimeSession,
-    openTerminal: (String) -> Unit,
+    openSession: (String) -> Unit,
     openCanvas: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val chat = remember(session.id) { model.canvas.chat(session.id) }
     val view by chat.view.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
-    val catalog by model.terminals.state.collectAsStateWithLifecycle()
-    val opening by rememberUpdatedState(openTerminal)
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
+    val opening by rememberUpdatedState(openSession)
     val peerTerminals = view.peers.filter { peer -> catalog.sessions.any { it.id == peer.terminal } }
         .distinctBy { it.name }.associate { it.name to it.terminal }
     val terminals = remember(peerTerminals) { MentionSessions(peerTerminals) { opening(it) } }
@@ -158,11 +158,11 @@ fun SessionChatView(
                     },
                     showTerminal = {
                         hideKeyboard()
-                        model.terminals.pick(SessionFace.TERMINAL, session.id)
+                        model.sessions.pick(SessionFace.TERMINAL, session.id)
                     },
                     changesAgent = session.changesAgent(),
                     goOn = if (session.offersContinue) {
-                        { scope.launch { model.runAction { model.terminals.act("session.continue", session) } } }
+                        { scope.launch { model.runAction { model.sessions.act("session.continue", session) } } }
                     } else {
                         null
                     }
