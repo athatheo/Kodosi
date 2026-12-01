@@ -52,21 +52,14 @@ extension AvatarLetters {
             shift = ink.advance / 2 - ink.middle
         }
 
-        /// Kodosi NF has capitals without accents.
+        /// Initials are plain capitals: a capital in Greek drops its accent, and Latin initials do the same.
         private static func capitals(_ letters: String) -> String {
             let marks: Set<Unicode.GeneralCategory> = [.nonspacingMark, .spacingMark, .enclosingMark]
             let plain = letters.decomposedStringWithCanonicalMapping.unicodeScalars.filter { !marks.contains($0.properties.generalCategory) }
             return String(plain).uppercased()
         }
 
-        private static let kodosi: CTFont? = {
-            let name = "KodosiNF-Heavy"
-            guard let file = Bundle.module.url(forResource: name, withExtension: "otf") else { return nil }
-            CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil)
-            let font = CTFontCreateWithName(name as CFString, 100, nil)
-            // Core Text gives another font for a name that it does not know.
-            return CTFontCopyPostScriptName(font) as String == name ? font : nil
-        }()
+        private static let kodosi = KodosiFont.ctFont(.heavy, size: 100)
 
         private static func has(_ letters: String, in font: CTFont) -> Bool {
             let units = Array(letters.utf16)

@@ -18,6 +18,7 @@ TextEdit {
     selectByMouse: true
     wrapMode: TextEdit.Wrap
     color: root.look.ink
+    font.family: KodosiTheme.fontFamily
     font.pixelSize: KodosiTheme.fontBody
     selectionColor: root.look.accent
     selectedTextColor: root.look.accentInk

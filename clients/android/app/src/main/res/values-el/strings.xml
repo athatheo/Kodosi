@@ -250,6 +250,8 @@
     <string name="stop_reset">Διακοπή αιτήματος</string>
     <string name="appearance">Εμφάνιση</string>
     <string name="automatic">Αυτόματο</string>
+    <string name="app_font">Γραμματοσειρά εφαρμογής</string>
+    <string name="system_font">Σύστημα</string>
     <string name="light">Ανοιχτόχρωμο</string>
     <string name="dark">Σκουρόχρωμο</string>
     <string name="smaller">Μικρότερο</string>

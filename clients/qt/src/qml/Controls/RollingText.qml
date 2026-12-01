@@ -51,6 +51,7 @@ Item {
         color: root.color
         elide: root.elide
         verticalAlignment: Text.AlignVCenter
+        font.family: KodosiTheme.fontFamily
         font.features: { "tnum": 1 }
     }
     Text {

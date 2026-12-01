@@ -250,6 +250,8 @@
     <string name="stop_reset">Anfrage stoppen</string>
     <string name="appearance">Erscheinungsbild</string>
     <string name="automatic">Auto</string>
+    <string name="app_font">App-Schrift</string>
+    <string name="system_font">System</string>
     <string name="light">Hell</string>
     <string name="dark">Dunkel</string>
     <string name="smaller">Kleiner</string>

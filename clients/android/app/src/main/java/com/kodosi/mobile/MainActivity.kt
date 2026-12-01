@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.browser.auth.AuthTabIntent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.core.net.toUri
@@ -20,6 +21,8 @@ import com.kodosi.mobile.account.SignInStage
 import com.kodosi.mobile.people.PeopleStore
 import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.ui.KodosiTheme
+import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.appFamily
 import kotlinx.coroutines.launch
 
 private const val KODOSI_SCHEME = "kodosi"
@@ -46,8 +49,10 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             receive(intent)
         }
+        KodosiType.family = appFamily(model.preferences.state.value.appFont)
         setContent {
             val preferences by model.preferences.state.collectAsStateWithLifecycle()
+            LaunchedEffect(preferences.appFont) { KodosiType.family = appFamily(preferences.appFont) }
             val dark = when (preferences.appearance) {
                 "dark" -> true
                 "light" -> false

@@ -46,6 +46,7 @@ Item {
         anchors.fill: parent
         opacity: root.arrival
         color: root.color
+        font.family: KodosiTheme.fontFamily
         textFormat: Text.PlainText
         verticalAlignment: Text.AlignVCenter
     }

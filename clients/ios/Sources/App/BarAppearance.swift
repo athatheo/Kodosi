@@ -3,30 +3,32 @@ import SwiftUI
 import UIKit
 
 enum BarAppearance {
-    static func apply() {
+    static func apply(_ appFont: AppFont) {
         let ink = color(\.ink)
         let navigation = UINavigationBarAppearance()
         navigation.largeTitleTextAttributes = [
-            .font: font(.largeTitle, size: 34),
-            .kern: -0.6,
+            .font: font(appFont, .largeTitle, size: 34, weight: .semibold),
+            .kern: appFont == .kodosi ? 0 : -0.6,
             .foregroundColor: ink,
         ]
         navigation.titleTextAttributes = [
-            .font: font(.headline, size: 17),
-            .kern: -0.2,
+            .font: font(appFont, .headline, size: 17, weight: .semibold),
+            .kern: appFont == .kodosi ? 0 : -0.2,
             .foregroundColor: ink,
         ]
         let facts: [NSAttributedString.Key: Any] = [
-            .font: UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13)),
+            .font: font(appFont, .footnote, size: 13, weight: .regular),
             .foregroundColor: color(\.inkMuted),
         ]
         navigation.subtitleTextAttributes = facts
         navigation.largeSubtitleTextAttributes = facts
-        let bar = UINavigationBar.appearance()
-        bar.standardAppearance = navigation
-        bar.scrollEdgeAppearance = navigation
-        bar.compactAppearance = navigation
-        bar.compactScrollEdgeAppearance = navigation
+        style(UINavigationBar.appearance(), navigation)
+        // An appearance reaches only the bars made after it.
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                restyle(window, navigation)
+            }
+        }
 
         let tabs = UITabBarAppearance()
         for layout in [tabs.stackedLayoutAppearance, tabs.inlineLayoutAppearance, tabs.compactInlineLayoutAppearance] {
@@ -39,8 +41,24 @@ enum BarAppearance {
         UITabBar.appearance().scrollEdgeAppearance = tabs
     }
 
-    private static func font(_ style: UIFont.TextStyle, size: CGFloat) -> UIFont {
-        UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: size, weight: .semibold))
+    private static func style(_ bar: UINavigationBar, _ navigation: UINavigationBarAppearance) {
+        bar.standardAppearance = navigation
+        bar.scrollEdgeAppearance = navigation
+        bar.compactAppearance = navigation
+        bar.compactScrollEdgeAppearance = navigation
+    }
+
+    private static func restyle(_ view: UIView, _ navigation: UINavigationBarAppearance) {
+        if let bar = view as? UINavigationBar {
+            style(bar, navigation)
+        }
+        for subview in view.subviews {
+            restyle(subview, navigation)
+        }
+    }
+
+    private static func font(_ appFont: AppFont, _ style: UIFont.TextStyle, size: CGFloat, weight: UIFont.Weight) -> UIFont {
+        UIFontMetrics(forTextStyle: style).scaledFont(for: KodosiFont.native(appFont, size: size, weight: weight))
     }
 
     private static func color(_ role: KeyPath<AppTheme.Colors, Color>) -> UIColor {

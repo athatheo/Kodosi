@@ -65,7 +65,7 @@ Column {
                     width: Math.min(implicitWidth, root.width - 21 - stateMark.width - chevron.width - 18)
                     text: root.step.words || ""
                     color: root.step.open ? root.look.ink : root.look.inkMuted
-                    font: root.step.mono ? Qt.font({ family: "monospace", pixelSize: KodosiTheme.fontCaption }) : Qt.font({ pixelSize: KodosiTheme.fontFootnote })
+                    font: root.step.mono ? Qt.font({ family: "monospace", pixelSize: KodosiTheme.fontCaption }) : Qt.font({ family: KodosiTheme.fontFamily, pixelSize: KodosiTheme.fontFootnote })
                     elide: Text.ElideMiddle
                 }
                 Item {
@@ -328,6 +328,7 @@ Column {
                     elide: Text.ElideRight
                     color: root.look.inkMuted
                     linkColor: root.look.accentStrong
+                    font.family: KodosiTheme.fontFamily
                     font.pixelSize: KodosiTheme.fontFootnote
                     onLinkActivated: link => root.linkActivated(link)
                 }

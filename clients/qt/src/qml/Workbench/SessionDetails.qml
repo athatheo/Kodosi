@@ -64,6 +64,7 @@ KPopover {
                     Layout.fillWidth: true
                     text: root.session.name || ""
                     color: KodosiTheme.ink
+                    font.family: KodosiTheme.fontFamily
                     font.pixelSize: KodosiTheme.fontTitle
                     font.weight: Font.DemiBold
                     selectionColor: KodosiTheme.accent

@@ -44,6 +44,7 @@ Rectangle {
             text: root.text
             textFormat: Text.PlainText
             color: root.ink
+            font.family: KodosiTheme.fontFamily
             font.pixelSize: KodosiTheme.fontCaption
             font.weight: Font.Medium
         }

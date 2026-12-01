@@ -9,6 +9,7 @@ private struct KodosiThemeModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(ThemePreference.storageKey) private var preference: String = ThemePreference.system.rawValue
     @AppStorage(MotionPreference.storageKey) private var reducesMotion = false
+    @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
     #if os(macOS)
         @AppStorage(TextSize.storageKey) private var textSize = TextSize.normal.rawValue
         @State private var windowVisible = true
@@ -29,6 +30,7 @@ private struct KodosiThemeModifier: ViewModifier {
     private var resolved: AppTheme {
         let pref = ThemePreference(rawValue: preference) ?? .system
         let theme = pref.resolve(systemColorScheme: systemColorScheme).reducingMotion(reduceMotion || reducesMotion || !onScreen)
+            .usingFont(AppFont(rawValue: appFont) ?? .system)
         #if os(macOS)
             return theme.scalingText((TextSize(rawValue: textSize) ?? .normal).scale)
         #else
@@ -52,6 +54,12 @@ private struct KodosiThemeModifier: ViewModifier {
             }
             .environment(\.theme, theme)
             .environment(\.onScreen, onScreen)
+            .transformEnvironment(\.font) { font in
+                // Text that sets no font takes the app's font; a font set further up stays.
+                if font == nil {
+                    font = theme.defaultFont
+                }
+            }
             .tint(theme.colors.accent)
             .background {
                 if ground {

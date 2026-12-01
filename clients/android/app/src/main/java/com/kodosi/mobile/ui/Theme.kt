@@ -27,12 +27,15 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kodosi.mobile.R
 import com.kodosi.mobile.sessions.TerminalLook
 
 @Immutable
@@ -136,24 +139,75 @@ object Radius {
 }
 
 object KodosiType {
-    val large =
-        TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
-    val title =
-        TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp)
-    val headline =
-        TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-    val subhead =
-        TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.08).sp)
-    val callout = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = (-0.08).sp)
-    val body = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = (-0.08).sp)
-    val footnote = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
-    val caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+    /** The family of the app's own text: Kodosi NF when the person chose it; null keeps the system's. */
+    var family by mutableStateOf<FontFamily?>(null)
+
+    // The letter spacing suits the system font; Kodosi NF is spaced for its sizes.
+    private fun spacing(system: Float) = if (family == null) system.sp else 0.sp
+
+    val large get() = TextStyle(
+        fontFamily = family,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = spacing(-0.6f)
+    )
+    val title get() = TextStyle(
+        fontFamily = family,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = spacing(-0.4f)
+    )
+    val headline get() = TextStyle(
+        fontFamily = family,
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = spacing(-0.2f)
+    )
+    val subhead get() = TextStyle(
+        fontFamily = family,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = spacing(-0.08f)
+    )
+    val callout get() = TextStyle(
+        fontFamily = family,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = spacing(-0.08f)
+    )
+    val body get() = TextStyle(
+        fontFamily = family,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        letterSpacing = spacing(-0.08f)
+    )
+    val footnote get() = TextStyle(fontFamily = family, fontSize = 13.sp, lineHeight = 18.sp)
+    val caption get() = TextStyle(
+        fontFamily = family,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium
+    )
     val mono = TextStyle(
-        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        fontFamily = FontFamily.Monospace,
         fontSize = 13.sp,
         lineHeight = 18.sp
     )
+
+    val kodosi = FontFamily(
+        Font(R.font.kodosi_nf_regular, FontWeight.Normal),
+        Font(R.font.kodosi_nf_medium, FontWeight.Medium),
+        Font(R.font.kodosi_nf_semibold, FontWeight.SemiBold),
+        Font(R.font.kodosi_nf_bold, FontWeight.Bold),
+        Font(R.font.kodosi_nf_heavy, FontWeight.ExtraBold)
+    )
 }
+
+fun appFamily(font: String): FontFamily? = if (font == "kodosi") KodosiType.kodosi else null
 
 private val LocalColors = staticCompositionLocalOf { DarkColors }
 internal val LocalReducedMotion = staticCompositionLocalOf { false }

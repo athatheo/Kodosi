@@ -250,6 +250,8 @@
     <string name="stop_reset">停止请求</string>
     <string name="appearance">外观</string>
     <string name="automatic">自动</string>
+    <string name="app_font">应用字体</string>
+    <string name="system_font">系统</string>
     <string name="light">浅色</string>
     <string name="dark">深色</string>
     <string name="smaller">较小</string>

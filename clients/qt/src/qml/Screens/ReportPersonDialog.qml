@@ -113,6 +113,7 @@ KDialog {
                 placeholderTextColor: KodosiTheme.inkFaint
                 selectionColor: KodosiTheme.accent
                 selectedTextColor: KodosiTheme.accentInk
+                font.family: KodosiTheme.fontFamily
                 font.pixelSize: KodosiTheme.fontBody
                 background: null
                 objectName: "panel.people.report.note"

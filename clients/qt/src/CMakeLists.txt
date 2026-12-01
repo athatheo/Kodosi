@@ -570,6 +570,10 @@ qt_add_resources(kodosi-qt kodosi-fonts
     BASE "${KODOSI_RUNTIME_ROOT}/clients/fonts"
     BIG_RESOURCES
     FILES
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Regular.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Medium.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-SemiBold.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Bold.otf"
         "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Heavy.otf"
         "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Regular.ttf"
         "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Bold.ttf"

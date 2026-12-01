@@ -250,6 +250,8 @@
     <string name="stop_reset">Detener solicitud</string>
     <string name="appearance">Aspecto</string>
     <string name="automatic">Automático</string>
+    <string name="app_font">Fuente de la app</string>
+    <string name="system_font">Sistema</string>
     <string name="light">Claro</string>
     <string name="dark">Oscuro</string>
     <string name="smaller">Más pequeño</string>

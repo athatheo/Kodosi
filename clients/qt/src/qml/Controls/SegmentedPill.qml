@@ -116,6 +116,7 @@ Item {
                             text: option.modelData.label
                             textFormat: Text.PlainText
                             color: !root.enabled ? root.look.inkFaint : option.selected || option.hovered ? root.look.ink : root.look.inkMuted
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: root.compact || root.dock ? KodosiTheme.fontFootnote : KodosiTheme.fontBody
                             font.weight: option.selected && !root.dock ? Font.DemiBold : Font.Medium
 

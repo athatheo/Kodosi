@@ -250,6 +250,8 @@
     <string name="stop_reset">リクエストを停止</string>
     <string name="appearance">外観</string>
     <string name="automatic">自動</string>
+    <string name="app_font">アプリのフォント</string>
+    <string name="system_font">システム</string>
     <string name="light">ライト</string>
     <string name="dark">ダーク</string>
     <string name="smaller">小さく</string>

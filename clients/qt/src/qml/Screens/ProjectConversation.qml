@@ -510,6 +510,7 @@ Item {
                         selectedTextColor: KodosiTheme.accentInk
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
+                        font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontCallout
                         topPadding: 6
                         bottomPadding: 6

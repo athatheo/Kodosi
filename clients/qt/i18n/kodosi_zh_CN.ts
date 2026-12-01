@@ -4812,6 +4812,14 @@
         <translation>特大</translation>
     </message>
     <message>
+        <source>App font</source>
+        <translation>应用字体</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>系统</translation>
+    </message>
+    <message>
         <source>Keep terminals dark</source>
         <translation>终端始终保持深色</translation>
     </message>
@@ -5149,6 +5157,10 @@
     <message>
         <source>Text size settings could not be written. The previous choice remains active.</source>
         <translation>无法写入文字大小设置。之前的选择仍然有效。</translation>
+    </message>
+    <message>
+        <source>App font settings could not be written. The previous choice remains active.</source>
+        <translation>无法写入应用字体设置。之前的选择仍然有效。</translation>
     </message>
     <message>
         <source>Title settings could not be written. The previous choice remains active.</source>

@@ -230,7 +230,7 @@ private struct ReadRing: View {
                     .stroke(theme.colors.inkMuted, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(verbatim: "\(Int(left.rounded(.up)))")
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .font(theme.font(10, weight: .semibold).monospacedDigit())
                     .foregroundStyle(theme.colors.inkMuted)
             }
             .frame(width: 18, height: 18)

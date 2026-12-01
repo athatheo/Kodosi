@@ -11,6 +11,7 @@ struct TerminalSettingsView: View {
     @AppStorage(ThemePreference.storageKey) private var themePreference = ThemePreference.system.rawValue
     @AppStorage(MotionPreference.storageKey) private var reducesMotion = false
     @AppStorage(TextSize.storageKey) private var textSize = TextSize.normal.rawValue
+    @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
 
@@ -41,6 +42,12 @@ struct TerminalSettingsView: View {
                     SegmentedPill(selection: $textSize, options: TextSize.allCases.map {
                         SegmentOption(value: $0.rawValue, title: $0.label)
                     }, compact: true, identifier: "settings.textSize")
+                }
+                ListRow(String(localized: "App font"), symbol: .textFormat, tint: TileTint.graphite) {
+                    SegmentedPill(selection: $appFont, options: [
+                        SegmentOption(value: AppFont.system.rawValue, title: String(localized: "System")),
+                        SegmentOption(value: AppFont.kodosi.rawValue, title: "Kodosi"),
+                    ], compact: true, identifier: "settings.appFont")
                 }
                 Toggle(isOn: $settings.keepsTerminalsDark) {
                     HStack(spacing: 12) {

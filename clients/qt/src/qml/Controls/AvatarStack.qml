@@ -41,6 +41,7 @@ Row {
             anchors.centerIn: parent
             text: "+" + (root.userIds.length - root.limit)
             color: root.look.inkMuted
+            font.family: KodosiTheme.fontFamily
             font.pixelSize: Math.round(root.size * 0.38)
             font.weight: Font.DemiBold
         }

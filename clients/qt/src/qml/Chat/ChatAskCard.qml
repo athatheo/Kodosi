@@ -254,6 +254,7 @@ Item {
                                 visible: text.length > 0
                                 text: always.words[0].trim()
                                 color: always.foreground
+                                font.family: KodosiTheme.fontFamily
                                 font.pixelSize: KodosiTheme.fontFootnote
                                 font.weight: Font.DemiBold
                             }
@@ -268,7 +269,7 @@ Item {
                                 elide: Text.ElideMiddle
                                 color: root.ask.alwaysCode ? root.look.inkMuted : always.foreground
                                 font: root.ask.alwaysCode ? Qt.font({ family: "monospace", pixelSize: KodosiTheme.fontFootnote })
-                                    : Qt.font({ pixelSize: KodosiTheme.fontFootnote, weight: Font.DemiBold })
+                                    : Qt.font({ family: KodosiTheme.fontFamily, pixelSize: KodosiTheme.fontFootnote, weight: Font.DemiBold })
                             }
                             Text {
                                 id: tail
@@ -277,6 +278,7 @@ Item {
                                 visible: text.length > 0
                                 text: always.words.length > 1 ? always.words[1].trim() : ""
                                 color: always.foreground
+                                font.family: KodosiTheme.fontFamily
                                 font.pixelSize: KodosiTheme.fontFootnote
                                 font.weight: Font.DemiBold
                             }
