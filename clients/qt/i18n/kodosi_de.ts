@@ -126,14 +126,6 @@
         <translation>Öffnet in</translation>
     </message>
     <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>Zuerst erscheint sein Chat. Seine eigene App läuft im Terminal weiter.</translation>
-    </message>
-    <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>Zuerst erscheint seine eigene App. Du kannst jederzeit zu seinem Chat wechseln.</translation>
-    </message>
-    <message>
         <source>Terminal</source>
         <translation>Terminal</translation>
     </message>
@@ -325,16 +317,8 @@
         <translation>Öffnet in</translation>
     </message>
     <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>Zuerst erscheint seine eigene App. Du kannst jederzeit zu seinem Chat wechseln.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Chat</translation>
-    </message>
-    <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>Zuerst erscheint sein Chat. Seine eigene App läuft im Terminal weiter.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -5110,16 +5094,8 @@
         <translation>Terminal</translation>
     </message>
     <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>Zuerst erscheint seine eigene App. Du kannst jederzeit zu seinem Chat wechseln.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Chat</translation>
-    </message>
-    <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>Zuerst erscheint sein Chat. Seine eigene App läuft im Terminal weiter.</translation>
     </message>
     <message>
         <source>Make this my default for every agent</source>
@@ -5499,6 +5475,22 @@
     <message>
         <source>Max</source>
         <translation>Maximal</translation>
+    </message>
+    <message>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>Er arbeitet im Chat, in einem eigenen Gespräch.</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>Seine eigene App läuft im Terminal.</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Zuerst erscheint sein Chat. Seine eigene App läuft im Terminal weiter.</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Zuerst erscheint seine eigene App. Du kannst jederzeit zu seinem Chat wechseln.</translation>
     </message>
     <message>
         <source>Choose valid terminal settings.</source>

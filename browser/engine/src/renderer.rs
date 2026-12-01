@@ -64,19 +64,19 @@ wrap_render_process_handler! {
         fn on_browser_created(&self, browser: Option<&mut Browser>, extra_info: Option<&mut DictionaryValue>) {
             let (Some(browser), Some(extra_info)) = (browser, extra_info) else { return };
             if extra_info.bool(Some(&HOST_PAGE.into())) == 1 {
-                HOST_PAGES.with(|pages| pages.borrow_mut().insert(browser.identifier()));
+                HOST_PAGES.with_borrow_mut(|pages| pages.insert(browser.identifier()));
             }
         }
 
         fn on_browser_destroyed(&self, browser: Option<&mut Browser>) {
             if let Some(browser) = browser {
-                HOST_PAGES.with(|pages| pages.borrow_mut().remove(&browser.identifier()));
+                HOST_PAGES.with_borrow_mut(|pages| pages.remove(&browser.identifier()));
             }
         }
 
         fn on_context_created(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, context: Option<&mut V8Context>) {
             let (Some(browser), Some(frame), Some(context)) = (browser, frame, context) else { return };
-            if HOST_PAGES.with(|pages| pages.borrow().contains(&browser.identifier())) {
+            if HOST_PAGES.with_borrow(|pages| pages.contains(&browser.identifier())) {
                 return;
             }
             let mut send = SendBuilder::new(frame.clone());
@@ -100,7 +100,7 @@ wrap_render_process_handler! {
         fn on_context_released(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _context: Option<&mut V8Context>) {
             if let Some(frame) = frame {
                 let id = frame_id(frame);
-                LISTENERS.with(|listeners| listeners.borrow_mut().remove(&id));
+                LISTENERS.with_borrow_mut(|listeners| listeners.remove(&id));
             }
         }
 
@@ -116,7 +116,7 @@ wrap_render_process_handler! {
                 return 0;
             }
             let Some(list) = message.argument_list() else { return 1 };
-            let listener = LISTENERS.with(|listeners| listeners.borrow().get(&frame_id(frame)).cloned());
+            let listener = LISTENERS.with_borrow(|listeners| listeners.get(&frame_id(frame)).cloned());
             let (Some(listener), Some(mut context)) = (listener, frame.v8_context()) else { return 1 };
             let arguments = [v8_value_create_int(list.int(0)), v8_value_create_int(list.int(1))];
             listener.execute_function_with_context(Some(&mut context), None, Some(&arguments));
@@ -175,7 +175,7 @@ wrap_v8_handler! {
                 .filter(|value| value.is_function() == 1)
                 .cloned();
             if let Some(listener) = listener {
-                LISTENERS.with(|listeners| listeners.borrow_mut().insert(self.frame.clone(), listener));
+                LISTENERS.with_borrow_mut(|listeners| listeners.insert(self.frame.clone(), listener));
             }
             1
         }

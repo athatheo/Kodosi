@@ -126,14 +126,6 @@
         <translation>여는 곳</translation>
     </message>
     <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</translation>
-    </message>
-    <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</translation>
-    </message>
-    <message>
         <source>Terminal</source>
         <translation>터미널</translation>
     </message>
@@ -325,16 +317,8 @@
         <translation>여는 곳</translation>
     </message>
     <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>채팅</translation>
-    </message>
-    <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -5080,16 +5064,8 @@
         <translation>터미널</translation>
     </message>
     <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>채팅</translation>
-    </message>
-    <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</translation>
     </message>
     <message>
         <source>Make this my default for every agent</source>
@@ -5460,6 +5436,22 @@
     <message>
         <source>Max</source>
         <translation>최대</translation>
+    </message>
+    <message>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>채팅에서 자체 대화로 작업합니다.</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>자체 앱이 터미널에서 실행됩니다.</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</translation>
     </message>
     <message>
         <source>Choose valid terminal settings.</source>

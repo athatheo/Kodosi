@@ -61,7 +61,7 @@ struct ViewQuestionSheet: View {
                 IconTile(symbol: face.symbol, tint: agent.tint, size: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: face.label).appTextStyle(.body).foregroundStyle(theme.colors.ink)
-                    Text(verbatim: face.opening).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    Text(verbatim: face.opening(for: agent)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,7 +75,7 @@ struct ViewQuestionSheet: View {
         }
         .buttonStyle(ListRowButtonStyle())
         .accessibilityLabel(Text(verbatim: face.label))
-        .accessibilityHint(Text(verbatim: face.opening))
+        .accessibilityHint(Text(verbatim: face.opening(for: agent)))
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier("terminals.new.question.\(face.rawValue)")
     }

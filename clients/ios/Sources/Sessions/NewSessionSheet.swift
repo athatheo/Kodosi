@@ -350,7 +350,7 @@ struct NewSessionSheet: View {
     private func viewRow(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
         let face = SessionFace(chat: plan.chat)
         return ChoiceRow(
-            title: String(localized: "Opens in"), subtitle: face.opening, value: face.label, values: [false, true],
+            title: String(localized: "Opens in"), subtitle: face.opening(for: agent.kind), value: face.label, values: [false, true],
             selection: plan.chat, label: { SessionFace(chat: $0).label },
             choose: { chat in choosePick(plan, launcher) { $0.chat = chat } },
             leading: { IconTile(symbol: face.symbol, tint: agent.kind.tint, size: 28) },

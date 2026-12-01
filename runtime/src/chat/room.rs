@@ -87,6 +87,15 @@ pub(super) enum Job {
     Conversation {
         reply: oneshot::Sender<Option<String>>,
     },
+    /// The conversation that an agent's terminal app shows, as the program of the terminal reports
+    /// it, which has no chat.
+    AppShows {
+        conversation: Option<String>,
+        process_session: Option<u32>,
+    },
+    AppConversation {
+        reply: oneshot::Sender<Option<String>>,
+    },
     Change {
         line: String,
         reply: oneshot::Sender<bool>,
@@ -130,6 +139,7 @@ impl ChatHandle {
             link: None,
             process_session: None,
             opens: None,
+            shown: None,
             heard: 0,
             seen: Instant::now(),
             gone: None,
@@ -163,6 +173,14 @@ impl ChatHandle {
     pub(crate) async fn conversation(&self) -> Option<String> {
         let (reply, conversation) = oneshot::channel();
         self.jobs.send(Job::Conversation { reply }).await.ok()?;
+        conversation.await.ok().flatten()
+    }
+
+    /// The conversation that the agent's terminal app shows, as the terminal's own program reported
+    /// it. Only a restart of that app reads it.
+    pub(crate) async fn app_conversation(&self) -> Option<String> {
+        let (reply, conversation) = oneshot::channel();
+        self.jobs.send(Job::AppConversation { reply }).await.ok()?;
         conversation.await.ok().flatten()
     }
 
@@ -221,6 +239,7 @@ struct Room {
     process_session: Option<u32>,
     /// The agent whose chat the session opens in.
     opens: Option<&'static str>,
+    shown: Option<String>,
     /// Last processed batch sequence number for the active link.
     heard: u64,
     seen: Instant,
@@ -378,6 +397,19 @@ impl Room {
                     .and_then(|agent| agent.conversation())
                     .map(str::to_owned);
                 drop(reply.send(conversation));
+            }
+            Job::AppConversation { reply } => drop(reply.send(self.shown.clone())),
+            Job::AppShows {
+                conversation,
+                process_session,
+            } => {
+                if self
+                    .process_session
+                    .zip(process_session)
+                    .is_none_or(|(own, sender)| own == sender)
+                {
+                    self.shown = conversation;
+                }
             }
             #[cfg(unix)]
             Job::Terminal { process_session } => self.process_session = Some(process_session),

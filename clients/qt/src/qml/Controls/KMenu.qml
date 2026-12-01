@@ -5,9 +5,9 @@ import QtQuick.Controls.Basic
 Menu {
     id: root
 
-    property Component mark: null
-    property string hint: ""
-    property bool available: true
+    final property Component mark: null
+    final property string hint: ""
+    final property bool available: true
     property real minimumWidth: 200
     readonly property real widestItem: {
         let widest = 0

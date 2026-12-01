@@ -455,6 +455,8 @@
     <string name="opens_in">打开位置</string>
     <string name="opens_in_terminal_detail">先显示它自己的应用。你可以随时切换到聊天。</string>
     <string name="opens_in_chat_detail">先显示聊天。它自己的应用继续在终端中运行。</string>
+    <string name="opens_in_own_terminal_detail">它自己的应用在终端中运行。</string>
+    <string name="opens_in_own_chat_detail">它在聊天中工作，使用自己的对话。</string>
     <string name="view_question">终端还是聊天？</string>
     <string name="view_question_message">选择 %1$s 的打开方式。</string>
     <string name="view_every_agent">设为所有 Agent 的默认方式</string>

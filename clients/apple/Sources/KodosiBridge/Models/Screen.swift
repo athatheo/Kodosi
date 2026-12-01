@@ -87,7 +87,7 @@ public struct ScreenPointer: Decodable, Equatable, Sendable {
 }
 
 /// A pointer's picture, with its hotspot and size in points.
-public struct ScreenShape: @unchecked Sendable {
+public struct ScreenShape: Sendable {
     public let image: CGImage
     public let hotspot: CGPoint
     public let size: CGSize

@@ -140,7 +140,7 @@ struct ProjectScreen: View {
 
     private func dock(sections: [ProjectSection], selection: ProjectSection, select: @escaping (ProjectSection) -> Void) -> some View {
         let state = projects.view(projectId)
-        let sessions = model.sessions.entries.filter { $0.projectId == projectId }.count
+        let sessions = model.sessions.entries.count(where: { $0.projectId == projectId })
         let items = sections.map { section in
             switch section {
             case .conversation:
@@ -213,7 +213,7 @@ private struct ProjectHeader: View {
 
     var body: some View {
         let people = model.projects.details[project.id]?.members.count
-        let sessions = model.sessions.entries.filter { $0.projectId == project.id }.count
+        let sessions = model.sessions.entries.count(where: { $0.projectId == project.id })
         HStack(spacing: 9) {
             ProjectSigil(key: project.id, size: 28)
             VStack(alignment: .leading, spacing: 1) {

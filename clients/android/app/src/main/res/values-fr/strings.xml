@@ -469,6 +469,8 @@
     <string name="opens_in">S’ouvre dans</string>
     <string name="opens_in_terminal_detail">Sa propre app s’affiche d’abord. Vous pouvez passer à son chat à tout moment.</string>
     <string name="opens_in_chat_detail">Son chat s’affiche d’abord. Sa propre app continue de s’exécuter dans le terminal.</string>
+    <string name="opens_in_own_terminal_detail">Sa propre app s’exécute dans le terminal.</string>
+    <string name="opens_in_own_chat_detail">Il travaille dans le chat, dans sa propre conversation.</string>
     <string name="view_question">Terminal ou chat ?</string>
     <string name="view_question_message">Choisissez comment %1$s s’ouvre.</string>
     <string name="view_every_agent">En faire mon choix par défaut pour tous les agents</string>

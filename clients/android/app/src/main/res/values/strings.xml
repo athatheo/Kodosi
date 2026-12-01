@@ -469,6 +469,8 @@
     <string name="opens_in">Opens in</string>
     <string name="opens_in_terminal_detail">Its own app shows first. You can switch to its chat at any time.</string>
     <string name="opens_in_chat_detail">Its chat shows first. Its own app keeps running in the terminal.</string>
+    <string name="opens_in_own_terminal_detail">Its own app runs in the terminal.</string>
+    <string name="opens_in_own_chat_detail">It works in the chat, in a conversation of its own.</string>
     <string name="view_question">Terminal or chat?</string>
     <string name="view_question_message">Choose how %1$s opens.</string>
     <string name="view_every_agent">Make this my default for every agent</string>

@@ -111,7 +111,6 @@ enum Action {
         arguments: Vec<String>,
     },
     #[command(
-        hide = !crate::agents::CHAT_SESSIONS,
         about = "Run an agent's server for programs (ACP) in this session, and show its conversation in the session's chat: kodosi acp -- agy acp."
     )]
     Acp {
@@ -127,6 +126,9 @@ enum Action {
         /// The conversation to go on with.
         #[arg(long)]
         resume: Option<String>,
+        /// The first message to the agent, which the chat sends once a new conversation starts.
+        #[arg(long)]
+        prompt: Option<String>,
         /// The agent's server and its arguments, after --.
         #[arg(last = true, required = true)]
         command: Vec<String>,
@@ -165,7 +167,7 @@ impl Internal {
                 config.host = HostKind::Background;
                 run_host(config, false).await?;
             }
-            Self::Title => internal_title()?,
+            Self::Title => internal_title().await?,
             Self::AgyContext => internal_agy_context()?,
         }
         Ok(0)
@@ -658,17 +660,14 @@ async fn run_acp(
     effort: Option<String>,
     mode: Option<String>,
     resume: Option<String>,
+    prompt: Option<String>,
 ) -> Result<u8> {
-    if !crate::agents::CHAT_SESSIONS {
-        return Err(Error::Text(text!(
-            "Kodosi does not start Antigravity CLI in the chat now. Start agy in the terminal."
-        )));
-    }
     let choices = crate::chat::AcpChoices {
         model,
         effort,
         mode,
         resume,
+        prompt,
     };
     crate::chat::run_acp(command, choices)
         .await
@@ -682,14 +681,18 @@ fn run_acp(
     _: Option<String>,
     _: Option<String>,
     _: Option<String>,
+    _: Option<String>,
 ) -> std::future::Ready<Result<u8>> {
     std::future::ready(Err(Error::Text(text!(
         "A session's chat follows an agent's server only on macOS and Linux."
     ))))
 }
 
-/// Antigravity CLI skips OSC 2 on empty stdout, so a space clears an earlier title.
-fn internal_title() -> Result<()> {
+/// Antigravity CLI runs its title command with its state at each change of the state. The title
+/// is the person's own title command's, when they have one, and the session hears which
+/// conversation the agent shows, which it resumes after a restart. Antigravity CLI skips OSC 2 on
+/// empty stdout, so a space clears an earlier title, and nothing keeps it.
+async fn internal_title() -> Result<()> {
     use io::Read as _;
     const MOST_BYTES: u64 = 64 * 1024;
     let mut input = Vec::new();
@@ -697,18 +700,60 @@ fn internal_title() -> Result<()> {
         .lock()
         .take(MOST_BYTES)
         .read_to_end(&mut input)?;
-    let title = antigravity_title(&input);
-    let mut out = io::stdout().lock();
-    out.write_all(title.as_bytes())?;
-    out.flush()?;
+    let state = serde_json::from_slice::<Value>(&input).unwrap_or_default();
+    let own = kodosi_os::fs::home_dir()
+        .ok()
+        .and_then(|home| crate::agents::antigravity_title_command(&home));
+    let title = match own {
+        None => antigravity_title(&state),
+        Some(crate::agents::OwnTitle::Off) => String::new(),
+        Some(crate::agents::OwnTitle::Command(command)) => own_title(&command, &input).await,
+    };
+    print_title(&title)?;
+    if let Some(session) = this_session() {
+        let conversation = state
+            .get("conversation_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        crate::chat::report_shown(&session, conversation).await;
+    }
     Ok(())
 }
 
-fn antigravity_title(input: &[u8]) -> String {
-    serde_json::from_slice::<Value>(input)
-        .ok()
-        .and_then(|value| {
-            let raw = value.get("conversation_title")?.as_str()?;
+fn print_title(title: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    out.write_all(title.as_bytes())?;
+    out.flush()
+}
+
+/// The person's title command as Antigravity CLI runs it: with `sh -c`, which reads a leading `~`
+/// itself.
+#[cfg(not(windows))]
+fn title_shell(command: &str) -> tokio::process::Command {
+    let mut shell = tokio::process::Command::new("sh");
+    shell.arg("-c").arg(command);
+    shell
+}
+
+/// The person's title command as Antigravity CLI runs it: with `cmd /c`, after the home folder
+/// takes the place of a leading `~`.
+#[cfg(windows)]
+fn title_shell(command: &str) -> tokio::process::Command {
+    let command = match (command.strip_prefix('~'), kodosi_os::fs::home_dir()) {
+        (Some(rest), Ok(home)) => format!("{}{rest}", home.display()),
+        _ => command.to_owned(),
+    };
+    let mut shell = tokio::process::Command::new("cmd");
+    // cmd reads its command line as written, which the quoting of an argument would change.
+    shell.arg("/c").raw_arg(command);
+    shell
+}
+
+fn antigravity_title(state: &Value) -> String {
+    state
+        .get("conversation_title")
+        .and_then(Value::as_str)
+        .and_then(|raw| {
             let line = raw
                 .split(['\r', '\n'])
                 .map(str::trim)
@@ -716,6 +761,46 @@ fn antigravity_title(input: &[u8]) -> String {
             crate::terminal::title_words(line)
         })
         .unwrap_or_else(|| " ".to_owned())
+}
+
+/// The output of the person's own title command, which gets the same state on its input.
+async fn own_title(command: &str, input: &[u8]) -> String {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    const OWN_TIME: Duration = Duration::from_secs(4);
+    const MOST_TITLE: u64 = 4 * 1024;
+    let mut shell = title_shell(command);
+    let ran = async {
+        let mut child = shell
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .ok()?;
+        let mut given = child.stdin.take()?;
+        let output = child.stdout.take()?;
+        let ((), printed) = tokio::join!(
+            async {
+                drop(given.write_all(input).await);
+                drop(given);
+            },
+            async {
+                let mut printed = Vec::new();
+                output
+                    .take(MOST_TITLE)
+                    .read_to_end(&mut printed)
+                    .await
+                    .ok()
+                    .map(|_| printed)
+            }
+        );
+        printed
+    };
+    tokio::time::timeout(OWN_TIME, ran)
+        .await
+        .ok()
+        .flatten()
+        .map_or_default(|printed| String::from_utf8_lossy(&printed).into_owned())
 }
 
 fn internal_agy_context() -> Result<()> {
@@ -758,10 +843,11 @@ async fn dispatch(args: Arguments) -> Result<u8> {
         effort,
         mode,
         resume,
+        prompt,
         command,
     } = args.command
     {
-        return run_acp(command, model, effort, mode, resume).await;
+        return run_acp(command, model, effort, mode, resume, prompt).await;
     }
     let mut config = Config::load()?;
     if matches!(args.command, Action::Host { action: None }) {

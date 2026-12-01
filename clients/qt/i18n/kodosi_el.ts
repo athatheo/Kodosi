@@ -126,14 +126,6 @@
         <translation>Ανοίγει σε</translation>
     </message>
     <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</translation>
-    </message>
-    <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</translation>
-    </message>
-    <message>
         <source>Terminal</source>
         <translation>Τερματικό</translation>
     </message>
@@ -325,16 +317,8 @@
         <translation>Ανοίγει σε</translation>
     </message>
     <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Συνομιλία</translation>
-    </message>
-    <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -5110,16 +5094,8 @@
         <translation>Τερματικό</translation>
     </message>
     <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Συνομιλία</translation>
-    </message>
-    <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</translation>
     </message>
     <message>
         <source>Make this my default for every agent</source>
@@ -5499,6 +5475,22 @@
     <message>
         <source>Max</source>
         <translation>Μέγιστη</translation>
+    </message>
+    <message>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>Δουλεύει στη συνομιλία, σε δική του συζήτηση.</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>Η δική του εφαρμογή τρέχει στο τερματικό.</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</translation>
     </message>
     <message>
         <source>Choose valid terminal settings.</source>

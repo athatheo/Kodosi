@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,7 +77,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
     val launcher = model.launcher(id)
     val launched by launcher.state.collectAsStateWithLifecycle()
     val agents = if (online) launched.agents else emptyList()
-    LaunchedEffect(device == null) {
+    SideEffect(device == null) {
         if (device == null) back?.invoke()
     }
     LaunchedEffect(launcher, online) {

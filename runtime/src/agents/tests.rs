@@ -945,7 +945,7 @@ fn a_running_agent_changes_with_its_own_commands() {
     };
     let lines = |agent: Agent, change: AgentSettings| {
         agent
-            .live_lines(&change, false)
+            .live_lines(&change, None, None)
             .map(|lines| lines.into_iter().map(|(line, _)| line).collect::<Vec<_>>())
     };
     assert_eq!(
@@ -1035,10 +1035,33 @@ fn a_running_agent_changes_with_its_own_commands() {
         lines(Agent::Claude, settings(Some("opus\r/exit"), None, None)).is_err(),
         "a value is one word, so it types no other command"
     );
+    let in_chat = |permissions, running| {
+        Agent::Antigravity
+            .live_lines(
+                &settings(None, None, Some(permissions)),
+                Some(crate::terminal::TerminalFace::Chat),
+                running,
+            )
+            .map(|lines| lines.into_iter().map(|(line, _)| line).collect::<Vec<_>>())
+    };
+    assert_eq!(in_chat(Permissions::Auto, None).unwrap(), ["/mode auto"]);
+    assert_eq!(
+        in_chat(Permissions::Ask, Some(Permissions::Auto)).unwrap(),
+        ["/mode default"]
+    );
+    assert!(
+        in_chat(Permissions::Unrestricted, None).is_err(),
+        "only a new start of its server turns its checks off"
+    );
+    assert!(
+        in_chat(Permissions::Ask, Some(Permissions::Unrestricted)).is_err(),
+        "no mode turns back on the checks that its server started without"
+    );
 }
 
 #[test]
 fn copilot_changes_its_effort_and_context_window_only_through_its_chat() {
+    let linked = Some(crate::terminal::TerminalFace::Terminal);
     let change = |model: Option<&str>, effort: Option<&str>, context: Option<&str>| AgentSettings {
         model: model.map(str::to_owned),
         effort: effort.map(str::to_owned),
@@ -1047,17 +1070,17 @@ fn copilot_changes_its_effort_and_context_window_only_through_its_chat() {
     };
     assert_eq!(
         Agent::Claude
-            .live_lines(&change(None, None, Some("default")), true)
+            .live_lines(&change(None, None, Some("default")), linked, None)
             .unwrap_err(),
         "Claude Code has no context window to choose.",
         "Claude Code's models run with their own window"
     );
     let wanted = change(Some("gpt-6"), Some("high"), Some("long_context"));
     assert_eq!(
-        Agent::Copilot.live_lines(&wanted, false).unwrap_err(),
+        Agent::Copilot.live_lines(&wanted, None, None).unwrap_err(),
         "Copilot CLI changes its effort only through its chat, which isn't connected now."
     );
-    let copilot = Agent::Copilot.live_lines(&wanted, true).unwrap();
+    let copilot = Agent::Copilot.live_lines(&wanted, linked, None).unwrap();
     assert_eq!(
         copilot,
         [(
@@ -1070,7 +1093,7 @@ fn copilot_changes_its_effort_and_context_window_only_through_its_chat() {
         "Copilot CLI's terminal has no command for an effort or a context window"
     );
     let model = Agent::Copilot
-        .live_lines(&change(Some("gpt-6"), None, None), false)
+        .live_lines(&change(Some("gpt-6"), None, None), None, None)
         .unwrap();
     assert_eq!(model[0].0, "/model gpt-6");
     assert!(Agent::Copilot.types(&model[0].1));
@@ -1239,7 +1262,6 @@ fn copilot_starts_with_the_context_window_of_its_model() {
             start,
             name,
             Path::new("/bin/sh"),
-            false,
         )
     };
     let (line, pick) = plan(&start(None, None, Some(true)), "").unwrap();
@@ -1328,7 +1350,6 @@ fn claude_starts_with_the_name_that_a_person_chose() {
             &start,
             name,
             Path::new("/bin/sh"),
-            false,
         )
     };
     assert_eq!(

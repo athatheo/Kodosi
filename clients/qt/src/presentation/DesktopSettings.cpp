@@ -124,6 +124,13 @@ QString DesktopSettings::effortLabel(const QString& effort)
         return tr("Max");
     return effort.left(1).toUpper() + effort.mid(1);
 }
+QString DesktopSettings::opening(const QString& agent, bool chat)
+{
+    if (agent == QStringLiteral("antigravity"))
+        return chat ? tr("It works in the chat, in a conversation of its own.") : tr("Its own app runs in the terminal.");
+    return chat ? tr("Its chat shows first. Its own app keeps running in the terminal.")
+                : tr("Its own app shows first. You can switch to its chat at any time.");
+}
 QString DesktopSettings::homeDirectory() const
 {
     return QDir::homePath();

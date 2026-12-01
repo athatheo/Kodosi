@@ -35,7 +35,7 @@ struct AgentDefaults: View {
             if info.chat {
                 let face = SessionFace(chat: plan.chat)
                 ModeSetting(
-                    title: String(localized: "Opens in"), detail: face.opening, symbol: face.symbol, tint: info.kind.tint,
+                    title: String(localized: "Opens in"), detail: face.opening(for: info.kind), symbol: face.symbol, tint: info.kind.tint,
                     options: [SessionFace.terminal, .chat].map { SegmentOption(value: $0 == .chat, title: $0.label) },
                     current: plan.chat, identifier: "settings.agents.view",
                 ) { chat in

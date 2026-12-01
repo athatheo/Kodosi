@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct WellTextFieldStyle: @preconcurrency TextFieldStyle {
+public struct WellTextFieldStyle: @MainActor TextFieldStyle {
     #if os(iOS)
         private static let height = KodosiButtonStyle.Size.regular.height
         public static let radius = KodosiButtonStyle.Size.regular.radius

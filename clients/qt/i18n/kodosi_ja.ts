@@ -126,14 +126,6 @@
         <translation>開く場所</translation>
     </message>
     <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</translation>
-    </message>
-    <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</translation>
-    </message>
-    <message>
         <source>Terminal</source>
         <translation>ターミナル</translation>
     </message>
@@ -325,16 +317,8 @@
         <translation>開く場所</translation>
     </message>
     <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>チャット</translation>
-    </message>
-    <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -5080,16 +5064,8 @@
         <translation>ターミナル</translation>
     </message>
     <message>
-        <source>Its own app shows first. You can switch to its chat at any time.</source>
-        <translation>まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>チャット</translation>
-    </message>
-    <message>
-        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
-        <translation>まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</translation>
     </message>
     <message>
         <source>Make this my default for every agent</source>
@@ -5460,6 +5436,22 @@
     <message>
         <source>Max</source>
         <translation>最大</translation>
+    </message>
+    <message>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>チャットで、専用の会話の中で動きます。</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>専用のアプリがターミナルで動きます。</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</translation>
     </message>
     <message>
         <source>Choose valid terminal settings.</source>

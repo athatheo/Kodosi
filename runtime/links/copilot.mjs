@@ -203,8 +203,7 @@ async function hello(early) {
     facts.model = undefined
   }
   try {
-    const mode = await session.rpc.mode.get()
-    facts.mode = typeof mode === 'string' ? mode : mode && mode.mode
+    facts.mode = await session.rpc.mode.get()
   } catch (error) {
     facts.mode = undefined
   }
@@ -437,9 +436,8 @@ async function plan(request) {
 if (socket && sessionId) {
   session = await joinSession({
     events: { streaming: true },
-    onPermissionRequest: decide,
-    onElicitationRequest: form,
-    onExitPlanModeRequest: plan,
+    permissions: { onRequest: decide },
+    interaction: { onElicitationRequest: form, onExitPlanModeRequest: plan },
   })
   const early = []
   let started = false

@@ -349,7 +349,7 @@ ColumnLayout {
     Connections {
         target: root.launcher
 
-        function onAccountAdded(agent, name) {
+        function onAccountAdded(agent: string, name: string) {
             root.closeMenu()
         }
         function onFoldersChanged() {
@@ -360,7 +360,7 @@ ColumnLayout {
     Connections {
         target: Models.DesktopFiles
 
-        function onDirectoryPicked(purpose, path) {
+        function onDirectoryPicked(purpose: string, path: string) {
             if (purpose === "launcher" && root.visible)
                 Models.DesktopState.launcherFolder = path
         }
@@ -1117,10 +1117,8 @@ ColumnLayout {
                 visible: root.info !== null && root.info.chat === true
                 width: parent.width
                 title: qsTr("Opens in")
-                options: [{ id: "terminal", label: qsTr("Terminal"),
-                        detail: qsTr("Its own app shows first. You can switch to its chat at any time."), caution: false },
-                    { id: "chat", label: qsTr("Chat"), detail: qsTr("Its chat shows first. Its own app keeps running in the terminal."),
-                        caution: false }]
+                options: [{ id: "terminal", label: qsTr("Terminal"), detail: Models.DesktopSettings.opening(root.agentId, false), caution: false },
+                    { id: "chat", label: qsTr("Chat"), detail: Models.DesktopSettings.opening(root.agentId, true), caution: false }]
                 current: root.chat ? "chat" : "terminal"
                 objectName: "launcher.view"
                 Accessible.id: objectName

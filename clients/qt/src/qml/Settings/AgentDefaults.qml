@@ -287,8 +287,7 @@ ListGroup {
     ModeSetting {
         visible: root.info !== null && root.info.chat === true
         title: qsTr("Opens in")
-        detail: root.chat ? qsTr("Its chat shows first. Its own app keeps running in the terminal.")
-            : qsTr("Its own app shows first. You can switch to its chat at any time.")
+        detail: Models.DesktopSettings.opening(root.agent, root.chat)
         iconName: root.chat ? "chat" : "terminal"
         tint: Identity.kindTint(root.agent)
         options: [{ value: "terminal", label: qsTr("Terminal") }, { value: "chat", label: qsTr("Chat") }]

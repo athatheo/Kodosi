@@ -1104,7 +1104,7 @@ impl Runtime {
                         if let (Some(home), Some(folder)) = (launch.copilot_home, folder) {
                             allow_copilot_link(home, folder).await;
                         }
-                        let opens = launch.chat.map(crate::agents::Agent::name);
+                        let opens = launch.opens_in.map(crate::agents::Agent::name);
                         (launch.line, launch.quiet_settings, Some(opens))
                     }
                     _ => {
@@ -2610,9 +2610,10 @@ async fn start_line(
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(" "),
+            chat: false,
             quiet_settings: None,
             copilot_home: None,
-            chat: None,
+            opens_in: None,
         }));
     };
     if config.manages_home() && agent.agent == crate::agents::Agent::Antigravity {
@@ -2623,16 +2624,28 @@ async fn start_line(
         .await;
     }
     let launch = launcher.line(agent, name).await.map_err(Error::Invalid)?;
-    let flag = agent.agent.prompt_flag().map(str::to_owned);
+    let line = match &quoted {
+        // The chat's own `kodosi acp` takes the first prompt, which its agent's server does not.
+        Some(prompt) if launch.chat => {
+            launch
+                .line
+                .replacen("kodosi acp", &format!("kodosi acp --prompt {prompt}"), 1)
+        }
+        _ => {
+            let flag = agent.agent.prompt_flag().map(str::to_owned);
+            [Some(launch.line), quoted.as_ref().and(flag), quoted]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+    };
     Ok(Some(Launch {
-        line: [Some(launch.line), quoted.as_ref().and(flag), quoted]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" "),
+        line,
+        chat: launch.chat,
         quiet_settings: launch.quiet_settings,
         copilot_home: launch.copilot_home,
-        chat: launch.chat,
+        opens_in: launch.opens_in,
     }))
 }
 
@@ -2770,7 +2783,7 @@ async fn create_session(
     };
     if let Some(agent) = start
         .as_ref()
-        .and_then(|start| start.chat)
+        .and_then(|start| start.opens_in)
         .or(restored_chat)
     {
         chat.handle.opens_in(Some(agent.name())).await;

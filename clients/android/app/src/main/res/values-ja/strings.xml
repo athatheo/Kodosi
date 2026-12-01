@@ -455,6 +455,8 @@
     <string name="opens_in">開く場所</string>
     <string name="opens_in_terminal_detail">まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</string>
     <string name="opens_in_chat_detail">まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</string>
+    <string name="opens_in_own_terminal_detail">専用のアプリがターミナルで動きます。</string>
+    <string name="opens_in_own_chat_detail">チャットで、専用の会話の中で動きます。</string>
     <string name="view_question">ターミナルとチャットのどちらにしますか？</string>
     <string name="view_question_message">%1$s の開き方を選んでください。</string>
     <string name="view_every_agent">すべてのエージェントの既定にする</string>

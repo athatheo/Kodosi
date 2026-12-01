@@ -127,11 +127,11 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
         MenuPicker(
             stringResource(R.string.model),
             shown(
-                models?.firstOrNull { it.id == current.model }?.label ?: current.model
+                models.firstOrNull { it.id == current.model }?.label ?: current.model
                     ?: stringResource(R.string.default_value),
                 pending.model != null
             ),
-            models.orEmpty().map { it.id to it.label },
+            models.map { it.id to it.label },
             leading = { AppIcon(AppSymbol.DOSI) },
             enabled = !changing && session.canControl
         ) { if (it != current.model) change(AgentSettings(model = it)) }

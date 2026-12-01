@@ -17,7 +17,7 @@ struct LauncherModes: View {
                     title: String(localized: "Opens in"), identifier: "launcher.view",
                     options: [SessionFace.terminal, .chat].map { face in
                         ModeRow.Option(
-                            id: face == .chat ? LauncherMenu.chat : LauncherMenu.terminal, label: face.label, detail: face.opening,
+                            id: face == .chat ? LauncherMenu.chat : LauncherMenu.terminal, label: face.label, detail: face.opening(for: info.kind),
                             caution: false,
                         )
                     },

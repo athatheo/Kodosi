@@ -37,11 +37,13 @@ pub struct Launcher {
 
 pub(crate) struct Launch {
     pub(crate) line: String,
+    /// The agent runs in the session's chat, which takes its first prompt.
+    pub(crate) chat: bool,
     pub(crate) quiet_settings: Option<PathBuf>,
     /// The account folder of a Copilot that Kodosi starts, where Kodosi allows its extension.
     pub(crate) copilot_home: Option<PathBuf>,
     /// The agent whose chat the session opens in.
-    pub(crate) chat: Option<Agent>,
+    pub(crate) opens_in: Option<Agent>,
 }
 
 pub(crate) struct RunningAgent {
@@ -310,23 +312,8 @@ impl Launcher {
         } else {
             None
         };
-        let antigravity_title = if start.agent == Agent::Antigravity {
-            let home = self.home.clone();
-            tokio::task::spawn_blocking(move || !super::antigravity_has_title(&home))
-                .await
-                .unwrap_or(true)
-        } else {
-            false
-        };
-        let (line, pick) = plan(
-            info,
-            models.as_ref(),
-            &saved,
-            start,
-            name,
-            &self.shell,
-            antigravity_title,
-        )?;
+        let (line, pick) = plan(info, models.as_ref(), &saved, start, name, &self.shell)?;
+        let in_chat = start.chat.unwrap_or(saved.chat);
         let account = info
             .accounts
             .iter()
@@ -337,7 +324,7 @@ impl Launcher {
             .zip(pick.output)
             .and_then(|(folder, output)| quiet::settings_file(start.agent, output, &folder));
         let copilot_home = account.filter(|_| start.agent == Agent::Copilot);
-        let chat = (info.chat && start.chat.unwrap_or(saved.chat)).then_some(start.agent);
+        let opens_in = (info.chat && in_chat).then_some(start.agent);
         {
             let mut state = self.state();
             // The view that the person chose while the line was planned stays their choice.
@@ -353,9 +340,10 @@ impl Launcher {
         Arc::clone(self).save().await;
         Ok(Launch {
             line: start.agent.with_context(&line, &self.notes()),
+            chat: in_chat && start.agent.runs_in_chat(),
             quiet_settings,
             copilot_home,
-            chat,
+            opens_in,
         })
     }
 
@@ -597,7 +585,6 @@ pub(super) fn plan(
     start: &AgentStart,
     name: &str,
     shell: &Path,
-    antigravity_title: bool,
 ) -> Result<(String, AgentPick), String> {
     let label = info.agent.label();
     let account = match start.account.as_deref() {
@@ -694,15 +681,7 @@ pub(super) fn plan(
     .flatten()
     .collect::<Vec<_>>();
     Ok((
-        start_line(
-            info.agent,
-            &account.command,
-            chosen,
-            &chose,
-            in_chat,
-            antigravity_title,
-            shell,
-        ),
+        start_line(info.agent, &account.command, chosen, &chose, in_chat, shell),
         AgentPick {
             agent: info.agent,
             account: Some(account.name.clone()),
@@ -728,7 +707,6 @@ fn start_line(
     chosen: Vec<String>,
     chose: &Modes,
     chat: bool,
-    antigravity_title: bool,
     shell: &Path,
 ) -> String {
     let quoted = |words: &[&str]| {
@@ -758,9 +736,7 @@ fn start_line(
             .map(|word| (*word).to_owned())
             .collect::<Vec<_>>();
         let modes = if agent == Agent::Antigravity {
-            if antigravity_title {
-                modes.extend(["--settings".to_owned(), super::ANTIGRAVITY_TITLE.to_owned()]);
-            }
+            modes.extend(["--settings".to_owned(), super::ANTIGRAVITY_TITLE.to_owned()]);
             super::one_settings(modes)
         } else {
             modes

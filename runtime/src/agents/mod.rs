@@ -25,7 +25,9 @@ pub(crate) use live::asks;
 pub(crate) use live::live_of;
 pub use live::{AgentLive, AgentSettings};
 #[cfg(feature = "host")]
-pub(crate) use usage::{claude_limits, codex as codex_limits, copilot_limits};
+pub(crate) use usage::{
+    UsageGroup, antigravity_plan, claude_limits, codex as codex_limits, copilot_limits,
+};
 
 #[cfg(feature = "host")]
 use std::path::Path;
@@ -188,7 +190,6 @@ impl Agent {
                 Some(&["--dangerously-bypass-approvals-and-sandbox"])
             }
             (Self::Copilot | Self::Cursor | Self::Opencode, Permissions::Ask) => Some(&[]),
-            (Self::Copilot, Permissions::Auto) => Some(&["--assisted-approval"]),
             (Self::Copilot, Permissions::Unrestricted) => Some(&["--yolo"]),
             (Self::Cursor, Permissions::Unrestricted) => Some(&["--force"]),
             (Self::Opencode, Permissions::Auto) => Some(&["--auto"]),
@@ -197,7 +198,11 @@ impl Agent {
             (Self::Antigravity, Permissions::Unrestricted) => {
                 Some(&["--dangerously-skip-permissions"])
             }
-            (Self::Cursor, Permissions::Auto) | (Self::Opencode, Permissions::Unrestricted) => None,
+            // Copilot CLI exits at --assisted-approval unless it runs a single prompt with -p, and
+            // no other start option gives its assisted mode; `/permissions assisted` switches a
+            // running Copilot to it.
+            (Self::Copilot | Self::Cursor, Permissions::Auto)
+            | (Self::Opencode, Permissions::Unrestricted) => None,
         }
     }
 
@@ -244,7 +249,7 @@ impl Agent {
         match (self, fast) {
             (Self::Claude, true) => Some(&["--fast-mode", "on"]),
             (Self::Claude, false) => Some(&["--fast-mode", "off"]),
-            (Self::Codex, true) => Some(&["-c", "service_tier=fast"]),
+            (Self::Codex, true) => Some(&["-c", "service_tier=priority"]),
             (Self::Codex, false) => Some(&["-c", "service_tier=default"]),
             (Self::Copilot | Self::Cursor | Self::Opencode | Self::Antigravity, _) => None,
         }
@@ -254,7 +259,7 @@ impl Agent {
     /// that `kodosi acp` runs in the terminal, where the chat's link reaches a socket file.
     #[cfg(feature = "host")]
     pub(crate) const fn runs_in_chat(self) -> bool {
-        CHAT_SESSIONS && cfg!(unix) && matches!(self, Self::Antigravity)
+        cfg!(unix) && matches!(self, Self::Antigravity)
     }
 
     /// The agent reports to the chat of its session, so the session can open in that chat.
@@ -350,7 +355,6 @@ impl Agent {
                 ("--allow-all-tools", None, Permissions),
                 ("--allow-all-paths", None, Permissions),
                 ("--allow-all-urls", None, Permissions),
-                ("--assisted-approval", None, Permissions),
             ],
             Self::Cursor => &[
                 ("--force", None, Permissions),
@@ -605,15 +609,10 @@ const ANTIGRAVITY_QUIET: &str =
     r#"{"verbosity":"low","showTips":false,"showFeedbackSurvey":false}"#;
 #[cfg(feature = "host")]
 const ANTIGRAVITY_DETAILED: &str = r#"{"verbosity":"high","showThinking":true}"#;
-/// Antigravity CLI does not set a terminal title unless a `title` command is configured.
+/// Antigravity CLI sets a terminal title only from a `title` command, which also gets its state.
 #[cfg(feature = "host")]
 pub(super) const ANTIGRAVITY_TITLE: &str =
     r#"{"title":{"command":"kodosi internal-title","type":"command"}}"#;
-/// Kodosi starts no agent in a chat session of its own: Google's FAQ says that agy inside
-/// another application is not supported on personal plans, and no check with a signed-in
-/// account showed yet that Google takes it.
-#[cfg(feature = "host")]
-pub(crate) const CHAT_SESSIONS: bool = false;
 #[cfg(feature = "host")]
 pub(crate) const SKILL: &str = include_str!("../../skills/kodosi/SKILL.md");
 #[cfg(feature = "host")]
@@ -849,9 +848,9 @@ fn copilot_plugin(notes: &Path) -> Option<String> {
     plugin.to_str().map(str::to_owned)
 }
 
-/// Copilot lets an extension answer its questions only after a person allowed it, for a folder or
-/// for its repository. Kodosi gives that answer in Copilot's own file for the folder where it
-/// starts Copilot, so that the chat can answer from the start.
+/// Copilot launches an extension, which can answer its questions, only after a person allowed it for
+/// a folder or for its repository, and until then asks in its terminal. Kodosi gives that answer in
+/// Copilot's own file for the folder where it starts Copilot, so that the chat works from the start.
 #[cfg(feature = "host")]
 pub(crate) fn allow_copilot_link(home: &Path, folder: &Path) -> std::io::Result<()> {
     const APPROVALS: &str = "permissions-config.json";
@@ -915,21 +914,25 @@ fn read_json(file: &Path) -> Option<serde_json::Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
+/// The title that a person set for Antigravity CLI in its own settings.
 #[cfg(feature = "host")]
-pub(crate) fn antigravity_has_title(home: &Path) -> bool {
+pub(crate) enum OwnTitle {
+    Command(String),
+    Off,
+}
+
+#[cfg(feature = "host")]
+pub(crate) fn antigravity_title_command(home: &Path) -> Option<OwnTitle> {
     let settings = home
         .join(".gemini")
         .join("antigravity-cli")
         .join("settings.json");
-    read_json(&settings)
-        .and_then(|value| {
-            value
-                .get("title")?
-                .get("command")?
-                .as_str()
-                .map(|command| !command.trim().is_empty())
-        })
-        .unwrap_or(false)
+    let title = read_json(&settings)?.get("title")?.clone();
+    if title.get("enabled").and_then(serde_json::Value::as_bool) == Some(false) {
+        return Some(OwnTitle::Off);
+    }
+    let command = title.get("command")?.as_str()?.trim();
+    (!command.is_empty()).then(|| OwnTitle::Command(command.to_owned()))
 }
 
 #[cfg(feature = "host")]

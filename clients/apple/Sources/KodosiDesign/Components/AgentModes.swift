@@ -76,11 +76,14 @@ public extension SessionFace {
         }
     }
 
-    /// What shows first of a session whose agent opens in this view.
-    var opening: String {
-        switch self {
-        case .terminal: String(localized: "Its own app shows first. You can switch to its chat at any time.", bundle: .module)
-        case .chat: String(localized: "Its chat shows first. Its own app keeps running in the terminal.", bundle: .module)
+    /// What shows first of a session whose agent opens in this view. Antigravity CLI's chat is a
+    /// conversation of its own, which its server runs in place of its terminal app.
+    func opening(for kind: AgentKind) -> String {
+        switch (self, kind) {
+        case (.terminal, .antigravity): String(localized: "Its own app runs in the terminal.", bundle: .module)
+        case (.chat, .antigravity): String(localized: "It works in the chat, in a conversation of its own.", bundle: .module)
+        case (.terminal, _): String(localized: "Its own app shows first. You can switch to its chat at any time.", bundle: .module)
+        case (.chat, _): String(localized: "Its chat shows first. Its own app keeps running in the terminal.", bundle: .module)
         }
     }
 }

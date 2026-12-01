@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "host")]
 use super::last_value;
 use super::{Agent, Output, Permissions};
+use crate::terminal::TerminalFace;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -86,12 +87,16 @@ pub(crate) fn asks(questions: &[&str], screen: &str) -> bool {
     screen.lines().any(|line| questions.contains(&line.trim()))
 }
 
-/// What the agent of `program` changes while it runs, where `linked` tells whether the agent
-/// reports to the chat of its session.
-pub(crate) fn live_of(program: Option<&str>, linked: bool) -> Option<AgentLive> {
+/// What the agent of a session changes while it runs, where `face` is where it works while it
+/// reports to its chat and `settings` are the choices that it runs with.
+pub(crate) fn live_of(
+    program: Option<&str>,
+    face: Option<TerminalFace>,
+    settings: Option<&AgentSettings>,
+) -> Option<AgentLive> {
     program
         .and_then(Agent::named)
-        .map(|agent| agent.live(linked))
+        .map(|agent| agent.live_in(face, settings.and_then(|settings| settings.permissions)))
         .filter(|live| !live.is_empty())
 }
 
@@ -125,9 +130,35 @@ impl Agent {
         }
     }
 
-    /// Copilot CLI's terminal has no command for its effort or its context window, which only
-    /// the link of its chat changes.
-    pub fn live(self, linked: bool) -> AgentLive {
+    /// What the agent changes while it runs, where `face` is where it works while it reports to
+    /// its chat and `permissions` are those that it started with. Copilot CLI's terminal has no
+    /// command for its effort or its context window, which only the link of its chat changes.
+    /// Antigravity CLI changes its mode while it runs only through its server, which runs in the
+    /// chat; its terminal app changes it only with keys. No mode turns back on the checks that its
+    /// server started without.
+    pub(crate) fn live_in(
+        self,
+        face: Option<TerminalFace>,
+        permissions: Option<Permissions>,
+    ) -> AgentLive {
+        let mut live = self.live();
+        match self {
+            Self::Copilot if face.is_some() => {
+                live.effort = true;
+                live.context = true;
+            }
+            Self::Antigravity
+                if face == Some(TerminalFace::Chat)
+                    && permissions != Some(Permissions::Unrestricted) =>
+            {
+                live.permissions = vec![Permissions::Ask, Permissions::Auto];
+            }
+            _ => {}
+        }
+        live
+    }
+
+    pub fn live(self) -> AgentLive {
         match self {
             Self::Claude => AgentLive {
                 model: true,
@@ -145,8 +176,6 @@ impl Agent {
             },
             Self::Copilot => AgentLive {
                 model: true,
-                effort: linked,
-                context: linked,
                 permissions: Permissions::ALL.to_vec(),
                 ..AgentLive::default()
             },
@@ -180,16 +209,18 @@ impl Agent {
         self != Self::Copilot || (part.effort.is_none() && part.context.is_none())
     }
 
-    /// The agent's commands for `change`, where `linked` tells whether it reports to its chat.
+    /// The agent's commands for `change`, where `face` is where it works while it reports to its
+    /// chat and `running` are the permissions that it started with.
     #[cfg(feature = "host")]
     pub(crate) fn live_lines(
         self,
         change: &AgentSettings,
-        linked: bool,
+        face: Option<TerminalFace>,
+        running: Option<Permissions>,
     ) -> Result<Vec<(String, AgentSettings)>, String> {
         let label = self.label();
-        let can = self.live(linked);
-        let could = self.live(true);
+        let can = self.live_in(face, running);
+        let could = self.live_in(Some(TerminalFace::Chat), running);
         if change.is_empty() {
             return Err("Choose what to change.".to_owned());
         }
@@ -203,8 +234,8 @@ impl Agent {
                 "{label} can't change its {what} while it runs. Choose it when you start {label}."
             )
         };
-        let refused = |what: &str, linked_can: bool| {
-            if linked_can {
+        let refused = |what: &str, chat_can: bool| {
+            if chat_can {
                 format!(
                     "{label} changes its {what} only through its chat, which isn't connected now."
                 )
@@ -316,6 +347,10 @@ impl Agent {
                 (Self::Copilot, Permissions::Unrestricted) => "/permissions allow-all",
                 (Self::Cursor, Permissions::Ask) => "/run-everything off",
                 (Self::Cursor, Permissions::Unrestricted) => "/run-everything on",
+                // Kodosi's chat takes these lines for the agent's server; the agent has no such
+                // command of its own.
+                (Self::Antigravity, Permissions::Ask) => "/mode default",
+                (Self::Antigravity, Permissions::Auto) => "/mode auto",
                 _ => return Err(unchanged("permissions")),
             };
             lines.push((
@@ -399,7 +434,6 @@ impl Agent {
                 _ => None,
             },
             Self::Copilot if has(&["--yolo", "--allow-all"]) => Some(Permissions::Unrestricted),
-            Self::Copilot if has(&["--assisted-approval"]) => Some(Permissions::Auto),
             Self::Cursor if has(&["--force", "-f", "--yolo"]) => Some(Permissions::Unrestricted),
             Self::Antigravity => match value("--mode") {
                 Some("auto") => Some(Permissions::Auto),

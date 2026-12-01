@@ -462,6 +462,8 @@
     <string name="opens_in">Ανοίγει σε</string>
     <string name="opens_in_terminal_detail">Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</string>
     <string name="opens_in_chat_detail">Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</string>
+    <string name="opens_in_own_terminal_detail">Η δική του εφαρμογή τρέχει στο τερματικό.</string>
+    <string name="opens_in_own_chat_detail">Δουλεύει στη συνομιλία, σε δική του συζήτηση.</string>
     <string name="view_question">Τερματικό ή συνομιλία;</string>
     <string name="view_question_message">Επιλέξτε πώς ανοίγει το %1$s.</string>
     <string name="view_every_agent">Να γίνει η προεπιλογή μου για όλους τους agents</string>

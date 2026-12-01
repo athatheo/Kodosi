@@ -37,11 +37,11 @@ public struct NotesView: View {
                     // The page keeps clear of the keyboard and scrolls inside itself. WebKit also moves the
                     // whole page up to bring the caret above the keyboard, which hides the top of the page.
                     .webViewScrollPosition($document)
-                    .webViewOnScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > -$0.contentInsets.top }, action: { _, moved in
+                    .webViewOnScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > -$0.contentInsets.top } action: { _, moved in
                         if moved {
                             document.scrollTo(edge: .top)
                         }
-                    })
+                    }
                 #endif
             }
         }

@@ -112,7 +112,7 @@ struct ViewQuestion: View {
                     Image(icon: .return).font(scaled: 10, weight: .bold).foregroundStyle(theme.colors.inkFaint)
                         .opacity(lit && !onTick ? 1 : 0)
                 }
-                Text(verbatim: face.opening).appTextStyle(.footnote)
+                Text(verbatim: face.opening(for: agent)).appTextStyle(.footnote)
                     .foregroundStyle(lit ? theme.colors.inkMuted : theme.colors.inkFaint)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -135,7 +135,7 @@ struct ViewQuestion: View {
             }
         }
         .accessibilityLabel(Text(verbatim: face.label))
-        .accessibilityHint(Text(verbatim: face.opening))
+        .accessibilityHint(Text(verbatim: face.opening(for: agent)))
         .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("launcher.question.\(face.rawValue)")
     }

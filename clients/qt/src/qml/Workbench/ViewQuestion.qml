@@ -166,7 +166,7 @@ KDialog {
                     width: (choices.width - choices.spacing) / 2
                     height: choices.tallest
                     text: qsTr("Terminal")
-                    detail: qsTr("Its own app shows first. You can switch to its chat at any time.")
+                    detail: Models.DesktopSettings.opening(root.agent, false)
                     iconName: "terminal"
                     tint: Identity.kindTint(root.agent)
                     lit: !root.litChat
@@ -189,7 +189,7 @@ KDialog {
                     width: (choices.width - choices.spacing) / 2
                     height: choices.tallest
                     text: qsTr("Chat")
-                    detail: qsTr("Its chat shows first. Its own app keeps running in the terminal.")
+                    detail: Models.DesktopSettings.opening(root.agent, true)
                     iconName: "chat"
                     tint: Identity.kindTint(root.agent)
                     lit: root.litChat

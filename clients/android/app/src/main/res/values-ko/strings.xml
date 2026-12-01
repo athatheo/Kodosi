@@ -455,6 +455,8 @@
     <string name="opens_in">여는 곳</string>
     <string name="opens_in_terminal_detail">자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</string>
     <string name="opens_in_chat_detail">채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</string>
+    <string name="opens_in_own_terminal_detail">자체 앱이 터미널에서 실행됩니다.</string>
+    <string name="opens_in_own_chat_detail">채팅에서 자체 대화로 작업합니다.</string>
     <string name="view_question">터미널로 열까요, 채팅으로 열까요?</string>
     <string name="view_question_message">%1$s을(를) 어떻게 열지 골라 주세요.</string>
     <string name="view_every_agent">모든 에이전트의 기본값으로 쓰기</string>
