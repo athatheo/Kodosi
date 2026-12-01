@@ -2117,7 +2117,7 @@ pub enum WakeProof {
     Tested,
     /// Its settings allow a wake, and no test ran.
     Untested,
-    /// It does not wake until the person does what the note names.
+    /// Kodosi cannot wake it; the note says why.
     Blocked,
 }
 
