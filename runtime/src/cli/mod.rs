@@ -54,7 +54,7 @@ enum Action {
     Agent(AgentAction),
     #[command(
         name = "project",
-        about = "Work with projects and their members, conversation, tasks, repositories and sessions."
+        about = "Work with projects and their members, chat, tasks, repositories and sessions."
     )]
     Project(projects::Arguments),
     #[command(subcommand, about = "Work with Dosi, an agent for your other agents.")]
