@@ -35,6 +35,8 @@ import { say } from "@documents/words";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
+// Max backing canvas pixel area; above this, zoom scales the rasterized canvas instead.
+const MOST_PIXELS = 4096 * 4096;
 // The build copies the files that pdf.js loads by name to pdfjs/ next to the page.
 const DATA = new URL("pdfjs/", document.baseURI);
 const LOADING = {
@@ -46,6 +48,10 @@ const LOADING = {
   // The apps serve the views from their own schemes, from which pdf.js lets its worker fetch only
   // when told to; otherwise it fetches through the page and leaves ICC colours unconverted.
   useWorkerFetch: true,
+  // pdf.js keeps an image at its full size up to the largest canvas that the browser allows, and
+  // a 600 dpi scan layer then takes hundreds of megabytes, which phones run out of. No page here
+  // draws more pixels than MOST_PIXELS, so pdf.js decodes larger images at a size that fits.
+  canvasMaxAreaInBytes: MOST_PIXELS * 4,
 };
 
 interface Page {
@@ -127,8 +133,6 @@ interface Holder {
 const ACTUAL = pdfjs.PixelsPerInch.PDF_TO_CSS_UNITS;
 // Page gap in CSS pixels at 100% zoom.
 const SPACE = 12;
-// Max backing canvas pixel area; above this, zoom scales the rasterized canvas instead.
-const MOST_PIXELS = 4096 * 4096;
 const REDRAW_MS = 150;
 const NOTE_POINTS = 24;
 const REDACT_LEAST_POINTS = 3;
