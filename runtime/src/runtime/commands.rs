@@ -1652,9 +1652,9 @@ impl Runtime {
         self.backend_command(command, false, None);
     }
 
-    /// A friend request goes to the account that this device found before it asked the owner, so
-    /// that the server does not look up its user name again.
-    pub(super) fn request_friend(&mut self, command: Command, account: String) -> Result<()> {
+    /// Befriending goes to the account that this device found before it asked the owner, so that
+    /// the server does not look up its user name again.
+    pub(super) fn befriend(&mut self, command: Command, account: String) -> Result<()> {
         self.job_capacity()?;
         self.backend_command(command, true, Some(account));
         Ok(())

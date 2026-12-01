@@ -673,10 +673,10 @@ private slots:
         QVERIFY(f.workspace.sessionActions().busy());
         end(QStringLiteral("session.error"), QStringLiteral("You did not allow this in Kodosi."), true);
         QVERIFY(!f.workspace.sessionActions().busy());
-        f.workspace.people().request(QStringLiteral("ana"));
+        f.workspace.people().befriend(QStringLiteral("ana"));
         end(QStringLiteral("friends.error"), QStringLiteral("Kodosi did not get your OK in time."), true);
         QVERIFY(f.workspace.error().isEmpty());
-        f.workspace.people().request(QStringLiteral("ben"));
+        f.workspace.people().befriend(QStringLiteral("ben"));
         end(QStringLiteral("friends.error"), QStringLiteral("No one has this username."), false);
         QCOMPARE(f.workspace.error(), QStringLiteral("No one has this username."));
     }

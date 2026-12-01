@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 129;
+pub const VERSION: u32 = 130;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
@@ -208,8 +208,11 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
-    #[serde(rename = "friends.request.send")]
-    RequestFriend {
+    /// Makes a person a friend, named by user name or by the text of their invite: accepts the
+    /// friend request that they sent this account, or else sends them one. An invite also verifies
+    /// who they are.
+    #[serde(rename = "friends.befriend")]
+    Befriend {
         username: String,
         #[serde(rename = "requestId")]
         request_id: String,
@@ -1443,6 +1446,9 @@ pub enum EventBody {
         /// The rows of the QR code of `text`, with `1` for a dark module, without the quiet zone.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         qr: Option<Vec<String>>,
+        /// What `friends.befriend` did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        befriended: Option<Befriended>,
     },
     #[serde(rename = "friends.error")]
     FriendsError {
@@ -1969,6 +1975,15 @@ pub enum FriendIdentityState {
     Changed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Befriended {
+    /// The person had asked, and is a friend now.
+    Accepted,
+    /// The person has a friend request now.
+    Requested,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FriendRequestEntry {
@@ -2212,13 +2227,27 @@ pub enum WakeProof {
     Blocked,
 }
 
+/// Why a computer of the person is not online, as every app says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Away {
+    /// A wake can reach it now, or is on its way.
+    Asleep,
+    Offline,
+}
+
 /// How one computer of the person wakes, as this device knows it now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputerPower {
     pub device_id: String,
     pub system: ComputerSystem,
-    /// The same as the note says in words, for the sign that an app shows.
+    /// None while the computer is online.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<Away>,
+    /// The sign of a wake from sleep that the apps show, the same as the note says in words. An
+    /// untested wake has a sign only while this device can test it, as the sign is then the key
+    /// that starts the test.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wakes: Option<WakeProof>,
     /// What the person can expect of a wake, or the one setting to change for it.
@@ -2587,7 +2616,7 @@ impl Command {
             Self::RegisterPush { .. } => "push.register",
             Self::UnregisterPush { .. } => "push.unregister",
             Self::RefreshFriends { .. } => "friends.refresh",
-            Self::RequestFriend { .. } => "friends.request.send",
+            Self::Befriend { .. } => "friends.befriend",
             Self::AcceptFriend { .. } => "friends.request.accept",
             Self::RejectFriend { .. } => "friends.request.reject",
             Self::CancelFriend { .. } => "friends.request.cancel",
@@ -2758,7 +2787,7 @@ impl Command {
             | Self::RegisterPush { request_id, .. }
             | Self::UnregisterPush { request_id }
             | Self::RefreshFriends { request_id }
-            | Self::RequestFriend { request_id, .. }
+            | Self::Befriend { request_id, .. }
             | Self::AcceptFriend { request_id, .. }
             | Self::RejectFriend { request_id, .. }
             | Self::CancelFriend { request_id, .. }
@@ -3407,8 +3436,8 @@ impl Command {
             | Self::LinkDevice {
                 code: Some(code), ..
             } => text(code, "code", DEVICE_CODE_BYTES)?,
-            Self::RequestFriend { username, .. } if parse_invite(username).is_some() => {}
-            Self::RequestFriend { username, .. }
+            Self::Befriend { username, .. } if parse_invite(username).is_some() => {}
+            Self::Befriend { username, .. }
             | Self::AcceptFriend { username, .. }
             | Self::RejectFriend { username, .. }
             | Self::CancelFriend { username, .. }
@@ -3840,7 +3869,7 @@ pub(crate) mod tests {
             json!({"type":"devices.recovery.use","requestId":ID,"key":"ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789"}),
             json!({"type":"push.register","requestId":ID,"platform":"apns","token":"0f".repeat(32),"environment":"production"}),
             json!({"type":"push.register","requestId":ID,"platform":"fcm","token":"fcm:token-1"}),
-            json!({"type":"friends.request.send","username":"example","requestId":ID}),
+            json!({"type":"friends.befriend","username":"example","requestId":ID}),
             json!({"type":"friends.block","username":"example","requestId":ID}),
             json!({"type":"friends.unblock","username":"example","requestId":ID}),
             json!({"type":"friends.report","username":"example","note":"Sent spam\nto all of us","requestId":ID}),
@@ -3909,7 +3938,7 @@ pub(crate) mod tests {
         );
         let invite = format!("kodosi:example:{}", "ab".repeat(32));
         values.extend([
-            json!({"type":"friends.request.send","username":invite,"requestId":ID}),
+            json!({"type":"friends.befriend","username":invite,"requestId":ID}),
             json!({"type":"friends.verify","requestId":ID,"username":"example","invite":invite}),
         ]);
         values.extend(["session.close","session.interrupt","session.leave"].into_iter().map(|kind| json!({"type":kind,"requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID})));

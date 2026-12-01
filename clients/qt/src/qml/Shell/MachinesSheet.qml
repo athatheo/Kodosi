@@ -18,8 +18,7 @@ KPopover {
     readonly property bool own: machine.own === true
     readonly property bool settles: machine.online === true && !power.busy
     readonly property string keepAwake: own ? Models.Devices.keepAwake : power.keepAwake || ""
-    // The state of the wake when there is something to show for it: a result, or a test to start.
-    readonly property string wake: power.wakes === "untested" && power.canTest !== true ? "" : power.wakes || ""
+    readonly property string wake: power.wakes || ""
     readonly property var launcher: own ? Models.Launcher : Models.Launcher.of(machine.deviceId || "")
     readonly property var agents: machine.online === true ? launcher.agents.filter(agent => agent.installed === true) : []
     readonly property string asked: opened && machine.online === true ? "asked " + (machine.deviceId || "") : ""
@@ -170,7 +169,7 @@ KPopover {
                                     Layout.preferredWidth: KodosiTheme.scaled(12)
                                     Layout.preferredHeight: KodosiTheme.scaled(12)
                                     visible: row.modelData.online !== true && row.power.busy !== "waking"
-                                    name: row.modelData.asleep === true ? "moon" : "offline"
+                                    name: row.power.away === "asleep" ? "moon" : "offline"
                                     color: KodosiTheme.inkFaint
                                 }
                             }

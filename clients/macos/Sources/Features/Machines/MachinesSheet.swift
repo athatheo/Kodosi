@@ -15,7 +15,7 @@ struct Machine: Identifiable, Equatable {
     let power: ComputerPower?
 
     var asleep: Bool {
-        !online && power?.asleep == true
+        power?.away == .asleep
     }
 
     var symbol: KodosiIcon {
@@ -111,7 +111,7 @@ private struct MachineList: View {
                     .hoverRow(radius: Radius.lg, selected: selected)
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(Text(verbatim: machine.power?.busy?.label ?? machine.power?.kind(online: machine.online) ?? ""))
+                .accessibilityValue(Text(verbatim: machine.power?.busy?.label ?? machine.power?.kind ?? ""))
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("panel.machines.machine.\(machine.id)")
             }
@@ -163,7 +163,7 @@ private struct MachinePage: View {
                 ErrorNote(message: problem).transition(AnyTransition.rise)
             }
             let agents = machine.online ? launcher.installed : []
-            let wakes = machine.power?.shownWake
+            let wakes = machine.power?.wakes
             if keepAwake != nil || wakes != nil || !agents.isEmpty {
                 ListGroup {
                     if let keepAwake {
@@ -249,7 +249,7 @@ private struct MachinePage: View {
             // While no account names this Mac, "This Mac" is already its name.
             return machine.device == nil ? "" : String(localized: "This Mac")
         }
-        return machine.power?.kind(online: machine.online) ?? ""
+        return machine.power?.kind ?? ""
     }
 
     @ContentBuilder

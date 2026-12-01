@@ -5217,7 +5217,7 @@
             "type": "string"
           },
           "type": {
-            "const": "friends.request.send"
+            "const": "friends.befriend"
           },
           "username": {
             "type": "string"
@@ -12988,6 +12988,23 @@
               }
             ]
           },
+          "befriended": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "const": "accepted"
+                  },
+                  {
+                    "const": "requested"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operation": {
             "type": "string"
           },
@@ -18813,6 +18830,23 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "away": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "const": "asleep"
+                        },
+                        {
+                          "const": "offline"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "busy": {
                   "anyOf": [
                     {
@@ -21158,7 +21192,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 129,
+  "protocolVersion": 130,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

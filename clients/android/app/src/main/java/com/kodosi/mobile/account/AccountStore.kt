@@ -25,6 +25,9 @@ data class DeviceRequest(val deviceLabel: String)
 data class ComputerPower(
     val deviceId: String,
     val system: String? = null,
+    /** `asleep` or `offline`, and null while the computer is online. */
+    val away: String? = null,
+    /** The sign of a wake that the page shows: a result, or the key of a test that this device can start now. */
     val wakes: String? = null,
     val note: String? = null,
     val problem: String? = null,
@@ -35,12 +38,6 @@ data class ComputerPower(
     val keepAwake: String = "agents"
 ) {
     val waking: Boolean get() = busy == "waking"
-
-    /** The computer is offline, and a wake can reach it now or is on its way. */
-    val asleep: Boolean get() = canWake || waking
-
-    /** The state of the wake when there is something to show for it: a result, or a test to start. */
-    val shownWake: String? get() = wakes?.takeUnless { it == "untested" && !canTest }
 }
 
 @Serializable
@@ -75,9 +72,8 @@ data class AccountState(
     val machines: List<Device> get() = devices.filter {
         it.deviceId != selfDeviceId && !it.recoveryKey && (it.deviceId in onlineHosts || it.deviceId in power)
     }.sortedWith(byName(Device::label, Device::deviceId))
-    val asleep: List<Device> get() = devices.filter { device ->
-        power[device.deviceId]?.let { it.canWake || it.waking } == true
-    }.sortedWith(byName(Device::label, Device::deviceId))
+    val asleep: List<Device> get() = devices.filter { power[it.deviceId]?.away == "asleep" }
+        .sortedWith(byName(Device::label, Device::deviceId))
 }
 
 internal fun <T> byName(name: (T) -> String, id: (T) -> String): Comparator<T> {
