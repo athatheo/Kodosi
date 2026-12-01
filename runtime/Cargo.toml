@@ -76,7 +76,7 @@ version.workspace = true
 
 [features]
 default = ["host"]
-host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
+host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:rusqlite", "dep:screen", "dep:shared-browser", "dep:tar", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
 ghostty-vt = { path = "crates/ghostty-vt" }
@@ -92,6 +92,7 @@ base64 = { workspace = true }
 bytes = { workspace = true }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 futures-util = { workspace = true }
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"], optional = true }
 noq = { version = "1.5.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 noq-proto = { version = "1.5.0", default-features = false }
 notes = { path = "../notes/crates/notes" }

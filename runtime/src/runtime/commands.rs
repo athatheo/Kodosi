@@ -2083,6 +2083,12 @@ impl Runtime {
                 Err(error) => self.error(&command, &error),
             },
             Completion::ChatMessage { command, .. } => self.error(&command, &Error::Stale),
+            Completion::ChatPicture { commands, file } if current => {
+                self.picture_answered(commands, file);
+            }
+            Completion::ChatPicture { commands, .. } => {
+                self.picture_answered(commands, Err(Error::Stale));
+            }
             Completion::Canvas { command, result } if current => match result {
                 Ok(answer) => {
                     #[cfg(feature = "host")]

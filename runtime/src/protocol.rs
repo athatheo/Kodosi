@@ -3691,6 +3691,7 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
             message_wait(2 * crate::terminal::MOST_MESSAGE_PICTURE_BYTES)
                 + std::time::Duration::from_mins(1)
         }
+        "chat.picture" => message_wait(crate::terminal::TERMINAL_PICTURE_MAX_BYTES),
         _ => std::time::Duration::from_secs(30),
     }
 }

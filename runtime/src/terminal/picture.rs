@@ -4,7 +4,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result, hex::hex, text::Text};
 
+#[cfg(feature = "host")]
+mod kept;
 mod metadata;
+
+#[cfg(feature = "host")]
+pub(crate) use kept::{part as picture_part, read as read_picture};
 
 pub const TERMINAL_PICTURE_MAX_BYTES: usize = 32 * 1024 * 1024;
 /// The pictures of one chat message, and their bytes together.
@@ -94,7 +99,7 @@ pub enum PictureFormat {
 }
 
 impl PictureFormat {
-    fn of(bytes: &[u8]) -> Option<Self> {
+    pub(crate) fn of(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             Some(Self::Png)
         } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
@@ -108,8 +113,7 @@ impl PictureFormat {
         }
     }
 
-    #[cfg(feature = "host")]
-    const fn extension(self) -> &'static str {
+    pub(crate) const fn extension(self) -> &'static str {
         match self {
             Self::Png => "png",
             Self::Jpeg => "jpg",
@@ -161,6 +165,12 @@ impl Picture {
             .and_then(|bare| Self::new(bare.into()))
     }
 
+    /// The picture that an agent reported, as its chat keeps it: without its metadata.
+    #[cfg(feature = "host")]
+    pub(crate) fn reported(bytes: Bytes) -> Result<Self> {
+        Self::bare(bytes, || text!("Kodosi cannot read this picture."))
+    }
+
     /// Reads the picture that a person pastes into a terminal.
     pub(crate) async fn read(path: String) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
@@ -180,6 +190,12 @@ impl Picture {
     #[cfg(feature = "host")]
     pub(crate) fn name(&self) -> String {
         name(&self.digest, self.format)
+    }
+
+    /// Its upright size in pixels, or 0 by 0 when its header does not tell.
+    #[cfg(feature = "host")]
+    pub(crate) fn size(&self) -> (u32, u32) {
+        kept::size_of(&self.bytes).unwrap_or_default()
     }
 
     pub(crate) fn sha256(&self) -> String {
@@ -205,6 +221,41 @@ pub(crate) fn is_picture_name(name: &str) -> bool {
         && matches!(extension, "png" | "jpg" | "gif" | "webp")
 }
 
+/// Whether `file` is there, which it marks as used now, so that a folder of pictures that keeps
+/// within its room lets go of it last.
+pub(crate) fn mark_used(file: &std::path::Path) -> bool {
+    std::fs::File::options()
+        .append(true)
+        .open(file)
+        .and_then(|opened| opened.set_modified(std::time::SystemTime::now()))
+        .is_ok()
+}
+
+/// Lets go of the files in `folders` that were used least lately until they take at most `most`
+/// bytes, but never of `kept`.
+pub(crate) fn keep_within(folders: &[std::path::PathBuf], most: u64, kept: &std::path::Path) {
+    let mut files = folders
+        .iter()
+        .filter_map(|folder| std::fs::read_dir(folder).ok())
+        .flatten()
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let metadata = entry.metadata().ok().filter(std::fs::Metadata::is_file)?;
+            Some((metadata.modified().ok()?, metadata.len(), entry.path()))
+        })
+        .collect::<Vec<_>>();
+    let mut total = files.iter().map(|(_, bytes, _)| bytes).sum::<u64>();
+    files.sort_unstable_by_key(|(modified, ..)| *modified);
+    for (_, bytes, file) in files {
+        if total <= most {
+            return;
+        }
+        if file != kept && std::fs::remove_file(&file).is_ok() {
+            total -= bytes;
+        }
+    }
+}
+
 /// Uses the short space-free IPC directory on Unix so pasted picture paths rarely need quoting.
 #[cfg(feature = "host")]
 pub(crate) fn pictures_root(data_root: &std::path::Path) -> std::path::PathBuf {
@@ -221,6 +272,7 @@ pub(crate) fn save(folder: &std::path::Path, picture: &Picture) -> Result<std::p
     let path = folder.join(picture.name());
     if !path.is_file() {
         kodosi_os::fs::write_private(&path, &picture.bytes)?;
+        kept::keep_within(folder, &path);
     }
     Ok(path)
 }

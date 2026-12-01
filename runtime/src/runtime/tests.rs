@@ -526,6 +526,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
         Runtime {
             pipes: HashMap::new(),
             messages: HashMap::new(),
+            coming: pictures::Coming::new(&PathBuf::from("/nowhere")),
             direct: HashMap::new(),
             #[cfg(feature = "host")]
             services: crate::canvas::CanvasServices::new(

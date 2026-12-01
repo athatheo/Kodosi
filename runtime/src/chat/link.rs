@@ -67,17 +67,19 @@ impl Links {
     pub(crate) async fn serve(root: &Path) -> Self {
         let rooms = Rooms::default();
         let stop = CancellationToken::new();
-        let (addresses, codex) = match listen(root, Arc::clone(&rooms), stop.clone()).await {
-            Ok((addresses, namespace)) => (addresses, CodexAddresses::new(namespace, &stop)),
-            Err(error) => {
-                tracing::warn!(%error, "agents cannot report to the chats of their sessions");
-                (Vec::new(), None)
-            }
-        };
+        let pictures: Arc<Path> = crate::terminal::pictures_root(root).into();
+        let (addresses, codex) =
+            match listen(root, Arc::clone(&rooms), Arc::clone(&pictures), stop.clone()).await {
+                Ok((addresses, namespace)) => (addresses, CodexAddresses::new(namespace, &stop)),
+                Err(error) => {
+                    tracing::warn!(%error, "agents cannot report to the chats of their sessions");
+                    (Vec::new(), None)
+                }
+            };
         Self {
             rooms,
             peers: Arc::new(watch::Sender::new(Peers::default())),
-            pictures: Some(crate::terminal::pictures_root(root).into()),
+            pictures: Some(pictures),
             addresses: addresses.into(),
             codex,
             _served: Arc::new(stop.drop_guard()),
@@ -184,6 +186,7 @@ impl CodexAddresses {
 async fn listen(
     root: &Path,
     rooms: Rooms,
+    pictures: Arc<Path>,
     stop: CancellationToken,
 ) -> std::io::Result<(Variables, Arc<str>)> {
     let root = kodosi_os::fs::canonicalize(root)?;
@@ -200,6 +203,7 @@ async fn listen(
         tokio::spawn(accept(
             listener,
             Arc::clone(&rooms),
+            Arc::clone(&pictures),
             Arc::clone(&slots),
             stop.clone(),
         ));
@@ -233,6 +237,7 @@ fn endpoints(namespace: &str) -> std::io::Result<Vec<(&'static str, kodosi_os::i
 async fn accept(
     mut listener: kodosi_os::ipc::Listener,
     rooms: Rooms,
+    pictures: Arc<Path>,
     slots: Arc<Semaphore>,
     stop: CancellationToken,
 ) {
@@ -250,22 +255,23 @@ async fn accept(
         let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
             continue;
         };
-        let (rooms, stop) = (Arc::clone(&rooms), stop.clone());
+        let (rooms, pictures, stop) = (Arc::clone(&rooms), Arc::clone(&pictures), stop.clone());
         tokio::spawn(async move {
             let _slot = slot;
             tokio::select! {
                 () = stop.cancelled() => {}
-                () = connection(stream, rooms) => {}
+                () = connection(stream, rooms, pictures) => {}
             }
         });
     }
 }
 
-async fn connection(mut stream: kodosi_os::ipc::Stream, rooms: Rooms) {
+async fn connection(mut stream: kodosi_os::ipc::Stream, rooms: Rooms, pictures: Arc<Path>) {
     let peer = stream.peer_pid();
     let mut kept = Vec::new();
     while let Ok(Some(request)) = http::read(&mut stream, &mut kept).await {
-        let Some((status, body)) = respond(&mut stream, &mut kept, &rooms, peer, request).await
+        let Some((status, body)) =
+            respond(&mut stream, &mut kept, &rooms, &pictures, peer, request).await
         else {
             return;
         };
@@ -284,6 +290,7 @@ async fn respond(
     stream: &mut kodosi_os::ipc::Stream,
     kept: &mut Vec<u8>,
     rooms: &Rooms,
+    pictures: &Path,
     peer: Option<u32>,
     request: http::Request,
 ) -> Option<(u16, Option<Value>)> {
@@ -299,13 +306,12 @@ async fn respond(
             .filter(|name| !name.is_empty() && name.len() <= MOST_NAME)
             .map(str::to_owned)
     };
-    let room = name("terminal")
-        .and_then(|session| Uuid::parse_str(&session).ok())
-        .and_then(|session| {
-            let rooms = rooms.lock().unwrap_or_else(PoisonError::into_inner);
-            rooms.get(&session).and_then(mpsc::WeakSender::upgrade)
-        });
-    let (Some(room), Some(link)) = (room, name("link")) else {
+    let session = name("terminal").and_then(|session| Uuid::parse_str(&session).ok());
+    let room = session.and_then(|session| {
+        let rooms = rooms.lock().unwrap_or_else(PoisonError::into_inner);
+        rooms.get(&session).and_then(mpsc::WeakSender::upgrade)
+    });
+    let (Some(session), Some(room), Some(link)) = (session, room, name("link")) else {
         return Some((404, None));
     };
     Some(match request.path.as_str() {
@@ -315,6 +321,15 @@ async fn respond(
             };
             events.truncate(MOST_EVENTS);
             started_with(&mut events, peer);
+            if events.iter().any(super::pictures::carries) {
+                let folder = pictures.join(session.to_string());
+                events = tokio::task::spawn_blocking(move || {
+                    super::pictures::take(&mut events, &folder);
+                    events
+                })
+                .await
+                .unwrap_or_default();
+            }
             let (reply, heard) = oneshot::channel();
             let job = Job::Events {
                 link,

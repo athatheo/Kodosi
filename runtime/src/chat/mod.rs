@@ -27,6 +27,8 @@ mod link;
 #[cfg(feature = "host")]
 mod mention;
 #[cfg(feature = "host")]
+mod pictures;
+#[cfg(feature = "host")]
 mod room;
 #[cfg(feature = "host")]
 mod state;
