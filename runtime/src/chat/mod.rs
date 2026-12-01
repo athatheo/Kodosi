@@ -130,7 +130,7 @@ pub enum ChatFrame {
 
 /// The longer side of the small copy of a picture, which a view shows in place of the picture
 /// until a person opens it.
-pub const SMALL_PICTURE_SIDE: u32 = 512;
+pub const SMALL_PICTURE_SIDE: u32 = 640;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

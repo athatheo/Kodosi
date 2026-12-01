@@ -1223,7 +1223,10 @@ async fn a_viewer_gets_a_picture_of_the_chat_part_by_part_and_a_small_copy_of_a_
     let (total, small) = part(&picture.name(), true, 0).await;
     assert_eq!(total, small.len() as u64);
     let small = image::load_from_memory(&small).expect("a small copy");
-    assert_eq!((small.width(), small.height()), (512, 256));
+    assert_eq!(
+        (small.width(), small.height()),
+        (SMALL_PICTURE_SIDE, SMALL_PICTURE_SIDE / 2)
+    );
 
     let (total, nothing) = part("picture-0000000000000000.png", false, 0).await;
     assert_eq!(

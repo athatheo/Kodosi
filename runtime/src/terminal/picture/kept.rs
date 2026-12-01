@@ -66,7 +66,11 @@ pub(crate) fn small_copy(bytes: &[u8], side: u32) -> Result<Vec<u8>> {
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut picture = DynamicImage::from_decoder(decoder).map_err(|error| unreadable(&error))?;
     picture.apply_orientation(orientation);
-    let small = picture.resize(side, side, FilterType::Triangle);
+    let small = if picture.width().max(picture.height()) > side {
+        picture.resize(side, side, FilterType::Triangle)
+    } else {
+        picture
+    };
     let mut copy = Cursor::new(Vec::new());
     let see_through =
         small.color().has_alpha() && small.to_rgba8().pixels().any(|pixel| pixel.0[3] < u8::MAX);
@@ -92,7 +96,9 @@ fn small_file(folder: &Path, name: &str, side: u32) -> Result<PathBuf> {
     }
     let original = folder.join(name);
     let bytes = read(&original)?;
-    if size_of(&bytes).is_some_and(|(width, height)| width.max(height) <= side) {
+    // Some views decode no WebP, so even a small one gets a copy that every view decodes.
+    let everywhere = super::PictureFormat::of(&bytes) != Some(super::PictureFormat::Webp);
+    if everywhere && size_of(&bytes).is_some_and(|(width, height)| width.max(height) <= side) {
         return Ok(original);
     }
     let _making = MAKING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -234,6 +240,25 @@ mod tests {
             small_file(&folder, "picture-2a1b2c3d4e5f6a7b.png", 512),
             Err(Error::NotFound)
         ));
+    }
+
+    #[test]
+    fn a_small_webp_gets_a_copy_that_every_view_decodes() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let folder = kodosi_os::fs::canonicalize(folder.path()).expect("its path");
+        let mut webp = Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(120, 80, image::Rgba([40, 90, 200, 255]))
+            .write_to(&mut webp, ImageFormat::WebP)
+            .expect("a WebP");
+        std::fs::write(
+            folder.join("picture-3a1b2c3d4e5f6a7b.webp"),
+            webp.into_inner(),
+        )
+        .expect("saved");
+        let copy = small_file(&folder, "picture-3a1b2c3d4e5f6a7b.webp", 512).expect("a copy");
+        let bytes = std::fs::read(&copy).expect("the copy");
+        assert!(bytes.starts_with(&[0xff, 0xd8, 0xff]), "a JPEG");
+        assert_eq!(size_of(&bytes), Some((120, 80)), "never larger than it is");
     }
 
     #[test]
