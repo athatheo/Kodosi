@@ -7275,12 +7275,13 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     }
 }
 
-fn notes_frames(events: &mut broadcast::Receiver<Event>) -> Vec<Value> {
-    std::iter::from_fn(|| events.try_recv().ok())
-        .filter_map(|event| match event.event {
-            crate::EventBody::NotesFrame { frame } => serde_json::from_str(&frame).ok(),
-            _ => None,
-        })
+/// The next messages of the notebook for its views, which the runtime's loop would send.
+async fn notes_frames(runtime: &mut Runtime) -> Vec<Value> {
+    timeout(Duration::from_secs(20), runtime.notes.said())
+        .await
+        .unwrap()
+        .iter()
+        .map(|frame| serde_json::from_str(frame).unwrap())
         .collect()
 }
 
@@ -7302,7 +7303,6 @@ fn notes_send(message: &Value) -> Command {
 #[tokio::test]
 async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_in() {
     let (mut runtime, _root) = registry_fixture();
-    let mut events = runtime.events.subscribe();
     let client = Uuid::now_v7();
     let send = |runtime: &mut Runtime, message: &Value| {
         let send = as_client(runtime, notes_send(message));
@@ -7321,15 +7321,16 @@ async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_i
     let write = json!({"type": "edit", "view": "view", "leaf": "day:2026-11-28", "seq": 1, "base": 1,
         "text": "Finish the total"});
     send(&mut runtime, &open);
-    assert_eq!(notes_frames(&mut events), Vec::<Value>::new());
+    assert!(runtime.notes.said().now_or_never().is_none());
 
     let (ana, ben) = (Uuid::now_v7(), Uuid::now_v7());
     sign_in(&mut runtime, ana);
     send(&mut runtime, &open);
-    assert_eq!(notes_frames(&mut events)[0]["leaves"], json!([]));
+    assert_eq!(notes_frames(&mut runtime).await[0]["leaves"], json!([]));
     send(&mut runtime, &write);
     assert_eq!(
-        notes_frames(&mut events)
+        notes_frames(&mut runtime)
+            .await
             .iter()
             .map(|answer| answer["type"].as_str().unwrap())
             .collect::<Vec<_>>(),
@@ -7343,17 +7344,17 @@ async fn the_views_of_the_notes_get_the_notebook_of_the_account_that_is_signed_i
             "projects": [{"id": Uuid::now_v7(), "name": "Launch", "ownerUserId": ana}]}),
     });
     assert_eq!(
-        notes_frames(&mut events),
+        notes_frames(&mut runtime).await,
         [json!({"type": "suggestions", "names": ["Launch"]})]
     );
 
     sign_in(&mut runtime, ben);
     send(&mut runtime, &open);
-    assert_eq!(notes_frames(&mut events)[0]["leaves"], json!([]));
+    assert_eq!(notes_frames(&mut runtime).await[0]["leaves"], json!([]));
     sign_in(&mut runtime, ana);
     send(&mut runtime, &open);
     assert_eq!(
-        notes_frames(&mut events)[0]["leaves"][0]["body"]["text"],
+        notes_frames(&mut runtime).await[0]["leaves"][0]["body"]["text"],
         "Finish the total"
     );
 }
