@@ -16,7 +16,7 @@ const ICONS = {
   ],
 } as const;
 
-export type IconName = keyof typeof ICONS;
+type IconName = keyof typeof ICONS;
 
 export function make<K extends keyof HTMLElementTagNameMap>(
   tag: K,

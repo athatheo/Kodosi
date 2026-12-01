@@ -12,7 +12,7 @@ import { Margin } from "./margin";
 import { DAYS, Tabs } from "./tabs";
 import { Week } from "./week";
 
-export interface Host {
+interface Host {
   /** Dismisses the page. */
   close(): void;
   copy(text: string): Promise<void>;

@@ -10,7 +10,7 @@ use std::{
 };
 
 use crate::{
-    body::{self, Body, OPEN},
+    body::{Body, OPEN},
     book::{self, PAGES, PageEntry, Unit},
     contract::{LeafState, ToNotes, ToView},
     date, merge,
@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Maximum size of one encoded unit, so that it fits in what the devices exchange.
-pub const MOST_UNIT_BYTES: usize = 30 * 1024;
+const MOST_UNIT_BYTES: usize = 30 * 1024;
 const MOST_PAGES: usize = 64;
 /// Longer names are truncated, so that the page list always fits in its unit.
 const MOST_NAME_CHARS: usize = 80;
@@ -39,9 +39,6 @@ struct Edit {
     text: String,
     ink: Option<BTreeMap<String, crate::Ink>>,
 }
-
-/// One JSON message for the views.
-pub type Frame = String;
 
 /// A unit to send to the other devices, as the replacement for version `expected`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,7 +81,7 @@ impl Notes {
     }
 
     /// Handles a message from a view and returns the resulting messages for the views.
-    pub fn frame(&mut self, frame: &str) -> io::Result<Vec<Frame>> {
+    pub fn frame(&mut self, frame: &str) -> io::Result<Vec<String>> {
         let Ok(message) = serde_json::from_str::<ToNotes>(frame) else {
             return Ok(Vec::new());
         };
@@ -153,7 +150,7 @@ impl Notes {
     }
 
     /// Sets the names that the views suggest for a new page.
-    pub fn suggest(&mut self, mut names: Vec<String>) -> Vec<Frame> {
+    pub fn suggest(&mut self, mut names: Vec<String>) -> Vec<String> {
         names.truncate(MOST_SUGGESTIONS);
         if names == self.suggestions {
             return Vec::new();
@@ -249,7 +246,7 @@ impl Notes {
     /// Applies a unit as the other devices have it. A version no newer than the one this device
     /// knows is ignored, so a duplicate or late delivery is harmless. A version that is one of
     /// this device's own pushes counts as accepted: what the person wrote after it stays as it is.
-    pub fn fetched(&mut self, unit: &str, version: u64, bytes: &[u8]) -> io::Result<Vec<Frame>> {
+    pub fn fetched(&mut self, unit: &str, version: u64, bytes: &[u8]) -> io::Result<Vec<String>> {
         let Some(blank) = Unit::blank(unit) else {
             return Ok(Vec::new());
         };
@@ -311,7 +308,7 @@ impl Notes {
             .map(|(name, replica)| (name.as_str(), replica.version))
     }
 
-    fn said(&self, out: &[ToView]) -> Vec<Frame> {
+    fn said(&self, out: &[ToView]) -> Vec<String> {
         if self.views.is_empty() {
             return Vec::new();
         }
@@ -627,7 +624,8 @@ impl Notes {
         let leaf = format!("day:{today}");
         let mut body = self.body(&leaf);
         let mut lines: Vec<String> = body.lines().into_iter().map(str::to_owned).collect();
-        carried.retain(|task| !lines.contains(task));
+        let mut kept: BTreeSet<String> = lines.iter().cloned().collect();
+        carried.retain(|task| kept.insert(task.clone()));
         if lines.is_empty() {
             lines.push(String::new());
         }
@@ -698,22 +696,6 @@ impl Notes {
     }
 }
 
-/// Renders a body as plain text for an agent or a person reading it outside the app. Each drawing
-/// becomes a placeholder word, since a line of text cannot show it.
-pub fn plain(body: &Body) -> String {
-    body.lines()
-        .into_iter()
-        .map(|line| {
-            if body::drawing(line).is_some() {
-                "[drawing]"
-            } else {
-                line
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -728,7 +710,7 @@ mod tests {
         )
     }
 
-    fn said(frames: &[Frame]) -> Vec<ToView> {
+    fn said(frames: &[String]) -> Vec<ToView> {
         frames
             .iter()
             .map(|frame| serde_json::from_str(frame).unwrap())
@@ -867,6 +849,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();
         open(&mut notes, "v", "2026-11-27");
+        edit(&mut notes, "v", "day:2026-11-26", 1, "[ ] Thank Leo");
         edit(
             &mut notes,
             "v",
@@ -879,6 +862,7 @@ mod tests {
             text(&notes, "day:2026-11-27"),
             "Write up the launch\n[x] Write it"
         );
+        assert_eq!(text(&notes, "day:2026-11-26"), "");
         assert_eq!(text(&notes, "day:2026-11-30"), "\n[ ] Thank Leo");
         assert!(matches!(&book[0], ToView::Book { .. }));
         open(&mut notes, "v", "2026-11-30");

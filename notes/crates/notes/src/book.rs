@@ -2,7 +2,7 @@
 //! one page, or the days of one week.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{Read, Write},
 };
 
@@ -83,7 +83,8 @@ impl Unit {
             (Self::Week { days: base }, Self::Week { days: mine }, Self::Week { days: theirs }) => {
                 let blank = Body::default();
                 let mut days = BTreeMap::new();
-                for day in mine.keys().chain(theirs.keys()) {
+                let all: BTreeSet<&String> = mine.keys().chain(theirs.keys()).collect();
+                for day in all {
                     let of =
                         |days: &BTreeMap<String, Body>| days.get(day).unwrap_or(&blank).clone();
                     let body = merge::body(&of(base), &of(mine), &of(theirs));

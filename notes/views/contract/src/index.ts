@@ -1,5 +1,4 @@
 export type { Body } from "./generated/Body";
-export { CONTRACT } from "./generated/CONTRACT";
 export type { Ink } from "./generated/Ink";
 export type { Kind } from "./generated/Kind";
 export type { LeafState } from "./generated/LeafState";
