@@ -7,9 +7,11 @@ struct AgentProse: View {
     @Environment(\.proseShown) private var shown
     let text: String
     let live: Bool
+    @State private var reading = ProseReading()
 
     var body: some View {
-        let blocks = ProseBlock.blocks(of: text, folder: folder, shown: shown)
+        let words = ProseReading.Words(text: text, folder: folder, shown: shown)
+        let blocks = reading.blocks(of: words)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(blocks.indices, id: \.self) { index in
                 ProseRow(
@@ -23,6 +25,46 @@ struct AgentProse: View {
             }
         }
         .animation(theme.motion.fade, value: live)
+        .task(id: words) { await reading.read(words) }
+    }
+}
+
+/// The blocks of the words that a view shows, read once and not each time that the view draws.
+/// Long words that change, as an answer that streams, read again off the main thread, and the
+/// blocks of their last reading show meanwhile.
+@MainActor @Observable
+final class ProseReading {
+    struct Words: Equatable, Sendable {
+        let text: String
+        let folder: String?
+        let shown: [String]
+    }
+
+    private static let long = 4096
+
+    @ObservationIgnored private var last: (words: Words, blocks: [ProseBlock])?
+    private var readings = 0
+
+    func blocks(of words: Words) -> [ProseBlock] {
+        _ = readings
+        if let last, last.words == words || words.text.utf8.count > Self.long {
+            return last.blocks
+        }
+        let blocks = Self.blocksOf(words)
+        last = (words, blocks)
+        return blocks
+    }
+
+    func read(_ words: Words) async {
+        guard last?.words != words else { return }
+        let blocks = await Task.detached(priority: .userInitiated) { Self.blocksOf(words) }.value
+        guard !Task.isCancelled else { return }
+        last = (words, blocks)
+        readings += 1
+    }
+
+    private nonisolated static func blocksOf(_ words: Words) -> [ProseBlock] {
+        ProseBlock.blocks(of: words.text, folder: words.folder, shown: words.shown)
     }
 }
 

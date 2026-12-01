@@ -358,14 +358,15 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_log(JNIEnv *
     return result;
 }
 
-#define MOST_JSON_INPUTS 3
+#define MOST_INPUTS 3
 
-typedef int64_t (*json_call)(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity);
+typedef int64_t (*written_call)(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity);
 
-// Gives the inputs to a runtime function that writes JSON, with a larger buffer when the first one is too small.
-static jbyteArray call_json(JNIEnv *env, json_call call, const jbyteArray *arrays, int count) {
-    jbyte *inputs[MOST_JSON_INPUTS] = {NULL};
-    jsize lengths[MOST_JSON_INPUTS] = {0};
+// Gives the inputs to a runtime function that writes its answer into a buffer of `expected` bytes or more. The function
+// runs again only when its answer needs a larger one, as reading words again costs as much as the first time.
+static jbyteArray call_written(JNIEnv *env, written_call call, const jbyteArray *arrays, int count, int64_t expected) {
+    jbyte *inputs[MOST_INPUTS] = {NULL};
+    jsize lengths[MOST_INPUTS] = {0};
     bool held = true;
     for (int at = 0; at < count; at++) {
         lengths[at] = (*env)->GetArrayLength(env, arrays[at]);
@@ -375,21 +376,31 @@ static jbyteArray call_json(JNIEnv *env, json_call call, const jbyteArray *array
     jbyteArray result = NULL;
     if (held) {
         uint8_t start[4096];
-        uint8_t *json = start;
+        uint8_t *out = start;
         int64_t capacity = (int64_t)sizeof start;
-        int64_t length = call((const jbyte *const *)inputs, lengths, json, (uintptr_t)capacity);
-        if (length > capacity && length <= INT32_MAX) {
-            json = malloc((size_t)length);
-            capacity = json == NULL ? 0 : length;
-            if (json != NULL) {
-                length = call((const jbyte *const *)inputs, lengths, json, (uintptr_t)capacity);
+        if (expected > capacity && expected <= INT32_MAX) {
+            uint8_t *larger = malloc((size_t)expected);
+            if (larger != NULL) {
+                out = larger;
+                capacity = expected;
             }
         }
-        if (json != NULL && length >= 0 && length <= capacity) {
-            result = byte_array(env, json, (uintptr_t)length);
+        int64_t length = call((const jbyte *const *)inputs, lengths, out, (uintptr_t)capacity);
+        if (length > capacity && length <= INT32_MAX) {
+            if (out != start) {
+                free(out);
+            }
+            out = malloc((size_t)length);
+            capacity = out == NULL ? 0 : length;
+            if (out != NULL) {
+                length = call((const jbyte *const *)inputs, lengths, out, (uintptr_t)capacity);
+            }
         }
-        if (json != start) {
-            free(json);
+        if (out != NULL && length >= 0 && length <= capacity) {
+            result = byte_array(env, out, (uintptr_t)length);
+        }
+        if (out != start) {
+            free(out);
         }
     }
     for (int at = 0; at < count; at++) {
@@ -415,15 +426,19 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_linkDe
                                                                                        jbyteArray computer) {
     (void)type;
     const jbyteArray arrays[] = {link, computer};
-    return call_json(env, link_decision, arrays, 2);
+    return call_written(env, link_decision, arrays, 2, 0);
 }
+
+// The blocks of an agent's words take about twice the bytes of the words, and far more only for hostile words.
+#define PROSE_BYTES_PER_WORD_BYTE 4
 
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(JNIEnv *env, jclass type,
                                                                                 jbyteArray text, jbyteArray folder,
                                                                                 jbyteArray shown) {
     (void)type;
     const jbyteArray arrays[] = {text, folder, shown};
-    return call_json(env, prose, arrays, 3);
+    int64_t expected = (int64_t)(*env)->GetArrayLength(env, text) * PROSE_BYTES_PER_WORD_BYTE;
+    return call_written(env, prose, arrays, 3, expected);
 }
 
 typedef int32_t (*terminal_call)(void *, const char *, const char *, uint64_t);

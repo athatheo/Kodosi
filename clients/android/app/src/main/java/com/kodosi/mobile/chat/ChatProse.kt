@@ -21,7 +21,9 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -65,6 +67,8 @@ import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.appendRun
 import java.net.URI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -189,9 +193,7 @@ internal val LocalProseShown = staticCompositionLocalOf<List<String>> { emptyLis
 
 @Composable
 internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifier) {
-    val folder = LocalProseFolder.current
-    val shown = LocalProseShown.current
-    val blocks = remember(text, folder, shown) { ProseBlock.of(text, folder, shown) }
+    val blocks = rememberBlocks(text, LocalProseFolder.current, LocalProseShown.current)
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
             ProseRow(block, blocks.getOrNull(index - 1), live && index == blocks.lastIndex)
@@ -200,6 +202,22 @@ internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifie
             TypingCursor(Modifier.padding(top = if (blocks.isEmpty()) 0.dp else BlockSpace).size(6.dp, 14.dp))
         }
     }
+}
+
+/**
+ * The blocks of an agent's words. The first words read at once, and words that change, as an answer that streams, read
+ * again off the main thread while the blocks of their last reading stay.
+ */
+@Composable
+private fun rememberBlocks(text: String, folder: String?, shown: List<String>): List<ProseBlock> {
+    val words = Triple(text, folder, shown)
+    var read by remember { mutableStateOf(words to ProseBlock.of(text, folder, shown)) }
+    LaunchedEffect(words) {
+        if (read.first != words) {
+            read = words to withContext(Dispatchers.Default) { ProseBlock.of(text, folder, shown) }
+        }
+    }
+    return read.second
 }
 
 /** A heading starts a part, the items of a list stay together, and other blocks stand apart. */
