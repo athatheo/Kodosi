@@ -23,7 +23,8 @@
     "docx",
     "words",
     "peers",
-    "plain"
+    "plain",
+    "vite.config.ts"
   ],
   "exclude": ["**/dist", "**/node_modules"]
 }
