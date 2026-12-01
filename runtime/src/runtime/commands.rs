@@ -1985,8 +1985,8 @@ impl Runtime {
                 command,
                 pipe,
                 frame,
-            } if current => match frame.and_then(|frame| self.send_frame(pipe, frame)) {
-                Ok(()) => self.result(&command),
+            } if current => match frame {
+                Ok(frame) => self.deliver_message(command, pipe, frame),
                 Err(error) => self.error(&command, &error),
             },
             Completion::ChatMessage { command, .. } => self.error(&command, &Error::Stale),

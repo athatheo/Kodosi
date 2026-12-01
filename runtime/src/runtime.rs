@@ -1331,6 +1331,8 @@ struct Runtime {
     creating: HashMap<Uuid, Command>,
     listed: HashMap<Uuid, RemoteSession>,
     pipes: HashMap<Uuid, pipes::Kept>,
+    /// The messages on their way to the chats of the pipes, by their requests.
+    messages: HashMap<String, pipes::Unanswered>,
     direct: HashMap<Uuid, mpsc::Sender<Event>>,
     remotes: HashMap<Uuid, SessionEntry>,
     starting: HashMap<Uuid, Starting>,
@@ -1483,6 +1485,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let runtime = Runtime {
         host: cfg!(feature = "host").then_some(config.host),
         pipes: HashMap::new(),
+        messages: HashMap::new(),
         direct: HashMap::new(),
         #[cfg(feature = "host")]
         services: crate::canvas::CanvasServices::new(
@@ -2169,6 +2172,7 @@ impl Runtime {
         self.expire_approvals();
         self.advance_lane();
         self.keep_pipes();
+        self.expire_messages();
         if tokio::time::Instant::now() >= self.next_reconnects {
             self.reconnect_views();
         }
@@ -4306,6 +4310,9 @@ impl Runtime {
                 attempt,
                 carried,
             } => self.document_ended(pipe, attempt, carried),
+            SessionChange::ChatSent { pipe, id, refusal } => {
+                self.message_answered(pipe, &id, refusal);
+            }
             SessionChange::RemoteRoute {
                 id,
                 incarnation,

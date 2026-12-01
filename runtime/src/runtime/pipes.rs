@@ -26,6 +26,17 @@ const MOST_WAITING_ACKS: usize = 64;
 /// Grace period before reporting a disconnected pipe to the client.
 const PATIENCE: Duration = Duration::from_millis(1500);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
+/// How long a message waits for the chat of its pipe to say whether it took the message, within
+/// the time that an app waits for an answer.
+const MESSAGE_WAIT: Duration = Duration::from_secs(20);
+
+/// A message on its way through a chat's pipe, which waits for the chat to say whether it took it.
+pub(super) struct Unanswered {
+    command: Command,
+    pipe: Uuid,
+    attempt: Uuid,
+    until: Instant,
+}
 
 /// Client-owned document or browser pipe managed by the runtime. Reopens immediately when its
 /// terminal comes back online, and backs off exponentially when opens fail while online.
@@ -183,6 +194,7 @@ impl Runtime {
         tokio::spawn(
             Delivery {
                 pipe,
+                chat: key == crate::chat::CHAT_PIPE,
                 carrier,
                 scope: self.scope.clone(),
                 news: heard,
@@ -280,20 +292,21 @@ impl Runtime {
         else {
             return Err(Error::Invalid("expected a chat message".to_owned()));
         };
-        let id = parse_id(pipe)?;
+        let pipe = parse_id(pipe)?;
         if self
             .pipes
-            .get(&id)
+            .get(&pipe)
             .is_none_or(|kept| kept.key != crate::chat::CHAT_PIPE)
         {
             return Err(Error::NotFound);
         }
         self.job_capacity()?;
         let (text, files, command) = (text.clone(), pictures.clone(), command.clone());
+        let id = command.request_id().to_owned();
         self.spawn(async move {
             let frame = tokio::task::spawn_blocking(move || {
                 crate::terminal::read_message_pictures(&files)
-                    .map(|pictures| crate::chat::ChatRequest::message_frame(text, &pictures))
+                    .map(|pictures| crate::chat::ChatRequest::message_frame(id, text, &pictures))
             })
             .await
             .unwrap_or_else(|error| {
@@ -301,25 +314,88 @@ impl Runtime {
             });
             Completion::ChatMessage {
                 command,
-                pipe: id,
+                pipe,
                 frame,
             }
         });
         Ok(())
     }
 
-    /// Puts a whole frame of the client on its way through `pipe`.
-    pub(super) fn send_frame(&self, pipe: Uuid, frame: Vec<u8>) -> Result<()> {
+    /// Puts the frame of a message on its way through `pipe`. The chat's answer to the message
+    /// answers `command`.
+    pub(super) fn deliver_message(&mut self, command: Command, pipe: Uuid, frame: Vec<u8>) {
         let Some(Kept {
-            state: State::Open { sender, .. },
+            state: State::Open {
+                sender, attempt, ..
+            },
             ..
         }) = self.pipes.get(&pipe)
         else {
-            return Err(Error::Text(text!(
-                "The message did not go out. Send it again."
-            )));
+            self.error(
+                &command,
+                &Error::Text(text!("The message did not go out. Send it again.")),
+            );
+            return;
         };
-        sender.try_send(frame).map_err(|_| Error::Busy)
+        if sender.try_send(frame).is_err() {
+            self.error(&command, &Error::Busy);
+            return;
+        }
+        let attempt = *attempt;
+        self.messages.insert(
+            command.request_id().to_owned(),
+            Unanswered {
+                command,
+                pipe,
+                attempt,
+                until: Instant::now() + MESSAGE_WAIT,
+            },
+        );
+    }
+
+    /// The chat of `pipe` took the message `id`, or did not for `refusal`.
+    pub(super) fn message_answered(&mut self, pipe: Uuid, id: &str, refusal: Option<Text>) {
+        if self
+            .messages
+            .get(id)
+            .is_none_or(|message| message.pipe != pipe)
+        {
+            return;
+        }
+        let Some(message) = self.messages.remove(id) else {
+            return;
+        };
+        match refusal {
+            None => self.result(&message.command),
+            Some(refusal) => self.error(&message.command, &Error::Text(refusal)),
+        }
+    }
+
+    /// A message whose pipe broke, or whose chat said nothing in time, may or may not have arrived.
+    pub(super) fn expire_messages(&mut self) {
+        let now = Instant::now();
+        let lost = self
+            .messages
+            .iter()
+            .filter(|(_, message)| {
+                message.until <= now
+                    || !self
+                        .pipes
+                        .get(&message.pipe)
+                        .is_some_and(|kept| kept.carries(message.attempt))
+            })
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>();
+        for id in lost {
+            if let Some(message) = self.messages.remove(&id) {
+                self.error(
+                    &message.command,
+                    &Error::Text(text!(
+                        "Kodosi does not know whether the message arrived. Look at the chat before you send it again."
+                    )),
+                );
+            }
+        }
     }
 
     pub(super) fn watch_video(&mut self, pipe: Uuid, reply: oneshot::Sender<Result<VideoWatch>>) {
@@ -515,6 +591,7 @@ impl Runtime {
                 } => Some(at),
                 _ => None,
             })
+            .chain(self.messages.values().map(|message| message.until))
             .min()
     }
 }
@@ -747,6 +824,8 @@ impl Video {
 /// app that watches it instead, in pipe order too.
 struct Delivery {
     pipe: Uuid,
+    /// The pipe of a terminal's chat, whose answers to messages go to the runtime, not the app.
+    chat: bool,
     carrier: Carrier,
     scope: Scope,
     news: mpsc::UnboundedReceiver<News>,
@@ -869,6 +948,20 @@ impl Delivery {
         if let Some(video) = &mut self.video {
             video.carry(Bytes::from(frame), attempt).await;
             return true;
+        }
+        if self.chat
+            && frame.starts_with(br#"{"sent":"#)
+            && let Ok(crate::chat::ChatFrame::Sent { id, refusal }) = serde_json::from_slice(&frame)
+        {
+            return self
+                .ended
+                .send(SessionChange::ChatSent {
+                    pipe: self.pipe,
+                    id,
+                    refusal,
+                })
+                .await
+                .is_ok();
         }
         let parts = frame.len().div_ceil(crate::canvas::PART_BYTES);
         for (index, part) in frame.chunks(crate::canvas::PART_BYTES).enumerate() {

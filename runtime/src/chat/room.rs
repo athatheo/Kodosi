@@ -9,14 +9,14 @@ use tokio::{
 };
 
 use super::{
-    ChatFrame, ChatPerson, ChatRequest, MOST_MESSAGE,
+    ChatFrame, ChatPerson, ChatRequest, MOST_MESSAGE, MOST_QUEUED,
     agent::{self, Agent, Stop},
     mention::{Message, Peer, Peers},
     state::{Chat, ends_of},
 };
 use crate::{
     canvas::{PIPE_QUEUE, PipeEnds},
-    terminal::{ChatAgent, Picture, message_pictures, save_pictures},
+    terminal::{ChatAgent, Picture, message_pictures, save_pictures, unreadable_picture},
     text::Text,
 };
 
@@ -36,8 +36,9 @@ pub(super) enum Job {
     Request {
         viewer: u64,
         request: ChatRequest,
-        /// The pictures that came with a message, which the room saves once it takes the message.
-        pictures: Vec<Picture>,
+        /// The pictures that came with a message, which the room saves once it takes the message,
+        /// or why the message cannot have them.
+        pictures: Result<Vec<Picture>, Text>,
     },
     Detach {
         viewer: u64,
@@ -425,22 +426,93 @@ impl Room {
         }
     }
 
-    /// Saves the pictures of a message in the terminal's folder only once the chat takes it.
-    async fn request(&mut self, viewer: u64, request: ChatRequest, pictures: Vec<Picture>) {
+    async fn request(
+        &mut self,
+        viewer: u64,
+        request: ChatRequest,
+        pictures: Result<Vec<Picture>, Text>,
+    ) {
+        if let ChatRequest::Send { id, text, .. } = request {
+            let taken = match pictures {
+                Ok(pictures) => self.message(viewer, &text, pictures).await,
+                Err(refusal) => Err(refusal),
+            };
+            self.reply(
+                viewer,
+                &ChatFrame::Sent {
+                    id,
+                    refusal: taken.err(),
+                },
+            );
+            return;
+        }
+        self.act(viewer, request);
+    }
+
+    /// Queues the message of `viewer`, and saves its pictures in the terminal's folder only once
+    /// the chat takes the message.
+    async fn message(
+        &mut self,
+        viewer: u64,
+        text: &str,
+        pictures: Vec<Picture>,
+    ) -> Result<(), Text> {
+        let full = || {
+            text!(
+                "The agent already has {most} messages waiting. Send this one once it has read one.",
+                most = MOST_QUEUED,
+            )
+        };
+        if !self.is_linked() {
+            return Err(text!(
+                "The agent takes no messages now. Send it again once it is back."
+            ));
+        }
+        if self.chat.is_full() {
+            return Err(full());
+        }
         let files = match self.pictures.clone() {
-            Some(folder) if !pictures.is_empty() && self.is_linked() && !self.chat.is_full() => {
+            Some(folder) if !pictures.is_empty() => {
                 tokio::task::spawn_blocking(move || save_pictures(&folder, &pictures))
                     .await
-                    .unwrap_or_default()
+                    .ok()
+                    .flatten()
+                    .ok_or_else(|| {
+                        text!("Kodosi could not keep the pictures of this message. Send it again.")
+                    })?
             }
             _ => Vec::new(),
         };
-        self.act(viewer, request, files);
+        let text = text.trim();
+        if text.is_empty() && files.is_empty() {
+            return Ok(());
+        }
+        let peers = self.peers();
+        let by = self
+            .viewers
+            .get(&viewer)
+            .map(|viewer| viewer.person.clone());
+        let message = Message::naming(ends_of(text, MOST_MESSAGE), &peers);
+        let id = self.chat.queue(message, by, files).ok_or_else(full)?;
+        if let Some(agent) = &mut self.agent {
+            if !agent.takes(text) {
+                self.chat.in_terminal(&id);
+            }
+            agent.retry();
+        }
+        Ok(())
     }
 
-    fn act(&mut self, viewer: u64, request: ChatRequest, files: Vec<String>) {
+    /// Gives `frame` to `viewer` alone.
+    fn reply(&self, viewer: u64, frame: &ChatFrame) {
+        if let Some(viewer) = self.viewers.get(&viewer) {
+            drop(viewer.frames.try_send(encoded(frame)));
+        }
+    }
+
+    fn act(&mut self, viewer: u64, request: ChatRequest) {
         let peers = match &request {
-            ChatRequest::Send { .. } | ChatRequest::HandOff { .. } => self.peers(),
+            ChatRequest::HandOff { .. } => self.peers(),
             _ => Vec::new(),
         };
         let Some(agent) = &mut self.agent else {
@@ -451,19 +523,7 @@ impl Room {
             .get(&viewer)
             .map(|viewer| viewer.person.clone());
         match request {
-            ChatRequest::Send { text, .. } => {
-                let text = text.trim();
-                if (text.is_empty() && files.is_empty()) || !agent.is_linked() {
-                    return;
-                }
-                let message = Message::naming(ends_of(text, MOST_MESSAGE), &peers);
-                if let Some(id) = self.chat.queue(message, by, files) {
-                    if !agent.takes(text) {
-                        self.chat.in_terminal(&id);
-                    }
-                    agent.retry();
-                }
-            }
+            ChatRequest::Send { .. } => {}
             ChatRequest::HandOff { terminal } => {
                 let Some(peer) = peers.iter().find(|peer| peer.shown.terminal == terminal) else {
                     return;
@@ -618,11 +678,11 @@ fn encoded(frame: &ChatFrame) -> Vec<u8> {
 }
 
 /// The request of a frame without the bytes of its pictures, and its pictures as a message takes
-/// them, or `None` for a frame that is no request of a chat.
-fn read_request(frame: &[u8]) -> Option<(ChatRequest, Vec<Picture>)> {
+/// them or why it cannot have them, or `None` for a frame that is no request of a chat.
+fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Vec<Picture>, Text>)> {
     let request = serde_json::from_slice::<ChatRequest>(frame).ok()?;
-    let ChatRequest::Send { text, pictures } = request else {
-        return Some((request, Vec::new()));
+    let ChatRequest::Send { id, text, pictures } = request else {
+        return Some((request, Ok(Vec::new())));
     };
     let pictures = pictures
         .iter()
@@ -630,23 +690,16 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Vec<Picture>)> {
             base64::engine::general_purpose::STANDARD
                 .decode(data)
                 .map(Bytes::from)
-                .map_err(|error| error.to_string())
         })
         .collect::<Result<Vec<_>, _>>()
-        .and_then(|pictures| message_pictures(pictures).map_err(|error| error.to_string()));
-    match pictures {
-        Ok(pictures) => Some((
-            ChatRequest::Send {
-                text,
-                pictures: Vec::new(),
-            },
-            pictures,
-        )),
-        Err(error) => {
-            tracing::warn!(%error, "a chat message came with pictures that it does not take");
-            None
-        }
-    }
+        .map_err(|_| unreadable_picture())
+        .and_then(|pictures| message_pictures(pictures).map_err(|error| error.text()));
+    let request = ChatRequest::Send {
+        id,
+        text,
+        pictures: Vec::new(),
+    };
+    Some((request, pictures))
 }
 
 /// Whether the agents of `peers` changed; a room without them never hears of a change.

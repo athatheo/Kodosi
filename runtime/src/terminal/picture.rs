@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result, hex::hex, text::Text};
 
+mod metadata;
+
 pub const TERMINAL_PICTURE_MAX_BYTES: usize = 32 * 1024 * 1024;
 /// The pictures of one chat message, and their bytes together.
 pub const MOST_MESSAGE_PICTURES: usize = 8;
@@ -14,19 +16,23 @@ pub const MOST_PICTURE_SIDE: u32 = 2048;
 pub const MOST_KEPT_PICTURE_BYTES: u64 = 3 * 1024 * 1024;
 /// Out of 100, for a picture that an app encodes again as a JPEG.
 pub const PICTURE_QUALITY: u8 = 80;
+/// Enough of a picture's first bytes to reach its pixels past the metadata before them.
+pub const PICTURE_HEAD_BYTES: usize = 64 * 1024;
 const _: () = assert!(
     MOST_MESSAGE_PICTURES as u64 * MOST_KEPT_PICTURE_BYTES < MOST_MESSAGE_PICTURE_BYTES as u64
 );
 
 /// The longest side at which an app encodes a picture again before it goes to an agent.
 ///
-/// `None` when the picture goes as it is. `head` holds the picture's first bytes, `width` and
-/// `height` its pixels, or 0 when the app cannot read them, and `bytes` its size. The app encodes
-/// it upright, without the metadata of the original such as where a photo was taken, as a JPEG of
-/// `PICTURE_QUALITY`, or as a PNG when it has transparent parts.
+/// `None` when the picture goes as it is, which the runtime then sends without its metadata.
+/// `head` holds the picture's first bytes, up to `PICTURE_HEAD_BYTES`, `width` and `height` its
+/// pixels, or 0 when the app cannot read them, and `bytes` its size. A picture that its EXIF turns
+/// to show it upright goes encoded again. The app encodes it upright, without the metadata
+/// of the original such as where a photo was taken, as a JPEG of `PICTURE_QUALITY`, or as a PNG
+/// when it has transparent pixels, and smaller until it holds at most `MOST_KEPT_PICTURE_BYTES`.
 pub fn picture_side(head: &[u8], width: u32, height: u32, bytes: u64) -> Option<u32> {
     let side = width.max(height);
-    let kept = PictureFormat::of(head).is_some()
+    let kept = PictureFormat::of(head).is_some_and(|format| !metadata::may_turn(head, format))
         && side <= MOST_PICTURE_SIDE
         && bytes <= MOST_KEPT_PICTURE_BYTES;
     (!kept).then(|| match side {
@@ -43,14 +49,26 @@ pub(crate) fn too_many_pictures() -> Text {
     )
 }
 
-/// The pictures of one chat message, as a message takes them.
+pub(crate) fn unreadable_picture() -> Text {
+    text!("Kodosi cannot read a picture of this message. Add it again.")
+}
+
+/// The pictures of one chat message, as a message takes them: without their metadata.
 pub(crate) fn message_pictures(pictures: Vec<Bytes>) -> Result<Vec<Picture>> {
     if pictures.len() > MOST_MESSAGE_PICTURES
         || pictures.iter().map(Bytes::len).sum::<usize>() > MOST_MESSAGE_PICTURE_BYTES
     {
         return Err(Error::Text(too_many_pictures()));
     }
-    pictures.into_iter().map(Picture::new).collect()
+    pictures
+        .into_iter()
+        .map(|bytes| {
+            let picture = Picture::new(bytes)?;
+            metadata::without_metadata(&picture.bytes, picture.format)
+                .ok_or_else(|| Error::Text(unreadable_picture()))
+                .and_then(|bare| Picture::new(bare.into()))
+        })
+        .collect()
 }
 
 /// Reads the pictures of one chat message from their files on this computer.
@@ -62,11 +80,7 @@ pub(crate) fn read_message_pictures(files: &[String]) -> Result<Vec<Picture>> {
         let mut bytes = Vec::new();
         std::fs::File::open(file)
             .and_then(|file| file.take(left as u64 + 1).read_to_end(&mut bytes))
-            .map_err(|_| {
-                Error::Text(text!(
-                    "Kodosi cannot read a picture of this message. Add it again."
-                ))
-            })?;
+            .map_err(|_| Error::Text(unreadable_picture()))?;
         left = left
             .checked_sub(bytes.len())
             .ok_or_else(|| Error::Text(too_many_pictures()))?;
@@ -191,12 +205,12 @@ pub(crate) fn save(folder: &std::path::Path, picture: &Picture) -> Result<std::p
     Ok(path)
 }
 
-/// Saves each picture in `folder`, and gives the files that hold the pictures that it saved.
+/// Saves each picture in `folder` and gives their files, or `None` when one was not saved.
 #[cfg(feature = "host")]
-pub(crate) fn save_all(folder: &std::path::Path, pictures: &[Picture]) -> Vec<String> {
+pub(crate) fn save_all(folder: &std::path::Path, pictures: &[Picture]) -> Option<Vec<String>> {
     pictures
         .iter()
-        .filter_map(|picture| {
+        .map(|picture| {
             match save(folder, picture).map(|path| path.into_os_string().into_string()) {
                 Ok(Ok(file)) => Some(file),
                 Ok(Err(_)) => {
@@ -243,14 +257,21 @@ mod tests {
         assert!(Picture::new(Bytes::from(vec![0xff; TERMINAL_PICTURE_MAX_BYTES + 1])).is_err());
     }
 
+    /// A photo on its side, with EXIF that turns it upright and says where it was taken.
+    const PHOTO: &[u8] = include_bytes!("fixtures/photo.jpg");
+    /// A photo with where it was taken in its XMP only.
+    const EXPORTED: &[u8] = include_bytes!("fixtures/exported.jpg");
+    /// A picture with EXIF that says where it was taken.
+    const LOCATED: &[u8] = include_bytes!("fixtures/located.png");
+    /// A picture with where it was taken in its XMP only.
+    const SCREENSHOT: &[u8] = include_bytes!("fixtures/screenshot.png");
+
     #[test]
     fn a_picture_goes_as_it_is_only_in_a_format_and_a_size_that_every_agent_reads() {
-        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
-        let jpeg = b"\xff\xd8\xff\xe1\0\0Exif\0\0";
         let heic = b"\0\0\0\x18ftypheic\0\0";
-        assert_eq!(picture_side(png, 1920, 1080, 900_000), None);
+        assert_eq!(picture_side(SCREENSHOT, 1920, 1080, 900_000), None);
         assert_eq!(
-            picture_side(jpeg, 1536, MOST_PICTURE_SIDE, MOST_KEPT_PICTURE_BYTES),
+            picture_side(EXPORTED, 1536, MOST_PICTURE_SIDE, MOST_KEPT_PICTURE_BYTES),
             None
         );
         assert_eq!(
@@ -263,11 +284,11 @@ mod tests {
             "never larger than it is"
         );
         assert_eq!(
-            picture_side(jpeg, 3024, 4032, 2_500_000),
+            picture_side(EXPORTED, 3024, 4032, 2_500_000),
             Some(MOST_PICTURE_SIDE)
         );
         assert_eq!(
-            picture_side(png, 1600, 1200, MOST_KEPT_PICTURE_BYTES + 1),
+            picture_side(SCREENSHOT, 1600, 1200, MOST_KEPT_PICTURE_BYTES + 1),
             Some(1600)
         );
         let webp = b"RIFF\0\0\0\0WEBPVP8 ";
@@ -277,5 +298,119 @@ mod tests {
             "an app that cannot read a WebP sends it as it is"
         );
         assert_eq!(picture_side(heic, 0, 0, 200_000), Some(MOST_PICTURE_SIDE));
+    }
+
+    #[test]
+    fn a_picture_with_exif_goes_encoded_again_so_that_it_arrives_upright() {
+        for (picture, width, height) in [(PHOTO, 32, 16), (LOCATED, 16, 8)] {
+            assert_eq!(
+                picture_side(picture, width, height, picture.len() as u64),
+                Some(width)
+            );
+        }
+        let webp = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x08\0\0\0";
+        assert_eq!(picture_side(webp, 64, 64, 2_000), Some(64));
+        for (orientation, side) in [(1, None), (8, Some(64))] {
+            let tiff = [
+                &b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0"[..],
+                &[orientation, 0, 0, 0, 0, 0, 0, 0],
+            ]
+            .concat();
+            let mut jpeg = b"\xff\xd8\xff\xe1".to_vec();
+            jpeg.extend_from_slice(&u16::try_from(tiff.len() + 8).unwrap().to_be_bytes());
+            jpeg.extend_from_slice(b"Exif\0\0");
+            jpeg.extend_from_slice(&tiff);
+            jpeg.extend_from_slice(b"\xff\xda\0\x08");
+            assert_eq!(picture_side(&jpeg, 64, 48, 2_000), side, "{orientation}");
+        }
+        assert_eq!(
+            picture_side(&EXPORTED[..100], 32, 16, EXPORTED.len() as u64),
+            Some(32),
+            "a head that ends before the pixels cannot tell"
+        );
+    }
+
+    #[test]
+    fn a_picture_reaches_an_agent_without_where_it_was_taken_and_with_its_pixels() {
+        let pictures = [PHOTO, EXPORTED, LOCATED, SCREENSHOT];
+        let sent = message_pictures(
+            pictures
+                .iter()
+                .map(|&picture| Bytes::from_static(picture))
+                .collect(),
+        )
+        .expect("the pictures");
+        let has =
+            |bytes: &[u8], part: &[u8]| bytes.windows(part.len()).any(|window| window == part);
+        for (picture, sent) in pictures.into_iter().zip(&sent) {
+            for metadata in [&b"Exif\0\0"[..], b"GPSLatitude", b"eXIf", b"iTXt"] {
+                assert!(!has(&sent.bytes, metadata));
+            }
+            let pixels = if sent.format == PictureFormat::Jpeg {
+                let scan = picture
+                    .windows(2)
+                    .rposition(|marker| marker == [0xff, 0xda])
+                    .expect("the pixels");
+                &picture[scan..]
+            } else {
+                let data = picture
+                    .windows(4)
+                    .position(|kind| kind == b"IDAT")
+                    .expect("the pixels")
+                    - 4;
+                let length = u32::from_be_bytes(picture[data..data + 4].try_into().unwrap());
+                &picture[data..data + 12 + length as usize]
+            };
+            assert!(has(&sent.bytes, pixels));
+            assert_eq!(
+                picture_side(&sent.bytes, 32, 16, sent.bytes.len() as u64),
+                None,
+                "nothing in it can turn it"
+            );
+        }
+    }
+
+    #[test]
+    fn a_webp_reaches_an_agent_without_its_exif_and_xmp() {
+        let chunk = |kind: &[u8], data: &[u8]| {
+            let mut chunk = kind.to_vec();
+            chunk.extend_from_slice(&u32::try_from(data.len()).unwrap().to_le_bytes());
+            chunk.extend_from_slice(data);
+            if data.len() % 2 == 1 {
+                chunk.push(0);
+            }
+            chunk
+        };
+        let header = chunk(b"VP8X", &[0x08 | 0x04 | 0x10, 0, 0, 0, 7, 0, 0, 7, 0, 0]);
+        let pixels = chunk(b"VP8L", b"pixels");
+        let body = [
+            header.clone(),
+            pixels.clone(),
+            chunk(b"EXIF", b"GPS here"),
+            chunk(b"XMP ", b"<x:xmpmeta/>"),
+        ]
+        .concat();
+        let mut webp = b"RIFF".to_vec();
+        webp.extend_from_slice(&u32::try_from(body.len() + 4).unwrap().to_le_bytes());
+        webp.extend_from_slice(b"WEBP");
+        webp.extend_from_slice(&body);
+
+        let [sent] =
+            <[Picture; 1]>::try_from(message_pictures(vec![webp.into()]).expect("the picture"))
+                .ok()
+                .expect("one picture");
+
+        let mut flagged = header;
+        flagged[8] = 0x10;
+        let mut expected = b"RIFF".to_vec();
+        expected.extend_from_slice(
+            &u32::try_from(4 + flagged.len() + pixels.len())
+                .unwrap()
+                .to_le_bytes(),
+        );
+        expected.extend_from_slice(b"WEBP");
+        expected.extend_from_slice(&flagged);
+        expected.extend_from_slice(&pixels);
+        assert_eq!(sent.bytes, expected);
     }
 }

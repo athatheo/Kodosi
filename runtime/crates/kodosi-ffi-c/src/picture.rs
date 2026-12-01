@@ -6,10 +6,11 @@ use crate::instance::payload;
 
 /// How an app sends a picture to an agent with a chat message, by the rule of every app.
 ///
-/// `head` holds the picture's first bytes, `width` and `height` its pixels, or 0 when the app cannot
-/// read them, and `length` its bytes. Returns 0 when the picture goes as it is, or else the longest
-/// side in pixels at which the app encodes it again: upright, without the metadata of the original,
-/// as a JPEG of `KODOSI_PICTURE_QUALITY`, or as a PNG when it has transparent parts.
+/// `head` holds the picture's first bytes, up to `KODOSI_PICTURE_HEAD_BYTES`, `width` and `height`
+/// its pixels, or 0 when the app cannot read them, and `length` its bytes. Returns 0 when the
+/// picture goes as it is, or else the longest side in pixels at which the app encodes it again:
+/// upright, without the metadata of the original, as a JPEG of `KODOSI_PICTURE_QUALITY`, or as a
+/// PNG when it has transparent pixels, and smaller until it holds `KODOSI_PICTURE_MAX_BYTES`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_picture_side(
     head: *const u8,

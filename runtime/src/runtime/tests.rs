@@ -524,6 +524,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
     (
         Runtime {
             pipes: HashMap::new(),
+            messages: HashMap::new(),
             direct: HashMap::new(),
             #[cfg(feature = "host")]
             services: crate::canvas::CanvasServices::new(
@@ -1077,6 +1078,101 @@ async fn a_document_opens_again_as_soon_as_its_terminal_runs_again() {
     pipe_opened(&mut requests).await;
     assert_eq!(heard(&mut document).await.event.kind(), "document.opened");
     assert!(back.elapsed() < Duration::from_millis(100));
+}
+
+#[tokio::test]
+async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_what_the_chat_did() {
+    async fn send_message(
+        runtime: &mut Runtime,
+        chat: &OpenDocument,
+        photo: &str,
+        requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>,
+    ) -> String {
+        use base64::Engine as _;
+        let request = Uuid::now_v7().to_string();
+        let send = Command::ChatSend {
+            request_id: request.clone(),
+            pipe: chat.pipe.to_string(),
+            text: "What is on it?".to_owned(),
+            pictures: vec![photo.to_owned()],
+        };
+        runtime.command(
+            &as_client(runtime, send),
+            chat.consumer,
+            chat.lifetime.clone(),
+            Origin::App,
+        );
+        complete_next_job(runtime).await;
+        let Ok(crate::chat::ChatRequest::Send { id, pictures, .. }) =
+            serde_json::from_slice(&pipe_part(requests).await)
+        else {
+            panic!("the message");
+        };
+        assert_eq!(id, request);
+        let photo = base64::engine::general_purpose::STANDARD
+            .decode(&pictures[0])
+            .unwrap();
+        assert!(!photo.windows(6).any(|part| part == b"Exif\0\0"));
+        id
+    }
+    fn sent(id: &str, refusal: Option<crate::text::Text>) -> Vec<u8> {
+        serde_json::to_vec(&crate::chat::ChatFrame::Sent {
+            id: id.to_owned(),
+            refusal,
+        })
+        .unwrap()
+    }
+    async fn answer(events: &mut broadcast::Receiver<Event>, request: &str) -> Value {
+        loop {
+            let event = events.recv().await.unwrap();
+            if event.event.request_id() == Some(request) {
+                let mut event = serde_json::to_value(event).unwrap();
+                crate::text::render(&mut event, crate::text::Language::English);
+                return event;
+            }
+        }
+    }
+    let (mut runtime, root) = registry_fixture();
+    let mut changes = changes_of(&mut runtime);
+    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let (_view, mut requests, _updates) = open_view(&mut runtime, &remote).await;
+    let mut chat = open_pipe(&mut runtime, remote.id, crate::chat::CHAT_PIPE);
+    attempt_finished(&mut runtime).await;
+    let frames = pipe_opened(&mut requests).await;
+    assert_eq!(heard(&mut chat).await.event.kind(), "document.opened");
+    let photo = root.path().join("photo.jpg");
+    std::fs::write(&photo, include_bytes!("../terminal/fixtures/photo.jpg")).unwrap();
+    let photo = photo.to_string_lossy().into_owned();
+    let mut events = runtime.events.subscribe();
+
+    let taken = send_message(&mut runtime, &chat, &photo, &mut requests).await;
+    frames.send(sent(&taken, None)).await.unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    assert_eq!(answer(&mut events, &taken).await["type"], "chat.result");
+
+    let refused = send_message(&mut runtime, &chat, &photo, &mut requests).await;
+    let full = text!("The agent takes no messages now. Send it again once it is back.");
+    frames
+        .send(sent(&refused, Some(full.clone())))
+        .await
+        .unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    let refusal = answer(&mut events, &refused).await;
+    assert_eq!(refusal["type"], "chat.error");
+    assert_eq!(refusal["message"], full.to_string());
+    assert!(
+        chat.events.try_recv().is_err(),
+        "the app hears no frame of the answers"
+    );
+
+    let unanswered = send_message(&mut runtime, &chat, &photo, &mut requests).await;
+    drop(frames);
+    pipe_ended(&mut runtime, &mut changes).await;
+    runtime.expire_messages();
+    assert_eq!(
+        answer(&mut events, &unanswered).await["message"],
+        "Kodosi does not know whether the message arrived. Look at the chat before you send it again."
+    );
 }
 
 #[tokio::test(start_paused = true)]

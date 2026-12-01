@@ -96,6 +96,14 @@ const MOST_CHOICES: usize = 64;
 pub enum ChatFrame {
     Snapshot(Box<ChatSnapshot>),
     Update(ChatUpdate),
+    /// Whether the chat took the message `id` of the viewer that gets this frame, or why not.
+    /// The runtime of the viewer answers the app's `chat.send` with it, so no app gets it.
+    #[serde(rename_all = "camelCase")]
+    Sent {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        refusal: Option<crate::text::Text>,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -710,7 +718,9 @@ pub enum ChatRequest {
     /// so pasted logs keep both the start and the trailing prompt. Each peer that the words name
     /// with `@` gets a line after them that tells the agent who it is and how to message it.
     /// The words may be empty when pictures come with them.
+    /// The chat answers the viewer with `ChatFrame::Sent` of the same `id`.
     Send {
+        id: String,
         text: String,
         /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, up to `MOST_MESSAGE_PICTURES`
         /// of `MOST_MESSAGE_PICTURE_BYTES` together.
@@ -739,10 +749,15 @@ pub enum ChatRequest {
 }
 
 impl ChatRequest {
-    /// A message of `text` with `pictures`, as the pipe of a chat carries it.
-    pub(crate) fn message_frame(text: String, pictures: &[crate::terminal::Picture]) -> Vec<u8> {
+    /// The message `id` of `text` with `pictures`, as the pipe of a chat carries it.
+    pub(crate) fn message_frame(
+        id: String,
+        text: String,
+        pictures: &[crate::terminal::Picture],
+    ) -> Vec<u8> {
         use base64::Engine as _;
         let message = Self::Send {
+            id,
             text,
             pictures: pictures
                 .iter()

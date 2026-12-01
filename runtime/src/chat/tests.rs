@@ -1695,6 +1695,9 @@ async fn chat_that_reaches_timber_elk() -> (
     (chat, peers, viewer)
 }
 
+/// A whole PNG of one pixel, without metadata.
+const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\x0bIDATx\x9cc`\0\x02\0\0\x05\0\x01z^\xab?\0\0\0\0IEND\xaeB`\x82";
+
 async fn send(viewer: &crate::canvas::PipeEnds, request: &ChatRequest) {
     let request = serde_json::to_vec(request).expect("a request");
     viewer.sender.send(request).await.expect("the pipe is open");
@@ -1752,6 +1755,7 @@ async fn an_agent_learns_who_a_message_names_and_the_chat_shows_the_words_alone(
     send(
         &viewer,
         &ChatRequest::Send {
+            id: "m".to_owned(),
             text: words.to_owned(),
             pictures: Vec::new(),
         },
@@ -1794,16 +1798,24 @@ async fn a_picture_of_a_message_reaches_claude_code_as_a_file_and_shows_with_the
         .await
         .expect("the chat opens");
     frame(&mut viewer).await;
-    let png = b"\x89PNG\r\n\x1a\nrest";
     let words = "What is on it?";
     send(
         &viewer,
         &ChatRequest::Send {
+            id: "m".to_owned(),
             text: words.to_owned(),
-            pictures: vec![base64::engine::general_purpose::STANDARD.encode(png)],
+            pictures: vec![base64::engine::general_purpose::STANDARD.encode(PICTURE)],
         },
     )
     .await;
+    assert_eq!(
+        frame(&mut viewer).await,
+        ChatFrame::Sent {
+            id: "m".to_owned(),
+            refusal: None
+        },
+        "the viewer hears first that the chat took its message"
+    );
 
     let said = prompted(&chat).await;
     let saved = std::fs::read_dir(&pictures)
@@ -1813,7 +1825,7 @@ async fn a_picture_of_a_message_reaches_claude_code_as_a_file_and_shows_with_the
     let [file] = saved.as_slice() else {
         panic!("one picture: {saved:?}");
     };
-    assert_eq!(std::fs::read(file).expect("the picture"), png);
+    assert_eq!(std::fs::read(file).expect("the picture"), PICTURE);
     let file = file.to_str().expect("a path").to_owned();
     assert_eq!(
         said,
@@ -1827,7 +1839,7 @@ async fn a_picture_of_a_message_reaches_claude_code_as_a_file_and_shows_with_the
 }
 
 #[tokio::test]
-async fn a_message_that_the_chat_does_not_take_leaves_no_picture_on_the_computer() {
+async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     use base64::Engine as _;
     let folder = tempfile::tempdir().expect("a folder");
     let pictures = kodosi_os::fs::canonicalize(folder.path())
@@ -1846,53 +1858,43 @@ async fn a_message_that_the_chat_does_not_take_leaves_no_picture_on_the_computer
         send(
             &viewer,
             &ChatRequest::Send {
+                id: number.to_string(),
                 text,
                 pictures: Vec::new(),
             },
         )
         .await;
     }
-    let text = "/compact".to_owned();
     send(
         &viewer,
         &ChatRequest::Send {
-            text,
+            id: "command".to_owned(),
+            text: "/compact".to_owned(),
             pictures: Vec::new(),
         },
     )
     .await;
-    let command = loop {
-        if let ChatFrame::Update(update) = frame(&mut viewer).await
-            && let Some(ChatChange::Queued { queued }) = update.changes.last()
-            && queued.len() == MOST_QUEUED
-        {
-            break queued[MOST_QUEUED - 1].id.clone();
-        }
-    };
     send(
         &viewer,
         &ChatRequest::Send {
+            id: "late".to_owned(),
             text: "What is on it?".to_owned(),
-            pictures: vec![
-                base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\nrest"),
-            ],
+            pictures: vec![base64::engine::general_purpose::STANDARD.encode(PICTURE)],
         },
     )
     .await;
-    send(&viewer, &ChatRequest::Unqueue { id: command }).await;
 
-    loop {
-        if let ChatFrame::Update(update) = frame(&mut viewer).await
-            && let Some(ChatChange::Queued { queued }) = update.changes.last()
+    let refusal = loop {
+        if let ChatFrame::Sent { id, refusal } = frame(&mut viewer).await
+            && id == "late"
         {
-            assert_eq!(
-                queued.len(),
-                MOST_QUEUED - 1,
-                "the full chat took no message"
-            );
-            break;
+            break refusal;
         }
-    }
+    };
+    assert_eq!(
+        refusal.map(|refusal| refusal.to_string()).as_deref(),
+        Some("The agent already has 16 messages waiting. Send this one once it has read one.")
+    );
     assert!(!pictures.exists());
 }
 

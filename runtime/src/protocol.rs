@@ -1694,6 +1694,18 @@ pub enum EventBody {
     /// The terminal of the pipe is gone, so the pipe never opens again.
     #[serde(rename = "document.closed")]
     DocumentClosed { pipe: String },
+    /// The chat took the message.
+    #[serde(rename = "chat.result")]
+    ChatResult {
+        request_id: String,
+        operation: String,
+    },
+    #[serde(rename = "chat.error")]
+    ChatError {
+        request_id: String,
+        operation: String,
+        message: Text,
+    },
     /// A message from the person's notebook for their views. Each view picks out the messages
     /// addressed to it.
     #[serde(rename = "notes.frame")]
@@ -2343,6 +2355,8 @@ impl EventBody {
             | Self::ScreenError { request_id, .. }
             | Self::DocumentResult { request_id, .. }
             | Self::DocumentError { request_id, .. }
+            | Self::ChatResult { request_id, .. }
+            | Self::ChatError { request_id, .. }
             | Self::PowerResult { request_id, .. }
             | Self::PowerError { request_id, .. }
             | Self::RepositoriesResult { request_id, .. }
@@ -2427,6 +2441,8 @@ impl EventBody {
             Self::DocumentLost { .. } => "document.lost",
             Self::DocumentFrame { .. } => "document.frame",
             Self::DocumentClosed { .. } => "document.closed",
+            Self::ChatResult { .. } => "chat.result",
+            Self::ChatError { .. } => "chat.error",
             Self::NotesFrame { .. } => "notes.frame",
             Self::TerminalBell { .. } => "term.bell",
             Self::TerminalAttention { .. } => "term.attention",
@@ -3765,6 +3781,7 @@ pub(crate) mod tests {
             json!({"type":"dosi.history","requestId":ID,"before":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
+            json!({"type":"chat.send","requestId":ID,"pipe":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
         ]);
         values.extend(
             [

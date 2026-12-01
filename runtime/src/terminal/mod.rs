@@ -28,10 +28,13 @@ pub(crate) const NO_AGENT: &str = "No agent in this session reports its state, s
 pub use context::{ContextPlace, PlaceKind, TerminalContext};
 pub use picture::{
     MOST_KEPT_PICTURE_BYTES, MOST_MESSAGE_PICTURE_BYTES, MOST_MESSAGE_PICTURES, MOST_PICTURE_SIDE,
-    PICTURE_QUALITY, Picture, PictureFormat, TERMINAL_PICTURE_MAX_BYTES, picture_side,
+    PICTURE_HEAD_BYTES, PICTURE_QUALITY, Picture, PictureFormat, TERMINAL_PICTURE_MAX_BYTES,
+    picture_side,
 };
 #[cfg(feature = "host")]
-pub(crate) use picture::{message_pictures, pictures_root, save_all as save_pictures};
+pub(crate) use picture::{
+    message_pictures, pictures_root, save_all as save_pictures, unreadable_picture,
+};
 pub(crate) use picture::{read_message_pictures, too_many_pictures};
 pub(crate) use remote::RemoteTerminal;
 #[cfg(feature = "host")]
@@ -176,6 +179,12 @@ pub(crate) enum SessionChange {
         pipe: Uuid,
         attempt: Uuid,
         carried: bool,
+    },
+    /// The chat of `pipe` took the message `id`, or did not for `refusal`.
+    ChatSent {
+        pipe: Uuid,
+        id: String,
+        refusal: Option<crate::text::Text>,
     },
     RemoteRoute {
         id: Uuid,
