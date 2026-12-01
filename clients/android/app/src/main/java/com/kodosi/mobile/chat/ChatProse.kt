@@ -426,12 +426,17 @@ private fun AnnotatedString.Builder.appendRuns(runs: List<ProseRun>, colors: Kod
 }
 
 /**
- * The link opener takes a file of the session's computer as a `file:` link, and a path from its home as written, as
- * only the runtime knows the home of the session's computer.
+ * The link opener takes a file of the session's computer as a `file:` link, also from the drive of a Windows computer,
+ * and a path from its home as written, as only the runtime knows the home of the session's computer.
  */
-private fun fileLink(path: String): String? = when {
+internal fun fileLink(path: String): String? = when {
     path.startsWith("~/") -> path
+
     path.startsWith("/") -> URI("file", null, path, null).toString()
+
+    path.length > 2 && path[0].lowercaseChar() in 'a'..'z' && path[1] == ':' && path[2] in "\\/" ->
+        URI("file", "", "/" + path.replace('\\', '/'), null).toString()
+
     else -> null
 }
 
