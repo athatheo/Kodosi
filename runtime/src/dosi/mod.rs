@@ -359,8 +359,7 @@ pub struct DosiLog {
     pub devices: std::collections::BTreeSet<String>,
 }
 
-/// Dosi runs on an agent that one of its adapters speaks to.
 #[cfg(feature = "host")]
 pub(crate) fn runs_on(agent: Agent) -> bool {
-    adapters::Adapter::new(agent).is_some()
+    AGENTS.contains(&agent)
 }

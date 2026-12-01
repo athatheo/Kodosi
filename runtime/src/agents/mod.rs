@@ -766,7 +766,7 @@ pub(crate) fn skill_dirs(notes: &Path) -> Option<String> {
 }
 
 #[cfg(feature = "host")]
-pub(crate) fn plugin_dir(notes: &Path) -> Option<String> {
+fn plugin_dir(notes: &Path) -> Option<String> {
     let plugin = notes.join(PLUGIN);
     plugin
         .join(".claude-plugin")

@@ -248,7 +248,7 @@ impl Engine {
         }
     }
 
-    pub(crate) fn refresh_agents(&self) {
+    fn refresh_agents(&self) {
         let installed = self.runners.installed();
         let messages = self.chat.sender();
         tokio::spawn(async move {
