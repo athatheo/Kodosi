@@ -261,7 +261,7 @@ ListGroup {
         visible: root.info !== null && (root.info.permissions || []).length > 1
         title: qsTr("Permissions")
         detail: root.permissionDetail(root.permissions)
-        iconName: root.permissions === "unrestricted" ? "warning" : root.permissions === "auto" ? "check" : "ask"
+        iconName: root.permissions === "unrestricted" ? "unrestricted" : root.permissions === "auto" ? "wand" : "ask"
         tint: root.permissions === "unrestricted" ? "#d9a441" : Identity.kindTint(root.agent)
         options: (root.info ? root.info.permissions || [] : []).map(id => ({ value: id, label: root.permissionLabel(id) }))
         current: root.permissions

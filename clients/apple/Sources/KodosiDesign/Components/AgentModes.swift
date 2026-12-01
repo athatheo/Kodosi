@@ -14,7 +14,7 @@ public extension AgentPermissions {
         switch self {
         case .ask: .ask
         case .auto: .wand
-        case .unrestricted: .auto
+        case .unrestricted: .unrestricted
         }
     }
 

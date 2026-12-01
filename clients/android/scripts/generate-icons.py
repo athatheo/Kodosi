@@ -58,6 +58,8 @@ SYMBOLS = {
     "SUN": "sun",
     "MOON": "moon",
     "BOLT": "bolt",
+    "UNRESTRICTED": "unrestricted",
+    "WAND": "wand",
     "LANGUAGE": "language",
     "NOTIFICATIONS": "bell",
     "TEXT_SIZE": "text-size",
