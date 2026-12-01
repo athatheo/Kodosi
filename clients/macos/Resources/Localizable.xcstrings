@@ -1585,6 +1585,136 @@
         }
       }
     },
+    "%lld sessions are open. Minimize one to open another." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Session ist offen. Minimiere sie, um eine weitere zu öffnen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Sessions sind offen. Minimiere eine, um eine weitere zu öffnen."
+                }
+              }
+            }
+          }
+        },
+        "el" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Είναι ανοιχτή %lld συνεδρία. Ελαχιστοποιήστε την για να ανοίξετε άλλη."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Είναι ανοιχτές %lld συνεδρίες. Ελαχιστοποιήστε μία για να ανοίξετε άλλη."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld session is open. Minimize it to open another."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sessions are open. Minimize one to open another."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hay %lld sesión abierta. Minimízala para abrir otra."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hay %lld sesiones abiertas. Minimiza una para abrir otra."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld session est ouverte. Réduisez-la pour en ouvrir une autre."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sessions sont ouvertes. Réduisez-en une pour en ouvrir une autre."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "C'è %lld sessione aperta. Riducila per aprirne un'altra."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ci sono %lld sessioni aperte. Riducine una per aprirne un'altra."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションが %lld 件開いています。別のセッションを開くには、1 つを最小化してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 %lld개가 열려 있어요. 다른 세션을 열려면 하나를 최소화하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已打开 %lld 个会话。请先最小化一个，再打开新的。"
+          }
+        }
+      }
+    },
     "%lld sessions on this Mac stop. They start again when Kodosi opens." : {
       "localizations" : {
         "de" : {
@@ -27867,58 +27997,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这样，网站会在你这台 Mac 上的私有会话中认出你。通行密钥和绑定设备的登录信息会留在原浏览器中。"
-          }
-        }
-      }
-    },
-    "Six sessions are open. Minimize one to open another." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sechs Sessions sind offen. Minimiere eine, um eine weitere zu öffnen."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Είναι ανοιχτές έξι συνεδρίες. Ελαχιστοποιήστε μία για να ανοίξετε άλλη."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hay seis sesiones abiertas. Minimiza una para abrir otra."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Six sessions sont ouvertes. Réduisez-en une pour en ouvrir une autre."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ci sono sei sessioni aperte. Riducine una per aprirne un'altra."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "セッションが 6 つ開いています。別のセッションを開くには、1 つを最小化してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "세션 6개가 열려 있어요. 다른 세션을 열려면 하나를 최소화하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已打开六个会话。请先最小化一个，再打开新的。"
           }
         }
       }

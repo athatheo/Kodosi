@@ -305,7 +305,7 @@ final class AppDependencies {
     @discardableResult
     func activateSession(_ id: String, inProject projectId: String? = nil) -> Bool {
         guard workbench.hasRoom(for: id) else {
-            errorMessage = String(localized: "Six sessions are open. Minimize one to open another.")
+            errorMessage = stageFullMessage
             return false
         }
         if let current = session(id) {
@@ -325,6 +325,10 @@ final class AppDependencies {
             openRemote(id, inProject: projectId)
         }
         return workbench.stagedSessionIds.contains(id)
+    }
+
+    var stageFullMessage: String {
+        String(localized: "\(workbench.stagedSessionIds.count) sessions are open. Minimize one to open another.")
     }
 
     func dismissSession(_ id: String) {
