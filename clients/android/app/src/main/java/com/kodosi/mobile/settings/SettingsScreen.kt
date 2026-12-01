@@ -1,6 +1,5 @@
 package com.kodosi.mobile.settings
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -8,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -99,7 +99,7 @@ fun SettingsScreen(
     val notificationIssue by model.push.issue.collectAsStateWithLifecycle()
     val colors = KodosiTheme.colors
     val context = LocalContext.current
-    val activity = context as Activity
+    val activity = LocalActivity.current ?: return
     val scope = rememberCoroutineScope()
     val camera = remember(context) { canScanCodes(context) }
     var signOut by remember { mutableStateOf(false) }
