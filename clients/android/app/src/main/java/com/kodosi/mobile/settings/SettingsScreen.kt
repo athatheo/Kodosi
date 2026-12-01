@@ -1,6 +1,7 @@
 package com.kodosi.mobile.settings
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -716,7 +717,7 @@ fun SettingsScreen(
                 KodosiTextButton(onClick = {
                     val clip = ClipData.newPlainText(keyLabel, key)
                     clip.description.extras =
-                        PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                 }) { Text(stringResource(R.string.copy)) }
             },
