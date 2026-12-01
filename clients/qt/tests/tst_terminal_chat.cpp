@@ -400,7 +400,7 @@ private slots:
         }
     }
 
-    void aMessageThatDidNotGoKeepsItsWordsAndPicturesAndSaysWhy()
+    void aMessageThatDidNotGoKeepsItsWordsPicturesAndIdAndSaysWhy()
     {
         OpenChat open;
         auto* chat = open.chat;
@@ -410,19 +410,28 @@ private slots:
         chat->addPictures({ shotFile(folder, QStringLiteral("shot.png"), "PNG") });
         QTRY_COMPARE(chat->pictures().size(), 1);
         chat->setDraft(QStringLiteral("What is on it?"));
+        const auto failed = [&open] {
+            const auto message = open.commands.of(QStringLiteral("chat.send")).last();
+            open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.error") },
+                { QStringLiteral("requestId"), message.value(QStringLiteral("requestId")) }, { QStringLiteral("operation"), QStringLiteral("chat.send") },
+                { QStringLiteral("message"), QStringLiteral("The message did not go out. Send it again.") } });
+            return message.value(QStringLiteral("messageId")).toString();
+        };
 
         QVERIFY(chat->submit());
         QVERIFY(chat->sending());
         QVERIFY(!chat->submit());
-        const auto message = open.commands.of(QStringLiteral("chat.send")).last();
-        open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.error") },
-            { QStringLiteral("requestId"), message.value(QStringLiteral("requestId")) }, { QStringLiteral("operation"), QStringLiteral("chat.send") },
-            { QStringLiteral("message"), QStringLiteral("The message did not go out. Send it again.") } });
+        const auto lost = failed();
 
         QVERIFY(!chat->sending());
         QCOMPARE(chat->draft(), QStringLiteral("What is on it?"));
         QCOMPARE(chat->pictures().size(), 1);
         QCOMPARE(chat->pictureRefusal(), QStringLiteral("The message did not go out. Send it again."));
+        QVERIFY(chat->submit());
+        QCOMPARE(failed(), lost);
+        chat->setDraft(QStringLiteral("What is on it now?"));
+        QVERIFY(chat->submit());
+        QVERIFY(failed() != lost);
     }
 
     void aPasteTakesAPictureBeforeTheWordsThatCameWithIt()

@@ -479,6 +479,7 @@ void SessionChat::setDraft(const QString& draft)
     if (m_draft == draft)
         return;
     m_draft = draft;
+    m_message.clear();
     emit draftChanged();
 }
 
@@ -519,8 +520,11 @@ bool SessionChat::submit()
     for (const auto& picture : std::as_const(m_pictures))
         files.append(picture.file);
     const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
+    if (m_message.isEmpty())
+        m_message = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
-        { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("text"), words }, { QStringLiteral("pictures"), QJsonArray::fromStringList(files) } };
+        { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), m_message }, { QStringLiteral("text"), words },
+        { QStringLiteral("pictures"), QJsonArray::fromStringList(files) } };
     if (const auto sent = m_documents->commands().send(QJsonDocument(message).toJson(QJsonDocument::Compact)); !sent) {
         m_pictureRefusal = sent.error().message;
         emit picturesChanged();
@@ -547,6 +551,7 @@ bool SessionChat::answered(const QJsonObject& event)
             setDraft(m_draft.sliced(start));
         }
         m_pictures.removeIf([&sent](const Picture& picture) { return sent.files.contains(picture.file); });
+        m_message.clear();
         removeFiles(sent.files);
     } else {
         m_pictureRefusal = event.value(QStringLiteral("message")).toString();
@@ -674,6 +679,7 @@ void SessionChat::take(const std::optional<Picture>& picture, const QString& fil
         QFile::remove(file);
     } else {
         m_pictures.append(*picture);
+        m_message.clear();
     }
     emit picturesChanged();
 }
@@ -736,6 +742,7 @@ void SessionChat::removePicture(int index)
     if (index < 0 || index >= m_pictures.size())
         return;
     removeFiles({ m_pictures.takeAt(index).file });
+    m_message.clear();
     m_pictureRefusal.clear();
     emit picturesChanged();
 }

@@ -214,6 +214,9 @@ private:
     // Locally submitted answers kept until the host clears the ask or sends a fresh snapshot.
     QHash<QString, QJsonObject> m_answers;
     QString m_draft;
+    // The id of the message that the draft makes. It stays while the person sends the same draft
+    // again, so that a chat that took the message already takes it once.
+    QString m_message;
     QList<Picture> m_pictures;
     // One picture gets ready at a time, in the order that the person gave them, so that a few large
     // photos never take much memory at once.
