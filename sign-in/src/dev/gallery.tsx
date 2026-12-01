@@ -536,7 +536,7 @@ export function Gallery() {
   const name = query.get("scene") ?? "sign-in";
   const bare = query.has("bare");
   const sheet = query.get("sheet");
-  const scene = SCENES[name] ?? (SCENES["sign-in"] as Scene);
+  const scene: Scene = SCENES[name] ?? (SCENES["sign-in"] as Scene);
   const to = (target: string) =>
     `?scene=${target}${bare ? "&bare=1" : ""}${lang}${SCENES[target]?.tail ?? ""}`;
   if (scene.code) keepCode(CODE);

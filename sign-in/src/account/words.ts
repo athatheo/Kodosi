@@ -116,13 +116,13 @@ function fill(text: string, values: (string | number)[]): string {
 }
 
 export interface Words {
-  say(key: WordKey, ...values: (string | number)[]): string;
-  day(time: number): string;
-  ago(time: number): string;
-  label(name: string, label: string): string;
-  problem(problem: Problem): string;
-  named(name: string): string;
-  languageName(tag: string): string;
+  say: (key: WordKey, ...values: (string | number)[]) => string;
+  day: (time: number) => string;
+  ago: (time: number) => string;
+  label: (name: string, label: string) => string;
+  problem: (problem: Problem) => string;
+  named: (name: string) => string;
+  languageName: (tag: string) => string;
 }
 
 export function wordsOf(kcContext: Pick<KcContext, "locale" | "msgJSON">): Words {

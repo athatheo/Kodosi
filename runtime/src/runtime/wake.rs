@@ -13,7 +13,7 @@ use super::{Completion, MAX_JOBS, Runtime, saver::Saver};
 use crate::{
     Command, Error, EventBody, Result,
     protocol::{
-        ComputerPower, ComputerSystem, KeepAwake, PowerBusy, WakeDetails, WakeProof, WakeTest,
+        Away, ComputerPower, ComputerSystem, KeepAwake, PowerBusy, WakeDetails, WakeProof, WakeTest,
     },
     text::Text,
     wake::{self, OwnNetwork, Rouse, Roused, Tested, WakeAbility},
@@ -115,6 +115,11 @@ impl Wakes {
     pub(super) fn unreported(&self, user: &str, device: &str) -> Option<WakeTest> {
         self.accounts.get(user)?.get(device)?.unreported.clone()
     }
+
+    #[cfg(test)]
+    pub(super) fn waking(&mut self, device: &str) {
+        self.busy.insert(device.to_owned(), PowerBusy::Waking);
+    }
 }
 
 #[cfg(feature = "host")]
@@ -147,12 +152,22 @@ fn expectation(ability: WakeAbility) -> Option<Text> {
     })
 }
 
-const fn proof(ability: WakeAbility) -> Option<WakeProof> {
+const fn sign(ability: WakeAbility, can_test: bool) -> Option<WakeProof> {
     match ability {
         WakeAbility::Tested => Some(WakeProof::Tested),
-        WakeAbility::Ready => Some(WakeProof::Untested),
+        WakeAbility::Ready if can_test => Some(WakeProof::Untested),
         WakeAbility::Failed | WakeAbility::Radio | WakeAbility::Fix => Some(WakeProof::Blocked),
-        WakeAbility::Unknown => None,
+        WakeAbility::Ready | WakeAbility::Unknown => None,
+    }
+}
+
+const fn away(online: bool, can_wake: bool, busy: Option<PowerBusy>) -> Option<Away> {
+    if online {
+        None
+    } else if can_wake || matches!(busy, Some(PowerBusy::Waking)) {
+        Some(Away::Asleep)
+    } else {
+        Some(Away::Offline)
     }
 }
 
@@ -291,7 +306,8 @@ impl Runtime {
             computers.push(ComputerPower {
                 device_id: identity.device_id.clone(),
                 system: ComputerSystem::this(),
-                wakes: proof(ability),
+                away: None,
+                wakes: sign(ability, false),
                 note: expectation(ability),
                 problem: None,
                 sleep_warning: None,
@@ -329,15 +345,18 @@ impl Runtime {
             } else {
                 None
             };
+            let can_wake = sender && !online && busy.is_none();
+            let can_test = sender && online && busy.is_none() && !known.details.standby;
             computers.push(ComputerPower {
                 device_id: device.clone(),
                 system: known.details.system,
-                wakes: proof(ability),
+                away: away(online, can_wake, busy),
+                wakes: sign(ability, can_test),
                 note: expectation(ability),
                 problem,
                 sleep_warning,
-                can_wake: sender && !online && busy.is_none(),
-                can_test: sender && online && busy.is_none() && !known.details.standby,
+                can_wake,
+                can_test,
                 busy,
                 keep_awake: known.details.keep_awake,
             });

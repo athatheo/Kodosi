@@ -2,30 +2,20 @@
   "schemaVersion": 1,
   "frameworks": {
     "qt": {
-      "version": "6.12.0",
-      "released": "2026-09-30",
-      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.0/",
+      "version": "6.12.1",
+      "released": "2026-11-23",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/",
       "modules": ["qtwebchannel", "qtpositioning", "qtmultimedia", "qtshadertools"]
     },
     "ffmpeg": {
-      "version": "9.0.1",
-      "source": "https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz",
-      "sha256": "cf38e0e28c7e5605942c4a77755349b0145804a397af37eb1fb4c77cb237f635"
+      "version": "9.0.2",
+      "source": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+      "sha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
     },
     "qtwebengine": {
       "version": "6.140.0",
-      "released": "2026-11-11",
-      "source": "https://download.qt.io/online/qtsdkrepository/",
-      "archives": {
-        "linux-x86_64": "linux_x64/extensions/qtwebengine/6120/61400/x86_64/extensions.qtwebengine.6120.61400.linux_gcc_64/6.12.0-0-202611110526qtwebengine-Linux-RHEL_9_6-GCC-Linux-RHEL_9_6-X86_64.7z",
-        "windows-x86_64": "windows_x86/extensions/qtwebengine/6120/61400/msvc2022_64/extensions.qtwebengine.6120.61400.win64_msvc2022_64/6.12.0-0-202611110526qtwebengine-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z",
-        "windows-arm64": "windows_arm64/extensions/qtwebengine/6120/61400/msvc2022_arm64/extensions.qtwebengine.6120.61400.win64_msvc2022_arm64/6.12.0-0-202611110526qtwebengine-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-ARM64.7z"
-      },
-      "sha256": {
-        "linux-x86_64": "5d6fc3a04e1d537021780a77b33e209eec3095d41c6bf9b5415ed5d4d9169a40",
-        "windows-x86_64": "42cb94baf8f9d29a9e8f5710baab6ee036dc32d23053953257aac8fd9a22f39f",
-        "windows-arm64": "13c4a7b86eda4329ae53ef591013e9698550c4dbae89396caf51735400031989"
-      }
+      "released": "2026-11-27",
+      "source": "https://download.qt.io/online/qtsdkrepository/"
     }
   },
   "tools": {
@@ -39,9 +29,9 @@
       "source": "https://github.com/Kitware/CMake/releases/tag/v4.5.1"
     },
     "aqtinstall": {
-      "version": "3.3.1.dev166",
-      "commit": "076e1659807d0b362a3ed684d54c2e9c775eb9c7",
-      "source": "https://github.com/miurahr/aqtinstall/tree/076e1659807d0b362a3ed684d54c2e9c775eb9c7"
+      "version": "3.3.1.dev180",
+      "commit": "4c759852b1108cc801d8e24979136b895b5155d4",
+      "source": "https://github.com/miurahr/aqtinstall/tree/4c759852b1108cc801d8e24979136b895b5155d4"
     },
     "ninja": {
       "version": "1.13.2",

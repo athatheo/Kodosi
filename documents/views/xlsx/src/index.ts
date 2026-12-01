@@ -1238,7 +1238,7 @@ class XlsxEditor implements Editor, Pictures {
 
   selection(): string {
     const range = this.univer?.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSelection();
-    return range?.getActiveRange()?.getValues().flat().join("\t") ?? "";
+    return range?.getActiveRange()?.getDisplayValues().flat().join("\t") ?? "";
   }
 }
 

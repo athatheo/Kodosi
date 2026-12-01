@@ -2,6 +2,7 @@ package com.kodosi.mobile.runtime
 
 import java.security.SecureRandom
 import kotlin.uuid.Uuid
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -11,7 +12,12 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
-val RuntimeJson = Json { ignoreUnknownKeys = true }
+@OptIn(ExperimentalSerializationApi::class)
+val RuntimeJson = Json {
+    ignoreUnknownKeys = true
+    // Its faults go to the logs, which must not carry what people write in chats and terminals.
+    exceptionsWithDebugInfo = false
+}
 
 class InvalidEvent(message: String) : IllegalArgumentException(message)
 

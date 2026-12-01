@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -290,7 +291,7 @@ private fun ProjectChat(
         if (following) model.projects.startReading(projectId)
         onPauseOrDispose { model.projects.stopReading(projectId) }
     }
-    LaunchedEffect(messages.lastOrNull()?.id, following) {
+    SideEffect(messages.lastOrNull()?.id, following) {
         if (following) model.projects.keepReading(projectId)
     }
     Column(Modifier.fillMaxSize().background(colors.sheet)) {
@@ -557,8 +558,7 @@ private fun ProjectSessions(model: AppModel, projectId: String, terminal: (Strin
         failure = null
         scope.launch {
             try {
-                val asks = people.incoming.any { it.userId == member.userId }
-                model.people.act(if (asks) "friends.request.accept" else "friends.request.send", member.handle)
+                model.people.act("friends.befriend", member.handle)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Refused) {

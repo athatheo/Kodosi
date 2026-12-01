@@ -16,9 +16,13 @@
     "jsx-a11y/no-static-element-interactions": "warn",
     "jsx-a11y/no-noninteractive-element-interactions": "warn",
     "jsx-a11y/label-has-associated-control": "warn",
-    "jsx-a11y/no-autofocus": "off"
+    "jsx-a11y/no-autofocus": "off",
+    "typescript/no-deprecated": "error",
+    "typescript/consistent-return": "off",
+    "typescript/no-unsafe-type-assertion": "off"
   },
   "options": {
+    "typeAware": true,
     "reportUnusedDisableDirectives": "error"
   },
   "ignorePatterns": ["src/kc.gen.tsx"]
