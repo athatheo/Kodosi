@@ -650,7 +650,7 @@
     <string name="chat_reads_after_turn">%1$s le lit à la fin de son tour.</string>
     <string name="chat_add_picture">Ajouter une image</string>
     <string name="chat_picture">Image</string>
-    <string name="chat_picture_unreadable">Kodosi ne peut pas lire cette image.</string>
+    <string name="picture_unreadable">Kodosi ne peut pas lire cette image.</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="one">Un message accepte jusqu’à %1$d image, %2$d Mo au total.</item>
         <item quantity="many">Un message accepte jusqu’à %1$d images, %2$d Mo au total.</item>

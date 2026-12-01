@@ -604,7 +604,7 @@
     <string name="chat_reads_after_turn">%1$s は今のターンが終わるとこれを読みます。</string>
     <string name="chat_add_picture">画像を追加</string>
     <string name="chat_picture">画像</string>
-    <string name="chat_picture_unreadable">Kodosi はこの画像を読み込めません。</string>
+    <string name="picture_unreadable">Kodosi はこの画像を読み込めません。</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="other">1 つのメッセージに添付できる画像は %1$d 枚、合計 %2$d MB までです。</item>
     </plurals>

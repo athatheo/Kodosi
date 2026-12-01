@@ -77,12 +77,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import com.kodosi.mobile.AgentPictures
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.account.ComputerPower
-import com.kodosi.mobile.canvas.readPickedFile
 import com.kodosi.mobile.chat.SessionChatView
-import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
@@ -115,7 +114,6 @@ import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.terminalTile
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
@@ -285,10 +283,8 @@ fun SessionScreen(
                             if (target?.canControl == true) {
                                 scope.launch {
                                     model.runAction {
-                                        val file = File(context.cacheDir, "picture-${UuidV7.generate()}")
+                                        val file = AgentPictures.ready(context, uri)
                                         try {
-                                            val picture = readPickedFile(context, uri).second
-                                            withContext(Dispatchers.IO) { file.writeBytes(picture) }
                                             model.terminals.act(
                                                 "session.picture",
                                                 target,

@@ -627,7 +627,7 @@
     <string name="chat_reads_after_turn">Το %1$s το διαβάζει όταν τελειώσει τη σειρά του.</string>
     <string name="chat_add_picture">Προσθήκη εικόνας</string>
     <string name="chat_picture">Εικόνα</string>
-    <string name="chat_picture_unreadable">Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</string>
+    <string name="picture_unreadable">Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="one">Ένα μήνυμα παίρνει έως %1$d εικόνα, συνολικά έως %2$d MB.</item>
         <item quantity="other">Ένα μήνυμα παίρνει έως %1$d εικόνες, συνολικά έως %2$d MB.</item>

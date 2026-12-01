@@ -1,12 +1,9 @@
 package com.kodosi.mobile.chat
 
 import android.content.Context
-import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
-import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,10 +54,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kodosi.mobile.AgentPictures
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.NativeRuntime
 import com.kodosi.mobile.runtime.RuntimeFailure
-import com.kodosi.mobile.runtime.UuidV7
+import com.kodosi.mobile.scale
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ComposerPictures
@@ -71,10 +69,8 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.bezel
 import com.kodosi.mobile.ui.snappy
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -92,41 +88,21 @@ internal object ChatPictures {
     /** The pictures of one message, and their bytes together. */
     val MOST: Int by lazy { NativeRuntime.messagePictures() }
     val MOST_BYTES: Long by lazy { NativeRuntime.messagePictureBytes() }
-    private val HEAD: Int by lazy { NativeRuntime.pictureHeadBytes() }
-    private val MOST_PICTURE_BYTES: Long by lazy { NativeRuntime.pictureMaxBytes() }
 
-    /**
-     * The picture at [uri] as the runtime has it go to an agent: as it is, or encoded again upright, without the
-     * metadata of the original such as where a photo was taken. Its thumbnail has [side] pixels on its shorter side.
-     */
-    suspend fun ready(context: Context, uri: Uri, side: Int): DraftPicture = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val file = File(folder(context), "picture-${UuidV7.generate()}")
+    /** The picture at [uri] as it goes to an agent, with a thumbnail of [side] pixels on its shorter side. */
+    suspend fun ready(context: Context, uri: Uri, side: Int): DraftPicture {
+        val file = AgentPictures.ready(context, uri)
         var made = false
         try {
-            val head = resolver.openInputStream(uri)?.use { it.readNBytes(HEAD) } ?: unreadable(context)
-            val length = try {
-                resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
-            } catch (_: IOException) {
-                null
-            } ?: AssetFileDescriptor.UNKNOWN_LENGTH
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) unreadable(context)
-            val longest = NativeRuntime.pictureSide(head, bounds.outWidth, bounds.outHeight, length)
-            if (longest == 0) {
-                resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
-                    ?: unreadable(context)
-            } else {
-                encode(ImageDecoder.createSource(resolver, uri), longest, file)
-            }
-            DraftPicture(file, file.length(), BitmapPainter(thumbnail(file, side).asImageBitmap())).also { made = true }
-        } catch (_: IOException) {
-            unreadable(context)
-        } catch (_: SecurityException) {
-            unreadable(context)
+            return withContext(Dispatchers.IO) {
+                try {
+                    DraftPicture(file, file.length(), BitmapPainter(thumbnail(file, side).asImageBitmap()))
+                } catch (_: IOException) {
+                    AgentPictures.unreadable(context)
+                }
+            }.also { made = true }
         } finally {
-            if (!made) file.delete()
+            if (!made) withContext(NonCancellable + Dispatchers.IO) { file.delete() }
         }
     }
 
@@ -134,79 +110,10 @@ internal object ChatPictures {
     fun fits(attached: List<DraftPicture>, picture: DraftPicture): Boolean =
         attached.size < MOST && attached.sumOf { it.bytes } + picture.bytes <= MOST_BYTES
 
-    /**
-     * Upright with its longest side [longest] pixels: as a JPEG, or as a PNG when pixels of it let something through,
-     * and smaller until it fits the bytes that the runtime keeps for one picture.
-     */
-    private fun encode(source: ImageDecoder.Source, longest: Int, file: File) {
-        var bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder.scale(info.size, longest.toFloat() / maxOf(info.size.width, info.size.height))
-        }
-        var png = bitmap.hasAlpha()
-        try {
-            while (true) {
-                val encoded = ByteArrayOutputStream()
-                if (png) {
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, encoded)
-                } else {
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, NativeRuntime.pictureQuality(), encoded)
-                }
-                if (encoded.size() <= MOST_PICTURE_BYTES || minOf(bitmap.width, bitmap.height) < 4) {
-                    file.outputStream().use(encoded::writeTo)
-                    return
-                }
-                if (png && bitmap.covers()) {
-                    png = false
-                } else {
-                    val smaller = Bitmap.createScaledBitmap(bitmap, bitmap.width * 3 / 4, bitmap.height * 3 / 4, true)
-                    bitmap.recycle()
-                    bitmap = smaller
-                }
-            }
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
-    /** Whether every pixel covers what is behind it. */
-    private fun Bitmap.covers(): Boolean {
-        val row = IntArray(width)
-        return (0 until height).all { y ->
-            getPixels(row, 0, width, 0, y, width, 1)
-            row.all { pixel -> pixel ushr 24 == 0xFF }
-        }
-    }
-
     private fun thumbnail(file: File, side: Int): Bitmap =
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
             decoder.scale(info.size, side.toFloat() / minOf(info.size.width, info.size.height))
         }
-
-    /** Decodes the picture at [scale] times its [size] when that makes it smaller. */
-    private fun ImageDecoder.scale(size: Size, scale: Float) {
-        if (scale >= 1f) return
-        setTargetSize(
-            (size.width * scale).roundToInt().coerceAtLeast(1),
-            (size.height * scale).roundToInt().coerceAtLeast(1)
-        )
-    }
-
-    private fun unreadable(context: Context): Nothing =
-        throw RuntimeFailure(context.getString(R.string.chat_picture_unreadable))
-
-    /** Starts empty in each run of the app, as no draft outlives it. */
-    private fun folder(context: Context): File = synchronized(this) {
-        File(context.cacheDir, "chat-pictures").also { folder ->
-            if (!cleared) {
-                folder.deleteRecursively()
-                cleared = true
-            }
-            folder.mkdirs()
-        }
-    }
-
-    private var cleared = false
 }
 
 /**
