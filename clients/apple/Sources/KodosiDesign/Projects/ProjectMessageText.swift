@@ -1,6 +1,8 @@
-import Foundation
+import KodosiBridge
 import SwiftUI
 
+/// A person's words as the runtime reads them for every app, with each person and session that
+/// they mention as a chip in its tint.
 public struct ProjectMessageText: View {
     @Environment(\.theme) private var theme
     let text: String
@@ -11,46 +13,41 @@ public struct ProjectMessageText: View {
         self.targets = targets
     }
 
+    /// The words of a person's message without the signs of their Markdown, as a preview of the
+    /// message shows them.
+    @MainActor
+    public static func plain(_ text: String) -> String {
+        PersonWords.runs(of: text).plain
+    }
+
     public var body: some View {
-        let segments = ProjectMentions.segments(text, targets: targets)
-        if segments.allSatisfy({
-            if case .text = $0 {
-                true
-            } else {
-                false
-            }
-        }) {
-            Text(Self.formatted(text))
+        let named = ProjectMentions.Named(targets)
+        let runs = PersonWords.runs(of: text, names: named.names)
+        let code = theme.colors.ink.opacity(0.08)
+        if runs.allSatisfy({ named.target(of: $0) == nil }) {
+            Text(runs.marked(code: code))
         } else {
-            segments.reduce(Text(verbatim: "")) { result, segment in
-                switch segment {
-                case let .text(value): Text("\(result)\(Text(Self.formatted(value)))")
-                case let .mention(target): Text("\(result)\(chip(target))")
-                }
+            words(runs, named: named, code: code).textRenderer(MentionRenderer())
+        }
+    }
+
+    private func words(_ runs: [ProseRun], named: ProjectMentions.Named, code: Color) -> Text {
+        var shown = Text(verbatim: "")
+        var words: [ProseRun] = []
+        for run in runs {
+            guard let target = named.target(of: run) else {
+                words.append(run)
+                continue
             }
-            .textRenderer(MentionRenderer())
+            shown = Text("\(shown)\(Text(words.marked(code: code)))\(chip(run.text, target))")
+            words = []
         }
+        return Text("\(shown)\(Text(words.marked(code: code)))")
     }
 
-    public static func formatted(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        var value = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
-        guard let detector = linkDetector else { return value }
-        let plain = String(value.characters)
-        for match in detector.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
-            guard let url = match.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                  let range = Range(match.range, in: value), value[range].link == nil
-            else { continue }
-            value[range].link = url
-        }
-        return value
-    }
-
-    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-
-    private func chip(_ target: ProjectMention) -> Text {
+    private func chip(_ words: String, _ target: ProjectMention) -> Text {
         let color = color(target)
-        var label = AttributedString("@\(target.name)")
+        var label = AttributedString(words)
         label.swiftUI.foregroundColor = color
         #if os(iOS)
             label.swiftUI.font = .system(.body, weight: .semibold)
@@ -70,6 +67,34 @@ public struct ProjectMessageText: View {
         case let .terminal(kind):
             kind.isAgent ? kind.tint.mix(with: theme.colors.ink, by: 0.2) : theme.colors.accentStrong
         }
+    }
+}
+
+/// The runs of the words that people write, read once for each text and the names that it can
+/// mention, and not each time that a view draws them.
+@MainActor
+enum PersonWords {
+    private struct Words: Hashable {
+        let text: String
+        let names: [String]
+    }
+
+    private static let most = 1024
+    private static var read: [Words: [ProseRun]] = [:]
+    private static var order: [Words] = []
+
+    static func runs(of text: String, names: [String] = []) -> [ProseRun] {
+        let words = Words(text: text, names: names)
+        if let runs = read[words] {
+            return runs
+        }
+        let runs = ProseRun.runs(of: text, names: names)
+        if order.count == most {
+            read[order.removeFirst()] = nil
+        }
+        read[words] = runs
+        order.append(words)
+        return runs
     }
 }
 
