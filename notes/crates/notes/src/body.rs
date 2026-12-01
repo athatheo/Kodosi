@@ -46,7 +46,7 @@ pub(crate) fn lines(text: &str) -> Vec<&str> {
 }
 
 pub(crate) fn drawing(line: &str) -> Option<&str> {
-    line.strip_prefix("![](ink:")?.strip_suffix(')')
+    line.strip_circumfix("![](ink:", ')')
 }
 
 /// Splits a task line into its done flag and its text, or returns `None` if the line is not a task.
