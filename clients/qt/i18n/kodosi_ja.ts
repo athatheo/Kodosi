@@ -5208,11 +5208,11 @@
     </message>
     <message>
         <source>About %1: </source>
-        <translation>%1 について：</translation>
+        <translation>「%1」について：</translation>
     </message>
     <message>
         <source>About %1: &quot;%2&quot; </source>
-        <translation>%1 について：「%2」</translation>
+        <translation>「%1」について：「%2」</translation>
     </message>
     <message>
         <source>This item kept changing while Kodosi read it.</source>

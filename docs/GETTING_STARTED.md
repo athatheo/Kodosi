@@ -231,7 +231,8 @@ copper dot whenever something is new:
   terminal links (⌘-click or Ctrl-click inside editable views; regular click elsewhere; tap on
   iPhone). Internal links to slides or cells jump straight there.
 - Highlight text on a page or in a document and click **Ask about this** to send the file name and
-  selected text straight into the terminal so you can type your question.
+  selected text straight into the terminal, or into your next message in chat view, so you can type
+  your question.
 - Right-click a file tab (or long-press on mobile) to save a copy, remove that file or all files
   from the canvas, or move the file to the host computer's Trash.
 

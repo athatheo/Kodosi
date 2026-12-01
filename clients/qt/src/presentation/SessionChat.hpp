@@ -82,6 +82,8 @@ public:
     [[nodiscard]] QVariantList peers() const { return m_peers; }
     [[nodiscard]] QString draft() const { return m_draft; }
     void setDraft(const QString& draft);
+    // Adds the words at the end of the draft, without sending it.
+    Q_INVOKABLE void write(const QString& words);
     // The pictures that go with the draft, each with a small picture of it to show.
     [[nodiscard]] QVariantList pictures() const;
     // The pictures that get ready for the draft, which a message waits for.

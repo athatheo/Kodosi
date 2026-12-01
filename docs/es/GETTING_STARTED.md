@@ -252,8 +252,8 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   vistas editables; clic normal en el resto; toque en el iPhone). Los enlaces internos a
   diapositivas o celdas saltan directamente a ese punto.
 - Selecciona texto en una página o un documento y haz clic en **Preguntar sobre esto** para enviar
-  el nombre del archivo y el texto seleccionado directamente al terminal y escribir allí tu
-  pregunta.
+  el nombre del archivo y el texto seleccionado directamente al terminal, o a tu próximo mensaje en
+  la vista de chat, y escribir allí tu pregunta.
 - Haz clic derecho en la pestaña de un archivo (o mantenla pulsada en el móvil) para guardar una
   copia, quitar ese archivo o todos los archivos del lienzo, o mover el archivo a la papelera del
   ordenador anfitrión.

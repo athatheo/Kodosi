@@ -206,6 +206,13 @@ public final class SessionChat {
         return true
     }
 
+    /// Adds the words at the end of the draft, whose field then takes the focus for the rest of the
+    /// message.
+    public func write(_ words: String) {
+        draft = TalkWords.joined(draft, words)
+        drafted += 1
+    }
+
     /// Adds the picture that `load` gives to the next message once it is ready for an agent, if the
     /// message still takes it then. `load` gives `nil` for a picture that cannot be read.
     public func attach(_ load: @escaping @Sendable @concurrent () async throws -> Data?) {

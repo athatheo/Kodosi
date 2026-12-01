@@ -299,9 +299,13 @@ struct CanvasPanel: View {
             } else {
                 nil
             }
+            let question = CanvasQuestion.about(shown, words: words)
             do {
-                try await deps.mutateSession("session.input", session: session,
-                                             fields: ["text": .string(CanvasQuestion.about(shown, words: words))])
+                if deps.workbench.showsChat(session), session.face != nil {
+                    deps.canvas.chat(session.id).write(question)
+                } else {
+                    try await deps.mutateSession("session.input", session: session, fields: ["text": .string(question)])
+                }
                 widen(false)
                 deps.workbench.selectSession(session.id)
             } catch { deps.errorMessage = error.localizedDescription }

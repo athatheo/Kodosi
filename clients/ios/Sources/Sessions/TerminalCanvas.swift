@@ -245,9 +245,13 @@ struct CanvasScreen: View {
             } else {
                 nil
             }
+            let question = CanvasQuestion.about(shown, words: words)
             do {
-                try await model.sessions.mutate("session.input", session: session,
-                                                fields: ["text": .string(CanvasQuestion.about(shown, words: words))])
+                if session.shownFace == .chat, session.face != nil {
+                    store.chat(session.id).write(question)
+                } else {
+                    try await model.sessions.mutate("session.input", session: session, fields: ["text": .string(question)])
+                }
                 dismiss()
             } catch { model.notices.show(error) }
         }

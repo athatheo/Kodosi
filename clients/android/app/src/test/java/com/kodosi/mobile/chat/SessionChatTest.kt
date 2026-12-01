@@ -190,6 +190,14 @@ class SessionChatTest {
         assertEquals(lost, failed())
     }
 
+    @Test
+    fun wordsFromOutsideTheComposerWaitForItInTheOrderTheyCame() {
+        chat.write("About plan.md: ")
+        chat.write("About notes.md: ")
+        assertEquals("About plan.md: About notes.md: ", chat.take())
+        assertEquals("", chat.written.value)
+    }
+
     /** The id of the message that went last, which did not go out. */
     private fun TestScope.failed(): String {
         runCurrent()

@@ -5208,11 +5208,11 @@
     </message>
     <message>
         <source>About %1: </source>
-        <translation>%1에 대해: </translation>
+        <translation>‘%1’에 대해: </translation>
     </message>
     <message>
         <source>About %1: &quot;%2&quot; </source>
-        <translation>%1에 대해: &quot;%2&quot; </translation>
+        <translation>‘%1’에 대해: &quot;%2&quot; </translation>
     </message>
     <message>
         <source>This item kept changing while Kodosi read it.</source>

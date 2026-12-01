@@ -254,8 +254,8 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   normale altrove; tocco su iPhone). I link interni verso slide o celle portano direttamente alla
   destinazione.
 - Evidenzia del testo in una pagina o in un documento e fai clic su **Fai una domanda su questo**
-  per inviare subito nel terminale il nome del file e il testo selezionato, così da scrivere la tua
-  domanda.
+  per inviare subito nel terminale, o nel tuo prossimo messaggio nella vista Chat, il nome del
+  file e il testo selezionato, così da scrivere la tua domanda.
 - Fai clic destro sulla scheda di un file (o tieni premuto su dispositivo mobile) per salvare una
   copia, rimuovere quel file o tutti i file dal canvas, oppure spostare il file nel Cestino del
   computer host.

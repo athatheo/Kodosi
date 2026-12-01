@@ -415,8 +415,8 @@
     <string name="enable_notifications">通知を有効にする</string>
     <string name="clipboard_request">このターミナルにクリップボードの読み取りを許可しますか？</string>
     <string name="webview_update">ライブドキュメントを開くにはAndroid System WebViewを更新してください。</string>
-    <string name="canvas_question">%1$s について：</string>
-    <string name="canvas_question_words">%1$s について：「%2$s」</string>
+    <string name="canvas_question">「%1$s」について：</string>
+    <string name="canvas_question_words">「%1$s」について：「%2$s」</string>
     <string name="open_in_app">別のアプリで開く</string>
     <string name="previous_page">前のページ</string>
     <string name="next_page">次のページ</string>

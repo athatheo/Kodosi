@@ -65,7 +65,6 @@ Item {
     }
     function mention(target: var): void {
         root.chat.draft = Mentions.complete(Mentions.start(root.chat.draft), target)
-        field.cursorPosition = field.length
         field.forceActiveFocus()
     }
     // A hand-off takes the place of the mention that the draft starts.
@@ -116,7 +115,6 @@ Item {
             root.open(command.opens)
         } else {
             root.chat.draft = "/" + command.name + " "
-            field.cursorPosition = field.length
             field.forceActiveFocus()
         }
     }
@@ -124,6 +122,7 @@ Item {
     implicitHeight: dock.implicitHeight + 12
     objectName: "chat.dock"
     onMentionQueryChanged: root.highlighted = 0
+    onChatChanged: field.show(root.chat.draft)
 
     ColumnLayout {
         id: dock
@@ -1006,6 +1005,14 @@ Item {
                 TextArea {
                     id: field
 
+                    // Shows a draft that changed outside the field, with the cursor at its end.
+                    function show(draft: string): void {
+                        if (text === draft)
+                            return
+                        text = draft
+                        cursorPosition = length
+                    }
+
                     placeholderText: root.chat.asking ? qsTr("Or say what to do instead") : qsTr("Message %1").arg(root.agent)
                     placeholderTextColor: root.look.inkFaint
                     color: root.look.ink
@@ -1065,8 +1072,7 @@ Item {
                     Connections {
                         function onDraftChanged() {
                             root.picked = 0
-                            if (field.text !== root.chat.draft)
-                                field.text = root.chat.draft
+                            field.show(root.chat.draft)
                         }
 
                         target: root.chat

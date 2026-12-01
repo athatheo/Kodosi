@@ -12,6 +12,7 @@ Item {
 
     required property string sessionId
     property bool wide: false
+    property bool chatting: false
     property var session: Models.Sessions.presentationForSession(sessionId)
     readonly property Look look: KodosiTheme.lookNamed(session.look)
     readonly property var canvas: session.canvas || null
@@ -98,8 +99,12 @@ Item {
             send("");
     }
     function askAbout(key: string, words: string): void {
-        if (Models.SessionActions.input(root.sessionId, Models.Canvas.question(root.sessionId, key, words)))
-            root.asked();
+        const question = Models.Canvas.question(root.sessionId, key, words);
+        if (root.chatting && !!root.session.face)
+            Models.Chats.chat(root.sessionId).write(question);
+        else if (!Models.SessionActions.input(root.sessionId, question))
+            return;
+        root.asked();
     }
     function size(bytes: real): string {
         return bytes >= 1048576 ? qsTr("%1 MB").arg((bytes / 1048576).toFixed(1))

@@ -2079,13 +2079,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ について："
+            "value" : "「%@」について："
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@에 대해: "
+            "value" : "‘%@’에 대해: "
           }
         },
         "zh-Hans" : {
@@ -2137,13 +2137,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ について：「%2$@」"
+            "value" : "「%1$@」について：「%2$@」"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@에 대해: \"%2$@\" "
+            "value" : "‘%1$@’에 대해: \"%2$@\" "
           }
         },
         "zh-Hans" : {

@@ -182,6 +182,14 @@ internal fun ChatDock(
         typing = true
         talk.end()
     }
+    LaunchedEffect(chat, draft) {
+        chat.written.collect { words ->
+            if (words.isNotEmpty()) {
+                draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString(), chat.take()))
+                type()
+            }
+        }
+    }
     val startTalk = rememberTalkStart(talk)
     val pictures = rememberDockPictures(chat)
     val sendDraft = {
@@ -324,7 +332,8 @@ internal fun ChatDock(
                                 )
                             }
                         )
-                        if (typing) {
+                        // The field takes the focus once it can, as when the chat links again.
+                        if (typing && view.canWrite) {
                             LaunchedEffect(Unit) {
                                 composer.requestFocus()
                                 keyboard?.show()

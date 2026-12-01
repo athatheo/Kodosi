@@ -7,6 +7,7 @@ import SwiftUI
 /// should spell right.
 struct ChatDock<ModelKey: View>: View {
     @Environment(\.theme) private var theme
+    @Environment(\.chatTakesKeys) private var takesKeys
     @Bindable var chat: SessionChat
     let agent: AgentKind
     let names: [String]
@@ -17,6 +18,8 @@ struct ChatDock<ModelKey: View>: View {
     let sent: () -> Void
     @State private var sends = 0
     @State private var selection: TextSelection?
+    /// Words came into the draft from outside its field, and the person goes on after them.
+    @State private var continues = false
     @State private var picked = 0
     @State private var modelOpen = false
     @State private var usageOpen = false
@@ -117,7 +120,22 @@ struct ChatDock<ModelKey: View>: View {
         .animation(theme.motion.snappy, value: mentions.map(\.id))
         .onChange(of: chat.draft) { _, _ in picked = 0 }
         .onChange(of: mentioning.query(in: chat.draft, focused: focused.wrappedValue)) { mentioning.queryChanged() }
-        .onChange(of: chat.drafted) { focused.wrappedValue = true }
+        .onChange(of: chat.drafted) {
+            if focused.wrappedValue {
+                selection = TextSelection(insertionPoint: chat.draft.endIndex)
+            } else {
+                continues = true
+                if takesKeys {
+                    focused.wrappedValue = true
+                }
+            }
+        }
+        .onChange(of: focused.wrappedValue) { _, focused in
+            guard focused, continues else { return }
+            continues = false
+            // AppKit selects the whole text of a field that it focuses, and the next key would replace it.
+            Task { selection = TextSelection(insertionPoint: chat.draft.endIndex) }
+        }
         .talking(talk, in: chat) {
             sends += 1
             sent()
@@ -583,6 +601,12 @@ struct ChatModeLabel: View {
         case .rules: .tasks
         }
     }
+}
+
+public extension EnvironmentValues {
+    /// The chat's message field may take the keyboard: on a Mac, while its tile is in view and not
+    /// under the canvas.
+    @Entry var chatTakesKeys = true
 }
 
 extension EnvironmentValues {

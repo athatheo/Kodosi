@@ -111,6 +111,16 @@ import Testing
 }
 
 @MainActor
+@Test func `words from outside the field join the end of the draft for the person to finish`() {
+    let chat = CanvasStore(commands: CommandSink()).chat("terminal")
+    chat.write("About plan.md: ")
+    chat.draft += "why?"
+    chat.write("About notes.md: ")
+    #expect(chat.draft == "About plan.md: why? About notes.md: ")
+    #expect(chat.drafted == 2)
+}
+
+@MainActor
 private final class ChatRuntime {
     let chat: SessionChat
     private(set) var pipe: String?
