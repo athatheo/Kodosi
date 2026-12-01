@@ -145,7 +145,7 @@ struct ProjectScreen: View {
         let items = sections.map { section in
             switch section {
             case .conversation:
-                DockItem(id: section.rawValue, title: String(localized: "Conversation"), symbol: .chats,
+                DockItem(id: section.rawValue, title: String(localized: "Chat"), symbol: .chats,
                          count: state.unread)
             case .tasks:
                 DockItem.projectTasks(id: section.rawValue, tasks: projects.snapshots[projectId]?.tasks ?? [], fresh: state.fresh.contains(.tasks))
