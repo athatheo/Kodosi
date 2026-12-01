@@ -226,20 +226,26 @@ CLI take it into the running turn and read it before their next step. Claude Cod
 prompt into its own queue while it works, which its terminal shows, and gives the queued prompts to
 the model when the turn ends, while a prompt typed in its terminal joins the turn at the next step.
 
-The pictures of a message come with it from the app, and the session's computer keeps them as
-files for as long as its host runs. Codex and Copilot CLI get the files as their own picture input,
-and Antigravity CLI gets the pictures in the prompt where its ACP server takes images. Claude Code
-takes only text from a plugin, so the message names each file in a line from Kodosi, and Claude
-Code reads the picture with its Read tool.
+The pictures of a message come with it from the app. Only the apps have the codecs of the pictures
+that people take, such as HEIC, so each app makes a picture ready for an agent by one rule of the
+runtime, which it reads through the runtime's library: a picture in a format and a size that every
+agent reads goes as it is, and any other is encoded again, upright, as small as the agents' vision
+reads it and without the metadata of the original, such as where a photo was taken. The app reads
+and encodes pictures off its main thread and hands the runtime their files with the message, and
+the runtime checks them and sends them with the message. The session's computer saves the pictures
+once the chat takes the message and keeps them as files for as long as its host runs. Codex and
+Copilot CLI get the files as their own picture input, and Antigravity CLI gets the pictures in the
+prompt where its ACP server takes images. Claude Code takes only text from a plugin, so the message
+names each file in a line from Kodosi, and Claude Code reads the picture with its Read tool.
 
 Each chat also lists the agents of the other sessions that its agent can reach, as its host's
 session list has them. A message that names one with `@` reaches the agent as the person wrote it,
 followed by one short Kodosi line for each named agent: its agent kind and the command that shows
 its details. A hand-off asks the agent to continue another agent's work and to read that agent's
 conversation with `kodosi session read <session> --conversation`, which takes it from the other
-session's chat without a message to its agent. The host reads its own lines back out of the agent's
-record, so the chat shows the person's words, the named agents and the pictures apart, also after a
-restart.
+session's chat without a message to its agent, with the files of its pictures when that session runs
+on the same computer. The host reads its own lines back out of the agent's record, so the chat shows
+the person's words, the named agents and the pictures apart, also after a restart.
 
 The host also reports which view an agent primarily runs in (terminal vs. chat, such as
 Antigravity ACP chat, switching back to terminal while waiting for sign-in). Clients open on that
