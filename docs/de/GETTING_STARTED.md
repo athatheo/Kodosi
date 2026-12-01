@@ -196,6 +196,13 @@ Antwort-Buttons. Du kannst direkt im Chat antworten oder den Agent stoppen; gibs
 Rückfrage eigenen Text ein, erfährt der Agent, was er stattdessen tun soll. Alles, was du im Chat
 machst, passiert zugleich im zugrunde liegenden Terminal.
 
+Um Bilder mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein, ziehe sie auf den
+Chat oder wähle sie auf dem iPhone, iPad und Android mit der Bild-Taste aus. Kodosi komprimiert sie
+vor dem Senden. Die Kopieren-Taste unter der Antwort, mit der ein Schritt endet, kopiert diese
+Antwort so, wie sie geschrieben ist; auf einem Computer erscheint dieselbe Taste neben einer deiner
+Nachrichten, wenn du mit dem Zeiger darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine
+Nachricht gedrückt, auch eine, die noch auf den Agent wartet, um sie zu kopieren.
+
 Tippe im Chat `@`, um einen anderen deiner laufenden Agents zu erwähnen, damit die beiden
 miteinander sprechen können: Kodosi sagt dem Agent des Chats, wer das ist und wie er ihm schreiben
 kann. Um die Arbeit eines Agents an den Agent des Chats zu übergeben, ziehe dessen Session auf den
