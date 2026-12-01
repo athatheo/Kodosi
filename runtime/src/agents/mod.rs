@@ -790,7 +790,6 @@ fn copilot_plugin(notes: &Path) -> Option<String> {
 /// Copilot launches an extension, which can answer its questions, only after a person allowed it for
 /// a folder or for its repository, and until then asks in its terminal. Kodosi gives that answer in
 /// Copilot's own file for the folder where it starts Copilot, so that the chat works from the start.
-/// The file keeps a launch approval under the kind `extension-permission-access`.
 #[cfg(feature = "host")]
 pub(crate) fn allow_copilot_link(home: &Path, folder: &Path) -> std::io::Result<()> {
     const APPROVALS: &str = "permissions-config.json";

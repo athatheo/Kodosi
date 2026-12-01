@@ -17,10 +17,11 @@ dependencies local to the repository:
   it.
 - The sign-in Keycloak extension builds with Maven inside Docker, caching downloads in
   `.tools/maven/`.
-- Linked Git worktrees use the main checkout's tools, which keep each pinned version in a folder
-  of its own, while each worktree keeps its own build output, so removing a worktree removes its
-  builds. To share compiled Rust dependencies between worktrees, set Cargo's `build.rustc-wrapper`
-  to [sccache](https://github.com/mozilla/sccache) in your user Cargo configuration.
+- Linked Git worktrees use the main checkout's tools, where Bun, the Cargo tools, the Apple tools
+  and agent-browser keep each pinned version in a folder of its own, while each worktree keeps its
+  own build output, so removing a worktree removes its builds. To share compiled Rust dependencies
+  between worktrees, set Cargo's `build.rustc-wrapper` to
+  [sccache](https://github.com/mozilla/sccache) in your user Cargo configuration.
   `just prune-caches --dry-run` lists what deleted worktrees and old pins left behind.
 - Native client prerequisites live in the [macOS](../clients/macos/README.md),
   [Linux and Windows](../clients/qt/README.md), [iOS](../clients/ios/README.md), and
