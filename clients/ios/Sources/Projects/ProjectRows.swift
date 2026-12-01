@@ -36,7 +36,7 @@ struct ProjectListCard: View {
     private func preview(_ last: ProjectMessage?) -> some View {
         if let last {
             let author = model.projects.isOwn(last) ? String(localized: "You") : last.agent ?? last.authorName
-            let text = String(ProjectMessageText.formatted(last.text).characters)
+            let text = ProjectMessageText.plain(last.text)
                 .split(whereSeparator: \.isNewline).joined(separator: " ")
             Text("\(Text(verbatim: author).foregroundStyle(theme.colors.ink)): \(Text(verbatim: text))")
                 .foregroundStyle(theme.colors.inkMuted)

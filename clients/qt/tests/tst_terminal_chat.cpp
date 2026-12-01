@@ -134,15 +134,34 @@ class TerminalChatTest final : public QObject {
 private slots:
     void aPersonsWordsBecomeRichTextButNeverMarkup()
     {
-        const auto shown = [](const char* words) { return kodosi::ChatProse::text(QString::fromUtf8(words)); };
-        const auto line = [](const QString& html) { return QStringLiteral("<span style=\"white-space:pre-wrap\">") + html + QStringLiteral("</span>"); };
-        QCOMPARE(shown("<b>hi</b> & \"you\""), line(QStringLiteral("&lt;b&gt;hi&lt;/b&gt; &amp; &quot;you&quot;")));
-        QCOMPARE(shown("**bold** and *soft* and `a*b*c`"), line(QStringLiteral("<b>bold</b> and <i>soft</i> and <code>a*b*c</code>")));
-        QCOMPARE(shown("price_with_tax stays"), line(QStringLiteral("price_with_tax stays")));
-        QCOMPARE(shown("[docs](https://kodosi.com/a?b=1&c=2)"), line(QStringLiteral("<a href=\"https://kodosi.com/a?b=1&amp;c=2\">docs</a>")));
-        QCOMPARE(shown("[run](javascript:alert(1)) and http://plain.example"),
-            line(QStringLiteral("[run](javascript:alert(1)) and http://plain.example")));
-        QCOMPARE(shown("see https://kodosi.com."), line(QStringLiteral("see <a href=\"https://kodosi.com\">https://kodosi.com</a>.")));
+        kodosi::ChatProse prose;
+        const auto shown = [&prose](const char* words) {
+            QString html;
+            for (const auto& part : prose.said(QString::fromUtf8(words), {}))
+                html += part.toMap().value(QStringLiteral("html")).toString();
+            return html;
+        };
+        QCOMPARE(shown("<b>hi</b> & \"you\""), QStringLiteral("&lt;b&gt;hi&lt;/b&gt; &amp; &quot;you&quot;"));
+        QCOMPARE(shown("**bold** and *soft* and `a<b>` ~~old~~"),
+            QStringLiteral("<b>bold</b> and <i>soft</i> and <code>a&lt;b&gt;</code> <s>old</s>"));
+        QCOMPARE(shown("[docs](https://kodosi.com/a?b=1&c=2) and ~/notes.md"),
+            QStringLiteral("<a href=\"https://kodosi.com/a?b=1&amp;c=2\">docs</a> and ~/notes.md"));
+    }
+
+    void aPersonsMentionsComeApartFromTheWordsAroundThem()
+    {
+        kodosi::ChatProse prose;
+        const auto parts = prose.said(QStringLiteral("Ask **@leo** & @Amber Wren"),
+            { QStringLiteral("Leo Park"), QStringLiteral("leo"), QStringLiteral("Amber Wren") });
+        QStringList shown;
+        for (const auto& part : parts) {
+            const auto values = part.toMap();
+            shown.append(values.value(QStringLiteral("text")).toString() + QLatin1Char('|')
+                + values.value(QStringLiteral("html")).toString() + QLatin1Char('|')
+                + QString::number(values.value(QStringLiteral("mention")).toInt()));
+        }
+        QCOMPARE(shown, QStringList({ QStringLiteral("Ask |Ask |-1"), QStringLiteral("@leo|@leo|1"),
+                            QStringLiteral(" & | &amp; |-1"), QStringLiteral("@Amber Wren|@Amber Wren|2") }));
     }
 
     void anAgentsWordsBecomeEscapedRichTextWhoseLinksLeadToTheAddressesAndFilesTheyName()

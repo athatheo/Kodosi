@@ -1,6 +1,7 @@
 #include "SessionFixture.hpp"
 #include "presentation/DesktopSettings.hpp"
 #include "presentation/DesktopStateModel.hpp"
+#include "presentation/Link.hpp"
 #include "presentation/Workspace.hpp"
 #include "runtime/RuntimeBridge.hpp"
 #include <QJsonArray>
@@ -773,6 +774,29 @@ private slots:
         grid.workspace.apply(test::snapshot({ test::session(3), test::session(4) }), 1);
         QCOMPARE(grid.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Grid);
         QCOMPARE(grid.desktop.selectedSessionId(), test::id(4));
+    }
+    void aPathInTheAnswerOfAnotherComputersDosiIsOnThatComputer()
+    {
+        Fixture f;
+        const auto answered = [&f](const QString& id, const QString& computer) {
+            QJsonObject item { { QStringLiteral("id"), id }, { QStringLiteral("turn"), QStringLiteral("t1") },
+                { QStringLiteral("at"), 1000 },
+                { QStringLiteral("body"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("text") },
+                                              { QStringLiteral("text"), QStringLiteral("See /home/ana/plan.md") },
+                                              { QStringLiteral("live"), false } } } };
+            if (!computer.isEmpty())
+                item.insert(QStringLiteral("computer"), computer);
+            f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("dosi.item") }, { QStringLiteral("item"), item } }, 0);
+        };
+        answered(QStringLiteral("elsewhere"), QStringLiteral("studio"));
+        answered(QStringLiteral("here"), {});
+        QHash<QString, QString> computers;
+        for (const auto& row : f.workspace.dosi().rows())
+            computers.insert(row.toMap().value(QStringLiteral("id")).toString(), row.toMap().value(QStringLiteral("computer")).toString());
+        QCOMPARE(computers.value(QStringLiteral("here")), QString());
+        const auto decision = kodosi::decideLink(QStringLiteral("/home/ana/plan.md"), computers.value(QStringLiteral("elsewhere")));
+        QCOMPARE(decision.action, kodosi::LinkDecision::Action::Refuse);
+        QCOMPARE(decision.reason, QStringLiteral("The file is on studio."));
     }
 };
 QTEST_MAIN(WorkspaceTest)

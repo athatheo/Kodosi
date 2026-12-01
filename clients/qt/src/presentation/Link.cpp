@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -135,6 +136,14 @@ LinkDecision decideLink(const QString& value, const QString& otherComputer)
         shown,
         reason(decided.value(QStringLiteral("refusal")).toString(), decided.value(QStringLiteral("place")).toString()),
     };
+}
+
+LinkDecision followLink(const QString& value, const QString& otherComputer)
+{
+    auto decision = decideLink(value, otherComputer);
+    if (decision.action == LinkDecision::Action::Open)
+        QDesktopServices::openUrl(decision.url);
+    return decision;
 }
 
 }

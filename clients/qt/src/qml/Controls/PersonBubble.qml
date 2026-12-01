@@ -6,9 +6,9 @@ import QtQuick
 Item {
     id: root
 
-    property string html: ""
     property string text: ""
-    property var parts: []
+    // The words as Mentions.said reads them, with the targets that they can mention.
+    property var parts: Mentions.said(root.text, [])
     property var handoff: null
     property int pictures: 0
     property Look look: KodosiTheme.look
@@ -20,7 +20,7 @@ Item {
 
     implicitHeight: bubble.height
     Accessible.role: Accessible.StaticText
-    Accessible.name: (handed.item as ChatHandOff)?.words ?? root.text
+    Accessible.name: (handed.item as ChatHandOff)?.words ?? Mentions.plain(root.parts)
 
     Rectangle {
         id: bubble
@@ -44,7 +44,7 @@ Item {
 
                 visible: !handed.active && root.text.length > 0
                 width: Math.min(implicitWidth, root.widest)
-                text: Prose.styled(root.html, root.look)
+                text: Prose.styled(Mentions.html(root.parts, "", root.look), root.look)
                 parts: root.parts
                 look: root.look
                 Accessible.ignored: true

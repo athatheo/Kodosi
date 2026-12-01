@@ -45,29 +45,34 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.NativeRuntime
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
-import com.kodosi.mobile.ui.InlineMarkdown
 import com.kodosi.mobile.ui.KodosiColors
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LinkOpener
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
-import com.kodosi.mobile.ui.appendRun
+import com.kodosi.mobile.ui.linkTo
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -184,8 +189,61 @@ internal data class ProseRun(
     /** The web or mail address that the words lead to. */
     val link: String? = null,
     /** The file that the words name, from the root or from the person's home (`~/`). */
-    val file: String? = null
-)
+    val file: String? = null,
+    /** The place of the name that the words mention with `@` in the names that the person can mention. */
+    val mention: Int? = null
+) {
+    companion object {
+        /**
+         * The runs of a person's words, as people write to each other: Markdown within lines only, with each space
+         * and line as written. [names] are the names that the person can mention with `@`.
+         */
+        fun of(text: String, names: List<String> = emptyList()): List<ProseRun> {
+            val json = NativeRuntime.proseInline(
+                text.encodeToByteArray(),
+                RuntimeJson.encodeToString(names).encodeToByteArray()
+            )
+            return try {
+                json?.let { RuntimeJson.decodeFromString<List<ProseRun>>(it.decodeToString()) }
+            } catch (_: SerializationException) {
+                null
+            } ?: listOf(ProseRun(text))
+        }
+    }
+}
+
+/**
+ * The runs of the words that people write, read once for each text and the names that it can mention. As in every
+ * app, the readings that it keeps cost at most [ROOM]: a reading costs the length of its text and names and [RUN] for
+ * each run, which also bounds the memory of hostile words that read as many runs.
+ */
+internal object PersonRuns {
+    private const val ROOM = 1 shl 21
+    private const val RUN = 64
+
+    private class Kept(val runs: List<ProseRun>, val cost: Int)
+
+    private val read = LinkedHashMap<Pair<String, List<String>>, Kept>(16, 0.75f, true)
+    private var spent = 0
+
+    fun of(text: String, names: List<String> = emptyList()): List<ProseRun> {
+        val words = text to names
+        synchronized(read) { read[words] }?.let { return it.runs }
+        val runs = ProseRun.of(text, names)
+        val cost = text.length + names.sumOf { it.length } + RUN * runs.size
+        if (cost > ROOM) return runs
+        synchronized(read) {
+            read.put(words, Kept(runs, cost))?.let { spent -= it.cost }
+            spent += cost
+            val eldest = read.values.iterator()
+            while (spent > ROOM) {
+                spent -= eldest.next().cost
+                eldest.remove()
+            }
+        }
+        return runs
+    }
+}
 
 internal val List<ProseRun>.plain: String get() = joinToString("") { it.text }
 
@@ -419,10 +477,28 @@ internal fun rememberLines(text: String): AnnotatedString {
 }
 
 private fun AnnotatedString.Builder.appendRuns(runs: List<ProseRun>, colors: KodosiColors, links: LinkOpener) {
-    for (run in runs) {
-        val target = run.link ?: run.file?.let(::fileLink)
-        appendRun(InlineMarkdown.Run(run.text, run.strong, run.emphasis, run.code, run.struck, target), colors, links)
+    for (run in runs) appendRun(run, colors, links)
+}
+
+internal fun AnnotatedString.Builder.appendRun(run: ProseRun, colors: KodosiColors, links: LinkOpener) {
+    val start = length
+    append(run.text)
+    if (run.strong || run.emphasis || run.code || run.struck) {
+        addStyle(
+            SpanStyle(
+                fontWeight = if (run.strong) FontWeight.SemiBold else null,
+                fontStyle = if (run.emphasis) FontStyle.Italic else null,
+                fontFamily = if (run.code) FontFamily.Monospace else null,
+                // Scale monospace down to match the optical size of body text.
+                fontSize = if (run.code) 0.9.em else TextUnit.Unspecified,
+                background = if (run.code) colors.ink.copy(alpha = 0.07f) else Color.Unspecified,
+                textDecoration = if (run.struck) TextDecoration.LineThrough else null
+            ),
+            start,
+            length
+        )
     }
+    (run.link ?: run.file?.let(::fileLink))?.let { addLink(linkTo(it, colors, links), start, length) }
 }
 
 /**

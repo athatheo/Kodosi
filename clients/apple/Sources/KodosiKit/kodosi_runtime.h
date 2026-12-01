@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define KODOSI_FFI_ABI_VERSION 13
+#define KODOSI_FFI_ABI_VERSION 14
 
 #define KODOSI_MAX_FRAME_BYTES 8388608
 
@@ -269,6 +269,15 @@ int64_t kodosi_prose(const uint8_t *text,
                      uintptr_t shown_length,
                      uint8_t *out,
                      uintptr_t capacity)
+;
+
+
+int64_t kodosi_prose_inline(const uint8_t *text,
+                            uintptr_t text_length,
+                            const uint8_t *names,
+                            uintptr_t names_length,
+                            uint8_t *out,
+                            uintptr_t capacity)
 ;
 
  int64_t kodosi_screen_vouch(uint8_t *out, uintptr_t capacity) ;

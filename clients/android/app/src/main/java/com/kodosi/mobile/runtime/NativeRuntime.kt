@@ -84,6 +84,12 @@ internal object NativeRuntime {
     @JvmStatic external fun prose(text: ByteArray, folder: ByteArray, shown: ByteArray): ByteArray?
 
     /**
+     * The runs of a person's words, as JSON: Markdown within lines only. [names] is a JSON array of the names that the
+     * person can mention with `@`, and a run that mentions one holds its place in the array.
+     */
+    @JvmStatic external fun proseInline(text: ByteArray, names: ByteArray): ByteArray?
+
+    /**
      * How a picture goes to an agent with a chat message, by the rule of every app: 0 when it goes as it is, else
      * the longest side in pixels at which the app encodes it again. [head] holds its first bytes, up to
      * [pictureHeadBytes], [width] and [height] its pixels and [length] its bytes, or -1 when unknown.
@@ -127,7 +133,7 @@ internal object NativeRuntime {
 }
 
 object Ffi {
-    const val ABI_VERSION = 13
+    const val ABI_VERSION = 14
     const val PROTOCOL_VERSION = 130
     const val OK = 0
     const val RUNTIME_STOPPED = 5

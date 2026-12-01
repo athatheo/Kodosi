@@ -1,8 +1,11 @@
 #pragma once
 
+#include <QCache>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
+#include <QVariantMap>
 
 namespace kodosi {
 
@@ -26,8 +29,23 @@ public:
         QString plain;
     };
     [[nodiscard]] static Lines lines(const QString& text, const QString& folder = {}, const QStringList& shown = {});
-    // A person's Markdown, where only https:// addresses become links.
-    Q_INVOKABLE [[nodiscard]] static QString text(const QString& text);
+    // The runs that the runtime reads from a person's words, which can mention the `names` with `@`:
+    // the words of each run (`text`), as rich text (`html`), and the place in `names` of the name that
+    // it mentions (`mention`), or -1. Runs next to each other that mention nobody are one. Each text
+    // is read once.
+    Q_INVOKABLE [[nodiscard]] QVariantList said(const QString& text, const QStringList& names);
+    // Follows a link in the words of a chat that belongs to no session, by the rule of every link:
+    // opens it when the rule opens it at once, and otherwise gives `action` "ask" with the `url` and
+    // the `shown` link, or "refuse" with the `shown` link and the `reason`. A file in words that
+    // came from `otherComputer` is on that computer.
+    Q_INVOKABLE [[nodiscard]] static QVariantMap follow(const QString& link, const QString& otherComputer);
+
+private:
+    // As in every app, the readings that `said` keeps cost at most this: a reading costs the length
+    // of its text and names and `runCost` for each run, which also bounds the memory of hostile
+    // words that read as many runs.
+    QCache<QString, QVariantList> m_said { 1 << 21 };
+    static constexpr qsizetype runCost = 64;
 };
 
 }
