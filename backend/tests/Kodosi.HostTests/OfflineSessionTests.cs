@@ -13,8 +13,7 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
     private static async Task<(TestUser Owner, TestUser Friend, Guid Id, Guid Incarnation)> SharedAsync(TestStore store, CancellationToken ct)
     {
         var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct);
-        await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, friend);
         var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
         await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", null), ct);
         await store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, 1, [friend.User.Id]), ct);
@@ -22,7 +21,7 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AHiddenTerminalLeavesOnlyTheListOfItsPersonAndComesBackWithItsHost()
+    public async Task AHiddenSessionLeavesOnlyTheListOfItsPersonAndComesBackWithItsHost()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
@@ -35,7 +34,7 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
         Assert.True(await HiddenAsync(friend));
         Assert.False(await HiddenAsync(owner));
 
-        var socket = new EventSocket();
+        var socket = new CapturingSocket();
         await using var host = new DeviceConnection(socket, owner.User.Id, owner.Device.Id, store.Connections.Relays, TimeProvider.System, true);
         store.Connections.Register(host);
         store.Connections.Host(host, await store.Db.Sessions.AsNoTracking().SingleAsync(x => x.Id == id, ct));
@@ -48,7 +47,51 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task TerminalsThatWaitToCloseCountTowardTheLimitOfLiveTerminals()
+    public async Task AnUnreadMarkStaysInTheListsOfItsPersonUntilADeviceOfTheirsTakesItBack()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var (owner, friend, id, _) = await SharedAsync(store, ct);
+        var stranger = await store.UserAsync("stranger");
+        async Task<bool> MarkedAsync(TestUser person) => (await store.Sessions.ListAsync(person.User.Id, person.Device.Id, ct)).Single().MarkedUnread;
+        var socket = new CapturingSocket();
+        await using var device = new DeviceConnection(socket, friend.User.Id, friend.Device.Id, store.Connections.Relays, TimeProvider.System);
+        store.Connections.Register(device);
+
+        await store.Sessions.MarkUnreadAsync(id, friend.User.Id, true, ct);
+        Assert.Equal("sessions", await socket.NextSurfaceAsync());
+        await store.Sessions.MarkUnreadAsync(id, friend.User.Id, true, ct);
+        Assert.True(await MarkedAsync(friend));
+        Assert.False(await MarkedAsync(owner));
+        Assert.Equal(404, (await Assert.ThrowsAsync<ApiException>(() => store.Sessions.MarkUnreadAsync(id, stranger.User.Id, true, ct))).Status);
+
+        await store.Sessions.MarkUnreadAsync(id, friend.User.Id, false, ct);
+        Assert.Equal("sessions", await socket.NextSurfaceAsync());
+        Assert.False(await MarkedAsync(friend));
+    }
+
+    [Fact]
+    public async Task AnUnreadMarkGoesOnWithItsSessionStartedAgainAndEndsWithThePersonsAccess()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var (owner, friend, id, incarnation) = await SharedAsync(store, ct);
+        await store.Sessions.MarkUnreadAsync(id, owner.User.Id, true, ct);
+        await store.Sessions.MarkUnreadAsync(id, friend.User.Id, true, ct);
+
+        var restarted = Guid.CreateVersion7();
+        await store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
+            new(restarted, Guid.CreateVersion7(), "Terminal", owner.Device.Id, "Host", null, id), ct);
+        Assert.True((await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, ct)).Single(x => x.Id == restarted).MarkedUnread);
+
+        var shared = (await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, ct)).Single(x => x.Id == id);
+        await store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, shared.AuthorizationRevision, []), ct);
+        Assert.DoesNotContain(await store.Db.UnreadSessions.ToListAsync(ct), x => x.SessionId == id && x.UserId == friend.User.Id);
+        Assert.Contains(await store.Db.UnreadSessions.ToListAsync(ct), x => x.SessionId == id && x.UserId == owner.User.Id);
+    }
+
+    [Fact]
+    public async Task SessionsThatWaitToCloseCountTowardTheLimitOfLiveSessions()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
@@ -72,7 +115,7 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task OnlyASignedCloseRequestTakesATerminalOutOfEveryListButThatOfItsHost()
+    public async Task OnlyASignedCloseRequestTakesASessionOutOfEveryListButThatOfItsHost()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
@@ -85,10 +128,10 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
         Task CreateAsync() => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
             new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Another", owner.Device.Id, "Host", null), ct);
         SessionService.RequestClose Request(TestUser person, DeviceFixture signer) => new(incarnation, person.Device.Id,
-            Convert.ToBase64String(signer.Sign(Proofs.TerminalClose(owner.User.Id, id, incarnation, person.User.Id, person.Device.Id))));
+            Convert.ToBase64String(signer.Sign(Proofs.SessionClose(owner.User.Id, id, incarnation, person.User.Id, person.Device.Id))));
         Task AskAsync(TestUser person, SessionService.RequestClose request) =>
             store.Sessions.RequestCloseAsync(id, person.User.Id, person.Approved, request, ct);
-        var socket = new EventSocket();
+        var socket = new CapturingSocket();
         await using var host = new DeviceConnection(socket, owner.User.Id, owner.Device.Id, store.Connections.Relays, TimeProvider.System, true);
         store.Connections.Register(host);
         store.Connections.Host(host, await store.Db.Sessions.AsNoTracking().SingleAsync(x => x.Id == id, ct));

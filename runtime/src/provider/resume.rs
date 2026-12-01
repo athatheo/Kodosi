@@ -21,50 +21,27 @@ pub(super) fn ensure_inactive(
     match provider {
         Provider::Claude => claude_inactive(state_root, directory, id),
         Provider::Copilot => {
-            let session =
+            let conversation =
                 storage::open_directory(&storage::transcript_root(state_root, provider), id)?;
-            copilot_inactive(directory, file, &session)
+            copilot_inactive(directory, file, &conversation)
         }
     }
 }
 
 fn claude_inactive(state_root: &Path, directory: &Path, id: &str) -> Result<(), String> {
-    let root = state_root.join("sessions");
-    let entries = match std::fs::read_dir(&root) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(format!(
-                "Could not inspect Claude session activity: {error}"
-            ));
-        }
-    };
-    let root = kodosi_os::fs::open_dir(&root).map_err(|error| error.to_string())?;
-    for (index, entry) in entries.enumerate() {
-        if index >= storage::MAX_DIRECTORY_ENTRIES {
-            return Err("Claude session activity exceeds its entry limit".to_owned());
-        }
-        let entry = entry.map_err(|error| error.to_string())?;
-        let name = entry.file_name();
-        let Some(name) = name.to_str().filter(|name| is_record(name)) else {
-            continue;
-        };
-        let value = claude_record(&root, name)?;
-        if record_conversation(&value) != Some(id) {
+    for record in claude_records(state_root)? {
+        let record = record?;
+        if record.conversation() != Some(id) {
             continue;
         }
-        let cwd = value
-            .get("cwd")
-            .and_then(serde_json::Value::as_str)
+        let cwd = record
+            .text("cwd")
             .ok_or_else(|| "Claude activity record has no working directory".to_owned())?;
         if storage::canonical_directory(cwd)? != directory {
             return Err("Claude activity record belongs to another working directory".to_owned());
         }
-        let pid = value
-            .get("pid")
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|pid| u32::try_from(pid).ok())
-            .filter(|pid| *pid != 0)
+        let pid = record
+            .pid()
             .ok_or_else(|| "Claude conversation activity is unknown".to_owned())?;
         if kodosi_os::process::is_running(pid) {
             return Err(
@@ -76,23 +53,13 @@ fn claude_inactive(state_root: &Path, directory: &Path, id: &str) -> Result<(), 
 }
 
 pub(super) fn claude_conversation(state_root: &Path, group: u32) -> Option<String> {
-    let root = state_root.join("sessions");
-    let entries = std::fs::read_dir(&root).ok()?;
-    let directory = kodosi_os::fs::open_dir(&root).ok()?;
-    entries
-        .take(storage::MAX_DIRECTORY_ENTRIES)
+    claude_records(state_root)
+        .ok()?
         .filter_map(Result::ok)
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| is_record(name))
-        .filter_map(|name| claude_record(&directory, &name).ok())
         .find_map(|record| {
-            let pid = record
-                .get("pid")
-                .and_then(serde_json::Value::as_u64)
-                .and_then(|pid| u32::try_from(pid).ok())
-                .filter(|pid| *pid != 0)?;
+            let pid = record.pid()?;
             (pid == group || kodosi_pty::process_group(pid) == Some(group))
-                .then(|| record_conversation(&record))
+                .then(|| record.conversation())
                 .flatten()
                 .and_then(|id| storage::conversation_id(id).ok())
         })
@@ -115,7 +82,7 @@ pub(super) fn claude_continuation(state_root: &Path, folder: &Path, id: &str) ->
                 return record
                     .get("continuedInSessionId")
                     .and_then(serde_json::Value::as_str)
-                    .and_then(|session| storage::conversation_id(session).ok());
+                    .and_then(|id| storage::conversation_id(id).ok());
             }
             Some("user" | "assistant") => return None,
             _ => {}
@@ -125,29 +92,78 @@ pub(super) fn claude_continuation(state_root: &Path, folder: &Path, id: &str) ->
 }
 
 pub(super) fn claude_job(state_root: &Path, id: &str) -> bool {
-    let root = state_root.join("sessions");
-    let (Ok(entries), Ok(directory)) = (std::fs::read_dir(&root), kodosi_os::fs::open_dir(&root))
-    else {
-        return false;
-    };
-    entries
-        .take(storage::MAX_DIRECTORY_ENTRIES)
-        .filter_map(Result::ok)
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| is_record(name))
-        .filter_map(|name| claude_record(&directory, &name).ok())
-        .any(|record| {
-            record_conversation(&record) == Some(id)
-                && record
-                    .get("kind")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|kind| kind != "interactive")
-                && record
-                    .get("pid")
-                    .and_then(serde_json::Value::as_u64)
-                    .and_then(|pid| u32::try_from(pid).ok())
-                    .is_some_and(kodosi_os::process::is_running)
+    claude_records(state_root).is_ok_and(|mut records| {
+        records.any(|record| {
+            record.is_ok_and(|record| {
+                record.conversation() == Some(id)
+                    && record
+                        .text("kind")
+                        .is_some_and(|kind| kind != "interactive")
+                    && record.pid().is_some_and(kodosi_os::process::is_running)
+            })
         })
+    })
+}
+
+/// A record that Claude Code keeps of one of its programs while it runs, in `sessions`: its
+/// process, its folder and the conversation that it holds.
+struct ClaudeRecord(serde_json::Value);
+
+impl ClaudeRecord {
+    fn text(&self, key: &str) -> Option<&str> {
+        self.0.get(key).and_then(serde_json::Value::as_str)
+    }
+
+    fn conversation(&self) -> Option<&str> {
+        self.text("sessionId").or_else(|| self.text("session_id"))
+    }
+
+    fn pid(&self) -> Option<u32> {
+        self.0
+            .get("pid")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|pid| u32::try_from(pid).ok())
+            .filter(|pid| *pid != 0)
+    }
+}
+
+/// Claude Code's records of its programs. A check before a resume refuses when it cannot read
+/// every record, and a search for a conversation reads those that it can, so a record that cannot
+/// be read, or one past the most that Kodosi reads, comes as an error.
+fn claude_records(
+    state_root: &Path,
+) -> Result<impl Iterator<Item = Result<ClaudeRecord, String>>, String> {
+    let root = state_root.join("sessions");
+    let listed = match std::fs::read_dir(&root) {
+        Ok(entries) => {
+            let directory = kodosi_os::fs::open_dir(&root).map_err(|error| error.to_string())?;
+            Some((entries, directory))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            return Err(format!(
+                "Could not inspect Claude conversation activity: {error}"
+            ));
+        }
+    };
+    Ok(listed.into_iter().flat_map(|(entries, directory)| {
+        entries
+            .take(storage::MAX_DIRECTORY_ENTRIES + 1)
+            .enumerate()
+            .filter_map(move |(index, entry)| {
+                if index == storage::MAX_DIRECTORY_ENTRIES {
+                    return Some(Err(
+                        "Claude conversation activity exceeds its entry limit".to_owned()
+                    ));
+                }
+                let name = match entry {
+                    Ok(entry) => entry.file_name(),
+                    Err(error) => return Some(Err(error.to_string())),
+                };
+                let name = name.to_str().filter(|name| is_record(name))?;
+                Some(claude_record(&directory, name).map(ClaudeRecord))
+            })
+    }))
 }
 
 fn is_record(name: &str) -> bool {
@@ -162,9 +178,9 @@ pub(super) fn copilot_conversation(state_root: &Path, group: u32) -> Option<Stri
         .ok()?
         .take(storage::MAX_DIRECTORY_ENTRIES)
         .filter_map(Result::ok)
-        .filter_map(|session| {
-            let id = storage::conversation_id(session.file_name().to_str()?).ok()?;
-            let entered = std::fs::read_dir(session.path())
+        .filter_map(|conversation| {
+            let id = storage::conversation_id(conversation.file_name().to_str()?).ok()?;
+            let entered = std::fs::read_dir(conversation.path())
                 .ok()?
                 .take(storage::MAX_DIRECTORY_ENTRIES)
                 .filter_map(Result::ok)
@@ -175,7 +191,7 @@ pub(super) fn copilot_conversation(state_root: &Path, group: u32) -> Option<Stri
                 })
                 .filter_map(|lock| lock.metadata().ok()?.modified().ok())
                 .max()?;
-            let written = std::fs::metadata(session.path().join("events.jsonl"))
+            let written = std::fs::metadata(conversation.path().join("events.jsonl"))
                 .and_then(|events| events.modified())
                 .map_or(entered, |written| written.max(entered));
             Some((written, id))
@@ -203,17 +219,10 @@ fn claude_record(root: &File, name: &str) -> Result<serde_json::Value, String> {
         return Err("Claude activity record exceeds its byte limit".to_owned());
     }
     serde_json::from_slice(&bytes)
-        .map_err(|error| format!("Could not read Claude session activity: {error}"))
+        .map_err(|error| format!("Could not read Claude conversation activity: {error}"))
 }
 
-fn record_conversation(record: &serde_json::Value) -> Option<&str> {
-    record
-        .get("sessionId")
-        .or_else(|| record.get("session_id"))
-        .and_then(serde_json::Value::as_str)
-}
-
-fn copilot_inactive(directory: &Path, mut file: File, session: &File) -> Result<(), String> {
+fn copilot_inactive(directory: &Path, mut file: File, conversation: &File) -> Result<(), String> {
     let mut head = Vec::new();
     (&mut file)
         .take(MAX_COPILOT_HEAD_BYTES)
@@ -232,7 +241,7 @@ fn copilot_inactive(directory: &Path, mut file: File, session: &File) -> Result<
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_owned)
         })
-        .or_else(|| copilot_workspace_directory(session))
+        .or_else(|| copilot_workspace_directory(conversation))
         .ok_or_else(|| "Copilot conversation activity has no working directory".to_owned())?;
     if storage::canonical_directory(&cwd)? != directory {
         return Err("Copilot activity record belongs to another working directory".to_owned());
@@ -270,8 +279,8 @@ fn copilot_inactive(directory: &Path, mut file: File, session: &File) -> Result<
     Ok(())
 }
 
-fn copilot_workspace_directory(session: &File) -> Option<String> {
-    let file = storage::open_file(session, "workspace.yaml").ok()?;
+fn copilot_workspace_directory(conversation: &File) -> Option<String> {
+    let file = storage::open_file(conversation, "workspace.yaml").ok()?;
     let mut bytes = Vec::new();
     file.take(MAX_COPILOT_HEAD_BYTES + 1)
         .read_to_end(&mut bytes)

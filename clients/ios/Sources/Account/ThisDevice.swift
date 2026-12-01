@@ -13,8 +13,4 @@ enum ThisDevice {
     static var title: String {
         isPad ? String(localized: "This iPad") : String(localized: "This iPhone")
     }
-
-    static var symbol: String {
-        isPad ? "ipad" : "iphone"
-    }
 }

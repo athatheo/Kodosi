@@ -20,8 +20,8 @@ struct RootView: View {
         case .ready:
             if model.account.isReady {
                 .main
-            } else if model.account.restoring == "updateRequired" {
-                .updateRequired
+            } else if model.account.restoringNote != nil {
+                .restoring
             } else if model.account.needsOnboarding {
                 .onboarding
             } else {
@@ -38,8 +38,8 @@ struct RootView: View {
                 LaunchView().transition(.opacity)
             case let .failed(message):
                 StartFailureView(message: message, retry: model.retry).transition(.opacity)
-            case .updateRequired:
-                UpdateRequiredView().transition(.opacity)
+            case .restoring:
+                RestoringView().transition(.opacity)
             case .onboarding:
                 OnboardingView().transition(.opacity.combined(with: .scale(scale: 0.98)))
             case .main:
@@ -82,7 +82,7 @@ struct RootView: View {
     private enum Screen: Equatable {
         case launching
         case failed(String)
-        case updateRequired
+        case restoring
         case onboarding
         case main
     }
@@ -95,28 +95,43 @@ struct LaunchView: View {
     }
 }
 
-struct UpdateRequiredView: View {
+struct RestoringView: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+
+    private var updates: Bool {
+        model.account.restoring == "updateRequired"
+    }
 
     var body: some View {
         VStack(spacing: 20) {
-            IconTile(symbol: "arrow.down.circle.fill", tint: theme.colors.accent, size: 56)
+            if updates {
+                IconTile(symbol: .download.fill, tint: theme.colors.accent, size: 56)
+            } else {
+                KodosiWordmark(size: 26)
+            }
             VStack(spacing: 8) {
                 Text("Signing in again")
                     .appTextStyle(.title)
                     .foregroundStyle(theme.colors.ink)
-                Text("Update Kodosi to sign in.")
+                Text(verbatim: model.account.restoringNote ?? "")
                     .appTextStyle(.body)
                     .foregroundStyle(theme.colors.inkMuted)
                     .multilineTextAlignment(.center)
             }
-            Link(destination: AppStore.page) { Text("Update") }
-                .buttonStyle(.kodosi(.primary, size: .large))
-                .accessibilityIdentifier("launch.updateRequired.update")
+            if updates {
+                Link(destination: AppStore.page) { Text("Update") }
+                    .buttonStyle(.kodosi(.primary, size: .large))
+                    .accessibilityIdentifier("launch.restoring.update")
+            } else {
+                Button("Try again") { model.account.retryConnection() }
+                    .buttonStyle(.kodosi(.secondary, size: .small))
+                    .accessibilityIdentifier("launch.restoring.retry")
+            }
         }
         .padding(32)
         .frame(maxWidth: 420)
-        .accessibilityIdentifier("launch.updateRequired")
+        .accessibilityIdentifier("launch.restoring")
     }
 }
 
@@ -127,7 +142,7 @@ struct StartFailureView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            IconTile(symbol: "exclamationmark.triangle.fill", tint: theme.colors.caution, size: 56)
+            IconTile(symbol: .warning.fill, tint: theme.colors.caution, size: 56)
             VStack(spacing: 8) {
                 Text("Kodosi stopped")
                     .appTextStyle(.title)

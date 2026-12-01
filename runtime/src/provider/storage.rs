@@ -7,9 +7,10 @@ use std::{
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
-use super::Provider;
+use super::{ConversationRef, Provider};
 
 pub(super) const MAX_DIRECTORY_ENTRIES: usize = 4_096;
+const COPILOT_INDEX: &str = "session-store.db";
 pub(super) const MAX_IDENTITY_BYTES: u64 = 16 * 1024;
 
 pub(super) fn canonical_directory(value: &str) -> Result<PathBuf, String> {
@@ -159,8 +160,61 @@ pub(super) fn claude_directory(file: &mut File, maximum: u64) -> Result<Option<P
     Ok(None)
 }
 
+/// A Claude Code conversation from its file, which names the folder that it ran in near its start.
+pub(super) fn claude_conversation(file: &mut File, id: &str) -> Option<ConversationRef> {
+    let metadata = file.metadata().ok()?;
+    let directory = claude_directory(file, MAX_IDENTITY_BYTES).ok().flatten()?;
+    Some(ConversationRef {
+        provider: Provider::Claude,
+        native_conversation_id: id.to_owned(),
+        working_directory: directory.to_string_lossy().into_owned(),
+        title: claude_title(file),
+        created_at: metadata.created().ok().and_then(timestamp),
+        updated_at: metadata.modified().ok().and_then(timestamp),
+    })
+}
+
+fn claude_title(file: &mut File) -> Option<String> {
+    file.rewind().ok()?;
+    let mut bytes = Vec::new();
+    file.take(MAX_IDENTITY_BYTES).read_to_end(&mut bytes).ok()?;
+    bytes
+        .split(|byte| *byte == b'\n')
+        .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
+        .find_map(|value| {
+            let text = value
+                .get("customTitle")
+                .and_then(serde_json::Value::as_str)
+                .or_else(|| value.get("summary").and_then(serde_json::Value::as_str))
+                .or_else(|| {
+                    if value.get("type").and_then(serde_json::Value::as_str) == Some("user") {
+                        value
+                            .pointer("/message/content")
+                            .and_then(serde_json::Value::as_str)
+                    } else {
+                        None
+                    }
+                })?;
+            let title = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if title.is_empty() {
+                None
+            } else {
+                Some(title.chars().take(160).collect())
+            }
+        })
+}
+
+/// Copilot CLI's index of its conversations, or none before Copilot made one.
+pub(super) fn copilot_index(state_root: &Path) -> Result<Option<Connection>, String> {
+    let made = state_root
+        .join(COPILOT_INDEX)
+        .try_exists()
+        .map_err(|error| error.to_string())?;
+    made.then(|| copilot_database(state_root)).transpose()
+}
+
 pub(super) fn copilot_database(state_root: &Path) -> Result<Connection, String> {
-    let path = state_root.join("session-store.db");
+    let path = state_root.join(COPILOT_INDEX);
     let metadata = std::fs::symlink_metadata(&path)
         .map_err(|error| format!("Copilot index unavailable: {error}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {

@@ -5,17 +5,17 @@ public struct ProjectFacts: View {
     @Environment(\.theme) private var theme
     @ScaledMetric(relativeTo: .caption) private var lock: CGFloat = 8
     let people: Int?
-    let terminals: Int
+    let sessions: Int
 
-    public init(people: Int?, terminals: Int) {
+    public init(people: Int?, sessions: Int) {
         self.people = people
-        self.terminals = terminals
+        self.sessions = sessions
     }
 
     public var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: "lock.fill").font(scaled: lock, weight: .semibold)
-            Text(verbatim: [people.map(Counted.people), Counted.terminals(terminals)].compactMap(\.self).joined(separator: " · "))
+            Image(icon: .lock.fill).font(scaled: lock, weight: .semibold)
+            Text(verbatim: [people.map(Counted.people), Counted.sessions(sessions)].compactMap(\.self).joined(separator: " · "))
         }
         .appTextStyle(.caption)
         .fontWeight(.regular)
@@ -28,7 +28,7 @@ public extension DockItem {
     static func projectTasks(id: Int, tasks: [ProjectTask], fresh: Bool) -> DockItem {
         let open = tasks.count { !$0.closed }
         return DockItem(
-            id: id, title: String(localized: "Tasks", bundle: .module), symbol: "checklist", count: open,
+            id: id, title: String(localized: "Tasks", bundle: .module), symbol: .tasks, count: open,
             progress: tasks.isEmpty ? nil : Double(tasks.count - open) / Double(tasks.count), fresh: fresh,
         )
     }

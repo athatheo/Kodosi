@@ -213,7 +213,7 @@ pub enum TerminalFace {
     Chat,
 }
 
-/// The agent that reports to a terminal's chat, as the terminal shows it.
+/// The agent that reports to a session's chat, as the session shows it.
 #[cfg(feature = "host")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ChatAgent {

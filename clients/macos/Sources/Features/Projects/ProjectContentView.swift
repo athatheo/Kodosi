@@ -94,7 +94,7 @@ private struct ProjectSessions: View {
                 EmptyState(title: "No sessions here yet", message: "Add one. Your friends in the project get full control.") {
                     SessionGhost()
                 } actions: {
-                    Button { deps.openLauncher(projectId: projectId) } label: { Label("New session", systemImage: "plus") }
+                    Button { deps.openLauncher(projectId: projectId) } label: { Label("New session", icon: .add) }
                         .buttonStyle(.kodosi(.primary)).accessibilityIdentifier("project.terminal.new")
                     if !mine.isEmpty {
                         Menu {
@@ -245,14 +245,14 @@ private struct ProjectSessions: View {
 
     private var addMenu: some View {
         Button { adding.toggle() } label: {
-            Image(systemName: "plus").font(.system(size: 11.5, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
+            Image(icon: .add).font(.system(size: 11.5, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
                 .frame(width: 28, height: 28).contentShape(Circle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.9))
         .help("Add a session").accessibilityLabel(Text("Add session")).accessibilityIdentifier("project.terminal.add")
         .kodosiPopover(isPresented: $adding, arrowEdge: .bottom, alignment: .leading) {
             VStack(alignment: .leading, spacing: 2) {
-                PanelMenuRow(Text("New session"), icon: .symbol("plus"), identifier: "project.terminal.add.new") {
+                PanelMenuRow(Text("New session"), icon: .symbol(.add), identifier: "project.terminal.add.new") {
                     deps.openLauncher(projectId: projectId)
                 }
                 if !mine.isEmpty {

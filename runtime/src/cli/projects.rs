@@ -52,7 +52,7 @@ enum ProjectAction {
     Context,
     /// Open the project in the Kodosi app.
     Show,
-    /// Read the project conversation.
+    /// Read the project's chat.
     Read {
         /// Only show messages after this position.
         #[arg(long)]
@@ -61,7 +61,7 @@ enum ProjectAction {
         #[arg(long)]
         before: Option<u64>,
     },
-    /// Post a message to the project conversation.
+    /// Post a message to the project's chat.
     Post {
         text: String,
         /// Name of the posting agent (e.g., Claude Code).
@@ -73,7 +73,7 @@ enum ProjectAction {
         /// Message ID or short ID from `kodosi project read`.
         message: String,
     },
-    /// Clear conversation history up to now for yourself on all devices (other members keep it).
+    /// Clear the project's chat up to now for yourself on all devices (other members keep it).
     Clear,
     /// Wait for new activity in the project.
     Wait {
@@ -733,14 +733,14 @@ fn message_id(snapshot: &Snapshot, reference: &str) -> Result<String> {
 
 fn read_text(snapshot: &Snapshot, since: Option<u64>, before: Option<u64>) -> String {
     match (snapshot.messages.is_empty(), since, before) {
-        (false, ..) => conversation(snapshot),
+        (false, ..) => chat(snapshot),
         (true, Some(_), _) => "No newer messages.".to_owned(),
         (true, None, Some(_)) => "No older messages.".to_owned(),
         (true, None, None) => "No messages. Post one: kodosi project post <text>".to_owned(),
     }
 }
 
-fn conversation(snapshot: &Snapshot) -> String {
+fn chat(snapshot: &Snapshot) -> String {
     snapshot
         .messages
         .iter()

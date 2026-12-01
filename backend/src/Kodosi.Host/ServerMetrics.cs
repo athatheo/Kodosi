@@ -22,7 +22,7 @@ public sealed class ServerMetrics
         meter.CreateObservableCounter("kodosi.requests.failed", () => Volatile.Read(ref failed), description: "Requests that failed in the server.");
         meter.CreateObservableGauge("kodosi.device.connections", () => connections.Counts().Devices, description: "Open device connections.");
         meter.CreateObservableGauge("kodosi.relay.pipes", () => connections.Counts().Pipes, description: "Open relay pipes.");
-        meter.CreateObservableGauge("kodosi.terminals.hosted", () => connections.Counts().Hosted, description: "Terminals whose host is connected.");
+        meter.CreateObservableGauge("kodosi.terminals.hosted", () => connections.Counts().Hosted, description: "Sessions whose host is connected.");
         meter.CreateObservableGauge("kodosi.relay.queued", () => connections.Relays.Used, "By", "Relay bytes that wait to be sent.");
         meter.CreateObservableGauge("kodosi.device.sessions", () => deviceSessions.Count, description: "Open device sessions.");
     }
@@ -61,7 +61,7 @@ internal sealed partial class ServerReport(ServerMetrics metrics, ConnectionDire
         return Task.CompletedTask;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Server: {Devices} device connections, {Pipes} pipes, {Hosted} hosted terminals, " +
+    [LoggerMessage(Level = LogLevel.Information, Message = "Server: {Devices} device connections, {Pipes} pipes, {Hosted} hosted sessions, " +
         "{DeviceSessions} device sessions; last minute: {RelayedMegabytes:F1} MB relayed, {Refused} refused, {Limited} rate limited, {Failed} failed; " +
         "{QueuedMegabytes:F1} MB queued, {HeapMegabytes:F0} MB heap, {PendingWork} pending work items")]
     private static partial void Report(ILogger logger, int devices, int pipes, int hosted, int deviceSessions, double relayedMegabytes, long refused,

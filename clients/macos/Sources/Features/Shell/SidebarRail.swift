@@ -12,11 +12,11 @@ struct SidebarRail: View {
     var body: some View {
         VStack(spacing: 10) {
             Color.clear.frame(height: Metrics.titleBarHeight - 10).titleBarGap()
-            IconButton(title: "Show sidebar", symbol: "sidebar.left", identifier: "sidebar.toggle") {
+            IconButton(title: "Show sidebar", symbol: .sidebar, identifier: "sidebar.toggle") {
                 deps.workbench.sidebarCollapsed.toggle()
             }
             Button { deps.openLauncher() } label: {
-                Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(theme.colors.onAccent)
+                Image(icon: .add).font(.system(size: 14, weight: .bold)).foregroundStyle(theme.colors.onAccent)
                     .frame(width: 34, height: 34)
                     .background { BezelBackground(shape: RoundedRectangle(cornerRadius: Radius.md, style: .continuous), fill: theme.colors.accent) }
             }
@@ -46,14 +46,14 @@ struct SidebarRail: View {
                     if !deps.projects.entries.isEmpty, !deps.listedSessions.isEmpty {
                         Capsule().fill(theme.colors.hairline.mix(with: theme.colors.ground, by: 0.3)).frame(width: 18, height: 1).padding(.vertical, 4)
                     }
-                    ForEach(deps.listedSessions) { session in
-                        railItem(selected: selection == .terminal(session.id), help: session.name,
+                    ForEach(deps.sidebarListing.sessions) { session in
+                        railItem(selected: selection == .session(session.id), help: session.name,
                                  identifier: AccessibilityIdentifier.sidebarSession(session.id))
                         {
                             deps.activateSession(session.id)
                         } content: {
                             AgentMark(session: session, size: 26, activity: deps.activity(of: session))
-                                .fold(.terminal(session.id), at: .rail)
+                                .fold(.session(session.id), at: .rail)
                                 .overlay(alignment: .topTrailing) {
                                     if let sign = deps.sign(of: session) {
                                         StatusSign(form: sign, size: 9, backing: theme.colors.ground).offset(x: 5, y: -5)
@@ -108,7 +108,7 @@ private struct RailAccount: View {
         if let prompt = deps.signInPrompt {
             let approving = deps.account.userId != nil
             Button { deps.beginSignIn() } label: {
-                Image(systemName: approving ? "checkmark.shield" : "person.fill")
+                Image(icon: approving ? .shieldCheck : .person.fill)
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(theme.colors.inkMuted)
                     .frame(width: 26, height: 26)
@@ -122,6 +122,7 @@ private struct RailAccount: View {
                     .hoverRow(radius: Radius.lg)
             }
             .buttonStyle(PressScaleStyle())
+            .disabled(deps.account.signingIn)
             .tip(verbatim: prompt).accessibilityLabel(Text(verbatim: prompt))
             .accessibilityIdentifier("header.signIn")
         } else {

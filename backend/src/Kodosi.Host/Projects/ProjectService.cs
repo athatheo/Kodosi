@@ -37,21 +37,23 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
     internal Task<List<Guid>> MemberIdsAsync(Guid id, CancellationToken ct, bool invited = false) =>
         ProjectMembership.PeopleOf(db, id, invited).Distinct().ToListAsync(ct);
 
-    private IQueryable<Session> TerminalsOf(Guid id) => db.Sessions.Where(x => x.ProjectId == id && !x.Ended);
+    private IQueryable<Session> SessionsOf(Guid id) => db.Sessions.Where(x => x.ProjectId == id && !x.Ended);
 
-    private async Task<HashSet<Guid>> TerminalPeopleAsync(Guid id, CancellationToken ct)
+    private async Task<HashSet<Guid>> SessionPeopleAsync(Guid id, CancellationToken ct)
     {
-        var terminals = TerminalsOf(id).Select(x => x.Id);
-        return await SessionAccess.People(db).Where(x => terminals.Contains(x.SessionId)).Select(x => x.UserId).Distinct().ToHashSetAsync(ct);
+        var sessions = SessionsOf(id).Select(x => x.Id);
+        return await SessionAccess.People(db).Where(x => sessions.Contains(x.SessionId)).Select(x => x.UserId).Distinct().ToHashSetAsync(ct);
     }
 
     public async Task<object> ListAsync(Guid userId, CancellationToken ct)
     {
         var joined = ProjectMembership.ProjectsOf(db, userId);
         var listed = await db.Projects.AsNoTracking().Where(x => joined.Contains(x.Id) && !x.Dosi && !x.Notes)
-            .OrderBy(x => x.Name).ThenBy(x => x.Id).Take(Limits.MaxVisibleProjects + 1).Select(x => new { x.Id, x.Name, x.OwnerUserId }).ToListAsync(ct);
-        var dosi = await db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId && x.Dosi).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
-        var notes = await db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId && x.Notes).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+            .OrderBy(x => x.Name).ThenBy(x => x.Id).Take(Limits.MaxVisibleProjects + 1)
+            .Select(x => new { x.Id, x.Name, x.OwnerUserId, MarkedUnread = db.UnreadConversations.Any(u => u.ProjectId == x.Id && u.UserId == userId) })
+            .ToListAsync(ct);
+        var hidden = await db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId && (x.Dosi || x.Notes))
+            .Select(x => new { x.Id, x.Dosi, x.Notes }).ToListAsync(ct);
         var invitations = await (from i in db.ProjectInvitations.AsNoTracking()
                                  join project in db.Projects on i.ProjectId equals project.Id
                                  join u in db.Users on i.InviterUserId equals u.Id
@@ -64,8 +66,8 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
             invitations = invitations.Take(Limits.MaxPendingProjectInvitations).ToArray(),
             projectsTruncated = listed.Count > Limits.MaxVisibleProjects,
             invitationsTruncated = invitations.Count > Limits.MaxPendingProjectInvitations,
-            dosi,
-            notes
+            dosi = hidden.SingleOrDefault(x => x.Dosi)?.Id,
+            notes = hidden.SingleOrDefault(x => x.Notes)?.Id
         };
     }
 
@@ -78,13 +80,20 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         return new { project = new { project.Id, project.Name, project.OwnerUserId }, members, friendOnly = await FriendOnlyAsync(id, userId, ct) };
     }
 
-    // A terminal in a project reaches only the friends of its owner. A member who is not one learns
-    // whose terminals wait for a friendship and how many, and nothing else of them.
+    // A session in a project reaches only the friends of its owner. A member who is not one learns
+    // whose sessions wait for a friendship and how many, and nothing else of them.
     private async Task<object> FriendOnlyAsync(Guid id, Guid userId, CancellationToken ct) =>
-        await TerminalsOf(id).AsNoTracking()
-            .Where(x => x.OwnerUserId != userId && !db.Friendships.Any(f => f.Accepted
+        await SessionsOf(id).AsNoTracking()
+            .Where(x => x.CloseSignature == null && x.OwnerUserId != userId && !db.Friendships.Any(f => f.Accepted
                 && ((f.FirstUserId == x.OwnerUserId && f.SecondUserId == userId) || (f.FirstUserId == userId && f.SecondUserId == x.OwnerUserId))))
             .GroupBy(x => x.OwnerUserId).Select(group => new { userId = group.Key, terminals = group.Count() }).ToListAsync(ct);
+
+    // The people who can use a session hear of it through sessions. The other members of its
+    // project count it in friendOnly, so they hear that the project changed.
+    internal async Task NotifyFriendOnlyAsync(Guid? id, IEnumerable<Guid> people, CancellationToken ct)
+    {
+        if (id is { } project) connections.Notify((await MemberIdsAsync(project, ct)).Except(people), "projects", project);
+    }
 
     public async Task CreateAsync(Guid userId, CreateProject body, CancellationToken ct)
     {
@@ -120,7 +129,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         await db.SaveChangesAsync(ct); connections.Notify([userId], "projects", body.Id);
     }
 
-    private static void RequireProject(Project project)
+    internal static void RefuseHidden(Project project)
     {
         if (project.Dosi) throw ApiException.Forbidden("Dosi's conversation belongs to you alone.");
         if (project.Notes) throw ApiException.Forbidden("Your notes belong to you alone.");
@@ -130,11 +139,11 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
     {
         var project = await RequireMemberAsync(id, userId, ct);
         if (project.OwnerUserId != userId) throw ApiException.Forbidden();
-        RequireProject(project);
+        RefuseHidden(project);
         project.Name = Limits.Text(name, "Project name", 128);
         await db.SaveChangesAsync(ct);
         await NotifyAsync(id, ct);
-        connections.Notify(await TerminalPeopleAsync(id, ct), "sessions");
+        connections.Notify(await SessionPeopleAsync(id, ct), "sessions");
     }
 
     public async Task DeleteAsync(Guid id, Guid userId, CancellationToken ct)
@@ -144,15 +153,15 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         var project = await RequireMemberForUpdateAsync(id, userId, ct);
         if (project.OwnerUserId != userId) throw ApiException.Forbidden();
         var people = await MemberIdsAsync(id, ct, invited: true);
-        var viewers = await TerminalPeopleAsync(id, ct);
-        var terminals = await TerminalsOf(id).ToListAsync(ct);
-        foreach (var terminal in terminals)
+        var viewers = await SessionPeopleAsync(id, ct);
+        var sessions = await SessionsOf(id).ToListAsync(ct);
+        foreach (var session in sessions)
         {
-            SessionService.LeaveProject(terminal);
-            terminal.AuthorizationRevision = checked(terminal.AuthorizationRevision + 1);
+            SessionService.LeaveProject(session);
+            session.AuthorizationRevision = checked(session.AuthorizationRevision + 1);
         }
         db.Projects.Remove(project); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
-        await SessionAccess.RevokeAsync(db, connections, terminals, ct);
+        await SessionAccess.RevokeAsync(db, connections, sessions, ct);
         connections.Notify(people, "projects", id);
         connections.Notify(viewers, "sessions");
     }
@@ -163,7 +172,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var project = await RequireMemberForUpdateAsync(id, userId, ct);
         if (project.OwnerUserId != userId) throw ApiException.Forbidden();
-        RequireProject(project);
+        RefuseHidden(project);
         if (!await friends.AreFriendsAsync(userId, body.UserId, ct)) throw ApiException.Forbidden("Invite an accepted friend.");
         if (await db.ProjectMembers.AnyAsync(x => x.ProjectId == id && x.UserId == body.UserId, ct)) return;
         if (await db.ProjectInvitations.AnyAsync(x => x.ProjectId == id && x.UserId == body.UserId, ct)) return;
@@ -199,11 +208,11 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         }
         db.ProjectInvitations.Remove(invitation); await db.SaveChangesAsync(ct);
         if (!accept) await AppendKeysAsync(project, leaving, ct);
-        await TerminalsOf(project.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.AuthorizationRevision, x => x.AuthorizationRevision + 1), ct);
+        await SessionsOf(project.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.AuthorizationRevision, x => x.AuthorizationRevision + 1), ct);
         await transaction.CommitAsync(ct);
         await NotifyAsync(project.Id, ct); connections.Notify([userId], "projects", project.Id);
-        await SessionAccess.RevokeAsync(db, connections, await TerminalsOf(project.Id).AsNoTracking().ToListAsync(ct), ct);
-        connections.Notify((await TerminalPeopleAsync(project.Id, ct)).Append(userId), "sessions");
+        await SessionAccess.RevokeAsync(db, connections, await SessionsOf(project.Id).AsNoTracking().ToListAsync(ct), ct);
+        connections.Notify((await SessionPeopleAsync(project.Id, ct)).Append(userId), "sessions");
     }
 
     public async Task RemoveMemberAsync(Guid id, Guid actor, Guid userId, CancellationToken ct, ProjectKeyWrite? keys = null)
@@ -213,30 +222,23 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         var project = await RequireMemberForUpdateAsync(id, actor, ct);
         if (userId == project.OwnerUserId) throw ApiException.Invalid("The owner cannot leave the project. Delete it instead.");
         if (actor != userId && project.OwnerUserId != actor) throw ApiException.Forbidden();
-        var viewers = await TerminalPeopleAsync(id, ct);
-        var terminals = await TerminalsOf(id).ToListAsync(ct);
+        var viewers = await SessionPeopleAsync(id, ct);
+        var sessions = await SessionsOf(id).ToListAsync(ct);
         await db.ProjectMembers.Where(x => x.ProjectId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.ProjectInvitations.Where(x => x.ProjectId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.ClearedConversations.Where(x => x.ProjectId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
-        foreach (var terminal in terminals)
+        await db.UnreadConversations.Where(x => x.ProjectId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
+        foreach (var session in sessions)
         {
-            if (terminal.OwnerUserId == userId) SessionService.LeaveProject(terminal);
-            terminal.AuthorizationRevision = checked(terminal.AuthorizationRevision + 1);
+            if (session.OwnerUserId == userId) SessionService.LeaveProject(session);
+            session.AuthorizationRevision = checked(session.AuthorizationRevision + 1);
         }
         await db.SaveChangesAsync(ct);
         await AppendKeysAsync(project, prepared, ct);
         await transaction.CommitAsync(ct);
-        await SessionAccess.RevokeAsync(db, connections, terminals, ct);
+        await SessionAccess.RevokeAsync(db, connections, sessions, ct);
         await NotifyAsync(id, ct); connections.Notify([userId], "projects", id);
         connections.Notify(viewers.Append(userId), "sessions");
-    }
-
-    internal async Task RequireSharedProjectAsync(Guid id, CancellationToken ct)
-    {
-        if (await db.Projects.AnyAsync(x => x.Id == id && x.Dosi, ct))
-            throw ApiException.Invalid("Terminals do not go into Dosi's conversation.");
-        if (await db.Projects.AnyAsync(x => x.Id == id && x.Notes, ct))
-            throw ApiException.Invalid("Terminals do not go into your notes.");
     }
 
     private async Task RequireProjectCapacityAsync(Guid userId, CancellationToken ct)
@@ -283,6 +285,16 @@ internal static class ProjectEndpoints
             CancellationToken ct) =>
         {
             await projects.ClearConversationAsync(id, caller.User.Id, body.Position, ct);
+            return Results.NoContent();
+        });
+        group.MapPut("/{id:guid}/unread", async (Guid id, DeviceCaller caller, ProjectService projects, CancellationToken ct) =>
+        {
+            await projects.MarkUnreadAsync(id, caller.User.Id, true, ct);
+            return Results.NoContent();
+        });
+        group.MapDelete("/{id:guid}/unread", async (Guid id, DeviceCaller caller, ProjectService projects, CancellationToken ct) =>
+        {
+            await projects.MarkUnreadAsync(id, caller.User.Id, false, ct);
             return Results.NoContent();
         });
         group.MapGet("/", async (DeviceCaller caller, ProjectService projects, CancellationToken ct) =>

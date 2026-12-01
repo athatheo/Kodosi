@@ -1,6 +1,6 @@
 package com.kodosi.mobile.canvas
 
-import java.net.URI
+import com.kodosi.mobile.runtime.NativeRuntime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -11,7 +11,9 @@ data class Canvas(
     // The screen of the terminal's computer, which only its owner's devices see.
     val screen: CanvasScreen? = null,
     val open: CanvasOpen? = null,
-    val change: CanvasOpen? = null
+    val change: CanvasOpen? = null,
+    // The home folder of the canvas's computer, from which a path that starts with ~ in the chat leads.
+    val home: String = ""
 ) {
     val latestNotice: CanvasOpen? get() = listOfNotNull(open, change).maxByOrNull { it.at }
 
@@ -23,16 +25,13 @@ data class Canvas(
         if (screen != null) put("screen", 0L)
     }
 
-    /**
-     * The key of what the canvas shows of a link: the file at the link's path, or the browser while
-     * one of its tabs is at the link's address.
-     */
-    fun shownAt(link: String): String? {
-        val file = runCatching { URI(link) }.getOrNull()?.takeIf { it.scheme == "file" }
-        if (file != null) return items.firstOrNull { it.key == file.path }?.key
-        val address = link.removeSuffix("/")
-        return "browser".takeIf { browser?.tabs.orEmpty().any { it.url.removeSuffix("/") == address } }
-    }
+    /** The key of what the canvas shows of a link as the words of the chat wrote it, by the runtime's rule. */
+    fun shownAt(link: String): String? = NativeRuntime.canvasLink(
+        link.encodeToByteArray(),
+        home.encodeToByteArray(),
+        items.joinToString("\n") { it.key }.encodeToByteArray(),
+        browser?.tabs.orEmpty().joinToString("\n") { it.url }.encodeToByteArray()
+    )?.decodeToString()?.ifEmpty { null }
 
     fun shownFile(chosen: String?): CanvasItem? =
         items.firstOrNull { it.key == chosen } ?: items.maxByOrNull { it.changed }

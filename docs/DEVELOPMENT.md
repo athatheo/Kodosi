@@ -12,8 +12,9 @@ dependencies local to the repository:
   to install `cargo-deny` and `cargo-machete` into `.tools/rust/`.
 - .NET is pinned in [backend/global.json](../backend/global.json); place that SDK in
   `backend/.tools/dotnet/`.
-- Bun is pinned in [.bun-version](../.bun-version) and is required for document views and sign-in.
-  The recipes and app builds install it into `.tools/bun/` when they need it.
+- Bun is pinned in [.bun-version](../.bun-version) and is required for the document views, the
+  notes view, and sign-in. The recipes and app builds install it into `.tools/bun/` when they need
+  it.
 - The sign-in Keycloak extension builds with Maven inside Docker, caching downloads in
   `.tools/maven/`.
 - Linked Git worktrees use the main checkout's pinned tools, while each worktree keeps its own
@@ -75,9 +76,11 @@ in [.gitleaksignore](../.gitleaksignore)). Release packaging recipes live in eac
 Run `just check`. It runs the checks that cover the files your branch changed, one after another;
 `just check --list` only names them. The checks that pull requests repeat take their files from the
 workflows in `.github/workflows/`, and the app checks, which run only on a developer's computer,
-take theirs from `scripts/check.py`. A change of Rust runtime code that only another system compiles
-(`cfg`) adds the lint for that system: `just windows-rust-lint`, which needs Docker,
-`just ios-rust-lint` or `just android-rust-lint`.
+take theirs from `scripts/check.py`. A change of Rust code that only another system compiles (`cfg`)
+adds the check that compiles it for that system. For the runtime, that is `just windows-rust-lint`,
+which needs Docker, `just ios-rust-lint` or `just android-rust-lint`, and on macOS and Linux, which
+have no such lint, the check of that system's desktop app. For Kodosi Screen and its encoders, it is
+the check of that system's desktop app, which alone builds them there.
 
 Each check waits for its turn: one check runs at a time in the worktrees of a checkout, because
 checks that run together slow each other and fail tests that have time limits.
@@ -85,20 +88,25 @@ checks that run together slow each other and fail tests that have time limits.
 `just check` leaves two cases to you:
 
 - A change of what a release builds and packs (Xcode project settings, build phases and their
-  scripts, bundled tools, notices), or of Swift code that only a Release or a device build compiles
-  (`#if DEBUG`, `#if targetEnvironment(simulator)`): run `just mac-release-build` and
-  `just ios-device-build`.
+  scripts, bundled tools, notices, the Ghostty library), or of Swift code that only a Release or a
+  device build compiles (`#if DEBUG`, `#if targetEnvironment(simulator)`): run
+  `just mac-release-build` and `just ios-device-build`. For a change of the Android app's R8 keep
+  rules, of the code that they keep for the JNI bridge, or of its Gradle setup, run
+  `just android-release-build`, then install the app on a phone and use it, because what R8 removes
+  fails only when it runs. `just check` names these builds for the files that it knows.
 - Linux or Windows app code on a computer with another system. For Linux, name once a Linux
-  computer that you reach over SSH and that can [build the app](../clients/qt/README.md):
+  computer that you reach over SSH and that can [build the app](../clients/qt/README.md), and a
+  folder there that only this check uses:
 
   ```sh
   git config kodosi.linux-check <user>@<computer>:<folder>
   ```
 
-  `just linux-check`, and so `just check`, then copies the working tree to that folder and runs the
-  check there. For Windows, or with no such computer, `just check` names the check that it cannot
-  run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and wait for
-  it to pass:
+  `just linux-check`, and so `just check`, then copies the working tree to that folder with `rsync`,
+  which both computers need and Git for Windows lacks, deletes there what left the working tree, and
+  runs the check there. For Windows, or with no such computer, `just check` names the check that it
+  cannot run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and
+  wait for it to pass:
 
   ```sh
   gh workflow run "Linux app" --ref <branch>
@@ -140,7 +148,11 @@ Run `just protocol-gen` to regenerate `protocol/desktop-runtime.json` from the R
 Rust tests verify it stays in sync. After changing the C FFI in `kodosi-ffi-c`, copy the generated
 header from the build output to `clients/apple/Sources/KodosiKit/kodosi_runtime.h`. Run
 `just ghostty-check` to verify Ghostty pins, digests, and notices; see
-[terminal/ghostty/PROVENANCE.md](../terminal/ghostty/PROVENANCE.md) for upgrade steps.
+[terminal/ghostty/PROVENANCE.md](../terminal/ghostty/PROVENANCE.md) for upgrade steps. To try
+uncommitted native dependencies, such as a rebuilt Ghostty that `Ghostty.lock` does not pin yet, run
+`just working-tree-build` in `clients/macos`: it archives the Mac app with the Release settings from
+the working tree and marks it as one that cannot be published, where `just mac-release-build`
+builds only committed sources against `Ghostty.lock`, as a release does.
 
 [AgentBrowser.lock](../AgentBrowser.lock) pins the `agent-browser` version and Git commit bundled
 alongside the `kodosi` binary. App builds compile it into `.tools/agent-browser/` using its own

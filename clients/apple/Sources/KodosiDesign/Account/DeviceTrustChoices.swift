@@ -75,7 +75,7 @@ public struct DeviceTrustChoices: View {
                         Label {
                             Text("Scan the code on your computer", bundle: .module)
                         } icon: {
-                            Image(systemName: "qrcode.viewfinder")
+                            Image(icon: .scan)
                         }
                         .frame(maxWidth: .infinity)
                     }

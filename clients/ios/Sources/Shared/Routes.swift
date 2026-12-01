@@ -9,13 +9,14 @@ struct ProjectRoute: Hashable {
 }
 
 struct OpenRouteAction: Equatable {
-    private var tab: MainTab?
+    private var stack: AnyHashable?
     private var push: (any Hashable) -> Void = { _ in }
 
     init() {}
 
-    init(in tab: MainTab, push: @escaping (any Hashable) -> Void) {
-        self.tab = tab
+    /// Opens a page over the pages of `stack`, which names one key of the bar.
+    init(in stack: some Hashable, push: @escaping (any Hashable) -> Void) {
+        self.stack = stack
         self.push = push
     }
 
@@ -24,7 +25,7 @@ struct OpenRouteAction: Equatable {
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.tab == rhs.tab
+        lhs.stack == rhs.stack
     }
 }
 

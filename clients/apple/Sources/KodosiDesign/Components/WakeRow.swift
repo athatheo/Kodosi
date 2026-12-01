@@ -1,6 +1,15 @@
 import KodosiBridge
 import SwiftUI
 
+public extension ComputerPower.Busy {
+    var label: String {
+        switch self {
+        case .waking: String(localized: "Waking…", bundle: .module)
+        case .testing: String(localized: "Checking…", bundle: .module)
+        }
+    }
+}
+
 /// If a wake of a computer from sleep works: a check after a test that woke it, the key that starts
 /// the test, or the one thing that the person must do first.
 public struct WakeRow: View {
@@ -16,7 +25,7 @@ public struct WakeRow: View {
 
     public var body: some View {
         ListRow(String(localized: "Wake from sleep", bundle: .module), subtitle: wakes == .blocked ? note : nil,
-                symbol: "alarm", tint: TileTint.teal)
+                symbol: .alarm, tint: TileTint.teal)
         {
             switch wakes {
             case .tested: StatusSign(form: .done)

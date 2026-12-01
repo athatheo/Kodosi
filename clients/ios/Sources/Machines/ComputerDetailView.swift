@@ -63,7 +63,7 @@ struct ComputerDetailView: View {
                             } label: {
                                 ListRow(title(choice), symbol: symbol(choice), tint: tint(choice)) {
                                     if choice == power.keepAwake {
-                                        Image(systemName: "checkmark").font(scaled: 14, weight: .semibold).foregroundStyle(theme.colors.accentStrong)
+                                        Image(icon: .check).font(scaled: 14, weight: .semibold).foregroundStyle(theme.colors.accentStrong)
                                             .transition(AnyTransition.pop)
                                     }
                                 }
@@ -91,7 +91,7 @@ struct ComputerDetailView: View {
                 }
                 if !agents.isEmpty {
                     ListGroup {
-                        ListRow(String(localized: "Agents"), symbol: "sparkle", tint: TileTint.blue) {
+                        ListRow(String(localized: "Agents"), symbol: .agent, tint: TileTint.blue) {
                             HStack(spacing: 6) {
                                 ForEach(agents) { agent in
                                     AgentMark(kind: agent.kind, size: 26).accessibilityLabel(Text(verbatim: agent.kind.label))
@@ -103,7 +103,7 @@ struct ComputerDetailView: View {
                 if account.canRemove(device) {
                     ListGroup {
                         Button { confirmingRemoval = true } label: {
-                            ListRow(String(localized: "Remove…"), symbol: "minus.circle", tint: TileTint.red, titleColor: theme.colors.danger)
+                            ListRow(String(localized: "Remove…"), symbol: .minusCircle, tint: TileTint.red, titleColor: theme.colors.danger)
                         }
                         .buttonStyle(ListRowButtonStyle())
                         .accessibilityIdentifier("computer.remove")
@@ -141,7 +141,7 @@ struct ComputerDetailView: View {
                     .accessibilityIdentifier("computer.status")
             }
             if let busy = power?.busy {
-                Text(busy == .waking ? "Waking…" : "Checking…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                Text(verbatim: busy.label).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                     .accessibilityIdentifier("computer.busy")
             } else if power?.canWake == true {
                 Button("Wake") { model.power.wake(deviceId) }
@@ -174,11 +174,11 @@ struct ComputerDetailView: View {
         }
     }
 
-    private func symbol(_ choice: KeepAwake) -> String {
+    private func symbol(_ choice: KeepAwake) -> KodosiIcon {
         switch choice {
-        case .agents: "sparkle"
-        case .always: "sun.max"
-        case .never: "moon.zzz"
+        case .agents: .agent
+        case .always: .sun
+        case .never: .asleep
         }
     }
 

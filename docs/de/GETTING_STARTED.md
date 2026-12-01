@@ -112,11 +112,12 @@ unter **Einstellungen › Terminal**.
 ### Meine Notizen
 
 Wenn du angemeldet bist, öffnest du mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto
-dein eigenes Notizbuch über dem Fenster. Auf einem Smartphone findest du es unter **Mehr**; damit es
-in der Leiste neben **Sessions** steht, wähle es unter **Einstellungen › Neben Sessions**. Auf
-einem iPad oder Android-Tablet ist es die erste Zeile in den **Einstellungen**. Deine Notizen
-gehören nur dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf deinen Geräten synchron, und
-niemand, mit dem du eine Session oder ein Projekt teilst, kann sie sehen.
+dein eigenes Notizbuch über dem Fenster. Auf einem Smartphone hat es ein eigenes Symbol in der
+Leiste; unter **Einstellungen › Neben Sessions** wählst du, welche Orte dort ein Symbol haben und
+in welcher Reihenfolge. Auf einem iPad oder Android-Tablet ist es die erste Zeile in den
+**Einstellungen**. Deine Notizen gehören nur dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf
+deinen Geräten synchron, und niemand, mit dem du eine Session oder ein Projekt teilst, kann sie
+sehen.
 
 - **Tage** hat für jeden Tag eine Seite. Schreib in die erste Zeile, wofür der Tag da ist, und
   darunter deine Aufgaben; mit der Wochenleiste unten wechselst du zwischen den Tagen. Offene
@@ -207,6 +208,13 @@ Wenn du einen dieser Agents zum ersten Mal startest, fragt Kodosi, ob er in sein
 seinem Chat geöffnet wird. Lass **Für alle Agents als Standard verwenden** angehakt, um deine
 Antwort zu behalten. Ändern kannst du sie später unter **Öffnet in**, wenn du eine Session startest,
 oder auf einem Computer unter **Einstellungen › Agents**.
+
+Um Bilder mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein, ziehe sie auf den
+Chat oder wähle sie auf dem iPhone, iPad und Android mit der Bild-Taste aus. Kodosi komprimiert sie
+vor dem Senden. Die Kopieren-Taste unter der Antwort, mit der ein Schritt endet, kopiert diese
+Antwort so, wie sie geschrieben ist; auf einem Computer erscheint dieselbe Taste neben einer deiner
+Nachrichten, wenn du mit dem Zeiger darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine
+Nachricht gedrückt, auch eine, die noch auf den Agent wartet, um sie zu kopieren.
 
 Tippe im Chat `@`, um einen anderen deiner laufenden Agents zu erwähnen, damit die beiden
 miteinander sprechen können: Kodosi sagt dem Agent des Chats, wer das ist und wie er ihm schreiben
@@ -312,7 +320,13 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
     Desktop unter X11, etwa Xfce, auch einem, den du über RDP oder VNC erreichst. Unter KDE und
     unter X11 genügt es, das Teilen einzuschalten; GNOME fragt einmal, ob Kodosi den Bildschirm
     teilen darf, und merkt sich deine Antwort. Ein Server ohne Desktop hat keinen Bildschirm zum
-    Teilen, deshalb bieten deine anderen Geräte ihn nicht an.
+    Teilen, deshalb bieten deine anderen Geräte ihn nicht an. Bist du auf einem Computer mit
+    installiertem Desktop an keinem Desktop angemeldet, startet Kodosi deinen Desktop auf einem
+    virtuellen Bildschirm, wenn du den Bildschirm öffnest, ohne Rückfrage an diesem Computer. Der
+    virtuelle Bildschirm braucht Xvfb. Er endet und schließt seine Apps, wenn du dich von ihm
+    abmeldest, einige Minuten nachdem kein Gerät mehr zusieht oder wenn Kodosi beendet wird; solange
+    er läuft, startet Kodosi für ein Update nicht neu. Sperrt die Bildschirmsperre des Desktops ihn,
+    entsperre ihn mit deinem Passwort oder schalte die Sperre in den Einstellungen des Desktops aus.
   - Windows braucht keine Berechtigung. Programme, die als Administrator laufen, kann Kodosi nicht
     steuern, und solange Windows um die Zustimmung eines Administrators bittet, erscheint der
     Bildschirm als gesperrt. Das Symbol, das zeigt, wer zusieht, kann sich hinter dem ^ in der
@@ -327,8 +341,9 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
   Ruhezustand oder offline, ein anderes Konto ist darauf aktiv, oder das Teilen ist aus. Sobald sich
   das ändert, erscheint er von selbst wieder.
 - Nur deine eigenen Geräte sehen den Bildschirm, auch in einer Session, die du mit Freunden teilst.
-  Solange jemand zusieht, zeigt die Menüleiste oder der Infobereich des Computers, welche Geräte
-  zusehen, mit einem Button, der das Teilen beendet, bis jemand am Computer es wieder einschaltet.
+  Solange jemand zusieht, zeigt die Menüleiste oder der Infobereich des Computers, auf einem
+  X11-Desktop ohne Infobereich eine Mitteilung, welche Geräte zusehen, mit einem Button, der das
+  Teilen beendet, bis jemand am Computer es wieder einschaltet.
 
 ## 5. Dosi fragen
 
@@ -388,13 +403,13 @@ du sie ab, läuft der Verkehr ersatzweise über den Relay-Server.
 Ein Computer geht nicht von selbst in den Ruhezustand, während ein Agent in einer seiner Sessions
 arbeitet, und er kann einige Minuten nach dem Ende seiner Agenten wieder in den Ruhezustand gehen.
 Ein Agent, der auf deine Antwort wartet, hält ihn nicht wach. Um das zu ändern, wähle im Menü neben
-deinem Konto **Meine Rechner**, wähle den Computer und stelle **Wach bleiben** ein: **Während
-Agenten arbeiten**, **Immer** oder **Nie**. Ein Rechtsklick auf einen Computer in der Seitenleiste
-bietet **Rechner-Einstellungen** an, was **Meine Rechner** bei diesem Computer öffnet. Auf einem
-Smartphone steht **Meine Rechner** unter **Mehr**: Tippe auf einen Computer, um seine Seite zu
-öffnen. **Immer** hält einen Computer nur wach, solange er am Strom hängt; im Akkubetrieb bleibt er
-wach, während Agenten arbeiten. Du kannst einen Computer weiterhin selbst in den Ruhezustand
-versetzen.
+deinem Konto **Meine Rechner**, wähle den Computer und stelle **Wach bleiben** ein:
+**Während Agenten arbeiten**, **Immer** oder **Nie**. Ein Rechtsklick auf einen Computer in der
+Seitenleiste bietet **Rechner-Einstellungen** an, was **Meine Rechner** bei diesem Computer öffnet.
+Auf einem Smartphone öffnest du **Meine Rechner** unter **Mehr** oder über sein Symbol in der
+Leiste; tippe dann auf einen Computer, um seine Seite zu öffnen. **Immer** hält einen Computer nur
+wach, solange er am Strom hängt; im Akkubetrieb bleibt er wach, während Agenten arbeiten. Du kannst
+einen Computer weiterhin selbst in den Ruhezustand versetzen.
 
 Um einen anderen deiner Computer in den Ruhezustand zu versetzen, klicke in **Meine Rechner** bei
 ihm auf **Ruhezustand…** (auf einem Smartphone auf seiner Seite). Seine Sessions pausieren, bis er

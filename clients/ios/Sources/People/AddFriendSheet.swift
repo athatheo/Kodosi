@@ -53,7 +53,7 @@ struct AddFriendSheet: View {
                         .accessibilityIdentifier("people.addFriend")
                         if DataScannerViewController.isSupported {
                             Button { scanning = true } label: {
-                                Label("Scan their invite", systemImage: "qrcode.viewfinder")
+                                Label("Scan their invite", icon: .scan)
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.kodosi(.secondary, size: .large))
@@ -70,7 +70,7 @@ struct AddFriendSheet: View {
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                         Button { showingInvite = true } label: {
-                            Label("Show my invite", systemImage: "qrcode")
+                            Label("Show my invite", icon: .qr)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.kodosi(.secondary, size: .large))
@@ -91,7 +91,7 @@ struct AddFriendSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    IconButton(title: "Close", symbol: "xmark", identifier: "people.addFriend.close", size: 32) { dismiss() }
+                    IconButton(title: "Close", symbol: .close, identifier: "people.addFriend.close", size: 32) { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -122,10 +122,9 @@ struct AddFriendSheet: View {
 
     private var field: some View {
         HStack(spacing: 10) {
-            Image(systemName: "person.badge.plus")
+            Image(icon: .personAdd)
                 .font(.system(size: glyph, weight: .semibold))
                 .foregroundStyle(focused ? theme.colors.accentStrong : theme.colors.inkFaint)
-                .accessibilityHidden(true)
             TextField("Their invite or username", text: $text)
                 .textFieldStyle(.plain)
                 .tint(theme.colors.accent)
@@ -146,7 +145,7 @@ struct AddFriendSheet: View {
                 .tint(theme.colors.accent)
                 .accessibilityIdentifier("people.paste")
             } else {
-                IconButton(title: "Clear", symbol: "xmark", identifier: "people.username.clear", size: 30) { text = "" }
+                IconButton(title: "Clear", symbol: .close, identifier: "people.username.clear", size: 30) { text = "" }
             }
         }
         .padding(.leading, 18)

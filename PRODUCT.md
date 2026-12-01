@@ -19,12 +19,14 @@ every device. Each session is a real shell running on the computer that hosts it
 ### Attention and status
 Each session surfaces what its running program reports: working, waiting for input, done, or
 failed, and shows the helpers its agent started for as long as they work. Kodosi notifies you when
-a session needs attention.
+a session needs attention. You can mark a session or a project chat unread to come back to it, or
+read without opening it; the mark shows on all your devices until you open it on one of them.
 
 ### Chat view
 Any session running a supported agent can also be viewed as a chat: your messages, the agent's
 replies and actions, the helpers working for it, and its prompts with clickable answer buttons.
-Pictures that you paste, drop or pick go with your message to the agents that take pictures.
+Pictures that you paste, drop or pick go with your message to the agents that take pictures, at
+the size that the agents read and without where a photo was taken.
 You can switch freely between its terminal and its chat, and anything you do in one shows
 up in the other. The first time you start an agent that has a chat, Kodosi asks whether it opens
 in its terminal or in its chat, and offers to keep the answer for every agent. Typing `@` in a chat
@@ -45,10 +47,11 @@ friendship.
 Every session has a canvas beside it where the agent can display files and use a shared browser.
 Documents on the canvas are live, so people and agents can edit the same file simultaneously.
 A computer can also show its screen on the canvas of its sessions, where its owner watches and
-controls it from their other devices. Only the person at the computer turns this on, and only the
-owner's devices ever see the screen, even in a session shared with friends. A computer that does
-not let Kodosi control it never passes for a plain video: every device says so beside the picture,
-with where the person at the computer allows control.
+controls it from their other devices. Only the person at the computer turns this on, except on a
+Linux account with no display, where the owner's devices start the account's desktop on a virtual
+screen that nobody sits at. Only the owner's devices ever see the screen, even in a session shared
+with friends. A computer that does not let Kodosi control it never passes for a plain video: every
+device says so beside the picture, with where the person at the computer allows control.
 
 ### My notes
 Everyone has a notebook of their own: a page for each day with what the day is for and its tasks,
@@ -181,5 +184,6 @@ Simplified Chinese. The `kodosi` CLI, logs, and internal error details stay in E
 - The iOS (iPhone and iPad) and Android apps don't host sessions; they watch, answer, and control
   sessions running on your computers.
 - Desktop apps download updates in the background and restart to install them only while nobody
-  uses Kodosi, no agent is busy, and no session runs another program, so an update never ends
-  someone's work. One setting turns this off for people who want to choose the moment.
+  uses Kodosi, no agent is busy, no session runs another program, and no desktop runs on a virtual
+  screen, so an update never ends someone's work. One setting turns this off for people who want to
+  choose the moment.

@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
@@ -75,9 +77,11 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
                                         color = colors.inkMuted
                                     )
                                 } else if (power?.canWake == true) {
+                                    val wake = stringResource(R.string.wake_named, machine.label)
                                     KodosiButton(
                                         stringResource(R.string.wake_computer),
                                         { model.account.wakeComputer(machine.deviceId) },
+                                        Modifier.semantics { contentDescription = wake },
                                         kind = ButtonKind.SECONDARY,
                                         size = ButtonSize.SMALL
                                     )

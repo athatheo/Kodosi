@@ -13,6 +13,7 @@ Item {
     property var session: null
     property int account: session && session.programAccount !== undefined ? session.programAccount : -1
     property bool asleep: false
+    property bool instant: false
     property bool working: session ? session.working === true : false
     property int progress: session && session.progress !== undefined ? session.progress : -1
     readonly property bool asRoot: session ? session.root === true : false
@@ -39,7 +40,7 @@ Item {
         opacity: root.working && !root.measured ? 1 : 0
         active: opacity > 0
 
-        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
+        Behavior on opacity { enabled: !root.instant; NumberAnimation { duration: KodosiTheme.motionFade } }
 
         sourceComponent: LightRim {
             tile: true
@@ -52,7 +53,7 @@ Item {
         opacity: root.measured ? 1 : 0
         active: opacity > 0
 
-        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
+        Behavior on opacity { enabled: !root.instant; NumberAnimation { duration: KodosiTheme.motionFade } }
 
         sourceComponent: LightRim {
             id: meter
@@ -62,7 +63,7 @@ Item {
             radius: root.size * 0.3
             lineWidth: root.edge
 
-            Behavior on fraction { NumberAnimation { duration: KodosiTheme.motionFade; easing.type: Easing.OutCubic } }
+            Behavior on fraction { enabled: !root.instant; NumberAnimation { duration: KodosiTheme.motionFade; easing.type: Easing.OutCubic } }
             Binding {
                 target: meter
                 property: "fraction"
@@ -87,13 +88,18 @@ Item {
         visible: root.kind === "shell"
         spacing: root.size * 0.03
 
-        KIcon {
+        Item {
             visible: !root.asRoot
             width: root.size * 0.44
             height: width
-            name: "prompt"
-            strokeWidth: 4.2
-            color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
+
+            KIcon {
+                anchors.centerIn: parent
+                width: root.size * 0.7
+                height: width
+                name: "chevron-right"
+                color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
+            }
         }
         Text {
             visible: root.asRoot

@@ -428,6 +428,8 @@ def check_evidence(root: Path, build_dir: Path) -> None:
 
     for source in sorted((ROOT / "packaging/licenses/provider-icons").iterdir()):
         same(root, f"usr/share/licenses/kodosi-qt/provider-icons/{source.name}", source)
+    for source in sorted((ROOT.parents[1] / "clients/fonts").glob("*.txt")):
+        same(root, f"usr/share/licenses/kodosi-qt/fonts/{source.name}", source)
     same(
         root,
         f"{DOC}/NATIVE-DESKTOP-INTEGRATION-NOTICE.txt",

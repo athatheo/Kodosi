@@ -20,7 +20,7 @@ struct ProjectTaskSheet: View {
                     details(task)
                 } else {
                     EmptyState(title: "This task is not here anymore") {
-                        IconTile(symbol: "checklist", tint: TileTint.graphite, size: 52)
+                        IconTile(symbol: .tasks, tint: TileTint.graphite, size: 52)
                     } actions: {
                         EmptyView()
                     }
@@ -31,7 +31,7 @@ struct ProjectTaskSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    IconButton(title: "Done", symbol: "xmark", identifier: "projects.task.sheet.done", size: 32) { dismiss() }
+                    IconButton(title: "Done", symbol: .close, identifier: "projects.task.sheet.done", size: 32) { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -52,7 +52,7 @@ struct ProjectTaskSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 ProjectTaskChips(
                     task: task, repositories: model.projects.snapshots[projectId]?.repositories ?? [],
-                    terminal: task.terminalId.flatMap { model.terminals.session($0) },
+                    terminal: task.terminalId.flatMap { model.sessions.session($0) },
                 )
                 if !task.description.isEmpty {
                     ProjectTaskDescription(text: task.description)
@@ -76,11 +76,11 @@ struct ProjectTaskSheet: View {
     private func status(_ task: ProjectTask) -> some View {
         HStack(spacing: 8) {
             if task.closed {
-                Tag(text: String(localized: "Done"), symbol: "checkmark", tone: .ready)
+                Tag(text: String(localized: "Done"), symbol: .check, tone: .ready)
             } else if task.assignedTo == nil {
-                Tag(text: String(localized: "Up for grabs"), symbol: "circle.dashed", tone: .accent)
+                Tag(text: String(localized: "Up for grabs"), symbol: .empty, tone: .accent)
             } else {
-                Tag(text: String(localized: "In progress"), symbol: "circle.lefthalf.filled")
+                Tag(text: String(localized: "In progress"), symbol: .appearance)
             }
             if let person = task.assignedName {
                 PersonAvatar(name: person, key: task.assignedTo, size: 22, isSelf: task.assignedTo == model.projects.userId)
@@ -96,7 +96,7 @@ struct ProjectTaskSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             if let url = issue.address {
                 Link(destination: url) {
-                    Label("Open issue #\(issue.number)", systemImage: "arrow.up.right")
+                    Label("Open issue #\(issue.number)", icon: .open)
                 }
                 .buttonStyle(.kodosi(.secondary, size: .small))
                 .accessibilityIdentifier("projects.task.issue")
@@ -196,7 +196,7 @@ struct ProjectTaskComposer: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 10) {
-                            Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                            Image(icon: .add).font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(focused ? theme.colors.accentStrong : theme.colors.inkFaint)
                             TextField("Add a task", text: $title, axis: .vertical)
                                 .textFieldStyle(.plain)
@@ -275,7 +275,7 @@ struct ProjectTaskComposer: View {
                 repositories.insert(repository.id)
             }
         } label: {
-            Tag(text: repository.name, symbol: on ? "checkmark" : "shippingbox", tone: on ? .accent : .neutral)
+            Tag(text: repository.name, symbol: on ? .check : .repository, tone: on ? .accent : .neutral)
                 .touchTarget()
         }
         .buttonStyle(PressScaleStyle())

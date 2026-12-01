@@ -13,7 +13,7 @@ struct DeviceTrustCard: View {
         StageColumns {
             VStack(spacing: 14) {
                 if verticalSizeClass != .compact {
-                    IconTile(symbol: ThisDevice.symbol, size: 56)
+                    IconTile(symbol: .phone, size: 56)
                 }
                 Text("Trust this \(ThisDevice.name)")
                     .appTextStyle(.title)

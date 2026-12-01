@@ -33,6 +33,8 @@
     <string name="feature_answer_title">Answer when they ask</string>
     <string name="feature_follow_detail">Live sessions from every computer you use.</string>
     <string name="feature_follow_title">Follow your agents</string>
+    <string name="feature_projects_detail">Talk, share sessions, and keep tasks with your team.</string>
+    <string name="feature_projects_title">Work in projects</string>
     <string name="host_offline">%1$s is offline</string>
     <string name="key_control">Control</string>
     <string name="key_down">Down arrow</string>
@@ -106,6 +108,10 @@
     <string name="my_notes">My notes</string>
     <string name="my_machines">My machines</string>
     <string name="next_to_sessions">Next to Sessions</string>
+    <string name="bar_no_place">None</string>
+    <string name="bar_key">Key %1$d</string>
+    <string name="bar_last_key">Last key</string>
+    <string name="show_places">Show places</string>
     <string name="new_session">New session</string>
     <string name="new_project">New project</string>
     <string name="new_task">New task</string>
@@ -124,7 +130,6 @@
     <string name="refresh">Refresh</string>
     <string name="more">More</string>
     <string name="create">Create</string>
-    <string name="conversation">Conversation</string>
     <string name="tasks">Tasks</string>
     <string name="repositories">Repositories</string>
     <string name="project_info">Project info</string>
@@ -140,7 +145,7 @@
     <string name="leave_project_message">You need an invitation to join this project again.</string>
     <string name="project_unavailable">This project is no longer available.</string>
     <string name="projects_empty_title">Your projects</string>
-    <string name="projects_empty_message">A conversation, tasks and sessions, together.</string>
+    <string name="projects_empty_message">A chat, tasks and sessions, together.</string>
     <string name="projects_truncated">There are more projects. Refresh to see the latest.</string>
     <string name="invitations">Invitations</string>
     <string name="accept">Accept</string>
@@ -299,7 +304,7 @@
     <string name="context_window_costs_more">Costs more with this model.</string>
     <string name="first_prompt">First prompt</string>
     <string name="type_task">Type a task</string>
-    <string name="open_session">Open a terminal</string>
+    <string name="open_terminal">Open a terminal</string>
     <string name="start_agent">Start %1$s</string>
     <string name="no_computer">Open Kodosi on a computer</string>
     <string name="no_computer_message">Your sessions run there. This device follows and controls them.</string>
@@ -406,6 +411,8 @@
     <string name="close_session_message">This ends the session and its programs for everyone.</string>
     <string name="hide_session">Hide until online</string>
     <string name="leave_session">Leave session</string>
+    <string name="mark_unread">Mark as unread</string>
+    <string name="mark_read">Mark as read</string>
     <string name="paste">Paste</string>
     <string name="select_text">Select text</string>
     <string name="read_aloud">Read aloud</string>
@@ -639,8 +646,11 @@
     <string name="chat_reads_after_turn">%1$s reads this after its turn.</string>
     <string name="chat_add_picture">Add picture</string>
     <string name="chat_picture">Picture</string>
-    <string name="chat_picture_unreadable">Kodosi cannot read this picture.</string>
-    <string name="chat_pictures_too_many">A message takes up to 8 pictures, 32 MB in all.</string>
+    <string name="picture_unreadable">Kodosi cannot read this picture.</string>
+    <plurals name="chat_pictures_too_many">
+        <item quantity="one">A message takes up to %1$d picture, %2$d MB in all.</item>
+        <item quantity="other">A message takes up to %1$d pictures, %2$d MB in all.</item>
+    </plurals>
     <string name="chat_waiting_for">Waiting for %1$s</string>
     <string name="chat_needs_terminal_view">Command needs terminal view</string>
     <string name="chat_find_setting">Find a setting</string>

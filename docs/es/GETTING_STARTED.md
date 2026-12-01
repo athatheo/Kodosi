@@ -112,11 +112,11 @@ terminales oscuros aunque Kodosi esté en modo claro, activa **Mantener los term
 ### Mis notas
 
 Una vez que hayas iniciado sesión, pulsa ⌘P o elige **Mis notas** en el menú situado junto a tu
-cuenta para abrir tu propio cuaderno sobre la ventana. En un teléfono, está en **Más**; para tenerlo
-en la barra junto a **Sesiones**, elígelo en **Ajustes › Junto a Sesiones**. En un iPad o una
-tableta Android, es la primera fila de **Ajustes**. Tus notas son solo tuyas: están cifradas de
-extremo a extremo, se mantienen sincronizadas en tus dispositivos, y nadie con quien compartas una
-sesión o un proyecto puede verlas.
+cuenta para abrir tu propio cuaderno sobre la ventana. En un teléfono, tiene su propio icono en la
+barra; en **Ajustes › Junto a Sesiones** eliges qué lugares tienen icono ahí y en qué orden. En un
+iPad o una tableta Android, es la primera fila de **Ajustes**. Tus notas son solo tuyas: están
+cifradas de extremo a extremo, se mantienen sincronizadas en tus dispositivos, y nadie con quien
+compartas una sesión o un proyecto puede verlas.
 
 - **Días** tiene una página para cada día. Escribe en la primera línea para qué es el día y debajo
   tus tareas, y cambia de día con la fila de la semana de la parte inferior. Las tareas que dejes
@@ -206,6 +206,13 @@ La primera vez que inicias uno de estos agentes, Kodosi te pregunta si se abre e
 su chat. Deja marcado **Usarlo por defecto con todos los agentes** para conservar tu respuesta.
 Puedes cambiarla más tarde en **Se abre en** al iniciar una sesión, o en **Ajustes › Agentes** en un
 ordenador.
+
+Para enviar imágenes con tu mensaje, pégalas en el campo de mensaje, arrástralas al chat o
+elígelas con el botón de imagen en iPhone, iPad y Android. Kodosi las comprime antes de enviarlas.
+El botón de copiar bajo la respuesta que cierra un turno copia esa respuesta tal como se escribió
+y, en un ordenador, el mismo botón aparece junto a un mensaje tuyo cuando pasas el puntero sobre él.
+En un teléfono o una tableta, mantén pulsado cualquier mensaje, también uno que aún espera al
+agente, para copiarlo.
 
 En el chat, escribe `@` para mencionar a otro de tus agentes en marcha y que los dos puedan hablar:
 Kodosi le dice al agente del chat quién es y cómo enviarle mensajes. Para traspasar el trabajo de un
@@ -305,7 +312,13 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
     X11, como Xfce, también uno al que accedes por RDP o VNC. En KDE y en X11 basta con activar la
     función de compartir; GNOME pregunta una vez si Kodosi puede compartir la pantalla y recuerda tu
     respuesta. Un servidor sin escritorio no tiene pantalla que compartir, así que tus otros
-    dispositivos no la ofrecen.
+    dispositivos no la ofrecen. Si no has iniciado sesión en ningún escritorio de un equipo con
+    escritorio instalado, Kodosi inicia tu escritorio en una pantalla virtual cuando abres la
+    pantalla, sin preguntar en ese equipo. La pantalla virtual necesita Xvfb. Termina, y cierra sus
+    aplicaciones, cuando cierras la sesión en ella, unos minutos después de que ningún dispositivo
+    la mire o cuando Kodosi se cierra; mientras funciona, Kodosi no se reinicia para actualizarse.
+    Si el bloqueo de pantalla del escritorio la bloquea, desbloquéala con tu contraseña o desactiva
+    el bloqueo en los ajustes del escritorio.
   - Windows no necesita ningún permiso. Kodosi no puede controlar los programas que se ejecutan como
     administrador, y la pantalla aparece como bloqueada mientras Windows pide la aprobación de un
     administrador. El icono que indica quién mira puede quedar oculto tras el ^ de la barra de
@@ -319,9 +332,9 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   bloqueado, en reposo, sin conexión o en otra cuenta, o compartir está desactivado. Vuelve a
   mostrarse sola en cuanto eso cambia.
 - Solo tus propios dispositivos ven la pantalla, incluso en una sesión que compartes con amigos.
-  Mientras alguien mira, la barra de menús o la bandeja del sistema del ordenador indica qué
-  dispositivos están mirando, con un botón que deja de compartir hasta que alguien frente al
-  ordenador lo vuelva a activar.
+  Mientras alguien mira, la barra de menús o la bandeja del sistema del ordenador, o una
+  notificación en un escritorio X11 sin bandeja, indica qué dispositivos están mirando, con un botón
+  que deja de compartir hasta que alguien frente al ordenador lo vuelva a activar.
 
 ## 5. Pregúntale a Dosi
 
@@ -380,12 +393,13 @@ servidor de retransmisión.
 Un ordenador no se suspende por sí solo mientras un agente trabaja en una de sus sesiones, y puede
 volver a suspenderse unos minutos después de que sus agentes terminen. Un agente que espera tu
 respuesta no lo mantiene despierto. Para cambiarlo, elige **Mis equipos** en el menú situado junto a
-tu cuenta, selecciona el ordenador y ajusta **Mantener despierto**: **Mientras trabajan los
-agentes**, **Siempre** o **Nunca**. Un clic derecho sobre un ordenador en la barra lateral ofrece
-**Ajustes del equipo**, que abre **Mis equipos** en ese ordenador. En un teléfono, **Mis equipos**
-está en **Más**: toca un ordenador para abrir su página. **Siempre** mantiene un ordenador despierto
-solo mientras está enchufado; con batería, se mantiene despierto mientras trabajan los agentes.
-Siempre puedes suspender un ordenador tú mismo.
+tu cuenta, selecciona el ordenador y ajusta **Mantener despierto**:
+**Mientras trabajan los agentes**, **Siempre** o **Nunca**. Un clic derecho sobre un ordenador en la
+barra lateral ofrece **Ajustes del equipo**, que abre **Mis equipos** en ese ordenador. En un
+teléfono, abre **Mis equipos** desde **Más** o desde su icono en la barra, y toca un ordenador para
+abrir su página. **Siempre** mantiene un ordenador despierto solo mientras está enchufado; con
+batería, se mantiene despierto mientras trabajan los agentes. Siempre puedes suspender un ordenador
+tú mismo.
 
 Para suspender otro de tus ordenadores, haz clic en **Suspender…** en él, en **Mis equipos** (en un
 teléfono, en su página). Sus sesiones se pausan hasta que se reactive. Si nada pudiera reactivarlo

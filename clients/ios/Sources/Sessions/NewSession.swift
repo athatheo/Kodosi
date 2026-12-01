@@ -52,7 +52,7 @@ final class NewSession {
     }
 
     /// Starts the session, in the view that the person answered when `chat` is given.
-    func start(in launcher: LauncherState, on terminals: SessionStore, chat: Bool? = nil, always: Bool = false) async -> String? {
+    func start(in launcher: LauncherState, on sessions: SessionStore, chat: Bool? = nil, always: Bool = false) async -> String? {
         guard !starting, let computer = launcher.computer, ready(in: launcher) else { return nil }
         let plan = agent(in: launcher).map { LaunchPlan(launcher: launcher, agent: $0.agent) }
         let agent = if let chat, let plan {
@@ -61,7 +61,7 @@ final class NewSession {
             plan?.start
         }
         let words = String(prompt.map { $0.isNewline || $0 == "\t" ? " " : $0 }).trimmingCharacters(in: .whitespaces)
-        let terminal = SessionStart(
+        let request = SessionStart(
             directory: folder(in: launcher), computer: computer, projectId: projectId, agent: agent,
             prompt: agent == nil || words.isEmpty ? nil : words,
         )
@@ -69,7 +69,7 @@ final class NewSession {
         failure = nil
         defer { starting = false }
         do {
-            let started = try await terminals.start(terminal)
+            let started = try await sessions.start(request)
             defaults.set(computer, forKey: Self.lastComputerKey)
             return started
         } catch is CancellationError, RuntimeError.refused {

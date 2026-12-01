@@ -40,7 +40,7 @@ struct DevicesSection: View {
                 }
                 Button { approving = true } label: {
                     ListRow(String(localized: "Add a device"), subtitle: String(localized: "Scan or enter the code that the new device shows"),
-                            symbol: "laptopcomputer.and.arrow.down", tint: theme.colors.accent)
+                            symbol: .install, tint: theme.colors.accent)
                     {
                         Disclosure()
                     }
@@ -97,7 +97,7 @@ struct DeviceRow: View {
             NavigationLink(value: ComputerRoute(deviceId: device.deviceId)) {
                 ListRow(device.title, subtitle: subtitle, symbol: DeviceGlyph.symbol(for: device.label), tint: TileTint.graphite) {
                     if let busy = power.busy {
-                        Text(busy == .waking ? "Waking…" : "Checking…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                        Text(verbatim: busy.label).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                             .accessibilityIdentifier("settings.devices.busy.\(device.deviceId)")
                     }
                     Disclosure()
@@ -107,7 +107,7 @@ struct DeviceRow: View {
             .buttonStyle(ListRowButtonStyle())
             .accessibilityIdentifier("settings.devices.open.\(device.deviceId)")
         } else {
-            ListRow(device.title, subtitle: subtitle, symbol: device.recoveryKey ? "key.fill" : DeviceGlyph.symbol(for: device.label),
+            ListRow(device.title, subtitle: subtitle, symbol: device.recoveryKey ? .key.fill : DeviceGlyph.symbol(for: device.label),
                     tint: isThisDevice ? TileTint.orange : TileTint.graphite)
             {
                 if removable {
@@ -121,7 +121,7 @@ struct DeviceRow: View {
             .contextMenu {
                 if removable {
                     Button(role: .destructive) { confirmingRemoval = true } label: {
-                        Label("Remove…", systemImage: "minus.circle")
+                        Label("Remove…", icon: .minusCircle)
                     }
                 }
             }

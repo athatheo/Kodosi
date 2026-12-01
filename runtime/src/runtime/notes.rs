@@ -13,7 +13,7 @@ impl Runtime {
     }
 
     pub(super) fn notes_send(&self, frame: &str) {
-        self.notes_frames(self.notes.frame(frame));
+        self.notes.frame(frame);
     }
 
     pub(super) fn notes_changed(&self, notice: &Value) {
@@ -29,7 +29,7 @@ impl Runtime {
             .flatten()
             .filter_map(|project| project["name"].as_str().map(str::to_owned))
             .collect();
-        self.notes_frames(self.notes.suggest(names));
+        self.notes.suggest(names);
     }
 
     pub(super) fn notes_frames(&self, frames: Vec<String>) {

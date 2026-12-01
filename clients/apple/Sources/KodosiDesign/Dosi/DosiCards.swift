@@ -24,7 +24,7 @@ struct DosiWaiting: View {
 
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: "clock").font(mac: 9, ios: .caption2, weight: .semibold).accessibilityHidden(true)
+            Image(icon: .clock).font(mac: 9, ios: .caption2, weight: .semibold)
             Text("Waiting for \(computer.name)", bundle: .module)
         }
         .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
@@ -49,9 +49,9 @@ struct DosiQuestionView: View {
             if let answer = question.answer {
                 HStack(spacing: 7) {
                     if answer.isEmpty {
-                        Image(systemName: "minus").font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.inkFaint)
+                        Image(icon: .remove).font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.inkFaint)
                     } else {
-                        Image(systemName: "checkmark").font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.ready)
+                        Image(icon: .check).font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.ready)
                     }
                     Text(answered(answer)).font(mac: 11, ios: .caption, design: .monospaced).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
                 }
@@ -156,7 +156,7 @@ struct DosiNoticeView: View {
         case .failed, .signIn:
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
-                    Image(systemName: notice.tone == .signIn ? "key.fill" : "exclamationmark.triangle.fill")
+                    Image(icon: notice.tone == .signIn ? .key.fill : .warning.fill)
                         .font(mac: 12, ios: .footnote, weight: .semibold).foregroundStyle(theme.colors.caution)
                     Text(notice.tone == .signIn ? "Dosi needs you to sign in" : "Dosi stopped", bundle: .module)
                         .font(mac: 12, ios: .subheadline, weight: .semibold).foregroundStyle(theme.colors.ink)

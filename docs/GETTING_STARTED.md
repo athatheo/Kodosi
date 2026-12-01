@@ -99,10 +99,11 @@ mode, turn on **Keep terminals dark** in **Settings › Terminal**.
 ### My notes
 
 Once you're signed in, press ⌘P, or choose **My notes** from the menu beside your account, to open
-your own notebook over the window. On a phone, it's under **More**; to keep it in the bar beside
-**Sessions**, choose it in **Settings › Next to Sessions**. On an iPad or an Android tablet, it's
-the first row in **Settings**. Your notes are yours alone: they're end-to-end encrypted, stay in
-sync across your devices, and nobody you share a session or a project with can see them.
+your own notebook over the window. On a phone, it has its own icon in the bar, and
+**Settings › Next to Sessions** chooses which places have an icon there and in what order. On an
+iPad or an Android tablet, it's the first row in **Settings**. Your notes are yours alone: they're
+end-to-end encrypted, stay in sync across your devices, and nobody you share a session or a project
+with can see them.
 
 - **Days** has a page for each day. Write what the day is for on the first line and your tasks below
   it, and move between days with the week row at the bottom. Tasks you leave open move to today the
@@ -184,6 +185,12 @@ instead. Everything you do in chat happens in the underlying terminal as well.
 The first time you start one of these agents, Kodosi asks whether it opens in its terminal or in
 its chat. Leave **Make this my default for every agent** ticked to keep your answer. You can change
 it later under **Opens in** when you start a session, or in **Settings › Agents** on a computer.
+
+To send pictures with your message, paste them into the message field, drop them on the chat, or
+pick them with the picture button on iPhone, iPad and Android. Kodosi compresses them before they
+go. The copy button under the answer that ends a turn copies that answer as written, and on a
+computer, pointing at a message of yours shows the same button beside it. On a phone or tablet,
+touch and hold any message, also one that still waits for the agent, to copy it.
 
 In chat, type `@` to mention another of your running agents so the two can talk: Kodosi tells the
 chat's agent who that agent is and how to message it. To hand an agent's work to the chat's agent,
@@ -273,7 +280,13 @@ copper dot whenever something is new:
   - On Linux, sharing works with KDE Plasma 6 and GNOME on Wayland, and with every desktop on X11,
     such as Xfce, also one that you reach over RDP or VNC. On KDE and on X11, turning sharing on is
     all it takes; GNOME asks once whether Kodosi may share the screen and remembers your answer. A
-    server without a desktop has no screen to share, so your other devices don't offer it.
+    server without a desktop has no screen to share, so your other devices don't offer it. If you
+    are not signed in to a desktop on a computer that has one installed, Kodosi starts your desktop
+    on a virtual screen when you open the screen, with no question at that computer. The virtual
+    screen needs Xvfb. It ends, and closes its apps, when you log out of it, some minutes after no
+    device watches it, or when Kodosi quits; Kodosi doesn't restart for an update while it runs. If
+    the desktop's screen lock locks it, unlock it with your password or turn the lock off in the
+    desktop's settings.
   - Windows needs no permission. Kodosi can't control programs that run as administrator, and
     the screen shows as locked while Windows asks for administrator approval. The icon that says
     who watches may sit behind the ^ in the taskbar until you pin it.
@@ -284,9 +297,10 @@ copper dot whenever something is new:
   what you paste comes from your device.
 - When the screen can't show, it says why in one line: the computer is locked, asleep, offline, on
   another account, or not sharing. It shows again by itself once that changes.
-- Only your own devices see the screen, even in a session that you share with friends. While
-  someone watches, the computer's menu bar or system tray says which devices watch, with a button
-  that stops the sharing until someone at the computer turns it on again.
+- Only your own devices see the screen, even in a session that you share with friends. While someone
+  watches, the computer's menu bar or system tray says which devices watch, or a notification does
+  on an X11 desktop without a tray, with a button that stops the sharing until someone at the
+  computer turns it on again.
 
 ## 5. Ask Dosi
 
@@ -342,9 +356,9 @@ sleep again a few minutes after its agents stop. An agent that waits for your an
 awake. To change this, choose **My machines** from the menu beside your account, pick the computer,
 and set **Stay awake**: **While agents work**, **Always**, or **Never**. A right click on a computer
 in the sidebar offers **Machine settings**, which opens **My machines** at that computer. On a
-phone, **My machines** is under **More**: tap a computer to open its page. **Always** keeps a
-computer awake only while it is plugged in; on battery, it stays awake while agents work. You can
-still put a computer to sleep yourself.
+phone, open **My machines** from **More** or from its icon in the bar, and tap a computer to open
+its page. **Always** keeps a computer awake only while it is plugged in; on battery, it stays awake
+while agents work. You can still put a computer to sleep yourself.
 
 To put another of your computers to sleep, click **Sleep…** on it in **My machines** (on a phone, on
 its page). Its sessions pause until it wakes. When nothing could wake it again, Kodosi says so

@@ -9,6 +9,7 @@ AbstractButton {
     id: root
 
     property bool selected: false
+    property bool notesOffered: false
     property int size: 34
     property bool opensRight: false
     readonly property bool lit: hovered || menu.visible || selected
@@ -58,8 +59,7 @@ AbstractButton {
             anchors.centerIn: parent
             width: 16
             height: 16
-            name: "sliders"
-            strokeWidth: 2
+            name: "menu"
             color: root.lit ? KodosiTheme.ink : KodosiTheme.inkMuted
         }
     }
@@ -86,7 +86,7 @@ AbstractButton {
         }
 
         KMenuItem {
-            visible: Models.Account.signedIn && Models.Devices.localDeviceEnrolled && Models.CanvasWeb.available
+            visible: root.notesOffered
             height: visible ? implicitHeight : 0
             text: qsTr("My notes")
             iconName: "notes"
@@ -96,20 +96,20 @@ AbstractButton {
         }
         KMenuItem {
             text: qsTr("My machines")
-            iconName: "display"
+            iconName: "machines"
             objectName: "sidebar.machines"
             onTriggered: root.machinesRequested()
         }
         KMenuItem {
             text: qsTr("Settings")
-            iconName: "gear"
+            iconName: "settings"
             hint: Models.Shortcuts.hints.settings
             objectName: "sidebar.settings"
             onTriggered: Models.DesktopState.activeView = Models.DesktopState.Settings
         }
         KMenuItem {
             text: qsTr("Friends")
-            iconName: "people"
+            iconName: "friends"
             badge: Models.People.incoming.length
             objectName: "sidebar.people"
             onTriggered: Models.DesktopState.activeView = Models.DesktopState.People
@@ -126,7 +126,7 @@ AbstractButton {
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline } }
         KMenuItem {
             text: qsTr("About Kodosi")
-            iconName: "info"
+            iconName: "about"
             objectName: "sidebar.about"
             onTriggered: root.aboutRequested()
         }

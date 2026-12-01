@@ -47,6 +47,10 @@ them on request with their previous screen contents and the command needed to re
 conversation. Restored sessions get a new ID that references the replaced session ID so remote
 views follow automatically.
 
+The order that a person gives the sessions of a folder by dragging them in a desktop app's sidebar
+stays with that device's runtime, so every app on the device lists them the same way. A restored
+session takes the place of the one it replaces. Pins and their order belong to each app's stage.
+
 Each snapshot also notes whether the session's agent was in the middle of a task. A host that
 stops to install an update leaves a note of that, and when the next host starts soon after, those
 agents continue on their own once they report that they are ready. After any other stop, the
@@ -96,9 +100,9 @@ Terminal traffic has priority over canvas traffic: terminal output is scheduled 
 document and browser frames, and while someone is actively typing, canvas frames are throttled to
 a small slice of the link.
 
-Apps tell their host which sessions are currently visible on screen. Remote channels stay open
-only while a client is viewing the session or sending work to it; hidden sessions keep their
-last frame while receiving status and alerts through the backend.
+Apps tell their host which sessions are currently visible on screen, and whether their window is on
+the screen. Remote channels stay open only while a client is viewing the session or sending work to
+it; hidden sessions keep their last frame while receiving status and alerts through the backend.
 
 ### Sizing, input, and appearance
 
@@ -135,13 +139,27 @@ device they're actively using:
 5. Opening the session on any device clears the flag on the host, dismisses the notification
    everywhere, and prevents re-notifying for that state.
 
+A person can also mark a session or a project chat unread, or read. The backend keeps these marks
+per person, as it keeps the cleared watermark of a chat, and tells the person's devices when one
+changes; they never notify. Each device shows a marked session as unseen and a marked project as
+unread, and takes the mark back when the person looks at the session or starts reading the chat
+there. A look that was already going on when the mark came does not count, so what the person marks
+while it is on screen stays unread until they look at it again. Marking a session read also clears
+the host's unseen flag, as opening it does.
+
 ### Remote host calls
 
 A device can open an end-to-end encrypted channel to the host of another computer belonging to the
 same user. It works like a view's channel but reaches the host itself, which serves launcher
 queries on it (listing available agents and folders, and starting new sessions) and power calls
 (putting that computer to sleep, its stay-awake setting, and the wake calls below). The host
-treats it like another client and accepts calls only from the user's own approved devices.
+treats it like another client and accepts calls only from the user's own approved devices. While an
+app of a device is on the screen, the device also keeps one request open to the host for the folder
+of each of its sessions and what each shows under its name, so that it lists the user's sessions
+there in their folders and with their agents' summaries before opening them. The request names the
+version that the device has, and the host answers when its sessions show something else, so a
+summary arrives as the agent changes it, and nothing travels while no app is on the screen. A
+session list that the CLI or Dosi reads asks each host once.
 
 ### Waking a computer
 
@@ -221,11 +239,11 @@ the host through their native extension or server protocol:
 - Copilot CLI loads a Node extension from Kodosi's plugin (passed on Copilot's launch command)
   that connects to the host socket, or to a named pipe on Windows because Node doesn't support
   Unix domain sockets there.
-- Antigravity CLI's terminal app has no extension interface, so `kodosi acp -- agy acp` launches
-  the user's own Antigravity ACP server in the terminal's folder and environment, speaks the
-  Agent Client Protocol to it like an editor, and relays events to the host socket. Kodosi does
-  not start this chat itself because Google does not support embedding `agy` inside
-  another application on personal plans.
+- Antigravity CLI's terminal app has no extension interface. Kodosi keeps a chat for it in which
+  `kodosi acp -- agy acp` launches the user's own Antigravity ACP server in the session's folder
+  and environment, speaks the Agent Client Protocol to it like an editor, and relays events to the
+  host socket, but this chat is switched off: Google does not support embedding `agy` inside
+  another application on personal plans, so Antigravity CLI works in the terminal view.
 
 The host turns these reports into structured chat state: user messages, agent replies, tool calls,
 pending questions, the agent's task list, and conversation metadata. Replies, answers, and stops
@@ -240,33 +258,49 @@ CLI take it into the running turn and read it before their next step. Claude Cod
 prompt into its own queue while it works, which its terminal shows, and gives the queued prompts to
 the model when the turn ends, while a prompt typed in its terminal joins the turn at the next step.
 
-The pictures of a message come with it from the app, and the session's computer keeps them as
-files for as long as its host runs. Codex and Copilot CLI get the files as their own picture input,
-and Antigravity CLI gets the pictures in the prompt where its ACP server takes images. Claude Code
-takes only text from a plugin, so the message names each file in a line from Kodosi, and Claude
-Code reads the picture with its Read tool.
+The pictures of a message come with it from the app, and a picture pasted into a terminal goes to
+its agent the same way. Only the apps have the codecs of the pictures that people take, such as
+HEIC, so each app makes a picture ready for an agent by one rule of the runtime, which it reads
+through the runtime's library: a picture in a format and a size that every agent reads, and that its
+EXIF does not turn, goes as it is, and any other is encoded again, upright, as small as the agents'
+vision reads it and within the bytes that the runtime keeps for one. The app reads and encodes
+pictures off its main thread and hands the runtime their files. The runtime takes the metadata out
+of every picture, such as where a photo was taken, before it leaves the computer. It keeps only the
+EXIF orientation of a picture that reaches it on its side without an app, such as a photo pasted
+with `kodosi session picture <session> <file>`. The chat answers each message: the app clears a
+message from its composer only once the chat took it, and otherwise says why. The runtime waits for
+the answer as long as the pictures take to upload. The app keeps one id with a draft while it sends
+the draft again unchanged, and the chat remembers the ids of the messages that it took, so that a
+message that may have arrived and is sent again reaches the agent once. The session's computer saves
+the pictures once the chat takes the message and keeps them as files for as long as its host runs.
+Codex and Copilot CLI get the files as their own picture input. Claude Code takes only text from a
+plugin, so the message names each file in a line from Kodosi, and Claude Code reads the picture
+with its Read tool.
 
 Each chat also lists the agents of the other sessions that its agent can reach, as its host's
 session list has them. A message that names one with `@` reaches the agent as the person wrote it,
 followed by one short Kodosi line for each named agent: its agent kind and the command that shows
 its details. A hand-off asks the agent to continue another agent's work and to read that agent's
 conversation with `kodosi session read <session> --conversation`, which takes it from the other
-session's chat without a message to its agent. The host reads its own lines back out of the agent's
-record, so the chat shows the person's words, the named agents and the pictures apart, also after a
-restart.
+session's chat without a message to its agent, with the files of its pictures when that session runs
+on the same computer. The host reads its own lines back out of the agent's record, so the chat shows
+the person's words, the named agents and the pictures apart, also after a restart.
 
-The host also reports which view an agent primarily runs in (terminal vs. chat, such as
-Antigravity ACP chat, switching back to terminal while waiting for sign-in). An agent that the
-launcher started with its chat chosen reports the chat as soon as its chat connects, and the
-host keeps that choice with the session's restart record. Clients open on that
+The host also reports which view an agent primarily runs in: the terminal, or the chat for an agent
+whose chat is a session of its own, which switches back to the terminal while it waits for sign-in.
+An agent that the launcher started with its chat chosen reports the chat as soon as its chat
+connects, and the host keeps that choice with the session's restart record. Clients open on that
 default view, and a user's manual toggle sticks unless the agent explicitly signals a view change
 (for example, switching back to the terminal for sign-in). Each device's runtime keeps its own
 toggles and tells its client which view to show, so the rule is the same in every client.
 
-An agent writes its answers in Markdown. Each device's runtime reads the words into the blocks that
-a client draws (paragraphs, headings, the items of lists, quotes, code and tables) and finds the
-web addresses and the paths of files in them. A client only draws the blocks with its own text and
-layout, so an answer has the same structure in every client.
+An agent writes its answers, and its helpers their words, in Markdown. Each device's runtime reads
+the words into the blocks that a client draws (paragraphs, headings, the items of lists, quotes,
+code and tables) and finds the web addresses and the paths of files in them. A client only draws
+the blocks with its own text and layout, so an answer has the same structure in every client, and a
+link in it opens the same item of the session's canvas, which the runtime also decides. The words
+come from anyone, so the runtime gives a client no more blocks, styles and characters than it can
+draw at once, and the words after them as plain words.
 
 Chat never reads the terminal screen or synthesizes keystrokes, so terminal UI changes in an agent
 don't break it. Every event field is optional, and agents without chat hooks still work normally in
@@ -275,9 +309,11 @@ terminal's encrypted channel, syncing an initial snapshot followed by incrementa
 
 ## Canvas
 
-The host manages each session's canvas: files shown by the agent, its shared browser, and on a Mac
-that shares it, the computer's screen. The canvas manifest syncs with session state to local clients and over the encrypted terminal channel
-to remote devices. Reading and adding files travel over the same encrypted channel.
+The host manages each session's canvas: files shown by the agent, its shared browser, and, on a
+computer that shares it, its screen. The canvas manifest syncs with session state to local clients and over the encrypted terminal channel
+to remote devices. It also names the host's home folder, so that a path from the home in the
+session's chat opens its file on the canvas from every device. Reading and adding files travel over
+the same encrypted channel.
 
 A session on a Git branch of its own counts the lines its branch changed since the branch started,
 including new files that Git does not track yet, and shows the diff on its canvas when someone asks
@@ -359,15 +395,41 @@ released one, serves every account.
 On Linux and Windows the helper ships beside the `kodosi` program and runs as the host's child: on
 Linux the desktop's screen sharing portal asks the person at the computer once and remembers the
 grant, while an X11 desktop, which has no such portal, lets the helper capture through the X server
-without asking, as Windows does. A Linux host shares the person's desktop: the one that it runs
-in, else the desktop of another program of the same person, so how the host started, by the app or
-in an SSH login, does not matter. Another program counts only when its environment names its
-desktop, so a server's virtual display is no desktop. The host offers the sharing on an X11 desktop
-that an X server on the computer runs, and on Wayland where the portal shares the screen and takes
-input. The host starts the helper only while the person at the computer
-allows the sharing and when they turn it on or, on a Mac, off, which only the computer's own app
-does. While anyone watches, the helper shows which devices watch, in the menu bar or the tray, with
-a way to stop that turns the sharing off on every canvas.
+without asking, as Windows does. A Linux host shares the person's desktop: the one that it runs in,
+else the desktop of another program of the same person, so how the host started, by the app or in an
+SSH login, does not matter. Another program counts only when its environment names its desktop, so a
+server's virtual display is no desktop, and a desktop found in another program brings its session
+bus and its login session, whose lock the helper follows. An X server counts only when it runs as
+the account, or as root for a login session of the account: on its display, as display managers run
+it, or inside the session, as `startx` runs it. So another account's display, which may let anyone
+in, never passes for the account's, and the helper connects only to the server that the host found,
+through its socket: when that server leaves the display, the helper quits, and the host looks for
+the account's screen again. The host offers the sharing on an X11 desktop that such an X server
+runs, and on Wayland where the portal shares the screen and takes input; it never shares the X
+server that a Wayland desktop runs for its X11 programs. An account with no display gets its
+installed desktop on a virtual screen instead: when a device opens the screen, the host starts the
+desktop that the person chose at a sign-in screen, else the account's own X session, else an
+installed X11 desktop, a light one first, on an Xvfb server, through the distribution's `Xsession`
+as a display manager does. Nobody sits at a virtual screen, so nobody at the computer allows it, the
+helper shows no notice and follows no lock there, and it gives the owner's devices no more than the
+account's terminals do. Only a viewer starts it, never the computer's own settings. A script runs
+the X server, and the desktop as a systemd service of the account with a message bus and a runtime
+folder of its own: the desktop gets the account's environment from systemd, without the identity of
+another session, and what it starts at runtime, such as agents, mounts and the settings that it
+hands on, stays inside the virtual screen. The script watches a pipe from the host. The virtual
+screen outlives the helpers that show it, so a helper that starts again finds its apps open. When
+the desktop logs out, or when the pipe closes some minutes after the last device stopped watching or
+as the host ends in any way, systemd ends every program of the desktop, and the script ends the X
+server, unmounts what the desktop mounted in its runtime folder, and removes the folder. An account
+without a systemd user manager gets no virtual screen, because only systemd ends every program of a
+desktop. Only the X server carries a mark that it is Kodosi's, because desktops hand their
+environment on to the account's services, so a virtual screen never passes for a display of the
+account. An account with a display never gets a virtual screen, and a server with no desktop
+installed offers no screen. For a display, the host starts the helper only while the person at the
+computer allows the sharing and when they turn it on or, on a Mac, off, which only the computer's
+own app does. While anyone watches, the helper shows which devices watch, in the menu bar or the
+tray, with a way to stop that turns the sharing off on every canvas. An X11 desktop that shows no
+tray gets a notification that stays instead, and where it shows neither, the host's log says so.
 
 One capture serves every viewer of a computer. It shows a display or one window, sized to the view
 that the person opened or used last, with as many pixels as that view shows, fewer while a phone
@@ -382,15 +444,18 @@ for frames.
 The helper handles what recovers by itself, so viewers see one state and words only when someone
 must act. It tells the host when the screen is locked, another account has the display, or the
 display sleeps although the helper woke it; meanwhile nothing is captured, and the capture starts
-again when the screen comes back. Opening the screen wakes its display, which stays awake while
-captured. The screen stays on the canvas while its computer does not share it, so viewers say why
-and watch again as soon as it is shared. An agent's window that goes away comes back on the canvas
-when it returns, unless a viewer chose another source. Shortcuts go by the letter they type, so
-they mean the same whatever the two keyboards' layouts are, and a Command key takes Control's place
-on computers that are not Macs. While the person at the computer uses its mouse or keyboard,
-viewers' input waits a moment. Text copied on the computer goes to the device in control, and a
-paste on a viewer gives the computer that device's text first; the helper leaves alone what
-password managers mark as private and does not send text back to where it came from.
+again when the screen comes back. A helper that cannot capture the screen, as on an X server whose
+pixels it does not take, says why instead of its hello, and the host's log keeps the reason, as it
+does for each new reason that a capture fails. On X11 the screen takes no input where the server has
+no test devices. Opening the screen wakes its display, which stays awake while captured. The screen
+stays on the canvas while its computer does not share it, so viewers say why and watch again as soon
+as it is shared. An agent's window that goes away comes back on the canvas when it returns, unless a
+viewer chose another source. Shortcuts go by the letter they type, so they mean the same whatever
+the two keyboards' layouts are, and a Command key takes Control's place on computers that are not
+Macs. While the person at the computer uses its mouse or keyboard, viewers' input waits a moment.
+Text copied on the computer goes to the device in control, and a paste on a viewer gives the
+computer that device's text first; the helper leaves alone what password managers mark as private
+and does not send text back to where it came from.
 
 A computer's screen belongs to its owner: only the owner's devices list it on a canvas, and only
 while the host says that it can share it, which a server without a desktop cannot. The host refuses
@@ -467,13 +532,18 @@ belong to. A unit is an encrypted, signed item in that project, replaced under t
 compare-and-swap as project tasks. A device that loses that race merges and tries again: text
 merges line by line against the last version both devices saw, a task's checkmark merges
 separately from its wording, and when both devices rewrote the same lines the result keeps both
-versions instead of picking one. Drawings merge stroke by stroke.
+versions instead of picking one. Drawings merge stroke by stroke. When the project has no room left,
+the device keeps what the person writes and the view says so. A person who starts fresh can no
+longer trust the project that their old identity signed, so the server deletes it with Dosi's, and
+each device that they approve again brings its notebook to a new one. The copies meet there without
+a version that both devices saw, so they merge against the lines they share, and nothing that
+either device kept is lost.
 
 The view is a single static page inside a locked-down webview with no network access, hosted by
 every app. Its messages go through the app to the runtime, which answers from the local notebook.
 A view sends one edit of a page at a time and names the revision it edited, so the notebook can
 merge an edit that crossed a change from another device. When the notebook opens on a new day,
-unfinished tasks from earlier days move to that day.
+and when midnight passes while it is open, unfinished tasks from earlier days move to that day.
 
 ## Localization
 

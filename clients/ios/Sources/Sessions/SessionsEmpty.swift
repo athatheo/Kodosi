@@ -45,7 +45,7 @@ private struct ArtTile: View {
                 }
             }
             HStack(spacing: 5) {
-                Image(systemName: "chevron.right")
+                Image(icon: .chevronRight)
                     .font(.system(size: 12, weight: .heavy, design: .monospaced))
                     .foregroundStyle(theme.colors.inkMuted)
                 CursorBlock(width: 8, height: 15)
@@ -53,7 +53,7 @@ private struct ArtTile: View {
         }
         .padding(14)
         .frame(width: 128, height: 84, alignment: .topLeading)
-        .terminalTile()
+        .sessionTile()
     }
 }
 

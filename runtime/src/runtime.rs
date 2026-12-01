@@ -48,6 +48,7 @@ mod look;
 #[cfg(feature = "host")]
 mod messages;
 mod notes;
+mod order;
 mod pipes;
 #[cfg(feature = "host")]
 mod power;
@@ -57,8 +58,9 @@ mod restart;
 #[cfg(feature = "host")]
 mod restore;
 pub(crate) mod saver;
+mod session_details;
 mod sharing;
-mod terminal_folders;
+mod unread;
 mod wake;
 
 #[cfg(test)]
@@ -89,6 +91,10 @@ const MAX_QUEUED_INPUT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ANSWERS: usize = 256;
 #[cfg(feature = "host")]
 const CALL_ANSWER: Duration = Duration::from_secs(20);
+/// A request for the details of this computer's sessions that names the version that the device has
+/// waits this long for a change, which ends before the device stops waiting for the answer.
+#[cfg(feature = "host")]
+const DETAILS_HOLD: Duration = Duration::from_secs(15);
 #[cfg(feature = "host")]
 const AGENT_ANSWER: Duration = Duration::from_secs(2);
 const ENTER_PAUSE: Duration = Duration::from_millis(500);
@@ -112,6 +118,9 @@ pub struct RuntimeHandle {
     clients: watch::Receiver<usize>,
     input_budget: Arc<Semaphore>,
     consumer: Arc<Consumer>,
+    /// The version of what this computer's sessions show, for the other devices that wait for it.
+    #[cfg(feature = "host")]
+    details: watch::Receiver<u64>,
 }
 
 struct Consumer {
@@ -234,6 +243,13 @@ impl RuntimeHandle {
 
     #[cfg(feature = "host")]
     async fn answer_call(&self, mut request: Value) -> Value {
+        let mut details = self.details.clone();
+        if request["type"] == "session.details"
+            && let Some(after) = request["after"].as_u64()
+            && after == *details.borrow_and_update()
+        {
+            let _changed = tokio::time::timeout(DETAILS_HOLD, details.changed()).await;
+        }
         let asked = request["requestId"].take();
         let operation = request["type"].as_str().unwrap_or_default().to_owned();
         let own = Uuid::now_v7().to_string();
@@ -688,6 +704,7 @@ fn answer(command: &Command, outcome: std::result::Result<(), &Error>) -> Value 
         | Command::RenameProject { project_id, .. }
         | Command::DeleteProject { project_id, .. }
         | Command::OpenProject { project_id, .. }
+        | Command::MarkProject { project_id, .. }
         | Command::InviteProject { project_id, .. }
         | Command::RemoveProjectMember { project_id, .. }
         | Command::LeaveProject { project_id, .. } => value["projectId"] = json!(project_id),
@@ -797,6 +814,15 @@ enum Completion {
         id: Uuid,
         result: Result<()>,
     },
+    TakenBack {
+        marked: crate::network::Marked,
+        result: Result<()>,
+    },
+    /// The host of the person's other computer heard that they read its session.
+    Seen {
+        id: Uuid,
+        result: Result<()>,
+    },
     Terminal {
         command: Command,
         result: Result<()>,
@@ -811,6 +837,12 @@ enum Completion {
     Read {
         command: Command,
         result: Result<String>,
+    },
+    /// The frame of a message for the chat of `pipe`, or why the message cannot go.
+    ChatMessage {
+        command: Command,
+        pipe: Uuid,
+        frame: Result<Vec<u8>>,
     },
     Canvas {
         command: Command,
@@ -891,9 +923,8 @@ enum Completion {
         command: Command,
         signal: Result<crate::protocol::WakeSignal>,
     },
-    TerminalFolders {
+    SessionDetails {
         device: String,
-        asked: BTreeSet<Uuid>,
         result: Result<Value>,
     },
     Checkpoint {
@@ -1272,10 +1303,37 @@ fn waits(entry: &SessionEntry) -> Option<crate::terminal::Waiting> {
         .and_then(|status| status.state.waiting(closing))
 }
 
+/// Whether `entry` continues the session `id` after a restart. This device knows the sessions that
+/// it restored itself. For another computer's session, the owner and the computer must be those of
+/// the session before, so nobody else's session takes its place.
+fn continues(entry: &SessionEntry, id: &str, owner: Option<&str>, host: Option<&str>) -> bool {
+    entry.restored_from.as_deref() == Some(id)
+        && (entry.kind == SessionKind::Local
+            || entry.owner_user_id.as_deref() == owner && entry.host_device_id.as_deref() == host)
+}
+
+/// A computer keeps what a person did with its sessions also while nobody is signed in.
+fn account(user: Option<&str>) -> &str {
+    user.unwrap_or_default()
+}
+
+/// Keeps the newest of the items of one session, so one that moved to a session with a newer item
+/// of its own gives way to that one.
+fn keep_newest<T>(items: &mut Vec<T>, id: impl Fn(&T) -> &str) {
+    let mut newest = BTreeSet::new();
+    items.reverse();
+    items.retain(|item| newest.insert(id(item).to_owned()));
+    items.reverse();
+}
+
 fn show_program(entry: &mut SessionEntry) {
     entry.working = works(entry);
     entry.waiting = waits(entry);
-    entry.activity = entry
+    entry.activity = activity(entry);
+}
+
+fn activity(entry: &SessionEntry) -> Option<String> {
+    entry
         .program_status
         .as_ref()
         .and_then(crate::terminal::ProgramStatus::caption)
@@ -1285,13 +1343,14 @@ fn show_program(entry: &mut SessionEntry) {
                 .as_deref()
                 .and_then(crate::terminal::title_words)
                 .filter(|words| *words != entry.name)
-        });
+        })
 }
 
 struct Shown {
     lifetime: CancellationToken,
     ids: BTreeSet<String>,
     watching: bool,
+    on_screen: bool,
 }
 
 struct Reconnect {
@@ -1361,6 +1420,8 @@ struct Runtime {
     creating: HashMap<Uuid, Command>,
     listed: HashMap<Uuid, RemoteSession>,
     pipes: HashMap<Uuid, pipes::Kept>,
+    /// The messages on their way to the chats of the pipes, by their ids.
+    messages: HashMap<String, pipes::Unanswered>,
     direct: HashMap<Uuid, mpsc::Sender<Event>>,
     remotes: HashMap<Uuid, SessionEntry>,
     starting: HashMap<Uuid, Starting>,
@@ -1369,15 +1430,21 @@ struct Runtime {
     views: HashMap<Uuid, HashMap<Uuid, CancellationToken>>,
     visible: HashMap<Uuid, Shown>,
     attention: attention::Attention,
+    unread: unread::UnreadMarks,
     project_latest: HashMap<String, u64>,
     project_seen: project_seen::ProjectSeen,
+    project_unread: unread::UnreadMarks,
+    /// The marked projects whose chat a look of this device started at, until the server takes
+    /// their marks back.
+    project_looked: BTreeSet<String>,
     faces: faces::Faces,
+    order: order::Order,
     wakes: wake::Wakes,
     reconnect: HashMap<Uuid, Reconnect>,
     typing: HashMap<Uuid, usize>,
     inputs: u64,
     unsent: HashMap<Uuid, u64>,
-    folder_asks: HashMap<String, terminal_folders::FolderAsk>,
+    details: session_details::Details,
     link_connects: u64,
     next_reconnects: tokio::time::Instant,
     pausing: Option<CancellationToken>,
@@ -1436,6 +1503,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let network_events = network.events();
     let project_seen = project_seen::ProjectSeen::load(&config.data_root);
     let faces = faces::Faces::load(&config.data_root);
+    let order = order::Order::load(&config.data_root);
     let wakes = wake::Wakes::load(&config.data_root);
     let scope = Scope {
         user: None,
@@ -1447,6 +1515,11 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let (changes, change_rx) = mpsc::channel(128);
     let (stopped, stopped_rx) = watch::channel(false);
     let (client_count, clients) = watch::channel(0);
+    #[cfg_attr(
+        not(feature = "host"),
+        expect(unused_variables, reason = "a viewer answers no calls")
+    )]
+    let (details_version, details_heard) = watch::channel(0);
     let handle = RuntimeHandle {
         commands,
         events: events.clone(),
@@ -1455,6 +1528,8 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         input_budget: Arc::new(Semaphore::new(MAX_QUEUED_INPUT_BYTES)),
         // An app that starts the runtime in its own process sends its commands with this handle.
         consumer: Arc::new(Consumer::new(Origin::App)),
+        #[cfg(feature = "host")]
+        details: details_heard,
     };
     #[cfg(feature = "host")]
     let server = crate::local_host::serve(
@@ -1513,6 +1588,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let runtime = Runtime {
         host: cfg!(feature = "host").then_some(config.host),
         pipes: HashMap::new(),
+        messages: HashMap::new(),
         direct: HashMap::new(),
         #[cfg(feature = "host")]
         services: crate::canvas::CanvasServices::new(
@@ -1558,15 +1634,19 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         views: HashMap::new(),
         visible: HashMap::new(),
         attention: attention::Attention::default(),
+        unread: unread::UnreadMarks::default(),
         project_latest: HashMap::new(),
         project_seen,
+        project_unread: unread::UnreadMarks::default(),
+        project_looked: BTreeSet::new(),
         faces,
+        order,
         wakes,
         reconnect: HashMap::new(),
         typing: HashMap::new(),
         inputs: 0,
         unsent: HashMap::new(),
-        folder_asks: HashMap::new(),
+        details: session_details::Details::new(details_version),
         link_connects: 0,
         next_reconnects: tokio::time::Instant::now(),
         pausing: None,
@@ -1773,8 +1853,10 @@ impl Runtime {
         #[cfg(feature = "host")]
         entries.extend(self.local.values().map(|local| local.entry.clone()));
         entries.sort_by(|left, right| left.id.cmp(&right.id));
+        self.order.sort(self.scope.user.as_deref(), &mut entries);
         for entry in &mut entries {
             entry.attention = self.attention.signed(&entry.id);
+            entry.unread = self.unread.contains(&entry.id);
             entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
             show_program(entry);
         }
@@ -1819,8 +1901,12 @@ impl Runtime {
         self.attention
             .retain(&entries.iter().map(|entry| entry.id.clone()).collect());
         self.faces.follow(self.scope.user.as_deref(), &entries);
+        if self.order.follow(self.scope.user.as_deref(), &entries) {
+            self.order.sort(self.scope.user.as_deref(), &mut entries);
+        }
         for entry in &mut entries {
             entry.attention = self.attention.signed(&entry.id);
+            entry.unread = self.unread.contains(&entry.id);
             entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
         }
         #[cfg(feature = "host")]
@@ -1829,6 +1915,8 @@ impl Runtime {
         self.follow_agents(&entries);
         #[cfg(feature = "host")]
         self.tell_peers(&entries);
+        #[cfg(feature = "host")]
+        self.note_details(&self.session_details());
         let listing = self.listing(entries);
         self.send_list(|catalog, now| catalog.changed(listing, now));
         self.call_started();
@@ -1899,6 +1987,30 @@ impl Runtime {
             self.publish_catalog();
         }
         self.tell_seen(&watched, now);
+        for id in self.unread.look(&watched, now) {
+            if let Ok(id) = Uuid::parse_str(&id) {
+                self.take_back_mark(crate::network::Marked::Session(id));
+            }
+        }
+        self.take_back_projects(now);
+    }
+
+    fn take_back_projects(&mut self, now: tokio::time::Instant) {
+        for id in self.project_unread.look(&self.project_looked, now) {
+            if let Ok(id) = Uuid::parse_str(&id) {
+                self.take_back_mark(crate::network::Marked::Project(id));
+            }
+        }
+    }
+
+    fn take_back_mark(&mut self, marked: crate::network::Marked) {
+        let network = self.network.clone();
+        self.spawn(async move {
+            Completion::TakenBack {
+                marked,
+                result: network.mark(marked, false).await.map_err(Error::from),
+            }
+        });
     }
 
     fn tell_seen(&mut self, watched: &BTreeSet<String>, now: tokio::time::Instant) {
@@ -2007,21 +2119,8 @@ impl Runtime {
         }
     }
 
-    fn see(
-        &mut self,
-        consumer: Uuid,
-        lifetime: CancellationToken,
-        ids: BTreeSet<String>,
-        watching: bool,
-    ) {
-        self.visible.insert(
-            consumer,
-            Shown {
-                lifetime,
-                ids,
-                watching,
-            },
-        );
+    fn see(&mut self, consumer: Uuid, shown: Shown) {
+        self.visible.insert(consumer, shown);
         self.follow_views();
         self.connect_shown();
         if self.restate_kept() {
@@ -2199,11 +2298,13 @@ impl Runtime {
         self.expire_approvals();
         self.advance_lane();
         self.keep_pipes();
+        self.expire_messages();
         if tokio::time::Instant::now() >= self.next_reconnects {
             self.reconnect_views();
         }
         self.publish_connection();
         self.attend();
+        self.watch_details();
         self.send_list(catalog::Catalog::take_due);
     }
 
@@ -2218,16 +2319,20 @@ impl Runtime {
             .down_since()
             .filter(|_| self.online)
             .map(|since| since + crate::network::RECONNECT_WAIT);
+        let watched = self.watched();
         let attention = self
             .attention
-            .due(&self.watched(), |id| self.streaming(id).is_some());
+            .due(&watched, |id| self.streaming(id).is_some());
         [
             reconnects.map(|at| at.max(self.next_reconnects)),
             offline,
             attention,
+            self.unread.due(&watched),
+            self.project_unread.due(&self.project_looked),
             self.pipes_due(),
             self.catalog().due(),
             self.approvals_due(),
+            self.details_due(),
         ]
         .into_iter()
         .flatten()
@@ -2325,7 +2430,7 @@ impl Runtime {
                 Some(sign_in) = sign_ins.recv() => self.sign_in_asked(sign_in),
                 Ok(()) = link.changed() => {}
                 () = &mut timer, if due.is_some() => {}
-                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.tell_restart(); } self.started_remotes(); self.ask_folders(); self.ask_wakes(); }
+                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.tell_restart(); } self.started_remotes(); self.ask_wakes(); }
             }
         }
         self.send_waiting_list();
@@ -2405,6 +2510,7 @@ impl Runtime {
         self.power.saved().await;
         self.project_seen.saved().await;
         self.faces.saved().await;
+        self.order.saved().await;
         self.wakes.saved().await;
         self.network.shutdown().await;
     }
@@ -2566,7 +2672,7 @@ impl Runtime {
                         .filter_map(|path| path.into_string().ok())
                         .collect(),
                     browser: local.terminal.canvas.address(),
-                    screen: local.terminal.canvas.state().borrow().screen.is_some(),
+                    screen: local.terminal.canvas.holds_screen(),
                     chat,
                     quiet_settings,
                     busy: local
@@ -3394,7 +3500,7 @@ impl Runtime {
         }
         self.views.clear();
         self.reconnect.clear();
-        self.folder_asks.clear();
+        self.details.watches.clear();
         self.wakes.forget_account();
         self.listed.clear();
         self.remotes.clear();
@@ -3404,7 +3510,10 @@ impl Runtime {
         #[cfg(feature = "host")]
         self.restart.retell();
         self.project_latest.clear();
+        self.project_unread = unread::UnreadMarks::default();
+        self.project_looked.clear();
         self.attention.forget_account();
+        self.unread = unread::UnreadMarks::default();
         #[cfg(feature = "host")]
         self.mentions.clear();
         self.latest_auth = None;
@@ -3521,7 +3630,8 @@ impl Runtime {
             }
             let event = if kind == "projects.snapshot" {
                 self.suggest_projects(&event.event);
-                self.with_unread(event.event)
+                let event = self.take_project_marks(event.event);
+                self.with_unread(event)
             } else {
                 event.event
             };
@@ -3562,11 +3672,35 @@ impl Runtime {
             .flatten()
         {
             let id = project["id"].as_str().unwrap_or_default();
-            let unread = latest
-                .get(id)
-                .is_some_and(|latest| *latest > seen.get(id).copied().unwrap_or_default());
+            let unread = self.project_unread.contains(id)
+                || latest
+                    .get(id)
+                    .is_some_and(|latest| *latest > seen.get(id).copied().unwrap_or_default());
             project["unread"] = json!(unread);
         }
+        snapshot
+    }
+
+    /// The server lists with each project whether the person marked it unread; the apps get that
+    /// in `unread`.
+    fn take_project_marks(&mut self, mut snapshot: Value) -> Value {
+        let mut marked = BTreeSet::new();
+        for project in snapshot
+            .get_mut("projects")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_object_mut)
+        {
+            if project.remove("markedUnread") == Some(json!(true))
+                && let Some(id) = project.get("id").and_then(Value::as_str)
+            {
+                marked.insert(id.to_owned());
+            }
+        }
+        self.project_unread.listed(marked, &BTreeSet::new());
+        let marks = &self.project_unread;
+        self.project_looked.retain(|id| marks.contains(id));
         snapshot
     }
 
@@ -3621,11 +3755,20 @@ impl Runtime {
         }
     }
 
-    fn see_project(&mut self, project: &str, position: u64) -> Result<()> {
+    fn see_project(&mut self, project: &str, position: u64, looking: bool) -> Result<()> {
+        self.raise_seen(project, position)?;
+        if looking && self.project_unread.contains(project) {
+            self.project_looked.insert(project.to_owned());
+            self.take_back_projects(tokio::time::Instant::now());
+        }
+        Ok(())
+    }
+
+    fn raise_seen(&mut self, project: &str, position: u64) -> Result<()> {
         let seen = self
             .seen_projects()
             .ok_or_else(|| Error::Refused(text!("Sign in to use projects.")))?;
-        if seen.get(project).is_some_and(|seen| *seen >= position) {
+        if position == 0 || seen.get(project).is_some_and(|seen| *seen >= position) {
             return Ok(());
         }
         seen.insert(project.to_owned(), position);
@@ -3738,11 +3881,22 @@ impl Runtime {
             }
             keep
         });
+        let marked = remotes
+            .iter()
+            .filter(|remote| remote.marked_unread)
+            .map(|remote| remote.id.to_string())
+            .collect();
+        let live = self.attention.listed(self.network.inner.link.connects());
+        let looked = if live {
+            self.watched()
+        } else {
+            BTreeSet::new()
+        };
+        self.unread.listed(marked, &looked);
         let remotes = remotes
             .into_iter()
             .filter(|entry| !self.hosts(&entry.id))
             .collect::<Vec<_>>();
-        let live = self.attention.listed(self.network.inner.link.connects());
         for remote in remotes.iter().filter(|remote| remote.online) {
             if self.scope.user.as_ref() == Some(&remote.owner_user_id) {
                 self.attention
@@ -3762,7 +3916,6 @@ impl Runtime {
         }
         self.publish_catalog();
         self.started_remotes();
-        self.ask_folders();
     }
 
     fn started_remotes(&mut self) {
@@ -3835,9 +3988,6 @@ impl Runtime {
             self.attention.report(&id.to_string(), status, live);
         }
         self.publish_catalog();
-        if returned {
-            self.ask_folders();
-        }
     }
 
     fn host_online(&self, id: Uuid) -> bool {
@@ -3959,13 +4109,16 @@ impl Runtime {
             .is_some_and(|connection| connection.is_interrupted() && !connection.is_closed())
     }
 
+    /// This device has a view of the session, streaming or kept while it is hidden or away.
+    fn holds_view(&self, id: Uuid) -> bool {
+        self.connections
+            .get(&id)
+            .is_some_and(|connection| !connection.is_closed())
+    }
+
     fn remote_entry(&self, remote: RemoteSession) -> SessionEntry {
         let is_owner = self.scope.user.as_deref() == Some(remote.owner_user_id.as_str());
-        let connection_state = if self
-            .connections
-            .get(&remote.id)
-            .is_some_and(|connection| !connection.is_closed())
-        {
+        let connection_state = if self.holds_view(remote.id) {
             ConnectionState::Connected
         } else if self.opening.contains_key(&remote.id) {
             ConnectionState::Connecting
@@ -3987,6 +4140,7 @@ impl Runtime {
         let face = previous.filter(|_| live).and_then(|entry| entry.face);
         let mut entry = SessionEntry {
             attention: false,
+            unread: false,
             connected_users: if streaming {
                 previous.map_or_else(Vec::new, |entry| entry.connected_users.clone())
             } else {
@@ -4392,6 +4546,9 @@ impl Runtime {
                 attempt,
                 carried,
             } => self.document_ended(pipe, attempt, carried),
+            SessionChange::ChatSent { pipe, id, refusal } => {
+                self.message_answered(pipe, &id, refusal);
+            }
             SessionChange::RemoteRoute {
                 id,
                 incarnation,

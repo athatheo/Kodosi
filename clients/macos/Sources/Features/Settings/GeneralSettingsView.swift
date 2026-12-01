@@ -53,14 +53,14 @@ struct GeneralSettingsView: View {
         @Bindable var settings = deps.settings
         VStack(alignment: .leading, spacing: 22) {
             ListGroup(footer: updatesFooter) {
-                ListRow(String(localized: "Version"), subtitle: version, symbol: "app.badge", tint: TileTint.blue) {
+                ListRow(String(localized: "Version"), subtitle: version, symbol: .appBadge, tint: TileTint.blue) {
                     Button("Check for Updates…") { updater.check() }
                         .disabled(!updater.started)
                         .accessibilityIdentifier("settings.updates.check")
                 }
                 Toggle(isOn: $updater.automatic) {
                     HStack(spacing: 12) {
-                        IconTile(symbol: "arrow.down.circle", tint: TileTint.green, size: 28)
+                        IconTile(symbol: .download, tint: TileTint.green, size: 28)
                         Text("Update automatically")
                     }
                 }
@@ -72,7 +72,7 @@ struct GeneralSettingsView: View {
                 AboutLinks()
             }
             ListGroup(footer: languageFooter) {
-                ListRow(String(localized: "Language"), symbol: "globe", tint: TileTint.teal) {
+                ListRow(String(localized: "Language"), symbol: .language, tint: TileTint.teal) {
                     MenuPicker(
                         title: "Language",
                         selection: $settings.language,
@@ -88,7 +88,7 @@ struct GeneralSettingsView: View {
                     settings.keepRunningChosen = true
                 })) {
                     HStack(spacing: 12) {
-                        IconTile(symbol: "macwindow", tint: TileTint.blue, size: 28)
+                        IconTile(symbol: .window, tint: TileTint.blue, size: 28)
                         Text("Keep running when the window closes")
                     }
                 }
@@ -98,7 +98,7 @@ struct GeneralSettingsView: View {
             ListGroup(footer: canvasFooter) {
                 Toggle(isOn: $settings.opensCanvas) {
                     HStack(spacing: 12) {
-                        IconTile(symbol: CanvasSymbol.canvas, tint: TileTint.orange, size: 28)
+                        IconTile(symbol: .canvas, tint: TileTint.orange, size: 28)
                         Text("Open the canvas by itself")
                     }
                 }
@@ -108,7 +108,7 @@ struct GeneralSettingsView: View {
             ListGroup(footer: commandFooter) {
                 ListRow(String(localized: "Command line"),
                         subtitle: deps.commandLink ?? String(localized: "Only in Kodosi terminals"),
-                        monoSubtitle: deps.commandLink != nil, symbol: "terminal", tint: TileTint.graphite)
+                        monoSubtitle: deps.commandLink != nil, symbol: .terminal, tint: TileTint.graphite)
             }
             ScreenSharingGroup()
             PermissionsGroup()

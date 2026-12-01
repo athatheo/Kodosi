@@ -123,11 +123,12 @@ tiles are squircles, and people are circles. Empty fillable slots use a dashed o
 ## Components
 
 ### Icons and avatars
-Agents use a squircle in the provider's color with its glyph, and each helper an agent started
-shows as a small squircle in that color before the status indicator while the helper works.
-People are circles colored from their identifier (your own avatar is copper). Projects use a
-squircle of four colored tiles derived deterministically from the project ID. Files appear as a
-dog-eared sheet tinted by file type.
+Icons are the [Kodosi icons](../icons/README.md), each in the form that their README gives its use,
+and people's initials are set in Kodosi NF. Agents use a squircle in the provider's color with its
+glyph, and each helper an agent started shows as a small squircle in that color before the status
+indicator while the helper works. People are circles colored from their identifier (your own avatar
+is copper). Projects use a squircle of four colored tiles derived deterministically from the project
+ID. Files appear as a dog-eared sheet tinted by file type.
 
 ### Status indicators
 Every list row, card, tab, and tile header ends with a single status indicator, and it is the only
@@ -160,6 +161,8 @@ theme.
 A session and its open canvas form two lobes of one body, with a soft waist at the seam between
 them. Canvas tab controls sit in a recessed well, with files and browser tabs sitting above their
 content. Drop targets show a dashed copper outline while the dragged item appears as a lifted chip.
+A session dragged within its list in the sidebar leaves a dashed slot where it would land, and the
+other rows move aside for it.
 
 The shared browser and a computer's screen show one state on their picture, calm by default: the
 picture alone while live; the last picture dimmed with a pulsing `glowOrange` dot while it comes
@@ -174,7 +177,8 @@ their icon, owner, and session name. Mentions render as tinted chips.
 
 A session's chat composer is one object. The facts of the session (model, mode, and use) are quiet
 words on its face beside its round keys, and a fact that opens something rises as a key in the
-same form under the pointer. A turn ends with a quiet row under its last answer: the key that
+same form under the pointer. A picture of the next message that still gets ready shows a spinner in
+its place, and Send waits for it. A turn ends with a quiet row under its last answer: the key that
 copies the answer, then how the turn ended. No key of a message covers its words.
 
 Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside what

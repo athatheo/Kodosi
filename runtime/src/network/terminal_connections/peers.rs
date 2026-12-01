@@ -76,7 +76,7 @@ const LEAST_DATAGRAM: usize = 1162;
 const FIRST_RTT: Duration = Duration::from_millis(50);
 
 /// Manages peer-to-peer QUIC connections between the user's own devices using one UDP socket and
-/// endpoint per runtime, bound only while a terminal uses or looks for a direct path.
+/// endpoint per runtime, bound only while a session uses or looks for a direct path.
 pub(crate) struct Peers {
     keys: Arc<ChannelKeys>,
     networks: fn() -> Vec<Network>,

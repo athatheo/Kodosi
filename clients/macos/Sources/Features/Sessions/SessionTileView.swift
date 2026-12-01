@@ -70,11 +70,11 @@ struct SessionTileView: View {
                 }
             }
             .contentShape(Rectangle()).onTapGesture(perform: select)
-            .terminalDrag(session, when: !projectEmbedded)
+            .sessionDrag(session, when: !projectEmbedded)
             terminal.frame(maxWidth: .infinity, maxHeight: .infinity).padding(Self.terminalInsets)
         }
-        .terminalTile(radius: radius, selected: lit && !projectEmbedded && !alone, shown: !joinsCanvas,
-                      fill: showsChat ? theme.colors.chat : nil)
+        .sessionTile(radius: radius, selected: lit && !projectEmbedded && !alone, shown: !joinsCanvas,
+                     fill: showsChat ? theme.colors.chat : nil)
         .overlay {
             shape.fill(theme.colors.accent)
                 .opacity(veil)
@@ -137,7 +137,7 @@ struct SessionTileView: View {
     private var terminal: some View {
         if !session.isConnected, deps.unreachable(session) {
             SessionStateCard(
-                symbol: "wifi.slash", title: String(localized: "Offline"),
+                symbol: .offline, title: String(localized: "Offline"),
                 message: String(localized: "The session opens when the connection is back."), working: false,
             ) {
                 Button("Try again") { deps.account.retryConnection() }
@@ -148,7 +148,7 @@ struct SessionTileView: View {
             let away = session.status == .offline && session.connectionState != .blocked
             let power = away ? session.hostDeviceId.flatMap { deps.power.computers[$0] } : nil
             SessionStateCard(
-                symbol: session.connectionState == .blocked ? "lock" : "wifi.slash",
+                symbol: session.connectionState == .blocked ? .lock : .offline,
                 title: session.statusLabel,
                 message: away ? power?.problem ?? String(localized: "The session opens when its computer is back.") : session.message,
                 working: session.connectionState == .connecting || power?.busy == .waking,
@@ -182,7 +182,7 @@ struct SessionTileView: View {
                                     otherComputer: session.otherComputer, canvas: session.canvas,
                                     openCanvas: openCanvas,
                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
-                                    keys: chatKeys, openTerminal: openTerminal)
+                                    keys: chatKeys, openSession: openSession)
                     {
                         deps.pickFace(.terminal, for: session.id)
                     } modelKey: { name, effort, open in
@@ -194,8 +194,8 @@ struct SessionTileView: View {
         }
     }
 
-    /// Opens the terminal of an agent that a message of the chat names.
-    private func openTerminal(_ id: String) {
+    /// Opens the session of an agent that a message of the chat names.
+    private func openSession(_ id: String) {
         deps.activateSession(id)
     }
 
@@ -313,7 +313,7 @@ struct SessionTileView: View {
     }
 
     private func failure(message: String, manager: TerminalSessionManager) -> some View {
-        SessionStateCard(symbol: "bolt.slash", title: String(localized: "This session is not available"), message: message, working: false) {
+        SessionStateCard(symbol: .boltOff, title: String(localized: "This session is not available"), message: message, working: false) {
             Button("Try again") {
                 deps.terminalFocus.releaseSession(sessionId: session.id)
                 manager.retryTerminal(sessionId: session.id)
@@ -400,7 +400,7 @@ private struct SessionNote: View {
                 text.appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).lineLimit(lineLimit)
             }
             Spacer(minLength: 4)
-            IconButton(title: "Dismiss", symbol: "xmark", identifier: "\(identifier).dismiss",
+            IconButton(title: "Dismiss", symbol: .close, identifier: "\(identifier).dismiss",
                        size: 22, action: dismiss)
         }
         .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6).frame(minHeight: 34)

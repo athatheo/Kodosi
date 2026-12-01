@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     ) { [dependencies] shown in dependencies.workbench.questionShown = shown }
 
     override init() {
+        TerminalFonts.load()
         do {
             #if DEBUG
                 try DebugBackendConfiguration.resolve(
@@ -266,8 +267,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     ) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
         dependencies.showWindow()
-        if let terminal = response.notification.request.content.userInfo[SessionNotifications.terminalKey] as? String {
-            dependencies.openNotification(of: terminal)
+        if let session = response.notification.request.content.userInfo[SessionNotifications.terminalKey] as? String {
+            dependencies.openNotification(of: session)
         }
     }
 

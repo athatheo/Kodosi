@@ -9,7 +9,7 @@ enum SidebarIndent {
 struct SidebarNavRow: View {
     @Environment(\.theme) private var theme
     let title: LocalizedStringKey
-    let symbol: String
+    let symbol: KodosiIcon
     let identifier: String
     let badge: Int
     let selected: Bool
@@ -20,7 +20,7 @@ struct SidebarNavRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: symbol).font(scaled: 13, weight: .medium)
+                Image(icon: symbol).font(scaled: 13, weight: .medium)
                     .foregroundStyle(tint ?? (selected ? theme.colors.accentStrong : theme.colors.inkMuted)).frame(width: 22)
                 Text(title).appTextStyle(.body).fontWeight(selected ? .medium : .regular).foregroundStyle(theme.colors.ink)
                 Spacer(minLength: 0)
@@ -79,6 +79,9 @@ struct SidebarProjectRow: View {
             .overlay { DropSlot(radius: Radius.md, shown: dropping) }
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button(project.unread ? "Mark as read" : "Mark as unread") { deps.projects.markUnread(project.id, !project.unread) }
+        }
         .projectDrop(project.id, deps: deps, targeted: $dropping)
         .animation(theme.motion.snappy, value: dropping)
         .accessibilityIdentifier("projects.project.\(AccessibilityIdentifier.token(project.id))")
@@ -145,7 +148,7 @@ struct SidebarFolderHeader: View {
         HStack(spacing: 2) {
             Button(action: toggle) {
                 HStack(spacing: 6) {
-                    Image(systemName: "folder.fill")
+                    Image(icon: .folder.fill)
                         .font(scaled: 10, weight: .medium).foregroundStyle(theme.colors.inkFaint).frame(width: 13)
                     Text(group.name)
                         .appTextStyle(.caption).foregroundStyle(hovered ? theme.colors.inkMuted : theme.colors.inkFaint)
@@ -164,9 +167,9 @@ struct SidebarFolderHeader: View {
             .contextMenu {
                 if group.canStartTerminal, let directory = group.directory {
                     if let like = group.newestAgentTerminal {
-                        Button(newTitle) { deps.openTerminal(in: directory, computer: group.computerId, like: like.id) }
+                        Button(newTitle) { deps.openSession(in: directory, computer: group.computerId, like: like.id) }
                     }
-                    Button("New session here") { deps.openTerminal(in: directory, computer: group.computerId) }
+                    Button("New session here") { deps.openSession(in: directory, computer: group.computerId) }
                     if branches {
                         Button("New session on a new branch…") { branching = true }
                     }
@@ -176,7 +179,7 @@ struct SidebarFolderHeader: View {
                 }
             }
             if group.away, hovered || choosingOffline {
-                IconButton(title: "Close sessions", symbol: "xmark",
+                IconButton(title: "Close sessions", symbol: .close,
                            identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).close", size: 20, destructive: true)
                 {
                     choosingOffline = true
@@ -184,7 +187,7 @@ struct SidebarFolderHeader: View {
             }
             if group.canStartTerminal, let directory = group.directory {
                 if branches, hovered || branching {
-                    IconButton(title: "New session on a new branch", symbol: "arrow.triangle.branch",
+                    IconButton(title: "New session on a new branch", symbol: .branch,
                                identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).branch", size: 20, open: branching)
                     {
                         branching = true
@@ -192,10 +195,10 @@ struct SidebarFolderHeader: View {
                     .kodosiPopover(isPresented: $branching, arrowEdge: .trailing) { NewBranchPopover(directory: directory) }
                 }
                 if hovered {
-                    IconButton(title: newTitle, symbol: "plus",
+                    IconButton(title: newTitle, symbol: .add,
                                identifier: "sidebar.folder.\(AccessibilityIdentifier.token(group.id)).new", size: 20)
                     {
-                        deps.openTerminal(in: directory, computer: group.computerId, like: group.newestAgentTerminal?.id)
+                        deps.openSession(in: directory, computer: group.computerId, like: group.newestAgentTerminal?.id)
                     }
                 }
             }
@@ -213,7 +216,7 @@ struct SidebarPinnedHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "pin.fill").font(scaled: 9, weight: .semibold)
+            Image(icon: .pin.fill).font(scaled: 9, weight: .semibold)
                 .foregroundStyle(theme.colors.inkFaint).frame(width: 13)
             Text("Pinned").appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
             Spacer(minLength: 0)
@@ -322,7 +325,7 @@ struct SidebarSessionRow: View {
         .animation(theme.motion.snappy, value: session.workingHelpers > 0)
         .help(session.isConnected && !troubled ? (staged ? String(localized: "Open") : String(localized: "Minimized")) : deps.statusLabel(of: session))
         .contextMenu { menu }
-        .terminalDrag(session)
+        .sessionDrag(session, fromSidebar: true)
         .confirmationDialog("Close \(session.name)?", isPresented: $confirmingClose, titleVisibility: .visible) {
             Button("Close", role: .destructive) { Task { await deps.close(session) } }
             Button("Cancel", role: .cancel) {}
@@ -348,7 +351,7 @@ struct SidebarSessionRow: View {
                             .help(sharing)
                     }
                 }
-                .fold(.terminal(session.id), at: .row)
+                .fold(.session(session.id), at: .row)
             VStack(alignment: .leading, spacing: 1) {
                 if renaming {
                     TextField("Name", text: $draft)
@@ -396,13 +399,13 @@ struct SidebarSessionRow: View {
         if hovered, !renaming {
             HStack(spacing: 0) {
                 if staged {
-                    IconButton(title: "Minimize", symbol: "minus",
+                    IconButton(title: "Minimize", symbol: .remove,
                                identifier: "\(AccessibilityIdentifier.sidebarSession(session.id)).minimize", size: 22)
                     {
                         deps.dismissSession(session.id)
                     }
                 }
-                IconButton(title: "Close session", symbol: "xmark",
+                IconButton(title: "Close session", symbol: .close,
                            identifier: "\(AccessibilityIdentifier.sidebarSession(session.id)).close", size: 22, destructive: true)
                 {
                     askToClose()
@@ -436,6 +439,7 @@ struct SidebarSessionRow: View {
         Button(deps.workbench.isPinned(session.id) ? "Unpin" : "Pin") {
             withAnimation(theme.motion.spring) { deps.workbench.togglePin(session.id) }
         }
+        Button(session.unseen ? "Mark as read" : "Mark as unread") { deps.markUnread(session, !session.unseen) }
         if session.isOwner {
             Button("Rename…") { draft = session.name; renaming = true; nameFocused = true }
             Button("Share…") {

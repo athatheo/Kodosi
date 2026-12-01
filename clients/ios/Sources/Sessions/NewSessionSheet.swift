@@ -3,7 +3,7 @@ import KodosiDesign
 import SwiftUI
 
 extension View {
-    func newTerminalSheet(_ request: Binding<NewSessionRequest?>) -> some View {
+    func newSessionSheet(_ request: Binding<NewSessionRequest?>) -> some View {
         modifier(NewSessionPresenter(request: request))
     }
 }
@@ -19,11 +19,11 @@ private struct NewSessionPresenter: ViewModifier {
             .sheet(item: $request, onDismiss: openStarted) { request in
                 NewSessionSheet(request: request, online: model.account.computers.map(\.deviceId)) { started = $0 }
             }
-            .onChange(of: started.flatMap { model.terminals.session($0) } != nil) { openStarted() }
+            .onChange(of: started.flatMap { model.sessions.session($0) } != nil) { openStarted() }
     }
 
     private func openStarted() {
-        guard request == nil, let started, model.terminals.session(started) != nil else { return }
+        guard request == nil, let started, model.sessions.session(started) != nil else { return }
         self.started = nil
         openRoute(SessionRoute(sessionId: started))
     }
@@ -65,7 +65,7 @@ struct NewSessionSheet: View {
                     form(launcher)
                 } else if !model.account.online, model.account.hasOtherDevices {
                     EmptyState(title: "Offline") {
-                        IconTile(symbol: "wifi.slash", tint: TileTint.graphite, size: 56)
+                        IconTile(symbol: .offline, tint: TileTint.graphite, size: 56)
                     } actions: {
                         Button("Try again") { model.account.retryConnection() }
                             .buttonStyle(.kodosi(.secondary, size: .small))
@@ -74,7 +74,7 @@ struct NewSessionSheet: View {
                     .accessibilityIdentifier("terminals.new.unreachable")
                 } else {
                     EmptyState(title: "No computer is online", message: "Open Kodosi on one of your computers to start a session on it.") {
-                        IconTile(symbol: "laptopcomputer", tint: TileTint.graphite, size: 56)
+                        IconTile(symbol: .laptop, tint: TileTint.graphite, size: 56)
                     } actions: {
                         EmptyView()
                     }
@@ -258,7 +258,7 @@ struct NewSessionSheet: View {
         let places = launcher.places
         return NavigationLink(value: FolderRoute(computer: launcher.computer ?? "", path: nil)) {
             SheetRow(title: String(localized: "Folder"), subtitle: folder.map { places?.shown($0) ?? $0 } ?? "~", monoSubtitle: true) {
-                IconTile(symbol: "folder.fill", tint: TileTint.teal, size: 28)
+                IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 28)
             } trailing: {
                 Disclosure()
             }
@@ -293,7 +293,7 @@ struct NewSessionSheet: View {
             loading: plan.models == nil && launcher.loadingModels.contains(agent.agent),
             values: ids, selection: plan.modelId, label: label,
             choose: { model in choosePick(plan, launcher) { $0.model = model } },
-            leading: { IconTile(symbol: "sparkle", tint: agent.kind.tint, size: 28) },
+            leading: { IconTile(symbol: .agent, tint: agent.kind.tint, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.model")
     }
@@ -304,7 +304,7 @@ struct NewSessionSheet: View {
         return ChoiceRow(
             title: String(localized: "Effort"), value: label(plan.effortId), values: [nil] + plan.efforts.map(\.id),
             selection: plan.effortId, label: label, choose: { effort in choosePick(plan, launcher) { $0.effort = effort } },
-            leading: { IconTile(symbol: "gauge.with.dots.needle.67percent", tint: TileTint.amber, size: 28) },
+            leading: { IconTile(symbol: .gauge, tint: TileTint.amber, size: 28) },
             accessory: {
                 if let level {
                     EffortBars(level: level, count: plan.efforts.count, height: 12).transition(AnyTransition.pop)
@@ -321,14 +321,14 @@ struct NewSessionSheet: View {
             subtitle: plan.context?.costsMore == true ? String(localized: "Costs more with this model.") : nil,
             value: label(plan.contextId), values: [nil] + plan.contexts.map(\.id), selection: plan.contextId, label: label,
             choose: { context in choosePick(plan, launcher) { $0.context = context } },
-            leading: { IconTile(symbol: "memorychip", tint: TileTint.blue, size: 28) },
+            leading: { IconTile(symbol: .chip, tint: TileTint.blue, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.context")
     }
 
     private func fastRow(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
         SwitchRow(
-            String(localized: "Fast mode"), subtitle: String(localized: "Answers faster and costs more."), symbol: "bolt",
+            String(localized: "Fast mode"), subtitle: String(localized: "Answers faster and costs more."), symbol: .bolt,
             tint: agent.kind.tint, isOn: Binding(get: { plan.fast }, set: { fast in choosePick(plan, launcher) { $0.fast = fast } }),
         )
         .accessibilityIdentifier("terminals.new.fast")
@@ -363,7 +363,7 @@ struct NewSessionSheet: View {
             title: String(localized: "Verbosity"), subtitle: plan.output.detail, value: plan.output.label,
             values: agent.outputs, selection: plan.output, label: \.label,
             choose: { output in choosePick(plan, launcher) { $0.output = output } },
-            leading: { IconTile(symbol: "text.alignleft", tint: TileTint.graphite, size: 28) },
+            leading: { IconTile(symbol: .align, tint: TileTint.graphite, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.output")
     }
@@ -408,7 +408,7 @@ struct NewSessionSheet: View {
 
     private func launch(_ launcher: LauncherState, chat: Bool? = nil, always: Bool = false) {
         Task {
-            guard let id = await draft.start(in: launcher, on: model.terminals, chat: chat, always: always) else { return }
+            guard let id = await draft.start(in: launcher, on: model.sessions, chat: chat, always: always) else { return }
             made += 1
             started(id)
             dismiss()

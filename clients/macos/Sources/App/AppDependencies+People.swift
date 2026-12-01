@@ -38,7 +38,7 @@ extension AppDependencies {
     }
 
     func sign(of session: RuntimeSession) -> StatusSign.Form? {
-        session.sign(unseen: session.attention)
+        session.sign(unseen: session.unseen)
     }
 
     func unreachable(_ session: RuntimeSession) -> Bool {

@@ -336,8 +336,7 @@ impl Launcher {
             .clone()
             .zip(pick.output)
             .and_then(|(folder, output)| quiet::settings_file(start.agent, output, &folder));
-        let copilot_home = (start.agent == Agent::Copilot)
-            .then(|| account.unwrap_or_else(|| self.home.join(".copilot")));
+        let copilot_home = account.filter(|_| start.agent == Agent::Copilot);
         let chat = (info.chat && start.chat.unwrap_or(saved.chat)).then_some(start.agent);
         {
             let mut state = self.state();

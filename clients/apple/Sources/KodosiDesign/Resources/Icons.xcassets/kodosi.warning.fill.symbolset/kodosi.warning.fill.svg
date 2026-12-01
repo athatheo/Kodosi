@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.2.0</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="625.54" y2="625.54"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1542" x2="1542" y1="1030.79" y2="1150.12"/>
+  <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1658" x2="1658" y1="1030.79" y2="1150.12"/>
+ </g>
+ <g id="Symbols">
+  <g id="Regular-M" transform="matrix(1 0 0 1 1542 1126)">
+   <path d="M78.85 -55.85L78.85 -55.85C72.71 -66.65 65.76 -72.05 58 -72.05C50.23 -72.05 43.28 -66.65 37.14 -55.85L15.67 -18.05C10.5 -8.95 9.62 -1.47 13.03 4.39C16.44 10.24 23.38 13.17 33.85 13.17L82.14 13.17C92.61 13.17 99.55 10.24 102.96 4.39C106.37 -1.47 105.49 -8.95 100.32 -18.05ZM63.5 -50.63L63.5 -25.33L52.5 -25.33L52.5 -50.63ZM56.15 -16.53L59.84 -16.53C63.04 -16.53 64.6 -14.97 64.6 -11.78L64.6 -8.08C64.6 -4.89 63.04 -3.33 59.84 -3.33L56.15 -3.33C52.95 -3.33 51.4 -4.89 51.4 -8.08L51.4 -11.78C51.4 -14.97 52.95 -16.53 56.15 -16.53Z"/>
+  </g>
+ </g>
+</svg>

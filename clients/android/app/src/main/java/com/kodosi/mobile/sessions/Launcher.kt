@@ -6,6 +6,9 @@ import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.value
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -127,8 +130,18 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         field = MutableStateFlow(LauncherState())
     private var picks: List<AgentPick> = emptyList()
     private var changes = 0
+    private var listed: TimeMark? = null
 
     suspend fun refresh() {
+        list()
+        models(state.value.agent)
+    }
+
+    suspend fun agents() {
+        if (listed?.let { it.elapsedNow() < RELISTING } != true) list()
+    }
+
+    private suspend fun list() {
         val asOf = changes
         val result = commands.request("provider.agents", fields("computer" to computer)).value<JsonObject>("result")
         val agents = result.objects("agents").map {
@@ -140,7 +153,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
             state.update { it.copy(agent = choice.agent?.takeIf { id -> agents.any { it.agent == id } }) }
             adopt(choice, asOf)
         }
-        models(state.value.agent)
+        listed = TimeSource.Monotonic.markNow()
     }
 
     suspend fun models(agent: String?) {
@@ -276,3 +289,6 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         ).string("sessionId")
     }
 }
+
+// Each listing asks the computer over the network, so a page that opens again soon shows the agents it has.
+private val RELISTING = 8.seconds

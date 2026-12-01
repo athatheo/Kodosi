@@ -83,18 +83,18 @@ private struct MessageCopy: ViewModifier {
                 .contextMenu {
                     if let text {
                         Button { Pasteboard.copy(text) } label: {
-                            Label { Text("Copy", bundle: .module) } icon: { Image(systemName: "doc.on.doc") }
+                            Label { Text("Copy", bundle: .module) } icon: { Image(icon: .copy) }
                         }
                         Button { selecting = true } label: {
-                            Label { Text("Select text", bundle: .module) } icon: { Image(systemName: "selection.pin.in.out") }
+                            Label { Text("Select text", bundle: .module) } icon: { Image(icon: .focus) }
                         }
                         if MessageReader.shared.reading == text {
                             Button { MessageReader.shared.stop() } label: {
-                                Label { Text("Stop reading", bundle: .module) } icon: { Image(systemName: "stop.circle") }
+                                Label { Text("Stop reading", bundle: .module) } icon: { Image(icon: .stopCircle) }
                             }
                         } else {
                             Button { MessageReader.shared.read(text) } label: {
-                                Label { Text("Read aloud", bundle: .module) } icon: { Image(systemName: "speaker.wave.2") }
+                                Label { Text("Read aloud", bundle: .module) } icon: { Image(icon: .speaker) }
                             }
                         }
                     }
@@ -121,7 +121,7 @@ struct CopyKey: View {
 
     var body: some View {
         IconButton(
-            title: copied ? "Copied" : "Copy", bundle: .module, symbol: copied ? "checkmark" : "doc.on.doc",
+            title: copied ? "Copied" : "Copy", bundle: .module, symbol: copied ? .check : .copy,
             identifier: identifier, size: size, active: copied,
         ) {
             Pasteboard.copy(text)
@@ -139,6 +139,8 @@ struct CopyKey: View {
 /// reads them aloud. They stand at the start of the words, with their signs on the words' edge.
 struct MessageKeys: View {
     let text: String
+    /// The row of the words, which tells the keys of one turn from those of another.
+    let row: String
     #if os(iOS)
         private static let size: CGFloat = 30
     #else
@@ -147,12 +149,12 @@ struct MessageKeys: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            CopyKey(text: text, identifier: "chat.message.copy", size: Self.size)
+            CopyKey(text: text, identifier: "chat.message.copy.\(row)", size: Self.size)
             #if os(iOS)
                 let reading = MessageReader.shared.reading == text
                 IconButton(
-                    title: reading ? "Stop reading" : "Read aloud", bundle: .module, symbol: reading ? "stop.fill" : "speaker.wave.2",
-                    identifier: "chat.message.read", size: Self.size, active: reading,
+                    title: reading ? "Stop reading" : "Read aloud", bundle: .module, symbol: reading ? .stop.fill : .speaker,
+                    identifier: "chat.message.read.\(row)", size: Self.size, active: reading,
                 ) {
                     if reading {
                         MessageReader.shared.stop()
@@ -262,7 +264,7 @@ struct LatestKey: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { Label { Text("Latest", bundle: .module) } icon: { Image(systemName: "arrow.down") } }
+        Button(action: action) { Label { Text("Latest", bundle: .module) } icon: { Image(icon: .arrowDown) } }
             .buttonStyle(.kodosi(.secondary, size: .small)).padding(8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }

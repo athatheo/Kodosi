@@ -104,7 +104,6 @@ KDialog {
                     Layout.preferredHeight: KodosiTheme.scaled(13)
                     name: choice.iconName
                     color: choice.lit ? choice.tint : KodosiTheme.inkFaint
-                    strokeWidth: 2
 
                     Behavior on color { ColorAnimation { duration: KodosiTheme.motionHover } }
                 }
@@ -121,7 +120,6 @@ KDialog {
                     opacity: choice.lit && choice.showsReturn ? 1 : 0
                     name: "return"
                     color: KodosiTheme.inkFaint
-                    strokeWidth: 2.2
                 }
             }
             PlainLabel {

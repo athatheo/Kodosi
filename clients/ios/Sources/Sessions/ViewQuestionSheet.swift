@@ -66,7 +66,7 @@ struct ViewQuestionSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if current {
-                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.colors.accentStrong)
+                    Image(icon: .check).font(scaled: 13, weight: .bold).foregroundStyle(theme.colors.accentStrong)
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 10)

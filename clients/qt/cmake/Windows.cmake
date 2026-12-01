@@ -44,6 +44,7 @@ set(KODOSI_TEST_ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software
 set(KODOSI_TEST_ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 set(KODOSI_QT_SBOM_MODULES qtbase qtdeclarative qtsvg qtpositioning qtwebchannel qtmultimedia)
 set(KODOSI_PROVIDER_ICON_LICENSE_DIR doc/provider-icons)
+set(KODOSI_FONT_LICENSE_DIR doc/fonts)
 set(KODOSI_CONPTY_DIR "${PROJECT_BINARY_DIR}/conpty")
 # Windows installs an unsigned package only when its publisher carries this OID.
 set(KODOSI_MSIX_PUBLISHER "CN=Kodosi Development, OID.2.25.311729368913984317654407730594956997722=1"

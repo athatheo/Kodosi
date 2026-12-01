@@ -22,6 +22,7 @@ use windows::Win32::UI::{
 };
 
 use super::{keys, sources::Screen};
+use crate::common::{is_modifier, single, typed};
 
 /// A notch of Windows' wheel is 120, which browsers there scroll by 100 pixels.
 const WHEEL_PER_PIXEL: f64 = 1.2;
@@ -230,13 +231,13 @@ impl Hands {
         if let Some(alt) = &mut self.alt {
             alt.used = true;
         }
-        if keys::is_modifier(code) {
+        if is_modifier(code) {
             if let Some(pressed) = placed(code, key_code) {
                 self.press(code, pressed, &[]);
             }
             return;
         }
-        let text = text.filter(|text| printable(text));
+        let text = text.filter(|text| typed(text));
         if text.is_none() && matches!(character, "" | "Dead") {
             // The viewer's keyboard composes a character, which the key after this one types.
             return;
@@ -503,15 +504,6 @@ fn types(stroke: Stroke, text: &str, layout: HKL) -> bool {
         .ok()
         .and_then(|written| units.get(..written))
         .is_some_and(|units| String::from_utf16(units).is_ok_and(|typed| typed == text))
-}
-
-fn single(text: &str) -> Option<char> {
-    let mut characters = text.chars();
-    characters.next().filter(|_| characters.next().is_none())
-}
-
-fn printable(text: &str) -> bool {
-    !text.is_empty() && !text.chars().any(char::is_control)
 }
 
 /// Input with modifiers that go down before it and come up after it.

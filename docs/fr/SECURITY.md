@@ -106,10 +106,17 @@ saisies. Sur un Mac, elle détient les autorisations d'enregistrement de l'écra
 nécessaires, afin que les programmes de vos terminaux ne les obtiennent pas. Sous Linux, le bureau
 accorde le partage à Kodosi via son portail de partage d'écran et affiche sa propre notification
 pendant que l'écran est partagé. Un bureau sous X11 n'a pas ce portail et laisse chaque programme du
-bureau voir et contrôler l'écran ; il suffit alors d'activer le partage dans Kodosi. Tant que
-quelqu'un regarde, la barre des menus ou la zone de notification de l'ordinateur indique quels
-appareils regardent ; désactiver le partage, ou cliquer sur **Arrêter le partage** à cet endroit,
-met fin à chaque affichage.
+bureau voir et contrôler l'écran ; il suffit alors d'activer le partage dans Kodosi. Kodosi ne
+partage qu'un affichage de votre propre compte, jamais celui d'un autre compte du même ordinateur.
+Tant que quelqu'un regarde, la barre des menus ou la zone de notification de l'ordinateur, ou une
+notification sur un bureau X11 sans zone de notification, indique quels appareils regardent ;
+désactiver le partage, ou cliquer sur **Arrêter le partage** à cet endroit, met fin à chaque
+affichage.
+
+Sous Linux, un compte qui n'est connecté à aucun bureau n'a pas besoin de ce réglage. Quand l'un de
+vos appareils approuvés ouvre l'écran, Kodosi démarre le bureau de ce compte sur un écran virtuel,
+devant lequel personne n'est assis. Vos appareils peuvent voir et contrôler ce bureau. Cela ne leur
+donne rien de plus que ce que les terminaux de ce compte leur donnent déjà.
 
 Sur un Mac, cette partie de Kodosi demande en outre à la personne devant le Mac, dans sa propre
 alerte, avant de servir un compte : une fois pour chaque compte, quand le partage est activé. Aucun
@@ -153,7 +160,11 @@ réveillent : leurs adresses réseau et leurs réglages de réveil ne circulent 
 appareils, chiffrés de bout en bout.
 
 Vos notes sont stockées comme le contenu des projets : vos appareils les chiffrent et les signent,
-et le backend ne conserve que le texte chiffré. La suppression de votre compte les supprime aussi.
+et le backend ne conserve que le texte chiffré. Il peut toutefois savoir quelles semaines ont des
+notes, combien contient chaque semaine ou page et quand cela change, mais pas ce qu'elles disent. La
+suppression de votre compte les supprime aussi. Si vous créez une nouvelle identité, le backend les
+supprime également, et chaque appareil que vous approuvez à nouveau rapporte les notes qu'il a
+gardées.
 
 Les notifications push mobiles transitent par APNs d'Apple ou FCM de Google. Ces fournisseurs
 voient les identifiants des sessions en attente, terminées ou en échec, ainsi que leur type d'agent

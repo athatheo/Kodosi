@@ -480,10 +480,9 @@ public struct ChatFacts: Decodable, Equatable, Sendable {
 public struct ChatContext: Decodable, Equatable, Sendable {
     public let tokens: UInt64
     public let window: UInt64
-
-    public var used: Double {
-        window == 0 ? 0 : min(1, Double(tokens) / Double(window))
-    }
+    /// The share of the window that the tokens fill, in percent.
+    public let used: Int
+    public let level: UsageLevel
 }
 
 /// The AI credits that the conversation used, for an agent that bills by them.
@@ -492,9 +491,7 @@ public struct ChatCredits: Decodable, Equatable, Sendable {
     /// The person's own limit for the conversation. The agent checks it after each call of its
     /// model, so the use can pass it.
     public let limit: Double?
-
-    /// The share of the limit that the conversation used, at most all of it.
-    public var share: Double? {
-        limit.map { $0 > 0 ? min(1, used / $0) : 1 }
-    }
+    /// The share of the limit that the conversation used, in percent, at most all of it.
+    public let share: Int?
+    public let level: UsageLevel
 }

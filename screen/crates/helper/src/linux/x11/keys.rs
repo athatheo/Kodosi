@@ -5,6 +5,8 @@
 
 use xkeysym::Keysym;
 
+use crate::common::single;
+
 pub(super) fn keysym(code: &str) -> Option<Keysym> {
     named(code).or_else(|| typing(code).map(Keysym::from_char))
 }
@@ -89,10 +91,6 @@ fn named(code: &str) -> Option<Keysym> {
 
 /// The character that the key types on a US keyboard without Shift.
 fn typing(code: &str) -> Option<char> {
-    let single = |rest: &str| {
-        let mut characters = rest.chars();
-        characters.next().filter(|_| characters.next().is_none())
-    };
     if let Some(letter) = code.strip_prefix("Key").and_then(single) {
         return letter
             .is_ascii_uppercase()

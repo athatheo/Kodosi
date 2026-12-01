@@ -15,11 +15,13 @@ Item {
     required property Look look
     required property string agent
     property real room: 600
-    readonly property real askRoom: room - 16 - composerArea.implicitHeight - factsRow.implicitHeight - 2 * dock.spacing
+    readonly property real askRoom: room - 16 - composerArea.implicitHeight - dock.spacing
         - (tasks.visible ? tasks.implicitHeight + dock.spacing : 0) - (helpers.visible ? helpers.implicitHeight + dock.spacing : 0)
     readonly property bool typed: chat.draft.trim().length > 0
     // Only words answer a question of the agent; the pictures wait in the draft.
-    readonly property bool sendable: typed || (chat.pictures.length > 0 && !chat.asking)
+    readonly property bool sendable: typed || ((chat.pictures.length > 0 || chat.preparing > 0) && !chat.asking)
+    // A message waits for its pictures to get ready and for the message before it to go.
+    readonly property bool waits: chat.sending || (!chat.asking && chat.preparing > 0)
     readonly property bool stops: chat.working && !sendable
     readonly property bool away: chat.loaded && chat.state === "away"
     readonly property real column: Math.min(760, width - 20)
@@ -50,7 +52,7 @@ Item {
         field.forceActiveFocus()
     }
     function send(): void {
-        if (!root.sendable || !root.chat.canWrite)
+        if (!root.sendable || root.waits || !root.chat.canWrite)
             return
         const control = root.chat.control(root.chat.draft)
         if (control.length > 0) {
@@ -186,7 +188,6 @@ Item {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
                             name: "tasks"
-                            strokeWidth: 2.2
                             color: root.look.inkMuted
                         }
                         PlainLabel {
@@ -208,11 +209,10 @@ Item {
                             visible: tasks.open || tasks.current === null
                         }
                         KIcon {
-                            Layout.preferredWidth: KodosiTheme.scaled(9)
-                            Layout.preferredHeight: KodosiTheme.scaled(9)
+                            Layout.preferredWidth: KodosiTheme.scaled(11)
+                            Layout.preferredHeight: KodosiTheme.scaled(11)
                             name: "chevron-up"
                             rotation: tasks.open ? 180 : 0
-                            strokeWidth: 2.8
                             color: root.look.inkFaint
 
                             Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -245,11 +245,10 @@ Item {
 
                                 KIcon {
                                     anchors.centerIn: parent
-                                    width: 10
-                                    height: 10
+                                    width: 12
+                                    height: 12
                                     visible: task.modelData.state === "done"
                                     name: "check"
-                                    strokeWidth: 3
                                     color: root.look.ready
                                 }
                                 Rectangle {
@@ -328,8 +327,7 @@ Item {
                         KIcon {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "people"
-                            strokeWidth: 2.2
+                            name: "friends"
                             color: root.look.inkMuted
                         }
                         PlainLabel {
@@ -342,11 +340,10 @@ Item {
                             elide: Text.ElideRight
                         }
                         KIcon {
-                            Layout.preferredWidth: KodosiTheme.scaled(9)
-                            Layout.preferredHeight: KodosiTheme.scaled(9)
+                            Layout.preferredWidth: KodosiTheme.scaled(11)
+                            Layout.preferredHeight: KodosiTheme.scaled(11)
                             name: "chevron-up"
                             rotation: helpers.open ? 180 : 0
-                            strokeWidth: 2.8
                             color: root.look.inkFaint
 
                             Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -372,6 +369,7 @@ Item {
                             readonly property int steps: modelData.steps ?? 0
                             readonly property var doing: modelData.doing || null
                             readonly property string said: modelData.said || ""
+                            readonly property string saidWords: modelData.saidWords || ""
                             readonly property bool says: helpers.saying.includes(modelData.id)
                             readonly property string stepWords: qsTr("%n steps", "", steps)
 
@@ -382,7 +380,7 @@ Item {
                             objectName: "chat.helper." + modelData.id
                             Accessible.role: Accessible.Button
                             Accessible.name: [kind.length > 0 && task.length > 0 ? kind + " · " + task : kind + task, doing ? doing.target : "",
-                                doing || steps > 0 ? stepWords : "", says ? said : ""].filter(part => part.length > 0).join(", ")
+                                doing || steps > 0 ? stepWords : "", says ? saidWords : ""].filter(part => part.length > 0).join(", ")
                             Accessible.description: says ? qsTr("Hide what the helper said") : qsTr("Show what the helper said")
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.description
@@ -445,8 +443,7 @@ Item {
                                             visible: helper.doing !== null
                                             width: KodosiTheme.scaled(15)
                                             height: KodosiTheme.scaled(11)
-                                            name: helper.doing ? helper.doing.icon || "cube" : "cube"
-                                            strokeWidth: 2.2
+                                            name: helper.doing ? helper.doing.icon || "tools" : "tools"
                                             color: root.look.inkFaint
                                         }
                                         PlainLabel {
@@ -473,7 +470,7 @@ Item {
                                         width: parent.width
                                         visible: helper.says && helper.said.length > 0
                                         topPadding: 2
-                                        text: helper.says ? Prose.styled(Models.Markdown.text(helper.said), root.look) : ""
+                                        text: helper.says ? Prose.styled(helper.said, root.look) : ""
                                         textFormat: Text.RichText
                                         wrapMode: Text.Wrap
                                         maximumLineCount: 6
@@ -557,7 +554,6 @@ Item {
                             height: 10
                             name: waiting.terminal ? "terminal" : waiting.refusal.length > 0 ? "warning"
                                 : waiting.given.length > 0 ? "check" : "history"
-                            strokeWidth: 2.4
                             color: !waiting.terminal && waiting.refusal.length > 0 ? root.look.caution : root.look.inkFaint
                             Accessible.role: Accessible.StaticText
                             Accessible.name: waiting.terminal ? qsTr("Command needs terminal view")
@@ -645,7 +641,6 @@ Item {
                                     width: KodosiTheme.scaled(10)
                                     height: KodosiTheme.scaled(10)
                                     name: "terminal"
-                                    strokeWidth: 2.2
                                     color: showWords.color
                                 }
                                 PlainLabel {
@@ -812,7 +807,6 @@ Item {
                                         width: KodosiTheme.scaled(10)
                                         height: KodosiTheme.scaled(10)
                                         name: "terminal"
-                                        strokeWidth: 2.2
                                         color: root.look.accentStrong
                                     }
                                     PlainLabel {
@@ -871,7 +865,7 @@ Item {
                 x: 11
                 y: 7
                 width: parent.width - 22
-                visible: root.chat.pictures.length > 0
+                visible: root.chat.pictures.length > 0 || root.chat.preparing > 0
                 spacing: 8
 
                 Repeater {
@@ -904,7 +898,6 @@ Item {
                                 width: 20
                                 height: 20
                                 name: "picture"
-                                strokeWidth: 1.9
                                 color: root.look.inkMuted
                             }
                             Image {
@@ -966,12 +959,39 @@ Item {
                             contentItem: Item {
                                 KIcon {
                                     anchors.centerIn: parent
-                                    width: 8
-                                    height: 8
+                                    width: 10
+                                    height: 10
                                     name: "close"
-                                    strokeWidth: 2.6
                                     color: removeKey.hovered ? root.look.ink : root.look.inkMuted
                                 }
+                            }
+                        }
+                    }
+                }
+                Repeater {
+                    model: root.chat.preparing
+
+                    Item {
+                        required property int index
+
+                        width: 52
+                        height: 52
+                        objectName: "chat.draft.picture.preparing." + index
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: qsTr("Picture")
+
+                        Rectangle {
+                            y: 4
+                            width: 48
+                            height: 48
+                            radius: KodosiTheme.radiusMd
+                            color: root.look.raised
+                            border.width: 1
+                            border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
+
+                            Spinner {
+                                anchors.centerIn: parent
+                                size: 14
                             }
                         }
                     }
@@ -1093,7 +1113,7 @@ Item {
                     anchors.fill: parent
                     visible: opacity > 0
                     opacity: root.stops ? 0 : 1
-                    ready: root.sendable && root.chat.canWrite
+                    ready: root.sendable && !root.waits && root.chat.canWrite
                     look: root.look
                     objectName: "chat.send"
                     Accessible.id: objectName

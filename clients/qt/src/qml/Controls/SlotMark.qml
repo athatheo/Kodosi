@@ -43,15 +43,12 @@ Item {
         height: width
         name: root.glyph
         color: root.tint
-        strokeWidth: 2.2
     }
-    Text {
+    Initials {
         anchors.centerIn: parent
         visible: root.text.length > 0
+        circle: root.size
         text: root.text.toUpperCase()
-        textFormat: Text.PlainText
         color: root.tint
-        font.pixelSize: Math.round(root.size * 0.4)
-        font.weight: Font.DemiBold
     }
 }

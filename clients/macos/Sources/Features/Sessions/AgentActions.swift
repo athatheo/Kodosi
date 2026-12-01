@@ -79,7 +79,7 @@ struct AgentActions: View {
                 .task { await launcher?.loadModels(agent.rawValue) }
             if changesModel {
                 FlyoutRow(
-                    title: Text("Model"), icon: "sparkle", value: modelValue, waits: pending.model != nil || pending.effort != nil || pending.context != nil,
+                    title: Text("Model"), icon: .agent, value: modelValue, waits: pending.model != nil || pending.effort != nil || pending.context != nil,
                     agent: agent, open: flyoutBinding(.model), identifier: "\(stageId).agent.model",
                 ) {
                     if let level = effortLevel {
@@ -89,15 +89,15 @@ struct AgentActions: View {
                 .kodosiFlyout(isPresented: flyout == .model) { modelFlyout.chromeScope() }
             }
             if live.fast {
-                PanelMenuRow(Text("Fast mode"), icon: .symbol("bolt"), identifier: "\(stageId).agent.fast") {
+                PanelMenuRow(Text("Fast mode"), icon: .symbol(.bolt), identifier: "\(stageId).agent.fast") {
                     change(AgentSettings(fast: !fast))
                 } trailing: {
                     if pending.fast != nil {
-                        Image(systemName: "clock").font(scaled: 10, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
+                        Image(icon: .clock).font(scaled: 10, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
                             .help(String(localized: "\(agent.label) changes when it finishes its turn."))
                     }
                     if fast {
-                        Image(systemName: "checkmark").font(scaled: 11, weight: .bold).foregroundStyle(theme.colors.accentStrong)
+                        Image(icon: .check).font(scaled: 11, weight: .bold).foregroundStyle(theme.colors.accentStrong)
                     }
                 }
                 .accessibilityAddTraits(fast ? .isSelected : [])
@@ -261,7 +261,7 @@ struct AgentActions: View {
 private struct FlyoutRow<Accessory: View>: View {
     @Environment(\.theme) private var theme
     let title: Text
-    let icon: String
+    let icon: KodosiIcon
     let value: String
     let waits: Bool
     let agent: AgentKind
@@ -275,19 +275,19 @@ private struct FlyoutRow<Accessory: View>: View {
         let lit = hovered || open
         Button { open.toggle() } label: {
             HStack(spacing: 9) {
-                Image(systemName: icon).font(scaled: 12.5, weight: .semibold)
+                Image(icon: icon).font(scaled: 12.5, weight: .semibold)
                     .foregroundStyle(caution ? theme.colors.caution : lit ? theme.colors.ink : theme.colors.inkMuted)
                     .frame(width: 18)
                 title.font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink).lineLimit(1)
                 Spacer(minLength: 12)
                 if waits {
-                    Image(systemName: "clock").font(scaled: 10, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
+                    Image(icon: .clock).font(scaled: 10, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
                         .help(String(localized: "\(agent.label) changes when it finishes its turn."))
                         .transition(AnyTransition.pop)
                 }
                 Text(verbatim: value).appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted).lineLimit(1).fixedSize()
                 accessory()
-                Image(systemName: "chevron.right")
+                Image(icon: .chevronRight)
                     .font(scaled: 9, weight: .bold)
                     .foregroundStyle(lit ? theme.colors.inkMuted : theme.colors.inkFaint)
             }

@@ -89,7 +89,7 @@ enum LauncherMenu: String, Equatable {
         if info.addsAccounts {
             rows.append(PickerRow(
                 id: add, kind: .action, title: String(localized: "Add an account"),
-                subtitle: String(localized: "Another subscription with its own sign-in"), icon: .slot("plus"),
+                subtitle: String(localized: "Another subscription with its own sign-in"), icon: .slot(.add),
             ))
         }
         return rows
@@ -115,7 +115,7 @@ enum LauncherMenu: String, Equatable {
 
     static func folders(_ recents: [String], current: String?) -> [PickerRow] {
         recents.map { PickerRow(id: $0, title: folderName($0), subtitle: tilde($0), icon: .folder, current: $0 == current) }
-            + [PickerRow(id: choose, kind: .action, title: String(localized: "Choose a folder…"), icon: .slot("folder"))]
+            + [PickerRow(id: choose, kind: .action, title: String(localized: "Choose a folder…"), icon: .slot(.folder))]
     }
 }
 

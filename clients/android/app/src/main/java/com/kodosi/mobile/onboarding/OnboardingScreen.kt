@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -54,11 +53,12 @@ import com.kodosi.mobile.account.SignInStage
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.sessions.StatusForm
 import com.kodosi.mobile.ui.AgentMark
+import com.kodosi.mobile.ui.AppIcon
+import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.CodeScanDialog
 import com.kodosi.mobile.ui.CodeScanWords
 import com.kodosi.mobile.ui.ErrorNote
-import com.kodosi.mobile.ui.Glyph
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiDialog
 import com.kodosi.mobile.ui.KodosiField
@@ -67,6 +67,7 @@ import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.ProgressCaption
+import com.kodosi.mobile.ui.ProjectMark
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.ScanCode
 import com.kodosi.mobile.ui.ScanCodeCard
@@ -178,6 +179,9 @@ private fun Welcome(account: AccountStore, failure: String?, starting: Boolean) 
                     StatusSign(StatusForm.HAND, 11.dp, Modifier.align(Alignment.TopEnd).padding(start = 30.dp))
                 }
             }
+            Feature(stringResource(R.string.feature_projects_title), stringResource(R.string.feature_projects_detail)) {
+                ProjectMark("kodosi-room", 34.dp)
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Unfolding(failure) { ErrorNote(it, Modifier.fillMaxWidth().padding(bottom = 12.dp)) }
@@ -189,7 +193,7 @@ private fun Welcome(account: AccountStore, failure: String?, starting: Boolean) 
                 modifier = Modifier.fillMaxWidth()
             )
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(R.drawable.ic_lock, colors.inkFaint, 12.dp)
+                AppIcon(AppSymbol.LOCK, Modifier.size(12.dp), tint = colors.inkFaint, solid = true)
                 Spacer(Modifier.width(5.dp))
                 Text(stringResource(R.string.encrypted_end_to_end), style = KodosiType.caption, color = colors.inkFaint)
             }

@@ -5,11 +5,11 @@ import UIKit
 
 /// A place of the app with pages of its own.
 enum MainTab: Hashable {
-    case terminals, projects, dosi, machines, settings
+    case sessions, projects, dosi, machines, settings
 
     var title: String {
         switch self {
-        case .terminals: String(localized: "Sessions")
+        case .sessions: String(localized: "Sessions")
         case .projects: String(localized: "Projects")
         case .dosi: String(localized: "Dosi")
         case .machines: String(localized: "My machines")
@@ -17,39 +17,25 @@ enum MainTab: Hashable {
         }
     }
 
-    var symbol: String {
+    var symbol: KodosiIcon {
         switch self {
-        case .terminals: "apple.terminal"
-        case .projects: "square.grid.2x2"
-        case .dosi: "eyes"
-        case .machines: "desktopcomputer"
-        case .settings: "gearshape"
-        }
-    }
-}
-
-/// What the bar of a narrow screen shows beside Terminals. The page of the bar's last key lists the rest.
-enum BarCompanion: String, CaseIterable {
-    case dosi, projects, notes, machines
-
-    static let storageKey = "bar.companion"
-
-    /// The place with pages of its own. My notes have none: they open over the app.
-    var place: MainTab? {
-        switch self {
-        case .dosi: .dosi
+        case .sessions: .sessions
         case .projects: .projects
+        case .dosi: .dosi
         case .machines: .machines
-        case .notes: nil
+        case .settings: .settings
         }
     }
 
-    var title: String {
-        place?.title ?? String(localized: "My notes")
-    }
-
-    var symbol: String {
-        place?.symbol ?? "note.text"
+    /// The key of the place in the bar of a narrow screen.
+    var barKey: KodosiIcon {
+        switch self {
+        case .sessions: .placeSessions
+        case .projects: .placeProjects
+        case .dosi: .placeDosi
+        case .machines: .placeMachines
+        case .settings: .placeSettings
+        }
     }
 }
 
@@ -63,63 +49,60 @@ private enum BarKey: Hashable {
 struct MainTabView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage(BarCompanion.storageKey) private var companion = BarCompanion.dosi
-    @State private var key = BarKey.place(.terminals)
-    @State private var terminals = NavigationPath()
+    @Environment(\.wideLayout) private var wide
+    @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
+    @State private var key = BarKey.place(.sessions)
+    @State private var sessions = NavigationPath()
     @State private var projects = NavigationPath()
     @State private var dosi = NavigationPath()
     @State private var machines = NavigationPath()
     @State private var settings = NavigationPath()
-    /// The pages over the list of a narrow bar's last key. `listed` is the place of the first one.
     @State private var more = NavigationPath()
-    @State private var listed: MainTab?
 
-    /// A narrow bar has room for three keys. A wide screen shows each place.
+    /// A narrow bar has room for five keys. A wide screen shows each place.
     private var narrow: Bool {
-        sizeClass != .regular
+        !wide
+    }
+
+    private var keys: [BarKey] {
+        guard narrow else {
+            return [.sessions, .projects, .dosi, .machines, .settings].map(BarKey.place)
+        }
+        return [.place(.sessions)] + layout.keyed.map { $0.place.map(BarKey.place) ?? .notes } + [last]
+    }
+
+    /// The last key of a narrow bar. Its page lists what has no key, and the places that it lists open over it.
+    private var last: BarKey {
+        layout.endsWithSettings ? .place(.settings) : .more
     }
 
     var body: some View {
         TabView(selection: chosen) {
-            place(.terminals)
-            place(.projects).hidden(narrow && companion != .projects)
-            place(.dosi).hidden(narrow && companion != .dosi)
-            Tab(BarCompanion.notes.title, systemImage: BarCompanion.notes.symbol, value: BarKey.notes) { NotesPlace() }
-                .hidden(!narrow || companion != .notes)
-            place(.settings).hidden(narrow)
-            place(.machines).hidden(narrow && companion != .machines)
-            Tab(String(localized: "More"), systemImage: "ellipsis", value: BarKey.more) {
-                NavigationStack(path: $more) {
-                    MoreHome(rest: rest, calls: calls, open: { show($0) }, notes: { model.notes.raise(.fill) })
-                        .navigationDestination(for: MainTab.self) { place in
-                            home(place).environment(\.openRoute, OpenRouteAction(in: place) { more.append($0) })
-                        }
-                }
-                .tint(theme.colors.ink)
+            ForEach(keys, id: \.self) { key in
+                tab(key)
             }
-            .badge(rest.compactMap(\.place).reduce(calls(.settings)) { $0 + calls($1) })
-            .hidden(!narrow)
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(theme.colors.accentStrong)
-        .myNotes(sheet: !narrow || companion != .notes)
-        .onChange(of: more.isEmpty) { _, empty in
-            if empty {
-                listed = nil
+        .myNotes(sheet: !narrow || !layout.keyed.contains(.notes))
+        // My notes go down by themselves after a copy, or on Escape. As a place of the bar they then
+        // give way to Sessions, where a copied prompt is going.
+        .onChange(of: model.notes.raised) { _, raised in
+            if !raised, key == .notes {
+                show(.sessions)
             }
         }
         .onChange(of: narrow) { _, _ in settle() }
-        .onChange(of: companion) { _, _ in settle() }
-        .onChange(of: model.terminals.sessions, initial: true) { _, sessions in model.push.remember(sessions) }
+        .onChange(of: layout) { _, _ in settle() }
+        .onChange(of: model.sessions.entries, initial: true) { _, sessions in model.push.remember(sessions) }
         .task(id: model.push.opened) {
-            guard let terminal = model.push.opened else { return }
-            let target = await model.terminals.notificationTarget(terminal)
+            guard let opened = model.push.opened else { return }
+            let target = await model.sessions.notificationTarget(opened)
             guard !Task.isCancelled else { return }
             model.push.opened = nil
             PresentedScreens.close()
-            show(.terminals, pages: target.map { [SessionRoute(sessionId: $0.id)] } ?? [])
+            show(.sessions, pages: target.map { [SessionRoute(sessionId: $0.id)] } ?? [])
         }
         .onChange(of: model.openedInvite != nil, initial: true) { _, opened in
             guard opened else { return }
@@ -127,59 +110,76 @@ struct MainTabView: View {
         }
     }
 
-    /// A second touch of the last key goes back to its list.
+    /// A second touch of the last key goes back to its first page.
     private var chosen: Binding<BarKey> {
         Binding(
             get: { key },
             set: { next in
-                if next == .more, key == .more {
-                    more = NavigationPath()
+                if narrow, next == key, next == last {
+                    held.wrappedValue = NavigationPath()
                 }
                 key = next
             },
         )
     }
 
-    /// After the screen's width or the bar's setting changes, the place in view keeps its key, or becomes a page
-    /// of the last key. The pages that were open over it do not go with it.
-    private func settle() {
+    @TabContentBuilder<BarKey>
+    private func tab(_ key: BarKey) -> some TabContent<BarKey> {
+        let selected = key == self.key
         switch key {
         case let .place(place):
-            show(place)
-        case .more:
-            if !narrow {
-                show(listed ?? .settings)
+            Tab(value: key) {
+                stack(key, path(place)) { home(place) }
+            } label: {
+                mark(place.title, narrow ? place.barKey : selected ? place.symbol.fill : place.symbol)
             }
+            .badge(model.calls(place) + (narrow && key == last ? restCalls : 0))
+            .accessibilityLabel(Text(verbatim: place.title))
+            .accessibilityIdentifier("tab.\(place)")
         case .notes:
-            if !narrow || companion != .notes {
-                key = .place(.terminals)
+            Tab(value: key) {
+                NotesPlace()
+            } label: {
+                mark(BarPlace.notes.title, narrow ? BarPlace.notes.barKey : selected ? BarPlace.notes.symbol.fill : BarPlace.notes.symbol)
             }
+            .accessibilityLabel(Text(verbatim: BarPlace.notes.title))
+            .accessibilityIdentifier("tab.notes")
+        case .more:
+            Tab(value: key) {
+                stack(key, $more) { MoreHome() }
+            } label: {
+                mark(String(localized: "More"), .placeMore)
+            }
+            .badge(model.calls(.settings) + restCalls)
+            .accessibilityLabel(Text("More"))
+            .accessibilityIdentifier("tab.more")
         }
     }
 
-    /// What the page of a narrow bar's last key lists before Settings.
-    private var rest: [BarCompanion] {
-        [.projects, .dosi, .machines, .notes].filter { $0 != companion }
-    }
-
-    private func keyed(_ place: MainTab) -> Bool {
-        !narrow || place == .terminals || place == companion.place
-    }
-
-    private func place(_ place: MainTab) -> some TabContent<BarKey> {
-        Tab(place.title, systemImage: place.symbol, value: BarKey.place(place)) {
-            let path = path(place)
-            NavigationStack(path: path) { home(place) }
-                .environment(\.openRoute, OpenRouteAction(in: place) { path.wrappedValue.append($0) })
-                .tint(theme.colors.ink)
+    /// A narrow bar shows the icon alone, and the tab says the name to VoiceOver. A wide screen has
+    /// room for the name.
+    @ContentBuilder
+    private func mark(_ title: String, _ symbol: KodosiIcon) -> some View {
+        if narrow {
+            Image(icon: symbol)
+        } else {
+            Label(title, icon: symbol)
         }
-        .badge(calls(place))
+    }
+
+    /// The pages of a key. A place with no key opens over the first page of the last key, as a page of its own.
+    private func stack(_ key: BarKey, _ path: Binding<NavigationPath>, @ContentBuilder first: () -> some View) -> some View {
+        NavigationStack(path: path) {
+            first().navigationDestination(for: MainTab.self) { home($0) }
+        }
+        .environment(\.openRoute, OpenRouteAction(in: key) { path.wrappedValue.append($0) })
+        .tint(theme.colors.ink)
     }
 
     @ContentBuilder
     private func home(_ place: MainTab) -> some View {
         switch place {
-        case .terminals: SessionsHome()
+        case .sessions: SessionsHome()
         case .projects: ProjectsHome()
         case .dosi: DosiHome { show($0) }
         case .machines: MachinesHome()
@@ -189,11 +189,38 @@ struct MainTabView: View {
 
     private func path(_ place: MainTab) -> Binding<NavigationPath> {
         switch place {
-        case .terminals: $terminals
+        case .sessions: $sessions
         case .projects: $projects
         case .dosi: $dosi
         case .machines: $machines
         case .settings: $settings
+        }
+    }
+
+    /// The pages of the last key of a narrow bar.
+    private var held: Binding<NavigationPath> {
+        layout.endsWithSettings ? $settings : $more
+    }
+
+    private func keyed(_ place: MainTab) -> Bool {
+        keys.contains(.place(place))
+    }
+
+    /// The count of what waits in the places that the last key of a narrow bar lists.
+    private var restCalls: Int {
+        layout.rest.compactMap(\.place).reduce(0) { $0 + model.calls($1) }
+    }
+
+    /// After the screen's width or the bar's keys change, the place in view keeps its key, or becomes a page of
+    /// the last key. The pages that were open over it do not go with it.
+    private func settle() {
+        switch key {
+        case let .place(place):
+            show(place)
+        case .more, .notes:
+            if !keys.contains(key) {
+                show(.settings)
+            }
         }
     }
 
@@ -202,9 +229,8 @@ struct MainTabView: View {
         if keyed(place) {
             key = .place(place)
         } else {
-            key = .more
-            more = NavigationPath([place])
-            listed = place
+            key = last
+            held.wrappedValue = NavigationPath([place])
         }
     }
 
@@ -214,23 +240,26 @@ struct MainTabView: View {
         if keyed(place) {
             path(place).wrappedValue = NavigationPath(pages)
         } else {
-            pages.forEach { more.append($0) }
+            pages.forEach { held.wrappedValue.append($0) }
         }
     }
+}
 
-    private func calls(_ place: MainTab) -> Int {
+extension AppModel {
+    /// How many things wait for the person in a place.
+    func calls(_ place: MainTab) -> Int {
         switch place {
-        case .terminals:
-            return model.terminals.needsYou.count
+        case .sessions:
+            return sessions.needsYou.count
         case .projects:
-            return model.projects.invitations.count + model.projects.entries.count(where: \.unread)
+            return projects.invitations.count + projects.entries.count(where: \.unread)
         case .dosi:
-            let questions = model.dosi.openQuestions.count
-            return questions > 0 ? questions : model.dosi.unseen ? 1 : 0
+            let questions = dosi.openQuestions.count
+            return questions > 0 ? questions : dosi.unseen ? 1 : 0
         case .machines:
             return 0
         case .settings:
-            return model.people.incoming.count + model.account.deviceRequests.count + (model.account.otherDeviceReset == nil ? 0 : 1)
+            return people.incoming.count + account.deviceRequests.count + (account.otherDeviceReset == nil ? 0 : 1)
         }
     }
 }

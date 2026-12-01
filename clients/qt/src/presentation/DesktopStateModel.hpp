@@ -34,7 +34,7 @@ class DesktopStateModel final : public QObject {
     Q_PROPERTY(StageLayoutMode stageLayoutMode READ stageLayoutMode NOTIFY stageLayoutModeChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     Q_PROPERTY(bool modalOpen READ modalOpen NOTIFY modalOpenChanged FINAL)
-    // The terminals where the person dismissed the note that their agent, started by hand, does
+    // The sessions where the person dismissed the note that their agent, started by hand, does
     // not see Kodosi.
     Q_PROPERTY(QStringList notedOutside READ notedOutside NOTIFY notedOutsideChanged FINAL)
     Q_PROPERTY(QVariantMap dismissedNotes READ dismissedNotes NOTIFY dismissedNotesChanged FINAL)
@@ -58,6 +58,7 @@ public:
     QStringList stagedSessionIds() const { return m_staged; }
     QStringList pinnedSessionIds() const { return m_pins; }
     Q_INVOKABLE void togglePin(const QString& id);
+    Q_INVOKABLE void arrangePins(const QStringList& ids);
     Q_INVOKABLE bool moveStaged(const QString& id, const QString& target);
     QString canvasSessionId() const { return m_canvas; }
     bool canvasWide() const { return m_canvasWide; }
@@ -82,17 +83,23 @@ public:
     void attachWindow(QWindow* window, std::optional<QSize> sizeOverride = std::nullopt);
     Q_INVOKABLE void bringToFront(const QString& activationToken = {});
     void askForAttention();
+    void answerShowRequest();
     Q_INVOKABLE bool selectSession(const QString& id);
+    Q_INVOKABLE void selectAdjacentSession(int offset);
     bool stageSession(const QString& id, bool revealStage = true);
     bool unstageSession(const QString& id);
-    // The terminal is on the stage, a place is free, or a terminal out of sight can make room.
+    // The session is on the stage, a place is free, or a session out of sight can make room.
     bool hasRoom(const QString& id) const;
+    // As hasRoom, and without room the person hears that the stage is full.
+    bool roomFor(const QString& id);
     Q_INVOKABLE void toggleFocusForSelectedSession();
     Q_INVOKABLE void setStageLayoutMode(StageLayoutMode mode);
-    // The person uses the terminal on the stage, so a terminal that comes back later does not take its place.
+    // The person uses the session on the stage, so a session that comes back later does not take its place.
     void keepShown();
     bool modalOpen() const { return !m_modals.isEmpty(); }
     bool watching() const;
+    // The window is on the screen, where its sidebar shows what the sessions of other computers do.
+    bool onScreen() const;
     Q_INVOKABLE void setModalVisible(QObject* modal, bool visible);
     void dismissDialogs();
     Q_INVOKABLE void clearError();
@@ -112,6 +119,7 @@ public:
     Q_INVOKABLE void clearLauncherDraft();
 signals:
     void watchingChanged();
+    void onScreenChanged();
     void activeViewChanged();
     void sidebarOpenChanged();
     void projectsCollapsedChanged();
@@ -177,6 +185,7 @@ private:
     void show(const QJsonObject& next);
     void save(const QJsonObject& saved);
     void reconcile();
+    void reportFullStage();
     void saveWindow();
 };
 }

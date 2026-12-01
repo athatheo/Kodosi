@@ -13,6 +13,9 @@ and ergonomics:
   states, and recessed fields with copper focus rings. Standard buttons and fields use a 13 dp
   corner radius (matching iOS) instead of Material capsules. User avatars are circles, and project
   and agent icons match across all platforms.
+- Icons are the [Kodosi icons](../icons/README.md), each in the form that their README gives its
+  use, drawn as fills in one color. The bar and the rail show the place keys. People's initials are
+  capitals in Kodosi NF, and a letter that it does not have shows in the system font.
 - Terminals sit inside a rounded tile matching their host computer's light or dark theme
   regardless of the app's theme, using JetBrains Mono at 12 dp on phones and 14 dp on tablets
   (scaled by the terminal font setting rather than system font scale). Accessory keys above the
@@ -20,18 +23,20 @@ and ergonomics:
   theme.
 - The places (**Sessions**, **Projects**, **Dosi**, **My machines**, and **Settings**) maintain
   independent back stacks via Navigation3 with predictive back. **Friends** lives under Settings
-  with a pending-request count. Navigation sits on the base ground with copper active icons and
-  labels (no Material pill indicator). A compact bar has three keys, and its last key stays lit
-  while a place from its page is in view; a place opens from that page and returns to it as a
-  pushed page does. Compact layouts hide bottom navigation inside project detail; wide layouts
-  switch to a navigation rail with a key for each place and put project chat alongside tasks,
-  repositories, or sessions.
+  with a pending-request count. Navigation sits on the base ground with copper active icons (no
+  Material pill indicator): a compact bar shows icons alone, and a wide rail names each place. A
+  compact bar's last key stays lit while a place from its page is in view; a place opens from that
+  page and returns to it as a pushed page does. While a page scrolls down, the compact bar shrinks
+  to one raised round key, and the icon of the place in view moves into it. Compact layouts hide
+  bottom navigation inside project detail; wide layouts switch to a navigation rail with a key for
+  each place and put project chat alongside tasks, repositories, or sessions.
 - Animations follow the system animator scale, and looping indicators stay still inside decorative
   illustrations and in battery-saver mode. Section selectors use a recessed track with a sliding
   raised thumb showing only the active label. Message composers lift on focus and keep their send
   button inside the field. The chat composer shows the pictures of the next message as thumbnails
-  above the words, each with a small raised remove key, and a message shows a small tile with a
-  picture glyph for each of its pictures.
+  above the words, each with a small raised remove key, and a spinner in the place of a picture
+  that still gets ready, which Send waits for; a message shows a small tile with a picture glyph for
+  each of its pictures.
 - My notes is paper in the lifted color. On phones the paper fills the screen behind the system
   bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
   sheet, shadow, and index tabs instead of a native card.

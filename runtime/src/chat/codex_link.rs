@@ -1,6 +1,6 @@
 //! Proxy and sidecar link for Codex's `app-server`.
 //!
-//! Each terminal exposes a local socket address to Codex. When Codex connects, Kodosi spawns a
+//! Each session exposes a local socket address to Codex. When Codex connects, Kodosi spawns a
 //! matching `codex app-server` with the client process's config/environment, transparently proxies
 //! bytes between Codex and the server, and opens a second WebSocket connection to observe events
 //! and drive chat actions. The server shuts down when the last Codex client disconnects.
@@ -97,7 +97,7 @@ pub(super) async fn serve(
     let mut listener = match kodosi_os::ipc::Listener::bind(&endpoint).await {
         Ok(listener) => listener,
         Err(error) => {
-            tracing::warn!(%error, "a terminal has no address for Codex's server");
+            tracing::warn!(%error, "a session has no address for Codex's server");
             return;
         }
     };
@@ -138,7 +138,7 @@ async fn session(
     let server = match Server::start(&start, socket).await {
         Ok(server) => server,
         Err(error) => {
-            tracing::warn!(%error, "Codex's server did not start for a terminal");
+            tracing::warn!(%error, "Codex's server did not start for a session");
             return;
         }
     };
@@ -312,7 +312,7 @@ impl Reports {
             link: self.link.clone(),
             batch: self.batch,
             events: vec![event],
-            session: None,
+            process_session: None,
             reply,
         };
         self.room.send(job).await.is_ok() && heard.await == Ok(true)

@@ -19,5 +19,7 @@
   "Undo": "Rückgängig",
   "What is this day for?": "Wofür ist dieser Tag da?",
   "What is today for?": "Wofür ist heute da?",
+  "Your notebook has the most pages that it can have ({most}). Remove a page to make a new one.": "Dein Notizbuch hat die maximale Anzahl an Seiten ({most}). Entferne eine Seite, um eine neue anzulegen.",
+  "Your notes are full and no longer sync. Remove pages that you do not need.": "Deine Notizen sind voll und werden nicht mehr synchronisiert. Entferne Seiten, die du nicht brauchst.",
   "Your notes open when Kodosi has connected.": "Deine Notizen öffnen sich, sobald Kodosi verbunden ist."
 }

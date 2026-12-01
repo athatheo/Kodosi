@@ -5,7 +5,7 @@ import QtQuick
 import QtQuick.Layouts
 import Kodosi.Models 1.0 as Models
 
-// The screen of the terminal's computer, which its owner watches and controls from this device.
+// The screen of the session's computer, which its owner watches and controls from this device.
 Item {
     id: root
 
@@ -277,7 +277,6 @@ Item {
                         Layout.preferredHeight: KodosiTheme.scaled(12)
                         name: "check"
                         color: KodosiTheme.darkLook.ready
-                        strokeWidth: 2.2
                     }
                     PlainLabel {
                         id: copiedLabel

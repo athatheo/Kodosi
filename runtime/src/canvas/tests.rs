@@ -5,7 +5,7 @@ use base64::Engine as _;
 use super::{
     BrowserAct, BrowserState, Canvas, CanvasAnswer, CanvasHandle, CanvasKind, CanvasOpen,
     CanvasRequest, MOST_ITEMS, PART_BYTES,
-    browser::{self, Browser, Places, Terminal},
+    browser::{self, Browser, Places, Session},
     engine::BrowserHost,
     files::{Files, Showing, Stamp, examine_all},
 };
@@ -132,7 +132,7 @@ fn a_file_name_has_no_folders() {
 }
 
 #[tokio::test]
-async fn the_browser_of_a_terminal_that_becomes_shared_says_it_keeps_its_own_sign_ins() {
+async fn the_browser_of_a_session_that_becomes_shared_says_it_keeps_its_own_sign_ins() {
     let folder = tempfile::tempdir().unwrap();
     let canvas = CanvasHandle::spawn(
         uuid::Uuid::now_v7(),
@@ -163,6 +163,37 @@ async fn the_browser_of_a_terminal_that_becomes_shared_says_it_keeps_its_own_sig
     )
     .await
     .expect("the browser says that it keeps its own sign-ins")
+    .unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_restored_screen_comes_back_once_this_computer_can_share_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let services = crate::canvas::CanvasServices::new(
+        folder.path(),
+        true,
+        tokio::sync::watch::channel(None).1,
+    );
+    let screen = services.screen.clone();
+    let canvas = CanvasHandle::spawn(uuid::Uuid::now_v7(), folder.path(), services);
+    canvas.restore(Vec::new(), None, true, uuid::Uuid::now_v7());
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !canvas.holds_screen() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the canvas keeps the screen for its next start");
+    assert!(canvas.state().borrow().screen.is_none());
+
+    screen.found(true);
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        canvas.state().wait_for(|canvas| canvas.screen.is_some()),
+    )
+    .await
+    .expect("the screen shows again")
     .unwrap();
 }
 
@@ -326,7 +357,7 @@ async fn a_browser_ends_at_once_while_kodosi_browser_comes() {
         return;
     };
     let browser = Browser::start(
-        Terminal {
+        Session {
             id: uuid::Uuid::now_v7(),
             folder: tokio::sync::watch::channel(folder.path().to_owned()).1,
             shared: tokio::sync::watch::channel(false).1,

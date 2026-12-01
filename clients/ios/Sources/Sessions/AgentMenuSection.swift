@@ -73,7 +73,7 @@ struct AgentMenuSection: View {
                 Menu {
                     rows
                 } label: {
-                    Label(agent.label, systemImage: "sparkle")
+                    Label(agent.label, icon: .agent)
                     if !summary.isEmpty {
                         Text(verbatim: summary)
                     }
@@ -95,7 +95,7 @@ struct AgentMenuSection: View {
                     Text(verbatim: option.label).tag(option.id)
                 }
             } label: {
-                Label("Model", systemImage: "sparkle")
+                Label("Model", icon: .agent)
                 Text(verbatim: shown(modelLabel, waits: pending.model != nil))
             }
             .pickerStyle(.menu)
@@ -107,7 +107,7 @@ struct AgentMenuSection: View {
                     Text(verbatim: level.label).tag(level.id)
                 }
             } label: {
-                Label("Effort", systemImage: "gauge.with.dots.needle.67percent")
+                Label("Effort", icon: .gauge)
                 Text(verbatim: shown(effortLabel ?? "", waits: pending.effort != nil))
             }
             .pickerStyle(.menu)
@@ -119,7 +119,7 @@ struct AgentMenuSection: View {
                     Text(verbatim: context.label).tag(context.id)
                 }
             } label: {
-                Label("Context window", systemImage: "memorychip")
+                Label("Context window", icon: .chip)
                 Text(verbatim: shown(currentWindow?.label ?? "", waits: pending.context != nil))
             }
             .pickerStyle(.menu)
@@ -130,7 +130,7 @@ struct AgentMenuSection: View {
         }
         if live.fast {
             Toggle(isOn: choice(currentFast) { AgentSettings(fast: $0) }) {
-                Label(shown(String(localized: "Fast mode"), waits: pending.fast != nil), systemImage: "bolt")
+                Label(shown(String(localized: "Fast mode"), waits: pending.fast != nil), icon: .bolt)
             }
             .accessibilityIdentifier("terminal.menu.fast")
         }
@@ -141,7 +141,7 @@ struct AgentMenuSection: View {
                     Text(verbatim: option.label).tag(option.rawValue)
                 }
             } label: {
-                Label("Permissions", systemImage: (currentPermissions ?? .ask).symbol)
+                Label("Permissions", icon: (currentPermissions ?? .ask).symbol)
                 Text(verbatim: shown(currentPermissions?.label ?? "", waits: pending.permissions != nil))
             }
             .pickerStyle(.menu)
@@ -189,7 +189,7 @@ struct AgentMenuSection: View {
     private func choice<Value: Equatable & Sendable>(_ current: Value, change: @escaping (Value) -> AgentSettings) -> Binding<Value> {
         Binding(get: { current }, set: { picked in
             if picked != current {
-                model.terminals.changeAgent(change(picked), in: session)
+                model.sessions.changeAgent(change(picked), in: session)
             }
         })
     }

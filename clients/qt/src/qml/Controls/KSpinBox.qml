@@ -33,8 +33,7 @@ SpinBox {
             anchors.centerIn: parent
             width: 11
             height: 11
-            name: "plus"
-            strokeWidth: 2.2
+            name: "add"
             color: root.up.hovered ? KodosiTheme.ink : KodosiTheme.inkMuted
         }
     }
@@ -46,8 +45,7 @@ SpinBox {
             anchors.centerIn: parent
             width: 11
             height: 11
-            name: "minus"
-            strokeWidth: 2.2
+            name: "remove"
             color: root.down.hovered ? KodosiTheme.ink : KodosiTheme.inkMuted
         }
     }

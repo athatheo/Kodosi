@@ -17,7 +17,7 @@ compile_error!(
 );
 
 #[cfg(all(any(target_os = "ios", target_os = "android"), feature = "host"))]
-compile_error!("Phones view terminals hosted elsewhere; build it with --no-default-features");
+compile_error!("Phones view sessions hosted elsewhere; build it with --no-default-features");
 
 #[macro_use]
 pub mod text;
@@ -34,14 +34,14 @@ pub mod dosi;
 #[cfg(feature = "host")]
 mod folders;
 mod hex;
-pub mod identity;
+pub(crate) mod identity;
 pub mod links;
 #[cfg(feature = "host")]
 pub mod local_host;
 mod names;
-pub mod network;
+pub(crate) mod network;
 mod notes;
-pub mod projects;
+pub(crate) mod projects;
 pub mod prose;
 pub mod protocol;
 pub mod provider;
@@ -78,7 +78,7 @@ pub enum Error {
     HostOutdated {
         kind: HostKind,
         pid: u32,
-        terminals: usize,
+        sessions: usize,
     },
     Io(std::io::Error),
     Other(String),

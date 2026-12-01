@@ -26,4 +26,10 @@ struct ClickedLinkTests {
         #expect(!ClickedLink.runsCode(notes))
         #expect(!ClickedLink.runsCode(folder))
     }
+
+    @Test func `a path from the home keeps its words through its link`() {
+        for path in ["~/notes/plan.md", "~/My Notes/a#1?.md", "~/Λόγια/计划 50%.md"] {
+            #expect(URL(fromHome: path)?.written == path, "\(path)")
+        }
+    }
 }

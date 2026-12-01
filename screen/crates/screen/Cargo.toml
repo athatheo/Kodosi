@@ -8,7 +8,7 @@ version.workspace = true
 
 [features]
 default = ["host"]
-host = ["dep:getrandom", "tokio/process"]
+host = ["dep:getrandom", "dep:rustix", "tokio/process"]
 
 [dependencies]
 bytes = { workspace = true }
@@ -19,8 +19,11 @@ stream = { workspace = true }
 tokio = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData", "CFDictionary", "CFString"] }
-objc2-security = { version = "0.3.2", default-features = false, features = ["std", "CSCommon", "SecBase", "SecCode", "SecRequirement"] }
+objc2-core-foundation = { workspace = true, features = ["CFData", "CFDictionary", "CFString"] }
+objc2-security = { workspace = true, features = ["CSCommon", "SecBase", "SecCode", "SecRequirement"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["net", "process"], optional = true }
 
 [dev-dependencies]
 tempfile = "3.27.0"

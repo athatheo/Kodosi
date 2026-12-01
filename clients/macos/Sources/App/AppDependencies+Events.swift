@@ -7,6 +7,9 @@ import KodosiTerminalSessions
 struct VisibleReport: Equatable {
     var sessionIds: [String]
     var watching: Bool
+    /// The window is on the screen, also behind another app, so its sidebar shows what the
+    /// sessions of other computers do.
+    var onScreen: Bool
 }
 
 extension AppDependencies {
@@ -25,7 +28,8 @@ extension AppDependencies {
                 terminalFocus.releaseSession(sessionId: id); terminalManager.releaseSession(for: id)
             }
             sessions.removeAll()
-            terminalNotifications.reconcile(sessions: [], accountEpoch: event.accountEpoch)
+            arrangement = nil
+            sessionNotifications.reconcile(sessions: [], accountEpoch: event.accountEpoch)
             account.reset(userId: event.accountUserId)
             people.reset(userId: event.accountUserId); inviteRequested = nil
             dosi.reset()
@@ -117,7 +121,7 @@ extension AppDependencies {
             return
         }
         if event.type == "session.show", let id = event.string("sessionId") {
-            showWindow()
+            showAsked()
             workbench.section = .sessions
             activateSession(id)
             return
@@ -128,7 +132,7 @@ extension AppDependencies {
         }
         guard let cue = event.string("cue").flatMap(SessionNotifications.Cue.init) else { return }
         if event.type == "term.attention", let id = event.string("sessionId"), let current = session(id) {
-            terminalNotifications.alert(current.alert, session: current, cue: cue)
+            sessionNotifications.alert(current.alert, session: current, cue: cue)
             return
         }
         guard event.type == "term.notification",
@@ -136,7 +140,7 @@ extension AppDependencies {
               let incarnation = event.string("runtimeIncarnationId"),
               let current = session(id), current.kind == .local, current.incarnationId == incarnation
         else { return }
-        terminalNotifications.post(title: event.string("title"), body: event.string("body"), session: current, cue: cue)
+        sessionNotifications.post(title: event.string("title"), body: event.string("body"), session: current, cue: cue)
     }
 
     func showWindow() {
@@ -144,7 +148,17 @@ extension AppDependencies {
         bringToFront()
     }
 
-    func openNotification(of terminal: String) {
+    /// An agent can ask Kodosi to show something while the person works in another app, so Kodosi
+    /// comes forward only when it is already in front, and otherwise bounces its Dock icon.
+    private func showAsked() {
+        if isFront() {
+            showWindow()
+        } else {
+            askAttention()
+        }
+    }
+
+    func openNotification(of session: String) {
         workbench.showsHistory = false
         workbench.showsMachines = false
         workbench.showsPalette = false
@@ -156,19 +170,19 @@ extension AppDependencies {
         workbench.blocking = nil
         notes.lower()
         workbench.section = .sessions
-        notified = (terminal, .now + .seconds(30))
-        showNotifiedTerminal()
+        notified = (session, .now + .seconds(30))
+        showNotifiedSession()
     }
 
     /// Keeps a clicked notification pending briefly because cold-launch clicks arrive before
-    /// `sessions.snapshot` and restored terminals come back under a new ID.
-    private func showNotifiedTerminal() {
+    /// `sessions.snapshot` and restored sessions come back under a new ID.
+    private func showNotifiedSession() {
         guard let notified else { return }
         guard ContinuousClock.now < notified.until else {
             self.notified = nil
             return
         }
-        guard let target = sessions.notificationTarget(notified.terminal) else { return }
+        guard let target = sessions.notificationTarget(notified.session) else { return }
         self.notified = nil
         activateSession(target.id)
         if canvasOpen(target.id) {
@@ -251,21 +265,24 @@ extension AppDependencies {
 
     private func receiveSessions(_ event: RuntimeEvent) throws {
         guard event.type == "sessions.snapshot" else { return }
-        let received: [RuntimeSession] = try event.value("sessions")
+        var received: [RuntimeSession] = try event.value("sessions")
         guard Set(received.map(\.id)).count == received.count else {
             throw RuntimeError.invalidResponse(String(localized: "Kodosi got a session list it cannot read."))
+        }
+        if let arrangement {
+            received = received.arranging(arrangement)
         }
         guard received != sessions else { return }
         let previous = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = received
         canvas.observe(received)
         freshTerminals.formIntersection(received.map(\.id))
-        terminalNotifications.reconcile(sessions: received, accountEpoch: accountEpoch)
+        sessionNotifications.reconcile(sessions: received, accountEpoch: accountEpoch)
         for value in received {
             if let old = previous[value.id], old.incarnationId != value.incarnationId {
                 terminalFocus.releaseSession(sessionId: value.id)
             }
-            terminalNotifications.withdrawEnded(value)
+            sessionNotifications.withdrawEnded(value)
         }
         for id in Set(previous.keys).subtracting(received.map(\.id)) {
             terminalFocus.releaseSession(sessionId: id)
@@ -279,14 +296,14 @@ extension AppDependencies {
         restored.forEach(openStaged)
         followCanvas()
         consumeDeepLink()
-        showNotifiedTerminal()
+        showNotifiedSession()
     }
 
     private func receiveProject(_ event: RuntimeEvent) throws {
         switch event.type {
         case "project.show":
             guard let id = event.string("projectId") else { return }
-            showWindow()
+            showAsked()
             openProject(id: id)
         case "projects.snapshot":
             try projects.receive(event)
@@ -299,11 +316,12 @@ extension AppDependencies {
     }
 
     func reportVisible() {
-        let report = VisibleReport(sessionIds: shownSessionIds, watching: isFront())
+        let report = VisibleReport(sessionIds: shownSessionIds, watching: isFront(), onScreen: windowShown())
         guard report != reportedVisible, commandSink.transport != nil else { return }
         reportedVisible = report
         commandSink.perform("session.visible", [
             "sessionIds": .array(report.sessionIds.map(JSONValue.string)), "watching": .bool(report.watching),
+            "onScreen": .bool(report.onScreen),
         ])
     }
 

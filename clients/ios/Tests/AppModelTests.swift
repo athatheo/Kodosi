@@ -58,12 +58,12 @@ struct AppModelTests {
             "message": "Ana sees its chat and tasks and gets full control of your terminal in it.",
             "consent": "I trust Ana with my computer.", "confirm": "Invite", "asker": NSNull(), "readSeconds": 5,
         ])
-        #expect(model.terminals.sessions.count == 1)
+        #expect(model.sessions.entries.count == 1)
         #expect(model.approvals.current?.confirm == "Invite")
         try deliver("sessions.snapshot", userId: "user-2", epoch: 2, ["sessions": []])
-        #expect(model.terminals.sessions.count == 1)
+        #expect(model.sessions.entries.count == 1)
         try deliver("auth.ready", userId: "user-2", epoch: 2, ["userId": "user-2", "enrolled": true])
-        #expect(model.terminals.sessions.isEmpty)
+        #expect(model.sessions.entries.isEmpty)
         #expect(model.approvals.current == nil)
         #expect(model.account.userId == "user-2")
     }
@@ -95,6 +95,14 @@ struct AppModelTests {
         model.sceneChanged(to: .background)
         model.sceneChanged(to: .inactive)
         #expect(sent.all("app.presence").compactMap { $0["state"] as? String } == ["kodosi", "away", "away", "kodosi"])
+    }
+
+    @Test func `each runtime connection hears that the phone is on the screen, and nothing goes before it is ready`() throws {
+        let ready: [String: Any] = ["protocolVersion": RuntimeHandle.expectedProtocolVersion, "awaySeconds": 180]
+        model.sceneChanged(to: .active)
+        try deliver("system.ready", ready)
+        try deliver("system.ready", ready)
+        #expect(sent.all("session.visible").map { $0["onScreen"] as? Bool } == [true, true])
     }
 
     private func session(id: String) -> [String: Any] {

@@ -24,7 +24,7 @@ Item {
     signal newProjectRequested
 
     function form(session: var): string {
-        const unseen = Models.Sessions.attention.indexOf(session.id) >= 0
+        const unseen = Models.Sessions.unseen.indexOf(session.id) >= 0
         return session.sign ? (session.asks || unseen ? session.sign : "") : unseen ? "changed" : ""
     }
     function need(session: var): int {
@@ -232,8 +232,7 @@ Item {
                     anchors.centerIn: parent
                     width: 12
                     height: 12
-                    name: "plus"
-                    strokeWidth: 2.6
+                    name: "add"
                     color: plus.hovered ? KodosiTheme.accentStrong : KodosiTheme.inkFaint
                 }
             }
@@ -343,10 +342,9 @@ Item {
                 }
                 KIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: KodosiTheme.scaled(8)
-                    height: KodosiTheme.scaled(8)
+                    width: KodosiTheme.scaled(10)
+                    height: KodosiTheme.scaled(10)
                     name: "chevron-down"
-                    strokeWidth: 2.6
                     color: moreButton.ink
                     rotation: moreButton.open ? 180 : 0
 
@@ -409,7 +407,7 @@ Item {
                             sign: StatusSign {
                                 size: 9
                                 session: terminalRow.modelData
-                                unseen: Models.Sessions.attention.indexOf(terminalRow.modelData.id) >= 0
+                                unseen: Models.Sessions.unseen.indexOf(terminalRow.modelData.id) >= 0
                             }
                         }
                     }
@@ -601,7 +599,7 @@ Item {
         required property int index
         readonly property var session: modelData.value
         readonly property string readingItem: Models.Dosi.reading.item || ""
-        readonly property bool unseen: Models.Sessions.attention.indexOf(session.id) >= 0
+        readonly property bool unseen: Models.Sessions.unseen.indexOf(session.id) >= 0
         readonly property string form: session.sign ? (session.asks || unseen ? session.sign : "") : unseen ? "changed" : ""
         readonly property bool waiting: ["hand", "question", "key"].indexOf(form) >= 0
 

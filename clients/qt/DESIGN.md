@@ -9,8 +9,15 @@ elevation, shapes, components, and interaction rules.
 - Text, icons next to text, and controls that contain text get their sizes from the theme's font
   roles, `controlHeight`, `fieldHeight`, or `scaled()`, so they follow the chosen text size as they
   do on macOS.
+- Icons are the [Kodosi icons](../icons/README.md), each in the form that their README gives its
+  use, drawn as filled outlines in one color: ink at rest, copper for a selection. The app draws
+  them from a generated copy of the outlines that its code names.
+- People's initials in avatars are set in Kodosi NF. A letter that the font does not have comes
+  from the system's font.
 - Motion uses short eased transitions in place of macOS springs. Looping indicators tick from a
   single shared clock (matching Android) and run at a lower frame rate when software rendering is
   active.
 - On Linux, the window manager draws native window decorations. On Windows, Kodosi renders a
   custom title bar and window controls.
+- A dragged item carries no lifted chip, so a session dragged within its list in the sidebar stays
+  faintly visible in the slot where it would land.

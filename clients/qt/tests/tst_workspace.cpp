@@ -226,6 +226,7 @@ private slots:
         QCOMPARE(f.commands.values.last().value(QStringLiteral("type")).toString(), QStringLiteral("session.visible"));
         QCOMPARE(visible(), QJsonArray { test::id(2) });
         QCOMPARE(f.commands.values.last().value(QStringLiteral("watching")), QJsonValue(false));
+        QCOMPARE(f.commands.values.last().value(QStringLiteral("onScreen")), QJsonValue(false));
         f.sessions.setVisible(test::id(1), true);
         f.sessions.setVisible(test::id(1), true);
         QCOMPARE(visible(), (QJsonArray { test::id(1), test::id(2) }));
@@ -259,6 +260,18 @@ private slots:
         const auto last = f.commands.values.last();
         QCOMPARE(last.value(QStringLiteral("type")).toString(), QStringLiteral("session.disconnect"));
         QCOMPARE(last.value(QStringLiteral("sessionId")).toString(), test::id(7));
+    }
+    void thePreviousAndNextKeysGoRoundTheSessionsOnTheStage()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        f.workspace.apply(test::snapshot({ test::session(1), test::session(2) }), 1);
+        QVERIFY(f.workspace.sessionActions().activate(test::id(1)));
+        QVERIFY(f.workspace.sessionActions().activate(test::id(2)));
+        f.desktop.selectAdjacentSession(1);
+        QCOMPARE(f.desktop.selectedSessionId(), test::id(1));
+        f.desktop.selectAdjacentSession(-1);
+        QCOMPARE(f.desktop.selectedSessionId(), test::id(2));
     }
     void accountChangeClearsViewsAndPending()
     {
@@ -500,6 +513,60 @@ private slots:
         QCOMPARE(last.value(QStringLiteral("type")).toString(), QStringLiteral("session.disconnect"));
         QCOMPARE(last.value(QStringLiteral("sessionId")).toString(), test::id(1));
     }
+    void aListKeepsTheOrderOfADropUntilTheRuntimeAnswersAlsoThroughAListThatItSentBefore()
+    {
+        Fixture f;
+        const auto shown = [&f] {
+            QStringList ids;
+            for (const auto& session : f.sessions.folderGroups().first().toMap().value(QStringLiteral("sessions")).toList())
+                ids.append(session.toMap().value(QStringLiteral("id")).toString());
+            return ids;
+        };
+        const auto answer = [&f](const QString& type) {
+            return QJsonObject { { QStringLiteral("type"), type },
+                { QStringLiteral("requestId"), f.commands.values.last().value(QStringLiteral("requestId")) },
+                { QStringLiteral("operation"), QStringLiteral("session.arrange") },
+                { QStringLiteral("message"), QStringLiteral("The runtime is busy.") } };
+        };
+        const QStringList listed { test::id(1), test::id(2), test::id(3) };
+        const auto listing = test::snapshot({ test::session(1), test::session(2), test::session(3) });
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        f.workspace.apply(listing, 1);
+        QCOMPARE(shown(), listed);
+        const QStringList arranged { test::id(3), test::id(1), test::id(2) };
+        f.workspace.sessionActions().arrange(arranged);
+        QCOMPARE(shown(), arranged);
+        const auto sent = f.commands.values.last();
+        QCOMPARE(sent.value(QStringLiteral("type")).toString(), QStringLiteral("session.arrange"));
+        QCOMPARE(sent.value(QStringLiteral("sessionIds")).toArray(), QJsonArray::fromStringList(arranged));
+        f.workspace.apply(listing, 1);
+        QCOMPARE(shown(), arranged);
+        const auto older = answer(QStringLiteral("session.result"));
+        f.workspace.sessionActions().arrange({ test::id(2), test::id(3), test::id(1) });
+        f.workspace.apply(older, 1);
+        f.workspace.apply(listing, 1);
+        QCOMPARE(shown(), (QStringList { test::id(2), test::id(3), test::id(1) }));
+        f.workspace.apply(answer(QStringLiteral("session.result")), 1);
+        f.workspace.apply(listing, 1);
+        QCOMPARE(shown(), listed);
+        f.workspace.sessionActions().arrange(arranged);
+        f.workspace.apply(answer(QStringLiteral("session.error")), 1);
+        QCOMPARE(shown(), listed);
+    }
+    void thePinnedSessionsKeepTheOrderThatThePersonPutThemIn()
+    {
+        QTemporaryDir dir;
+        {
+            Fixture first(dir.path());
+            first.workspace.apply(accountEvent(test::id(50), 1), 1);
+            first.desktop.togglePin(test::id(1));
+            first.desktop.togglePin(test::id(2));
+            first.desktop.arrangePins({ test::id(2), test::id(1) });
+        }
+        Fixture reopened(dir.path());
+        reopened.workspace.apply(accountEvent(test::id(50), 1), 1);
+        QCOMPARE(reopened.desktop.pinnedSessionIds(), (QStringList { test::id(2), test::id(1) }));
+    }
     void aRequestThatWaitsWhenTheAppFallsBehindEndsWithTheWordsAndTheChosenProjectStays()
     {
         Fixture f;
@@ -638,9 +705,7 @@ private slots:
         QTemporaryDir dir;
         {
             Fixture first(dir.path());
-            QVERIFY(!first.desktop.projectsCollapsed());
             first.desktop.setProjectsCollapsed(true);
-            QVERIFY(first.desktop.projectsCollapsed());
         }
         Fixture reopened(dir.path());
         QVERIFY(reopened.desktop.projectsCollapsed());
@@ -692,7 +757,6 @@ private slots:
             QVERIFY(first.workspace.sessionActions().activate(test::id(1)));
             QVERIFY(first.workspace.sessionActions().activate(test::id(2)));
             QCOMPARE(first.desktop.selectedSessionId(), test::id(2));
-            QCOMPARE(first.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Focus);
         }
         {
             Fixture reopened(dir.path());

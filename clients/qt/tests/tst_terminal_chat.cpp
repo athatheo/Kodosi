@@ -7,14 +7,21 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
 #include <QMimeData>
+#include <QRandomGenerator>
 #include <QTemporaryDir>
 #include <QtTest/QTest>
+
+#include <kodosi_runtime.h>
+
+#include <utility>
 
 namespace {
 class Commands final : public kodosi::CommandDispatcher, public kodosi::VideoWatcher {
@@ -150,6 +157,13 @@ private slots:
                            "<a href=\"~/notes/plan.md\">~/notes/plan.md</a></span>"));
     }
 
+    void aHelpersWordsReachAScreenReaderAsPlainWords()
+    {
+        const auto lines = kodosi::ChatProse::lines(QStringLiteral("- **<b>** & done\n\n`a < b`"));
+        QCOMPARE(lines.plain, QStringLiteral("\u2022 <b> & done\na < b"));
+        QVERIFY(lines.rich.contains(QStringLiteral("<b>&lt;b&gt;</b> &amp; done")));
+    }
+
     void theChatOpensItsPipeWhileAViewWatchesAndCountsChangesFromTheSnapshot()
     {
         Commands commands;
@@ -270,7 +284,7 @@ private slots:
         QCOMPARE(line(open.chat->lines(), QStringLiteral("person")).value(QStringLiteral("pictures")).toInt(), 1);
     }
 
-    void aMessageTakesThePicturesOfTheDraftAndAnAnswerToTheAgentLeavesThemThere()
+    void aMessageTakesThePicturesOfTheDraftOnceTheRuntimeHasItAndAnAnswerToTheAgentLeavesThemThere()
     {
         OpenChat open;
         auto* chat = open.chat;
@@ -279,44 +293,153 @@ private slots:
         QTemporaryDir folder;
         const auto png = shotFile(folder, QStringLiteral("shot.png"), "PNG");
         const auto bmp = shotFile(folder, QStringLiteral("shot.bmp"), "BMP");
+        QImage photo(2400, 1600, QImage::Format_RGB32);
+        photo.fill(Qt::darkCyan);
+        QVERIFY(photo.save(folder.filePath(QStringLiteral("photo.jpg")), "JPEG"));
         QFile notes(folder.filePath(QStringLiteral("notes.txt")));
         QVERIFY(notes.open(QIODevice::WriteOnly));
         QVERIFY(notes.write("No picture here") > 0);
         notes.close();
 
-        chat->addPictures({ png, bmp, QUrl::fromLocalFile(notes.fileName()) });
-        QCOMPARE(chat->pictures().size(), 2);
+        chat->addPictures({ png, bmp, QUrl::fromLocalFile(folder.filePath(QStringLiteral("photo.jpg"))), QUrl::fromLocalFile(notes.fileName()) });
+        QCOMPARE(chat->preparing(), 4);
+        chat->setDraft(QStringLiteral("Look"));
+        QVERIFY(!chat->submit());
+        QTRY_COMPARE(chat->preparing(), 0);
+        QCOMPARE(chat->pictures().size(), 3);
         QCOMPARE(chat->pictureRefusal(), QStringLiteral("Kodosi cannot read this picture."));
         QVERIFY(chat->pictures().first().toMap().value(QStringLiteral("thumbnail")).toString().startsWith(QStringLiteral("data:image/png;base64,")));
 
-        chat->setDraft(QStringLiteral("Look"));
         QVERIFY(chat->submit());
-        const auto message = open.sent();
-        QCOMPARE(message.value(QStringLiteral("do")).toString(), QStringLiteral("send"));
+        const auto message = open.commands.of(QStringLiteral("chat.send")).last();
+        QCOMPARE(message.value(QStringLiteral("pipe")).toString(), open.pipe);
         QCOMPARE(message.value(QStringLiteral("text")).toString(), QStringLiteral("Look"));
         const auto pictures = message.value(QStringLiteral("pictures")).toArray();
-        QCOMPARE(pictures.size(), 2);
+        QCOMPARE(pictures.size(), 3);
         QFile kept(png.toLocalFile());
         QVERIFY(kept.open(QIODevice::ReadOnly));
-        QCOMPARE(QByteArray::fromBase64(pictures.at(0).toString().toLatin1()), kept.readAll());
-        QCOMPARE(QImage::fromData(QByteArray::fromBase64(pictures.at(1).toString().toLatin1()), "PNG").size(), shot().size());
+        QFile sent(pictures.at(0).toString());
+        QVERIFY(sent.open(QIODevice::ReadOnly));
+        QCOMPARE(sent.readAll(), kept.readAll());
+        for (const auto& [index, size] : { std::pair { 1, shot().size() }, std::pair { 2, QSize(2048, 1365) } }) {
+            QImageReader encoded(pictures.at(index).toString());
+            QCOMPARE(encoded.format(), QByteArray("jpeg"));
+            QCOMPARE(encoded.size(), size);
+        }
+        QCOMPARE(chat->draft(), QStringLiteral("Look"));
+        QCOMPARE(chat->pictures().size(), 3);
+        chat->setDraft(QStringLiteral("Look and"));
+        open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.result") },
+            { QStringLiteral("requestId"), message.value(QStringLiteral("requestId")) }, { QStringLiteral("operation"), QStringLiteral("chat.send") } });
+        QCOMPARE(chat->draft(), QStringLiteral("and"));
         QVERIFY(chat->pictures().isEmpty());
         QVERIFY(chat->pictureRefusal().isEmpty());
 
         chat->addPictures(QList<QUrl>(9, png));
-        QCOMPARE(chat->pictures().size(), 8);
         QCOMPARE(chat->pictureRefusal(), QStringLiteral("A message takes up to 8 pictures, 32 MB in all."));
+        QTRY_COMPARE(chat->pictures().size(), 8);
 
         const QJsonObject ask { { QStringLiteral("id"), QStringLiteral("a1") },
             { QStringLiteral("body"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("question") }, { QStringLiteral("questions"), QJsonArray {} } } } };
         open.frame({ { QStringLiteral("update"), QJsonObject { { QStringLiteral("revision"), 2 },
                                                      { QStringLiteral("changes"), QJsonArray { QJsonObject { { QStringLiteral("change"), QStringLiteral("asks") },
                                                                                       { QStringLiteral("asks"), QJsonArray { ask } } } } } } } });
+        chat->setDraft({});
         QVERIFY(!chat->submit());
         chat->setDraft(QStringLiteral("Not this way"));
         QVERIFY(chat->submit());
         QCOMPARE(open.sent().value(QStringLiteral("do")).toString(), QStringLiteral("answer"));
         QCOMPARE(chat->pictures().size(), 8);
+    }
+
+    void aPhotoOnItsSideGoesUprightWithoutWhereItWasTaken()
+    {
+        OpenChat open;
+        auto* chat = open.chat;
+        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
+                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        chat->addPictures({ QUrl::fromLocalFile(QStringLiteral(KODOSI_PICTURE_FIXTURES "/photo.jpg")) });
+        QTRY_COMPARE(chat->pictures().size(), 1);
+
+        QVERIFY(chat->submit());
+        QFile sent(open.commands.of(QStringLiteral("chat.send")).last().value(QStringLiteral("pictures")).toArray().first().toString());
+        QVERIFY(sent.open(QIODevice::ReadOnly));
+        const auto bytes = sent.readAll();
+        QVERIFY(!bytes.contains("Exif"));
+        const auto photo = QImage::fromData(bytes);
+        QCOMPARE(photo.size(), QSize(16, 32));
+        const auto top = photo.pixelColor(8, 2);
+        const auto bottom = photo.pixelColor(8, 29);
+        QVERIFY(top.red() > top.blue() && bottom.blue() > bottom.red());
+    }
+
+    void aLargePictureGoesAsAJpegWhenNothingShowsThroughItAndSmallerWhenSomethingDoes()
+    {
+        OpenChat open;
+        auto* chat = open.chat;
+        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
+                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        QTemporaryDir folder;
+        QRandomGenerator random(7);
+        for (const int cover : { 0xFF, 0x7F }) {
+            QImage noise(1200, 1200, QImage::Format_ARGB32);
+            for (int y = 0; y < noise.height(); ++y) {
+                auto* row = reinterpret_cast<QRgb*>(noise.scanLine(y));
+                for (int x = 0; x < noise.width(); ++x)
+                    row[x] = qRgba(random.bounded(256), random.bounded(256), random.bounded(256), cover);
+            }
+            const auto path = folder.filePath(QStringLiteral("noise-%1.png").arg(cover));
+            QVERIFY(noise.save(path, "PNG"));
+            QVERIFY(QFileInfo(path).size() > KODOSI_PICTURE_MAX_BYTES);
+            chat->addPictures({ QUrl::fromLocalFile(path) });
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(chat->pictures().size(), 2, 30000);
+
+        QVERIFY(chat->submit());
+        const auto files = open.commands.of(QStringLiteral("chat.send")).last().value(QStringLiteral("pictures")).toArray();
+        QCOMPARE(files.size(), 2);
+        for (const auto& [index, format] : { std::pair { 0, QByteArray("jpeg") }, std::pair { 1, QByteArray("png") } }) {
+            const auto file = files.at(index).toString();
+            QVERIFY(QFileInfo(file).size() <= KODOSI_PICTURE_MAX_BYTES);
+            QImageReader sent(file);
+            QCOMPARE(sent.format(), format);
+            if (format == "png")
+                QVERIFY(sent.size().width() < 1200);
+        }
+    }
+
+    void aMessageThatDidNotGoKeepsItsWordsPicturesAndIdAndSaysWhy()
+    {
+        OpenChat open;
+        auto* chat = open.chat;
+        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
+                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        QTemporaryDir folder;
+        chat->addPictures({ shotFile(folder, QStringLiteral("shot.png"), "PNG") });
+        QTRY_COMPARE(chat->pictures().size(), 1);
+        chat->setDraft(QStringLiteral("What is on it?"));
+        const auto failed = [&open] {
+            const auto message = open.commands.of(QStringLiteral("chat.send")).last();
+            open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.error") },
+                { QStringLiteral("requestId"), message.value(QStringLiteral("requestId")) }, { QStringLiteral("operation"), QStringLiteral("chat.send") },
+                { QStringLiteral("message"), QStringLiteral("The message did not go out. Send it again.") } });
+            return message.value(QStringLiteral("messageId")).toString();
+        };
+
+        QVERIFY(chat->submit());
+        QVERIFY(chat->sending());
+        QVERIFY(!chat->submit());
+        const auto lost = failed();
+
+        QVERIFY(!chat->sending());
+        QCOMPARE(chat->draft(), QStringLiteral("What is on it?"));
+        QCOMPARE(chat->pictures().size(), 1);
+        QCOMPARE(chat->pictureRefusal(), QStringLiteral("The message did not go out. Send it again."));
+        QVERIFY(chat->submit());
+        QCOMPARE(failed(), lost);
+        chat->setDraft(QStringLiteral("What is on it now?"));
+        QVERIFY(chat->submit());
+        QVERIFY(failed() != lost);
     }
 
     void aPasteTakesAPictureBeforeTheWordsThatCameWithIt()
@@ -331,14 +454,15 @@ private slots:
         copied->setText(QStringLiteral("https://kodosi.com/shot.png"));
         QGuiApplication::clipboard()->setMimeData(copied);
         QVERIFY(open.chat->pastePictures());
-        QCOMPARE(open.chat->pictures().size(), 1);
+        QTRY_COMPARE(open.chat->pictures().size(), 1);
 
         QGuiApplication::clipboard()->setText(QStringLiteral("Only words"));
         QVERIFY(!open.chat->pastePictures());
+        QCOMPARE(open.chat->preparing(), 0);
         QCOMPARE(open.chat->pictures().size(), 1);
     }
 
-    void theChatCountsTheAiCreditsOfItsConversationAgainstThePersonsLimit()
+    void theChatShowsTheAiCreditsOfItsConversationAgainstThePersonsLimit()
     {
         OpenChat open;
         open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
@@ -353,13 +477,12 @@ private slots:
             return open.chat->facts().value(QStringLiteral("credits")).toMap();
         };
         const QLocale locale;
-        QCOMPARE(credits({ { QStringLiteral("used"), 12.3456 }, { QStringLiteral("limit"), 50 } }),
+        QCOMPARE(credits({ { QStringLiteral("used"), 12.3456 }, { QStringLiteral("limit"), 50 }, { QStringLiteral("share"), 25 },
+                     { QStringLiteral("level"), QStringLiteral("normal") } }),
             (QVariantMap { { QStringLiteral("spent"), locale.toString(12.35) }, { QStringLiteral("limit"), locale.toString(50) },
                 { QStringLiteral("used"), 25 }, { QStringLiteral("level"), QStringLiteral("normal") } }));
-        const auto over = credits({ { QStringLiteral("used"), 61 }, { QStringLiteral("limit"), 50 } });
-        QCOMPARE(over.value(QStringLiteral("used")).toInt(), 100);
-        QCOMPARE(over.value(QStringLiteral("level")).toString(), QStringLiteral("reached"));
-        QCOMPARE(credits({ { QStringLiteral("used"), 0.5 } }), (QVariantMap { { QStringLiteral("spent"), locale.toString(0.5) } }));
+        QCOMPARE(credits({ { QStringLiteral("used"), 0.5 }, { QStringLiteral("level"), QStringLiteral("normal") } }),
+            (QVariantMap { { QStringLiteral("spent"), locale.toString(0.5) } }));
     }
 };
 

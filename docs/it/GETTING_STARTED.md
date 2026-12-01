@@ -112,11 +112,11 @@ scuri anche quando Kodosi usa la modalità chiara, attiva **Mantieni i terminali
 ### Le mie note
 
 Dopo aver effettuato l'accesso, premi ⌘P oppure scegli **Le mie note** dal menu accanto al tuo
-account per aprire il tuo taccuino sopra la finestra. Su un telefono si trova in **Altro**; per
-tenerlo nella barra accanto a **Sessioni**, sceglilo in **Impostazioni › Accanto a Sessioni**. Su
-un iPad o un tablet Android è la prima riga delle **Impostazioni**. Le tue note sono soltanto tue:
-sono crittografate end-to-end, restano sincronizzate sui tuoi dispositivi e nessuna delle persone
-con cui condividi una sessione o un progetto può vederle.
+account per aprire il tuo taccuino sopra la finestra. Su un telefono ha una propria icona nella
+barra; in **Impostazioni › Accanto a Sessioni** scegli quali luoghi hanno un'icona e in quale
+ordine. Su un iPad o un tablet Android è la prima riga delle **Impostazioni**. Le tue note sono
+soltanto tue: sono crittografate end-to-end, restano sincronizzate sui tuoi dispositivi e nessuna
+delle persone con cui condividi una sessione o un progetto può vederle.
 
 - **Giorni** ha una pagina per ogni giorno. Scrivi sulla prima riga a cosa serve la giornata e sotto
   le tue attività, e passa da un giorno all'altro con la riga della settimana in basso. Le attività
@@ -205,6 +205,13 @@ La prima volta che avvii uno di questi agenti, Kodosi chiede se si apre nel suo 
 sua chat. Lascia selezionato **Usalo come predefinito per tutti gli agenti** per mantenere la tua
 risposta. Puoi cambiarla più tardi in **Si apre in** quando avvii una sessione, oppure in
 **Impostazioni › Agenti** su un computer.
+
+Per inviare immagini con il tuo messaggio, incollale nel campo del messaggio, trascinale sulla chat
+oppure sceglile con il pulsante delle immagini su iPhone, iPad e Android. Kodosi le comprime prima
+di inviarle. Il pulsante di copia sotto la risposta che chiude un turno copia quella risposta così
+com'è scritta e, su un computer, lo stesso pulsante compare accanto a un tuo messaggio quando ci
+passi sopra con il puntatore. Su un telefono o un tablet, tieni premuto un messaggio qualsiasi,
+anche uno che aspetta ancora l'agente, per copiarlo.
 
 Nella chat, digita `@` per menzionare un altro dei tuoi agenti in esecuzione, così i due possono
 parlarsi: Kodosi dice all'agente della chat chi è e come scrivergli. Per passare il lavoro di un
@@ -305,7 +312,13 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
     su X11, come Xfce, anche uno che raggiungi tramite RDP o VNC. Su KDE e su X11 basta attivare la
     condivisione; GNOME chiede una sola volta se Kodosi può condividere lo schermo e ricorda la tua
     risposta. Un server senza desktop non ha uno schermo da condividere, quindi i tuoi altri
-    dispositivi non lo offrono.
+    dispositivi non lo offrono. Se non hai effettuato l'accesso a nessun desktop su un computer con
+    un desktop installato, Kodosi avvia il tuo desktop su uno schermo virtuale quando apri lo
+    schermo, senza chiedere nulla su quel computer. Lo schermo virtuale richiede Xvfb. Termina, e
+    chiude le sue app, quando esci dal desktop, alcuni minuti dopo che nessun dispositivo lo guarda
+    più o quando Kodosi si chiude; finché è attivo, Kodosi non si riavvia per un aggiornamento. Se
+    il blocco schermo del desktop lo blocca, sbloccalo con la tua password o disattiva il blocco
+    nelle impostazioni del desktop.
   - Windows non richiede alcuna autorizzazione. Kodosi non può controllare i programmi eseguiti come
     amministratore, e lo schermo appare bloccato mentre Windows chiede l'approvazione di un
     amministratore. L'icona che indica chi sta guardando può restare nascosta dietro il ^ nella
@@ -320,9 +333,9 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   in stop, offline o su un altro account, oppure la condivisione è disattivata. Torna a mostrarsi da
   solo appena la situazione cambia.
 - Solo i tuoi dispositivi vedono lo schermo, anche in una sessione che condividi con gli amici.
-  Mentre qualcuno guarda, la barra dei menu o l'area di notifica del computer indica quali
-  dispositivi stanno guardando, con un pulsante che interrompe la condivisione finché qualcuno
-  davanti al computer non la riattiva.
+  Mentre qualcuno guarda, la barra dei menu o l'area di notifica del computer, o una notifica su un
+  desktop X11 senza area di notifica, indica quali dispositivi stanno guardando, con un pulsante che
+  interrompe la condivisione finché qualcuno davanti al computer non la riattiva.
 
 ## 5. Chiedi a Dosi
 
@@ -381,11 +394,11 @@ Un computer non va in sospensione da solo mentre un agente lavora in una delle s
 tornare in sospensione qualche minuto dopo che i suoi agenti si sono fermati. Un agente che aspetta
 la tua risposta non lo tiene attivo. Per cambiarlo, scegli **I miei computer** dal menu accanto al
 tuo account, seleziona il computer e imposta **Resta attivo**: **Mentre gli agenti lavorano**,
-**Sempre** o **Mai**. Un clic destro su un computer nella barra laterale offre **Impostazioni del
-computer**, che apre **I miei computer** su quel computer. Su un telefono, **I miei computer** si
-trova in **Altro**: tocca un computer per aprire la sua pagina. **Sempre** tiene attivo un computer
-solo finché è collegato alla corrente; a batteria, resta attivo mentre gli agenti lavorano. Puoi
-sempre sospendere un computer tu.
+**Sempre** o **Mai**. Un clic destro su un computer nella barra laterale offre
+**Impostazioni del computer**, che apre **I miei computer** su quel computer. Su un telefono, apri
+**I miei computer** da **Altro** o dalla sua icona nella barra, e tocca un computer per aprire la
+sua pagina. **Sempre** tiene attivo un computer solo finché è collegato alla corrente; a batteria,
+resta attivo mentre gli agenti lavorano. Puoi sempre sospendere un computer tu.
 
 Per sospendere un altro dei tuoi computer, fai clic su **Sospendi…** su di esso, in **I miei
 computer** (su un telefono, nella sua pagina). Le sue sessioni restano in pausa finché non si

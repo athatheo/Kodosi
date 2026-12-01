@@ -34,8 +34,8 @@ struct MachinesHome: View {
         .background(theme.colors.surface)
         .overlay {
             if computers.isEmpty {
-                EmptyState(title: "No computer is online") {
-                    IconTile(symbol: "laptopcomputer", tint: TileTint.graphite, size: 56)
+                EmptyState(title: "No computer is online", message: "Open Kodosi on one of your computers.") {
+                    IconTile(symbol: .laptop, tint: TileTint.graphite, size: 56)
                 } actions: {
                     EmptyView()
                 }
@@ -58,8 +58,8 @@ private struct MachineRow: View {
         let online = model.account.onlineHosts.contains(computer.deviceId)
         NavigationLink(value: ComputerRoute(deviceId: computer.deviceId)) {
             ListRow(computer.title, subtitle: power?.kind(online: online), symbol: DeviceGlyph.symbol(for: computer.label), tint: TileTint.graphite) {
-                if power?.busy == .waking {
-                    Text("Waking…").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                if let busy = power?.busy {
+                    Text(verbatim: busy.label).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                 } else if power?.canWake == true {
                     Button("Wake") { model.power.wake(computer.deviceId) }
                         .buttonStyle(.kodosi(.secondary, size: .small))

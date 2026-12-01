@@ -15,6 +15,7 @@ Item {
     readonly property string label: form === "changed" ? qsTr("New activity") : form.length > 0 && session ? session.signLabel || "" : ""
     property real drawn: 1
     property bool ready: false
+    property bool instant: false
 
     implicitWidth: size + 5
     implicitHeight: size + 5
@@ -25,7 +26,7 @@ Item {
 
     Component.onCompleted: ready = true
     onFormChanged: {
-        if (!ready || KodosiTheme.reduceMotion || form.length === 0)
+        if (!ready || instant || KodosiTheme.reduceMotion || form.length === 0)
             return
         arrive.restart()
         if (form === "hand")
@@ -62,7 +63,6 @@ Item {
                 height: glyph.height
                 name: root.form === "done" ? "check" : root.form === "failed" ? "warning" : root.form === "hand" ? "wave" : root.form
                 color: root.tint
-                strokeWidth: 2.6
             }
         }
     }

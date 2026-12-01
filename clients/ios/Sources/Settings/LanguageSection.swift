@@ -7,7 +7,7 @@ struct LanguageSection: View {
 
     var body: some View {
         ListGroup(footer: footer) {
-            ListRow(String(localized: "Language"), symbol: "globe", tint: TileTint.teal) {
+            ListRow(String(localized: "Language"), symbol: .language, tint: TileTint.teal) {
                 MenuPicker(
                     title: "Language",
                     selection: $language,

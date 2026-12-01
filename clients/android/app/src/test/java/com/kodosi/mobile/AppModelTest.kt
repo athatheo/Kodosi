@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -41,7 +42,8 @@ class AppModelTest {
         model.present(true)
         assertEquals(emptyList<String>(), states("app.presence"))
         model.receive(event("system.ready", """"awaySeconds":180"""))
-        assertEquals(listOf("app.presence", "app.lifecycle", "session.list"), sent.types)
+        assertEquals(listOf("app.presence", "app.lifecycle", "session.visible", "session.list"), sent.types)
+        assertEquals(JsonPrimitive(true), sent.last("session.visible")["onScreen"])
         assertEquals(listOf("kodosi"), states("app.presence"))
         assertEquals(listOf("foreground"), states("app.lifecycle"))
 
@@ -59,7 +61,7 @@ class AppModelTest {
     }
 
     @Test
-    fun aNotificationFollowsOnlyYourOwnRestartOfItsTerminal() = runTest {
+    fun aNotificationFollowsOnlyYourOwnRestartOfItsSession() = runTest {
         val sent = SentCommands()
         val model = signedIn(sent)
         val opening = async(start = CoroutineStart.UNDISPATCHED) {
@@ -67,8 +69,8 @@ class AppModelTest {
         }
         model.receive(
             snapshot(
-                terminal("theirs", owner = false, restoredFrom = "ended"),
-                terminal("again", restoredFrom = "ended")
+                session("theirs", owner = false, restoredFrom = "ended"),
+                session("again", restoredFrom = "ended")
             )
         )
         listed(model, sent)
@@ -83,11 +85,11 @@ class AppModelTest {
         )
     }
 
-    private fun snapshot(vararg terminals: String) = terminals.joinToString(",").let { sessions ->
+    private fun snapshot(vararg entries: String) = entries.joinToString(",").let { sessions ->
         event("""{"type":"sessions.snapshot","accountUserId":"ana","accountEpoch":1,"sessions":[$sessions]}""")
     }
 
-    private fun terminal(id: String, owner: Boolean = true, restoredFrom: String? = null) =
+    private fun session(id: String, owner: Boolean = true, restoredFrom: String? = null) =
         """{"id":"$id","incarnationId":"1","name":"Review","kind":"remote","status":"running",
            "connectionState":"connecting","working":false,"isOwner":$owner,"hidden":false,
            "restoredFrom":${restoredFrom?.let { "\"$it\"" } ?: "null"}}"""

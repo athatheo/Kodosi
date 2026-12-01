@@ -4,16 +4,19 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -43,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,13 +57,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,7 +101,6 @@ import com.kodosi.mobile.settings.SettingsScreen
 import com.kodosi.mobile.sharing.SharingQuestion
 import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.KodosiButton
-import com.kodosi.mobile.ui.KodosiNavigation
 import com.kodosi.mobile.ui.KodosiNotice
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
@@ -97,6 +108,9 @@ import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LinkActions
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.NavigationItem
+import com.kodosi.mobile.ui.PlacesBar
+import com.kodosi.mobile.ui.PlacesRail
+import com.kodosi.mobile.ui.ShrunkBar
 import com.kodosi.mobile.ui.Wordmark
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.groundBackdrop
@@ -209,28 +223,25 @@ private fun Home(model: AppModel) {
     val place = Place.entries[chosen].takeUnless { !compact && (it == Place.MORE || it == Place.NOTES) }
         ?: Place.SESSIONS
     val tab = place.ordinal
-    // How the place in view came: 1 from the page that lists it, -1 back to that page, 0 by its own key.
-    var step by remember { mutableIntStateOf(0) }
-    fun show(next: Place, by: Int = 0) {
-        step = by
+    fun show(next: Place) {
         chosen = next.ordinal
     }
     val stacks = Place.entries.map { rememberNavBackStack(Destination(it.kind)) }
     val stack = stacks[tab]
-    val terminals by model.terminals.state.collectAsStateWithLifecycle()
-    val visibleTerminal = (stack.lastOrNull() as? Destination)?.takeIf {
-        it.kind == "terminal" || it.kind == "canvas"
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
+    val visibleSessionId = (stack.lastOrNull() as? Destination)?.takeIf {
+        it.kind == "session" || it.kind == "canvas"
     }?.id
-    val visibleSession = terminals.sessions.firstOrNull { it.id == visibleTerminal }
-    LaunchedEffect(visibleTerminal, visibleSession?.canOpen) {
-        visibleSession?.takeIf { it.canOpen }?.let { model.terminals.open(it.id) }
+    val visibleSession = catalog.sessions.firstOrNull { it.id == visibleSessionId }
+    LaunchedEffect(visibleSessionId, visibleSession?.canOpen) {
+        visibleSession?.takeIf { it.canOpen }?.let { model.sessions.open(it.id) }
     }
-    LifecycleResumeEffect(visibleTerminal) {
-        visibleTerminal?.let { model.terminals.watch(it, true) }
-        onPauseOrDispose { visibleTerminal?.let { model.terminals.watch(it, false) } }
+    LifecycleResumeEffect(visibleSessionId) {
+        visibleSessionId?.let { model.sessions.watch(it, true) }
+        onPauseOrDispose { visibleSessionId?.let { model.sessions.watch(it, false) } }
     }
-    DisposableEffect(visibleTerminal) {
-        onDispose { visibleTerminal?.let(model.terminals::disconnect) }
+    DisposableEffect(visibleSessionId) {
+        onDispose { visibleSessionId?.let(model.sessions::disconnect) }
     }
     val links = LocalLinkOpener.current
     val projects by model.projects.state.collectAsStateWithLifecycle()
@@ -254,8 +265,8 @@ private fun Home(model: AppModel) {
     }
     var opening by rememberSaveable { mutableStateOf<String?>(null) }
     var openingTab by rememberSaveable { mutableIntStateOf(0) }
-    fun showTerminal(id: String, at: Int) {
-        val destination = Destination("terminal", id)
+    fun showSession(id: String, at: Int) {
+        val destination = Destination("session", id)
         val entries = stacks[at]
         val previous = entries.indexOf(destination)
         if (previous >= 0) {
@@ -267,16 +278,16 @@ private fun Home(model: AppModel) {
     var askingNetwork by rememberSaveable { mutableStateOf(false) }
     fun showOpening() {
         opening?.let { id ->
-            if (model.terminals.state.value.sessions.any { it.id == id }) {
-                showTerminal(id, openingTab)
+            if (model.sessions.state.value.sessions.any { it.id == id }) {
+                showSession(id, openingTab)
             }
         }
         opening = null
     }
     val network = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { showOpening() }
-    fun openTerminal(id: String, at: Int) {
-        // Only terminals hosted on the user's own computer connect directly over the LAN.
-        val own = model.terminals.state.value.sessions.any { it.id == id && it.isOwner }
+    fun openSession(id: String, at: Int) {
+        // Only sessions hosted on the user's own computer connect directly over the LAN.
+        val own = model.sessions.state.value.sessions.any { it.id == id && it.isOwner }
         if (opening != null) {
             opening = id
             openingTab = at
@@ -289,7 +300,7 @@ private fun Home(model: AppModel) {
             openingTab = at
             askingNetwork = true
         } else {
-            showTerminal(id, at)
+            showSession(id, at)
         }
     }
     // Android names this permission "nearby devices", which says nothing of a person's own computer.
@@ -313,7 +324,7 @@ private fun Home(model: AppModel) {
         )
     }
     var starting by remember { mutableStateOf<NewSessionRequest?>(null) }
-    val waiting = terminals.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
+    val waiting = catalog.sessions.count { !it.hidden && it.needsUser && (it.isOwner || it.canControl) }
     val count: (Place) -> Int = {
         when (it) {
             Place.SESSIONS -> waiting
@@ -335,7 +346,7 @@ private fun Home(model: AppModel) {
         show(Place.SESSIONS)
         val entries = stacks[Place.SESSIONS.ordinal]
         while (entries.size > 1) entries.removeAt(entries.lastIndex)
-        shown?.let { openTerminal(it.id, Place.SESSIONS.ordinal) }
+        shown?.let { openSession(it.id, Place.SESSIONS.ordinal) }
         if (model.sessionTarget.value == requested) model.sessionTarget.value = null
     }
     fun showFriends() {
@@ -352,35 +363,38 @@ private fun Home(model: AppModel) {
     }
     var addingFriend by rememberSaveable { mutableStateOf(false) }
     var notesOnDesk by rememberSaveable { mutableStateOf(false) }
-    val back = {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex)
-        Unit
-    }
-    // A narrow bar has room for three keys. Its last key opens the page that lists the places with no key.
-    val companion = Place.companion(preferences.barCompanion)
+    // A narrow bar has room for five keys. The page of its last key lists the places with no key.
+    val layout = remember(preferences.barLayout) { BarLayout.of(preferences.barLayout) }
     val keys = if (compact) {
-        listOf(Place.SESSIONS, companion, Place.MORE)
+        listOf(Place.SESSIONS) + layout.keyed + layout.last
     } else {
         listOf(Place.SESSIONS, Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.SETTINGS)
     }
-    val rest = listOf(Place.PROJECTS, Place.DOSI, Place.MACHINES, Place.NOTES).filter { it != companion }
-    // The first page of a place with no key goes back to the page that lists it.
-    val toList = { show(Place.MORE, by = -1) }.takeIf { place !in keys }
-    BackHandler(toList != null && stack.size == 1) { toList?.invoke() }
-    val terminal: (String) -> Unit = { openTerminal(it, tab) }
+    val rest = if (compact) layout.rest else emptyList()
+    // A place with no key shows on top of the page that lists it, so that Back returns there as from a pushed page,
+    // with the gesture's preview.
+    val toList = { show(layout.last) }.takeIf { place !in keys }
+    val pages = if (toList != null) stacks[layout.last.ordinal] + stack else stack
+    val back = {
+        if (stack.size > 1) stack.removeAt(stack.lastIndex) else toList?.invoke()
+        Unit
+    }
+    // A row of that page. My notes with no key fill the screen over it until Back lowers them.
+    val openRest: (Place) -> Unit = {
+        if (it == Place.NOTES) stack.add(Destination("notes")) else show(it)
+    }
+    val openHere: (String) -> Unit = { openSession(it, tab) }
     val fading = fade<Float>()
     val sliding = fade<IntOffset>()
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val shift = with(LocalDensity.current) { PushShift.roundToPx() } * forward
     val content: @Composable () -> Unit = {
         NavDisplay(
-            backStack = stack,
+            backStack = pages,
             onBack = back,
             transitionSpec = {
                 if (initialState.root() == targetState.root()) {
                     push(shift, fading, sliding)
-                } else if (step != 0) {
-                    push(shift * step, fading, sliding)
                 } else {
                     fadeIn(fading) togetherWith fadeOut(fading)
                 }
@@ -390,8 +404,8 @@ private fun Home(model: AppModel) {
             entryProvider = entryProvider {
                 entry<Destination> { destination ->
                     when (destination.kind) {
-                        "terminals" -> SessionsScreen(
-                            model.terminals,
+                        "sessions" -> SessionsScreen(
+                            model.sessions,
                             account.computers.map {
                                 it.deviceId
                             }.toSet(),
@@ -399,22 +413,20 @@ private fun Home(model: AppModel) {
                             model.account::wakeComputer,
                             account.online,
                             summaryFirst = preferences.summaryFirst,
-                            open = terminal,
+                            open = openHere,
                             computer = { stack.add(Destination("computer", it)) },
                             start = {
                                 starting = it
                             }
                         )
 
-                        "more" -> MoreScreen(rest, count) {
-                            if (it == Place.NOTES) stack.add(Destination("notes")) else show(it, by = 1)
-                        }
+                        "more" -> MoreScreen(rest, count, openRest)
 
                         "machines" -> MachinesScreen(model, toList) { stack.add(Destination("computer", it)) }
 
                         "projects" -> ProjectsScreen(model, toList) { stack.add(Destination("project", it)) }
 
-                        "project" -> ProjectScreen(model, destination.id, back, terminal) {
+                        "project" -> ProjectScreen(model, destination.id, back, openHere) {
                             starting =
                                 NewSessionRequest(project = it)
                         }
@@ -426,13 +438,13 @@ private fun Home(model: AppModel) {
                             addFriendOpened = { addingFriend = false }
                         ) { stack.add(Destination("friend", it)) }
 
-                        "friend" -> FriendScreen(model, destination.id, back, terminal)
+                        "friend" -> FriendScreen(model, destination.id, back, openHere)
 
                         "dosi" -> DosiScreen(model, toList) { kind, value ->
                             when (kind) {
-                                "terminal" -> model.terminals.state.value.sessions.firstOrNull {
+                                "terminal" -> model.sessions.state.value.sessions.firstOrNull {
                                     it.id == value || it.name == value
-                                }?.let { terminal(it.id) }
+                                }?.let { openHere(it.id) }
 
                                 "project" -> projects.projects.firstOrNull { it.id == value || it.name == value }?.let {
                                     stack.add(Destination("project", it.id))
@@ -448,8 +460,13 @@ private fun Home(model: AppModel) {
 
                         "settings" -> SettingsScreen(
                             model,
-                            back = toList,
+                            // Settings also shows under the place in view that it lists, and then has no Back.
+                            back = toList.takeIf { place == Place.SETTINGS },
                             narrow = compact,
+                            // Settings with the last key of a narrow bar list the places with no key.
+                            rest = rest.takeIf { layout.endsWithSettings }.orEmpty(),
+                            count = count,
+                            open = openRest,
                             notes = { notesOnDesk = true },
                             friends = { stack.add(Destination("friends")) },
                             licenses = { stack.add(Destination("licenses")) },
@@ -465,7 +482,7 @@ private fun Home(model: AppModel) {
                             if (stack.size > 1) stack.remove(destination) else show(Place.SESSIONS)
                         }
 
-                        "terminal" -> SessionScreen(
+                        "session" -> SessionScreen(
                             model,
                             destination.id,
                             account.online,
@@ -476,7 +493,7 @@ private fun Home(model: AppModel) {
                             },
                             canvas = { at ->
                                 val current =
-                                    model.terminals.state.value.sessions.firstOrNull { it.id == destination.id }
+                                    model.sessions.state.value.sessions.firstOrNull { it.id == destination.id }
                                 val selected = current?.canvas?.openKey(
                                     at,
                                     model.preferences.state.value.closedCanvasParts(destination.id, current.canvas)
@@ -484,7 +501,7 @@ private fun Home(model: AppModel) {
                                 model.preferences.canvasPart(destination.id, canvasPart(selected), true)
                                 stack.add(Destination("canvas", destination.id, selected))
                             },
-                            terminal = terminal
+                            terminal = openHere
                         )
 
                         "canvas" -> CanvasScreen(model, destination.id, back, ask = back, initialKey = destination.part)
@@ -494,7 +511,7 @@ private fun Home(model: AppModel) {
         )
     }
     val destination = (stack.lastOrNull() as? Destination)?.kind
-    val fullScreen = destination in setOf("terminal", "canvas") || (destination == "notes" && stack.size > 1) ||
+    val fullScreen = destination in setOf("session", "canvas") || (destination == "notes" && stack.size > 1) ||
         (destination == "project" && compact)
     val layoutType = if (fullScreen) {
         NavigationSuiteType.None
@@ -503,46 +520,124 @@ private fun Home(model: AppModel) {
     } else {
         NavigationSuiteType.NavigationRail
     }
-    NavigationSuiteScaffoldLayout(
-        navigationSuiteType = layoutType,
-        navigationSuite = {
-            if (!fullScreen) {
-                KodosiNavigation(
-                    keys.map {
-                        // The last key of a narrow bar counts for the places that it lists.
-                        val calls = if (it == Place.MORE) (rest + Place.SETTINGS).sumOf(count) else count(it)
-                        NavigationItem(stringResource(it.title), it.symbol, calls)
-                    },
-                    keys.indexOf(place).takeIf { it >= 0 } ?: keys.lastIndex,
-                    rail = !compact
-                ) { show(keys[it]) }
+    val items = keys.map {
+        // The last key of a narrow bar counts for the places that its page lists.
+        val listed = if (compact && it == layout.last) rest + Place.SETTINGS else listOf(it)
+        NavigationItem(stringResource(it.title), it.key, listed.distinct().sumOf(count))
+    }
+    val selection = keys.indexOf(place).takeIf { it >= 0 } ?: keys.lastIndex
+    val keyed = place in keys
+    val inView = if (keyed) items[selection] else NavigationItem(stringResource(place.title), place.key, count(place))
+    // While a page scrolls down, a narrow bar shrinks to the icon of the place in view. It opens again when the
+    // page scrolls up, at the end of the page, at a touch, and with each new page.
+    var shrunk by remember { mutableStateOf(false) }
+    // At the end of a page the bar opens and stays open until the page scrolls up, so that the page's last row is
+    // never under the round key, and the bar does not shrink and open again while the page stays at its end.
+    var heldAtEnd by remember { mutableStateOf(false) }
+    // How far the page has scrolled one way since it last turned.
+    var run by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(place, stack.size, compact) {
+        shrunk = false
+        heldAtEnd = false
+        run = 0f
+    }
+    val reach = with(LocalDensity.current) { ShrinkReach.toPx() }
+    val shrinking = remember(reach) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (available.y < 0f) {
+                    run = 0f
+                    heldAtEnd = true
+                    shrunk = false
+                    return Offset.Zero
+                }
+                if (consumed.y == 0f) return Offset.Zero
+                if (consumed.y > 0f) heldAtEnd = false
+                run = if (run * consumed.y < 0) consumed.y else run + consumed.y
+                if (run < -reach && !heldAtEnd) {
+                    shrunk = true
+                } else if (run > reach) {
+                    shrunk = false
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (available.y < 0f) {
+                    heldAtEnd = true
+                    shrunk = false
+                }
+                return Velocity.Zero
             }
         }
-    ) {
-        val pane = if (layoutType == NavigationSuiteType.NavigationRail) {
-            val shape = RoundedCornerShape(18.dp)
-            Modifier.statusBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
-                .raised(colors, shape, fill = colors.surface).clip(shape)
-        } else {
-            Modifier.background(colors.surface)
-        }
-        Box(
-            Modifier.fillMaxSize().then(pane).then(
-                if (layoutType == NavigationSuiteType.NavigationBar) {
-                    Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                } else if (fullScreen && destination == "notes") {
-                    // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of the
-                    // keyboard.
-                    Modifier
-                } else {
-                    Modifier.navigationBarsPadding().imePadding()
+    }
+    val resizing = fade<IntSize>()
+    // The keyboard rises over the bar, so a page keeps clear of the keyboard from the top of the bar: the system's bar
+    // and the phone's bar on top of it, which is no height while it is shrunk.
+    var barHeight by remember { mutableIntStateOf(0) }
+    SharedTransitionLayout {
+        Box(Modifier.fillMaxSize()) {
+            NavigationSuiteScaffoldLayout(
+                navigationSuiteType = layoutType,
+                navigationSuite = {
+                    if (fullScreen) {
+                        Unit
+                    } else if (compact) {
+                        // The room of the system's bar stays while the bar is shrunk.
+                        Column(Modifier.navigationBarsPadding().onSizeChanged { barHeight = it.height }) {
+                            AnimatedVisibility(
+                                !shrunk,
+                                enter = expandVertically(resizing) + fadeIn(fading),
+                                exit = shrinkVertically(resizing) + fadeOut(fading),
+                                label = "bar"
+                            ) {
+                                PlacesBar(items, selection, keyed, this) { show(keys[it]) }
+                            }
+                        }
+                    } else {
+                        PlacesRail(items, selection) { show(keys[it]) }
+                    }
                 }
-            )
-        ) { content() }
+            ) {
+                val pane = if (layoutType == NavigationSuiteType.NavigationRail) {
+                    val shape = RoundedCornerShape(18.dp)
+                    Modifier.statusBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
+                        .raised(colors, shape, fill = colors.surface).clip(shape)
+                } else {
+                    Modifier.background(colors.surface)
+                }
+                Box(
+                    Modifier.fillMaxSize().then(pane).then(
+                        if (layoutType == NavigationSuiteType.NavigationBar) {
+                            Modifier.consumeWindowInsets(
+                                WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                                    .add(WindowInsets(bottom = barHeight))
+                            ).nestedScroll(shrinking)
+                        } else if (fullScreen && destination == "notes") {
+                            // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of
+                            // the keyboard.
+                            Modifier
+                        } else {
+                            Modifier.navigationBarsPadding().imePadding()
+                        }
+                    )
+                ) { content() }
+            }
+            AnimatedVisibility(
+                shrunk && layoutType == NavigationSuiteType.NavigationBar,
+                Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 8.dp),
+                enter = fadeIn(fading),
+                exit = fadeOut(fading),
+                label = "shrunk bar"
+            ) {
+                ShrunkBar(inView, this) { shrunk = false }
+            }
+        }
     }
     if (notesOnDesk) NotesDesk(model) { notesOnDesk = false }
     starting?.let { request ->
-        NewSessionSheet(model, request, dismiss = { starting = null }, started = terminal)
+        NewSessionSheet(model, request, dismiss = { starting = null }, started = openHere)
     }
     val approvals by model.sharing.waiting.collectAsStateWithLifecycle()
     approvals.firstOrNull()?.let { approval ->
@@ -552,7 +647,11 @@ private fun Home(model: AppModel) {
 
 private val PushShift = 32.dp
 
-// Each tab has its own root entry, so comparing roots distinguishes tab switches from pushes.
+// How far a page scrolls one way before the bar shrinks or opens.
+private val ShrinkReach = 24.dp
+
+// Each place has its own root entry, and a place with no key shows on top of the root of the page that lists it, so
+// comparing roots tells a switch of places from a push.
 private fun Scene<*>.root(): Any? = (previousEntries.firstOrNull() ?: entries.firstOrNull())?.contentKey
 
 private fun push(shift: Int, fading: FiniteAnimationSpec<Float>, sliding: FiniteAnimationSpec<IntOffset>) =

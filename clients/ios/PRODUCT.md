@@ -14,7 +14,8 @@ conversation history stay desktop-only.
 The app is designed around agents waiting for input. Every session displays its status, common
 short answers for waiting agents are one tap away, and tapping a push notification jumps straight
 into the session that needs you, even from a cold launch. An agent that a restart stopped in the
-middle of a task goes on with one tap too.
+middle of a task goes on with one tap too. A long press on a session or a project in a list marks
+it unread or read.
 
 ### Terminal input and sizing
 You can type directly into the terminal (with an accessory row for keys missing from the iOS
@@ -51,16 +52,17 @@ Mac is on your clipboard too, and pasting there brings your clipboard along.
 While the iPhone or iPad runs hot, the shared browser and the screen show a softer picture, and a
 sharp one again once it cools down.
 
-### Three keys on a narrow screen
-A narrow bar has room for three keys without crowding: Sessions, one place that you choose, and
-More. Dosi stands beside Sessions at first, and a setting puts Projects, My notes or My machines
-there instead. The page of More lists the places with no key, with Settings after them. A wide iPad
-screen shows each place as a tab and has no More.
+### The bar of a narrow screen
+A narrow bar shows icons without names. Sessions always has the first key. A setting chooses up to
+three places after it, in your order (My notes, Dosi and Projects at first), and whether More or
+Settings has the last key. The page of the last key lists the places with no key. A wide iPad screen
+shows each place as a tab with its name and has no More.
 
 ### My notes
-On a narrow screen, My notes is a place of the bar when you choose it there, and else a sheet that
-opens from More. On a wide iPad screen it opens from Settings as a page over the dimmed app, where
-an Apple Pencil draws wherever the page is empty.
+On a narrow screen, My notes is a place of the bar when it has a key there, and else a sheet that
+opens from the page of the bar's last key. A copy from the page, or Escape, lowers it, and the
+place then gives way to Sessions, where a copied prompt is going. On a wide iPad screen it opens
+from Settings as a page over the dimmed app, where an Apple Pencil draws wherever the page is empty.
 
 ### Remote Dosi
 Dosi runs on your computers. You pick which of your computers to message, and that machine's Dosi

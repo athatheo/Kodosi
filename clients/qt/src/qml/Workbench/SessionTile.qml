@@ -285,9 +285,10 @@ Item {
 
                     readonly property string host: root.projectEmbedded || root.session.kind === "remote" ? root.session.hostLabel || "" : ""
                     readonly property string place: root.projectEmbedded ? root.session.folderName || "" : root.session.placeName || ""
-                    readonly property string placeGlyph: root.projectEmbedded ? "folder" : root.session.placeKind === "container" ? "container"
-                        : root.session.placeKind === "vm" ? "cube" : "server"
+                    readonly property string placeGlyph: root.projectEmbedded ? "folder"
+                        : root.session.placeKind === "container" || root.session.placeKind === "vm" ? "repository" : "server"
 
+                    Layout.fillWidth: false
                     Layout.maximumWidth: Math.max(80, root.width * 0.45)
                     visible: host.length > 0 || place.length > 0
                     spacing: 4
@@ -303,7 +304,6 @@ Item {
                         Layout.preferredHeight: KodosiTheme.scaled(11)
                         visible: location.host.length > 0
                         name: "laptop"
-                        strokeWidth: 2.2
                         color: root.look.inkMuted
                     }
                     PlainLabel {
@@ -319,8 +319,7 @@ Item {
                         Layout.leftMargin: -2
                         Layout.rightMargin: -2
                         visible: location.host.length > 0 && location.place.length > 0
-                        name: "chevron-compact-right"
-                        strokeWidth: 2.2
+                        name: "chevron-right"
                         color: root.look.inkFaint
                     }
                     KIcon {
@@ -328,7 +327,6 @@ Item {
                         Layout.preferredHeight: KodosiTheme.scaled(11)
                         visible: location.place.length > 0
                         name: location.placeGlyph
-                        strokeWidth: 2.2
                         color: KodosiTheme.mix(root.look.ink, root.look.inkMuted, 0.35)
                     }
                     PlainLabel {
@@ -346,7 +344,7 @@ Item {
                     compact: true
                     variant: KButton.Ghost
                     text: "+" + root.session.added + " \u2212" + root.session.removed
-                    objectName: "terminal.changes." + root.sessionId
+                    objectName: root.objectName + ".changes"
                     Accessible.id: objectName
                     Accessible.name: qsTr("Lines added: %1. Lines removed: %2.").arg(root.session.added).arg(root.session.removed)
                     ToolTip.text: qsTr("Show the changes")
@@ -366,7 +364,7 @@ Item {
                     visible: root.session.offersContinue === true
                     compact: true
                     text: qsTr("Continue")
-                    objectName: "terminal.continue." + root.sessionId
+                    objectName: root.objectName + ".continue"
                     Accessible.id: objectName
                     onClicked: Models.SessionActions.continueTask(root.sessionId)
                 }
@@ -478,8 +476,7 @@ Item {
                                 anchors.centerIn: parent
                                 width: 14
                                 height: 14
-                                name: "sliders"
-                                strokeWidth: 1.9
+                                name: "menu"
                                 color: root.look.accentStrong
                             }
                         }
@@ -516,7 +513,7 @@ Item {
                     KIconButton {
                         Accessible.id: objectName
                         Accessible.name: qsTr("Minimize")
-                        glyph: "minus"
+                        glyph: "remove"
                         size: 26
                         terminalLook: root.look
                         visible: !root.canvasOpen
@@ -951,7 +948,7 @@ Item {
             }
         }
 
-        onTerminalDropped: id => {
+        onSessionDropped: id => {
             if (id === root.sessionId)
                 return
             if (Models.DesktopState.stagedSessionIds.indexOf(id) < 0)
@@ -1038,7 +1035,7 @@ Item {
             Accessible.id: objectName
             enabled: terminal.hasSelection
             iconName: "copy"
-            objectName: "panel.terminalTile.copy"
+            objectName: root.objectName + ".copy"
             text: qsTr("Copy")
 
             onTriggered: terminal.copySelectionToClipboard()
@@ -1046,8 +1043,8 @@ Item {
         KMenuItem {
             Accessible.id: objectName
             enabled: terminal.terminalReady
-            iconName: "document"
-            objectName: "panel.terminalTile.paste"
+            iconName: "doc"
+            objectName: root.objectName + ".paste"
             text: qsTr("Paste")
 
             onTriggered: terminal.pasteFromClipboard()

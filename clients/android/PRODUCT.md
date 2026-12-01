@@ -20,7 +20,8 @@ another device always starts inside Kodosi. Connection failures explain the caus
 
 The **Sessions** tab groups sessions by computer and folder (your own computers first, then each
 friend's), displaying each agent's icon and status indicator. The tab badge counts waiting
-sessions you can answer. Tapping the name of one of your computers opens its page.
+sessions you can answer. Tapping the name of one of your computers opens its page. A long press on
+a session, or on a project in the Projects tab, marks it unread or read.
 
 Tapping `+` launches a shell or agent on any of your online computers running Kodosi, letting you
 pick account, model, effort, context window, fast mode, whether it opens in its terminal or its
@@ -107,30 +108,33 @@ block or report users from their profile, request, project member list, or chat 
 computer, or the one that answered last, which is the default). Messages for an offline computer
 queue until it returns, and you can stop a turn, cancel a queued message, or start a new chat.
 
-## Three keys on a phone
+## The bar of a phone
 
-The bar of a phone has room for three keys without crowding: **Sessions**, one place that you
-choose, and **More**. Dosi stands beside Sessions at first, and a setting puts Projects, My notes
-or My machines there instead. The page of More lists the places with no key, with Settings after
-them, and Back returns to it from each. A tablet or another wide window shows each place in its
-rail and has no More.
+The bar of a phone shows icons without names. **Sessions** always has the first key. A setting
+chooses up to three places after it, in your order (My notes, Dosi and Projects at first), and
+whether **More** or **Settings** has the last key. The page of the last key lists the places with no
+key, and Back returns to it from each. While a page scrolls down, the bar shrinks to one round key
+at the left with the icon of the place in view; it opens again when the page scrolls up, at the
+end of the page, or at a touch. A tablet or another wide window shows each place with its name in
+its rail and has no More.
 
 ## My notes
 
-On a phone, **My notes** is a place of the bar when you choose it there, and else a page from More
-that fills the screen until Back lowers it. On a tablet or another wide window it is the first row
-of Settings and rises as a sheet over the app, and Back or a tap beside the sheet lowers it. On a
-tablet with a pen, the pen draws where the page is empty, and a finger scrolls the page.
+On a phone, **My notes** is a place of the bar when it has a key there, and else a page from the
+list of the bar's last key that fills the screen until Back lowers it. On a tablet or another wide
+window it is the first row of Settings and rises as a sheet over the app, and Back or a tap beside
+the sheet lowers it. On a tablet with a pen, the pen draws where the page is empty, and a finger
+scrolls the page.
 
 ## Settings, notifications, and security
 
 **My machines** lists your computers. Each opens a page to wake it, check its wake, put it to sleep
 and choose when it stays awake, with the agents on it. The page also opens from Settings.
 
-**Settings** covers linked devices, recovery key management, theme, terminal font size, the place
-beside Sessions in a phone's bar, whether session lists lead with the agent summary before the
-session name, keep-screen-on, document viewers, notifications, app lock, language, open-source
-licenses, legal/support links, sign-out, and account deletion.
+**Settings** covers linked devices, recovery key management, theme, terminal font size, the keys of
+a phone's bar, whether session lists lead with the agent summary before the session name,
+keep-screen-on, document viewers, notifications, app lock, language, open-source licenses,
+legal/support links, sign-out, and account deletion.
 
 Push notifications fire when none of your devices are active. Session and computer names come
 from a local bounded cache (falling back to generic labels when uncached). Waiting alerts use a

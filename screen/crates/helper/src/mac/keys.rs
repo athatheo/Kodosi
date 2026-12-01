@@ -6,23 +6,6 @@ pub(super) fn virtual_key(code: &str) -> Option<u16> {
         .map(|(_, key)| *key)
 }
 
-/// Keys that change the modifiers rather than type, which macOS posts as changed flags.
-pub(super) fn is_modifier(code: &str) -> bool {
-    matches!(
-        code,
-        "ShiftLeft"
-            | "ShiftRight"
-            | "ControlLeft"
-            | "ControlRight"
-            | "AltLeft"
-            | "AltRight"
-            | "MetaLeft"
-            | "MetaRight"
-            | "CapsLock"
-            | "Fn"
-    )
-}
-
 const KEYS: [(&str, u16); 120] = [
     ("KeyA", 0x00),
     ("KeyS", 0x01),

@@ -49,7 +49,7 @@ Item {
         visible: root.repositories.length === 0
         spacing: 14
 
-        IconTile { Layout.alignment: Qt.AlignHCenter; iconName: "repository"; tint: "#8c7bd1"; size: 48 }
+        IconTile { Layout.alignment: Qt.AlignHCenter; iconName: "repository"; tint: KodosiTheme.tilePurple; size: 48 }
         PlainLabel { Layout.alignment: Qt.AlignHCenter; text: qsTr("Link a repository"); font.pixelSize: KodosiTheme.fontTitle; font.weight: Font.DemiBold }
         Item {
             Layout.fillWidth: true
@@ -110,7 +110,7 @@ Item {
                                     x: 10
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 6
-                                    KIcon { Layout.preferredWidth: KodosiTheme.scaled(12); Layout.preferredHeight: KodosiTheme.scaled(12); name: "repository"; color: chip.current ? KodosiTheme.accentStrong : KodosiTheme.inkMuted }
+                                    KIcon { Layout.preferredWidth: KodosiTheme.scaled(12); Layout.preferredHeight: KodosiTheme.scaled(12); name: "repository"; solid: chip.current; color: chip.current ? KodosiTheme.accentStrong : KodosiTheme.inkMuted }
                                     PlainLabel { text: chip.modelData.name; color: chip.current ? KodosiTheme.ink : KodosiTheme.inkMuted; font.pixelSize: KodosiTheme.fontFootnote; font.weight: chip.current ? Font.DemiBold : Font.Medium }
                                 }
                             }
@@ -126,7 +126,7 @@ Item {
             KButton {
                 compact: true
                 variant: KButton.Ghost
-                iconName: "plus"
+                iconName: "add"
                 text: qsTr("Link")
                 objectName: "project.repository.new"
                 Accessible.id: objectName
@@ -171,7 +171,7 @@ Item {
                     KButton {
                         compact: true
                         variant: entry.imported ? KButton.Ghost : KButton.Tinted
-                        iconName: entry.imported ? "check" : "plus"
+                        iconName: entry.imported ? "check" : "add"
                         text: entry.imported ? qsTr("In tasks") : qsTr("Make a task")
                         enabled: !entry.imported && !Models.Projects.busy
                         Accessible.name: entry.imported ? qsTr("Added to tasks") : qsTr("Add %1 to tasks").arg(entry.modelData.title)

@@ -7,21 +7,21 @@ public struct FriendCard<Trailing: View, Footer: View>: View {
     let friend: FriendEntry
     let shared: [RuntimeSession]
     let open: (() -> Void)?
-    let openTerminal: ((RuntimeSession) -> Void)?
+    let openSession: ((RuntimeSession) -> Void)?
     let trust: (() -> Void)?
     let verify: (() -> Void)?
     let trailing: Trailing
     let footer: Footer
 
     public init(
-        friend: FriendEntry, shared: [RuntimeSession], open: (() -> Void)? = nil, openTerminal: ((RuntimeSession) -> Void)? = nil,
+        friend: FriendEntry, shared: [RuntimeSession], open: (() -> Void)? = nil, openSession: ((RuntimeSession) -> Void)? = nil,
         trust: (() -> Void)? = nil, verify: (() -> Void)? = nil,
         @ContentBuilder trailing: () -> Trailing, @ContentBuilder footer: () -> Footer,
     ) {
         self.friend = friend
         self.shared = shared
         self.open = open
-        self.openTerminal = openTerminal
+        self.openSession = openSession
         self.trust = trust
         self.verify = verify
         self.trailing = trailing()
@@ -66,7 +66,7 @@ public struct FriendCard<Trailing: View, Footer: View>: View {
     private var status: some View {
         if friend.identityChanged {
             HStack(spacing: 8) {
-                Tag(text: String(localized: "New identity", bundle: .module), symbol: "exclamationmark", tone: .caution)
+                Tag(text: String(localized: "New identity", bundle: .module), symbol: .exclaim, tone: .caution)
                 Spacer()
                 if friend.inviteNeeded {
                     if let verify {
@@ -92,8 +92,8 @@ public struct FriendCard<Trailing: View, Footer: View>: View {
         } else {
             HStack(spacing: 6) {
                 ForEach(shared.prefix(4)) { session in
-                    if let openTerminal {
-                        Button { openTerminal(session) } label: {
+                    if let openSession {
+                        Button { openSession(session) } label: {
                             AgentMark(session: session, size: 24, activity: session.mark(rested: .awake))
                         }
                         .buttonStyle(PressScaleStyle()).help(session.name)

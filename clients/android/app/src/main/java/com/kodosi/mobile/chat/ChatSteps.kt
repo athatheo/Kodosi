@@ -50,7 +50,6 @@ import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
-import com.kodosi.mobile.ui.rememberWords
 import com.kodosi.mobile.ui.snappy
 
 private const val SHOWN_CHANGE_LINES = 40
@@ -307,7 +306,7 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
                 }
                 if (detail.said.isNotEmpty()) {
                     Text(
-                        rememberWords(detail.said, true),
+                        rememberLines(detail.said),
                         style = KodosiType.footnote,
                         color = colors.inkMuted,
                         maxLines = 6,

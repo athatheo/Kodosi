@@ -3038,6 +3038,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>スリープが解除されるまで、そのセッションは一時停止します。</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>完了</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失敗</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -3368,12 +3376,12 @@
         <translation>フレンドを追加</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>会話を非表示</translation>
+        <source>Hide chat</source>
+        <translation>チャットを非表示</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>会話を表示</translation>
+        <source>Show chat</source>
+        <translation>チャットを表示</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3458,8 +3466,8 @@
         <translation>再試行</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>会話のサイズを変更</translation>
+        <source>Resize chat</source>
+        <translation>チャットのサイズを変更</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3498,19 +3506,19 @@
         <translation>退出</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Kodosi は全員の会話とタスクを削除します。セッションは実行を続けます。</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi は全員のチャットとタスクを削除します。セッションは実行を続けます。</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>そのプロジェクトのセッション、会話、タスクにアクセスできなくなります。</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>そのプロジェクトのセッション、チャット、タスクにアクセスできなくなります。</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>会話</translation>
+        <source>Chat</source>
+        <translation>チャット</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3537,8 +3545,8 @@
         <translation>チャットを消去…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>会話を読み込めませんでした</translation>
+        <source>The chat did not load</source>
+        <translation>チャットを読み込めませんでした</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4178,6 +4186,21 @@
     </message>
 </context>
 <context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>セッションの行の高さを変更</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>セッションの列幅を変更</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1 パーセント</translation>
+    </message>
+</context>
+<context>
     <name>SessionStage</name>
     <message>
         <source>Session stage, %1</source>
@@ -4586,6 +4609,14 @@
         <translation>展開</translation>
     </message>
     <message>
+        <source>Mark as read</source>
+        <translation>既読にする</translation>
+    </message>
+    <message>
+        <source>Mark as unread</source>
+        <translation>未読にする</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%2 の %1</translation>
     </message>
@@ -4817,21 +4848,6 @@
     <message>
         <source>Live terminal</source>
         <translation>ライブターミナル</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>ターミナルの行の高さを変更</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>ターミナルの列幅を変更</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>%1 パーセント</translation>
     </message>
 </context>
 <context>
@@ -5227,6 +5243,13 @@
     <message>
         <source>Kodosi could not ask for a new account.</source>
         <translation>Kodosi は新しいアカウントを要求できませんでした。</translation>
+    </message>
+</context>
+<context>
+    <name>kodosi::AgentPictures</name>
+    <message>
+        <source>Kodosi cannot read this picture.</source>
+        <translation>Kodosi はこの画像を読み込めません。</translation>
     </message>
 </context>
 <context>
@@ -5634,10 +5657,6 @@
         <translation>このセッションはもう利用できません。</translation>
     </message>
     <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>セッションが 6 つ開いています。別のセッションを開くには、1 つを最小化してください。</translation>
-    </message>
-    <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
         <translation>名前は 1〜128 バイト（UTF-8）にしてください。</translation>
     </message>
@@ -5716,12 +5735,8 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>Kodosi cannot read this picture.</source>
-        <translation>Kodosi はこの画像を読み込めません。</translation>
-    </message>
-    <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>1 つのメッセージに添付できる画像は 8 枚、合計 32 MB までです。</translation>
+        <source>A message takes up to %1 pictures, %2 MB in all.</source>
+        <translation>1 つのメッセージに添付できる画像は %1 枚、合計 %2 MB までです。</translation>
     </message>
     <message>
         <source>Approve</source>
@@ -5928,10 +5943,6 @@
     <message>
         <source>The terminal input queue is full, so Kodosi did not take the input.</source>
         <translation>ターミナルの入力キューがいっぱいのため、Kodosi は入力を受け付けませんでした。</translation>
-    </message>
-    <message>
-        <source>Kodosi could not keep the picture to paste it.</source>
-        <translation>Kodosi は貼り付ける画像を保持できませんでした。</translation>
     </message>
     <message>
         <source>Kodosi could not open the link.</source>

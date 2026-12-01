@@ -104,12 +104,12 @@ struct ViewQuestion: View {
         return Button { answer(face == .chat, always) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 7) {
-                    Image(systemName: face.symbol).font(scaled: 12, weight: .semibold)
+                    Image(icon: face.symbol).font(scaled: 12, weight: .semibold)
                         .foregroundStyle(lit ? agent.tint : theme.colors.inkFaint)
                     Text(verbatim: face.label).appTextStyle(.subhead)
                         .foregroundStyle(lit ? theme.colors.ink : theme.colors.inkMuted)
                     Spacer(minLength: 4)
-                    Image(systemName: "return").font(scaled: 10, weight: .bold).foregroundStyle(theme.colors.inkFaint)
+                    Image(icon: .return).font(scaled: 10, weight: .bold).foregroundStyle(theme.colors.inkFaint)
                         .opacity(lit && !onTick ? 1 : 0)
                 }
                 Text(verbatim: face.opening).appTextStyle(.footnote)

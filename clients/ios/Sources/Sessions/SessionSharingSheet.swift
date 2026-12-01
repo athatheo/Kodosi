@@ -17,10 +17,10 @@ struct SessionSharingSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let session = model.terminals.session(sessionId) {
+                if let session = model.sessions.session(sessionId) {
                     content(session)
                 } else {
-                    SessionStateCard(symbol: "moon.zzz", title: String(localized: "This session has ended."), message: nil, working: false) {
+                    SessionStateCard(symbol: .asleep, title: String(localized: "This session has ended."), message: nil, working: false) {
                         EmptyView()
                     }
                 }
@@ -30,7 +30,7 @@ struct SessionSharingSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    IconButton(title: "Done", symbol: "xmark", identifier: "terminal.sharing.done", size: 32) { dismiss() }
+                    IconButton(title: "Done", symbol: .close, identifier: "terminal.sharing.done", size: 32) { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -39,7 +39,7 @@ struct SessionSharingSheet: View {
         .kodosiSheet()
         .sheet(isPresented: $addingFriend) { AddFriendSheet() }
         .onAppear {
-            let session = model.terminals.session(sessionId)
+            let session = model.sessions.session(sessionId)
             projectId = session?.projectId
             originalPeople = Set(session?.sharedWith ?? [])
             people = originalPeople
@@ -55,7 +55,7 @@ struct SessionSharingSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(session.isOwner ? String(localized: "Share \(session.name)") : session.name)
                             .appTextStyle(.headline).foregroundStyle(theme.colors.ink).lineLimit(1)
-                        Label("Encrypted end to end", systemImage: "lock.fill").appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
+                        Label("Encrypted end to end", icon: .lock.fill).appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
                     }
                 }
                 if !here.isEmpty {
@@ -68,9 +68,9 @@ struct SessionSharingSheet: View {
                     ListRow(session.hostLabel, subtitle: hostState(session), symbol: DeviceGlyph.symbol(for: session.hostLabel),
                             tint: TileTint.graphite)
                     if let path = session.workingDir {
-                        ListRow(HostPath.folderName(path), subtitle: path, monoSubtitle: true, symbol: "folder.fill", tint: TileTint.amber)
+                        ListRow(HostPath.folderName(path), subtitle: path, monoSubtitle: true, symbol: .folder.fill, tint: TileTint.amber)
                     }
-                    ListRow(access(session), symbol: "person.2.fill", tint: TileTint.blue)
+                    ListRow(access(session), symbol: .friends.fill, tint: TileTint.blue)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("terminal.sharing.access")
                 }
@@ -144,7 +144,7 @@ struct SessionSharingSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if friends.isEmpty {
-                    Button { addingFriend = true } label: { Label("Add a friend", systemImage: "person.badge.plus") }
+                    Button { addingFriend = true } label: { Label("Add a friend", icon: .personAdd) }
                         .buttonStyle(.kodosi(.secondary))
                         .accessibilityIdentifier("terminal.sharing.addFriend")
                 } else {
@@ -230,9 +230,9 @@ struct SessionSharingSheet: View {
         Task {
             do {
                 if projectId != session.projectId {
-                    try await model.terminals.share(session, inProject: projectId)
+                    try await model.sessions.share(session, inProject: projectId)
                 } else {
-                    try await model.terminals.share(session, with: people, expected: originalPeople)
+                    try await model.sessions.share(session, with: people, expected: originalPeople)
                 }
                 dismiss()
             } catch RuntimeError.refused {

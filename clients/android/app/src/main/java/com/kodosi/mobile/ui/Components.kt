@@ -62,8 +62,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
@@ -462,128 +460,23 @@ fun StatusSign(form: StatusForm, size: Dp, modifier: Modifier = Modifier) {
         }
     )
     val area = modifier.size(size + 5.dp).semantics { contentDescription = label }
-    if (form == StatusForm.CHANGED) {
-        val sign = rememberSignNode()
-        if (signsMove()) SignSteps { sign.fade(breathAlpha(it)) } else SideEffect { sign.fade(1f) }
-        Spacer(area.sign(sign) { drawCircle(colors.accent, radius = size.toPx() * 0.31f) })
-        return
-    }
-    Canvas(area) {
-        val unit = size.toPx()
-        val origin = Offset((this.size.width - unit) / 2, (this.size.height - unit) / 2)
-        fun at(x: Float, y: Float) = Offset(origin.x + x * unit, origin.y + y * unit)
-        when (form) {
-            StatusForm.CHANGED -> Unit
-
-            StatusForm.HAND -> {
-                val middle = at(0.5f, 0.56f)
-                withTransform({
-                    rotate(18f, middle)
-                    scale(0.8f, 0.8f, middle)
-                }) {
-                    for ((index, top) in listOf(0.14f, 0.04f, 0.06f, 0.16f).withIndex()) {
-                        drawRoundRect(
-                            colors.accent,
-                            topLeft = at(0.24f + index * 0.16f, top),
-                            size = Size(unit * 0.13f, unit * 0.6f),
-                            cornerRadius = CornerRadius(unit * 0.07f)
-                        )
-                    }
-                    drawRoundRect(
-                        colors.accent,
-                        at(0.24f, 0.42f),
-                        Size(unit * 0.61f, unit * 0.54f),
-                        CornerRadius(unit * 0.2f)
-                    )
-                    rotate(-38f, at(0.16f, 0.62f)) {
-                        drawRoundRect(
-                            colors.accent,
-                            at(0.04f, 0.5f),
-                            Size(unit * 0.32f, unit * 0.13f),
-                            CornerRadius(unit * 0.07f)
-                        )
-                    }
-                }
-                val wave = Stroke(unit * 0.08f, cap = StrokeCap.Round)
-                val swing = Size(unit * 0.34f, unit * 0.34f)
-                drawArc(colors.accent, -75f, 75f, false, at(0.61f, 0.07f), swing, style = wave)
-                drawArc(colors.accent, 105f, 75f, false, at(0.03f, 0.61f), swing, style = wave)
-            }
-
-            StatusForm.QUESTION -> {
-                drawRoundRect(
-                    colors.accent,
-                    at(0.02f, 0.06f),
-                    Size(unit * 0.96f, unit * 0.74f),
-                    CornerRadius(unit * 0.26f)
-                )
-                val tail = Path().apply {
-                    moveTo(origin.x + unit * 0.22f, origin.y + unit * 0.7f)
-                    lineTo(origin.x + unit * 0.2f, origin.y + unit * 0.98f)
-                    lineTo(origin.x + unit * 0.46f, origin.y + unit * 0.74f)
-                    close()
-                }
-                drawPath(tail, colors.accent)
-                val mark = Path().apply {
-                    moveTo(origin.x + unit * 0.38f, origin.y + unit * 0.32f)
-                    cubicTo(
-                        origin.x + unit * 0.38f,
-                        origin.y + unit * 0.18f,
-                        origin.x + unit * 0.62f,
-                        origin.y + unit * 0.18f,
-                        origin.x + unit * 0.62f,
-                        origin.y + unit * 0.32f
-                    )
-                    cubicTo(
-                        origin.x + unit * 0.62f,
-                        origin.y + unit * 0.42f,
-                        origin.x + unit * 0.5f,
-                        origin.y + unit * 0.42f,
-                        origin.x + unit * 0.5f,
-                        origin.y + unit * 0.52f
-                    )
-                }
-                drawPath(mark, colors.onAccent, style = Stroke(unit * 0.09f, cap = StrokeCap.Round))
-                drawCircle(colors.onAccent, radius = unit * 0.055f, center = at(0.5f, 0.66f))
-            }
-
-            StatusForm.KEY -> {
-                drawCircle(colors.accent, radius = unit * 0.24f, center = at(0.3f, 0.5f), style = Stroke(unit * 0.12f))
-                drawRect(colors.accent, at(0.5f, 0.44f), Size(unit * 0.46f, unit * 0.12f))
-                drawRect(colors.accent, at(0.78f, 0.5f), Size(unit * 0.1f, unit * 0.2f))
-                drawRect(colors.accent, at(0.64f, 0.5f), Size(unit * 0.08f, unit * 0.16f))
-            }
-
-            StatusForm.DONE -> {
-                val check = Path().apply {
-                    moveTo(origin.x + unit * 0.19f, origin.y + unit * 0.53f)
-                    lineTo(origin.x + unit * 0.4f, origin.y + unit * 0.73f)
-                    lineTo(origin.x + unit * 0.81f, origin.y + unit * 0.28f)
-                }
-                drawPath(
-                    check,
-                    colors.ready,
-                    style = Stroke(unit * 0.17f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-            }
-
-            StatusForm.FAILED -> {
-                val triangle = Path().apply {
-                    moveTo(origin.x + unit * 0.5f, origin.y + unit * 0.06f)
-                    lineTo(origin.x + unit * 0.97f, origin.y + unit * 0.9f)
-                    lineTo(origin.x + unit * 0.03f, origin.y + unit * 0.9f)
-                    close()
-                }
-                drawPath(triangle, colors.caution, style = Stroke(unit * 0.1f, join = StrokeJoin.Round))
-                drawPath(triangle, colors.caution)
-                drawRect(colors.onAccent, at(0.455f, 0.34f), Size(unit * 0.09f, unit * 0.3f))
-                drawCircle(colors.onAccent, radius = unit * 0.055f, center = at(0.5f, 0.76f))
-            }
+    val (symbol, tint) = when (form) {
+        StatusForm.CHANGED -> {
+            val sign = rememberSignNode()
+            if (signsMove()) SignSteps { sign.fade(breathAlpha(it)) } else SideEffect { sign.fade(1f) }
+            Spacer(area.sign(sign) { drawCircle(colors.accent, radius = size.toPx() * 0.31f) })
+            return
         }
-    }
-}
 
-@Composable
-fun Glyph(@DrawableRes id: Int, tint: Color, size: Dp, modifier: Modifier = Modifier) {
-    Icon(painterResource(id), contentDescription = null, tint = tint, modifier = modifier.size(size))
+        StatusForm.HAND -> AppSymbol.WAVE to colors.accent
+
+        StatusForm.QUESTION -> AppSymbol.ASK to colors.accent
+
+        StatusForm.KEY -> AppSymbol.KEY to colors.accent
+
+        StatusForm.DONE -> AppSymbol.CHECK to colors.ready
+
+        StatusForm.FAILED -> AppSymbol.WARNING to colors.caution
+    }
+    Box(area, contentAlignment = Alignment.Center) { AppIcon(symbol, Modifier.size(size), tint = tint, solid = true) }
 }

@@ -19,9 +19,9 @@ struct DosiHome: View {
         let model = model
         return DosiPlace(
             dosi: model.dosi,
-            terminal: { referred($0, in: model.terminals.sessions, id: \.id, name: \.name) },
+            terminal: { referred($0, in: model.sessions.entries, id: \.id, name: \.name) },
             project: { referred($0, in: model.projects.entries, id: \.id, name: \.name) },
-            sessions: { model.terminals.sessions.filter { !$0.hidden } },
+            sessions: { model.sessions.entries.filter { !$0.hidden } },
             projects: { model.projects.entries },
             open: open,
             answer: model.answerDosi,
@@ -33,7 +33,7 @@ struct DosiHome: View {
     private func open(_ target: DosiTarget) {
         switch target.kind {
         case .terminal:
-            if let session = referred(target.value, in: model.terminals.sessions, id: \.id, name: \.name) {
+            if let session = referred(target.value, in: model.sessions.entries, id: \.id, name: \.name) {
                 openRoute(SessionRoute(sessionId: session.id))
             }
         case .project:
@@ -41,7 +41,7 @@ struct DosiHome: View {
                 openRoute(ProjectRoute(projectId: project.id))
             }
         case .terminals:
-            showTab(.terminals)
+            showTab(.sessions)
         case .projects:
             showTab(.projects)
         case .url:
@@ -99,7 +99,7 @@ private struct DosiNewChat: View {
     @State private var asking = false
 
     var body: some View {
-        IconButton(title: "New chat", symbol: "square.and.pencil", identifier: "dosi.new", size: 32) { asking = true }
+        IconButton(title: "New chat", symbol: .compose, identifier: "dosi.new", size: 32) { asking = true }
             .disabled(!model.dosiConnected)
             .confirmationDialog("Start a new chat?", isPresented: $asking, titleVisibility: .visible) {
                 Button("Start new chat", role: .destructive) { model.renewDosi() }

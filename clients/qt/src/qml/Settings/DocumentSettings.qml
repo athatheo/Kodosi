@@ -35,16 +35,16 @@ ColumnLayout {
 
         Choice {
             name: "documents"
-            iconName: "document"
-            tint: "#5b82c9"
+            iconName: "live-doc"
+            tint: KodosiTheme.tileBlue
             title: qsTr("Document viewer")
             subtitle: ".docx"
         }
         Choice {
             visible: root.viewers.documents === true
             name: "documentPages"
-            iconName: "files"
-            tint: "#4f9bb0"
+            iconName: "copy"
+            tint: KodosiTheme.tileTeal
             title: qsTr("Pages")
             subtitle: qsTr("When off, the text fits the canvas")
         }
@@ -52,7 +52,7 @@ ColumnLayout {
             visible: root.viewers.documents === true
             name: "darkDocuments"
             iconName: "moon"
-            tint: "#6b6560"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("Dark pages")
             subtitle: qsTr("When Kodosi is dark")
         }
@@ -63,7 +63,7 @@ ColumnLayout {
         Choice {
             name: "sheets"
             iconName: "sheet"
-            tint: "#5fa57e"
+            tint: KodosiTheme.tileGreen
             title: qsTr("Sheet viewer")
             subtitle: ".xlsx"
         }
@@ -71,7 +71,7 @@ ColumnLayout {
             visible: root.viewers.sheets === true
             name: "darkSheets"
             iconName: "moon"
-            tint: "#6b6560"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("Dark sheets")
             subtitle: qsTr("When Kodosi is dark")
         }
@@ -82,7 +82,7 @@ ColumnLayout {
         Choice {
             name: "presentations"
             iconName: "presentation"
-            tint: "#d9a441"
+            tint: KodosiTheme.tileAmber
             title: qsTr("Presentation viewer")
             subtitle: ".pptx"
         }
@@ -92,8 +92,8 @@ ColumnLayout {
 
         Choice {
             name: "texts"
-            iconName: "pencil"
-            tint: "#6b6560"
+            iconName: "edit"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("Text viewer")
             subtitle: ".txt, .json, .yaml, .toml, .xml"
         }
@@ -104,8 +104,8 @@ ColumnLayout {
 
         Choice {
             name: "pdfs"
-            iconName: "page"
-            tint: "#cf6a62"
+            iconName: "doc-rich"
+            tint: KodosiTheme.tileRed
             title: qsTr("PDF viewer")
             subtitle: ".pdf"
         }
@@ -113,7 +113,7 @@ ColumnLayout {
             visible: root.viewers.pdfs === true
             name: "darkPdfs"
             iconName: "moon"
-            tint: "#6b6560"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("Dark pages")
             subtitle: qsTr("When Kodosi is dark")
         }

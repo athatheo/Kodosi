@@ -150,7 +150,7 @@ async fn a_sign_out_does_not_wait_for_a_remote_terminal_that_waits_for_the_devic
     let dto: SessionDto = serde_json::from_value(json!({
         "id":id,"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":"friend","ownerName":"Friend",
         "hostDeviceId":"laptop","hostName":"Laptop","projectId":null,"projectName":null,"sharedWith":[user],
-        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false
+        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false,"markedUnread":false
     }))
     .unwrap();
     network.inner.sessions.lock().unwrap().insert(id, dto);
@@ -232,6 +232,7 @@ async fn failed_unpublish_retains_the_cleanup_obligation() {
             hidden: false,
             close_request: None,
             restored_from: None,
+            marked_unread: false,
         },
     ));
     network
@@ -294,6 +295,7 @@ async fn missing_publication_discards_pending_grants_before_reconciliation() {
             hidden: false,
             close_request: None,
             restored_from: None,
+            marked_unread: false,
         },
     ));
     *publication.pending_shares.lock().await = Some(BTreeSet::from([friend]));
@@ -367,6 +369,7 @@ fn the_people_of_a_project_never_become_the_host_s_own_choice() {
         hidden: false,
         close_request: None,
         restored_from: None,
+        marked_unread: false,
     };
     let (_, shown) = follow_sharing(&mut info, &dto, None);
     assert_eq!(shown, BTreeSet::from([member.clone()]));
@@ -395,7 +398,7 @@ async fn retiring_a_terminal_leaves_operations_free_while_its_host_drains() {
     let dto: SessionDto = serde_json::from_value(json!({
         "id":id,"incarnationId":incarnation,"name":"Terminal","ownerUserId":"owner","ownerName":"Owner",
         "hostDeviceId":"device","hostName":"Host","projectId":null,"projectName":null,"sharedWith":[],
-        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false
+        "authorizationRevision":1,"hostOnline":true,"projectSequence":0,"hidden":false,"markedUnread":false
     }))
     .unwrap();
     let info = LocalPublication {
@@ -621,7 +624,7 @@ async fn an_offer_approves_the_device_that_scanned_its_code_after_it_showed_its_
     let requests = server.await.unwrap();
     let approvals: Vec<_> = requests
         .iter()
-        .filter_map(|request| request.strip_prefix("POST /api/devices/link/approve HTTP/1.1 "))
+        .filter_map(|request| request.strip_prefix("POST /api/devices/link/approve "))
         .collect();
     assert_eq!(approvals.len(), 1);
     let approval: Value = serde_json::from_str(approvals[0]).unwrap();
@@ -713,56 +716,25 @@ async fn a_new_recovery_key_reaches_the_person_also_when_reading_the_devices_aft
     server.await.unwrap();
 }
 
+/// A server that answers its requests with `replies` in turn, and gives each request's line and
+/// body once all are answered.
 pub(super) fn scripted_backend(
     listener: tokio::net::TcpListener,
     replies: Vec<(u16, Value)>,
 ) -> tokio::task::JoinHandle<Vec<String>> {
-    use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _};
     tokio::spawn(async move {
         let mut requests = Vec::new();
-        for (status, body) in replies {
-            let (stream, _) = listener.accept().await.unwrap();
-            let mut reader = tokio::io::BufReader::new(stream);
-            let mut head = String::new();
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).await.unwrap();
-                head.push_str(&line);
-                if line == "\r\n" {
-                    break;
-                }
-            }
-            let length = head
-                .lines()
-                .find_map(|line| {
-                    line.to_ascii_lowercase()
-                        .strip_prefix("content-length: ")
-                        .and_then(|value| value.parse::<usize>().ok())
-                })
-                .unwrap_or(0);
-            let mut written = vec![0; length];
-            reader.read_exact(&mut written).await.unwrap();
-            let line = head.lines().next().unwrap_or_default();
-            requests.push(if written.is_empty() {
-                line.to_owned()
+        for reply in replies {
+            let request = crate::network::fake_backend::answer_next(&listener, |_| reply).await;
+            requests.push(if request.body.is_empty() {
+                request.line
             } else {
-                format!("{line} {}", String::from_utf8_lossy(&written))
+                format!(
+                    "{} {}",
+                    request.line,
+                    String::from_utf8_lossy(&request.body)
+                )
             });
-            let body = if body.is_null() {
-                String::new()
-            } else {
-                body.to_string()
-            };
-            let response = format!(
-                "HTTP/1.1 {status} Reply\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            reader
-                .get_mut()
-                .write_all(response.as_bytes())
-                .await
-                .unwrap();
-            reader.get_mut().shutdown().await.unwrap();
         }
         requests
     })
@@ -899,14 +871,12 @@ async fn a_phone_gives_its_push_token_and_takes_it_back_before_it_signs_out() {
     network.execute("push.unregister", request()).await.unwrap();
     network.execute("auth.logout", request()).await.unwrap();
     let requests = server.await.unwrap();
-    let registered = requests[3]
-        .strip_prefix("PUT /api/me/push-token HTTP/1.1 ")
-        .unwrap();
+    let registered = requests[3].strip_prefix("PUT /api/me/push-token ").unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(registered).unwrap(),
         json!({"platform": "apns", "token": token, "environment": "production"})
     );
-    assert_eq!(requests[4..], ["DELETE /api/me/push-token HTTP/1.1"; 2]);
+    assert_eq!(requests[4..], ["DELETE /api/me/push-token"; 2]);
 }
 
 #[tokio::test]
@@ -1061,11 +1031,7 @@ async fn a_deletion_confirmed_in_the_browser_ends_the_account_on_this_computer()
     assert!(network.identity().is_none());
     assert_eq!(
         server.await.unwrap(),
-        [
-            "GET /health/ready HTTP/1.1",
-            "GET /api/me HTTP/1.1",
-            "GET /api/me HTTP/1.1"
-        ]
+        ["GET /health/ready", "GET /api/me", "GET /api/me"]
     );
 }
 
@@ -1222,29 +1188,13 @@ async fn a_sign_in_that_the_owner_did_not_allow_ends_without_an_error_to_show() 
 #[cfg(feature = "host")]
 #[tokio::test]
 async fn a_stranger_who_tries_again_and_again_makes_this_device_fetch_the_friend_list_once() {
-    use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
     let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = Arc::clone(&asked);
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            counted.fetch_add(1, Ordering::SeqCst);
-            let mut reader = tokio::io::BufReader::new(stream);
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
-                    break;
-                }
-            }
-            drop(
-                reader
-                    .into_inner()
-                    .write_all(b"HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
-                    .await,
-            );
-        }
-    });
+    let address = crate::network::fake_backend::serve(move |_| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        (503, Value::Null)
+    })
+    .await;
     let root = tempfile::tempdir().unwrap();
     let network = BackendClient::new(BackendConfig {
         api_url: format!("{address}/").parse().unwrap(),
@@ -1427,7 +1377,7 @@ async fn a_device_uploads_its_kept_friend_list_only_to_a_server_without_one() {
                 requests
                     .last()
                     .unwrap()
-                    .starts_with("PUT /api/me/friend-list HTTP/1.1")
+                    .starts_with("PUT /api/me/friend-list ")
             );
         } else {
             assert!(
@@ -1438,7 +1388,7 @@ async fn a_device_uploads_its_kept_friend_list_only_to_a_server_without_one() {
                 requests
                     .last()
                     .unwrap()
-                    .starts_with("GET /api/me/friend-list?after=1 HTTP/1.1")
+                    .starts_with("GET /api/me/friend-list?after=1")
             );
         }
     }

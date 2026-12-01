@@ -12,7 +12,7 @@ class SessionStoreTest {
     private val store = SessionStore(sent.sink)
 
     @Test
-    fun streamsOnlyTheTerminalThatShows() {
+    fun streamsOnlyTheSessionThatShows() {
         store.watch("a", shown = true)
         store.watch("a", shown = true)
         store.watch("b", shown = false)

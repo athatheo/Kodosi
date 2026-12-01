@@ -11,6 +11,28 @@
 
 namespace kodosi {
 namespace {
+// Puts the sessions with these ids in this order in the places that they take, so the others stay
+// where they are.
+QVector<SessionCatalogModel::Session> arranged(QVector<SessionCatalogModel::Session> sessions, const QStringList& ids)
+{
+    const QSet<QString> wanted(ids.cbegin(), ids.cend());
+    QHash<QString, SessionCatalogModel::Session> moved;
+    for (const auto& session : std::as_const(sessions)) {
+        if (wanted.contains(session.id))
+            moved.insert(session.id, session);
+    }
+    QVector<SessionCatalogModel::Session> order;
+    for (const auto& id : ids) {
+        if (moved.contains(id))
+            order.append(moved.take(id));
+    }
+    auto next = order.cbegin();
+    for (auto& session : sessions) {
+        if (wanted.contains(session.id))
+            session = *next++;
+    }
+    return sessions;
+}
 // A Windows host writes `C:\…` or `\\server\share\…`, and Qt writes the same folder with `/`.
 QString withSlashes(QString path)
 {
@@ -337,7 +359,6 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
         { QStringLiteral("progress"), s->working ? s->programProgress : -1 },
         { QStringLiteral("sign"), sign(session) }, { QStringLiteral("signLabel"), signLabel(session) },
         { QStringLiteral("asks"), s->waiting == QStringLiteral("blocked") },
-        { QStringLiteral("atPrompt"), local && p.canControl && session.prompt },
         { QStringLiteral("folderName"), folderName(s->workingDirectory) },
         { QStringLiteral("hostLabel"), local ? tr("This computer") : computerOf(*s) },
         { QStringLiteral("ownerUserId"), s->ownerUserId },
@@ -394,6 +415,7 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
     if (o.value(QStringLiteral("sharedWith")).toArray().size()>256) return std::nullopt;
     s.isOwner = o.value(QStringLiteral("isOwner")).toBool();
     s.attention = o.value(QStringLiteral("attention")).toBool();
+    s.unread = o.value(QStringLiteral("unread")).toBool();
     const auto hidden = o.value(QStringLiteral("hidden"));
     if (!hidden.isUndefined() && !hidden.isBool())
         return std::nullopt;
@@ -430,10 +452,6 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
     s.programSettings = *settings;
     s.programPending = *pending;
     s.programLive = *live;
-    const auto prompt = o.value(QStringLiteral("prompt"));
-    if (!prompt.isUndefined() && !prompt.isBool())
-        return std::nullopt;
-    s.prompt = prompt.toBool();
     const auto repository = o.value(QStringLiteral("repository"));
     if (!repository.isUndefined() && !repository.isBool())
         return std::nullopt;
@@ -697,15 +715,20 @@ void SessionCatalogModel::apply(const QJsonObject& event)
         ids.insert(s->id);
         result.append(*s);
     }
+    if (!m_arrangement.isEmpty())
+        result = arranged(std::move(result), m_arrangement);
     QStringList attention;
+    QStringList unseen;
     QStringList hidden;
     for (const auto& next : result) {
         if (next.attention)
             attention.append(next.id);
+        if (next.attention || next.unread)
+            unseen.append(next.id);
         if (const auto before = session(next.id); next.hidden && before && !before->hidden)
             hidden.append(next.id);
     }
-    const bool attentionMoved = attention != m_attention;
+    const bool attentionMoved = attention != m_attention || unseen != m_unseen;
     // A program that animates its title sends a snapshot for each frame. When nothing
     // that Kodosi shows changed, keep the views as they are.
     if (m_state == Loaded && !attentionMoved && samePresentation(m_sessions, result)) {
@@ -717,6 +740,7 @@ void SessionCatalogModel::apply(const QJsonObject& event)
     beginResetModel();
     m_sessions = std::move(result);
     m_attention = std::move(attention);
+    m_unseen = std::move(unseen);
     m_state = Loaded;
     m_error.clear();
     endResetModel();
@@ -729,11 +753,44 @@ void SessionCatalogModel::apply(const QJsonObject& event)
     if (!hidden.isEmpty())
         emit sessionsHidden(hidden);
 }
+void SessionCatalogModel::arrange(const QStringList& ids, const QString& request)
+{
+    m_arrangedFrom.clear();
+    for (const auto& session : std::as_const(m_sessions)) {
+        if (ids.contains(session.id))
+            m_arrangedFrom.append(session.id);
+    }
+    m_arrangement = ids;
+    m_arrangementRequest = request;
+    reorder(ids);
+}
+void SessionCatalogModel::answered(const QString& request, bool refused)
+{
+    if (request.isEmpty() || request != m_arrangementRequest)
+        return;
+    if (refused)
+        reorder(m_arrangedFrom);
+    forgetArrangement();
+}
+void SessionCatalogModel::forgetArrangement()
+{
+    m_arrangement.clear();
+    m_arrangedFrom.clear();
+    m_arrangementRequest.clear();
+}
+void SessionCatalogModel::reorder(const QStringList& ids)
+{
+    if (m_state != Loaded)
+        return;
+    beginResetModel();
+    m_sessions = arranged(std::move(m_sessions), ids);
+    endResetModel();
+}
 bool SessionCatalogModel::samePresentation(const QVector<Session>& before, const QVector<Session>& after) const
 {
     return std::ranges::equal(before, after, [this](const Session& left, const Session& right) {
         return left.id == right.id && left.incarnationId == right.incarnationId && left.repository == right.repository
-            && left.prompt == right.prompt && fields(left) == fields(right);
+            && fields(left) == fields(right);
     });
 }
 
@@ -741,7 +798,9 @@ void SessionCatalogModel::resetRuntimeAuthority()
 {
     beginResetModel();
     m_sessions.clear();
+    forgetArrangement();
     m_attention.clear();
+    m_unseen.clear();
     endResetModel();
     emit attentionChanged();
     m_state = Loading;

@@ -23,7 +23,7 @@ Item {
             + " · " + root.size(root.item.bytes || 0)
             + (["document", "sheet", "presentation"].includes(root.item.kind) ? "" : "\n" + qsTr("This computer does not let Kodosi show pages in a sandbox."))
         art: IconTile {
-            iconName: ["document", "sheet", "presentation"].includes(root.item.kind) ? root.item.kind : "page"
+            iconName: root.item.kind === "document" ? "live-doc" : ["sheet", "presentation"].includes(root.item.kind) ? root.item.kind : "doc"
             size: 56
         }
 

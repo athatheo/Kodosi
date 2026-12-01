@@ -4,7 +4,7 @@ import SwiftUI
 
 enum SidebarSelection: Hashable {
     case project(String)
-    case terminal(String)
+    case session(String)
     case people
     case settings
     case none
@@ -23,7 +23,7 @@ struct SidebarView: View {
     private var selection: SidebarSelection {
         let workbench = deps.workbench
         switch workbench.section {
-        case .sessions: return workbench.selectedSessionId.map(SidebarSelection.terminal) ?? .none
+        case .sessions: return workbench.selectedSessionId.map(SidebarSelection.session) ?? .none
         case .projects: return workbench.selectedProjectId.map(SidebarSelection.project) ?? .none
         case .people: return .people
         case .settings: return .settings
@@ -39,10 +39,10 @@ struct SidebarView: View {
                 VStack(spacing: 0) {
                     HStack(spacing: 2) {
                         Color.clear.frame(maxWidth: .infinity).titleBarGap()
-                        IconButton(title: "Go to…", symbol: "magnifyingglass", identifier: "sidebar.palette") {
+                        IconButton(title: "Go to…", symbol: .search, identifier: "sidebar.palette") {
                             workbench.showsPalette = true
                         }
-                        IconButton(title: "Hide sidebar", symbol: "sidebar.left", identifier: "sidebar.toggle") {
+                        IconButton(title: "Hide sidebar", symbol: .sidebar, identifier: "sidebar.toggle") {
                             workbench.sidebarCollapsed.toggle()
                         }
                     }
@@ -82,7 +82,7 @@ struct SidebarView: View {
         .animation(theme.motion.spring, value: deps.listedSessions.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.invitations.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.entries.map(\.id))
-        .animation(theme.motion.spring, value: deps.listedSessions.map(\.attention))
+        .animation(theme.motion.spring, value: deps.listedSessions.map(\.unseen))
     }
 
     private var header: some View {
@@ -134,7 +134,8 @@ struct SidebarView: View {
     }
 
     private var projects: some View {
-        let foldable = !deps.account.isReady || !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
+        let hint = !deps.account.isReady && !deps.account.signingIn
+        let foldable = hint || !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
         let collapsed = foldable && deps.workbench.projectsCollapsed
         let unread = collapsed && (!deps.projects.invitations.isEmpty || deps.projects.entries.contains(where: \.unread))
         let waitingSign: StatusSign.Form? = collapsed && !unread
@@ -153,13 +154,14 @@ struct SidebarView: View {
                     FoldMarks(items: deps.projects.entries, unread: unread, sign: waitingSign) { ProjectSigil(key: $0.id, size: 13) }
                 }
             } accessory: {
-                IconButton(title: "New project", symbol: "plus", identifier: "projects.create", size: 22) {
+                IconButton(title: "New project", symbol: .add, identifier: "projects.create", size: 22) {
                     if deps.account.isReady {
                         deps.workbench.showsNewProject = true
                     } else {
                         deps.beginSignIn()
                     }
                 }
+                .disabled(deps.account.signingIn)
             }
             .animation(theme.motion.snappy, value: unread)
             .animation(theme.motion.snappy, value: waitingSign)
@@ -169,10 +171,10 @@ struct SidebarView: View {
                 }
             }
             if !collapsed {
-                if !deps.account.isReady {
+                if hint {
                     Button { deps.beginSignIn() } label: {
                         HStack(spacing: 9) {
-                            Image(systemName: "person.2.wave.2").font(scaled: 12, weight: .semibold).frame(width: 22)
+                            Image(icon: .invitations).font(scaled: 12, weight: .semibold).frame(width: 22)
                             Text(deps.account.userId == nil
                                 ? String(localized: "Sign in to work together") : String(localized: "Trust this Mac to work together"))
                                 .appTextStyle(.footnote)
@@ -202,9 +204,9 @@ struct SidebarView: View {
     }
 
     private var terminals: some View {
-        let listed = deps.listedSessions
-        let pinned = deps.workbench.pinnedSessionIds.compactMap { id in listed.first { $0.id == id } }
-        let computers = SessionComputerGroup.groups(listed, pinned: Set(deps.workbench.pinnedSessionIds))
+        let listing = deps.sidebarListing
+        let pinned = listing.pinned
+        let computers = listing.computers
         let titled = computers.contains { $0.computer != nil }
         return VStack(alignment: .leading, spacing: 2) {
             if !titled {
@@ -214,10 +216,10 @@ struct SidebarView: View {
             }
             if !pinned.isEmpty {
                 SidebarPinnedHeader()
-                ForEach(pinned) { session in
-                    SidebarSessionRow(session: session, selected: selection == .terminal(session.id), pill: pill)
-                        .transition(AnyTransition.rise)
+                ArrangedRows(sessions: pinned, arrange: deps.workbench.arrangePins) { session in
+                    SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill)
                 }
+                .transition(AnyTransition.rise)
             }
             ForEach(computers) { computer in
                 let collapsed = titled && collapsedComputers.contains(computer.id)
@@ -262,10 +264,10 @@ struct SidebarView: View {
             }
         }
         if !collapsed {
-            ForEach(group.sessions) { session in
-                SidebarSessionRow(session: session, selected: selection == .terminal(session.id), pill: pill, showsOwner: false)
-                    .transition(AnyTransition.rise)
+            ArrangedRows(sessions: group.sessions, arrange: deps.arrange) { session in
+                SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill, showsOwner: false)
             }
+            .transition(AnyTransition.rise)
         }
     }
 
@@ -282,7 +284,7 @@ struct SidebarView: View {
     private func foldMarks(_ sessions: [RuntimeSession]) -> some View {
         ZStack {
             ForEach(sessions) { session in
-                Color.clear.frame(width: 22, height: 22).fold(.terminal(session.id), at: .row)
+                Color.clear.frame(width: 22, height: 22).fold(.session(session.id), at: .row)
             }
         }
         .frame(width: 13)
@@ -292,7 +294,7 @@ struct SidebarView: View {
     private var footer: some View {
         VStack(spacing: 2) {
             if deps.updater.waiting {
-                SidebarNavRow(title: "Restart to Update", symbol: "arrow.down.circle", identifier: "sidebar.update",
+                SidebarNavRow(title: "Restart to Update", symbol: .download, identifier: "sidebar.update",
                               badge: 0, selected: false, pill: pill,
                               tint: deps.updater.critical ? theme.colors.caution : theme.colors.accentStrong)
                 {
@@ -365,7 +367,7 @@ struct NewSessionButton: View {
     var body: some View {
         Button { deps.openLauncher() } label: {
             HStack(spacing: 7) {
-                Image(systemName: "plus").font(scaled: 12, weight: .bold)
+                Image(icon: .add).font(scaled: 12, weight: .bold)
                 Text("New")
                 Spacer(minLength: 0)
                 Text(verbatim: deps.settings.shortcuts.keys(for: .newTerminal).first?.label ?? "")
@@ -393,8 +395,8 @@ struct StageLayoutSwitch: View {
 
     var body: some View {
         SegmentedPill(selection: layout, options: [
-            SegmentOption(value: .single, title: String(localized: "Single view"), symbol: "square"),
-            SegmentOption(value: .grid, title: String(localized: "Grid view"), symbol: "square.grid.2x2"),
+            SegmentOption(value: .single, title: String(localized: "Single view"), symbol: .single),
+            SegmentOption(value: .grid, title: String(localized: "Grid view"), symbol: .grid),
         ], symbolic: true, radius: Radius.md, segmentPadding: 10, identifier: "sidebar.layout")
     }
 }
@@ -408,7 +410,7 @@ struct AccountCapsule: View {
             let approving = deps.account.userId != nil
             Button { deps.beginSignIn() } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: approving ? "checkmark.shield" : "person.fill")
+                    Image(icon: approving ? .shieldCheck : .person.fill)
                         .font(.system(size: 9, weight: .bold))
                         .frame(width: 20, height: 20)
                         .overlay {
@@ -424,6 +426,7 @@ struct AccountCapsule: View {
                 .padding(.horizontal, -6).frame(height: 34)
             }
             .buttonStyle(.kodosi(.secondary))
+            .disabled(deps.account.signingIn)
             .accessibilityIdentifier("header.signIn")
         } else {
             Button { deps.workbench.showAccount() } label: {

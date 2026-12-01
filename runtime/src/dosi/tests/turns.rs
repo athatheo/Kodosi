@@ -179,6 +179,14 @@ impl Rig {
         self.apply(out);
     }
 
+    fn instruct(&mut self, text: &str) {
+        let mut out = Output::default();
+        self.engine
+            .write_instructions(Some(text), &mut out)
+            .unwrap();
+        self.apply(out);
+    }
+
     fn computer(&self, name: &str) -> DosiComputer {
         DosiComputer {
             device: self.shared.as_ref().unwrap().device.to_string(),
@@ -435,6 +443,17 @@ impl Phone {
     }
 }
 
+/// The items as the computer that took their turns shows them.
+fn unnamed(items: Vec<DosiItem>) -> Vec<DosiItem> {
+    items
+        .into_iter()
+        .map(|item| DosiItem {
+            computer: None,
+            ..item
+        })
+        .collect()
+}
+
 fn people(items: &[DosiItem]) -> Vec<String> {
     items
         .iter()
@@ -612,7 +631,7 @@ async fn a_terminal_answer_types_its_keys_and_own_words_go_to_dosi() {
     let typed = out
         .typing
         .iter()
-        .map(|typing| (typing.terminal.as_str(), typing.text.as_str()))
+        .map(|typing| (typing.session.as_str(), typing.text.as_str()))
         .collect::<Vec<_>>();
     assert_eq!(typed, [("notes", "y\r")]);
     assert_eq!(rig.snapshot()["state"], "idle");
@@ -647,7 +666,14 @@ async fn two_computers_share_one_conversation_and_tell_each_other_what_they_miss
     studio.send("What needs me?");
     studio.idle().await;
     laptop.nudge();
-    assert_eq!(laptop.items(), studio.items());
+    let seen = laptop.items();
+    assert!(
+        !seen.is_empty()
+            && seen
+                .iter()
+                .all(|item| item.computer.as_deref() == Some("Studio"))
+    );
+    assert_eq!(unnamed(seen), studio.items());
     assert_eq!(laptop.snapshot()["state"], "idle");
 
     laptop.send("And now?");
@@ -656,7 +682,13 @@ async fn two_computers_share_one_conversation_and_tell_each_other_what_they_miss
     assert!(first.contains("The person: What needs me?") && first.contains("You: Two need you."));
 
     studio.nudge();
-    assert_eq!(studio.items(), laptop.items());
+    let (here, there) = (studio.items(), laptop.items());
+    assert!(
+        here.iter()
+            .any(|item| item.computer.as_deref() == Some("Laptop"))
+    );
+    assert!(there.iter().any(|item| item.computer.is_none()));
+    assert_eq!(unnamed(here), unnamed(there));
     studio.send("Third");
     studio.idle().await;
     let input = studio.file("input");
@@ -751,7 +783,13 @@ async fn a_phone_asks_a_computer_that_answers_in_the_turn_of_the_message() {
     );
 
     phone.nudge();
-    assert_eq!(phone.items(), studio.items());
+    let asked = phone.items();
+    assert!(
+        asked
+            .iter()
+            .all(|item| item.computer.as_deref() == Some("Studio"))
+    );
+    assert_eq!(unnamed(asked), studio.items());
     assert_eq!(phone.waiting(), Vec::<String>::new());
     assert_eq!(phone.snapshot()["last"]["name"], "Studio");
     assert_eq!(phone.snapshot()["state"], "idle");
@@ -931,7 +969,7 @@ async fn an_answer_from_another_device_changes_only_the_answer() {
     let typing = typed
         .typing
         .iter()
-        .map(|typing| (typing.terminal.as_str(), typing.text.as_str()))
+        .map(|typing| (typing.session.as_str(), typing.text.as_str()))
         .collect::<Vec<_>>();
     assert_eq!(typing, [("api", "1\r")]);
 }
@@ -1019,6 +1057,34 @@ async fn records_that_the_server_loses_or_sends_again_do_not_run_again() {
             .count(),
         1
     );
+}
+
+#[tokio::test]
+async fn after_a_fresh_start_the_others_take_the_instructions_of_the_first_computer_back() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut laptop = Rig::shared(&server, user, "Laptop");
+    laptop.instruct("Be thorough.");
+    let mut studio = Rig::shared(&server, user, "Studio");
+    studio.send("What needs me?");
+    studio.idle().await;
+    laptop.nudge();
+
+    // The laptop is away while the person changes the instructions and starts fresh.
+    studio.instruct("Be brief.");
+    let mut lost = server.lock().unwrap();
+    *lost = Server {
+        devices: std::mem::take(&mut lost.devices),
+        ..Server::default()
+    };
+    drop(lost);
+    studio.nudge();
+    laptop.nudge();
+    let brief = SharedInstructions {
+        text: Some("Be brief.".into()),
+    };
+    assert_eq!(server.lock().unwrap().instructions, Some(brief));
+    assert_eq!(laptop.engine.read_instructions().text, "Be brief.");
 }
 
 #[tokio::test]

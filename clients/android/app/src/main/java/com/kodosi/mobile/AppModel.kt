@@ -27,6 +27,7 @@ import com.kodosi.mobile.runtime.RuntimeEventInbox
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.RuntimeHandle
 import com.kodosi.mobile.runtime.fields
+import com.kodosi.mobile.sessions.Launcher
 import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.sessions.SessionStore
@@ -70,7 +71,7 @@ class AppModel(
     val words = AndroidWords(application)
     val commands = CommandSink(words)
     val account = AccountStore(commands, words) { AppLanguage.tag(application) }
-    val terminals = SessionStore(commands)
+    val sessions = SessionStore(commands)
     val push = PushRegistration(
         commands,
         scope,
@@ -104,6 +105,7 @@ class AppModel(
         wifi = StreamingWifi(application),
         power = application.getSystemService(PowerManager::class.java)
     )
+    private val launchers = mutableMapOf<String, Launcher>()
     internal val documents = DocumentPages(application, canvas, scope, ::notify)
     internal val notes = NotesPages(application, commands, scope)
     val lock = AppLock(preferences)
@@ -201,7 +203,7 @@ class AppModel(
 
     fun refresh() {
         if (phase.value != Phase.Ready) return
-        terminals.list()
+        sessions.list()
         if (account.state.value.userId == null) return
         commands.perform("auth.refresh")
         commands.perform("devices.refresh")
@@ -237,11 +239,13 @@ class AppModel(
 
     fun connection(sessionId: String, scope: CoroutineScope): TerminalConnection? {
         val handle = runtime ?: return null
-        return TerminalConnection(sessionId, handle, commands, terminals, scope, words)
+        return TerminalConnection(sessionId, handle, commands, sessions, scope, words)
     }
 
+    fun launcher(computer: String): Launcher = launchers.getOrPut(computer) { Launcher(commands, computer) }
+
     suspend fun resolve(target: SessionTarget): RuntimeSession? {
-        fun shown() = terminals.notificationTarget(target.id)
+        fun shown() = sessions.notificationTarget(target.id)
             ?.takeIf { account.state.value.isReady && account.state.value.userId == target.account }
         if (!account.state.value.isReady || account.state.value.userId != target.account) return null
         shown()?.let { return it }
@@ -301,7 +305,8 @@ class AppModel(
 
     private fun resetStores(userId: String?) {
         account.reset(userId)
-        terminals.reset()
+        sessions.reset()
+        launchers.clear()
         notifications.reset()
         projects.reset(userId)
         people.reset()
@@ -317,7 +322,7 @@ class AppModel(
         if (!acceptAccount(event)) return
         val delivery = commands.receive(event)
         if (event.type.endsWith(".error")) {
-            terminals.absorb(event)
+            sessions.absorb(event)
             if (event.type == "document.error") canvas.receive(event)
             if (delivery != CommandSink.Delivery.APP) return
             if (event.failedRefresh || event.refused) return
@@ -334,13 +339,14 @@ class AppModel(
                 phase.value = Phase.Ready
                 reportPresence()
                 reportLifecycle()
+                sessions.reportVisible()
                 refresh()
             }
 
             "auth" -> {
                 account.receiveAuth(event)
                 updatePush(force = event.type == "auth.ready")
-                if (event.type == "auth.ready" || event.type == "auth.required") terminals.list()
+                if (event.type == "auth.ready" || event.type == "auth.required") sessions.list()
                 if (event.type == "auth.ready") {
                     commands.perform("devices.refresh")
                     people.refresh()
@@ -358,11 +364,11 @@ class AppModel(
             "power" -> account.receivePower(event)
 
             "sessions", "session" -> {
-                terminals.receive(event)
-                canvas.observe(terminals.state.value.sessions)
-                video.keep(terminals.state.value.sessions)
+                sessions.receive(event)
+                canvas.observe(sessions.state.value.sessions)
+                video.keep(sessions.state.value.sessions)
                 notifications.observe(
-                    terminals.state.value.sessions,
+                    sessions.state.value.sessions,
                     account.state.value.userId.takeIf { account.state.value.isReady }
                 )
             }

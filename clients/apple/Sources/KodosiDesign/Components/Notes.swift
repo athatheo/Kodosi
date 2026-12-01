@@ -129,8 +129,7 @@ public struct FriendOnlyNote: View {
 
     public var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "person.2").font(scaled: 12, weight: .medium).foregroundStyle(theme.colors.inkMuted)
-                .accessibilityHidden(true)
+            Image(icon: .friends).font(scaled: 12, weight: .medium).foregroundStyle(theme.colors.inkMuted)
             Text("\(name) shares sessions here with friends only.", bundle: .module)
                 .appTextStyle(.footnote).foregroundStyle(theme.colors.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
@@ -195,7 +194,7 @@ public struct NoticePill: View {
                 Button(action: action) { actionTitle }.buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("\(identifier).action")
             }
-            IconButton(title: "Dismiss", bundle: .module, symbol: "xmark", identifier: "\(identifier).dismiss", size: 22, action: dismiss)
+            IconButton(title: "Dismiss", bundle: .module, symbol: .close, identifier: "\(identifier).dismiss", size: 22, action: dismiss)
         }
         .foregroundStyle(theme.colors.ink)
         .padding(.leading, sign == .caution ? 14 : 10).padding(.trailing, 6).controlHeight(36)
@@ -215,7 +214,7 @@ public struct NoticePill: View {
 public struct EmptyState<Art: View, Actions: View>: View {
     @Environment(\.theme) private var theme
     public let title: LocalizedStringKey
-    public var message: LocalizedStringKey?
+    private let message: Text?
 
     @ContentBuilder public let art: () -> Art
     @ContentBuilder public let actions: () -> Actions
@@ -227,7 +226,20 @@ public struct EmptyState<Art: View, Actions: View>: View {
         @ContentBuilder actions: @escaping () -> Actions,
     ) {
         self.title = title
-        self.message = message
+        self.message = message.map { Text($0) }
+        self.art = art
+        self.actions = actions
+    }
+
+    /// An empty state whose message comes in words that are already translated.
+    public init(
+        title: LocalizedStringKey,
+        note: String,
+        @ContentBuilder art: @escaping () -> Art,
+        @ContentBuilder actions: @escaping () -> Actions,
+    ) {
+        self.title = title
+        message = Text(verbatim: note)
         self.art = art
         self.actions = actions
     }
@@ -238,7 +250,7 @@ public struct EmptyState<Art: View, Actions: View>: View {
             VStack(spacing: 6) {
                 Text(title).appTextStyle(.headline).foregroundStyle(theme.colors.ink)
                 if let message {
-                    Text(message).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    message.appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .multilineTextAlignment(.center).frame(maxWidth: 300)
                 }
             }.arrive(delay: 0.05)
@@ -331,13 +343,13 @@ public struct DashedSlot<Content: View>: View {
 
 public struct SessionStateCard<Actions: View>: View {
     @Environment(\.theme) private var theme
-    let symbol: String?
+    let symbol: KodosiIcon?
     let title: String
     let message: String?
     let working: Bool
     @ContentBuilder let actions: () -> Actions
 
-    public init(symbol: String?, title: String, message: String?, working: Bool, @ContentBuilder actions: @escaping () -> Actions) {
+    public init(symbol: KodosiIcon?, title: String, message: String?, working: Bool, @ContentBuilder actions: @escaping () -> Actions) {
         self.symbol = symbol
         self.title = title
         self.message = message
@@ -348,7 +360,7 @@ public struct SessionStateCard<Actions: View>: View {
     public var body: some View {
         VStack(spacing: 14) {
             if let symbol {
-                Image(systemName: symbol)
+                Image(icon: symbol)
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(theme.colors.inkMuted)
                     .frame(width: 48, height: 48)

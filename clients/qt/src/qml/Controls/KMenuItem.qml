@@ -14,7 +14,6 @@ MenuItem {
     property string hint: ""
     property int badge: 0
     property bool destructive: false
-    // The item is the value in use of a choice.
     property bool current: false
     readonly property color tone: !enabled ? KodosiTheme.inkFaint : destructive ? KodosiTheme.danger : KodosiTheme.ink
 
@@ -89,15 +88,13 @@ MenuItem {
             Layout.preferredWidth: KodosiTheme.scaled(12)
             Layout.preferredHeight: KodosiTheme.scaled(12)
             name: "check"
-            strokeWidth: 2.4
             color: KodosiTheme.accentStrong
         }
         KIcon {
             visible: !!root.subMenu
-            Layout.preferredWidth: KodosiTheme.scaled(9)
-            Layout.preferredHeight: KodosiTheme.scaled(9)
+            Layout.preferredWidth: KodosiTheme.scaled(11)
+            Layout.preferredHeight: KodosiTheme.scaled(11)
             name: "chevron-right"
-            strokeWidth: 2.6
             color: root.highlighted ? KodosiTheme.inkMuted : KodosiTheme.inkFaint
         }
     }

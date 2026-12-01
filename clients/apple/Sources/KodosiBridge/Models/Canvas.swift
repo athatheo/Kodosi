@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import KodosiKit
 
 /// The screen stays on the canvas while the person at its computer does not share it, so that the
 /// owner's devices say why it does not show and watch it again once it is shared.
@@ -16,6 +17,9 @@ public struct Canvas: Decodable, Equatable, Sendable {
     public let open: CanvasOpen?
     /// Most recent file or agent-driven browser change; each device handles it once.
     public let change: CanvasOpen?
+    /// The home folder of the canvas's computer, from which a path that starts with `~` in the chat
+    /// leads.
+    public let home: String
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -24,9 +28,10 @@ public struct Canvas: Decodable, Equatable, Sendable {
         screen = try container.decodeIfPresent(CanvasScreen.self, forKey: .screen)
         open = try container.decodeIfPresent(CanvasOpen.self, forKey: .open)
         change = try container.decodeIfPresent(CanvasOpen.self, forKey: .change)
+        home = try container.decodeIfPresent(String.self, forKey: .home) ?? ""
     }
 
-    private enum CodingKeys: String, CodingKey { case items, browser, screen, open, change }
+    private enum CodingKeys: String, CodingKey { case items, browser, screen, open, change, home }
 
     public var shown: [CanvasShown] {
         items.map(CanvasShown.item) + (browser.map { [CanvasShown.browser($0)] } ?? []) + (screen == nil ? [] : [.screen])
@@ -56,18 +61,28 @@ public struct Canvas: Decodable, Equatable, Sendable {
         shown.first { $0.key == key }
     }
 
-    /// What the canvas shows of a link: the file at the link's path, or the browser while one of
-    /// its tabs is at the link's address.
-    public func shown(at link: URL) -> CanvasShown? {
-        if link.isFileURL {
-            return shown(link.path(percentEncoded: false))
+    /// What a link in the chat of the canvas's session, as the words wrote it, opens on the canvas,
+    /// by the runtime's rule: the file at the link's path, or the browser while one of its tabs is at
+    /// the link's address.
+    public func opened(by link: String) -> CanvasShown? {
+        let link = Array(link.utf8)
+        let home = Array(home.utf8)
+        let files = Array(items.map(\.key).joined(separator: "\n").utf8)
+        let tabs = Array((browser?.tabs.map(\.url) ?? []).joined(separator: "\n").utf8)
+        var key = [UInt8](repeating: 0, count: 4096)
+        func find() -> Int {
+            Int(kodosi_canvas_link(
+                link, UInt(link.count), home, UInt(home.count), files, UInt(files.count), tabs, UInt(tabs.count),
+                &key, UInt(key.count),
+            ))
         }
-        func page(_ address: String) -> Substring {
-            address.hasSuffix("/") ? address.dropLast() : address[...]
+        var length = find()
+        if length > key.count {
+            key = [UInt8](repeating: 0, count: length)
+            length = find()
         }
-        let address = page(link.absoluteString)
-        guard let browser, browser.tabs.contains(where: { page($0.url) == address }) else { return nil }
-        return .browser(browser)
+        guard (1 ... key.count).contains(length) else { return nil }
+        return shown(String(decoding: key.prefix(length), as: UTF8.self))
     }
 }
 

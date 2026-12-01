@@ -12,8 +12,7 @@ struct ChatTasks: View {
         VStack(alignment: .leading, spacing: 4) {
             Button { open.toggle() } label: {
                 HStack(spacing: 7) {
-                    Image(systemName: "checklist").font(mac: 10, ios: .caption, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
-                        .accessibilityHidden(true)
+                    Image(icon: .tasks).font(mac: 10, ios: .caption, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
                     Text(verbatim: "\(done)/\(tasks.count)").font(mac: 11, ios: .caption, design: .monospaced).monospacedDigit()
                         .foregroundStyle(theme.colors.inkMuted)
                     ZStack(alignment: .leading) {
@@ -26,9 +25,8 @@ struct ChatTasks: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .clipped()
-                    Image(systemName: "chevron.up").font(mac: 8, ios: .caption2, weight: .bold)
+                    Image(icon: .chevronUp).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.colors.inkFaint)
-                        .accessibilityHidden(true)
                 }
                 .controlHeight(22).touchTarget(Rectangle())
             }
@@ -64,14 +62,12 @@ private struct ChatTaskLine: View {
             Group {
                 switch task.state {
                 case .done:
-                    Image(systemName: "checkmark").foregroundStyle(theme.colors.ready)
+                    Image(icon: .check).foregroundStyle(theme.colors.ready)
                         .accessibilityLabel(Text("Done", bundle: .module))
                 case .working:
-                    Image(systemName: "circle.fill").foregroundStyle(theme.colors.ink)
-                        .accessibilityHidden(true)
+                    Image(icon: .circle.fill).foregroundStyle(theme.colors.ink)
                 case .pending:
-                    Image(systemName: "circle").foregroundStyle(theme.colors.inkFaint)
-                        .accessibilityHidden(true)
+                    Image(icon: .circle).foregroundStyle(theme.colors.inkFaint)
                 }
             }
             .font(mac: 8, ios: .caption2, weight: .bold)

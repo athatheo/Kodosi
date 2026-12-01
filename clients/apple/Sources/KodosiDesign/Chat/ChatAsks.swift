@@ -105,7 +105,7 @@ private struct ChatPermission: View {
                 }
             }
             if !helper.isEmpty {
-                Label { Text(verbatim: helper) } icon: { Image(systemName: "person.2") }
+                Label { Text(verbatim: helper) } icon: { Image(icon: .friends) }
                     .appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint).lineLimit(1)
             }
             if let whole, command > 0 {
@@ -278,11 +278,10 @@ private struct ChatOptions: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .multilineTextAlignment(.leading)
                         if question.multiple {
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                            Image(icon: on ? .done.fill : .circle)
                                 .font(mac: 13, ios: .body)
                                 .foregroundStyle(on ? theme.colors.accent : theme.colors.inkFaint)
                                 .contentTransition(.symbolEffect(.replace))
-                                .accessibilityHidden(true)
                         }
                     }
                     .padding(.horizontal, 11).padding(.vertical, 7)

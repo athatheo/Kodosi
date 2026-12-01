@@ -85,7 +85,6 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let programLive: AgentLive?
     /// A change of the agent in front that waits for the end of its turn.
     public let programPending: AgentSettings?
-    public let prompt: Bool?
     public let repository: Bool?
     public let programStatus: ProgramStatus?
     public let working: Bool
@@ -129,11 +128,8 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     /// What the terminal's branch folder changed since its branch started.
     public let changes: BranchChanges?
     public let attention: Bool
+    private let unread: Bool?
     public let hidden: Bool
-
-    public var atPrompt: Bool {
-        kind == .local && canControl && prompt == true
-    }
 
     public var terminalLook: TerminalLook {
         look ?? .dark
@@ -146,6 +142,12 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
 
     public var needsUser: Bool {
         waiting == .blocked
+    }
+
+    /// Its state waits for the person, or they marked it unread on one of their devices. Only the
+    /// state's attention notifies.
+    public var unseen: Bool {
+        attention || unread == true
     }
 
     public var progress: Int? {

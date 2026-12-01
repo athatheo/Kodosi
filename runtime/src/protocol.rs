@@ -37,11 +37,9 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 126;
+pub const VERSION: u32 = 129;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
-/// A notes view sends one page or one day per frame.
-const NOTES_FRAME_BYTES: usize = 256 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
 const MOST_WINDOW_WORDS: usize = 512;
 /// How long a command that lets someone new in waits for the owner's answer in the app.
@@ -288,10 +286,14 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
-    #[serde(rename = "session.folders")]
-    ListSessionFolders {
+    /// Another device of the person asks what this computer's sessions show. With the version that
+    /// it has, this computer answers only when that changed, or after a while with no details.
+    #[serde(rename = "session.details")]
+    ListSessionDetails {
         #[serde(rename = "requestId")]
         request_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<u64>,
     },
     #[serde(rename = "session.suggestBranch")]
     SuggestBranch {
@@ -321,8 +323,8 @@ pub enum Command {
         agent: Option<AgentStart>,
         #[serde(default)]
         prompt: Option<String>,
-        /// A running terminal of the host that makes the new one, whose agent the new
-        /// terminal starts with the same account and choices.
+        /// A running session of the host that makes the new one, whose agent the new
+        /// session starts with the same account and choices.
         #[serde(default)]
         like: Option<String>,
         #[serde(default)]
@@ -356,7 +358,7 @@ pub enum Command {
         #[serde(rename = "expectedRuntimeIncarnationId")]
         expected_runtime_incarnation_id: String,
     },
-    /// Lets the terminal's agent go on with the task that a stop of its computer's Kodosi cut off.
+    /// Lets the session's agent go on with the task that a stop of its computer's Kodosi cut off.
     #[serde(rename = "session.continue")]
     ContinueSession {
         #[serde(rename = "requestId")]
@@ -366,7 +368,7 @@ pub enum Command {
         #[serde(rename = "expectedRuntimeIncarnationId")]
         expected_runtime_incarnation_id: String,
     },
-    /// Shows what the terminal's branch folder changed on the terminal's canvas.
+    /// Shows what the session's branch folder changed on the session's canvas.
     #[serde(rename = "session.changes")]
     ShowChanges {
         #[serde(rename = "requestId")]
@@ -445,7 +447,7 @@ pub enum Command {
         expected_runtime_incarnation_id: String,
         #[serde(default)]
         history: bool,
-        /// The agent's conversation as the terminal's chat shows it, in place of the screen.
+        /// The agent's conversation as the session's chat shows it, in place of the screen.
         #[serde(default)]
         conversation: bool,
     },
@@ -456,6 +458,8 @@ pub enum Command {
         #[serde(rename = "sessionId")]
         session_id: String,
     },
+    /// What an app shows: the sessions on its screen, whether the person works in it, and whether its
+    /// window is on the screen, where its lists show what the sessions of other computers do.
     #[serde(rename = "session.visible")]
     Visible {
         #[serde(rename = "requestId")]
@@ -463,6 +467,8 @@ pub enum Command {
         #[serde(rename = "sessionIds")]
         session_ids: Vec<String>,
         watching: bool,
+        #[serde(rename = "onScreen")]
+        on_screen: bool,
     },
     /// Each app sends it on each change of how its person uses the device.
     #[serde(rename = "app.presence")]
@@ -492,8 +498,8 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
-    /// The app of a computer that hosts terminals sends it at its start and on each change of
-    /// the look that it gives them.
+    /// The app of a computer that hosts sessions sends it at its start and on each change of
+    /// the look that it gives their terminals.
     #[serde(rename = "app.look")]
     Look {
         #[serde(rename = "requestId")]
@@ -549,7 +555,7 @@ pub enum Command {
         #[serde(rename = "expectedRuntimeIncarnationId")]
         expected_runtime_incarnation_id: String,
     },
-    /// The person picked the face that this device shows of a terminal.
+    /// The person picked the face that this device shows of a session.
     #[serde(rename = "session.face")]
     PickFace {
         #[serde(rename = "requestId")]
@@ -557,6 +563,23 @@ pub enum Command {
         #[serde(rename = "sessionId")]
         session_id: String,
         face: crate::terminal::TerminalFace,
+    },
+    /// The person put these sessions, which share a list in this device's sidebar, in this order.
+    #[serde(rename = "session.arrange")]
+    ArrangeSessions {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionIds")]
+        session_ids: Vec<String>,
+    },
+    /// The person marks a session unread, or read, on all of their devices.
+    #[serde(rename = "session.unread")]
+    MarkSession {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        unread: bool,
     },
     #[serde(rename = "session.attachProject")]
     AttachSession {
@@ -709,6 +732,21 @@ pub enum Command {
         request_id: String,
         pipe: String,
     },
+    /// Sends a message on the open chat `pipe`, with the pictures in the files of `pictures`, each
+    /// named by its absolute path. The runtime reads and checks the pictures before the message
+    /// goes, and answers once the chat took the message, or with why it did not. The app keeps
+    /// `message_id` while it sends the same draft again, so that a chat takes the message once.
+    #[serde(rename = "chat.send")]
+    ChatSend {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        pipe: String,
+        #[serde(rename = "messageId")]
+        message_id: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pictures: Vec<String>,
+    },
     /// A message from a view of the person's notes, in the form the notebook accepts. Replies
     /// arrive as `notes.frame`.
     #[serde(rename = "notes.send")]
@@ -757,6 +795,9 @@ pub enum Command {
         #[serde(rename = "projectId")]
         project_id: String,
     },
+    /// The person read the chat up to `position`. An app sends it when a look at the chat
+    /// starts, with `looking`, which also takes back the person's unread mark, and for each new
+    /// message while the look goes on.
     #[serde(rename = "project.seen")]
     SeeProject {
         #[serde(rename = "requestId")]
@@ -764,6 +805,16 @@ pub enum Command {
         #[serde(rename = "projectId")]
         project_id: String,
         position: u64,
+        looking: bool,
+    },
+    /// The person marks a project's chat unread, or read, on all of their devices.
+    #[serde(rename = "project.unread")]
+    MarkProject {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "projectId")]
+        project_id: String,
+        unread: bool,
     },
     #[serde(rename = "project.invite")]
     InviteProject {
@@ -1057,7 +1108,7 @@ pub enum Command {
     },
 }
 
-/// The grid of the view that will show a new terminal, so its program starts at its final width.
+/// The grid of the view that will show a new session, so its program starts at its final width.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartSize {
@@ -1109,10 +1160,12 @@ pub struct ResizeIdentity {
 #[serde(rename_all = "camelCase")]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "each flag is a separate fact about one terminal"
+    reason = "each flag is a separate fact about one session"
 )]
 pub struct SessionEntry {
     pub attention: bool,
+    /// The person marked the session unread: an app shows it as unseen, and it never notifies.
+    pub unread: bool,
     pub connected_users: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
@@ -1135,8 +1188,8 @@ pub struct SessionEntry {
     pub repository: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// This device learns a remote terminal's title only while it streams the terminal, so the
-    /// title belongs to the program that ran then.
+    /// This device learns a remote session's title while it streams its terminal, and else asks the
+    /// session's computer what it shows. The title belongs to the program that gave it.
     #[serde(skip)]
     pub title_program: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1150,7 +1203,7 @@ pub struct SessionEntry {
     pub context: Option<crate::terminal::TerminalContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<crate::canvas::Canvas>,
-    /// The face that the terminal opens in while an agent reports to its chat: the chat when the
+    /// The face that the session opens in while an agent reports to its chat: the chat when the
     /// person chose it for the agent or the agent works there, else the terminal. The apps show
     /// that face first, and the pipe `chat` carries the chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1158,7 +1211,7 @@ pub struct SessionEntry {
     /// The face that this device shows: the one that its person picked, until the agent reports
     /// another face than it had at the pick, else the agent's, else the terminal.
     pub shown_face: crate::terminal::TerminalFace,
-    /// The helpers of the terminal's agent that work now.
+    /// The helpers of the session's agent that work now.
     #[serde(default, skip_serializing_if = "crate::terminal::no_helpers")]
     pub helpers: u8,
     pub look: crate::terminal::TerminalLook,
@@ -1184,11 +1237,11 @@ pub struct SessionEntry {
     /// in order once it answers.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stalled: bool,
-    /// This device's connection to the terminal's computer goes straight between the two devices,
+    /// This device's connection to the session's computer goes straight between the two devices,
     /// not through the service.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub direct: bool,
-    /// This device offers the screen of the terminal's computer: the terminal runs on another
+    /// This device offers the screen of the session's computer: the session runs on another
     /// computer of this device's person, and that computer can share its screen. A server without
     /// a desktop cannot.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1207,7 +1260,7 @@ pub struct SessionEntry {
     /// offer to let it go on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stopped: bool,
-    /// What the terminal's branch folder changed since its branch started.
+    /// What the session's branch folder changed since its branch started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<crate::worktree::WorktreeChanges>,
 }
@@ -1292,8 +1345,8 @@ pub enum EventBody {
     },
     #[serde(rename = "system.updateRequired")]
     SystemUpdateRequired {},
-    /// Whether restarting this computer's Kodosi now loses nothing while nobody uses its terminals,
-    /// and how many terminals would lose a program that does not come back.
+    /// Whether restarting this computer's Kodosi now loses nothing while nobody uses its sessions,
+    /// and how many sessions would lose a program that does not come back.
     #[serde(rename = "system.restart")]
     SystemRestart { quiet: bool, stops: u32 },
     /// Whether the account reaches the server. A short drop, such as when the computer wakes,
@@ -1481,7 +1534,9 @@ pub enum EventBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        folders: Option<Vec<SessionFolder>>,
+        details: Option<Vec<SessionDetail>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        details_version: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
     },
@@ -1630,8 +1685,10 @@ pub enum EventBody {
         operation: String,
         message: Text,
     },
-    /// `available` is false where Kodosi Screen did not come with the app; `access` is known
-    /// while the sharing is on.
+    /// `available` is false where the switch does not apply: Kodosi Screen did not come with the
+    /// app, or the account has no display that it can share, also when its desktop runs on a
+    /// virtual screen, which nobody sits at. `access` is known while the sharing of a display is
+    /// on.
     #[serde(rename = "screen.result")]
     ScreenResult {
         request_id: String,
@@ -1680,9 +1737,21 @@ pub enum EventBody {
         more: bool,
         data: String,
     },
-    /// The terminal of the pipe is gone, so the pipe never opens again.
+    /// The session of the pipe is gone, so the pipe never opens again.
     #[serde(rename = "document.closed")]
     DocumentClosed { pipe: String },
+    /// The chat took the message.
+    #[serde(rename = "chat.result")]
+    ChatResult {
+        request_id: String,
+        operation: String,
+    },
+    #[serde(rename = "chat.error")]
+    ChatError {
+        request_id: String,
+        operation: String,
+        message: Text,
+    },
     /// A message from the person's notebook for their views. Each view picks out the messages
     /// addressed to it.
     #[serde(rename = "notes.frame")]
@@ -1713,7 +1782,7 @@ pub enum EventBody {
     },
     #[serde(rename = "power.state")]
     PowerState {
-        /// When this computer stays awake. A device that hosts no terminals has no such setting.
+        /// When this computer stays awake. A device that hosts no sessions has no such setting.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         keep_awake: Option<KeepAwake>,
         /// The computers of the person whose wake this device knows.
@@ -1770,7 +1839,7 @@ pub enum EventBody {
     },
     #[serde(rename = "term.bell")]
     TerminalBell { session_id: String },
-    /// Show a notification for this terminal on this device.
+    /// Show a notification for this session on this device.
     #[serde(rename = "term.attention")]
     TerminalAttention { session_id: String, cue: Cue },
     #[serde(rename = "term.notification")]
@@ -1946,16 +2015,37 @@ pub struct FolderList {
     pub recent: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+/// What a computer tells about one of its sessions: its folder, and what it shows under its name
+/// with the program that gave that.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SessionFolder {
+pub struct SessionDetail {
     pub session_id: String,
-    pub working_dir: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
 }
 
-impl SessionFolder {
+impl SessionDetail {
+    pub(crate) const MOST_CHARS: usize = 512;
+
     pub(crate) fn is_valid(&self) -> bool {
-        parse_id(&self.session_id).is_ok() && crate::terminal::is_valid_folder(&self.working_dir)
+        parse_id(&self.session_id).is_ok()
+            && self
+                .working_dir
+                .as_deref()
+                .is_none_or(crate::terminal::is_valid_folder)
+            && self
+                .summary
+                .as_deref()
+                .is_none_or(|summary| crate::terminal::is_display_text(summary, Self::MOST_CHARS))
+            && self
+                .program
+                .as_deref()
+                .is_none_or(crate::agents::is_agent_name)
     }
 }
 
@@ -2118,7 +2208,7 @@ pub enum WakeProof {
     Tested,
     /// Its settings allow a wake, and no test ran.
     Untested,
-    /// It does not wake until the person does what the note names.
+    /// Kodosi cannot wake it; the note says why.
     Blocked,
 }
 
@@ -2212,8 +2302,8 @@ pub struct ProjectMemberEntry {
     pub handle: String,
     pub display_name: String,
     pub is_owner: bool,
-    /// How many terminals of this member in the project the person cannot use, because a
-    /// project terminal reaches only the friends of its owner.
+    /// How many sessions of this member in the project the person cannot use, because a
+    /// project session reaches only the friends of its owner.
     #[serde(default)]
     pub friend_only_terminals: u32,
 }
@@ -2332,6 +2422,8 @@ impl EventBody {
             | Self::ScreenError { request_id, .. }
             | Self::DocumentResult { request_id, .. }
             | Self::DocumentError { request_id, .. }
+            | Self::ChatResult { request_id, .. }
+            | Self::ChatError { request_id, .. }
             | Self::PowerResult { request_id, .. }
             | Self::PowerError { request_id, .. }
             | Self::RepositoriesResult { request_id, .. }
@@ -2416,6 +2508,8 @@ impl EventBody {
             Self::DocumentLost { .. } => "document.lost",
             Self::DocumentFrame { .. } => "document.frame",
             Self::DocumentClosed { .. } => "document.closed",
+            Self::ChatResult { .. } => "chat.result",
+            Self::ChatError { .. } => "chat.error",
             Self::NotesFrame { .. } => "notes.frame",
             Self::TerminalBell { .. } => "term.bell",
             Self::TerminalAttention { .. } => "term.attention",
@@ -2506,7 +2600,7 @@ impl Command {
             Self::FriendInvite { .. } => "friends.invite",
             Self::ListSessions { .. } => "session.list",
             Self::RestoreSessions { .. } => "session.restore",
-            Self::ListSessionFolders { .. } => "session.folders",
+            Self::ListSessionDetails { .. } => "session.details",
             Self::SuggestBranch { .. } => "session.suggestBranch",
             Self::CreateSession { .. } => "session.create",
             Self::RenameSession { .. } => "session.rename",
@@ -2533,6 +2627,8 @@ impl Command {
             Self::LeaveSession { .. } => "session.leave",
             Self::HideSession { .. } => "session.hide",
             Self::PickFace { .. } => "session.face",
+            Self::ArrangeSessions { .. } => "session.arrange",
+            Self::MarkSession { .. } => "session.unread",
             Self::AttachSession { .. } => "session.attachProject",
             Self::AnswerSharing { .. } => "sharing.answer",
             Self::ActInProject { .. } => "project.act",
@@ -2551,6 +2647,7 @@ impl Command {
             Self::DocumentOpen { .. } => "document.open",
             Self::DocumentSend { .. } => "document.send",
             Self::DocumentClose { .. } => "document.close",
+            Self::ChatSend { .. } => "chat.send",
             Self::NotesSend { .. } => "notes.send",
             Self::ShowProject { .. } => "project.show",
             Self::ListProjects { .. } => "project.list",
@@ -2558,6 +2655,7 @@ impl Command {
             Self::RenameProject { .. } => "project.rename",
             Self::DeleteProject { .. } => "project.delete",
             Self::SeeProject { .. } => "project.seen",
+            Self::MarkProject { .. } => "project.unread",
             Self::OpenProject { .. } => "project.open",
             Self::InviteProject { .. } => "project.invite",
             Self::AcceptProject { .. } => "project.invitation.accept",
@@ -2623,7 +2721,7 @@ impl Command {
                 | Self::AddAgentAccount { .. }
                 | Self::ChooseAgent { .. }
                 | Self::ListFolders { .. }
-                | Self::ListSessionFolders { .. }
+                | Self::ListSessionDetails { .. }
                 | Self::CreateSession { resume: None, .. }
                 | Self::ShareSession { .. }
                 | Self::Sleep { .. }
@@ -2673,7 +2771,7 @@ impl Command {
             | Self::FriendInvite { request_id }
             | Self::ListSessions { request_id }
             | Self::RestoreSessions { request_id }
-            | Self::ListSessionFolders { request_id }
+            | Self::ListSessionDetails { request_id, .. }
             | Self::SuggestBranch { request_id }
             | Self::CreateSession { request_id, .. }
             | Self::RenameSession { request_id, .. }
@@ -2700,6 +2798,8 @@ impl Command {
             | Self::LeaveSession { request_id, .. }
             | Self::HideSession { request_id, .. }
             | Self::PickFace { request_id, .. }
+            | Self::ArrangeSessions { request_id, .. }
+            | Self::MarkSession { request_id, .. }
             | Self::AttachSession { request_id, .. }
             | Self::AnswerSharing { request_id, .. }
             | Self::ActInProject { request_id, .. }
@@ -2718,6 +2818,7 @@ impl Command {
             | Self::DocumentOpen { request_id, .. }
             | Self::DocumentSend { request_id, .. }
             | Self::DocumentClose { request_id, .. }
+            | Self::ChatSend { request_id, .. }
             | Self::NotesSend { request_id, .. }
             | Self::ListProjects { request_id }
             | Self::ShowProject { request_id, .. }
@@ -2725,6 +2826,7 @@ impl Command {
             | Self::RenameProject { request_id, .. }
             | Self::DeleteProject { request_id, .. }
             | Self::SeeProject { request_id, .. }
+            | Self::MarkProject { request_id, .. }
             | Self::OpenProject { request_id, .. }
             | Self::InviteProject { request_id, .. }
             | Self::AcceptProject { request_id, .. }
@@ -2783,6 +2885,7 @@ impl Command {
             | Self::LeaveSession { session_id, .. }
             | Self::HideSession { session_id, .. }
             | Self::PickFace { session_id, .. }
+            | Self::MarkSession { session_id, .. }
             | Self::AttachSession { session_id, .. }
             | Self::CanvasShow { session_id, .. }
             | Self::CanvasBrowse { session_id, .. }
@@ -2879,6 +2982,7 @@ impl Command {
             | Self::OpenProject { project_id, .. }
             | Self::ShowProject { project_id, .. }
             | Self::SeeProject { project_id, .. }
+            | Self::MarkProject { project_id, .. }
             | Self::LeaveProject { project_id, .. } => {
                 parse_id(project_id)?;
             }
@@ -3025,6 +3129,31 @@ impl Command {
             Self::DocumentClose { pipe, .. } => {
                 parse_id(pipe)?;
             }
+            Self::ChatSend {
+                pipe,
+                message_id,
+                pictures,
+                ..
+            } => {
+                parse_id(pipe)?;
+                if !crate::chat::is_message_id(message_id) {
+                    return Err(Error::Invalid(format!(
+                        "A message id has 1 to {} bytes.",
+                        crate::chat::MOST_MESSAGE_ID
+                    )));
+                }
+                if pictures.len() > crate::terminal::MOST_MESSAGE_PICTURES {
+                    return Err(Error::Text(crate::terminal::too_many_pictures()));
+                }
+                if pictures
+                    .iter()
+                    .any(|picture| !std::path::Path::new(picture).is_absolute())
+                {
+                    return Err(Error::Invalid(
+                        "Name the picture by its absolute path.".to_owned(),
+                    ));
+                }
+            }
             Self::CanvasAsk { request, .. } if !request.is_valid() => {
                 return Err(Error::Invalid(
                     "The canvas request is not valid.".to_owned(),
@@ -3098,7 +3227,7 @@ impl Command {
                 }
                 if !keys.is_empty() && (terminal.is_none() || keys.len() != options.len()) {
                     return Err(Error::Invalid(
-                        "Give the keys of every choice, and the terminal they go to.".to_owned(),
+                        "Give the keys of every choice, and the session they go to.".to_owned(),
                     ));
                 }
                 if terminal.is_some() && options.iter().any(|option| is_bare_key(option)) {
@@ -3164,8 +3293,16 @@ impl Command {
             Self::Visible { session_ids, .. } => {
                 if session_ids.len() > 256 {
                     return Err(Error::Invalid(
-                        "Name at most 256 visible terminals.".to_owned(),
+                        "Name at most 256 visible sessions.".to_owned(),
                     ));
+                }
+                for id in session_ids {
+                    parse_id(id)?;
+                }
+            }
+            Self::ArrangeSessions { session_ids, .. } => {
+                if session_ids.len() > 128 {
+                    return Err(Error::Invalid("Arrange at most 128 sessions.".to_owned()));
                 }
                 for id in session_ids {
                     parse_id(id)?;
@@ -3260,7 +3397,7 @@ impl Command {
                 parse_id(id).map(drop)?;
             }
             Self::FinishLogin { url, .. } => text(url, "url", 8192)?,
-            Self::NotesSend { frame, .. } if frame.len() > NOTES_FRAME_BYTES => {
+            Self::NotesSend { frame, .. } if frame.len() > notes::MOST_FRAME_BYTES => {
                 return Err(Error::Invalid(
                     "The message for the notes is too long.".to_owned(),
                 ));
@@ -3541,8 +3678,21 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
         "auth.deleteAccount" => crate::network::DELETION_LIFE + std::time::Duration::from_mins(1),
         "project.act" => std::time::Duration::from_mins(1),
         "canvas.browser" | "canvas.document" => std::time::Duration::from_mins(3),
+        // More than the base64 of the most pictures of a message.
+        "chat.send" => {
+            message_wait(2 * crate::terminal::MOST_MESSAGE_PICTURE_BYTES)
+                + std::time::Duration::from_mins(1)
+        }
         _ => std::time::Duration::from_secs(30),
     }
+}
+
+/// How long a message of `bytes` waits for its chat to say whether it took the message: as long as
+/// its pictures take to reach another computer from a phone with a weak signal, and a little more.
+pub fn message_wait(bytes: usize) -> std::time::Duration {
+    const SLOWEST_UPLOAD: u64 = 64 * 1024;
+    std::time::Duration::from_secs(20)
+        + std::time::Duration::from_millis(bytes as u64 * 1000 / SLOWEST_UPLOAD)
 }
 
 /// The frames of a document get no answer: its pipe closes when it fails. The notebook replies to
@@ -3671,7 +3821,7 @@ pub(crate) mod tests {
             "friends.invite",
             "session.list",
             "session.restore",
-            "session.folders",
+            "session.details",
             "project.list",
             "push.unregister",
         ]
@@ -3699,7 +3849,7 @@ pub(crate) mod tests {
             json!({"type":"session.rename","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"name":"Renamed"}),
             json!({"type":"session.openRemote","requestId":ID,"sessionId":ID}),
             json!({"type":"session.disconnect","requestId":ID,"sessionId":ID}),
-            json!({"type":"session.visible","requestId":ID,"sessionIds":[ID],"watching":true}),
+            json!({"type":"session.visible","requestId":ID,"sessionIds":[ID],"watching":true,"onScreen":true}),
             json!({"type":"app.presence","requestId":ID,"state":"here"}),
             json!({"type":"app.lifecycle","requestId":ID,"state":"background"}),
             json!({"type":"app.network","requestId":ID}),
@@ -3713,7 +3863,10 @@ pub(crate) mod tests {
             json!({"type":"sharing.answer","requestId":ID,"approvalId":ID,"allow":true}),
             json!({"type":"session.hide","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID}),
             json!({"type":"session.face","requestId":ID,"sessionId":ID,"face":"chat"}),
+            json!({"type":"session.arrange","requestId":ID,"sessionIds":[ID]}),
+            json!({"type":"session.unread","requestId":ID,"sessionId":ID,"unread":true}),
             json!({"type":"project.create","requestId":ID,"name":"Release"}),
+            json!({"type":"project.unread","requestId":ID,"projectId":ID,"unread":false}),
             json!({"type":"project.rename","requestId":ID,"projectId":ID,"name":"Renamed"}),
             json!({"type":"provider.discoverConversations","requestId":ID,"provider":"claude","workingDirectory":DIRECTORY}),
             json!({"type":"provider.readConversation","requestId":ID,"provider":"copilot","workingDirectory":DIRECTORY,"nativeConversationId":ID,"beforeByte":123,"limit":2,"maxBytes":4096}),
@@ -3741,6 +3894,7 @@ pub(crate) mod tests {
             json!({"type":"dosi.history","requestId":ID,"before":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
+            json!({"type":"chat.send","requestId":ID,"pipe":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
         ]);
         values.extend(
             [

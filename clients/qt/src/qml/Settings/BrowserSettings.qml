@@ -21,8 +21,8 @@ ColumnLayout {
         Layout.fillWidth: true
 
         ListRow {
-            iconName: "globe"
-            tint: "#5b82c9"
+            iconName: "browser-a"
+            tint: KodosiTheme.tileBlue
             title: qsTr("Kodosi Browser")
             subtitle: !Models.Canvas.browserKnown ? qsTr("Looking on this computer")
                 : Models.Canvas.browserGetting >= 0 ? qsTr("Downloading, %1%").arg(Models.Canvas.browserGetting)
@@ -57,8 +57,8 @@ ColumnLayout {
         ListRow {
             id: formPredictions
 
-            iconName: "text"
-            tint: "#5fa57e"
+            iconName: "note"
+            tint: KodosiTheme.tileGreen
             title: qsTr("Form predictions from Google")
             subtitle: qsTr("Sends Google a code of each form to learn what its fields are for")
 
@@ -80,7 +80,7 @@ ColumnLayout {
             id: crossSiteCookies
 
             iconName: "eye"
-            tint: "#8c7bd1"
+            tint: KodosiTheme.tilePurple
             title: qsTr("Cross-site cookies")
             subtitle: qsTr("Sites shown inside a page, such as YouTube or Google, know you there")
 
@@ -107,8 +107,8 @@ ColumnLayout {
 
         ListRow {
             visible: Models.Canvas.browserKnown && Models.Canvas.browserSources.length === 0
-            iconName: "globe"
-            tint: "#6b6560"
+            iconName: "web"
+            tint: KodosiTheme.tileGraphite
             title: qsTr("No other browser on this computer")
         }
         Repeater {
@@ -119,8 +119,8 @@ ColumnLayout {
 
                 required property string modelData
 
-                iconName: "globe"
-                tint: "#4f9bb0"
+                iconName: "web"
+                tint: KodosiTheme.tileTeal
                 title: modelData
                 subtitle: Models.Canvas.browserDone[modelData] ?? ""
 
@@ -142,7 +142,7 @@ ColumnLayout {
 
         ListRow {
             iconName: "key"
-            tint: "#d9a441"
+            tint: KodosiTheme.tileAmber
             title: qsTr("Copied sign-ins")
             subtitle: Models.Canvas.browserSites > 0 ? qsTr("For %n sites", "", Models.Canvas.browserSites) : qsTr("None")
 
@@ -159,7 +159,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "trash"
-            tint: "#cf6a62"
+            tint: KodosiTheme.tileRed
             title: qsTr("Browsing data")
             subtitle: Models.Canvas.browserDone["clear"] ?? qsTr("Sign-ins and site data of your private sessions")
 

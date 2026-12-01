@@ -149,7 +149,7 @@ struct AgentLauncher: View {
                 Spacer(minLength: 8)
                 place
                 if let close {
-                    IconButton(title: "Close", symbol: "xmark", identifier: "launcher.close", size: 26, action: close)
+                    IconButton(title: "Close", symbol: .close, identifier: "launcher.close", size: 26, action: close)
                         .padding(.bottom, 6)
                 }
             }
@@ -227,7 +227,7 @@ struct AgentLauncher: View {
                 open: menu == .folder, identifier: "launcher.folder",
                 label: String(localized: "Folder"), help: directory.map { places?.shown($0) ?? $0 },
             ) {
-                Image(systemName: "folder.fill").font(scaled: 10, weight: .semibold).foregroundStyle(TileTint.teal)
+                Image(icon: .folder.fill).font(scaled: 10, weight: .semibold).foregroundStyle(TileTint.teal)
             } action: {
                 toggle(.folder)
             }
@@ -244,7 +244,7 @@ struct AgentLauncher: View {
                 title: directory.map(folderName) ?? "~", open: menu == .folder, identifier: "launcher.folder",
                 label: String(localized: "Folder"), help: directory.map(tilde),
             ) {
-                Image(systemName: "folder.fill").font(scaled: 10, weight: .semibold).foregroundStyle(TileTint.teal)
+                Image(icon: .folder.fill).font(scaled: 10, weight: .semibold).foregroundStyle(TileTint.teal)
             } action: {
                 toggle(.folder)
             }
@@ -354,7 +354,7 @@ struct AgentLauncher: View {
             Button(action: start) {
                 HStack(spacing: 8) {
                     Text(startTitle)
-                    Image(systemName: "return").font(scaled: 11, weight: .bold).opacity(0.6)
+                    Image(icon: .return).font(scaled: 11, weight: .bold).opacity(0.6)
                 }
                 .shimmer(starting)
             }
@@ -374,7 +374,7 @@ struct AgentLauncher: View {
             }
             if computer == nil {
                 IconButton(
-                    title: "Resume a conversation", symbol: "clock.arrow.circlepath", identifier: "launcher.resume", size: 32,
+                    title: "Resume a conversation", symbol: .history, identifier: "launcher.resume", size: 32,
                 ) {
                     deps.workbench.launcher = nil
                     deps.workbench.showsHistory = true
@@ -490,7 +490,7 @@ private extension AgentLauncher {
             quiet: permissions == info.defaultPermissions && output == info.defaultOutput && !chat,
             open: menu == .modes, identifier: "launcher.modes", label: String(localized: "More"), help: chosen,
         ) {
-            Image(systemName: "ellipsis").font(scaled: 9.5, weight: .bold)
+            Image(icon: .more).font(scaled: 9.5, weight: .bold)
                 .foregroundStyle(permissions == .unrestricted ? theme.colors.caution : info.kind.tint)
         } action: {
             toggle(.modes)
@@ -510,7 +510,7 @@ private extension AgentLauncher {
             quiet: named == nil, loading: plan.models == nil && launcher.loadingModels.contains(info.agent),
             open: menu == .model, identifier: "launcher.model", label: String(localized: "Model and effort"),
         ) {
-            Image(systemName: "sparkle").font(scaled: 9, weight: .bold).foregroundStyle(info.kind.tint)
+            Image(icon: .agent).font(scaled: 9, weight: .bold).foregroundStyle(info.kind.tint)
         } accessory: {
             if let level {
                 EffortBars(level: level, count: plan.efforts.count, height: 10)
@@ -521,7 +521,7 @@ private extension AgentLauncher {
                     .transition(AnyTransition.pop)
             }
             if plan.fast {
-                Image(systemName: "bolt.fill").font(scaled: 9, weight: .bold).foregroundStyle(info.kind.tint)
+                Image(icon: .bolt.fill).font(scaled: 9, weight: .bold).foregroundStyle(info.kind.tint)
                     .transition(AnyTransition.pop)
             }
         } action: {

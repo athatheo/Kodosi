@@ -3,10 +3,10 @@ import SwiftUI
 public struct SegmentOption<Value: Hashable>: Identifiable {
     public let value: Value
     public let title: String
-    public var symbol: String?
+    public var symbol: KodosiIcon?
     public var count: Int?
 
-    public init(value: Value, title: String, symbol: String? = nil, count: Int? = nil) {
+    public init(value: Value, title: String, symbol: KodosiIcon? = nil, count: Int? = nil) {
         self.value = value
         self.title = title
         self.symbol = symbol
@@ -93,9 +93,9 @@ public struct SegmentedPill<Value: Hashable>: View {
                 HStack(spacing: 6) {
                     if let symbol = option.symbol {
                         if symbolic {
-                            Image(systemName: symbol).font(.system(size: compact ? 11 : 12, weight: .semibold))
+                            Image(icon: symbol).font(.system(size: compact ? 11 : 12, weight: .semibold))
                         } else {
-                            Image(systemName: symbol).font(scaled: compact ? 11 : 12, weight: .semibold)
+                            Image(icon: symbol).font(scaled: compact ? 11 : 12, weight: .semibold)
                         }
                     }
                     if !symbolic {
@@ -168,14 +168,14 @@ public struct SegmentedPill<Value: Hashable>: View {
 public struct DockItem: Identifiable, Sendable {
     public let id: Int
     public let title: String
-    public let symbol: String
+    public let symbol: KodosiIcon
     public var count = 0
     public var progress: Double?
     public var fresh = false
     public var key: String?
 
     public init(
-        id: Int, title: String, symbol: String, count: Int = 0, progress: Double? = nil, fresh: Bool = false, key: String? = nil,
+        id: Int, title: String, symbol: KodosiIcon, count: Int = 0, progress: Double? = nil, fresh: Bool = false, key: String? = nil,
     ) {
         self.id = id
         self.title = title
@@ -265,7 +265,7 @@ public struct SectionDock: View {
         if let progress = item.progress {
             ProgressRing(value: progress, size: 14, lineWidth: 2.4)
         } else {
-            Image(systemName: item.symbol).font(scaled: 12, weight: .semibold)
+            Image(icon: item.symbol).font(scaled: 12, weight: .semibold)
                 .foregroundStyle(selected ? theme.colors.accentStrong : theme.colors.inkMuted)
         }
     }
@@ -333,10 +333,10 @@ public struct Tag: View {
 
     @Environment(\.theme) private var theme
     public let text: String
-    public var symbol: String?
+    public var symbol: KodosiIcon?
     public var tone: Tone = .neutral
 
-    public init(text: String, symbol: String? = nil, tone: Tone = .neutral) {
+    public init(text: String, symbol: KodosiIcon? = nil, tone: Tone = .neutral) {
         self.text = text
         self.symbol = symbol
         self.tone = tone
@@ -345,7 +345,7 @@ public struct Tag: View {
     public var body: some View {
         HStack(spacing: 4) {
             if let symbol {
-                Image(systemName: symbol).imageScale(.small).fontWeight(.bold)
+                Image(icon: symbol).imageScale(.small).fontWeight(.bold)
             }
             Text(text).lineLimit(1)
         }

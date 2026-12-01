@@ -81,7 +81,7 @@ ColumnLayout {
             anchors.rightMargin: 6
             spacing: 10
 
-            KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "people"; color: KodosiTheme.accentStrong }
+            KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "friends"; color: KodosiTheme.accentStrong }
             PlainLabel {
                 Layout.fillWidth: true
                 text: root.choices.github === "missing" ? qsTr("Install GitHub CLI to see your repositories") : qsTr("Connect GitHub to see your repositories")
@@ -132,7 +132,7 @@ ColumnLayout {
                 IconTile {
                     Layout.leftMargin: 8
                     iconName: row.modelData.address ? "link" : row.modelData.folder ? "folder" : "repository"
-                    tint: row.modelData.address ? "#5b82c9" : row.modelData.folder ? "#4f9bb0" : "#8c7bd1"
+                    tint: row.modelData.address ? KodosiTheme.tileBlue : row.modelData.folder ? KodosiTheme.tileTeal : KodosiTheme.tilePurple
                     size: 24
                 }
                 ColumnLayout {

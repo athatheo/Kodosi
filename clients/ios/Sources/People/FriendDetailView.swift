@@ -19,7 +19,7 @@ struct FriendDetailView: View {
                 FriendDetailList(friend: friend)
             } else {
                 EmptyState(title: "Not a friend anymore") {
-                    IconTile(symbol: "person.crop.circle.badge.xmark", tint: TileTint.graphite, size: 52)
+                    IconTile(symbol: .personRemove, tint: TileTint.graphite, size: 52)
                 } actions: {
                     EmptyView()
                 }
@@ -47,8 +47,8 @@ private struct FriendDetailList: View {
         model.people
     }
 
-    private var terminals: [RuntimeSession] {
-        model.terminals.sessions.filter { $0.ownerUserId == friend.userId && !$0.hidden }
+    private var shared: [RuntimeSession] {
+        model.sessions.entries.filter { $0.ownerUserId == friend.userId && !$0.hidden }
     }
 
     private var projects: [ProjectEntry] {
@@ -68,23 +68,23 @@ private struct FriendDetailList: View {
                     if friend.isVerified {
                         ListRow(String(localized: "Verified"),
                                 subtitle: String(localized: "The invite that \(friend.personName) sent you matches this identity."),
-                                symbol: "checkmark.seal.fill", tint: TileTint.green)
+                                symbol: .verified.fill, tint: TileTint.green)
                             .transition(.opacity)
                     } else {
                         VerifyForm(friend: friend)
                     }
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    ListHeader(title: "Shared with you", count: terminals.count)
+                    ListHeader(title: "Shared with you", count: shared.count)
                         .padding(.leading, 4)
-                    if terminals.isEmpty {
+                    if shared.isEmpty {
                         Text("Nothing shared with you yet")
                             .appTextStyle(.footnote)
                             .foregroundStyle(theme.colors.inkFaint)
                             .padding(.leading, 4)
                     }
-                    ForEach(terminals) { session in
-                        SessionListCard(session: session, sign: model.terminals.sign(of: session), viewers: model.viewers(of: session),
+                    ForEach(shared) { session in
+                        SessionListCard(session: session, sign: model.sessions.sign(of: session), viewers: model.viewers(of: session),
                                         showsOwner: false)
                         {
                             openRoute(SessionRoute(sessionId: session.id))
@@ -109,20 +109,20 @@ private struct FriendDetailList: View {
                 }
                 ListGroup {
                     Button { confirmingRemoval = true } label: {
-                        ListRow(String(localized: "Remove friend"), symbol: "person.badge.minus", tint: TileTint.red,
+                        ListRow(String(localized: "Remove friend"), symbol: .personRemove, tint: TileTint.red,
                                 titleColor: theme.colors.danger)
                     }
                     .buttonStyle(ListRowButtonStyle())
                     .disabled(people.isBusy(friend.handle))
                     .accessibilityIdentifier("people.detail.remove")
                     Button { blocking = true } label: {
-                        ListRow(String(localized: "Block"), symbol: "hand.raised", tint: TileTint.red, titleColor: theme.colors.danger)
+                        ListRow(String(localized: "Block"), symbol: .block, tint: TileTint.red, titleColor: theme.colors.danger)
                     }
                     .buttonStyle(ListRowButtonStyle())
                     .disabled(people.isBusy(friend.handle))
                     .accessibilityIdentifier("people.detail.block")
                     Button { reporting = true } label: {
-                        ListRow(String(localized: "Report"), symbol: "flag", tint: TileTint.red, titleColor: theme.colors.danger)
+                        ListRow(String(localized: "Report"), symbol: .flag, tint: TileTint.red, titleColor: theme.colors.danger)
                     }
                     .buttonStyle(ListRowButtonStyle())
                     .disabled(people.isBusy(friend.handle))
@@ -149,7 +149,7 @@ private struct FriendDetailList: View {
             .sharedBackgroundVisibility(.hidden)
         }
         .animation(theme.motion.spring, value: friend)
-        .animation(theme.motion.spring, value: terminals.map(\.id))
+        .animation(theme.motion.spring, value: shared.map(\.id))
         .sensoryFeedback(.success, trigger: friend.isVerified) { _, verified in verified }
     }
 }
@@ -194,9 +194,9 @@ private struct FriendHero: View {
     @ContentBuilder
     private var statusTag: some View {
         if friend.identityChanged {
-            Tag(text: String(localized: "New identity"), symbol: "exclamationmark", tone: .caution)
+            Tag(text: String(localized: "New identity"), symbol: .exclaim, tone: .caution)
         } else if friend.isVerified {
-            Tag(text: String(localized: "Verified"), symbol: "checkmark", tone: .ready)
+            Tag(text: String(localized: "Verified"), symbol: .check, tone: .ready)
         } else {
             Tag(text: String(localized: "Not verified"))
         }
@@ -211,7 +211,7 @@ private struct IdentityChangedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                IconTile(symbol: "exclamationmark.triangle.fill", tint: theme.colors.caution, size: 30)
+                IconTile(symbol: .warning.fill, tint: theme.colors.caution, size: 30)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("New identity")
                         .appTextStyle(.headline)
@@ -305,7 +305,7 @@ private struct CopyUsernameButton: View {
     let handle: String
 
     var body: some View {
-        IconButton(title: copied ? "Copied" : "Copy username", symbol: copied ? "checkmark" : "doc.on.doc",
+        IconButton(title: copied ? "Copied" : "Copy username", symbol: copied ? .check : .copy,
                    identifier: "people.detail.copyUsername", size: 32, active: copied)
         {
             UIPasteboard.general.string = handle

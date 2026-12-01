@@ -29,6 +29,5 @@ Item {
         height: width
         name: root.iconName
         color: "#ffffff"
-        strokeWidth: 2
     }
 }

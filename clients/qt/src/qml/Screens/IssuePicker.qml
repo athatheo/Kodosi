@@ -124,7 +124,7 @@ ColumnLayout {
                     Layout.rightMargin: 8
                     Layout.preferredWidth: KodosiTheme.scaled(12)
                     Layout.preferredHeight: KodosiTheme.scaled(12)
-                    name: row.imported ? "check" : "plus"
+                    name: row.imported ? "check" : "add"
                     color: row.imported ? KodosiTheme.ready : KodosiTheme.inkMuted
                 }
             }

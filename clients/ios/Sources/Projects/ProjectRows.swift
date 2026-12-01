@@ -10,7 +10,7 @@ struct ProjectListCard: View {
 
     var body: some View {
         let projects = model.projects
-        let sessions = model.terminals.sessions.filter { $0.projectId == project.id }
+        let sessions = model.sessions.entries.filter { $0.projectId == project.id }
         let last = projects.snapshots[project.id]?.messages.last
         ProjectCard(project: project, sessions: sessions, yours: projects.isOwner(of: project.id), open: open) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -63,11 +63,11 @@ struct ProjectInvitationRow: View {
         }
         .disabled(answering != nil)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button { answer(true) } label: { Label("Join", systemImage: "checkmark") }
+            Button { answer(true) } label: { Label("Join", icon: .check) }
                 .tint(theme.colors.accent)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button { answer(false) } label: { Label("Not now", systemImage: "xmark") }
+            Button { answer(false) } label: { Label("Not now", icon: .close) }
                 .tint(TileTint.graphite)
         }
         .sensoryFeedback(.success, trigger: accepted)

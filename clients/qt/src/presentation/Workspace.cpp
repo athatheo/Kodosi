@@ -53,6 +53,7 @@ Workspace::Workspace(CommandDispatcher& commands, SessionCatalogModel& sessions,
 {
     connect(&sessions, &SessionCatalogModel::visibleChanged, this, &Workspace::reportVisible);
     connect(&desktop, &DesktopStateModel::watchingChanged, this, &Workspace::reportVisible);
+    connect(&desktop, &DesktopStateModel::onScreenChanged, this, &Workspace::reportVisible);
 }
 
 bool Workspace::validName(const QString& name)
@@ -121,12 +122,13 @@ void Workspace::notifyBusy()
 
 void Workspace::reportVisible()
 {
-    const auto visible = std::pair { m_sessions.visible(), m_desktop.watching() };
+    const auto visible = std::tuple { m_sessions.visible(), m_desktop.watching(), m_desktop.onScreen() };
     if (!m_hostReady || m_reportedVisible == visible)
         return;
+    const auto& [sessionIds, watching, onScreen] = visible;
     if (sendUntracked(QStringLiteral("session.visible"),
-            { { QStringLiteral("sessionIds"), QJsonArray::fromStringList(visible.first) },
-                { QStringLiteral("watching"), visible.second } }))
+            { { QStringLiteral("sessionIds"), QJsonArray::fromStringList(sessionIds) },
+                { QStringLiteral("watching"), watching }, { QStringLiteral("onScreen"), onScreen } }))
         m_reportedVisible = visible;
 }
 
@@ -279,6 +281,7 @@ void Workspace::abandonPending(const QString& message)
         apply(lostAnswer(QStringLiteral("repositories.list"), {}, message), epoch);
     for (const auto& [id, pending] : QHash(m_dosi.m_pending).asKeyValueRange())
         apply(lostAnswer(pending.operation, id, message), epoch);
+    m_sessions.forgetArrangement();
     notifyBusy();
 }
 
@@ -463,7 +466,7 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     }
     if (type == QStringLiteral("project.show")) {
         if (const auto id = event.value(QStringLiteral("projectId")).toString(); !id.isEmpty()) {
-            m_desktop.bringToFront();
+            m_desktop.answerShowRequest();
             m_desktop.setActiveView(DesktopStateModel::Projects);
             m_projects.open(id);
         }
@@ -589,6 +592,9 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
         }
         return;
     }
+    if ((type == QStringLiteral("session.result") || type == QStringLiteral("session.error"))
+        && event.value(QStringLiteral("operation")).toString() == QStringLiteral("session.arrange"))
+        m_sessions.answered(event.value(QStringLiteral("requestId")).toString(), type == QStringLiteral("session.error"));
     if (type == QStringLiteral("session.result") || type == QStringLiteral("project.result")) {
         receiveResult(type, event);
         return;
@@ -602,7 +608,8 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     }
     if (type == QStringLiteral("provider.error") || type == QStringLiteral("folders.error")
         || type.startsWith(QStringLiteral("canvas.")) || type.startsWith(QStringLiteral("browser."))
-        || type.startsWith(QStringLiteral("document.")) || !type.endsWith(QStringLiteral(".error")))
+        || type.startsWith(QStringLiteral("document.")) || type.startsWith(QStringLiteral("chat."))
+        || !type.endsWith(QStringLiteral(".error")))
         return;
     const auto id = event.value(QStringLiteral("requestId")).toString();
     if (type == QStringLiteral("project.error")

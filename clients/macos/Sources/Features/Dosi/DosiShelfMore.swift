@@ -20,7 +20,7 @@ private struct DosiMoreChip<List: View>: View {
         Button { open.toggle() } label: {
             HStack(spacing: 4) {
                 Text(verbatim: "\(count)").font(scaled: DosiShelfFit.nameSize, weight: .semibold).monospacedDigit()
-                Image(systemName: "chevron.down").font(scaled: 8, weight: .bold)
+                Image(icon: .chevronDown).font(scaled: 8, weight: .bold)
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
             .foregroundStyle(needs ? theme.colors.accentStrong : open || hovered ? theme.colors.ink : theme.colors.inkMuted)
@@ -129,7 +129,7 @@ struct DosiMoreSessions: View {
         .background {
             ZStack {
                 ForEach(sessions) { session in
-                    Color.clear.frame(width: 20, height: 20).fold(.terminal(session.id), at: .slot, tucked: true)
+                    Color.clear.frame(width: 20, height: 20).fold(.session(session.id), at: .slot, tucked: true)
                 }
             }
         }

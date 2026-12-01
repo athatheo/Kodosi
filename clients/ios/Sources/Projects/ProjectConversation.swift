@@ -16,7 +16,7 @@ struct ProjectConversation: View {
     private var targets: [ProjectMention] {
         ProjectMentions.targets(
             members: projects.details[projectId]?.members ?? [],
-            sessions: model.terminals.sessions.filter { $0.projectId == projectId },
+            sessions: model.sessions.entries.filter { $0.projectId == projectId },
             userId: projects.userId,
         )
     }
@@ -126,16 +126,16 @@ struct ProjectConversation: View {
         var steps: [ProjectWelcome.Step] = []
         if projects.isOwner(of: projectId) {
             steps.append(ProjectWelcome.Step(
-                title: "Invite people", symbol: "person.badge.plus", tint: TileTint.blue,
+                title: "Invite people", symbol: .personAdd, tint: TileTint.blue,
                 done: (projects.details[projectId]?.members.count ?? 0) > 1,
             ) { screen.showsInfo = true })
         }
         steps.append(ProjectWelcome.Step(
-            title: "Add a session", symbol: "apple.terminal", tint: TileTint.graphite,
-            done: model.terminals.sessions.contains { $0.projectId == projectId },
-        ) { show(.terminals, in: screen) })
+            title: "Add a session", symbol: .terminal, tint: TileTint.graphite,
+            done: model.sessions.entries.contains { $0.projectId == projectId },
+        ) { show(.sessions, in: screen) })
         steps.append(ProjectWelcome.Step(
-            title: "Put up a task", symbol: "checklist", tint: TileTint.orange,
+            title: "Put up a task", symbol: .tasks, tint: TileTint.orange,
             done: !(projects.snapshots[projectId]?.tasks.isEmpty ?? true),
         ) { show(.tasks, in: screen) })
         return ProjectWelcome(name: projects.project(projectId)?.name ?? "", key: projectId, steps: steps)

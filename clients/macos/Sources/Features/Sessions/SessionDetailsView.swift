@@ -36,7 +36,7 @@ struct SessionDetailsView: View {
                     Text((current ?? session).agent.label).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                 }
                 Spacer()
-                IconButton(title: "Close", symbol: "xmark", identifier: "panel.sessionDetails.close") { dismiss() }
+                IconButton(title: "Close", symbol: .close, identifier: "panel.sessionDetails.close") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
             if let current {
@@ -47,11 +47,11 @@ struct SessionDetailsView: View {
                         ListRow(label, subtitle: current.runsAsRoot ? String(localized: "As root") : nil,
                                 symbol: PlaceGlyph.symbol(for: place.kind), tint: TileTint.graphite)
                     } else if current.runsAsRoot {
-                        ListRow(String(localized: "Runs as root"), symbol: "number", tint: TileTint.amber)
+                        ListRow(String(localized: "Runs as root"), symbol: .hash, tint: TileTint.amber)
                     }
                     if let path = current.workingDir {
                         ListRow(HostPath.folderName(path), subtitle: path, monoSubtitle: true,
-                                symbol: "folder.fill", tint: TileTint.amber)
+                                symbol: .folder.fill, tint: TileTint.amber)
                         {
                             if let directory = current.localDirectory {
                                 Button("Open") { do { try NativeFiles.open(directory) } catch { self.error = error.localizedDescription } }
@@ -100,18 +100,20 @@ struct SessionDetailsView: View {
     @ContentBuilder
     private func access(_ current: RuntimeSession) -> some View {
         if deps.account.userId == nil {
-            ListRow(String(localized: "Only on this Mac"), subtitle: String(localized: "Sign in to share it"), symbol: "lock.fill", tint: TileTint.graphite)
+            ListRow(String(localized: "Only on this Mac"),
+                    subtitle: deps.account.signingIn ? String(localized: "Signing in…") : String(localized: "Sign in to share it"),
+                    symbol: .lock.fill, tint: TileTint.graphite)
         } else if !deps.account.localDeviceEnrolled {
             ListRow(String(localized: "Only on this Mac"), subtitle: String(localized: "Trust this Mac to share it"),
-                    symbol: "lock.fill", tint: TileTint.graphite)
+                    symbol: .lock.fill, tint: TileTint.graphite)
         } else if !current.isOwner {
             ListRow(String(localized: "Shared by \(current.ownerName ?? current.hostLabel)"),
-                    subtitle: current.projectName.map { String(localized: "In \($0)") }, symbol: "person.2.fill", tint: TileTint.blue)
+                    subtitle: current.projectName.map { String(localized: "In \($0)") }, symbol: .friends.fill, tint: TileTint.blue)
         } else {
             let names = current.sharedWith.map(deps.personName)
             let title = current.projectName.map { String(localized: "Shared with project \($0)") }
                 ?? (names.isEmpty ? String(localized: "Only you and your devices") : names.joined(separator: ", "))
-            ListRow(title, subtitle: String(localized: "Encrypted end to end"), symbol: "person.2.fill", tint: TileTint.blue) {
+            ListRow(title, subtitle: String(localized: "Encrypted end to end"), symbol: .friends.fill, tint: TileTint.blue) {
                 Button("Share…") { sharing = true }
                     .buttonStyle(.kodosi(.tinted, size: .small))
                     .kodosiPopover(isPresented: $sharing) { SessionSharingPopover(session: current) }

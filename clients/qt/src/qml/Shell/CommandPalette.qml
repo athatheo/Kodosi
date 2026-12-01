@@ -39,14 +39,14 @@ KPopover {
     function actions(): var {
         const group = qsTr("Actions")
         const list = [
-            { id: "action.terminal", group: group, title: qsTr("New session"), kind: "action", icon: "plus", tint: "#d98a5f" },
-            { id: "action.quickTerminal", group: group, title: qsTr("Quick terminal"), kind: "action", icon: "terminal", tint: "#d98a5f" },
-            { id: "action.resume", group: group, title: qsTr("Resume a conversation"), kind: "action", icon: "history", tint: "#d9a441" }
+            { id: "action.terminal", group: group, title: qsTr("New session"), kind: "action", icon: "add", tint: KodosiTheme.tileOrange },
+            { id: "action.quickTerminal", group: group, title: qsTr("Quick terminal"), kind: "action", icon: "terminal", tint: KodosiTheme.tileOrange },
+            { id: "action.resume", group: group, title: qsTr("Resume a conversation"), kind: "action", icon: "history", tint: KodosiTheme.tileAmber }
         ]
         if (Models.Account.signedIn && Models.Devices.localDeviceEnrolled)
-            list.push({ id: "action.project", group: group, title: qsTr("New project"), kind: "action", icon: "grid", tint: "#8c7bd1" })
-        list.push({ id: "action.people", group: group, title: qsTr("Friends"), kind: "action", icon: "people", tint: "#5b82c9" })
-        list.push({ id: "action.settings", group: group, title: qsTr("Settings"), kind: "action", icon: "gear", tint: "#6b6560" })
+            list.push({ id: "action.project", group: group, title: qsTr("New project"), kind: "action", icon: "projects", tint: KodosiTheme.tilePurple })
+        list.push({ id: "action.people", group: group, title: qsTr("Friends"), kind: "action", icon: "friends", tint: KodosiTheme.tileBlue })
+        list.push({ id: "action.settings", group: group, title: qsTr("Settings"), kind: "action", icon: "settings", tint: KodosiTheme.tileGraphite })
         return list
     }
     function run(item: var): void {
@@ -94,7 +94,7 @@ KPopover {
     exit: null
 
     Overlay.modal: Rectangle {
-        color: KodosiTheme.alpha(KodosiTheme.shadow, KodosiTheme.isDark ? 0.55 : 0.22)
+        color: KodosiTheme.dim
     }
 
     onOpened: {
@@ -224,27 +224,19 @@ KPopover {
                         font.pixelSize: KodosiTheme.fontFootnote
                         elide: Text.ElideRight
                     }
-                    Keycap { Layout.rightMargin: 8; visible: entry.highlighted; text: "⏎" }
+                    Keycap { Layout.rightMargin: 8; visible: entry.highlighted; glyph: "return" }
                 }
                 background: Item {
-                    Raised {
+                    SelectionPill {
                         anchors.fill: parent
                         radius: KodosiTheme.radiusMd
+                        fill: KodosiTheme.raised
                         visible: entry.highlighted
                     }
                     Rectangle {
                         anchors.fill: parent
                         radius: KodosiTheme.radiusMd
                         color: KodosiTheme.alpha(KodosiTheme.ink, !entry.highlighted && entry.hovered ? 0.05 : 0)
-                    }
-                    Rectangle {
-                        x: -1.5
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3
-                        height: 14
-                        radius: 1.5
-                        visible: entry.highlighted
-                        color: KodosiTheme.accent
                     }
                 }
 
@@ -257,6 +249,7 @@ KPopover {
         id: cap
 
         property string text: ""
+        property string glyph: ""
 
         implicitWidth: Math.max(20, label.implicitWidth + 12)
         implicitHeight: 18
@@ -273,6 +266,13 @@ KPopover {
             text: cap.text
             color: KodosiTheme.inkMuted
             font.pixelSize: KodosiTheme.fontCaption2
+        }
+        KIcon {
+            anchors.centerIn: parent
+            width: KodosiTheme.scaled(11)
+            height: KodosiTheme.scaled(11)
+            visible: cap.glyph.length > 0
+            name: cap.glyph
         }
     }
 }

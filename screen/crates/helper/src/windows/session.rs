@@ -10,7 +10,7 @@ use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;
 use screen::link::{self, Access, Away, FromHelper, Message, Source, Sources, ToHelper, VERSION};
-use stream::viewer::{Input, KeyAction, MouseAction};
+use stream::viewer::Input;
 use stream_encode::{Encoder, Settings};
 use tokio::{io::AsyncWriteExt as _, sync::mpsc};
 
@@ -23,6 +23,7 @@ use super::{
     power::{self, Power},
     sources::{self, Screen},
 };
+use crate::common::lets_go;
 
 /// Messages on their way to the host: frames, the pointer and what the helper says.
 pub(super) const MESSAGES: usize = 64;
@@ -391,18 +392,4 @@ impl Session {
     async fn tell(&self, message: FromHelper) {
         drop(self.say.send(link::json(&message)).await);
     }
-}
-
-/// Letting go of what a viewer holds goes through even while the person at the computer uses it.
-const fn lets_go(input: &Input) -> bool {
-    matches!(
-        input,
-        Input::Mouse {
-            action: MouseAction::Release,
-            ..
-        } | Input::Key {
-            action: KeyAction::Up,
-            ..
-        }
-    )
 }

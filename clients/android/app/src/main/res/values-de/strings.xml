@@ -26,6 +26,8 @@
     <string name="feature_answer_title">Antworte, wenn sie fragen</string>
     <string name="feature_follow_detail">Live-Sessions von jedem Computer, den du nutzt.</string>
     <string name="feature_follow_title">Behalte deine Agents im Blick</string>
+    <string name="feature_projects_detail">Redet, teilt Sessions und verwaltet Aufgaben mit eurem Team.</string>
+    <string name="feature_projects_title">In Projekten arbeiten</string>
     <string name="host_offline">%1$s ist offline</string>
     <string name="key_control">Control</string>
     <string name="key_down">Pfeil nach unten</string>
@@ -98,6 +100,10 @@
     <string name="my_notes">Meine Notizen</string>
     <string name="my_machines">Meine Rechner</string>
     <string name="next_to_sessions">Neben Sessions</string>
+    <string name="bar_no_place">Ohne</string>
+    <string name="bar_key">Taste %1$d</string>
+    <string name="bar_last_key">Letzte Taste</string>
+    <string name="show_places">Bereiche zeigen</string>
     <string name="new_session">Neue Session</string>
     <string name="new_project">Neues Projekt</string>
     <string name="new_task">Neue Aufgabe</string>
@@ -116,7 +122,6 @@
     <string name="refresh">Aktualisieren</string>
     <string name="more">Mehr</string>
     <string name="create">Erstellen</string>
-    <string name="conversation">Unterhaltung</string>
     <string name="tasks">Aufgaben</string>
     <string name="repositories">Repositorys</string>
     <string name="project_info">Projektinformationen</string>
@@ -132,7 +137,7 @@
     <string name="leave_project_message">Du brauchst eine Einladung, um diesem Projekt erneut beizutreten.</string>
     <string name="project_unavailable">Dieses Projekt ist nicht mehr verfügbar.</string>
     <string name="projects_empty_title">Deine Projekte</string>
-    <string name="projects_empty_message">Unterhaltung, Aufgaben und Sessions an einem Ort.</string>
+    <string name="projects_empty_message">Chat, Aufgaben und Sessions an einem Ort.</string>
     <string name="projects_truncated">Es gibt weitere Projekte. Aktualisiere die Ansicht, um die neuesten zu sehen.</string>
     <string name="invitations">Einladungen</string>
     <string name="accept">Annehmen…</string>
@@ -291,7 +296,7 @@
     <string name="context_window_costs_more">Kostet mit diesem Modell mehr.</string>
     <string name="first_prompt">Erster Prompt</string>
     <string name="type_task">Aufgabe eingeben</string>
-    <string name="open_session">Terminal öffnen</string>
+    <string name="open_terminal">Terminal öffnen</string>
     <string name="start_agent">%1$s starten</string>
     <string name="no_computer">Öffne Kodosi auf einem Computer</string>
     <string name="no_computer_message">Deine Sessions laufen dort. Dieses Gerät verfolgt und steuert sie.</string>
@@ -398,6 +403,8 @@
     <string name="close_session_message">Dies beendet die Session und ihre Programme für alle.</string>
     <string name="hide_session">Bis zur nächsten Verbindung ausblenden</string>
     <string name="leave_session">Session verlassen</string>
+    <string name="mark_unread">Als ungelesen markieren</string>
+    <string name="mark_read">Als gelesen markieren</string>
     <string name="paste">Einfügen</string>
     <string name="select_text">Text auswählen</string>
     <string name="read_aloud">Vorlesen</string>
@@ -632,8 +639,11 @@
     <string name="chat_reads_after_turn">%1$s liest das, wenn es mit seiner Antwort fertig ist.</string>
     <string name="chat_add_picture">Bild hinzufügen</string>
     <string name="chat_picture">Bild</string>
-    <string name="chat_picture_unreadable">Kodosi kann dieses Bild nicht lesen.</string>
-    <string name="chat_pictures_too_many">Eine Nachricht nimmt bis zu 8 Bilder mit zusammen 32 MB.</string>
+    <string name="picture_unreadable">Kodosi kann dieses Bild nicht lesen.</string>
+    <plurals name="chat_pictures_too_many">
+        <item quantity="one">Eine Nachricht nimmt bis zu %1$d Bild mit zusammen %2$d MB.</item>
+        <item quantity="other">Eine Nachricht nimmt bis zu %1$d Bilder mit zusammen %2$d MB.</item>
+    </plurals>
     <string name="chat_waiting_for">Wartet auf %1$s</string>
     <string name="chat_needs_terminal_view">Befehl braucht die Terminalansicht</string>
     <string name="chat_find_setting">Einstellung suchen</string>

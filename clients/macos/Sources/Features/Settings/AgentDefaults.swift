@@ -27,7 +27,7 @@ struct AgentDefaults: View {
             }
             if info.fast {
                 SwitchRow(
-                    String(localized: "Fast mode"), subtitle: String(localized: "Answers faster and costs more."), symbol: "bolt",
+                    String(localized: "Fast mode"), subtitle: String(localized: "Answers faster and costs more."), symbol: .bolt,
                     tint: info.kind.tint, isOn: Binding(get: { plan.fast }, set: { fast in choosePick { $0.fast = fast } }),
                 )
                 .accessibilityIdentifier("settings.agents.fast")
@@ -90,7 +90,7 @@ struct AgentDefaults: View {
         let title = plan.model?.label ?? plan.modelId ?? String(localized: "Default")
         let level = plan.efforts.firstIndex { $0.id == plan.effortId }
         let context = plan.context
-        return ListRow(String(localized: "Model"), symbol: "sparkle", tint: info.kind.tint) {
+        return ListRow(String(localized: "Model"), symbol: .agent, tint: info.kind.tint) {
             ChoiceButton(
                 title: title,
                 value: [title, level.map { plan.efforts[$0].label }, context?.label].compactMap(\.self).joined(separator: ", "),
@@ -181,7 +181,7 @@ private struct ChoiceButton<Content: View>: View {
                 if let note {
                     Text(verbatim: note).foregroundStyle(theme.colors.inkMuted).transition(AnyTransition.pop)
                 }
-                Image(systemName: "chevron.up.chevron.down").font(scaled: 9, weight: .bold).foregroundStyle(theme.colors.inkFaint)
+                Image(icon: .chevrons).font(scaled: 9, weight: .bold).foregroundStyle(theme.colors.inkFaint)
             }
         }
         .buttonStyle(.kodosi(.secondary))
@@ -197,7 +197,7 @@ private struct ModeSetting<Value: Hashable>: View {
     @Environment(\.theme) private var theme
     let title: String
     let detail: String
-    let symbol: String
+    let symbol: KodosiIcon
     let tint: Color
     let options: [SegmentOption<Value>]
     let current: Value

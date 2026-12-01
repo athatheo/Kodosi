@@ -60,7 +60,7 @@ struct ChatCommandList: View {
                 Text(verbatim: "/\(command.name)").appTextStyle(.mono).foregroundStyle(theme.colors.ink)
                     .lineLimit(1).fixedSize()
                 if command.terminal {
-                    Tag(text: String(localized: "Command needs terminal view", bundle: .module), symbol: "apple.terminal", tone: .accent)
+                    Tag(text: String(localized: "Command needs terminal view", bundle: .module), symbol: .terminal, tone: .accent)
                         .accessibilityHint(Text(verbatim: command.description))
                 } else {
                     Text(verbatim: command.description).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
@@ -96,7 +96,7 @@ struct ChatUsage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let context = facts.context {
-                let percent = Int((context.used * 100).rounded())
+                let percent = context.used
                 line {
                     UsageRing(used: percent, level: context.level, lineWidth: 2.5).frame(width: 20, height: 20)
                 } title: {
@@ -119,9 +119,9 @@ struct ChatUsage: View {
             if let credits = facts.credits {
                 line {
                     if let share = credits.share {
-                        UsageRing(used: Int((share * 100).rounded()), level: UsageLevel(share: share), lineWidth: 2.5).frame(width: 20, height: 20)
+                        UsageRing(used: share, level: credits.level, lineWidth: 2.5).frame(width: 20, height: 20)
                     } else {
-                        Image(systemName: "sparkles").font(scaled: 18, weight: .regular)
+                        Image(icon: .cost).font(scaled: 18, weight: .regular)
                             .foregroundStyle(theme.colors.inkMuted).frame(width: 22)
                     }
                 } title: {
@@ -136,7 +136,7 @@ struct ChatUsage: View {
             }
             if let cost = facts.cost, cost > 0 {
                 line {
-                    Image(systemName: "dollarsign.circle").font(scaled: 18, weight: .regular)
+                    Image(icon: .cost).font(scaled: 18, weight: .regular)
                         .foregroundStyle(theme.colors.inkMuted).frame(width: 22)
                 } title: {
                     Text("This conversation", bundle: .module)
@@ -169,7 +169,7 @@ struct ChatUsage: View {
 }
 
 #if os(iOS)
-    extension View {
+    public extension View {
         /// What a fact of the composer opens on an iPhone or iPad: a solid sheet with its title and a
         /// key that closes it.
         func factSheet(
@@ -203,7 +203,7 @@ struct ChatUsage: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            IconButton(title: "Done", bundle: .module, symbol: "xmark", identifier: "\(identifier).done", size: 32) {
+                            IconButton(title: "Done", bundle: .module, symbol: .close, identifier: "\(identifier).done", size: 32) {
                                 dismiss()
                             }
                         }

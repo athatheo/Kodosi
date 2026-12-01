@@ -104,9 +104,15 @@ que esto necesita, así que los programas de tus terminales no los obtienen. En 
 autoriza a Kodosi a compartir la pantalla mediante su portal de pantalla compartida y muestra su
 propio aviso cuando la pantalla se está compartiendo. Un escritorio en X11 no tiene ese portal y
 deja que cualquier programa del escritorio vea y controle la pantalla, así que allí basta con
-activar la función en Kodosi. Mientras alguien mira, la barra de menús o la bandeja del sistema del
-ordenador indica qué dispositivos están mirando; desactivar la función, o pulsar **Dejar de
-compartir** allí, termina todas las vistas.
+activar la función en Kodosi. Kodosi solo comparte una pantalla de tu propia cuenta, nunca la de
+otra cuenta del mismo ordenador. Mientras alguien mira, la barra de menús o la bandeja del sistema
+del ordenador, o una notificación en un escritorio X11 sin bandeja, indica qué dispositivos están
+mirando; desactivar la función, o pulsar **Dejar de compartir** allí, termina todas las vistas.
+
+En Linux, una cuenta que no ha iniciado sesión en ningún escritorio no necesita este ajuste. Cuando
+uno de tus dispositivos aprobados abre la pantalla, Kodosi inicia el escritorio de esa cuenta en una
+pantalla virtual, frente a la que no hay nadie. Tus dispositivos pueden ver y controlar ese
+escritorio. Esto no les da más de lo que ya les dan los terminales de esa cuenta.
 
 En un Mac, esta parte de Kodosi además pregunta a quien está frente al Mac, en un aviso propio,
 antes de atender una cuenta: una vez por cada cuenta, cuando se activa la función. Ningún programa
@@ -148,7 +154,10 @@ dispositivo activo. No ve cómo se reactivan tus ordenadores: sus direcciones de
 reactivación solo viajan entre tus propios dispositivos, cifrados de extremo a extremo.
 
 Tus notas se guardan igual que el contenido de los proyectos: tus dispositivos las cifran y las
-firman, y el servidor solo conserva el texto cifrado. Al eliminar tu cuenta, también se eliminan.
+firman, y el servidor solo conserva el texto cifrado. Aun así, puede saber qué semanas tienen notas,
+cuánto contiene cada semana o página y cuándo cambia, pero no lo que dicen. Al eliminar tu cuenta,
+también se eliminan. Si inicias una identidad nueva, el servidor también las elimina, y cada
+dispositivo que vuelvas a aprobar trae de vuelta las notas que conservó.
 
 Las notificaciones push móviles viajan a través de APNs de Apple o FCM de Google. Esos proveedores
 ven los ID de las sesiones que están esperando, han terminado o han fallado junto con su tipo de

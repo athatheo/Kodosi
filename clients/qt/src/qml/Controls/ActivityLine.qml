@@ -8,6 +8,7 @@ Item {
     property string words: session.activity || ""
     property color color: KodosiTheme.inkMuted
     property int pixelSize: KodosiTheme.fontFootnote
+    property bool instant: false
     readonly property string percent: session.progress >= 0 ? qsTr("%1%").arg(session.progress) : ""
     readonly property bool shown: words.length > 0 || percent.length > 0
     readonly property real gap: words.length > 0 && percent.length > 0 ? 5 : 0
@@ -25,6 +26,7 @@ Item {
         color: root.color
         font.pixelSize: root.pixelSize
         elide: Text.ElideRight
+        instant: root.instant
     }
     RollingText {
         id: number
@@ -34,5 +36,6 @@ Item {
         text: root.percent
         color: root.color
         font.pixelSize: root.pixelSize
+        instant: root.instant
     }
 }

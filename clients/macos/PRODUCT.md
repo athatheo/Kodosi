@@ -7,11 +7,15 @@ matches its behavior.
 ## Window and navigation
 
 The app lives in a single window. A sidebar lists your sessions grouped by computer and folder,
-followed by shared sessions from friends, and then projects. The main stage shows one session at
-a time or all open sessions as a grid, and the app remembers which. A keyboard command palette
-(**Go to**) jumps to any session, project, person, or action. Closing the window leaves Kodosi in
-the menu bar with its sessions running; the first close while sessions run asks whether it keeps
-running or quits.
+followed by shared sessions from friends, and then projects. Dragging a session up or down in its
+folder, or among the pinned sessions, gives it another place, and the sidebar keeps that order on
+this Mac. A right click on a session or a project in the sidebar marks it unread or read. The main
+stage shows one session at a time or all open sessions as a grid, and the app remembers which. A
+keyboard command palette (**Go to**) jumps to any session, project, person, or action. When an agent
+or the `kodosi` command shows a session or a project while you work in another app, Kodosi shows it
+in its window and bounces its Dock icon instead of taking the focus. Closing the window leaves
+Kodosi in the menu bar with its sessions running; the first close while sessions run asks whether it
+keeps running or quits.
 
 **My notes** is the first entry of the sidebar's menu, and a shortcut of its own raises the page
 over the window and lowers it again. When the page goes down, the keyboard is back where it was, so

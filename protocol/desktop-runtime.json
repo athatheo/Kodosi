@@ -646,8 +646,25 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "level": {
+                              "oneOf": [
+                                {
+                                  "const": "normal"
+                                },
+                                {
+                                  "const": "near"
+                                },
+                                {
+                                  "const": "reached"
+                                }
+                              ]
+                            },
                             "tokens": {
                               "format": "u64",
+                              "type": "integer"
+                            },
+                            "used": {
+                              "format": "u8",
                               "type": "integer"
                             },
                             "window": {
@@ -657,7 +674,9 @@
                           },
                           "required": [
                             "tokens",
-                            "window"
+                            "window",
+                            "used",
+                            "level"
                           ],
                           "type": "object"
                         },
@@ -681,10 +700,34 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "level": {
+                              "oneOf": [
+                                {
+                                  "const": "normal"
+                                },
+                                {
+                                  "const": "near"
+                                },
+                                {
+                                  "const": "reached"
+                                }
+                              ]
+                            },
                             "limit": {
                               "anyOf": [
                                 {
                                   "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "share": {
+                              "anyOf": [
+                                {
+                                  "format": "u8",
+                                  "type": "integer"
                                 },
                                 {
                                   "type": "null"
@@ -696,7 +739,8 @@
                             }
                           },
                           "required": [
-                            "used"
+                            "used",
+                            "level"
                           ],
                           "type": "object"
                         },
@@ -3429,8 +3473,25 @@
                                   {
                                     "additionalProperties": false,
                                     "properties": {
+                                      "level": {
+                                        "oneOf": [
+                                          {
+                                            "const": "normal"
+                                          },
+                                          {
+                                            "const": "near"
+                                          },
+                                          {
+                                            "const": "reached"
+                                          }
+                                        ]
+                                      },
                                       "tokens": {
                                         "format": "u64",
+                                        "type": "integer"
+                                      },
+                                      "used": {
+                                        "format": "u8",
                                         "type": "integer"
                                       },
                                       "window": {
@@ -3440,7 +3501,9 @@
                                     },
                                     "required": [
                                       "tokens",
-                                      "window"
+                                      "window",
+                                      "used",
+                                      "level"
                                     ],
                                     "type": "object"
                                   },
@@ -3464,10 +3527,34 @@
                                   {
                                     "additionalProperties": false,
                                     "properties": {
+                                      "level": {
+                                        "oneOf": [
+                                          {
+                                            "const": "normal"
+                                          },
+                                          {
+                                            "const": "near"
+                                          },
+                                          {
+                                            "const": "reached"
+                                          }
+                                        ]
+                                      },
                                       "limit": {
                                         "anyOf": [
                                           {
                                             "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "share": {
+                                        "anyOf": [
+                                          {
+                                            "format": "u8",
+                                            "type": "integer"
                                           },
                                           {
                                             "type": "null"
@@ -3479,7 +3566,8 @@
                                       }
                                     },
                                     "required": [
-                                      "used"
+                                      "used",
+                                      "level"
                                     ],
                                     "type": "object"
                                   },
@@ -3768,6 +3856,37 @@
             "update"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "sent": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "refusal": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "sent"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -3779,6 +3898,9 @@
           "properties": {
             "do": {
               "const": "send"
+            },
+            "id": {
+              "type": "string"
             },
             "pictures": {
               "items": {
@@ -3792,6 +3914,7 @@
           },
           "required": [
             "do",
+            "id",
             "text"
           ],
           "type": "object"
@@ -5673,6 +5796,17 @@
               }
             ]
           },
+          "after": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "computer": {
             "anyOf": [
               {
@@ -5687,7 +5821,7 @@
             "type": "string"
           },
           "type": {
-            "const": "session.folders"
+            "const": "session.details"
           }
         },
         "required": [
@@ -6962,6 +7096,9 @@
               }
             ]
           },
+          "onScreen": {
+            "type": "boolean"
+          },
           "requestId": {
             "type": "string"
           },
@@ -6984,7 +7121,8 @@
           "type",
           "requestId",
           "sessionIds",
-          "watching"
+          "watching",
+          "onScreen"
         ],
         "type": "object"
       },
@@ -7553,6 +7691,105 @@
           "requestId",
           "sessionId",
           "face"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "sessionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "const": "session.arrange"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "sessionIds"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "session.unread"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "sessionId",
+          "unread"
         ],
         "type": "object"
       },
@@ -8920,6 +9157,66 @@
               }
             ]
           },
+          "messageId": {
+            "type": "string"
+          },
+          "pictures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pipe": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "const": "chat.send"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "pipe",
+          "messageId",
+          "text"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "frame": {
             "type": "string"
           },
@@ -9242,6 +9539,9 @@
               }
             ]
           },
+          "looking": {
+            "type": "boolean"
+          },
           "position": {
             "format": "u64",
             "type": "integer"
@@ -9262,7 +9562,58 @@
           "type",
           "requestId",
           "projectId",
-          "position"
+          "position",
+          "looking"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "project.unread"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "projectId",
+          "unread"
         ],
         "type": "object"
       },
@@ -13526,6 +13877,9 @@
                             }
                           ]
                         },
+                        "home": {
+                          "type": "string"
+                        },
                         "items": {
                           "items": {
                             "additionalProperties": false,
@@ -14328,6 +14682,9 @@
                     }
                   ]
                 },
+                "unread": {
+                  "type": "boolean"
+                },
                 "waiting": {
                   "anyOf": [
                     {
@@ -14364,6 +14721,7 @@
               },
               "required": [
                 "attention",
+                "unread",
                 "connectedUsers",
                 "prompt",
                 "repository",
@@ -14423,26 +14781,63 @@
               }
             ]
           },
-          "folders": {
+          "details": {
             "anyOf": [
               {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "program": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "sessionId": {
                       "type": "string"
                     },
+                    "summary": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "workingDir": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "sessionId",
-                    "workingDir"
+                    "sessionId"
                   ],
                   "type": "object"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detailsVersion": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -16646,6 +17041,82 @@
           "accountEpoch",
           "type",
           "pipe"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "chat.result"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "operation"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "chat.error"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "operation",
+          "message"
         ],
         "type": "object"
       },
@@ -19355,6 +19826,16 @@
                         }
                       ]
                     },
+                    "computer": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -20013,6 +20494,16 @@
                   }
                 ]
               },
+              "computer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -20429,6 +20920,16 @@
                             }
                           ]
                         },
+                        "computer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "id": {
                           "type": "string"
                         },
@@ -20653,7 +21154,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 126,
+  "protocolVersion": 129,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

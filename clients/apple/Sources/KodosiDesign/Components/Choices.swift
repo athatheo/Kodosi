@@ -17,9 +17,8 @@ public struct ProjectChoice: View {
             ProjectSigil(key: key, size: 18)
             Text(name).appTextStyle(.footnote).fontWeight(.medium).lineLimit(1)
             if selected {
-                Image(systemName: "checkmark").font(scaled: 9, weight: .bold)
+                Image(icon: .check).font(scaled: 9, weight: .bold)
                     .foregroundStyle(theme.colors.accentStrong).transition(AnyTransition.pop)
-                    .accessibilityHidden(true)
             }
         }
         .foregroundStyle(selected ? theme.colors.ink : theme.colors.inkMuted)
@@ -62,7 +61,7 @@ public struct FriendChoice: View {
                 .overlay { Circle().strokeBorder(theme.colors.accent, lineWidth: selected ? 2.5 : 0).padding(-4) }
                 .overlay(alignment: .bottomTrailing) {
                     if selected {
-                        Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy)).foregroundStyle(theme.colors.onAccent)
+                        Image(icon: .check).font(.system(size: 8, weight: .heavy)).foregroundStyle(theme.colors.onAccent)
                             .frame(width: 16, height: 16).background(theme.colors.accent, in: Circle())
                             .overlay { Circle().stroke(ring, lineWidth: 2) }
                             .offset(x: 5, y: 5).transition(AnyTransition.pop)

@@ -5,22 +5,26 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension UTType {
-    nonisolated static let kodosiTerminal = UTType(exportedAs: "com.kodosi.terminal")
+    nonisolated static let kodosiSession = UTType(exportedAs: "com.kodosi.session")
 }
 
 struct SessionDrag: Codable, Transferable {
     let sessionId: String
 
-    /// The terminal of the drag under way in this app. A drop target reads a drag's terminal only
+    /// The session of the drag under way in this app. A drop target reads a drag's session only
     /// at the drop, so a drag notes it when it starts.
     @MainActor static var current: String?
+    /// The drag under way started on a row of the sidebar, so it can also give the session another
+    /// place in its list there.
+    @MainActor static var fromSidebar = false
 
     static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .kodosiTerminal)
+        CodableRepresentation(contentType: .kodosiSession)
     }
 
-    @MainActor static func starting(_ sessionId: String) -> SessionDrag {
+    @MainActor static func starting(_ sessionId: String, fromSidebar: Bool) -> SessionDrag {
         current = sessionId
+        self.fromSidebar = fromSidebar
         return SessionDrag(sessionId: sessionId)
     }
 }
@@ -41,9 +45,9 @@ struct SessionDragPreview: View {
 
 extension View {
     @ContentBuilder
-    func terminalDrag(_ session: RuntimeSession, when enabled: Bool = true) -> some View {
+    func sessionDrag(_ session: RuntimeSession, when enabled: Bool = true, fromSidebar: Bool = false) -> some View {
         if enabled {
-            draggable(SessionDrag.starting(session.id)) { SessionDragPreview(session: session) }
+            draggable(SessionDrag.starting(session.id, fromSidebar: fromSidebar)) { SessionDragPreview(session: session) }
         } else {
             self
         }

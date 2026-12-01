@@ -168,7 +168,7 @@ ListGroup {
     ListRow {
         visible: root.listsModels || root.efforts.length > 0
         title: qsTr("Model")
-        iconName: "sparkle"
+        iconName: "agent"
         tint: Identity.kindTint(root.agent)
 
         EffortBars {
@@ -300,8 +300,8 @@ ListGroup {
         visible: root.info !== null && (root.info.permissions || []).length > 1
         title: qsTr("Permissions")
         detail: root.permissionDetail(root.permissions)
-        iconName: root.permissions === "unrestricted" ? "warning" : root.permissions === "auto" ? "check" : "hand"
-        tint: root.permissions === "unrestricted" ? "#d9a441" : Identity.kindTint(root.agent)
+        iconName: Models.Chats.modeIcon(root.permissions)
+        tint: root.permissions === "unrestricted" ? KodosiTheme.tileAmber : Identity.kindTint(root.agent)
         options: (root.info ? root.info.permissions || [] : []).map(id => ({ value: id, label: root.permissionLabel(id) }))
         current: root.permissions
         identifier: "settings.agents.permissions"
@@ -311,8 +311,8 @@ ListGroup {
         visible: root.info !== null && (root.info.outputs || []).length > 0
         title: qsTr("Verbosity")
         detail: root.outputDetail(root.output)
-        iconName: "sliders"
-        tint: "#6b6560"
+        iconName: "menu"
+        tint: KodosiTheme.tileGraphite
         options: (root.info ? root.info.outputs || [] : []).map(id => ({ value: id, label: root.outputLabel(id) }))
         current: root.output
         identifier: "settings.agents.output"

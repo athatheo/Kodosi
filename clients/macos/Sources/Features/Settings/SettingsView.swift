@@ -54,16 +54,16 @@ private extension WorkbenchState.SettingsSection {
         }
     }
 
-    var symbol: String {
+    var symbol: KodosiIcon {
         switch self {
-        case .terminal: "apple.terminal"
-        case .agents: "sparkles"
-        case .dosi: "eyes"
-        case .browser: "globe"
-        case .documents: "doc.text"
-        case .devices: "person.crop.circle"
-        case .general: "gearshape"
-        case .shortcuts: "command"
+        case .terminal: .terminal
+        case .agents: .agents
+        case .dosi: .dosi
+        case .browser: .browserA
+        case .documents: .liveDoc
+        case .devices: .person
+        case .general: .settings
+        case .shortcuts: .command
         }
     }
 }

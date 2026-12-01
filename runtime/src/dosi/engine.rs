@@ -62,7 +62,7 @@ pub(crate) enum Run {
 }
 
 pub(crate) struct Typing {
-    pub terminal: String,
+    pub session: String,
     pub text: String,
 }
 
@@ -248,7 +248,7 @@ impl Engine {
         }
     }
 
-    pub(crate) fn refresh_agents(&self) {
+    fn refresh_agents(&self) {
         let installed = self.runners.installed();
         let messages = self.chat.sender();
         tokio::spawn(async move {
@@ -431,6 +431,7 @@ impl Engine {
                 tone: DosiTone::Failed,
                 text: Some(reason.to_string()),
             },
+            computer: None,
         };
         conversation.place(notice.clone());
         for open in [true, false] {
@@ -721,6 +722,11 @@ impl Engine {
         for heard in heard {
             match heard {
                 Heard::RecordsLost => self.quiet(),
+                Heard::Uninstructed => {
+                    if let Some(text) = self.store.instructions() {
+                        out.save = self.chat.save(SharedInstructions { text: Some(text) });
+                    }
+                }
                 Heard::ConversationReplaced => {
                     if self.phase != Phase::Idle {
                         self.end_process();
@@ -1084,7 +1090,7 @@ impl Engine {
             question,
             options,
             keys,
-            terminal,
+            terminal: session,
             answer: Some(choices),
             ..
         } = answered.body
@@ -1104,7 +1110,7 @@ impl Engine {
             format!("{and} in their own words: \"{own}\"")
         });
         let note = format!("The person answered \"{question}\"{with}{words}");
-        if let Some(terminal) = terminal {
+        if let Some(session) = session {
             let typed = picked
                 .iter()
                 .map(|choice| {
@@ -1114,7 +1120,7 @@ impl Engine {
                 .collect::<Vec<_>>();
             for text in &typed {
                 out.typing.push(Typing {
-                    terminal: terminal.clone(),
+                    session: session.clone(),
                     text: format!("{text}\r"),
                 });
             }
@@ -1128,7 +1134,7 @@ impl Engine {
                     .join(", then ")
             };
             self.notes.push(format!(
-                "{note}. Kodosi typed {typed} in the session {terminal}."
+                "{note}. Kodosi typed {typed} in the session {session}."
             ));
             if own.is_empty() {
                 return;
@@ -1146,7 +1152,7 @@ impl Engine {
         options: Vec<String>,
         keys: Vec<String>,
         multiple: bool,
-        terminal: Option<String>,
+        session: Option<String>,
         out: &mut Output,
     ) -> Result<()> {
         if token != self.token || self.phase != Phase::Working {
@@ -1163,7 +1169,7 @@ impl Engine {
             options,
             keys,
             multiple,
-            terminal,
+            terminal: session,
             answer: None,
         });
         out.item(&item);

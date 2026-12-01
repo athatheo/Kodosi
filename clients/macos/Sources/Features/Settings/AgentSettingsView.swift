@@ -91,7 +91,7 @@ struct AgentSettingsView: View {
     private var files: some View {
         ListGroup(footer: "Kodosi opens these files. It does not change them.") {
             ListRow(directory.map(HostPath.folderName) ?? String(localized: "All folders"),
-                    subtitle: directory, monoSubtitle: true, symbol: "folder.fill", tint: TileTint.amber)
+                    subtitle: directory, monoSubtitle: true, symbol: .folder.fill, tint: TileTint.amber)
             {
                 if directory != nil {
                     Button("All folders") { directory = nil }.buttonStyle(.kodosi(.ghost, size: .small))
@@ -107,7 +107,7 @@ struct AgentSettingsView: View {
             }
             if let configuration {
                 ForEach(configuration.files) { file in
-                    ListRow(file.label, subtitle: file.path, monoSubtitle: true, symbol: "doc.text.fill",
+                    ListRow(file.label, subtitle: file.path, monoSubtitle: true, symbol: .doc.fill,
                             tint: file.exists ? TileTint.blue : TileTint.graphite)
                     {
                         if file.exists {

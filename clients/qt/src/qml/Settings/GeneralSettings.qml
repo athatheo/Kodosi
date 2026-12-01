@@ -117,7 +117,7 @@ ColumnLayout {
                 implicitWidth: 32
                 implicitHeight: 32
                 PersonAvatar { visible: Models.Account.signedIn; name: Identity.selfName; isSelf: true; size: 32 }
-                IconTile { visible: !Models.Account.signedIn; iconName: "people"; tint: "#54433a"; size: 32 }
+                IconTile { visible: !Models.Account.signedIn; iconName: "person"; tint: "#54433a"; size: 32 }
             }
 
             KButton {
@@ -178,7 +178,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "globe"
+            iconName: "language"
             tint: "#3f7fbf"
             title: qsTr("Language")
             subtitle: Models.DesktopSettings.nextLanguage !== Models.DesktopSettings.currentLanguage
@@ -194,8 +194,8 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "window-restore"
-            tint: "#4f9bb0"
+            iconName: "window"
+            tint: KodosiTheme.tileTeal
             title: qsTr("Keep running when the window closes")
             subtitle: !Models.DesktopSettings.keepRunning ? qsTr("Closing the window quits Kodosi.")
                 : Models.Tray.available ? qsTr("Your sessions keep running, and Kodosi stays in the system tray.")
@@ -216,7 +216,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "refresh"
-            tint: "#5fa57e"
+            tint: KodosiTheme.tileGreen
             title: qsTr("Update automatically")
             subtitle: Models.DesktopSettings.updatesAutomatically
                 ? qsTr("Kodosi installs updates by itself while nobody uses it.")
@@ -237,7 +237,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "bell"
-            tint: "#cf6a62"
+            tint: KodosiTheme.tileRed
             title: qsTr("Notifications")
             subtitle: qsTr("When an agent waits for you, finishes or fails")
 
@@ -256,7 +256,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "canvas"
-            tint: "#d98a5f"
+            tint: KodosiTheme.tileOrange
             title: qsTr("Open the canvas by itself")
             subtitle: Models.DesktopSettings.opensCanvas
                 ? qsTr("The canvas opens when the agent shows something on it. A change of a file or the browser on it opens it too, unless you closed it.")
@@ -276,7 +276,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "minus"
+            iconName: "power"
             tint: "#54433a"
             title: qsTr("Quit Kodosi")
             subtitle: Models.ApplicationLifecycle.hostForeground
@@ -360,9 +360,9 @@ ColumnLayout {
 
         Repeater {
             model: [
-                { page: "privacy", title: qsTr("Privacy policy"), iconName: "lock", tint: "#5b82c9" },
-                { page: "terms", title: qsTr("Terms of use"), iconName: "document", tint: "#6b6560" },
-                { page: "support", title: qsTr("Support"), iconName: "question", tint: "#5fa57e" }
+                { page: "privacy", title: qsTr("Privacy policy"), iconName: "lock", tint: KodosiTheme.tileBlue },
+                { page: "terms", title: qsTr("Terms of use"), iconName: "doc-plain", tint: KodosiTheme.tileGraphite },
+                { page: "support", title: qsTr("Support"), iconName: "question", tint: KodosiTheme.tileGreen }
             ]
 
             delegate: ListRow {

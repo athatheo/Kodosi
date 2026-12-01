@@ -117,7 +117,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "text"
+            iconName: "align"
             tint: "#607fcc"
             title: qsTr("Title")
 
@@ -134,7 +134,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "wind"
-            tint: "#4f9bb0"
+            tint: KodosiTheme.tileTeal
             title: qsTr("Reduce motion")
             subtitle: Models.Appearance.systemReducesMotion ? qsTr("On in the system settings") : ""
 
@@ -153,7 +153,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "document"
+            iconName: "text-format"
             tint: "#607fcc"
             title: qsTr("Font")
 
@@ -170,7 +170,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "focus"
-            tint: "#4f9bb0"
+            tint: KodosiTheme.tileTeal
             title: qsTr("Size")
 
             KSpinBox {
@@ -225,8 +225,8 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "agent"
-            tint: "#d9a441"
+            iconName: "ibeam"
+            tint: KodosiTheme.tileAmber
             title: qsTr("Blink the cursor")
 
             KSwitch {
@@ -299,7 +299,7 @@ ColumnLayout {
 
         ListRow {
             iconName: "branch"
-            tint: "#c96f8e"
+            tint: KodosiTheme.tilePink
             title: qsTr("Branch folders")
             subtitle: Models.DesktopSettings.branchFolder || qsTr("Beside the repository")
 

@@ -42,7 +42,7 @@ struct ProjectsHome: View {
         .tabPage("Projects", facts: facts)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                IconButton(title: "New project", symbol: "plus", identifier: "projects.new", size: 32) { showsNewProject = true }
+                IconButton(title: "New project", symbol: .add, identifier: "projects.new", size: 32) { showsNewProject = true }
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -94,7 +94,7 @@ struct ProjectsHome: View {
             Button { showsNewProject = true } label: {
                 DashedSlot(radius: Radius.xl) {
                     HStack(spacing: 10) {
-                        Image(systemName: "plus").font(.system(size: 16, weight: .semibold))
+                        Image(icon: .add).font(.system(size: 16, weight: .semibold))
                         Text("New project").appTextStyle(.subhead)
                     }
                     .foregroundStyle(theme.colors.inkMuted)
@@ -121,22 +121,24 @@ struct ProjectsHome: View {
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 Button(role: .destructive) { confirming = project } label: {
                     if owner {
-                        Label("Delete", systemImage: "trash")
+                        Label("Delete", icon: .trash)
                     } else {
-                        Label("Leave", systemImage: "rectangle.portrait.and.arrow.right")
+                        Label("Leave", icon: .leave)
                     }
                 }
                 .tint(theme.colors.danger)
             }
             .contextMenu {
                 if project.unread {
-                    Button { projects.markRead(project.id) } label: { Label("Mark as read", systemImage: "checkmark.message") }
+                    Button { projects.markUnread(project.id, false) } label: { Label("Mark as read", icon: .answered) }
+                } else {
+                    Button { projects.markUnread(project.id, true) } label: { Label("Mark as unread", icon: .appBadge) }
                 }
                 Button(role: .destructive) { confirming = project } label: {
                     if owner {
-                        Label("Delete project…", systemImage: "trash")
+                        Label("Delete project…", icon: .trash)
                     } else {
-                        Label("Leave project…", systemImage: "rectangle.portrait.and.arrow.right")
+                        Label("Leave project…", icon: .leave)
                     }
                 }
             }
@@ -170,7 +172,7 @@ struct ProjectsHome: View {
             ) {
                 ProjectSigil(key: "kodosi", size: 64)
             } actions: {
-                Button { showsNewProject = true } label: { Label("New project", systemImage: "plus") }
+                Button { showsNewProject = true } label: { Label("New project", icon: .add) }
                     .buttonStyle(.kodosi(.primary))
                     .accessibilityIdentifier("projects.empty.new")
             }
@@ -183,7 +185,7 @@ struct ProjectsHome: View {
 
     private var facts: String {
         guard !projects.entries.isEmpty else { return "" }
-        let shared = model.terminals.sessions.count { $0.projectId != nil && $0.status != .closing }
+        let shared = model.sessions.entries.count { $0.projectId != nil && $0.status != .closing }
         return "\(Counted.projects(projects.entries.count)) · " + String(localized: "\(shared) shared sessions")
     }
 

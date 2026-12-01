@@ -17,7 +17,7 @@ use tokio::{
 };
 
 use crate::{
-    host::{Error, Reading, Started},
+    host::{Error, Reading, Showing, Started, desktop_ended},
     link::{
         self, Access, Away, FromHelper, MOST_CLIPBOARD, Message, Notice, Pointer, Question, Shape,
         Source, Sources, ToHelper, Window,
@@ -224,6 +224,7 @@ struct Capture {
 pub(crate) struct Calls {
     pub(crate) notice: Arc<dyn Fn(&[String]) -> Notice + Send + Sync>,
     pub(crate) stopped: Arc<dyn Fn() + Send + Sync>,
+    pub(crate) problem: Arc<dyn Fn(&str) + Send + Sync>,
 }
 
 pub(crate) struct Live {
@@ -239,6 +240,8 @@ pub(crate) struct Live {
     asking: VecDeque<oneshot::Sender<Result<bool, Error>>>,
     /// The helper where it runs as the host's child.
     child: Option<tokio::process::Child>,
+    /// The virtual screen that the helper shows, which this ends with.
+    showing: Option<Showing>,
     encodable: Vec<Codec>,
     /// The largest picture that the helper encodes in real time, long side by short side.
     largest: (f64, f64),
@@ -262,6 +265,8 @@ pub(crate) struct Live {
     control: Option<String>,
     capture: Option<Capture>,
     capture_failed_at: Option<Instant>,
+    /// Why the capture failed last, which the log heard.
+    failure: Option<String>,
     /// The size that viewers keep after the captured source took another shape, until the first
     /// keyframe of the new shape, which goes right after the new size: so no picture shows in
     /// the other's place.
@@ -297,6 +302,7 @@ impl Live {
             waiting_for_owner: Vec::new(),
             asking: VecDeque::new(),
             child: started.child,
+            showing: started.showing,
             encodable: started.encodable,
             largest: (f64::from(started.largest.0), f64::from(started.largest.1)),
             access: started.access,
@@ -315,6 +321,7 @@ impl Live {
             control: None,
             capture: None,
             capture_failed_at: None,
+            failure: None,
             resizing: None,
             next_frame: 0,
             dirty: false,
@@ -344,6 +351,7 @@ impl Live {
                 event = events.recv() => event.is_some_and(|event| self.handle(event)),
                 message = hearing.recv() => message.is_some_and(|message| self.hear(message)),
                 _ = tick.tick() => self.tick(),
+                () = desktop_ended(&mut self.showing) => false,
                 changed = owners.changed(), if owners_open => {
                     owners_open = changed.is_ok();
                     *owners.borrow_and_update() == self.owner
@@ -638,10 +646,17 @@ impl Live {
                     (self.calls.stopped)();
                     return false;
                 }
-                FromHelper::Failed { .. } => {
+                FromHelper::Failed { problem } => {
+                    if self.failure.as_ref() != Some(&problem) {
+                        (self.calls.problem)(&format!("the screen's capture failed: {problem}"));
+                        self.failure = Some(problem);
+                    }
                     self.capture = None;
                     self.capture_failed_at = Some(tokio_now());
                 }
+                FromHelper::Unnoticed => (self.calls.problem)(
+                    "nothing on the computer says who watches its screen: its desktop shows no tray and no notifications",
+                ),
                 FromHelper::Owner { allowed } => {
                     if !allowed {
                         (self.calls.stopped)();
@@ -726,6 +741,7 @@ impl Live {
     }
 
     fn frame(&mut self, picture: Encoded) {
+        self.failure = None;
         if self.resizing.is_some() && picture.kind == FrameKind::Key {
             self.resizing = None;
             self.publish();
@@ -1124,6 +1140,7 @@ mod tests {
                 reader: Box::new(reader),
                 writer: Box::new(writer),
                 child: None,
+                showing: None,
                 encodable: vec![Codec::H264, Codec::Hevc],
                 largest: (4096, 2304),
                 access: Access {
@@ -1144,6 +1161,7 @@ mod tests {
                         stopped.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
                 }),
+                problem: Arc::new(|_| {}),
             };
             let owner = owner.map(str::to_owned);
             let (owners, watching) = watch::channel(owner.clone());

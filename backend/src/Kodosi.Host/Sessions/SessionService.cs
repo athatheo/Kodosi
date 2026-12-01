@@ -11,7 +11,7 @@ namespace Kodosi.Sessions;
 
 public sealed class SessionService(KodosiDbContext db, ConnectionDirectory connections, ProjectService projects, TimeProvider clock, PlanCatalog plans)
 {
-    // Keep ended terminal rows briefly so late requests cannot reuse their IDs.
+    // Keep ended session rows briefly so late requests cannot reuse their IDs.
     private static readonly TimeSpan EndedRecordLife = TimeSpan.FromMinutes(2);
 
     public async Task<Session> AuthorizedAsync(Guid id, Guid userId, CancellationToken ct) =>
@@ -53,6 +53,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
                           {
                               Session = session, OwnerName = owner.DisplayName, ProjectName = project == null ? null : project.Name,
                               Hidden = db.HiddenSessions.Any(x => x.SessionId == session.Id && x.UserId == viewer),
+                              MarkedUnread = db.UnreadSessions.Any(x => x.SessionId == session.Id && x.UserId == viewer),
                           })
             .Take(most).ToListAsync(ct);
         var people = await SessionAccess.PeopleAsync(db, rows.Select(x => x.Session.Id).ToArray(), ct);
@@ -66,20 +67,20 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
                 session.ProjectSignature is { } signature ? new ProjectChoice(session.ProjectDeviceId!, Convert.ToBase64String(signature), session.ProjectHistory ?? "") : null,
                 row.Hidden && !online,
                 session.CloseSignature is { } closing ? new CloseRequest(session.CloseUserId!.Value, session.CloseDeviceId!, Convert.ToBase64String(closing)) : null,
-                session.RestoredFrom);
+                session.RestoredFrom, row.MarkedUnread);
         }).ToList();
     }
 
     public async Task<SessionDto> CreateAsync(Guid userId, ApprovedDevice device, CreateSession body, CancellationToken ct)
     {
-        Limits.Id(body.Id, "Terminal ID"); Limits.Id(body.IncarnationId, "Incarnation ID");
+        Limits.Id(body.Id, "Session ID"); Limits.Id(body.IncarnationId, "Incarnation ID");
         if (body.RestoredFrom == body.Id) throw ApiException.Invalid("A session cannot replace itself.");
         if (body.HostDeviceId != device.Id) throw ApiException.Forbidden("Only the computer that hosts a session can add it.");
         var existing = await db.Sessions.SingleOrDefaultAsync(x => x.Id == body.Id, ct);
         if (existing is not null)
         {
             if (existing.Ended || existing.OwnerUserId != userId || existing.HostDeviceId != device.Id || existing.IncarnationId != body.IncarnationId)
-                throw ApiException.Conflict("This terminal ID is already in use.");
+                throw ApiException.Conflict("This session ID is already in use.");
             return await DescribeAsync(existing, userId, ct);
         }
         var live = db.Sessions.Where(x => x.OwnerUserId == userId && !x.Ended);
@@ -88,11 +89,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         if (await live.CountAsync(ct) >= Limits.MaxLiveSessionsPerUser)
             throw ApiException.Conflict("Too many of your sessions wait to close on offline computers. Remove the computers that do not come back.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (body.ProjectId is { } projectId)
-        {
-            await projects.RequireMemberForUpdateAsync(projectId, userId, ct);
-            await projects.RequireSharedProjectAsync(projectId, ct);
-        }
+        if (body.ProjectId is { } projectId) ProjectService.RefuseHidden(await projects.RequireMemberForUpdateAsync(projectId, userId, ct));
         var now = clock.GetUtcNow();
         var session = new Session
         {
@@ -107,8 +104,15 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
             ExpiresAt = now + EndedRecordLife,
             CreatedAt = now
         };
-        db.Sessions.Add(session); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
-        return await DescribeAndNotifyAsync(session, ct);
+        db.Sessions.Add(session);
+        if (body.RestoredFrom is { } replaced)
+            db.UnreadSessions.AddRange(await db.UnreadSessions
+                .Where(x => x.SessionId == replaced && db.Sessions.Any(s => s.Id == replaced && s.OwnerUserId == userId && s.HostDeviceId == device.Id))
+                .Select(x => new UnreadSession { UserId = x.UserId, SessionId = body.Id }).ToListAsync(ct));
+        await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
+        var described = await DescribeAndNotifyAsync(session, ct);
+        await projects.NotifyFriendOnlyAsync(session.ProjectId, described.SharedWith.Append(userId), ct);
+        return described;
     }
 
     public async Task<SessionDto> RenameAsync(Guid id, Guid userId, RenameSession body, CancellationToken ct)
@@ -122,17 +126,14 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
     public async Task<SessionDto> AttachAsync(Guid id, Guid userId, ApprovedDevice device, AttachSession body, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (body.ProjectId is { } projectId)
-        {
-            await projects.RequireMemberForUpdateAsync(projectId, userId, ct);
-            await projects.RequireSharedProjectAsync(projectId, ct);
-        }
+        if (body.ProjectId is { } projectId) ProjectService.RefuseHidden(await projects.RequireMemberForUpdateAsync(projectId, userId, ct));
         var session = await OwnerAsync(id, userId, ct); Incarnation(session, body.IncarnationId);
         if (body.Choice.History != await ProjectHistoryAsync(body.ProjectId, ct))
             throw ApiException.Conflict("This session's project changed; refresh before retrying.");
         var signature = ProjectSignature(session, device, body);
         var before = await SessionAccess.PeopleAsync(db, id, ct);
-        if (session.ProjectId != body.ProjectId) await db.SessionMembers.Where(x => x.SessionId == id).ExecuteDeleteAsync(ct);
+        var previous = session.ProjectId;
+        if (previous != body.ProjectId) await db.SessionMembers.Where(x => x.SessionId == id).ExecuteDeleteAsync(ct);
         session.ProjectId = body.ProjectId;
         session.ProjectSequence = body.Choice.Sequence; session.ProjectDeviceId = device.Id; session.ProjectSignature = signature;
         session.ProjectHistory = body.Choice.History;
@@ -141,6 +142,11 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         await SessionAccess.RevokeAsync(db, connections, [session], ct);
         var described = await DescribeAsync(session, userId, ct);
         connections.Notify(before.Concat(described.SharedWith).Append(userId), "sessions");
+        if (previous != body.ProjectId)
+        {
+            await projects.NotifyFriendOnlyAsync(previous, before, ct);
+            await projects.NotifyFriendOnlyAsync(body.ProjectId, described.SharedWith.Append(userId), ct);
+        }
         return described;
     }
 
@@ -152,7 +158,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
             throw ApiException.Invalid($"Choose up to {Limits.MaxSessionMembers} friends, excluding yourself.");
         var selected = body.UserIds.ToHashSet();
         var most = (await plans.LimitsAsync(db, userId, ct)).SharePeople;
-        if (selected.Count > most) throw ApiException.OverLimit("sharePeople", most, $"You can share a terminal with at most {Limits.Count(most, "person", "people")}.");
+        if (selected.Count > most) throw ApiException.OverLimit("sharePeople", most, $"You can share a session with at most {Limits.Count(most, "person", "people")}.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (!selected.SetEquals(await LockFriendshipsAsync(userId, [.. selected], ct))) throw ApiException.Forbidden("Share a session only with accepted friends.");
         var existing = await db.SessionMembers.Where(x => x.SessionId == id).ToListAsync(ct);
@@ -191,7 +197,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         End(session, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         connections.RemoveSession(id, session.OwnerUserId);
-        connections.Notify(await SessionAccess.PeopleAsync(db, id, ct), "sessions");
+        await NotifyListsAsync(session, ct);
     }
 
     public async Task HideAsync(Guid id, Guid userId, HideSession body, CancellationToken ct)
@@ -215,17 +221,27 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         connections.Notify(users, "sessions");
     }
 
+    public async Task MarkUnreadAsync(Guid id, Guid userId, bool unread, CancellationToken ct)
+    {
+        await AuthorizedAsync(id, userId, ct);
+        var changed = unread
+            ? await db.Database.ExecuteSqlAsync(
+                $"INSERT INTO unread_sessions (\"UserId\", \"SessionId\") VALUES ({userId}, {id}) ON CONFLICT DO NOTHING", ct)
+            : await db.UnreadSessions.Where(x => x.SessionId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
+        if (changed > 0) connections.Notify([userId], "sessions");
+    }
+
     public async Task RequestCloseAsync(Guid id, Guid userId, ApprovedDevice device, RequestClose body, CancellationToken ct)
     {
         var session = await AuthorizedAsync(id, userId, ct); Incarnation(session, body.IncarnationId);
-        if (body.DeviceId != device.Id) throw ApiException.Forbidden("The device that asks to close a terminal must sign it.");
+        if (body.DeviceId != device.Id) throw ApiException.Forbidden("The device that asks to close a session must sign it.");
         var signature = Limits.Base64(body.Signature, "Close signature", IdentityWireFormat.MlDsa65SignatureLength);
-        var signed = Proofs.TerminalClose(session.OwnerUserId, session.Id, session.IncarnationId, userId, device.Id);
+        var signed = Proofs.SessionClose(session.OwnerUserId, session.Id, session.IncarnationId, userId, device.Id);
         if (!SignatureVerifier.Verify(device.SigningPublicKey, signed, signature)) throw ApiException.Forbidden("Invalid close signature.");
         var asked = await db.Sessions.Where(x => x.Id == id && x.CloseSignature == null).ExecuteUpdateAsync(x => x
             .SetProperty(s => s.CloseUserId, userId).SetProperty(s => s.CloseDeviceId, device.Id).SetProperty(s => s.CloseSignature, signature), ct);
         if (asked == 0) return;
-        connections.Notify(await SessionAccess.PeopleAsync(db, id, ct), "sessions");
+        await NotifyListsAsync(session, ct);
         connections.TellHost(id);
     }
 
@@ -235,7 +251,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         if (session.CloseSignature is null) return;
         session.CloseUserId = null; session.CloseDeviceId = null; session.CloseSignature = null;
         await db.SaveChangesAsync(ct);
-        connections.Notify(await SessionAccess.PeopleAsync(db, id, ct), "sessions");
+        await NotifyListsAsync(session, ct);
     }
 
     // Lock accepted friendships FOR SHARE so a concurrent unfriend waits and then revokes this
@@ -254,13 +270,20 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         return described;
     }
 
+    private async Task NotifyListsAsync(Session session, CancellationToken ct)
+    {
+        var people = await SessionAccess.PeopleAsync(db, session.Id, ct);
+        connections.Notify(people, "sessions");
+        await projects.NotifyFriendOnlyAsync(session.ProjectId, people, ct);
+    }
+
     private static byte[] ProjectSignature(Session session, ApprovedDevice device, AttachSession body)
     {
         var choice = body.Choice;
         if (choice.DeviceId != device.Id) throw ApiException.Forbidden("The device that sends the project must sign it.");
         if (choice.Sequence <= session.ProjectSequence) throw ApiException.Conflict("This session's project changed; refresh before retrying.");
         var signature = Limits.Base64(choice.Signature, "Project signature", IdentityWireFormat.MlDsa65SignatureLength);
-        var signed = Proofs.TerminalProject(session.OwnerUserId, session.Id, session.IncarnationId, body.ProjectId, choice.History, choice.Sequence, device.Id);
+        var signed = Proofs.SessionProject(session.OwnerUserId, session.Id, session.IncarnationId, body.ProjectId, choice.History, choice.Sequence, device.Id);
         return SignatureVerifier.Verify(device.SigningPublicKey, signed, signature) ? signature : throw ApiException.Forbidden("Invalid project signature.");
     }
 
@@ -292,7 +315,8 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
 
     public sealed record SessionDto(Guid Id, Guid IncarnationId, string Name, Guid OwnerUserId, string OwnerName,
         string HostDeviceId, string HostName, Guid? ProjectId, string? ProjectName, Guid[] SharedWith, long AuthorizationRevision, bool HostOnline,
-        SessionStatus? Status, long ProjectSequence, ProjectChoice? ProjectChoice, bool Hidden, CloseRequest? CloseRequest, Guid? RestoredFrom);
+        SessionStatus? Status, long ProjectSequence, ProjectChoice? ProjectChoice, bool Hidden, CloseRequest? CloseRequest, Guid? RestoredFrom,
+        bool MarkedUnread);
     public sealed record ProjectChoice(string DeviceId, string Signature, string History);
     public sealed record CloseRequest(Guid UserId, string DeviceId, string Signature);
     public sealed record CreateSession(Guid Id, Guid IncarnationId, string Name, string HostDeviceId, string HostName, Guid? ProjectId,

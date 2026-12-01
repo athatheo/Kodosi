@@ -17,6 +17,7 @@ fn session() -> RemoteSession {
         status: None,
         hidden: false,
         restored_from: None,
+        marked_unread: false,
     }
 }
 
@@ -1077,6 +1078,24 @@ async fn a_late_view_receives_fresh_checkpoint_and_contiguous_suffix_without_res
     );
     assert_eq!(late.data.recv().await.expect("late live").sequence, 3);
     terminal.disconnect();
+}
+
+#[test]
+fn the_output_kept_for_late_views_is_no_more_than_a_view_can_have_waiting() {
+    let mut recent = Recent::default();
+    let whole_write = Bytes::from(vec![b'x'; MAX_RAW_BYTES]);
+    for sequence in 0..DATA_CAPACITY as u64 {
+        recent.push(DataFrame {
+            sequence,
+            bytes: whole_write.clone(),
+        });
+    }
+    let kept = recent.since(0);
+    assert!(kept.iter().map(|frame| frame.bytes.len()).sum::<usize>() <= DATA_BYTES);
+    assert_eq!(
+        kept.last().map(|frame| frame.sequence),
+        Some(DATA_CAPACITY as u64 - 1)
+    );
 }
 
 #[tokio::test]

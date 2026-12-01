@@ -6,23 +6,6 @@ pub(super) fn key(code: &str) -> Option<u32> {
         .map(|(_, key)| *key)
 }
 
-/// Keys that change the modifiers rather than type.
-pub(super) fn is_modifier(code: &str) -> bool {
-    matches!(
-        code,
-        "ShiftLeft"
-            | "ShiftRight"
-            | "ControlLeft"
-            | "ControlRight"
-            | "AltLeft"
-            | "AltRight"
-            | "MetaLeft"
-            | "MetaRight"
-            | "CapsLock"
-            | "Fn"
-    )
-}
-
 pub(super) const LEFT_SHIFT: u32 = 42;
 pub(super) const RIGHT_SHIFT: u32 = 54;
 pub(super) const LEFT_CONTROL: u32 = 29;

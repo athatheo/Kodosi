@@ -38,7 +38,7 @@ Row {
         return section === "browser" ? qsTr("Browser") : section === "screen" ? qsTr("Screen") : qsTr("Files");
     }
     function icon(section: string): string {
-        return section === "browser" ? "globe" : section === "screen" ? "display" : "files";
+        return section === "browser" ? "browser-a" : section === "screen" ? "display" : "copy";
     }
     function tell(section: string, words: string): void {
         toldSection = section;
@@ -141,7 +141,7 @@ Row {
                                 width: KodosiTheme.scaled(13)
                                 height: KodosiTheme.scaled(13)
                                 name: root.icon(key.modelData)
-                                strokeWidth: 2.1
+                                solid: key.selected
                                 color: key.selected ? root.look.accentStrong : root.look.inkMuted
                             }
                             PlainLabel {
@@ -213,7 +213,6 @@ Row {
                         ToolTip.delay: Tip.delay
                         contentItem: KIcon {
                             name: "close"
-                            strokeWidth: 3
                             color: close.hovered ? root.look.ink : root.look.inkMuted
                         }
                         background: Rectangle {
@@ -231,7 +230,7 @@ Row {
 
         anchors.verticalCenter: parent.verticalCenter
         visible: root.inPanel
-        glyph: "plus"
+        glyph: "add"
         size: 26
         terminalLook: root.look
         open: openMenu.visible
@@ -263,7 +262,7 @@ Row {
             }
             KMenuItem {
                 text: qsTr("Add a file…")
-                iconName: "files"
+                iconName: "doc-add"
                 objectName: root.identifier + ".add"
                 onTriggered: root.addRequested()
             }

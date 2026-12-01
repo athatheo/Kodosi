@@ -37,11 +37,11 @@ public struct NotesView: View {
                     // The page keeps clear of the keyboard and scrolls inside itself. WebKit also moves the
                     // whole page up to bring the caret above the keyboard, which hides the top of the page.
                     .webViewScrollPosition($document)
-                    .webViewOnScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > -$0.contentInsets.top }) { _, moved in
+                    .webViewOnScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y > -$0.contentInsets.top }, action: { _, moved in
                         if moved {
                             document.scrollTo(edge: .top)
                         }
-                    }
+                    })
                 #endif
             }
         }
@@ -104,8 +104,8 @@ public struct NotesDesk: View {
 }
 
 #if os(macOS)
-    /// Gives the keyboard to the page while it takes input, and takes it back when the page goes
-    /// down, so that what had the keyboard before can have it again.
+    /// Gives the keyboard to the page while it takes input, and gives it back to what had it before
+    /// when the page goes down.
     private struct NotesKeyboard: NSViewRepresentable {
         let given: Bool
 
@@ -119,6 +119,8 @@ public struct NotesDesk: View {
 
         final class Probe: NSView {
             private var given = false
+            private weak var before: NSView?
+            private var caret: [NSValue] = []
 
             func give(_ given: Bool) {
                 guard given != self.given else { return }
@@ -146,9 +148,37 @@ public struct NotesDesk: View {
             private func settle() {
                 guard let window, let page = window.contentView?.notesWebView else { return }
                 if given {
+                    remember(window.firstResponder, besides: page)
                     window.makeFirstResponder(page)
                 } else if (window.firstResponder as? NSView)?.isDescendant(of: page) == true {
+                    giveBack(in: window)
+                }
+            }
+
+            /// A text field types through an editor that the window lends to whichever field has the
+            /// keyboard, so the field itself is remembered, with its caret.
+            private func remember(_ holder: NSResponder?, besides page: NSView) {
+                guard let holder = holder as? NSView, !holder.isDescendant(of: page) else { return }
+                if let editor = holder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSTextField {
+                    before = field
+                    caret = editor.selectedRanges
+                } else {
+                    before = holder
+                    caret = []
+                }
+            }
+
+            private func giveBack(in window: NSWindow) {
+                let before = before
+                self.before = nil
+                guard let before, before.window === window, !before.isHiddenOrHasHiddenAncestor,
+                      window.makeFirstResponder(before)
+                else {
                     window.makeFirstResponder(nil)
+                    return
+                }
+                if !caret.isEmpty, let editor = (before as? NSTextField)?.currentEditor() as? NSTextView {
+                    editor.selectedRanges = caret
                 }
             }
         }

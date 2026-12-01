@@ -64,11 +64,11 @@ struct BrowserPartsLayer: View {
 
         @ContentBuilder
         private func contextRows(_ menu: BrowserWindow.Menu, _ context: BrowserWindow.MenuContext) -> some View {
-            row(MenuRow(title: String(localized: "Copy", bundle: .module), symbol: "doc.on.doc"), enabled: !context.selection.isEmpty) {
+            row(MenuRow(title: String(localized: "Copy", bundle: .module), symbol: .copy), enabled: !context.selection.isEmpty) {
                 feed.send(.choose(menu: menu.id, choice: BrowserWindow.MenuContext.copySelection))
             }
             if context.link != nil {
-                row(MenuRow(title: String(localized: "Copy Link", bundle: .module), symbol: "link")) {
+                row(MenuRow(title: String(localized: "Copy Link", bundle: .module), symbol: .link)) {
                     feed.send(.choose(menu: menu.id, choice: BrowserWindow.MenuContext.copyLink))
                 }
             }
@@ -87,7 +87,7 @@ struct BrowserPartsLayer: View {
             .frame(minHeight: 32)
             .accessibilityIdentifier("canvas.browser.paste")
             if let ask {
-                row(MenuRow(title: ask.title, symbol: "text.bubble")) {
+                row(MenuRow(title: ask.title, symbol: .message)) {
                     feed.send(.choose(menu: menu.id, choice: nil))
                     ask.send(context.words)
                 }

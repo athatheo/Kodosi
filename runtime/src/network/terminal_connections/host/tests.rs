@@ -711,46 +711,12 @@ async fn a_picture_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_
 }
 
 /// A server that opens a device session for whoever asks and answers each other request with the
-/// status and body that `answer` gives for its first line.
-async fn server(answer: impl Fn(&str) -> (u16, String) + Send + 'static) -> String {
-    use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let mut reader = tokio::io::BufReader::new(stream);
-            let (mut first, mut length) = (String::new(), 0);
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
-                    break;
-                }
-                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length: ") {
-                    length = value.trim().parse().unwrap();
-                }
-                if first.is_empty() {
-                    first = line;
-                }
-            }
-            drop(reader.read_exact(&mut vec![0; length]).await);
-            let (status, body) = if first.starts_with("GET /health/ready") {
-                (200, crate::network::current_versions().to_string())
-            } else if first.starts_with("POST /api/me/devices/challenge") {
-                let challenge = json!({"challengeId":Uuid::now_v7(),"challengeBytes":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="});
-                (200, challenge.to_string())
-            } else if first.starts_with("POST /api/me/device-sessions") {
-                (200, json!({"session":"session"}).to_string())
-            } else {
-                answer(first.trim_end())
-            };
-            let reply = format!(
-                "HTTP/1.1 {status} Answer\r\ncontent-type: application/json\r\netag: \"answer\"\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            drop(reader.get_mut().write_all(reply.as_bytes()).await);
-        }
-    });
-    address
+/// status and body that `answer` gives for its line.
+async fn server(answer: impl Fn(&str) -> (u16, Value) + Send + 'static) -> String {
+    crate::network::fake_backend::serve(move |request| {
+        crate::network::fake_backend::admits(&request.line).unwrap_or_else(|| answer(&request.line))
+    })
+    .await
 }
 
 fn client(address: &str, storage: &std::path::Path) -> BackendClient {
@@ -772,7 +738,7 @@ fn published(owner: &str, device: &str, project: Option<Uuid>, listed: &[&str]) 
         "id":Uuid::now_v7(),"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":owner,"ownerName":"Owner",
         "hostDeviceId":device,"hostName":"Laptop","projectId":project,"projectName":project.map(|_| "Team"),
         "sharedWith":listed,"authorizationRevision":1,"hostOnline":true,
-        "projectSequence":u64::from(project.is_some()),"hidden":false
+        "projectSequence":u64::from(project.is_some()),"hidden":false,"markedUnread":false
     })
 }
 
@@ -936,7 +902,7 @@ async fn asks_to_close(publication: &Publication, user: &str, device: &str, sign
 
 #[tokio::test]
 async fn only_a_device_with_the_key_that_the_identity_of_its_person_names_enters_a_terminal() {
-    let address = server(|_| (304, String::new())).await;
+    let address = server(|_| (304, Value::Null)).await;
     let storage = tempfile::tempdir().unwrap();
     let (network, credentials, laptop, owner, _) = owner_on_a_laptop(&address, storage.path(), &[]);
     let (publication, _host) = publication(&published(&owner, &laptop.device_id, None, &[]), &[]);
@@ -975,14 +941,14 @@ async fn only_a_device_with_the_key_that_the_identity_of_its_person_names_enters
 async fn the_host_serves_a_terminal_only_while_the_server_names_this_computer_this_owner_and_this_run()
  {
     let storage = tempfile::tempdir().unwrap();
-    let said = Arc::new(std::sync::Mutex::new(String::new()));
+    let said = Arc::new(std::sync::Mutex::new(Value::Null));
     let given = Arc::clone(&said);
     let address = server(move |_| (200, given.lock().unwrap().clone())).await;
     let (network, credentials, laptop, owner, _) = owner_on_a_laptop(&address, storage.path(), &[]);
     let terminal = published(&owner, &laptop.device_id, None, &[]);
     let (publication, _host) = publication(&terminal, &[]);
 
-    *said.lock().unwrap() = terminal.to_string();
+    *said.lock().unwrap() = terminal.clone();
     current_publication(&network, &publication, &credentials)
         .await
         .unwrap();
@@ -993,7 +959,7 @@ async fn the_host_serves_a_terminal_only_while_the_server_names_this_computer_th
     ] {
         let mut changed = terminal.clone();
         changed[field] = another;
-        *said.lock().unwrap() = changed.to_string();
+        *said.lock().unwrap() = changed;
         assert!(
             matches!(
                 current_publication(&network, &publication, &credentials).await,
@@ -1010,8 +976,8 @@ async fn the_review_cuts_each_view_that_lost_its_access_and_keeps_the_views_whil
     let (_, another_account) = crate::projects::crypto_tests::person();
     let storage = tempfile::tempdir().unwrap();
     let answers = Arc::new(std::sync::Mutex::new([
-        (200, String::new()),
-        (304, String::new()),
+        (200, Value::Null),
+        (304, Value::Null),
     ]));
     let given = Arc::clone(&answers);
     let address = server(move |request| {
@@ -1021,7 +987,7 @@ async fn the_review_cuts_each_view_that_lost_its_access_and_keeps_the_views_whil
     .await;
     let (network, credentials, laptop, owner, _) = owner_on_a_laptop(&address, storage.path(), &[]);
     let terminal = published(&owner, &laptop.device_id, None, &["friend"]);
-    let answer = |terminal: (u16, String), identity: (u16, String)| {
+    let answer = |terminal: (u16, Value), identity: (u16, Value)| {
         *answers.lock().unwrap() = [terminal, identity];
     };
     let (publication, _host) = publication(&terminal, &[]);
@@ -1045,7 +1011,7 @@ async fn the_review_cuts_each_view_that_lost_its_access_and_keeps_the_views_whil
     let removed_device = view(&owner, &stranger.device_id, stranger.signing_public());
     let not_chosen = view("friend", "phone", &[1; 32]);
 
-    answer((200, terminal.to_string()), (304, String::new()));
+    answer((200, terminal.clone()), (304, Value::Null));
     review(&network, &publication, &credentials, &viewers)
         .await
         .unwrap();
@@ -1064,8 +1030,8 @@ async fn the_review_cuts_each_view_that_lost_its_access_and_keeps_the_views_whil
     );
 
     for silent in [
-        ((503, String::new()), (304, String::new())),
-        ((200, terminal.to_string()), (503, String::new())),
+        ((503, Value::Null), (304, Value::Null)),
+        ((200, terminal.clone()), (503, Value::Null)),
     ] {
         answer(silent.0, silent.1);
         review(&network, &publication, &credentials, &viewers)
@@ -1078,8 +1044,8 @@ async fn the_review_cuts_each_view_that_lost_its_access_and_keeps_the_views_whil
     }
 
     answer(
-        (200, terminal.to_string()),
-        (200, serde_json::to_string(&another_account).unwrap()),
+        (200, terminal.clone()),
+        (200, serde_json::to_value(&another_account).unwrap()),
     );
     review(&network, &publication, &credentials, &viewers)
         .await
@@ -1089,7 +1055,7 @@ async fn the_review_cuts_each_view_that_lost_its_access_and_keeps_the_views_whil
         "a view ends when the server gives an identity that does not hold"
     );
 
-    answer((404, String::new()), (304, String::new()));
+    answer((404, Value::Null), (304, Value::Null));
     assert!(
         review(&network, &publication, &credentials, &viewers)
             .await
@@ -1108,9 +1074,9 @@ async fn a_terminal_closes_only_on_a_request_that_a_device_of_a_person_with_acce
     let address = server(move |request| {
         if request.starts_with("DELETE /api/sessions/") && request.contains("/close-request?") {
             deleted.fetch_add(1, Ordering::Relaxed);
-            return (200, "{}".to_owned());
+            return (200, json!({}));
         }
-        (*status.lock().unwrap(), String::new())
+        (*status.lock().unwrap(), Value::Null)
     })
     .await;
     let (network, credentials, laptop, owner, _) =
@@ -1166,60 +1132,62 @@ async fn a_terminal_closes_only_on_a_request_that_a_device_of_a_person_with_acce
 
 #[tokio::test]
 async fn the_host_reads_the_identity_again_when_the_one_that_it_keeps_does_not_name_a_device() {
-    let storage = tempfile::tempdir().unwrap();
-    let said = Arc::new(std::sync::Mutex::new(None::<String>));
-    let given = Arc::clone(&said);
-    let address = server(move |request| {
-        let identity = given.lock().unwrap().clone();
-        identity
-            .filter(|_| request.starts_with("GET /api/me/identity"))
-            .map_or_else(|| (304, String::new()), |identity| (200, identity))
-    })
-    .await;
-    let (network, credentials, laptop, owner, bundle) =
-        owner_on_a_laptop(&address, storage.path(), &[]);
-    network
-        .verify_bundle(&bundle, Some(bundle.root().unwrap()))
-        .await
-        .unwrap();
-    let (publication, mut host) =
-        publication(&published(&owner, &laptop.device_id, None, &[]), &[]);
-    let (phone, tablet) = (
-        DeviceKeys::generate().unwrap(),
-        DeviceKeys::generate().unwrap(),
-    );
-    let viewers = Viewers::default();
-    let enters = async |device: &DeviceKeys| {
-        admit(
-            &network,
-            &publication,
-            &credentials,
-            (&owner, &device.device_id),
-            device.signing_public(),
-            &viewers,
-        )
-        .await
-        .map_err(|refused| refused.code)
-    };
-
-    assert_eq!(enters(&phone).await, Err("access".to_owned()));
-    let with_the_phone = approving(&bundle, &laptop, &phone);
-    *said.lock().unwrap() = Some(serde_json::to_string(&with_the_phone).unwrap());
-    assert_eq!(enters(&phone).await, Ok(()));
-
-    let with_the_tablet = approving(&with_the_phone, &laptop, &tablet);
-    *said.lock().unwrap() = Some(serde_json::to_string(&with_the_tablet).unwrap());
-    asks_to_close(&publication, &owner, &tablet.device_id, &tablet).await;
-    close_when_asked(&network, &publication, &credentials)
-        .await
-        .unwrap();
-    assert!(matches!(
-        host.try_recv(),
-        Ok(HostRequest::Control {
-            control: TerminalControl::Close,
-            ..
+    for project in [None, Some(Uuid::now_v7())] {
+        let storage = tempfile::tempdir().unwrap();
+        let said = Arc::new(std::sync::Mutex::new(None::<Value>));
+        let given = Arc::clone(&said);
+        let address = server(move |request| {
+            let identity = given.lock().unwrap().clone();
+            identity
+                .filter(|_| request.starts_with("GET /api/me/identity"))
+                .map_or_else(|| (304, Value::Null), |identity| (200, identity))
         })
-    ));
+        .await;
+        let (network, credentials, laptop, owner, bundle) =
+            owner_on_a_laptop(&address, storage.path(), &[]);
+        network
+            .verify_bundle(&bundle, Some(bundle.root().unwrap()))
+            .await
+            .unwrap();
+        let (publication, mut host) =
+            publication(&published(&owner, &laptop.device_id, project, &[]), &[]);
+        let (phone, tablet) = (
+            DeviceKeys::generate().unwrap(),
+            DeviceKeys::generate().unwrap(),
+        );
+        let viewers = Viewers::default();
+        let enters = async |device: &DeviceKeys| {
+            admit(
+                &network,
+                &publication,
+                &credentials,
+                (&owner, &device.device_id),
+                device.signing_public(),
+                &viewers,
+            )
+            .await
+            .map_err(|refused| refused.code)
+        };
+
+        assert_eq!(enters(&phone).await, Err("access".to_owned()));
+        let with_the_phone = approving(&bundle, &laptop, &phone);
+        *said.lock().unwrap() = Some(serde_json::to_value(&with_the_phone).unwrap());
+        assert_eq!(enters(&phone).await, Ok(()));
+
+        let with_the_tablet = approving(&with_the_phone, &laptop, &tablet);
+        *said.lock().unwrap() = Some(serde_json::to_value(&with_the_tablet).unwrap());
+        asks_to_close(&publication, &owner, &tablet.device_id, &tablet).await;
+        close_when_asked(&network, &publication, &credentials)
+            .await
+            .unwrap();
+        assert!(matches!(
+            host.try_recv(),
+            Ok(HostRequest::Control {
+                control: TerminalControl::Close,
+                ..
+            })
+        ));
+    }
 }
 
 #[tokio::test]

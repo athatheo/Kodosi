@@ -31,6 +31,48 @@ import Testing
     app.shutdownProcess()
 }
 
+@Test func `a saved sign-in that restores says so and starts no new sign-in`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "RestoringSignIn"))
+    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    defer { app.shutdownProcess() }
+    app.commandSink.transport = { _ in 0 }
+    try app.receive(runtimeReady(epoch: 0, userId: nil))
+    try app.receive(runtimeEvent("auth.finalizing", epoch: 0, userId: nil))
+    try app.receive(runtimeEvent("auth.restoring", epoch: 0, userId: nil, fields: ["reason": .string("offline")]))
+    #expect(app.account.signingIn)
+    #expect(app.signInPrompt == String(localized: "Signing in…"))
+    try app.receive(runtimeEvent("auth.required", epoch: 0, userId: nil, fields: ["reason": .string("signedOut")]))
+    #expect(!app.account.signingIn)
+    #expect(app.signInPrompt == String(localized: "Sign in"))
+}
+
+@Test func `a session that an agent shows takes the focus only from Kodosi itself`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "AskedShow"))
+    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    defer { app.shutdownProcess() }
+    app.commandSink.transport = { _ in 0 }
+    var brought = 0
+    var asked = 0
+    app.bringToFront = { brought += 1 }
+    app.askAttention = { asked += 1 }
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    let id = "01992e43-53db-7040-8e02-f6ebf4149b28"
+    app.sessions = try [runtimeSession(id, kind: "local", connection: "local")]
+    app.workbench.section = .settings
+    app.isFront = { false }
+    try app.receive(runtimeEvent("session.show", fields: ["sessionId": .string(id)]))
+    #expect(brought == 0)
+    #expect(asked == 1)
+    #expect(app.workbench.section == .sessions)
+    #expect(app.workbench.selectedSessionId == id)
+    app.isFront = { true }
+    try app.receive(runtimeEvent("session.show", fields: ["sessionId": .string(id)]))
+    #expect(brought == 1)
+    #expect(asked == 1)
+}
+
 @Test func `a remote terminal that is not on the stage when it opens is disconnected`() async throws {
     let defaults = try #require(EphemeralUserDefaults(prefix: "OpenedOffStage"))
     let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
@@ -89,6 +131,7 @@ import Testing
     app.reportVisible()
     #expect(reports.last?["sessionIds"] == .array([.string(ids[1])]))
     #expect(reports.last?["watching"] == .bool(false))
+    #expect(reports.last?["onScreen"] == .bool(true), "a window behind another app is still on the screen")
     app.workbench.toggleFocus(ids[1])
     app.isFront = { true }
     app.reportVisible()
@@ -100,6 +143,7 @@ import Testing
     onScreen = false
     app.reportVisible()
     #expect(reports.last?["sessionIds"] == .array([]))
+    #expect(reports.last?["onScreen"] == .bool(false))
     let sent = reports.count
     app.reportVisible()
     #expect(reports.count == sent)
@@ -185,4 +229,61 @@ import Testing
     refusal["message"] = .string("Ann cannot be reached.")
     try app.receive(runtimeEvent("friends.error", fields: refusal))
     #expect(app.errorMessage == "Ann cannot be reached.")
+}
+
+@Test func `a list keeps the order of a drop until the runtime answers, also through a list that it sent before`() async throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "ArrangeList"))
+    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    defer { app.shutdownProcess() }
+    var sent: [[String: JSONValue]] = []
+    app.commandSink.transport { data in
+        if let command = try? JSONDecoder().decode([String: JSONValue].self, from: data), command["type"] == .string("session.arrange") {
+            sent.append(command)
+        }
+        return 0
+    }
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    let ids = (0 ..< 5).map { "01992e43-53db-7040-8e02-f6ebf4149d2\($0)" }
+    let listing = { (order: [String]) throws -> RuntimeEvent in
+        try runtimeEvent("sessions.snapshot", fields: ["sessions": .array(order.map { id in .object([
+            "id": .string(id), "incarnationId": .string("01992e43-53db-7040-8e02-f6ebf4149b29"),
+            "kind": .string("local"), "name": .string("Terminal"), "workingDir": .string(id == ids[2] ? "/other" : "/repo"),
+            "isOwner": .bool(true), "status": .string("running"), "attention": .bool(false), "hidden": .bool(false),
+            "working": .bool(false), "connectionState": .string("local"), "sharedWith": .array([]), "shownFace": .string("terminal"),
+        ]) })])
+    }
+    let answer = { (type: String, request: JSONValue) throws -> RuntimeEvent in
+        try runtimeEvent(type, fields: [
+            "requestId": request, "operation": .string("session.arrange"), "message": .string("The runtime is busy."),
+        ])
+    }
+    try app.receive(listing(ids))
+    let arranged = [ids[4], ids[0], ids[3], ids[1]]
+    let shown = [ids[4], ids[0], ids[2], ids[3], ids[1]]
+    app.arrange(arranged)
+    #expect(app.listedSessions.map(\.id) == shown)
+    for _ in 0 ..< 100 where sent.isEmpty {
+        await Task.yield()
+    }
+    let arrange = try #require(sent.last)
+    #expect(arrange["sessionIds"] == .array(arranged.map(JSONValue.string)))
+    try app.receive(listing(ids))
+    #expect(app.listedSessions.map(\.id) == shown)
+    try app.receive(listing(shown))
+    try app.receive(answer("session.result", #require(arrange["requestId"])))
+    for _ in 0 ..< 100 where app.arrangement != nil {
+        await Task.yield()
+    }
+    try app.receive(listing(ids))
+    #expect(app.listedSessions.map(\.id) == ids)
+    app.arrange(arranged)
+    for _ in 0 ..< 100 where sent.count < 2 {
+        await Task.yield()
+    }
+    try app.receive(answer("session.error", #require(sent.last?["requestId"])))
+    for _ in 0 ..< 100 where app.arrangement != nil {
+        await Task.yield()
+    }
+    #expect(app.listedSessions.map(\.id) == ids, "a drop that the runtime refused goes back")
 }

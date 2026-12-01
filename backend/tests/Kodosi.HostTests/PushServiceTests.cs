@@ -12,13 +12,13 @@ namespace Kodosi.HostTests;
 
 public sealed class PushServiceTests
 {
-    private static readonly Guid TerminalId = Guid.Parse("0196d0a1-8f3e-7c2a-9b4d-5e6f7a8b9c0d");
+    private static readonly Guid SessionId = Guid.Parse("0196d0a1-8f3e-7c2a-9b4d-5e6f7a8b9c0d");
     private static readonly Guid OtherId = Guid.Parse("0196d0a1-8f3e-7c2a-9b4d-5e6f7a8b9c0e");
     private static readonly PushedSession Other = new(OtherId, new SessionStatus(State: "done", Attention: true));
     private static readonly string AppleToken = new('a', 64);
 
     private static PushNotice Notice(SessionStatus status, bool sound = false, int waits = 0) =>
-        new(Guid.CreateVersion7(), [new PushedSession(TerminalId, status), Other], new PushAlert(TerminalId, status, sound, waits));
+        new(Guid.CreateVersion7(), [new PushedSession(SessionId, status), Other], new PushAlert(SessionId, status, sound, waits));
 
     private static string Part(string jwt, int index) => Encoding.UTF8.GetString(System.Buffers.Text.Base64Url.DecodeFromChars(jwt.Split('.')[index]));
 
@@ -60,7 +60,7 @@ public sealed class PushServiceTests
             Assert.Equal(("alert", priority), (alert.Headers["apns-push-type"], alert.Headers["apns-priority"]));
             Assert.Equal((now + 3600).ToString(System.Globalization.CultureInfo.InvariantCulture), alert.Headers["apns-expiration"]);
         }
-        Assert.All(new[] { blocked, done, failed }, alert => Assert.Equal(TerminalId.ToString(), alert.Headers["apns-collapse-id"]));
+        Assert.All(new[] { blocked, done, failed }, alert => Assert.Equal(SessionId.ToString(), alert.Headers["apns-collapse-id"]));
         Assert.Equal(("background", "5", "0"), (background.Headers["apns-push-type"], background.Headers["apns-priority"], background.Headers["apns-expiration"]));
         Assert.All(new[] { background, cleared }, sent => Assert.False(sent.Headers.ContainsKey("apns-collapse-id")));
         Assert.Equal(
@@ -160,7 +160,7 @@ public sealed class PushServiceTests
     {
         var widest = new SessionStatus(new string('a', 32), "blocked", "permission", 255, true);
         var pushed = Enumerable.Range(0, SessionAlerts.MostListed).Select(_ => new PushedSession(Guid.CreateVersion7(), widest)).ToList();
-        using var json = JsonDocument.Parse(Fcm.Payload("fcm:token-1", new PushNotice(Guid.CreateVersion7(), pushed, new PushAlert(pushed[0].TerminalId, widest, true, 32))));
+        using var json = JsonDocument.Parse(Fcm.Payload("fcm:token-1", new PushNotice(Guid.CreateVersion7(), pushed, new PushAlert(pushed[0].SessionId, widest, true, 32))));
         var data = json.RootElement.GetProperty("message").GetProperty("data");
         Assert.Equal(SessionAlerts.MostListed, data.GetProperty("pushed").GetString()!.Split(' ').Length);
         Assert.InRange(data.EnumerateObject().Sum(x => Encoding.UTF8.GetByteCount(x.Name) + Encoding.UTF8.GetByteCount(x.Value.GetString()!)), 1, 4095);
