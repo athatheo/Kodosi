@@ -115,6 +115,8 @@ struct Handed {
     by: Option<ChatPerson>,
     /// Given to the turn that runs, as Enter gives a message in Copilot's terminal.
     into_turn: bool,
+    /// A bare `/plan`, which only switches the mode, so Copilot never echoes it as a message.
+    mode_only: bool,
 }
 
 impl Copilot {
@@ -789,9 +791,9 @@ impl Copilot {
         chat.close_asks(|_| true)
     }
 
-    /// Handles acknowledgement of a handed prompt. A bare `/plan` has empty text and only
-    /// switches modes without emitting `user.message`, so it is unqueued immediately here. A
-    /// message that Copilot gave back before a stop waits in the queue for the next turn.
+    /// Handles acknowledgement of a handed prompt. A bare `/plan` only switches modes without
+    /// emitting `user.message`, so it is unqueued here. A message that Copilot gave back before a
+    /// stop waits in the queue for the next turn.
     fn did(&mut self, chat: &mut Chat, event: &Value) {
         let n = event.get("n").and_then(Value::as_u64);
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
@@ -815,7 +817,7 @@ impl Copilot {
                     chat.take_back(&handed.queued);
                 }
             }
-            None if self.handed[index].text.is_empty() => {
+            None if self.handed[index].mode_only => {
                 if let Some(handed) = self.handed.remove(index) {
                     chat.unqueue(&handed.queued);
                 }
@@ -877,7 +879,6 @@ impl Agent for Copilot {
                 chat.change_facts(|facts| facts.limits = limits);
                 Vec::new()
             }
-            "end" => return self.lost(chat),
             _ => Vec::new(),
         };
         self.show(chat);
@@ -1044,6 +1045,7 @@ impl Agent for Copilot {
             text: text.to_owned(),
             by: queued.by.clone(),
             into_turn,
+            mode_only: text.is_empty() && queued.files.is_empty(),
         });
         let mut command = json!({"do": "prompt", "n": self.sent, "text": text});
         if !queued.files.is_empty() {

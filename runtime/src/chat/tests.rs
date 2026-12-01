@@ -1495,6 +1495,55 @@ fn a_stop_takes_back_the_message_that_copilot_has_not_read_and_sends_it_after_th
 }
 
 #[test]
+fn a_stop_takes_back_pictures_without_words_that_copilot_has_not_read_and_they_show_who_sent_them()
+{
+    let file = "/run/kodosi/pictures/t/picture-0a1b2c3d4e5f6a7b.png";
+    let (running, _) = split_at(copilot!("always"), "\"session.idle\"");
+    let mut play = Play::copilot(&running, &[ChatAnswer::Always]);
+    play.chat
+        .queue(String::new(), Some(sam()), vec![file.to_owned()]);
+    assert_eq!(
+        play.agent.commands(&mut play.chat),
+        [json!({"do": "prompt", "n": 1, "text": "", "pictures": [file], "steer": true})]
+    );
+    play.take(&json!({"k": "did", "n": 1}));
+    assert_eq!(
+        play.view.queued[0].given,
+        Some(ChatGiven::Step),
+        "Copilot has the pictures"
+    );
+
+    play.stop();
+    assert_eq!(play.calls.last(), Some(&json!({"do": "stop", "back": [1]})));
+    play.take(&json!({"k": "did", "n": 1, "back": true}));
+    for kind in ["abort", "session.idle"] {
+        play.take(&json!({"k": "event", "type": kind, "data": {}, "at": 1_795_270_669_615_u64}));
+    }
+    assert_eq!(
+        play.agent.commands(&mut play.chat),
+        [json!({"do": "prompt", "n": 2, "text": "", "pictures": [file]})]
+    );
+
+    play.take(&json!({"k": "did", "n": 2}));
+    play.take(&json!({
+        "k": "event",
+        "type": "user.message",
+        "data": {"content": "", "attachments": [{"type": "file", "path": file}]},
+    }));
+    assert!(play.view.queued.is_empty());
+    let by = play
+        .view
+        .items
+        .iter()
+        .rev()
+        .find_map(|item| match &item.body {
+            ChatBody::Person { by, .. } => Some(by.clone()),
+            _ => None,
+        });
+    assert_eq!(by, Some(Some(sam())));
+}
+
+#[test]
 fn codex_compacts_for_the_chat_and_leaves_a_command_of_its_terminal_to_the_person() {
     const THREAD: &str = "00000001-0000-7000-8000-000000000000";
     let mut play = Play::codex(&[codex!("first")], &[]);
