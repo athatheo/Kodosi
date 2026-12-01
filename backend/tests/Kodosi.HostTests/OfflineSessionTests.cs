@@ -54,7 +54,7 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
         var (owner, friend, id, _) = await SharedAsync(store, ct);
         var stranger = await store.UserAsync("stranger");
         async Task<bool> MarkedAsync(TestUser person) => (await store.Sessions.ListAsync(person.User.Id, person.Device.Id, ct)).Single().MarkedUnread;
-        var socket = new EventSocket();
+        var socket = new CapturingSocket();
         await using var device = new DeviceConnection(socket, friend.User.Id, friend.Device.Id, store.Connections.Relays, TimeProvider.System);
         store.Connections.Register(device);
 
