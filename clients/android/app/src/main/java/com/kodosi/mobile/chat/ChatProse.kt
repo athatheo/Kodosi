@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +80,7 @@ import kotlinx.serialization.decodeFromString
  * A block of an agent's words. The runtime reads the agent's Markdown into the same blocks for
  * every app, in the order that the app draws them. Only the fields of the block's [kind] are set.
  */
+@Immutable
 @Serializable
 internal data class ProseBlock(
     val kind: Kind,
@@ -171,6 +173,7 @@ internal data class ProseBlock(
     }
 }
 
+@Immutable
 @Serializable
 internal data class ProseRun(
     val text: String,

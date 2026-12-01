@@ -13,7 +13,7 @@ struct AgentProse: View {
     var body: some View {
         let words = ProseReading.Words(text: text, folder: folder, shown: shown)
         let blocks = reading.blocks(of: words)
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(blocks.indices, id: \.self) { index in
                 ProseRow(
                     block: blocks[index], before: index > 0 ? blocks[index - 1] : nil,

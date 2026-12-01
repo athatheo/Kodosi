@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.chat.ChatProse
 import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
@@ -311,7 +313,9 @@ private fun DosiItemView(model: AppModel, item: DosiItem, open: (String, String)
             }
         }
 
-        "text", "notice" -> body.string("text")?.let { SelectableWords(it, markdown = true) }
+        "text" -> body.string("text")?.let { SelectionContainer { ChatProse(it, live = body.flag("live")) } }
+
+        "notice" -> body.string("text")?.let { SelectableWords(it, markdown = true) }
 
         "reasoning" -> {
             var expanded by remember { mutableStateOf(false) }
