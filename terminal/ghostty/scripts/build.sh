@@ -286,6 +286,24 @@ if [ "$SKIP_TESTS" -eq 0 ]; then
         --working-tree --vendor "$VENDOR_STAGE" --platform macos --patched-source "$SOURCE_DIR"
     "$ROOT_DIR/scripts/verify-vendored-artifact.sh" --vendor "$VENDOR_STAGE"
     "$ROOT_DIR/scripts/sanitize-native-boundary.sh" --vendor "$VENDOR_STAGE"
+
+    # Upstream's whole suite takes long, so this runs the tests that the patches add. One
+    # process keeps their logs out of the output, which Zig shows for a passing shard.
+    PATCH_TESTS=()
+    while IFS= read -r test_name; do
+        PATCH_TESTS+=("-Dtest-filter=$test_name")
+    done < <(sed -n 's/^+test "\(.*\)" {$/\1/p' Patches/ghostty/*.patch)
+    if [ "${#PATCH_TESTS[@]}" -gt 0 ]; then
+        (
+            cd "$SOURCE_DIR"
+            env \
+                CLANG_MODULE_CACHE_PATH="$ROOT_DIR/build/cache/clang-module-cache/patch-tests" \
+                ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$ROOT_DIR/build/cache/zig-global}" \
+                ZIG_LOCAL_CACHE_DIR="$ROOT_DIR/build/cache/patch-tests/zig-local" \
+                zig build test --system "$SOURCE_DIR/zig-pkg" -Dtest-shards=1 "${PATCH_TESTS[@]}"
+        )
+        echo "[*] passed the Zig tests that the patches add"
+    fi
 fi
 
 if [ ! -e "$ROOT_DIR/Vendor" ]; then
