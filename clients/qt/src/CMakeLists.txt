@@ -566,7 +566,13 @@ qt_add_lrelease(
 qt_add_resources(kodosi-qt kodosi-fonts
     PREFIX /kodosi/fonts
     BASE "${KODOSI_RUNTIME_ROOT}/clients/fonts"
-    FILES "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Heavy.otf"
+    BIG_RESOURCES
+    FILES
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNF-Heavy.otf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Regular.ttf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Bold.ttf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-Italic.ttf"
+        "${KODOSI_RUNTIME_ROOT}/clients/fonts/KodosiNFMono-BoldItalic.ttf"
 )
 qt_add_resources(kodosi-qt kodosi-translations
     PREFIX /i18n

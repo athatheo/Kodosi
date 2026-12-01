@@ -40,6 +40,11 @@ function(kodosi_install_evidence doc_dir)
         DIRECTORY "${PROJECT_SOURCE_DIR}/packaging/licenses/provider-icons/"
         DESTINATION "${KODOSI_PROVIDER_ICON_LICENSE_DIR}"
     )
+    install(
+        DIRECTORY "${KODOSI_RUNTIME_ROOT}/clients/fonts/"
+        DESTINATION "${KODOSI_FONT_LICENSE_DIR}"
+        FILES_MATCHING PATTERN "*.txt"
+    )
     if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
         return()
     endif()

@@ -235,6 +235,8 @@ def verify_evidence(files: dict[str, zipfile.ZipInfo], read: Reader, build_dir: 
         same(files, read, f"doc/conpty/{name}", REPOSITORY / "terminal/conpty" / name)
     for notice in sorted((ROOT / "packaging/licenses/provider-icons").iterdir()):
         same(files, read, f"doc/provider-icons/{notice.name}", notice)
+    for notice in sorted((REPOSITORY / "clients/fonts").glob("*.txt")):
+        same(files, read, f"doc/fonts/{notice.name}", notice)
     for name in ("conpty.dll", "OpenConsole.exe"):
         same(files, read, name, build_dir / "conpty" / name)
 
