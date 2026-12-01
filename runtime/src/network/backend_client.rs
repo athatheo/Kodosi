@@ -37,7 +37,7 @@ use crate::identity::{
 };
 
 #[derive(Clone)]
-pub struct BackendClient {
+pub(crate) struct BackendClient {
     pub(crate) inner: Arc<Inner>,
 }
 
@@ -79,7 +79,7 @@ pub(crate) struct Inner {
     owner: tokio::sync::watch::Sender<Option<String>>,
 }
 
-/// A sign-in that waits to hear whether its account may take the terminals of this computer.
+/// A sign-in that waits to hear whether its account may take the sessions of this computer.
 pub(crate) struct SignIn {
     pub(crate) user_id: String,
     pub(crate) handle: String,
@@ -117,7 +117,7 @@ pub(crate) struct State {
 }
 
 impl BackendClient {
-    pub fn new(config: BackendConfig) -> Result<Self> {
+    pub(crate) fn new(config: BackendConfig) -> Result<Self> {
         let http = Http::new(config.api_url.clone())?;
         let pins = Pins::load(config.data_root.join("network/device-pins.json"))?;
         let friend_lists = FriendLists::load(config.data_root.join("network/friend-lists.json"))?;
@@ -199,7 +199,7 @@ impl BackendClient {
         })
     }
 
-    pub fn generation(&self) -> u64 {
+    pub(crate) fn generation(&self) -> u64 {
         self.inner.generation.load(Ordering::Acquire)
     }
 
@@ -281,7 +281,7 @@ impl BackendClient {
         })
     }
 
-    pub fn identity(&self) -> Option<Identity> {
+    pub(crate) fn identity(&self) -> Option<Identity> {
         if !self.inner.identity_settled.load(Ordering::Acquire) {
             return None;
         }
@@ -293,11 +293,11 @@ impl BackendClient {
             enrolled: credentials.enrolled,
         })
     }
-    pub fn events(&self) -> broadcast::Receiver<BackendEvent> {
+    pub(crate) fn events(&self) -> broadcast::Receiver<BackendEvent> {
         self.inner.events.subscribe()
     }
 
-    pub async fn initialize(&self) -> Result<()> {
+    pub(crate) async fn initialize(&self) -> Result<()> {
         let generation = self.generation();
         if self.inner.initialized.swap(true, Ordering::AcqRel) {
             return Ok(());
@@ -397,7 +397,7 @@ impl BackendClient {
     }
 
     /// The runtime hears of each sign-in that a person started before its account takes the
-    /// terminals of this computer.
+    /// sessions of this computer.
     pub(crate) fn hear_sign_ins(&self) -> mpsc::Receiver<SignIn> {
         let (sender, receiver) = mpsc::channel(1);
         *self
@@ -489,7 +489,7 @@ impl BackendClient {
         Ok(())
     }
 
-    pub async fn execute(&self, operation: &str, args: Value) -> Result<BackendReply> {
+    pub(crate) async fn execute(&self, operation: &str, args: Value) -> Result<BackendReply> {
         match self.dispatch(operation, args).await {
             Err(Error::AccountDeleted) => {
                 let _operation = self.inner.operations.lock().await;
@@ -963,7 +963,7 @@ impl BackendClient {
         Ok(current)
     }
 
-    /// The terminals of this account as the server lists them now, without changing what this
+    /// The sessions of this account as the server lists them now, without changing what this
     /// computer publishes.
     pub(crate) async fn listed_terminals(&self) -> Result<Vec<super::RemoteSession>> {
         let credentials = self.credentials()?;
@@ -1186,7 +1186,7 @@ impl BackendClient {
     }
 
     #[cfg(feature = "host")]
-    pub async fn publish(
+    pub(crate) async fn publish(
         &self,
         info: LocalPublication,
         requests: mpsc::Sender<HostRequest>,
@@ -1239,7 +1239,7 @@ impl BackendClient {
     }
 
     #[cfg(feature = "host")]
-    pub async fn unpublish(&self, id: Uuid) -> Result<()> {
+    pub(crate) async fn unpublish(&self, id: Uuid) -> Result<()> {
         let generation = self.generation();
         let draining = self.inner.publications.lock().await.get(&id).cloned();
         if let Some(publication) = draining {
@@ -1266,7 +1266,7 @@ impl BackendClient {
         Ok(())
     }
 
-    pub async fn end_hosted(&self, id: Uuid, incarnation: Uuid) -> Result<()> {
+    pub(crate) async fn end_hosted(&self, id: Uuid, incarnation: Uuid) -> Result<()> {
         let generation = self.generation();
         let _operation = self.inner.operations.lock().await;
         terminal_connections::check_generation(self, generation)?;
@@ -1483,7 +1483,7 @@ impl BackendClient {
         Ok(dto)
     }
 
-    pub async fn connect_remote(&self, id: Uuid) -> Result<RemoteConnection> {
+    pub(crate) async fn connect_remote(&self, id: Uuid) -> Result<RemoteConnection> {
         let generation = self.generation();
         let credentials = {
             let _operation = self.inner.operations.lock().await;
@@ -1526,7 +1526,7 @@ fn path_segment(value: &str) -> Result<String> {
 }
 
 /// Security invariant: the server can only narrow `shared_with`, never add recipients.
-/// Changing the terminal's project clears direct shares to match server behavior.
+/// Changing the session's project clears direct shares to match server behavior.
 #[cfg(feature = "host")]
 fn follow_sharing(
     info: &mut LocalPublication,
@@ -1618,19 +1618,19 @@ fn session_result(operation: &str, args: &Value) -> Value {
     json!({"type":"session.result","requestId":args["requestId"],"sessionId":args["sessionId"],"operation":operation})
 }
 
-/// The members of a project, each with the count of its terminals there that the person cannot
+/// The members of a project, each with the count of its sessions there that the person cannot
 /// use because the two are not friends.
 fn members_with_friend_only(detail: &Value) -> Value {
     let mut members = detail["members"].clone();
     for member in members.as_array_mut().into_iter().flatten() {
-        let terminals = detail["friendOnly"]
+        let sessions = detail["friendOnly"]
             .as_array()
             .into_iter()
             .flatten()
             .find(|entry| entry["userId"] == member["userId"])
             .and_then(|entry| entry["terminals"].as_u64())
             .unwrap_or(0);
-        member["friendOnlyTerminals"] = json!(terminals);
+        member["friendOnlyTerminals"] = json!(sessions);
     }
     members
 }
@@ -1648,9 +1648,9 @@ pub(crate) use projects::NotesServer;
 pub(crate) use projects::{NoteWrite, NotesPage, ProjectMember};
 mod push;
 mod recovery;
-mod terminal_close;
+mod session_close;
 #[cfg(feature = "host")]
-pub(crate) use terminal_close::close_signature_holds;
-mod terminal_projects;
+pub(crate) use session_close::close_signature_holds;
+mod session_projects;
 #[cfg(test)]
 mod tests;

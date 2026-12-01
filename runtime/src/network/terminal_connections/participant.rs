@@ -274,7 +274,7 @@ async fn open(
                 accept.host_device_id.as_str(),
             ) != (dto.id, dto.incarnation_id, dto.host_device_id.as_str())
             {
-                return Err(untrusted("The host answered for another terminal."));
+                return Err(untrusted("The host answered for another session."));
             }
             Ok((channel, public, paths, id))
         }
@@ -424,7 +424,7 @@ impl<T: Transport> Viewer<T> {
         }
     }
 
-    /// Resolves pending close requests as succeeded when the terminal has ended or the service
+    /// Resolves pending close requests as succeeded when the session has ended or the service
     /// answers 404, since session teardown can race ahead of the close reply.
     fn settle(&mut self, error: &Error) {
         if !self.ended && !matches!(error, Error::Backend { status: 404, .. }) {
@@ -614,7 +614,7 @@ impl<T: Transport> Viewer<T> {
             RemoteRequest::Control { control, reply } => {
                 if !self.started {
                     drop(reply.send(Err(Error::Text(text!(
-                        "Wait for the terminal snapshot before sending input."
+                        "Wait for the session to open before you change it."
                     )))));
                     return Ok(());
                 }
@@ -839,7 +839,7 @@ impl<T: Transport> Viewer<T> {
                         Ok(Value::Null)
                     } else {
                         Err(message.map_or_else(
-                            || Error::Text(text!("The terminal refused the control.")),
+                            || Error::Text(text!("The session's computer refused the request.")),
                             Error::Text,
                         ))
                     }));

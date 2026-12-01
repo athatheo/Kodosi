@@ -146,6 +146,10 @@ impl Task {
     }
 }
 
+#[expect(
+    clippy::struct_field_names,
+    reason = "the apps read the repository's own name under this key"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Repository {

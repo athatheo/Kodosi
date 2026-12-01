@@ -2,16 +2,16 @@ using Kodosi.TerminalConnections;
 
 namespace Kodosi.Push;
 
-internal sealed record PushedSession(Guid TerminalId, SessionStatus Status);
+internal sealed record PushedSession(Guid SessionId, SessionStatus Status);
 
-internal sealed record PushAlert(Guid TerminalId, SessionStatus Status, bool Sound, int Waits);
+internal sealed record PushAlert(Guid SessionId, SessionStatus Status, bool Sound, int Waits);
 
 internal sealed record PushNotice(Guid OwnerId, IReadOnlyList<PushedSession> Pushed, PushAlert? Alert = null, string? DeviceId = null)
 {
     public bool Clears => Alert is null && Pushed.Count == 0;
 }
 
-internal sealed record PushRecord(Guid OwnerId, Guid TerminalId, SessionStatus Status, DateTimeOffset At);
+internal sealed record PushRecord(Guid OwnerId, Guid SessionId, SessionStatus Status, DateTimeOffset At);
 
 internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeProvider clock, ILogger<SessionAlerts> logger)
 {
@@ -62,7 +62,7 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
                 Withdraw(report.OwnerId);
                 push = null;
             }
-            if (status is { Attention: true } && push is null && waiting.Count < ConnectionDirectory.MaximumHostedTerminals)
+            if (status is { Attention: true } && push is null && waiting.Count < ConnectionDirectory.MaximumHostedSessions)
                 waiting[report.SessionId] = waited is not null && waited.Status with { Helpers = null } == status with { Helpers = null }
                     ? waited with { Status = status }
                     : new Waiting(report.OwnerId, status, clock.GetUtcNow() + Delay, "its status waited while the person was away");
@@ -75,9 +75,9 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         {
             if (!directory.Away(ownerId)) return;
             var due = clock.GetUtcNow() + Delay;
-            foreach (var (terminalId, status) in directory.WithAttention(ownerId))
-                if (status.State == "blocked" && pushed.GetValueOrDefault(ownerId)?.GetValueOrDefault(terminalId) is not { Status.State: "blocked" })
-                    waiting.TryAdd(terminalId, new Waiting(ownerId, status, due, "the person became away"));
+            foreach (var (sessionId, status) in directory.WithAttention(ownerId))
+                if (status.State == "blocked" && pushed.GetValueOrDefault(ownerId)?.GetValueOrDefault(sessionId) is not { Status.State: "blocked" })
+                    waiting.TryAdd(sessionId, new Waiting(ownerId, status, due, "the person became away"));
         }
     }
 
@@ -92,17 +92,17 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
             foreach (var record in records)
             {
                 var push = new Pushed(record.Status, record.At);
-                if (directory.Live(record.TerminalId) is (true, { } reported) && !Holds(reported, push))
+                if (directory.Live(record.SessionId) is (true, { } reported) && !Holds(reported, push))
                 {
-                    unsaved[record.TerminalId] = null;
+                    unsaved[record.SessionId] = null;
                     changed.Add(record.OwnerId);
                     continue;
                 }
-                if (waiting.GetValueOrDefault(record.TerminalId) is { } wait && Holds(wait.Status, push)) waiting.Remove(record.TerminalId);
-                if (!pushed.TryGetValue(record.OwnerId, out var terminals)) pushed[record.OwnerId] = terminals = [];
-                if (!terminals.TryAdd(record.TerminalId, push)) continue;
+                if (waiting.GetValueOrDefault(record.SessionId) is { } wait && Holds(wait.Status, push)) waiting.Remove(record.SessionId);
+                if (!pushed.TryGetValue(record.OwnerId, out var sessions)) pushed[record.OwnerId] = sessions = [];
+                if (!sessions.TryAdd(record.SessionId, push)) continue;
                 remembered++;
-                unconfirmed[record.TerminalId] = record.OwnerId;
+                unconfirmed[record.SessionId] = record.OwnerId;
             }
             foreach (var ownerId in changed) Withdraw(ownerId);
             forgetsFrom = clock.GetUtcNow() + ConnectionDirectory.PresenceLease;
@@ -122,7 +122,7 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
     public void SaveLater(IReadOnlyDictionary<Guid, PushRecord?> records)
     {
         lock (sync)
-            foreach (var (terminalId, record) in records) unsaved.TryAdd(terminalId, record);
+            foreach (var (sessionId, record) in records) unsaved.TryAdd(sessionId, record);
     }
 
     public List<PushNotice> Take()
@@ -130,10 +130,10 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         lock (sync)
         {
             var now = clock.GetUtcNow();
-            foreach (var (terminalId, wait) in waiting.Where(x => x.Value.Due <= now).ToArray())
+            foreach (var (sessionId, wait) in waiting.Where(x => x.Value.Due <= now).ToArray())
             {
-                waiting.Remove(terminalId);
-                if (directory.Live(terminalId) == (true, wait.Status) && directory.Away(wait.OwnerId)) Send(terminalId, wait.OwnerId, wait.Status, now, wait.Reason);
+                waiting.Remove(sessionId);
+                if (directory.Live(sessionId) == (true, wait.Status) && directory.Away(wait.OwnerId)) Send(sessionId, wait.OwnerId, wait.Status, now, wait.Reason);
             }
             ForgetOld(now);
             var taken = outbox;
@@ -147,7 +147,7 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         lock (sync) return Listed(ownerId);
     }
 
-    private void Send(Guid terminalId, Guid ownerId, SessionStatus status, DateTimeOffset now, string reason)
+    private void Send(Guid sessionId, Guid ownerId, SessionStatus status, DateTimeOffset now, string reason)
     {
         if (!Allow(ownerId, now))
         {
@@ -156,9 +156,9 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         }
         var sound = status.State == "blocked" && (!sounded.TryGetValue(ownerId, out var last) || now - last >= SoundSpacing);
         if (sound) sounded[ownerId] = now;
-        Decided(logger, ownerId, terminalId, status.State, sound, reason);
-        Remember(ownerId, terminalId, new Pushed(status, now));
-        outbox.Add(new PushNotice(ownerId, Listed(ownerId), new PushAlert(terminalId, status, sound, Waits(ownerId))));
+        Decided(logger, ownerId, sessionId, status.State, sound, reason);
+        Remember(ownerId, sessionId, new Pushed(status, now));
+        outbox.Add(new PushNotice(ownerId, Listed(ownerId), new PushAlert(sessionId, status, sound, Waits(ownerId))));
     }
 
     private bool Allow(Guid ownerId, DateTimeOffset now)
@@ -173,29 +173,29 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
     private int Waits(Guid ownerId) => pushed.GetValueOrDefault(ownerId)?.Values.Count(push => push.Status.State == "blocked") ?? 0;
 
     private List<PushedSession> Listed(Guid ownerId) =>
-        pushed.TryGetValue(ownerId, out var terminals)
-            ? terminals.OrderByDescending(x => x.Value.At).ThenBy(x => x.Key).Take(MostListed)
+        pushed.TryGetValue(ownerId, out var sessions)
+            ? sessions.OrderByDescending(x => x.Value.At).ThenBy(x => x.Key).Take(MostListed)
                 .Select(x => new PushedSession(x.Key, x.Value.Status)).ToList()
             : [];
 
-    private void Remember(Guid ownerId, Guid terminalId, Pushed push)
+    private void Remember(Guid ownerId, Guid sessionId, Pushed push)
     {
-        if (!pushed.TryGetValue(ownerId, out var terminals)) pushed[ownerId] = terminals = [];
-        if (terminals.TryAdd(terminalId, push)) remembered++;
-        else terminals[terminalId] = push;
-        unsaved[terminalId] = new PushRecord(ownerId, terminalId, push.Status, push.At);
+        if (!pushed.TryGetValue(ownerId, out var sessions)) pushed[ownerId] = sessions = [];
+        if (sessions.TryAdd(sessionId, push)) remembered++;
+        else sessions[sessionId] = push;
+        unsaved[sessionId] = new PushRecord(ownerId, sessionId, push.Status, push.At);
         if (remembered <= MostRemembered) return;
-        var oldest = pushed.SelectMany(owner => owner.Value.Select(terminal => (Owner: owner.Key, Terminal: terminal.Key, terminal.Value.At)))
+        var oldest = pushed.SelectMany(owner => owner.Value.Select(session => (Owner: owner.Key, Session: session.Key, session.Value.At)))
             .MinBy(x => x.At);
-        Forget(oldest.Owner, oldest.Terminal);
+        Forget(oldest.Owner, oldest.Session);
     }
 
-    private void Forget(Guid ownerId, Guid terminalId)
+    private void Forget(Guid ownerId, Guid sessionId)
     {
-        if (!pushed.TryGetValue(ownerId, out var terminals) || !terminals.Remove(terminalId)) return;
-        unsaved[terminalId] = null;
+        if (!pushed.TryGetValue(ownerId, out var sessions) || !sessions.Remove(sessionId)) return;
+        unsaved[sessionId] = null;
         remembered--;
-        if (terminals.Count == 0) pushed.Remove(ownerId);
+        if (sessions.Count == 0) pushed.Remove(ownerId);
     }
 
     private void ForgetOld(DateTimeOffset now)
@@ -205,10 +205,10 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         {
             ConfirmRestored();
             var old = pushed.SelectMany(owner => owner.Value
-                    .Where(terminal => now - terminal.Value.At >= Remembered && !StillWaits(terminal.Key, terminal.Value))
-                    .Select(terminal => (owner.Key, terminal.Key)))
+                    .Where(session => now - session.Value.At >= Remembered && !StillWaits(session.Key, session.Value))
+                    .Select(session => (owner.Key, session.Key)))
                 .ToList();
-            foreach (var (ownerId, terminalId) in old) Forget(ownerId, terminalId);
+            foreach (var (ownerId, sessionId) in old) Forget(ownerId, sessionId);
         }
         foreach (var (ownerId, times) in sent.ToArray())
         {
@@ -223,10 +223,10 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
     {
         if (unconfirmed.Count == 0) return;
         HashSet<Guid> changed = [];
-        foreach (var (terminalId, ownerId) in unconfirmed)
-            if (directory.Live(terminalId) is (true, var status) && pushed.GetValueOrDefault(ownerId)?.GetValueOrDefault(terminalId) is { } push && !Holds(status, push))
+        foreach (var (sessionId, ownerId) in unconfirmed)
+            if (directory.Live(sessionId) is (true, var status) && pushed.GetValueOrDefault(ownerId)?.GetValueOrDefault(sessionId) is { } push && !Holds(status, push))
             {
-                Forget(ownerId, terminalId);
+                Forget(ownerId, sessionId);
                 changed.Add(ownerId);
             }
         unconfirmed.Clear();
@@ -240,8 +240,8 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         outbox.Add(new PushNotice(ownerId, listed));
     }
 
-    private bool StillWaits(Guid terminalId, Pushed push) =>
-        directory.Live(terminalId) is (true, { } status) && Holds(status, push);
+    private bool StillWaits(Guid sessionId, Pushed push) =>
+        directory.Live(sessionId) is (true, { } status) && Holds(status, push);
 
     private static bool Holds(SessionStatus? status, Pushed push) => status is { Attention: true } && status.State == push.Status.State;
 
@@ -249,10 +249,10 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
 
     private sealed record Pushed(SessionStatus Status, DateTimeOffset At);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Account {Account} gets a push for terminal {Terminal}, state {State}, sound {Sound}, because {Reason}")]
-    private static partial void Decided(ILogger logger, Guid account, Guid terminal, string? state, bool sound, string reason);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {Account} gets a push for session {Session}, state {State}, sound {Sound}, because {Reason}")]
+    private static partial void Decided(ILogger logger, Guid account, Guid session, string? state, bool sound, string reason);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Account {Account} has a push taken back, and {Listed} terminals stay in its list")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {Account} has a push taken back, and {Listed} sessions stay in its list")]
     private static partial void Withdrawn(ILogger logger, Guid account, int listed);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "A push notification of account {Account} was dropped, because it had {Most} in the last hour")]

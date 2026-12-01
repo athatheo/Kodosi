@@ -104,7 +104,7 @@ impl ProjectKeyPair {
     }
 }
 
-pub struct DeviceKeys {
+pub(crate) struct DeviceKeys {
     pub device_id: String,
     signing: PqdsaKeyPair,
     signing_pkcs8: Zeroizing<Vec<u8>>,
@@ -144,7 +144,7 @@ impl DeviceKeys {
         Uuid::parse_str(user_id).map_err(|_| invalid("Invalid account identity."))
     }
 
-    pub fn load_or_create(store: &Secrets, user_id: &str) -> Result<Self> {
+    pub(crate) fn load_or_create(store: &Secrets, user_id: &str) -> Result<Self> {
         let label = format!("{}.device", Self::account(user_id)?);
         if let Some(payload) = store.load(&label)? {
             return Self::decode(&payload);
@@ -199,7 +199,7 @@ impl DeviceKeys {
         Ok(keys)
     }
 
-    pub fn generate() -> Result<Self> {
+    pub(crate) fn generate() -> Result<Self> {
         let pair = PqdsaKeyPair::generate(&ML_DSA_65_SIGNING)
             .map_err(|_| invalid("Cannot create device signing key."))?;
         let pkcs8 = pair
@@ -228,13 +228,13 @@ impl DeviceKeys {
             .map(|(device, project)| (device.as_str(), project))
     }
 
-    pub fn signing_public(&self) -> &[u8] {
+    pub(crate) fn signing_public(&self) -> &[u8] {
         self.signing.public_key().as_ref()
     }
-    pub fn signing_pkcs8(&self) -> &[u8] {
+    pub(crate) fn signing_pkcs8(&self) -> &[u8] {
         &self.signing_pkcs8
     }
-    pub fn signing_key(&self) -> &PqdsaKeyPair {
+    pub(crate) fn signing_key(&self) -> &PqdsaKeyPair {
         &self.signing
     }
 

@@ -6,7 +6,7 @@ fn listing(fields: Value) -> Listing {
     Listing {
         user: Some("ana".to_owned()),
         epoch: 1,
-        sessions: vec![super::super::tests::listed_terminal(fields)],
+        sessions: vec![super::super::tests::listed_session(fields)],
     }
 }
 

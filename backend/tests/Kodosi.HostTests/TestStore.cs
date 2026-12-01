@@ -50,17 +50,21 @@ internal sealed class TestStore : IAsyncDisposable
         return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(body));
     }
 
+    private static User NewUser(string handle) =>
+        new() { Id = Guid.CreateVersion7(), Issuer = "https://test.example/", Subject = handle, Handle = handle, DisplayName = handle };
+
+    public async Task<User> UserWithoutDeviceAsync(string handle)
+    {
+        var user = NewUser(handle);
+        Db.Users.Add(user);
+        await Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return user;
+    }
+
     public async Task<TestUser> UserAsync(string handle)
     {
-        var user = new User
-        {
-            Id = Guid.CreateVersion7(),
-            Issuer = "https://test.example/",
-            Subject = handle,
-            Handle = handle,
-            DisplayName = handle,
-            IdentityIncarnationId = Guid.CreateVersion7()
-        };
+        var user = NewUser(handle);
+        user.IdentityIncarnationId = Guid.CreateVersion7();
         var fixture = new DeviceFixture(user.Id, $"{handle}-device");
         var issued = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds();
         var cert = fixture.CertificateBody(fixture.DeviceId, issued);
@@ -85,6 +89,24 @@ internal sealed class TestStore : IAsyncDisposable
         });
         await Db.SaveChangesAsync(TestContext.Current.CancellationToken); return new(user, fixture, device);
     }
+
+    public async Task BefriendAsync(TestUser one, TestUser other)
+    {
+        await Friends.MutateAsync(one.User.Id, other.User.Handle, "send", TestContext.Current.CancellationToken);
+        await Friends.MutateAsync(other.User.Id, one.User.Handle, "accept", TestContext.Current.CancellationToken);
+    }
+
+    public Task RefusedAsync(int status, Func<Task> request, string? rule = null) => RefusedAsync(status, null, request, rule);
+
+    // The server drops what a refused request tracked when the request ends, and so does this store.
+    public async Task RefusedAsync(int status, string? message, Func<Task> request, string? rule = null)
+    {
+        var refusal = await Assert.ThrowsAsync<ApiException>(request);
+        Db.ChangeTracker.Clear();
+        Assert.True(refusal.Status == status && (message is null || refusal.Message == message),
+            $"{rule ?? "The request"} was refused with {refusal.Status}: {refusal.Message}");
+    }
+
     public async ValueTask DisposeAsync()
     {
         Connections.StopAll(); await Db.DisposeAsync();
@@ -95,6 +117,6 @@ internal sealed record TestUser(User User, DeviceFixture Fixture, Device Device)
 {
     public ApprovedDevice Approved => ApprovedDevice.From(Device);
 
-    public SessionService.ProjectChoiceWrite ProjectChoice(Guid terminal, Guid incarnation, Guid? project, long sequence, string history = "") =>
-        new(Device.Id, sequence, Convert.ToBase64String(Fixture.Sign(Proofs.TerminalProject(User.Id, terminal, incarnation, project, history, sequence, Device.Id))), history);
+    public SessionService.ProjectChoiceWrite ProjectChoice(Guid session, Guid incarnation, Guid? project, long sequence, string history = "") =>
+        new(Device.Id, sequence, Convert.ToBase64String(Fixture.Sign(Proofs.SessionProject(User.Id, session, incarnation, project, history, sequence, Device.Id))), history);
 }

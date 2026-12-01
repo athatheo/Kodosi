@@ -164,7 +164,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task FriendsInAProjectHearTheStatusOfATerminalAndWhenItsHostGoesOffline()
+    public async Task FriendsInAProjectHearTheStatusOfASessionAndWhenItsHostGoesOffline()
     {
         var ct = TestContext.Current.CancellationToken;
         var connection = await postgres.CreateDatabaseAsync(ct);
@@ -187,7 +187,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         using var viewer = await app.ConnectAsync(member);
         using var stranger = await app.ConnectAsync(outsider);
         using var host = await app.ConnectAsync(owner);
-        static async Task<JsonElement> TerminalAsync(WebSocket socket)
+        static async Task<JsonElement> SessionAsync(WebSocket socket)
         {
             while (true)
             {
@@ -196,7 +196,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
             }
         }
         await SendAsync(host, new { type = "host", sessionId = id, incarnationId = incarnation });
-        var online = await TerminalAsync(viewer);
+        var online = await SessionAsync(viewer);
         Assert.Equal(incarnation, online.GetProperty("incarnationId").GetGuid());
         Assert.True(online.GetProperty("online").GetBoolean());
         Assert.Equal(JsonValueKind.Null, online.GetProperty("status").ValueKind);
@@ -204,7 +204,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         var status = new { program = "claude", state = "blocked", kind = "permission", attention = true };
         clock.Advance(Kodosi.TerminalConnections.SessionPresence.Spacing);
         await SendAsync(host, new { type = "status", sessionId = id, incarnationId = incarnation, status });
-        var heard = (await TerminalAsync(viewer)).GetProperty("status");
+        var heard = (await SessionAsync(viewer)).GetProperty("status");
         Assert.Equal("permission", heard.GetProperty("kind").GetString());
         Assert.False(heard.TryGetProperty("attention", out _));
         var listed = (await CallAsync(member, HttpMethod.Get, "/api/sessions")).EnumerateArray().Single().GetProperty("status");
@@ -214,7 +214,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
 
         clock.Advance(Kodosi.TerminalConnections.SessionPresence.Spacing);
         await host.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, ct);
-        var offline = await TerminalAsync(viewer);
+        var offline = await SessionAsync(viewer);
         Assert.False(offline.GetProperty("online").GetBoolean());
         Assert.Equal(JsonValueKind.Null, offline.GetProperty("status").ValueKind);
         Assert.Equal(JsonValueKind.Null, (await CallAsync(member, HttpMethod.Get, "/api/sessions")).EnumerateArray().Single().GetProperty("status").ValueKind);
@@ -328,7 +328,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task ViewersGetTheNewestStatusOfATerminalAtMostOnceEachSecond()
+    public async Task ViewersGetTheNewestStatusOfASessionAtMostOnceEachSecond()
     {
         await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken));
         using var owner = await app.EnrollAsync("owner"); using var friend = await app.EnrollAsync("friend");
@@ -339,7 +339,7 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         await CallAsync(owner, HttpMethod.Put, $"/api/sessions/{id}/members", new { incarnationId = incarnation, expectedRevision = 1, userIds = new[] { friend.Fixture.UserId } });
         using var viewer = await app.ConnectAsync(friend);
         using var host = await app.ConnectAsync(owner);
-        async Task<JsonElement> TerminalAsync()
+        async Task<JsonElement> SessionAsync()
         {
             while (true)
             {
@@ -349,12 +349,12 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         }
         var hosted = System.Diagnostics.Stopwatch.GetTimestamp();
         await SendAsync(host, new { type = "host", sessionId = id, incarnationId = incarnation });
-        var online = await TerminalAsync();
+        var online = await SessionAsync();
         Assert.True(online.GetProperty("online").GetBoolean());
         Assert.Equal(JsonValueKind.Null, online.GetProperty("status").ValueKind);
         foreach (var state in new[] { "working", "blocked", "idle" })
             await SendAsync(host, new { type = "status", sessionId = id, incarnationId = incarnation, status = new { program = "claude", state } });
-        var newest = await TerminalAsync();
+        var newest = await SessionAsync();
         Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(hosted) >= Kodosi.TerminalConnections.SessionPresence.Spacing);
         Assert.Equal("idle", newest.GetProperty("status").GetProperty("state").GetString());
         Assert.Equal("claude", newest.GetProperty("status").GetProperty("program").GetString());

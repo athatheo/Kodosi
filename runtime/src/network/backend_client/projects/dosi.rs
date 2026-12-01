@@ -1,9 +1,11 @@
 use std::collections::BTreeSet;
 
-use super::{BackendClient, Credentials, Error, Hidden, Item, Payload, ProjectCache, Result, Uuid};
+use super::{
+    BackendClient, Credentials, Error, Hidden, Item, PAGE_LIMIT, Payload, ProjectCache, Result,
+    Uuid,
+};
 use crate::dosi::{DosiEntry, DosiLog, DosiRecord, SharedInstructions};
 
-const PAGE: usize = 200;
 /// The project of the records that Dosi keeps on this device, for each person.
 pub(super) const RECORDS: &str = "network/dosi-records.json";
 
@@ -97,7 +99,7 @@ impl BackendClient {
                     .read_page(
                         &credentials,
                         project,
-                        &format!("kind=task&limit={PAGE}&after=0"),
+                        &format!("kind=task&limit={PAGE_LIMIT}&after=0"),
                     )
                     .await?;
                 let version = page
@@ -159,7 +161,11 @@ impl BackendClient {
         let mut after = after;
         loop {
             let page = self
-                .read_page(credentials, project, &format!("limit={PAGE}&after={after}"))
+                .read_page(
+                    credentials,
+                    project,
+                    &format!("limit={PAGE_LIMIT}&after={after}"),
+                )
                 .await?;
             if page.sequence < after {
                 log.reset = true;

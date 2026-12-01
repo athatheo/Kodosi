@@ -2,7 +2,7 @@
 //!
 //! The text of a link can come from anyone, so it opens by Ghostty's rules: web and mail links open
 //! in the browser of the device, a file or folder of this device opens, a link to another app asks
-//! first, and a malformed or disguised link does not open. A file or a local address of a terminal
+//! first, and a malformed or disguised link does not open. A file or a local address of a session
 //! on another computer is on that computer, so it does not open here. Only whether opening a file
 //! runs a program stays with the app, because its system decides that.
 
@@ -61,7 +61,7 @@ pub enum LinkRefusal {
     AddressElsewhere,
 }
 
-/// Decides a link that a terminal shows. `other_computer` names the computer of a terminal that is
+/// Decides a link that a terminal shows. `other_computer` names the computer of a session that is
 /// not on this device.
 pub fn decide(value: &str, other_computer: Option<&str>) -> LinkDecision {
     let other = other_computer.filter(|name| !name.is_empty());

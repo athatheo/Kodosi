@@ -26,7 +26,7 @@ const UNANSWERED: Duration = Duration::from_secs(2);
     not(feature = "host"),
     expect(
         dead_code,
-        reason = "only a host registers terminals on the device link"
+        reason = "only a host registers sessions on the device link"
     )
 )]
 pub(crate) enum HostEvent {
@@ -53,7 +53,7 @@ struct Route {
     not(feature = "host"),
     expect(
         dead_code,
-        reason = "only a host registers terminals on the device link"
+        reason = "only a host registers sessions on the device link"
     )
 )]
 struct Hosting {

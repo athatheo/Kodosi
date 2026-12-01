@@ -97,7 +97,7 @@ public sealed partial class ProjectService
         if (!SignatureVerifier.Verify(device.SigningPublicKey, Proofs.Tagged(DomainTags.ProjectStateV1, body), signature))
             throw ApiException.Forbidden("Invalid project signature.");
         var state = ReadBody<KeyStateBody>(body);
-        if (state.AuthorId != userId || state.DeviceId != device.Id || state.Epoch < 1)
+        if (state.AuthorId != userId || state.DeviceId != device.Id)
             throw ApiException.Conflict("Project keys changed; refresh before retrying.");
         if (state.Recipients.Length == 0 || state.Recipients.Length > MaxProjectRecipients)
             throw ApiException.Invalid("Invalid project recipients.");
@@ -172,7 +172,7 @@ public sealed partial class ProjectService
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var project = await RequireMemberForUpdateAsync(id, userId, ct);
-        RequireProject(project);
+        RefuseHidden(project);
         if (position < 0 || position > project.ContentSequence) throw ApiException.Invalid("Invalid project position.");
         var cleared = await db.ClearedConversations.SingleOrDefaultAsync(x => x.ProjectId == id && x.UserId == userId, ct);
         if (cleared is null) db.ClearedConversations.Add(new ClearedConversation { ProjectId = id, UserId = userId, Position = position });

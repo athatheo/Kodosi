@@ -17,11 +17,11 @@ const ANIMALS: [&str; 49] = [
     "Seal", "Sparrow", "Stork", "Swan", "Tiger", "Viper", "Wolf", "Wren",
 ];
 
-pub(crate) fn new_terminal(taken: &HashSet<&str>) -> String {
+pub(crate) fn new_session(taken: &HashSet<&str>) -> String {
     pair(taken, |adjective, animal| format!("{adjective} {animal}"))
 }
 
-/// Branch terminals reuse the branch name, so callers pass existing terminal names in `taken`.
+/// Branch sessions reuse the branch name, so callers pass existing session names in `taken`.
 pub(crate) fn new_branch(taken: &HashSet<&str>) -> String {
     pair(taken, |adjective, animal| {
         format!("{}-{}", adjective.to_lowercase(), animal.to_lowercase())
@@ -64,14 +64,14 @@ fn random_below(count: usize) -> usize {
 /// Matches case-insensitive `@name` mentions on word boundaries to stay in sync with client
 /// highlight parsing.
 #[cfg(feature = "host")]
-pub(crate) fn named<T: Copy>(text: &str, terminals: &[(T, &str)]) -> Vec<T> {
+pub(crate) fn named<T: Copy>(text: &str, sessions: &[(T, &str)]) -> Vec<T> {
     let mut found = Vec::new();
     for (index, _) in text.match_indices('@') {
         if text[..index].chars().next_back().is_some_and(in_a_word) {
             continue;
         }
         let rest = &text[index + 1..];
-        let best = terminals
+        let best = sessions
             .iter()
             .filter(|(_, name)| {
                 !name.is_empty()
@@ -79,8 +79,8 @@ pub(crate) fn named<T: Copy>(text: &str, terminals: &[(T, &str)]) -> Vec<T> {
                         .is_some_and(|after| !after.chars().next().is_some_and(in_a_word))
             })
             .max_by_key(|(_, name)| name.len());
-        if let Some((terminal, _)) = best {
-            found.push(*terminal);
+        if let Some((session, _)) = best {
+            found.push(*session);
         }
     }
     found

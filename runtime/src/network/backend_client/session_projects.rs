@@ -38,7 +38,7 @@ impl BackendClient {
         let signed = dto.project_sequence > local.1 && self.signed_by_owner(credentials, dto).await;
         let change = project_change(local, dto, signed);
         if change.is_none() && dto.project_id != local.0 {
-            tracing::warn!(terminal = %dto.id, "the server named a project that no device of the owner signed; the terminal stays out of it");
+            tracing::warn!(session = %dto.id, "the server named a project that no device of the owner signed; the session stays out of it");
         }
         change
     }
@@ -184,7 +184,7 @@ mod tests {
     }
 
     #[test]
-    fn a_signature_holds_only_for_its_own_terminal_project_and_sequence() {
+    fn a_signature_holds_only_for_its_own_session_project_and_sequence() {
         let keys = DeviceKeys::generate().unwrap();
         let choice = signed(&keys, dto(Some(Uuid::now_v7()), 11));
         assert!(signature_holds(&choice, keys.signing_public()));

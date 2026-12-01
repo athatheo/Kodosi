@@ -7,7 +7,7 @@ use crate::identity::LpWriter;
 
 const SIGNATURE_BYTES: usize = 3309;
 
-pub fn signed_fields(domain: &[u8], fields: &[&[u8]]) -> Result<Vec<u8>> {
+pub(crate) fn signed_fields(domain: &[u8], fields: &[&[u8]]) -> Result<Vec<u8>> {
     let mut writer = LpWriter::new("signed field");
     for field in fields {
         writer.write_lp_bytes(field)?;
@@ -61,7 +61,7 @@ pub(crate) fn open(
     Some(bytes)
 }
 
-pub fn sign(key: &PqdsaKeyPair, preimage: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn sign(key: &PqdsaKeyPair, preimage: &[u8]) -> Result<Vec<u8>> {
     let mut signature = vec![0; SIGNATURE_BYTES];
     let len = key
         .sign(preimage, &mut signature)
@@ -70,7 +70,7 @@ pub fn sign(key: &PqdsaKeyPair, preimage: &[u8]) -> Result<Vec<u8>> {
     Ok(signature)
 }
 
-pub fn sign_pop_challenge(key: &PqdsaKeyPair, challenge: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn sign_pop_challenge(key: &PqdsaKeyPair, challenge: &[u8]) -> Result<Vec<u8>> {
     if challenge.len() != 32 {
         return Err(invalid("Device challenge must be 32 bytes."));
     }
@@ -79,7 +79,7 @@ pub fn sign_pop_challenge(key: &PqdsaKeyPair, challenge: &[u8]) -> Result<Vec<u8
     sign(key, &bytes)
 }
 
-pub fn device_session_proof_preimage(
+pub(crate) fn device_session_proof_preimage(
     user_id: &str,
     device_id: &str,
     challenge_id: &Uuid,

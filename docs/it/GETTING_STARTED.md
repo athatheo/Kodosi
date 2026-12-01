@@ -288,10 +288,10 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
     su X11, come Xfce, anche uno che raggiungi tramite RDP o VNC. Su KDE e su X11 basta attivare la
     condivisione; GNOME chiede una sola volta se Kodosi può condividere lo schermo e ricorda la tua
     risposta. Un server senza desktop non ha uno schermo da condividere, quindi i tuoi altri
-    dispositivi non lo offrono. Se il tuo account non ha uno schermo su un computer con un desktop
-    installato, per esempio uno che usi solo tramite SSH, Kodosi avvia il tuo desktop su uno schermo
-    virtuale quando apri lo schermo, senza chiedere nulla su quel computer. Lo schermo virtuale
-    termina quando esci dal desktop o quando nessun dispositivo lo guarda per alcuni minuti.
+    dispositivi non lo offrono. Se non hai effettuato l'accesso a nessun desktop su un computer con
+    un desktop installato, Kodosi avvia il tuo desktop su uno schermo virtuale quando apri lo
+    schermo, senza chiedere nulla su quel computer. Lo schermo virtuale termina quando esci dal
+    desktop o quando nessun dispositivo lo guarda per alcuni minuti.
   - Windows non richiede alcuna autorizzazione. Kodosi non può controllare i programmi eseguiti come
     amministratore, e lo schermo appare bloccato mentre Windows chiede l'approvazione di un
     amministratore. L'icona che indica chi sta guardando può restare nascosta dietro il ^ nella

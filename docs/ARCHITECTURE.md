@@ -351,17 +351,22 @@ server on the computer runs, and on Wayland where the portal shares the screen a
 account with no display gets its installed desktop on a virtual screen instead: when a device opens
 the screen, the host starts the account's own X session, else an installed X11 desktop, on an Xvfb
 server. Nobody sits at a virtual screen, so nobody at the computer allows it, and it gives the
-owner's devices no more than the account's terminals do. A script runs the X server and the desktop,
-in a systemd scope where the account has systemd, and watches a pipe from the host. When the desktop
-logs out, or when the pipe closes some minutes after the last device stopped watching or as the host
-ends in any way, the script ends every program of the desktop, also one that left its process group
-such as the SSH agent of Xfce, and then the X server. Only the X server carries a mark that it is
-Kodosi's, because desktops hand their environment on to the account's services, so a virtual screen
-never passes for a display of the account. An account with a display never gets a virtual screen,
-and a server with no desktop installed offers no screen. For a display, the host starts the helper
-only while the person at the computer allows the sharing and when they turn it on or, on a Mac, off,
-which only the computer's own app does. While anyone watches, the helper shows which devices watch,
-in the menu bar or the tray, with a way to stop that turns the sharing off on every canvas.
+owner's devices no more than the account's terminals do. A script runs the X server, and the desktop
+as a systemd service of the account with a message bus and a runtime folder of its own: the desktop
+gets the account's environment from systemd, without the identity of another session, and what it
+starts at runtime, such as agents, mounts and the settings that it hands on, stays inside the
+virtual screen. The script watches a pipe from the host. When the desktop logs out, or when the pipe
+closes some minutes after the last device stopped watching or as the host ends in any way, systemd
+ends every program of the desktop, and the script ends the X server, unmounts what the desktop
+mounted in its runtime folder, and removes the folder. An account without a systemd user manager
+gets no virtual screen, because only systemd ends every program of a desktop. Only the X server
+carries a mark that it is Kodosi's, because desktops hand their environment on to the account's
+services, so a virtual screen never passes for a display of the account. An account with a display
+never gets a virtual screen, and a server with no desktop installed offers no screen. For a display,
+the host starts the helper only while the person at the computer allows the sharing and when they
+turn it on or, on a Mac, off, which only the computer's own app does. While anyone watches, the
+helper shows which devices watch, in the menu bar or the tray, with a way to stop that turns the
+sharing off on every canvas.
 
 One capture serves every viewer of a computer. It shows a display or one window, sized to the view
 that the person opened or used last, with as many pixels as that view shows, fewer while a phone

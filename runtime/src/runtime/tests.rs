@@ -922,8 +922,8 @@ struct OpenDocument {
     events: mpsc::Receiver<Event>,
 }
 
-/// A terminal that runs on this computer, as the runtime lists it, with the given fields over it.
-pub(super) fn listed_terminal(fields: Value) -> SessionEntry {
+/// A session that runs on this computer, as the runtime lists it, with the given fields over it.
+pub(super) fn listed_session(fields: Value) -> SessionEntry {
     let mut entry = json!({
         "id": Uuid::nil(), "incarnationId": Uuid::nil(), "kind": "local", "name": "Build",
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
@@ -2602,7 +2602,7 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
     )
     .await
     .unwrap();
-    let entry = listed_terminal(json!({"id": id, "incarnationId": terminal.incarnation_id}));
+    let entry = listed_session(json!({"id": id, "incarnationId": terminal.incarnation_id}));
     runtime.local.insert(
         id,
         Local {
@@ -3126,7 +3126,7 @@ fn folders_from(runtime: &Runtime, computer: &str, asked: &[Uuid], folders: Valu
     answer["folders"] = folders;
     Job {
         scope: runtime.scope.clone(),
-        completion: Completion::TerminalFolders {
+        completion: Completion::SessionFolders {
             device: computer.to_owned(),
             asked: asked.iter().copied().collect(),
             result: Ok(answer),
@@ -3169,7 +3169,7 @@ async fn a_device_asks_its_other_computers_that_are_online_for_the_folders_of_th
             .unwrap()
             .unwrap();
         assert!(matches!(&unanswered.completion,
-            Completion::TerminalFolders { device, asked, result: Err(_) }
+            Completion::SessionFolders { device, asked, result: Err(_) }
                 if device == "laptop" && *asked == BTreeSet::from([api.id, web.id])));
         runtime.complete(unanswered);
     }
@@ -4867,80 +4867,40 @@ async fn a_project_choice_asks_when_its_people_cannot_be_verified_and_counts_onl
 /// A server for an approved device of the owner that knows only the user name carl, lists carl in
 /// each project, and keeps the body of each friend request that it gets.
 async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
-    use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-    use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
     let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
     let (kept, carl) = (Arc::clone(&requests), carl.to_owned());
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let mut reader = tokio::io::BufReader::new(stream);
-            let mut head = String::new();
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
-                    break;
-                }
-                head.push_str(&line);
-            }
-            let length = head
-                .lines()
-                .find_map(|line| {
-                    let line = line.to_ascii_lowercase();
-                    line.strip_prefix("content-length: ")?
-                        .trim()
-                        .parse::<usize>()
-                        .ok()
-                })
-                .unwrap_or(0);
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).await.unwrap();
-            let request = head.lines().next().unwrap_or_default();
-            let (status, reply) = match request.rsplit_once(' ').map_or("", |(start, _)| start) {
-                "GET /health/ready" => (200, crate::network::current_versions()),
-                "POST /api/me/devices/challenge" => (
-                    200,
-                    json!({"challengeId":Uuid::now_v7(),"challengeBytes":BASE64.encode([7; 32])}),
-                ),
-                "POST /api/me/device-sessions" => (200, json!({"session":"session"})),
-                "GET /api/sessions" => (200, json!([])),
-                project
-                    if project
-                        .strip_prefix("GET /api/projects/")
-                        .is_some_and(|id| !id.contains('/')) =>
-                {
-                    (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
-                }
-                "POST /api/friends/requests" => {
-                    let asked: Value = serde_json::from_slice(&body).unwrap();
-                    kept.lock().unwrap().push(asked.clone());
-                    match (asked["check"].as_bool(), asked["username"].as_str()) {
-                        (Some(true), Some("carl")) => (
-                            200,
-                            json!({"userId":carl,"handle":"carl","displayName":"Carl"}),
-                        ),
-                        (Some(true), _) => (
-                            404,
-                            json!({"error":"No Kodosi account has this user name."}),
-                        ),
-                        _ => (204, Value::Null),
-                    }
-                }
-                _ => (404, json!({})),
-            };
-            let body = if reply.is_null() {
-                String::new()
-            } else {
-                reply.to_string()
-            };
-            let response = format!(
-                "HTTP/1.1 {status} Reply\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            drop(reader.into_inner().write_all(response.as_bytes()).await);
+    let address = crate::network::fake_backend::serve(move |request| {
+        if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
+            return answer;
         }
-    });
+        match request.line.as_str() {
+            "GET /api/sessions" => (200, json!([])),
+            project
+                if project
+                    .strip_prefix("GET /api/projects/")
+                    .is_some_and(|id| !id.contains('/')) =>
+            {
+                (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
+            }
+            "POST /api/friends/requests" => {
+                let asked: Value = serde_json::from_slice(&request.body).unwrap();
+                kept.lock().unwrap().push(asked.clone());
+                match (asked["check"].as_bool(), asked["username"].as_str()) {
+                    (Some(true), Some("carl")) => (
+                        200,
+                        json!({"userId":carl,"handle":"carl","displayName":"Carl"}),
+                    ),
+                    (Some(true), _) => (
+                        404,
+                        json!({"error":"No Kodosi account has this user name."}),
+                    ),
+                    _ => (204, Value::Null),
+                }
+            }
+            _ => (404, json!({})),
+        }
+    })
+    .await;
     (address, requests)
 }
 
@@ -6151,7 +6111,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
     .await
     .unwrap();
     let replaced = Uuid::now_v7();
-    let entry = listed_terminal(
+    let entry = listed_session(
         json!({"id": id, "incarnationId": terminal.incarnation_id, "restoredFrom": replaced}),
     );
     let chosen = Uuid::now_v7().to_string();
@@ -6378,7 +6338,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
     .await
     .unwrap();
     let project = Uuid::now_v7().to_string();
-    let mut entry = listed_terminal(
+    let mut entry = listed_session(
         json!({"id": id, "incarnationId": terminal.incarnation_id, "sharedWith": ["ana"], "projectId": project, "projectName": "Launch"}),
     );
     entry.program = Some("claude".to_owned());
@@ -6524,7 +6484,7 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
     )
     .await
     .unwrap();
-    let mut entry = listed_terminal(
+    let mut entry = listed_session(
         json!({"id": id, "incarnationId": terminal.incarnation_id, "name": "Fix login"}),
     );
     entry.program = Some("claude".to_owned());
@@ -6918,7 +6878,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
     )
     .await
     .unwrap();
-    let mut entry = listed_terminal(json!({"id": id, "incarnationId": terminal.incarnation_id}));
+    let mut entry = listed_session(json!({"id": id, "incarnationId": terminal.incarnation_id}));
     entry.program = Some("claude".to_owned());
     entry.program_settings = Some(crate::agents::AgentSettings {
         model: Some("opus".to_owned()),

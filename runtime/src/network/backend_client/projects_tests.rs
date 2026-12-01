@@ -733,7 +733,6 @@ async fn fake_project() -> (
     Credentials,
     Arc<FakeProject>,
 ) {
-    use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
     let (keys, identity) = person();
     let user = identity.user_id.clone();
     let (project, cached, key) = signed_project(&keys, identity);
@@ -747,49 +746,15 @@ async fn fake_project() -> (
         trimmed: AtomicBool::default(),
         cleared: AtomicU64::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
     let server = Arc::clone(&fake);
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let server = Arc::clone(&server);
-            tokio::spawn(async move {
-                let mut reader = BufReader::new(stream);
-                let mut head = String::new();
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
-                        return;
-                    }
-                    head.push_str(&line);
-                    if line == "\r\n" {
-                        break;
-                    }
-                }
-                let length = head
-                    .lines()
-                    .find_map(|line| {
-                        line.to_ascii_lowercase()
-                            .strip_prefix("content-length: ")
-                            .and_then(|value| value.parse::<usize>().ok())
-                    })
-                    .unwrap_or(0);
-                let mut body = vec![0; length];
-                reader.read_exact(&mut body).await.unwrap();
-                let line = head.lines().next().unwrap().rsplit_once(' ').unwrap().0;
-                let answer = server.answer(line, &body).to_string();
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
-                    answer.len()
-                );
-                drop(reader.get_mut().write_all(response.as_bytes()).await);
-            });
-        }
-    });
+    let address = crate::network::fake_backend::serve(move |request| {
+        (200, server.answer(&request.line, &request.body))
+    })
+    .await;
     let storage = tempfile::tempdir().unwrap();
     let network = BackendClient::new(BackendConfig {
-        api_url: format!("http://{address}/").parse().unwrap(),
-        issuer: format!("http://{address}"),
+        api_url: format!("{address}/").parse().unwrap(),
+        issuer: address,
         client_id: "test".into(),
         scopes: vec![],
         data_root: storage.path().to_owned(),
@@ -1399,11 +1364,11 @@ async fn a_project_that_this_device_cannot_read_stops_a_parting_only_when_the_ot
     assert_eq!(
         requests[3..],
         [
-            "GET /api/projects HTTP/1.1".to_owned(),
-            format!("GET /api/projects/{without}/keys?afterVersion=0 HTTP/1.1"),
-            format!("GET /api/projects/{without} HTTP/1.1"),
-            format!("GET /api/projects/{with}/keys?afterVersion=0 HTTP/1.1"),
-            format!("GET /api/projects/{with} HTTP/1.1"),
+            "GET /api/projects".to_owned(),
+            format!("GET /api/projects/{without}/keys?afterVersion=0"),
+            format!("GET /api/projects/{without}"),
+            format!("GET /api/projects/{with}/keys?afterVersion=0"),
+            format!("GET /api/projects/{with}"),
         ]
     );
 }

@@ -180,7 +180,7 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
         var alice = await store.UserAsync("alice");
         var project = Guid.CreateVersion7(); var message = Guid.CreateVersion7();
         await store.Projects.CreateAsync(alice.User.Id, new(project, "Workspace"), ct);
-        var socket = new EventSocket();
+        var socket = new CapturingSocket();
         await using var link = new Kodosi.TerminalConnections.DeviceConnection(socket, alice.User.Id, alice.Device.Id, store.Connections.Relays, TimeProvider.System);
         store.Connections.Register(link);
         var state = JsonSerializer.SerializeToUtf8Bytes(new {
@@ -208,23 +208,23 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AConcurrentTerminalShareCannotRejoinAProjectAfterMemberRemoval()
+    public async Task AConcurrentSessionShareCannotRejoinAProjectAfterMemberRemoval()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var alice = await store.UserAsync("alice"); var bob = await store.UserAsync("bob");
-        var project = Guid.CreateVersion7(); var terminal = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
+        var project = Guid.CreateVersion7(); var session = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
         await store.Projects.CreateAsync(alice.User.Id,new(project,"Workspace"),ct);
         var history = await store.KeyProjectAsync(project);
         store.Db.ProjectMembers.Add(new ProjectMember { ProjectId=project,UserId=bob.User.Id });
         await store.Db.SaveChangesAsync(ct);
-        await store.Sessions.CreateAsync(bob.User.Id,bob.Approved,new(terminal,incarnation,"Bob's terminal",bob.Device.Id,"Bob",null),ct);
+        await store.Sessions.CreateAsync(bob.User.Id,bob.Approved,new(session,incarnation,"Bob's session",bob.Device.Id,"Bob",null),ct);
         var pause = new PauseSave();
         await using var removal = store.Fork(pause); await using var attachment = store.Fork();
         var removing = removal.Projects.RemoveMemberAsync(project,alice.User.Id,bob.User.Id,ct);
         await pause.Reached.Task.WaitAsync(TimeSpan.FromSeconds(5),ct);
-        var attaching = attachment.Sessions.AttachAsync(terminal, bob.User.Id, bob.Approved,
-            new(incarnation, project, bob.ProjectChoice(terminal, incarnation, project, 1, history)), ct);
+        var attaching = attachment.Sessions.AttachAsync(session, bob.User.Id, bob.Approved,
+            new(incarnation, project, bob.ProjectChoice(session, incarnation, project, 1, history)), ct);
         try {
             await store.AssertWaitsForALockAsync(attaching);
         } finally { pause.Resume.TrySetResult(); }
@@ -320,8 +320,7 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var bob = await store.UserAsync("bob");
-        await store.Friends.MutateAsync(owner.User.Id, "bob", "send", ct);
-        await store.Friends.MutateAsync(bob.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, bob);
         var project = Guid.CreateVersion7();
         await store.Projects.CreateAsync(owner.User.Id, new(project, "Workspace"), ct);
         Guid[] members = [owner.User.Id, .. Enumerable.Range(1, PlanLimits.Safety.ProjectPeople - 1).Select(_ => Guid.CreateVersion7())];
@@ -355,9 +354,7 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
         async Task RefusedAsync(int status, string rule, TestUser caller, ProjectService.ProjectKeyWrite write)
         {
             var before = await store.Db.ProjectKeyStates.CountAsync(ct);
-            var refused = await Assert.ThrowsAsync<ApiException>(() => store.Projects.StoreKeysAsync(project, caller.User.Id, write, ct));
-            Assert.True(status == refused.Status, $"{rule}: {refused.Status} {refused.Message}");
-            store.Db.ChangeTracker.Clear();
+            await store.RefusedAsync(status, () => store.Projects.StoreKeysAsync(project, caller.User.Id, write, ct), rule);
             Assert.Equal(before, await store.Db.ProjectKeyStates.CountAsync(ct));
         }
 
