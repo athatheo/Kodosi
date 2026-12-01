@@ -82,8 +82,9 @@ working-tree-build: xcode-gen
 deployment-targets-check:
     ../apple/scripts/verify-deployment-targets.py
 
-# Lint and test the Mac app, and check translations.
+# Lint and test the Mac app, and check its icons and translations.
 check: lint deployment-targets-check test
+    python3 ../apple/scripts/generate-icons.py --check
     python3 ../apple/scripts/sync-string-catalogs.py --check
     python3 ../../scripts/check-translations.py
 

@@ -85,6 +85,7 @@ device-test-build: build
 device-test: device-test-build
     ./gradlew --quiet connectedDebugAndroidTest
 
-# Lint and test the app, build it, then check its translations.
+# Lint and test the app, build it, then check its icons and translations.
 check: build lint test
+    python3 scripts/generate-icons.py --check
     python3 "{{ root }}/scripts/check-translations.py"
