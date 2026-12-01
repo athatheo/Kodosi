@@ -111,6 +111,11 @@ impl Screens {
             })
     }
 
+    /// Whether a desktop runs on a virtual screen, whose apps would close with Kodosi.
+    pub(super) fn keeps_a_desktop(&self) -> bool {
+        self.0.keeps_a_desktop()
+    }
+
     pub(super) async fn forget(self) {
         if let Err(problem) = self.0.forget().await {
             tracing::warn!(%problem, "Kodosi Screen could not forget the accounts that were allowed");

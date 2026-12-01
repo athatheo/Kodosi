@@ -143,7 +143,8 @@ impl Runtime {
     }
 
     /// Tells the apps whether a restart now loses nothing while nobody uses Kodosi, and how many
-    /// terminals would lose a program that does not come back.
+    /// terminals would lose a program that does not come back. A desktop on a virtual screen
+    /// would lose its apps.
     pub(super) fn tell_restart(&mut self) {
         let now = Instant::now();
         let (stopping, used) = cost(
@@ -153,6 +154,7 @@ impl Runtime {
                 .map(|local| &local.entry),
             self.scope.user.as_deref(),
         );
+        let used = used || self.services.screen.keeps_a_desktop();
         let quiet = if stopping == 0 && !used && self.attention.away() {
             let since = *self.restart.quiet_since.get_or_insert(now);
             now.duration_since(since) >= QUIET_FOR

@@ -1629,8 +1629,10 @@ pub enum EventBody {
         operation: String,
         message: Text,
     },
-    /// `available` is false where Kodosi Screen did not come with the app; `access` is known
-    /// while the sharing is on.
+    /// `available` is false where the switch does not apply: Kodosi Screen did not come with the
+    /// app, or the account has no display that it can share, also when its desktop runs on a
+    /// virtual screen, which nobody sits at. `access` is known while the sharing of a display is
+    /// on.
     #[serde(rename = "screen.result")]
     ScreenResult {
         request_id: String,
