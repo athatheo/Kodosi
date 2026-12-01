@@ -135,34 +135,12 @@ public final class DocumentLink: Sendable {
     @MainActor
     public func sendMessage(_ id: String, _ text: String, pictures: [Data]) async throws {
         guard let pipe else { throw RuntimeError.unavailable }
-        let files = try await Self.write(pictures)
-        defer { Task.detached { Self.remove(files) } }
+        let files = try await AgentPicture.write(pictures)
+        defer { Task.detached { AgentPicture.remove(files) } }
         _ = try await commands.request("chat.send", [
             "pipe": .string(pipe), "messageId": .string(id), "text": .string(text),
             "pictures": .array(files.map { .string($0.path) }),
         ])
-    }
-
-    @concurrent
-    private static func write(_ pictures: [Data]) async throws -> [URL] {
-        var files: [URL] = []
-        do {
-            for picture in pictures {
-                let file = FileManager.default.temporaryDirectory.appending(path: "kodosi-picture-\(UUID().uuidString)")
-                try picture.write(to: file, options: [.atomic, .completeFileProtection])
-                files.append(file)
-            }
-            return files
-        } catch {
-            remove(files)
-            throw error
-        }
-    }
-
-    private static func remove(_ files: [URL]) {
-        for file in files {
-            try? FileManager.default.removeItem(at: file)
-        }
     }
 
     public func close() {
