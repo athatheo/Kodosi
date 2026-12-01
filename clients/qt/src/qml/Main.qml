@@ -164,6 +164,22 @@ ApplicationWindow {
         value: window.visible && window.visibility !== Window.Minimized
     }
 
+    // The title bar that the window draws on Windows stays usable while a page such as My notes
+    // covers the app, so it lies outside the part that the page turns off.
+    Item {
+        visible: window.drawsTitleBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: KodosiTheme.titleBarHeight
+
+        DragHandler {
+            target: null
+            onActiveChanged: if (active) window.startSystemMove()
+        }
+        TapHandler {
+            onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
+        }
+    }
     Models.AccessibilityScope {
         anchors.fill: parent
         enabled: !window.modalOpen
@@ -195,20 +211,6 @@ ApplicationWindow {
                     GradientStop { position: 1; color: KodosiTheme.alpha(KodosiTheme.accent, 0) }
                 }
                 PathRectangle { width: glow.width; height: glow.height }
-            }
-        }
-        Item {
-            visible: window.drawsTitleBar
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: KodosiTheme.titleBarHeight
-
-            DragHandler {
-                target: null
-                onActiveChanged: if (active) window.startSystemMove()
-            }
-            TapHandler {
-                onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
             }
         }
         RowLayout {
@@ -357,13 +359,13 @@ ApplicationWindow {
                 }
             }
         }
-        WindowControls {
-            visible: window.drawsTitleBar
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.topMargin: (KodosiTheme.titleBarHeight - height) / 2
-            anchors.rightMargin: KodosiTheme.frameInset
-        }
+    }
+    WindowControls {
+        visible: window.drawsTitleBar
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: (KodosiTheme.titleBarHeight - height) / 2
+        anchors.rightMargin: KodosiTheme.frameInset
     }
     Component {
         id: tipBackground
@@ -486,6 +488,8 @@ ApplicationWindow {
     SharingApprovalDialog {}
     NotesSheet {
         id: notes
+
+        keepsTitleBar: window.drawsTitleBar
     }
     Shortcut {
         enabled: !window.modalOpen
