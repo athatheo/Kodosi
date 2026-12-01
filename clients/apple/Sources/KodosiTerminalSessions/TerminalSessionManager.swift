@@ -389,10 +389,11 @@ public final class TerminalSessionManager {
             Task { await paste(files.map(\.path), sessionId: sessionId) }
         }
     #else
-        /// Sends what other apps give the terminal, as many as a paste takes to the session's
-        /// computer: pictures as pasted pictures, and copies of the other files, which keep their
-        /// names.
-        public func pasteFiles(_ files: [NSItemProvider], sessionId: String) {
+        /// Sends what other apps give the terminal: pictures as pasted pictures and copies of the
+        /// other files, which keep their names, as many as a paste takes to the session's computer,
+        /// and words or a link as a paste of their text.
+        public func pasteFiles(_ items: [NSItemProvider], sessionId: String) {
+            let files = items.filter { $0.pictureType != nil || $0.fileType != nil }
             let most = Int(KODOSI_PASTE_MAX_FILES)
             guard files.count <= most else {
                 inputErrorsBySession[sessionId] = String(
@@ -401,7 +402,17 @@ public final class TerminalSessionManager {
                 )
                 return
             }
+            let words = items.filter { $0.pictureType == nil && $0.fileType == nil }
             Task {
+                var said: [String] = []
+                for item in words {
+                    if let text = await FileCopy.words(of: item) {
+                        said.append(text)
+                    }
+                }
+                if !said.isEmpty {
+                    sessions[sessionId]?.renderer.pasteText(said.joined(separator: " "))
+                }
                 var pictures: [Data] = []
                 var copies: [URL] = []
                 defer { FileCopy.remove(copies) }
@@ -409,7 +420,7 @@ public final class TerminalSessionManager {
                     for item in files {
                         if item.pictureType != nil {
                             try await pictures.append(FileCopy.picture(of: item))
-                        } else if item.fileType != nil {
+                        } else {
                             try await copies.append(FileCopy.make(of: item))
                         }
                     }

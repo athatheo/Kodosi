@@ -45,6 +45,19 @@ public enum FileCopy {
         }
     }
 
+    /// The words that another app gives as `provider`, or the address of the link that it gives.
+    public static func words(of provider: NSItemProvider) async -> String? {
+        if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier), provider.canLoadObject(ofClass: URL.self) {
+            return await withCheckedContinuation { answer in
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in answer.resume(returning: url?.absoluteString) }
+            }
+        }
+        guard provider.canLoadObject(ofClass: String.self) else { return nil }
+        return await withCheckedContinuation { answer in
+            _ = provider.loadObject(ofClass: String.self) { words, _ in answer.resume(returning: words) }
+        }
+    }
+
     /// Removes the copies that an earlier run of the app left, such as those of a draft whose session
     /// closed. Runs before the app makes a copy of its own.
     public static func removeLeft() {

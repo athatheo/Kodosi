@@ -37,7 +37,8 @@ public protocol TerminalSurfaceClipboardReadDelegate: TerminalSurfaceViewDelegat
 /// Files that a person pastes or drops into a terminal: files of this computer.
 public typealias TerminalFiles = [URL]
 #elseif os(iOS)
-/// Files that a person pastes or drops into a terminal, which the app reads from their providers.
+/// What a person pastes or drops into a terminal that the terminal does not take as words itself:
+/// files and pictures, and dropped words or links, which the app reads from their providers.
 public typealias TerminalFiles = [NSItemProvider]
 #endif
 

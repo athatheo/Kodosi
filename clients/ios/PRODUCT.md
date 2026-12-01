@@ -19,8 +19,10 @@ it unread or read.
 
 ### Terminal input and sizing
 You can type directly into the terminal (with an accessory row for keys missing from the iOS
-keyboard) or draft a longer reply in a composer that sends its text as a single paste. The phone
-only resizes a terminal while that terminal has focus.
+keyboard) or draft a longer reply in a composer that sends its text as a single paste. On an iPad,
+files and pictures dropped on the terminal go to the session's computer, which types their paths,
+and dropped words or a link go in as a paste. The phone only resizes a terminal while that terminal
+has focus.
 
 ### Screen and chat views
 Sessions with chat-capable agents can toggle between the terminal screen (with the accessory key
