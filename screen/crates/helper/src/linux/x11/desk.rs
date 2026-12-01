@@ -32,10 +32,9 @@ use x11rb::{
 use xkeysym::Keysym;
 
 use super::{Monitor, keys, problem, session::Event};
-use crate::linux::{
-    hand::Hand,
-    input::{single, typed},
-    keys::is_modifier,
+use crate::{
+    common::{is_modifier, single, typed},
+    linux::hand::Hand,
 };
 
 const ALT: u8 = 1;

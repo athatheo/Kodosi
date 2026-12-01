@@ -20,10 +20,7 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
-use fast_image_resize::{
-    FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
-    images::{Image, ImageRef},
-};
+use fast_image_resize::Resizer;
 use rustix::{
     event::{PollFd, PollFlags, Timespec},
     fs::MemfdFlags,
@@ -51,20 +48,19 @@ use x11rb::{
 };
 
 use super::{Monitor, problem, session::Event};
-use crate::linux::{
-    capture::{png, unpremultiplied},
-    frames::Frames,
-    hand::Hand,
+use crate::{
+    common::png,
+    linux::{
+        capture::unpremultiplied,
+        frames::{self, Frames, LARGEST_POINTER},
+        hand::Hand,
+    },
 };
 
 /// The shortest time between two encoded pictures: viewers show 60 a second.
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 /// How often the capture looks where the pointer is, which X11 tells only when asked.
 const POINTER_EVERY: Duration = Duration::from_millis(16);
-/// A region this close to the whole display shows all of it.
-const WHOLE: f64 = 0.5;
-/// The largest pointer picture that the helper takes, in pixels.
-const LARGEST_POINTER: u16 = 256;
 
 /// What the host asks the capture to show.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -581,9 +577,9 @@ impl Taking {
         self.damaged = false;
         let changed = self.screen.damaged()?;
         self.copied.take(&self.screen, &changed)?;
-        let shown = shown(&self.wanted);
-        let area = |part: &Crop| part.width * part.height;
         let monitor = self.wanted.monitor;
+        let (shown, _) = frames::crop(self.wanted.region, monitor.size(), monitor.size());
+        let area = |part: &Crop| part.width * part.height;
         let share: f64 = changed
             .iter()
             .filter_map(|rectangle| within(*rectangle, monitor))
@@ -615,13 +611,12 @@ impl Taking {
         let monitor = self.copied.monitor;
         let (width, height) = (u32::from(monitor.width), u32::from(monitor.height));
         let target = (self.wanted.width, self.wanted.height);
-        let crop = shown(&self.wanted);
-        let region = self.wanted.region.filter(|_| !shows_all(&crop, monitor));
+        let (crop, region) = frames::crop(self.wanted.region, monitor.size(), monitor.size());
         let pixels = self.copied.pixels();
         let picture = if region.is_none() && target == (width, height) {
             Some(pixels)
         } else {
-            scale(
+            frames::scale(
                 pixels,
                 (width, height),
                 crop,
@@ -629,6 +624,7 @@ impl Taking {
                 &mut self.resizer,
                 &mut self.scaled,
             )
+            .then_some(self.scaled.as_slice())
         };
         if let Some(bgra) = picture {
             frames.encode(
@@ -645,35 +641,6 @@ impl Taking {
     }
 }
 
-/// The part of the display that the host wants, in its pixels, which are its points.
-fn shown(wanted: &Wanted) -> Crop {
-    let (width, height) = wanted.monitor.size();
-    let Some(region) = wanted.region else {
-        return Crop {
-            left: 0.0,
-            top: 0.0,
-            width,
-            height,
-        };
-    };
-    let left = region.x.clamp(0.0, width - 1.0);
-    let top = region.y.clamp(0.0, height - 1.0);
-    Crop {
-        left,
-        top,
-        width: region.width.clamp(1.0, width - left),
-        height: region.height.clamp(1.0, height - top),
-    }
-}
-
-fn shows_all(crop: &Crop, monitor: Monitor) -> bool {
-    let (width, height) = monitor.size();
-    crop.left < WHOLE
-        && crop.top < WHOLE
-        && (crop.width - width).abs() < WHOLE
-        && (crop.height - height).abs() < WHOLE
-}
-
 fn overlap(one: &Crop, other: &Crop) -> Option<Crop> {
     let left = one.left.max(other.left);
     let top = one.top.max(other.top);
@@ -685,29 +652,6 @@ fn overlap(one: &Crop, other: &Crop) -> Option<Crop> {
         width: right - left,
         height: bottom - top,
     })
-}
-
-/// `crop` of the display's pixels at `size`, in rows without padding.
-fn scale<'a>(
-    pixels: &[u8],
-    (across, down): (u32, u32),
-    crop: Crop,
-    (width, height): (u32, u32),
-    resizer: &mut Resizer,
-    scaled: &'a mut Vec<u8>,
-) -> Option<&'a [u8]> {
-    let source = ImageRef::new(across, down, pixels, PixelType::U8x4).ok()?;
-    scaled.resize(
-        usize::try_from(width).ok()? * usize::try_from(height).ok()? * 4,
-        0,
-    );
-    let mut target = Image::from_slice_u8(width, height, scaled, PixelType::U8x4).ok()?;
-    let options = ResizeOptions::new()
-        .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
-        .crop(crop.left, crop.top, crop.width, crop.height)
-        .use_alpha(false);
-    resizer.resize(&source, &mut target, &options).ok()?;
-    Some(scaled)
 }
 
 /// What the host knows of the pointer.

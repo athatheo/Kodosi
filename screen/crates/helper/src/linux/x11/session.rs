@@ -16,13 +16,16 @@ use super::{
     capture::{Capture, Wanted},
     desk::Desk,
 };
-use crate::linux::{
-    Told,
-    away::Watch,
-    frames::Frames,
-    hand::Hand,
-    notice::Tray,
-    session::{FIRST_LOOK, LOOK_EVERY, MESSAGES, lets_go, read, same_size, write},
+use crate::{
+    common::lets_go,
+    linux::{
+        Told,
+        away::Watch,
+        frames::Frames,
+        hand::Hand,
+        notice::Tray,
+        session::{FIRST_LOOK, LOOK_EVERY, MESSAGES, read, same_size, write},
+    },
 };
 
 pub(super) enum Event {

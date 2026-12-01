@@ -9,10 +9,7 @@ use futures_util::StreamExt as _;
 use screen::link::{
     self, Access, Away, Display, FromHelper, Message, Notice, Source, Sources, ToHelper, VERSION,
 };
-use stream::{
-    Region,
-    viewer::{Input, KeyAction, MouseAction},
-};
+use stream::{Region, viewer::Input};
 use stream_encode::{Encoder, Settings};
 use tokio::{io::AsyncWriteExt as _, sync::mpsc, time::Instant};
 use zbus::OwnedObjectPath;
@@ -28,6 +25,7 @@ use super::{
     notice::Tray,
     portal::{Desktop, Grant, Portal, Problem, Shared},
 };
+use crate::common::lets_go;
 
 /// Messages on their way to the host: frames, the pointer and what the helper says.
 pub(super) const MESSAGES: usize = 64;
@@ -825,20 +823,6 @@ impl Session {
     async fn tell(&self, message: FromHelper) {
         drop(self.say.send(link::json(&message)).await);
     }
-}
-
-/// Letting go of what a viewer holds goes through even while the person at the computer uses it.
-pub(super) const fn lets_go(input: &Input) -> bool {
-    matches!(
-        input,
-        Input::Mouse {
-            action: MouseAction::Release,
-            ..
-        } | Input::Key {
-            action: KeyAction::Up,
-            ..
-        }
-    )
 }
 
 /// What a display's stream told: its pixels, now, and its pixels per point, from its first size.
