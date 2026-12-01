@@ -29,8 +29,22 @@ const MOST_BLOCKS: usize = 400;
 /// The runs of one text, the last of which holds the words of the rest without their styles.
 const MOST_RUNS: usize = 256;
 
-/// The characters of one text, after which it ends with "…".
+/// The characters of one text, after which it ends with "…". Code stays whole, as a person copies
+/// it, and the length of an agent's words bounds it.
 const MOST_CHARACTERS: usize = 16 * 1024;
+
+/// A link or a path longer than this is words: no one follows it, and each run of its words would
+/// carry a copy of it.
+const MOST_TARGET: usize = 2 * 1024;
+
+/// The bytes of the links and paths that the runs of one answer carry, after which its words lead
+/// nowhere.
+const MOST_TARGETS: usize = 64 * 1024;
+
+/// Markdown gives each row of a table a cell for each column of its head, so a table of many
+/// columns and short rows makes far more cells than words. Words whose tables could make more cells
+/// than this read without tables.
+const MOST_TABLE_CELLS: usize = 4 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -129,9 +143,15 @@ pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
                 })
                 .collect(),
         },
+        room: MOST_TARGETS,
         ..Reader::default()
     };
-    for event in Parser::new_ext(text, MARKDOWN) {
+    let markdown = if tables_fit(text) {
+        MARKDOWN
+    } else {
+        MARKDOWN.difference(Options::ENABLE_TABLES)
+    };
+    for event in Parser::new_ext(text, markdown) {
         reader.read(event);
     }
     let Reader {
@@ -188,6 +208,8 @@ struct Reader<'a> {
     table: Option<Table>,
     /// The blocks and the cells of tables so far, which `MOST_BLOCKS` bounds.
     drawn: usize,
+    /// The bytes of links and paths that the runs can still carry, from `MOST_TARGETS`.
+    room: usize,
     /// The words of the blocks that come after the last block that an app draws.
     rest: Option<Rest>,
 }
@@ -299,11 +321,11 @@ impl Reader<'_> {
                 } else {
                     self.target(&dest_url)
                 };
-                self.targets.push(target);
+                self.targets.push(target.followed());
             }
             Tag::Image { dest_url, .. } => {
                 let target = self.target(&dest_url);
-                self.targets.push(target);
+                self.targets.push(target.followed());
             }
             Tag::TableCell => {}
             block => {
@@ -382,7 +404,6 @@ impl Reader<'_> {
                     if text.ends_with('\n') {
                         text.pop();
                     }
-                    cut(&mut text, MOST_CHARACTERS);
                     self.put(Body::Code { language, text });
                 }
             }
@@ -430,34 +451,48 @@ impl Reader<'_> {
         }
     }
 
+    /// Each new run of the words of a link carries a copy of its target, while the answer has room
+    /// for it.
     fn say(&mut self, text: &str, code: bool) {
+        let looks = (self.strong > 0, self.emphasis > 0, code, self.struck > 0);
         let (link, file) = match self.targets.last() {
-            Some(Target::Web(address)) => (Some(address.clone()), None),
-            Some(Target::File(path)) => (None, Some(path.clone())),
+            Some(Target::Web(address)) => (Some(address.as_str()), None),
+            Some(Target::File(path)) => (None, Some(path.as_str())),
             Some(Target::Words) | None => (None, None),
         };
-        let run = Run {
-            text: text.to_owned(),
-            strong: self.strong > 0,
-            emphasis: self.emphasis > 0,
-            code,
-            struck: self.struck > 0,
-            link,
-            file,
-        };
-        match self.runs.last_mut() {
-            Some(last) if last.looks_as(&run) => last.text.push_str(text),
-            _ => self.runs.push(run),
+        if let Some(last) = self.runs.last_mut()
+            && (last.strong, last.emphasis, last.code, last.struck) == looks
+            && last.link.as_deref() == link
+            && last.file.as_deref() == file
+        {
+            last.text.push_str(text);
+            return;
         }
+        let bytes = link.or(file).map_or(0, str::len);
+        let leads = bytes <= self.room;
+        if leads {
+            self.room -= bytes;
+        }
+        let (strong, emphasis, code, struck) = looks;
+        self.runs.push(Run {
+            text: text.to_owned(),
+            strong,
+            emphasis,
+            code,
+            struck,
+            link: link.filter(|_| leads).map(str::to_owned),
+            file: file.filter(|_| leads).map(str::to_owned),
+        });
     }
 
     /// The words since the last block, with the addresses and paths in them found.
     fn said(&mut self) -> Vec<Run> {
         let place = &self.place;
+        let room = &mut self.room;
         held(
             std::mem::take(&mut self.runs)
                 .into_iter()
-                .flat_map(|run| found(run, place))
+                .flat_map(|run| found(run, place, room))
                 .collect(),
         )
     }
@@ -592,17 +627,36 @@ fn cut(words: &mut String, most: usize) -> bool {
     true
 }
 
-impl Run {
-    fn looks_as(&self, other: &Self) -> bool {
-        (self.strong, self.emphasis, self.code, self.struck)
-            == (other.strong, other.emphasis, other.code, other.struck)
-            && self.link == other.link
-            && self.file == other.file
+impl Target {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Web(target) | Self::File(target) => target.len(),
+            Self::Words => 0,
+        }
+    }
+
+    /// The target while it is short enough to follow, and words otherwise.
+    fn followed(self) -> Self {
+        if self.bytes() > MOST_TARGET {
+            Self::Words
+        } else {
+            self
+        }
+    }
+
+    /// The target of found words while the answer has room for it, and words otherwise.
+    fn spent(self, room: &mut usize) -> Self {
+        let target = self.followed();
+        if target.bytes() > *room {
+            return Self::Words;
+        }
+        *room -= target.bytes();
+        target
     }
 }
 
 /// Splits the words of a run at each web address and each file that they name.
-fn found(mut run: Run, place: &Place<'_>) -> Vec<Run> {
+fn found(mut run: Run, place: &Place<'_>, room: &mut usize) -> Vec<Run> {
     if run.link.is_some() || run.file.is_some() {
         return vec![run];
     }
@@ -613,7 +667,7 @@ fn found(mut run: Run, place: &Place<'_>) -> Vec<Run> {
     };
     let mut runs = Vec::new();
     let mut from = 0;
-    for (range, target) in targets(&text, run.code, place) {
+    for (range, target) in targets(&text, run.code, place, room) {
         if range.start > from {
             runs.push(part(from..range.start));
         }
@@ -632,7 +686,12 @@ fn found(mut run: Run, place: &Place<'_>) -> Vec<Run> {
     runs
 }
 
-fn targets(text: &str, code: bool, place: &Place<'_>) -> Vec<(Range<usize>, Target)> {
+fn targets(
+    text: &str,
+    code: bool,
+    place: &Place<'_>,
+    room: &mut usize,
+) -> Vec<(Range<usize>, Target)> {
     let mut targets = Vec::new();
     let mut before: Option<char> = None;
     let mut at = 0;
@@ -658,7 +717,7 @@ fn targets(text: &str, code: bool, place: &Place<'_>) -> Vec<(Range<usize>, Targ
         };
         let length = match web().or_else(named).or_else(shown) {
             Some((length, target)) => {
-                targets.push((at..at + length, target));
+                targets.push((at..at + length, target.spent(room)));
                 length
             }
             None => sign.len_utf8(),
@@ -787,6 +846,39 @@ fn file(path: &str, folder: Option<&str>, written: bool) -> Option<String> {
         Path::new(folder?).join(path)
     };
     Some(crate::links::normal(&whole).to_string_lossy().into_owned())
+}
+
+/// Whether the tables that the words could hold make no more than `MOST_TABLE_CELLS` cells: each
+/// line under the head of a table, up to the next blank line, could be a row.
+fn tables_fit(text: &str) -> bool {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut cells = 0;
+    for (at, line) in lines.iter().enumerate() {
+        let Some(columns) = head_columns(line) else {
+            continue;
+        };
+        let rows = lines[at + 1..]
+            .iter()
+            .take((MOST_TABLE_CELLS - cells) / columns + 1)
+            .take_while(|line| !line.trim().is_empty())
+            .count();
+        cells += columns * (rows + 1);
+        if cells > MOST_TABLE_CELLS {
+            return false;
+        }
+    }
+    true
+}
+
+/// The columns of a line that can stand under the head of a table, as `| :-- | --: |`.
+fn head_columns(line: &str) -> Option<usize> {
+    let line = line.trim_start_matches(['>', ' ', '\t']).trim_end();
+    let marks = line.contains('|')
+        && line.contains('-')
+        && line.chars().all(|sign| "|-: \t".contains(sign));
+    let inner = line.strip_prefix('|').unwrap_or(line);
+    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    marks.then(|| inner.split('|').count())
 }
 
 fn has_extension(name: &str) -> bool {
@@ -985,19 +1077,59 @@ mod tests {
     }
 
     #[test]
+    fn tables_that_could_make_far_more_cells_than_words_read_as_words() {
+        let wide = format!(
+            "{}|\n{}|\n{}",
+            "|a".repeat(420),
+            "|-".repeat(420),
+            "x\n".repeat(630)
+        );
+        let read = blocks(&vec![wide; 16].join("\n"), None, &[]);
+        assert!(matches!(&read[0].body, Body::Text { runs } if runs[0].text.starts_with("|a|a|")));
+        assert!(matches!(
+            blocks("| a |\n|---|\n| b |", None, &[])[0].body,
+            Body::Table { .. }
+        ));
+    }
+
+    #[test]
     fn hostile_words_read_at_once_into_no_more_than_an_app_can_draw() {
         let row = format!("{}|\n", "| a ".repeat(40));
+        let wide = format!(
+            "{}|\n{}|\n{}",
+            "|a".repeat(420),
+            "|-".repeat(420),
+            "x\n".repeat(630)
+        );
+        let key = format!("/{}/a.md", "k".repeat(1_000));
         let shapes = [
             format!("{}x", "- ".repeat(20_000)),
             format!("{}x", "> ".repeat(20_000)),
             "- a\n".repeat(20_000),
             format!("{row}{}|\n{}", "|---".repeat(40), row.repeat(1_000)),
+            vec![wide; 16].join("\n"),
             "*a* `b` ".repeat(10_000),
             format!("```\n{}```", "a\n".repeat(40_000)),
+            format!(
+                "[{}](https://kodosi.com/{})",
+                "*a*b".repeat(250),
+                "a".repeat(47_000)
+            ),
+            format!(
+                "[{}](https://kodosi.com/{})",
+                "*a*b".repeat(6_000),
+                "a".repeat(2_000)
+            ),
+            format!(
+                "{}\n\n[r]: https://kodosi.com/{}",
+                format!("[{}][r] ", "*a*b".repeat(100)).repeat(3),
+                "a".repeat(46_000)
+            ),
+            "a.md ".repeat(9_000),
         ];
         for text in &shapes {
             let started = std::time::Instant::now();
-            let read = blocks(text, None, &[]);
+            let read = blocks(text, None, &[key.as_str()]);
             assert!(started.elapsed() < std::time::Duration::from_secs(1));
             let drawn: usize = read
                 .iter()
@@ -1007,6 +1139,7 @@ mod tests {
                 })
                 .sum();
             assert!(drawn <= MOST_BLOCKS, "{drawn}");
+            let mut targets = 0;
             for block in &read {
                 assert!(block.lists.len() <= DEEPEST && block.quote <= DEEPEST);
                 let texts = match &block.body {
@@ -1016,18 +1149,23 @@ mod tests {
                         .flatten()
                         .cloned()
                         .collect(),
-                    Body::Code { text, .. } => vec![vec![Run {
-                        text: text.clone(),
-                        ..Run::default()
-                    }]],
-                    Body::Rule => Vec::new(),
+                    Body::Code { .. } | Body::Rule => Vec::new(),
                 };
                 for runs in texts {
                     let characters: usize = runs.iter().map(|run| run.text.chars().count()).sum();
                     assert!(runs.len() <= MOST_RUNS && characters <= MOST_CHARACTERS + 1);
+                    for target in runs.iter().flat_map(|run| run.link.iter().chain(&run.file)) {
+                        assert!(target.len() <= MOST_TARGET);
+                        targets += target.len();
+                    }
                 }
             }
+            assert!(targets <= MOST_TARGETS, "{targets}");
+            let json = serde_json::to_vec(&read).unwrap_or_default().len();
+            assert!(json <= 2 * text.len() + 2 * MOST_TARGETS, "{json}");
         }
+        let code = blocks(&shapes[6], None, &[]);
+        assert!(matches!(&code[0].body, Body::Code { text, .. } if text.len() == 79_999));
         let lists = blocks(&shapes[0], None, &[]);
         assert!(lists.iter().any(|block| block.lists == vec![0; DEEPEST]));
         assert_eq!(
