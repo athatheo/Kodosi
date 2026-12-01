@@ -25,7 +25,10 @@ const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
 const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i
 // A picture that Kodosi keeps itself, which the host needs no bytes of while it has the file.
 const KEPT_PICTURE = /(^|[\\/])picture-[0-9a-f]{16}\.(png|jpg|gif|webp)$/
-const NO_ASSETS = new Map()
+// The base64 of the bytes that Copilot kept lately as assets, which its later events name by id.
+const MOST_RECENT_ASSETS = 32 * 1024 * 1024
+const recent = new Map()
+let recentSize = 0
 // Allowlist of events and fields forwarded to Kodosi, skipping bulky unused
 // payloads like system prompts, partial tool args, and encrypted reasoning.
 const READ = {
@@ -157,7 +160,7 @@ function brief(value, depth) {
   return out
 }
 
-function shaped(event, assets = NO_ASSETS) {
+function shaped(event, assets) {
   const fields = event && READ[event.type]
   if (!fields) return null
   const data = {}
@@ -230,6 +233,19 @@ function within(items, most) {
     else left -= item.picture.length
   }
   return left
+}
+
+// Keeps the bytes of an asset that Copilot reports, for the events that name it next.
+function remember(event) {
+  const asset = event && event.type === 'session.binary_asset' ? event.data : null
+  if (!asset || typeof asset.data !== 'string' || asset.data.length > MOST_PICTURE) return
+  recent.set(asset.assetId, asset.data)
+  recentSize += asset.data.length
+  for (const [id, data] of recent) {
+    if (recentSize <= MOST_RECENT_ASSETS) break
+    recent.delete(id)
+    recentSize -= data.length
+  }
 }
 
 // `session.todos_changed` carries no payload, so fetch the todo list from
@@ -484,7 +500,8 @@ if (socket && sessionId) {
       steered.clear()
       if (started) readQuota()
     }
-    const shown = shaped(event)
+    remember(event)
+    const shown = shaped(event, recent)
     if (!shown) return
     if (started) tell('event', shown)
     else early.push(shown)
