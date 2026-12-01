@@ -278,7 +278,10 @@ pub(super) async fn agent_line(
 ) -> Option<AgentLine> {
     let agent = Agent::named(&program)?;
     let Some((_, variable)) = agent.home() else {
-        return server_line(&terminal, &notes).await;
+        return match server_line(&terminal, &notes, &changed).await {
+            Some(line) => Some(line),
+            None => app_line(&terminal, &notes, &changed).await,
+        };
     };
     let foreground = terminal.foreground(variable).await.unwrap_or_default();
     let account = agent.account_folder(&home, account_variable(foreground.variable, variable))?;
@@ -337,20 +340,81 @@ pub(super) fn attach_line(command: &str, session: &str) -> String {
     format!("{command} attach {short}")
 }
 
+/// Starts Antigravity CLI's terminal app again on the conversation that its title command
+/// reported, with the words that started it and the model and effort chosen since.
+async fn app_line(
+    terminal: &TerminalSession,
+    notes: &Notes,
+    changed: &crate::agents::AgentSettings,
+) -> Option<AgentLine> {
+    let conversation = terminal.chat.app_conversation().await?;
+    let foreground = terminal
+        .foreground(crate::agents::CONTEXT_VARIABLE)
+        .await
+        .ok()?;
+    let line = resumed_app_line(&foreground.arguments, changed, &conversation, &notes.shell)?;
+    Some(AgentLine { line, named: true })
+}
+
+pub(super) fn resumed_app_line(
+    arguments: &[String],
+    changed: &crate::agents::AgentSettings,
+    conversation: &str,
+    shell: &Path,
+) -> Option<String> {
+    let (program, rest) = arguments.split_first()?;
+    if Path::new(program).file_name()? != Agent::Antigravity.program() {
+        return None;
+    }
+    let (replaced, chosen) = chosen_since(changed, false);
+    let mut words = vec![program.clone()];
+    words.extend(without(
+        rest,
+        &[
+            &[
+                "-r",
+                "--resume",
+                "--conversation",
+                "-i",
+                "--prompt-interactive",
+            ],
+            &replaced[..],
+        ]
+        .concat(),
+        &["-c", "--continue"],
+    ));
+    words.extend(chosen);
+    words.extend(resume_words(Agent::Antigravity, Some(conversation))?);
+    Some(
+        words
+            .iter()
+            .map(|word| crate::agents::as_shell_word(shell, word))
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
 /// Builds a resume command for ACP agents without local account folders by reusing their
 /// `kodosi acp` command line with the chat conversation ID.
-async fn server_line(terminal: &TerminalSession, notes: &Notes) -> Option<AgentLine> {
+async fn server_line(
+    terminal: &TerminalSession,
+    notes: &Notes,
+    changed: &crate::agents::AgentSettings,
+) -> Option<AgentLine> {
     let conversation = terminal.chat.conversation().await?;
     let foreground = terminal
         .foreground(crate::agents::CONTEXT_VARIABLE)
         .await
         .ok()?;
-    let line = resumed_server_line(&foreground.arguments, &conversation, &notes.shell)?;
+    let line = resumed_server_line(&foreground.arguments, changed, &conversation, &notes.shell)?;
     Some(AgentLine { line, named: true })
 }
 
+/// Starts the chat's server again on its conversation, with the model, effort and mode chosen
+/// since.
 pub(super) fn resumed_server_line(
     arguments: &[String],
+    changed: &crate::agents::AgentSettings,
     conversation: &str,
     shell: &Path,
 ) -> Option<String> {
@@ -361,25 +425,74 @@ pub(super) fn resumed_server_line(
         return None;
     }
     let (options, server) = rest.split_at(rest.iter().position(|word| word == "--")?);
-    let mut words = vec![program, action];
-    let mut options = options.iter();
-    while let Some(option) = options.next() {
-        if option == "--resume" {
-            options.next();
-        } else if !option.starts_with("--resume=") {
-            words.push(option);
-        }
-    }
-    let resume = ["--resume".to_owned(), conversation.to_owned()];
-    words.splice(2..2, &resume);
-    words.extend(server);
+    let (replaced, chosen) = chosen_since(changed, true);
+    let mut words = vec![
+        program.clone(),
+        action.clone(),
+        "--resume".to_owned(),
+        conversation.to_owned(),
+    ];
+    words.extend(without(
+        options,
+        &[&["--resume", "--prompt"], &replaced[..]].concat(),
+        &[],
+    ));
+    words.extend(chosen);
+    words.extend(server.iter().cloned());
     Some(
         words
-            .into_iter()
+            .iter()
             .map(|word| crate::agents::as_shell_word(shell, word))
             .collect::<Vec<_>>()
             .join(" "),
     )
+}
+
+/// The flags of Antigravity CLI's start line that a change since replaces, and the words that
+/// take their place. Only the chat's server changes its mode while it runs.
+fn chosen_since(
+    changed: &crate::agents::AgentSettings,
+    server: bool,
+) -> (Vec<&'static str>, Vec<String>) {
+    let mut replaced = Vec::new();
+    let mut chosen = Vec::new();
+    for (flag, value) in [("--model", &changed.model), ("--effort", &changed.effort)] {
+        if let Some(value) = value {
+            replaced.push(flag);
+            chosen.extend([flag.to_owned(), value.clone()]);
+        }
+    }
+    let mode = match changed.permissions.filter(|_| server) {
+        Some(crate::agents::Permissions::Ask) => vec!["--mode=".to_owned()],
+        Some(crate::agents::Permissions::Auto) => vec!["--mode".to_owned(), "auto".to_owned()],
+        _ => Vec::new(),
+    };
+    if !mode.is_empty() {
+        replaced.push("--mode");
+        chosen.extend(mode);
+    }
+    (replaced, chosen)
+}
+
+/// The words without `valued` flags and their values, as `--flag value` or `--flag=value`, and
+/// without `bare` flags.
+fn without(words: &[String], valued: &[&str], bare: &[&str]) -> Vec<String> {
+    let mut kept = Vec::new();
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        if bare.contains(&word.as_str()) {
+            continue;
+        }
+        let (flag, joined) = word
+            .split_once('=')
+            .map_or((word.as_str(), false), |(flag, _)| (flag, true));
+        if !valued.contains(&flag) {
+            kept.push(word.clone());
+        } else if !joined {
+            words.next();
+        }
+    }
+    kept
 }
 
 /// Caches the running agent's resume command periodically so restore still works if the agent
@@ -514,12 +627,14 @@ pub(super) fn resume_line(
 /// picker.
 pub(super) fn resume_words(agent: Agent, conversation: Option<&str>) -> Option<Vec<String>> {
     Some(match (agent, conversation) {
-        (Agent::Claude, Some(id)) => vec!["--resume".to_owned(), id.to_owned()],
+        (Agent::Claude | Agent::Antigravity, Some(id)) => {
+            vec!["--resume".to_owned(), id.to_owned()]
+        }
         (Agent::Copilot, Some(id)) => vec![format!("--resume={id}")],
         (Agent::Codex, Some(id)) => vec!["resume".to_owned(), id.to_owned()],
         (Agent::Claude | Agent::Copilot, None) => vec!["--resume".to_owned()],
         (Agent::Codex, None) => vec!["resume".to_owned()],
-        (Agent::Cursor | Agent::Opencode | Agent::Antigravity, _) => return None,
+        (Agent::Cursor | Agent::Opencode, _) | (Agent::Antigravity, None) => return None,
     })
 }
 

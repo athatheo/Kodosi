@@ -97,7 +97,6 @@
 "Kodosi did not get your OK in time.": "Kodosi가 제때 승인을 받지 못했어요.",
 "Kodosi did not send some of your last input.": "마지막 입력의 일부를 보내지 못했어요.",
 "Kodosi does not know whether the message arrived. Look at the chat before you send it again.": "메시지가 도착했는지 Kodosi가 알 수 없어요. 다시 보내기 전에 채팅을 확인하세요.",
-"Kodosi does not start Antigravity CLI in the chat now. Start agy in the terminal.": "지금은 Kodosi가 Antigravity CLI를 채팅에서 시작하지 않아요. 터미널에서 agy를 시작하세요.",
 "Kodosi had an error.": "Kodosi에서 오류가 발생했어요.",
 "Kodosi has no browser for this computer yet.": "Kodosi에 아직 이 컴퓨터용 브라우저가 없어요.",
 "Kodosi has stopped.": "Kodosi가 멈췄어요.",
