@@ -207,11 +207,11 @@ the host through their native extension or server protocol:
 - Copilot CLI loads a Node extension from Kodosi's plugin (passed on Copilot's launch command)
   that connects to the host socket, or to a named pipe on Windows because Node doesn't support
   Unix domain sockets there.
-- Antigravity CLI's terminal app has no extension interface, so `kodosi acp -- agy acp` launches
-  the user's own Antigravity ACP server in the terminal's folder and environment, speaks the
-  Agent Client Protocol to it like an editor, and relays events to the host socket. Kodosi does
-  not start this chat itself because Google does not support embedding `agy` inside
-  another application on personal plans.
+- Antigravity CLI's terminal app has no extension interface. Kodosi keeps a chat for it in which
+  `kodosi acp -- agy acp` launches the user's own Antigravity ACP server in the session's folder
+  and environment, speaks the Agent Client Protocol to it like an editor, and relays events to the
+  host socket, but this chat is switched off: Google does not support embedding `agy` inside
+  another application on personal plans, so Antigravity CLI works in the terminal view.
 
 The host turns these reports into structured chat state: user messages, agent replies, tool calls,
 pending questions, the agent's task list, and conversation metadata. Replies, answers, and stops
@@ -227,10 +227,9 @@ prompt into its own queue while it works, which its terminal shows, and gives th
 the model when the turn ends, while a prompt typed in its terminal joins the turn at the next step.
 
 The pictures of a message come with it from the app, and the session's computer keeps them as
-files for as long as its host runs. Codex and Copilot CLI get the files as their own picture input,
-and Antigravity CLI gets the pictures in the prompt where its ACP server takes images. Claude Code
-takes only text from a plugin, so the message names each file in a line from Kodosi, and Claude
-Code reads the picture with its Read tool.
+files for as long as its host runs. Codex and Copilot CLI get the files as their own picture input.
+Claude Code takes only text from a plugin, so the message names each file in a line from Kodosi,
+and Claude Code reads the picture with its Read tool.
 
 Each chat also lists the agents of the other sessions that its agent can reach, as its host's
 session list has them. A message that names one with `@` reaches the agent as the person wrote it,
@@ -241,11 +240,12 @@ session's chat without a message to its agent. The host reads its own lines back
 record, so the chat shows the person's words, the named agents and the pictures apart, also after a
 restart.
 
-The host also reports which view an agent primarily runs in (terminal vs. chat, such as
-Antigravity ACP chat, switching back to terminal while waiting for sign-in). Clients open on that
-default view, and a user's manual toggle sticks unless the agent explicitly signals a view change
-(for example, switching back to the terminal for sign-in). Each device's runtime keeps its own
-toggles and tells its client which view to show, so the rule is the same in every client.
+The host also reports which view an agent primarily runs in: the terminal, or the chat for an agent
+whose chat is a session of its own, which switches back to the terminal while it waits for sign-in.
+Clients open on that default view, and a user's manual toggle sticks unless the agent explicitly
+signals a view change (for example, switching back to the terminal for sign-in). Each device's
+runtime keeps its own toggles and tells its client which view to show, so the rule is the same in
+every client.
 
 An agent writes its answers in Markdown. Each device's runtime reads the words into the blocks that
 a client draws (paragraphs, headings, the items of lists, quotes, code and tables) and finds the
@@ -259,8 +259,8 @@ terminal's encrypted channel, syncing an initial snapshot followed by incrementa
 
 ## Canvas
 
-The host manages each session's canvas: files shown by the agent, its shared browser, and on a Mac
-that shares it, the computer's screen. The canvas manifest syncs with session state to local clients and over the encrypted terminal channel
+The host manages each session's canvas: files shown by the agent, its shared browser, and, on a
+computer that shares it, its screen. The canvas manifest syncs with session state to local clients and over the encrypted terminal channel
 to remote devices. Reading and adding files travel over the same encrypted channel.
 
 A session on a Git branch of its own counts the lines its branch changed since the branch started,
