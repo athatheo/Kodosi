@@ -8,7 +8,7 @@ use crate::network::{Error, Result};
 const DEVICE_LIST_V1: &[u8] = b"kodosi-device-list-v1";
 
 const DEVICE_LIST_CONTEXT: &str = "device list";
-pub const MAX_ENTRIES: u32 = 256;
+const MAX_ENTRIES: u32 = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DeviceListEntry {

@@ -17,7 +17,7 @@ class ApplicationLifecycleModel final : public QObject {
     Q_PROPERTY(QString errorText READ errorText NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool hostOutdated READ hostOutdated NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool hostForeground READ hostForeground NOTIFY hostForegroundChanged FINAL)
-    Q_PROPERTY(int hostTerminals READ hostTerminals NOTIFY stateChanged FINAL)
+    Q_PROPERTY(int hostSessions READ hostSessions NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool updateInstalled READ updateInstalled NOTIFY updateInstalledChanged FINAL)
     Q_PROPERTY(int restartStops READ restartStops NOTIFY restartStopsChanged FINAL)
 
@@ -49,7 +49,7 @@ public:
     [[nodiscard]] QString errorText() const;
     [[nodiscard]] bool hostOutdated() const noexcept { return m_outdatedHost.has_value(); }
     [[nodiscard]] bool hostForeground() const noexcept;
-    [[nodiscard]] int hostTerminals() const noexcept;
+    [[nodiscard]] int hostSessions() const noexcept;
     [[nodiscard]] bool updateInstalled() const noexcept { return m_updateInstalled; }
     [[nodiscard]] bool restartRequested() const noexcept { return m_restartRequested; }
     // Kodosi restarted by itself to install an update while nobody used it.

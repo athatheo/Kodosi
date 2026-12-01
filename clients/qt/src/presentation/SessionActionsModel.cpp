@@ -91,8 +91,7 @@ bool SessionActionsModel::activateSession(const QString& id, bool inProject)
             m_workspace.setError(tr("The session link is invalid."));
             return false;
         }
-        if (!m_desktop.hasRoom(id)) {
-            m_workspace.setError(tr("Six sessions are open. Minimize one to open another."));
+        if (!m_desktop.roomFor(id)) {
             if (m_activeLink && m_activeLink->sessionId == id)
                 m_activeLink.reset();
             return false;
@@ -296,10 +295,8 @@ bool SessionActionsModel::openQuick(const QString& like)
 {
     if (m_typeAhead.holding())
         return false;
-    if (!m_desktop.hasRoom(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
-        m_workspace.setError(tr("Six sessions are open. Minimize one to open another."));
+    if (!m_desktop.roomFor(QUuid::createUuid().toString(QUuid::WithoutBraces)))
         return false;
-    }
     const auto selected = m_sessions.session(m_desktop.selectedSessionId());
     const auto folder = selected && selected->kind == QStringLiteral("local") ? selected->workingDirectory : QString();
     if (!create({}, QFileInfo(folder).isDir() ? folder : m_settings.effectiveWorkingDirectory(), {}, {}, {}, {}, {},

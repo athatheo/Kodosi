@@ -52,7 +52,9 @@ internal fun BarKeys(layout: BarLayout, change: (BarLayout) -> Unit) {
             AppIcon(Place.SESSIONS.key, Modifier.size(20.dp), tint = colors.inkFaint)
         }
         layout.slots.forEachIndexed { slot, place ->
+            // Sessions has key 1.
             BarKey(
+                stringResource(R.string.bar_key, slot + 2),
                 place?.key ?: AppSymbol.ADD,
                 place?.let {
                     stringResource(it.title)
@@ -67,7 +69,12 @@ internal fun BarKeys(layout: BarLayout, change: (BarLayout) -> Unit) {
                 }
             }
         }
-        BarKey(layout.last.key, stringResource(layout.last.title), true) { choose ->
+        BarKey(
+            stringResource(R.string.bar_last_key),
+            layout.last.key,
+            stringResource(layout.last.title),
+            true
+        ) { choose ->
             listOf(Place.MORE, Place.SETTINGS).forEach { last ->
                 Choice(last.symbol, stringResource(last.title), last == layout.last) {
                     choose { change(layout.copy(endsWithSettings = last == Place.SETTINGS)) }
@@ -79,18 +86,18 @@ internal fun BarKeys(layout: BarLayout, change: (BarLayout) -> Unit) {
 
 @Composable
 private fun RowScope.BarKey(
+    name: String,
     symbol: AppSymbol,
     value: String,
     filled: Boolean,
     choices: @Composable ColumnScope.(choose: (() -> Unit) -> Unit) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.next_to_sessions)
     Box(Modifier.weight(1f)) {
         KodosiButton(
             { expanded = true },
             Modifier.fillMaxWidth().semantics {
-                contentDescription = title
+                contentDescription = name
                 stateDescription = value
             },
             kind = if (filled) ButtonKind.SECONDARY else ButtonKind.GHOST

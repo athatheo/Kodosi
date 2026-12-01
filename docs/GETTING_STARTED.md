@@ -266,11 +266,10 @@ copper dot whenever something is new:
   - On Linux, sharing works with KDE Plasma 6 and GNOME on Wayland, and with every desktop on X11,
     such as Xfce, also one that you reach over RDP or VNC. On KDE and on X11, turning sharing on is
     all it takes; GNOME asks once whether Kodosi may share the screen and remembers your answer. A
-    server without a desktop has no screen to share, so your other devices don't offer it. If your
-    account has no display on a computer with a desktop installed, for example one that you use only
-    over SSH, Kodosi starts your desktop on a virtual screen when you open the screen, with no
-    question at that computer. The virtual screen ends when you log out of it or when no device
-    watches it for some minutes.
+    server without a desktop has no screen to share, so your other devices don't offer it. If you
+    are not signed in to a desktop on a computer that has one installed, Kodosi starts your desktop
+    on a virtual screen when you open the screen, with no question at that computer. The virtual
+    screen ends when you log out of it or when no device watches it for some minutes.
   - Windows needs no permission. Kodosi can't control programs that run as administrator, and
     the screen shows as locked while Windows asks for administrator approval. The icon that says
     who watches may sit behind the ^ in the taskbar until you pin it.

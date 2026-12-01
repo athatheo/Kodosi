@@ -6,7 +6,7 @@
 #include "SessionFixture.hpp"
 #include <QtTest/QTest>
 
-class FakeTerminalNotificationDriver final
+class FakeNotificationDriver final
     : public kodosi::DesktopNotificationDriver {
 public:
     using DesktopNotificationDriver::DesktopNotificationDriver;
@@ -25,13 +25,13 @@ public:
     }
 };
 
-class TerminalNotificationsTest final : public QObject {
+class SessionNotificationsTest final : public QObject {
     Q_OBJECT
 
 private slots:
-    void aCallIsPostedAsItsCueSaysAndReplacedPerTerminal();
-    void aCallLeavesWhenItsMarkOrWaitEndsOrTheTerminalGoes();
-    void aProgramNotificationLeavesWhenTheMarkOfItsTerminalEnds();
+    void aCallIsPostedAsItsCueSaysAndReplacedPerSession();
+    void aCallLeavesWhenItsMarkOrWaitEndsOrTheSessionGoes();
+    void aProgramNotificationLeavesWhenTheMarkOfItsSessionEnds();
     void ignoresRemoteOrStaleProgramNotifications();
 };
 
@@ -71,13 +71,13 @@ QJsonObject programNotification(const QString& incarnation, const QString& body)
 
 struct Fixture {
     kodosi::SessionCatalogModel sessions;
-    FakeTerminalNotificationDriver driver;
+    FakeNotificationDriver driver;
     kodosi::SessionNotifications notifications { sessions, driver };
 };
 
 }
 
-void TerminalNotificationsTest::aCallIsPostedAsItsCueSaysAndReplacedPerTerminal()
+void SessionNotificationsTest::aCallIsPostedAsItsCueSaysAndReplacedPerSession()
 {
     Fixture fixture;
     fixture.sessions.apply(test::snapshot({ waiting(1, QStringLiteral("blocked"), true, QStringLiteral("Allow the command?")),
@@ -107,7 +107,7 @@ void TerminalNotificationsTest::aCallIsPostedAsItsCueSaysAndReplacedPerTerminal(
     QCOMPARE(fixture.driver.posted.size(), 3);
 }
 
-void TerminalNotificationsTest::aCallLeavesWhenItsMarkOrWaitEndsOrTheTerminalGoes()
+void SessionNotificationsTest::aCallLeavesWhenItsMarkOrWaitEndsOrTheSessionGoes()
 {
     Fixture fixture;
     const auto blocked = [](bool one, bool two, bool three) {
@@ -137,7 +137,7 @@ void TerminalNotificationsTest::aCallLeavesWhenItsMarkOrWaitEndsOrTheTerminalGoe
     QCOMPARE(fixture.driver.posted.constLast().key, fixture.driver.posted.at(0).key);
 }
 
-void TerminalNotificationsTest::aProgramNotificationLeavesWhenTheMarkOfItsTerminalEnds()
+void SessionNotificationsTest::aProgramNotificationLeavesWhenTheMarkOfItsSessionEnds()
 {
     Fixture fixture;
     fixture.sessions.apply(test::snapshot({ test::session(1) }));
@@ -153,7 +153,7 @@ void TerminalNotificationsTest::aProgramNotificationLeavesWhenTheMarkOfItsTermin
     QCOMPARE(fixture.driver.withdrawn, QVector<QString> { fixture.driver.posted.constFirst().key });
 }
 
-void TerminalNotificationsTest::ignoresRemoteOrStaleProgramNotifications()
+void SessionNotificationsTest::ignoresRemoteOrStaleProgramNotifications()
 {
     Fixture fixture;
     fixture.sessions.apply(test::snapshot({ marked(test::session(1, true)) }));
@@ -172,6 +172,6 @@ void TerminalNotificationsTest::ignoresRemoteOrStaleProgramNotifications()
     QCOMPARE(fixture.driver.withdrawn, QVector<QString> { fixture.driver.posted.constFirst().key });
 }
 
-QTEST_GUILESS_MAIN(TerminalNotificationsTest)
+QTEST_GUILESS_MAIN(SessionNotificationsTest)
 
-#include "tst_terminal_notifications.moc"
+#include "tst_session_notifications.moc"

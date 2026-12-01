@@ -88,11 +88,11 @@ extension AppDependencies {
         switch action {
         case .previousTerminal: workbench.selectAdjacentSession(offset: -1)
         case .nextTerminal: workbench.selectAdjacentSession(offset: 1)
-        case .leftTerminal: selectTerminal(.left)
-        case .rightTerminal: selectTerminal(.right)
-        case .upTerminal: selectTerminal(.up)
-        case .downTerminal: selectTerminal(.down)
-        default: selectTerminal(number: number ?? 1)
+        case .leftTerminal: selectSession(.left)
+        case .rightTerminal: selectSession(.right)
+        case .upTerminal: selectSession(.up)
+        case .downTerminal: selectSession(.down)
+        default: selectSession(number: number ?? 1)
         }
     }
 
@@ -108,14 +108,14 @@ extension AppDependencies {
         }
     }
 
-    /// Matches Ghostty: shortcut 9 always jumps to the last staged terminal.
-    private func selectTerminal(number: Int) {
+    /// Matches Ghostty: shortcut 9 always jumps to the last staged session.
+    private func selectSession(number: Int) {
         let staged = workbench.stagedSessionIds
         guard !staged.isEmpty else { return }
         workbench.showSession(number == 9 ? staged[staged.count - 1] : staged[min(number, staged.count) - 1])
     }
 
-    private func selectTerminal(_ direction: SessionTilesLayout.Direction) {
+    private func selectSession(_ direction: SessionTilesLayout.Direction) {
         guard workbench.focusedSessionId == nil, let room = workbench.tileRoom,
               let selected = workbench.selectedSessionId,
               let index = workbench.stagedSessionIds.firstIndex(of: selected),

@@ -1,6 +1,14 @@
 // This view's copy of the notebook, and the exchange of edits with the device's notebook.
 
-import type { Body, Ink, LeafState, PageEntry, ToNotes, ToView } from "@notes/contract";
+import {
+  type Body,
+  type Ink,
+  type LeafState,
+  MOST_FRAME_BYTES,
+  type PageEntry,
+  type ToNotes,
+  type ToView,
+} from "@notes/contract";
 import { mondayOf } from "./dates";
 
 const QUIET = 250;
@@ -30,6 +38,8 @@ interface Hooks {
   /** A requested week's days arrived. */
   arrived(monday: string): void;
   full(leaf: string): void;
+  /** The person's other devices became full, or have room again. */
+  room(): void;
 }
 
 const BLANK: Body = { text: "", ink: {} };
@@ -38,11 +48,21 @@ function same(one: Body | undefined, other: Body): boolean {
   return one?.text === other.text && JSON.stringify(one.ink) === JSON.stringify(other.ink);
 }
 
+const utf8 = new TextEncoder();
+
+/** Whether the notebook takes a message this long. A UTF-16 unit is at most three bytes of UTF-8. */
+function fits(message: ToNotes): boolean {
+  const json = JSON.stringify(message);
+  return json.length * 3 <= MOST_FRAME_BYTES || utf8.encode(json).length <= MOST_FRAME_BYTES;
+}
+
 export class Book {
   readonly view = crypto.randomUUID();
   pages: PageEntry[] = [];
   suggestions: string[] = [];
   ready = false;
+  /** The person's other devices have no room for more of the notebook. */
+  full = false;
   private pagesRev = 1;
   private seq = 0;
   private readonly leaves = new Map<string, { rev: number; body: Body }>();
@@ -114,8 +134,27 @@ export class Book {
     this.post({ type: "week", view: this.view, monday });
   }
 
-  edited(leaf: string, text: string, ink: Readonly<Record<string, Ink>>, drew: boolean): void {
-    const draft = this.drafts.get(leaf) ?? {
+  /**
+   * Takes what the person wrote on a leaf, and says whether it did. A leaf that would no longer go to the notebook in
+   * one message keeps what it had.
+   */
+  edited(leaf: string, text: string, ink: Readonly<Record<string, Ink>>, drew: boolean): boolean {
+    const known = this.drafts.get(leaf);
+    const drawn = (known?.drew ?? false) || drew;
+    // The edit may go out with the text of the edit before it, and with numbers that grow meanwhile.
+    const was = known?.flown?.text ?? known?.was;
+    const longest: Edit = {
+      type: "edit",
+      view: this.view,
+      leaf,
+      seq: Number.MAX_SAFE_INTEGER,
+      base: Number.MAX_SAFE_INTEGER,
+      text,
+      ...(was === undefined ? {} : { was }),
+      ...(drawn ? { ink } : {}),
+    };
+    if (!fits(longest)) return false;
+    const draft = known ?? {
       text,
       ink,
       drew: false,
@@ -126,9 +165,10 @@ export class Book {
       patience: undefined,
     };
     this.drafts.set(leaf, draft);
-    Object.assign(draft, { text, ink, dirty: true, drew: draft.drew || drew });
+    Object.assign(draft, { text, ink, dirty: true, drew: drawn });
     clearTimeout(draft.timer);
     draft.timer = setTimeout(() => this.flush(leaf), QUIET);
+    return true;
   }
 
   /**
@@ -218,6 +258,7 @@ export class Book {
         }
         this.weeks.set(this.thisWeek, true);
         this.ready = true;
+        this.full = message.full;
         this.keep(message.leaves);
         this.hooks.listed();
         break;
@@ -270,6 +311,10 @@ export class Book {
       case "suggestions":
         this.suggestions = message.names;
         this.hooks.listed();
+        break;
+      case "room":
+        this.full = message.full;
+        this.hooks.room();
         break;
     }
   }

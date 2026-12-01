@@ -151,7 +151,7 @@ struct ChatUsage: View {
 }
 
 #if os(iOS)
-    extension View {
+    public extension View {
         /// What a fact of the composer opens on an iPhone or iPad: a solid sheet with its title and a
         /// key that closes it.
         func factSheet(

@@ -95,12 +95,14 @@ rust-lint:
 [group('rust')]
 rust-deny-check: (rust-tool-check "cargo-deny" cargo_deny_version)
     cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph bans licenses sources
+    cargo deny --manifest-path screen/Cargo.toml --workspace --locked check --hide-inclusion-graph bans licenses sources
 
-# Check app and Kodosi Browser Rust dependencies for security advisories with cargo-deny.
+# Check app, Kodosi Screen and Kodosi Browser Rust dependencies for security advisories with cargo-deny.
 [group('rust')]
 rust-advisories-check: (rust-tool-check "cargo-deny" cargo_deny_version)
     cargo deny --manifest-path browser/engine/Cargo.toml --locked check --hide-inclusion-graph advisories
     cargo deny --manifest-path runtime/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
+    cargo deny --manifest-path screen/Cargo.toml --workspace --locked check --hide-inclusion-graph advisories
 
 # Check the Bun packages of the document views, the notes view and sign-in for security advisories.
 [group('rust')]
@@ -115,7 +117,7 @@ bun-advisories-check: bun-install
 # Find unused Rust dependencies with cargo-machete.
 [group('rust')]
 rust-machete-check: (rust-tool-check "cargo-machete" cargo_machete_version)
-    cargo machete --skip-target-dir runtime
+    cargo machete --skip-target-dir runtime screen
 
 # Check that all Linux and Windows runtime Rust dependencies have license text.
 [group('rust')]

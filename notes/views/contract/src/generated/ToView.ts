@@ -6,4 +6,8 @@ import type { PageEntry } from "./PageEntry";
 /**
  * A message with `to` is addressed to that view only; one without it goes to every view.
  */
-export type ToView = { "type": "book", to: string, rev: number, pages: Array<PageEntry>, suggestions: Array<string>, leaves: Array<LeafState>, } | { "type": "week", to: string, monday: string, leaves: Array<LeafState>, } | { "type": "leaf", leaf: string, rev: number, body: Body, } | { "type": "saved", to: string, leaf: string, seq: number, rev: number, body?: Body, } | { "type": "full", to: string, leaf: string, seq: number, rev: number, body: Body, } | { "type": "pages", rev: number, pages: Array<PageEntry>, } | { "type": "suggestions", names: Array<string>, };
+export type ToView = { "type": "book", to: string, rev: number, pages: Array<PageEntry>, suggestions: Array<string>, leaves: Array<LeafState>, 
+/**
+ * Whether the person's other devices are full; see `Room`.
+ */
+full: boolean, } | { "type": "week", to: string, monday: string, leaves: Array<LeafState>, } | { "type": "leaf", leaf: string, rev: number, body: Body, } | { "type": "saved", to: string, leaf: string, seq: number, rev: number, body?: Body, } | { "type": "full", to: string, leaf: string, seq: number, rev: number, body: Body, } | { "type": "pages", rev: number, pages: Array<PageEntry>, } | { "type": "suggestions", names: Array<string>, } | { "type": "room", full: boolean, };

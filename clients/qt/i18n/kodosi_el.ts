@@ -3006,6 +3006,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>Οι συνεδρίες του σταματούν προσωρινά μέχρι να ξυπνήσει.</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>Τέλος</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Απέτυχε</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -3328,12 +3336,12 @@
         <translation>Προσθήκη φίλων</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>Απόκρυψη συζήτησης</translation>
+        <source>Hide chat</source>
+        <translation>Απόκρυψη συνομιλίας</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>Εμφάνιση συζήτησης</translation>
+        <source>Show chat</source>
+        <translation>Εμφάνιση συνομιλίας</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3419,8 +3427,8 @@
         <translation>Δοκιμάστε ξανά</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>Αλλαγή μεγέθους συζήτησης</translation>
+        <source>Resize chat</source>
+        <translation>Αλλαγή μεγέθους συνομιλίας</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3459,19 +3467,19 @@
         <translation>Αποχώρηση</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Το Kodosi διαγράφει τη συζήτηση και τις εργασίες για όλους. Οι συνεδρίες συνεχίζουν να τρέχουν.</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Το Kodosi διαγράφει τη συνομιλία και τις εργασίες για όλους. Οι συνεδρίες συνεχίζουν να τρέχουν.</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>Χάνετε τις συνεδρίες, τη συζήτηση και τις εργασίες του.</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>Χάνετε τις συνεδρίες, τη συνομιλία και τις εργασίες του.</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>Συζήτηση</translation>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3498,8 +3506,8 @@
         <translation>Εκκαθάριση συνομιλίας…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>Η συζήτηση δεν φορτώθηκε</translation>
+        <source>The chat did not load</source>
+        <translation>Η συνομιλία δεν φορτώθηκε</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4131,6 +4139,21 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>Η συνεδρία συνεχίζει να τρέχει. Ο κάτοχος μπορεί να τη μοιραστεί ξανά μαζί σας.</translation>
+    </message>
+</context>
+<context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>Αλλαγή μεγέθους γραμμών συνεδριών</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>Αλλαγή μεγέθους στηλών συνεδριών</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1 τοις εκατό</translation>
     </message>
 </context>
 <context>
@@ -4774,21 +4797,6 @@
     <message>
         <source>Live terminal</source>
         <translation>Ζωντανό τερματικό</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>Αλλαγή μεγέθους γραμμών τερματικών</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>Αλλαγή μεγέθους στηλών τερματικών</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>%1 τοις εκατό</translation>
     </message>
 </context>
 <context>
@@ -5571,10 +5579,6 @@
     <message>
         <source>This session is no longer available.</source>
         <translation>Αυτή η συνεδρία δεν είναι πλέον διαθέσιμη.</translation>
-    </message>
-    <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>Είναι ανοιχτές έξι συνεδρίες. Ελαχιστοποιήστε μία για να ανοίξετε άλλη.</translation>
     </message>
     <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>

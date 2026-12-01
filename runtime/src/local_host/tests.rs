@@ -99,7 +99,7 @@ async fn a_client_names_an_older_host() {
         Err(Error::HostOutdated {
             kind: HostKind::Foreground,
             pid: 42,
-            terminals: 2
+            sessions: 2
         })
     ));
     host.await.unwrap();

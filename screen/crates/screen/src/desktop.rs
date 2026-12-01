@@ -6,14 +6,16 @@ use std::{
     collections::{BTreeMap, HashMap},
     ffi::OsString,
     fmt::Write as _,
+    fs::DirBuilder,
     io::{self, Write as _},
     os::unix::{
         ffi::OsStringExt,
-        fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
         net::UnixStream,
     },
     path::{Path, PathBuf},
     process::Stdio,
+    time::Duration,
 };
 
 use tokio::{
@@ -39,55 +41,57 @@ const VIRTUAL_SCREEN: &str = "KODOSI_VIRTUAL_SCREEN";
 /// The first display number of a virtual screen, above the ones of sign-in screens, xrdp and VNC.
 const FIRST_NUMBER: u32 = 100;
 
-/// Runs a desktop on a virtual screen. It starts the X server, says `ready` once the server
-/// answers, and starts the desktop in a systemd scope of its own, else in a process group of its
-/// own where the account has no systemd. When the desktop ends, or its standard input closes, as
-/// when the host ends in any way, it ends every program of the desktop and then the X server. Only
-/// the scope also holds the programs that leave the desktop's process group, such as the SSH agent
-/// that Xfce starts.
+/// How long the X server of a virtual screen has to answer.
+const SERVER_START: Duration = Duration::from_secs(10);
+
+/// Runs a desktop on a virtual screen, with a runtime folder that holds the cookie of its X server.
+/// It starts the X server and says `ready` once the server answers. Through the account's user bus,
+/// it runs the desktop as a systemd service of the account, with a message bus of its own and that
+/// runtime folder: the desktop gets the account's environment from systemd, without the identity of
+/// another session, and what it starts at runtime, such as agents, mounts and the settings that it
+/// hands on, stays inside the virtual screen. When the desktop ends, or the standard input of the
+/// script closes, as when the host ends in any way, systemd ends every program of the desktop. Then
+/// the script ends the X server, unmounts what the desktop mounted in the runtime folder, and
+/// removes the folder.
 const VIRTUAL_SCREEN_SCRIPT: &str = r#"
-xvfb=$1 display=$2 authority=$3
+xvfb=$1 display=$2 runtime=$3
 shift 3
+authority=$runtime/xauth
 exec 3<&0 4>&1 </dev/null >/dev/null 2>&1
 trap : USR1
 (trap '' USR1; exec "$xvfb" "$display" -screen 0 1920x1080x24 -nolisten tcp -noreset -auth "$authority" 3<&- 4>&-) &
 server=$!
-(sleep 10; kill "$server") 3<&- 4>&- &
-timer=$!
+(read -r _ <&3; kill "$server") 4>&- &
+watcher=$!
 wait "$server"
 trap '' USR1
-kill "$timer"
+kill "$watcher"
 if kill -0 "$server"; then
-  unset KODOSI_VIRTUAL_SCREEN
-  cd
-  scope=kodosi-screen-$$.scope
-  if systemd-run --user --scope --quiet true; then
-    systemd-run --user --scope --quiet --unit="$scope" --property=TimeoutStopSec=5 setsid "$@" 3<&- 4>&- &
-  else
-    scope=
-    setsid "$@" 3<&- 4>&- &
-  fi
+  identity="WAYLAND_DISPLAY DESKTOP_SESSION XDG_MENU_PREFIX XDG_SEAT XDG_SEAT_PATH XDG_SESSION_CLASS XDG_SESSION_DESKTOP XDG_SESSION_ID XDG_SESSION_PATH XDG_VTNR"
+  [ -n "${XDG_CURRENT_DESKTOP-}" ] || identity="$identity XDG_CURRENT_DESKTOP"
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+  unit=kodosi-screen-$$.service
+  set -- dbus-run-session -- "$@"
+  [ -z "${XDG_CURRENT_DESKTOP-}" ] || set -- --setenv=XDG_CURRENT_DESKTOP="$XDG_CURRENT_DESKTOP" "$@"
+  systemd-run --user --quiet --wait --collect --unit="$unit" --property=TimeoutStopSec=5 \
+    --property=WorkingDirectory=-"$HOME" --property=UnsetEnvironment="$identity" \
+    --setenv=HOME="$HOME" --setenv=XDG_RUNTIME_DIR="$runtime" --setenv=DISPLAY="$DISPLAY" \
+    --setenv=XAUTHORITY="$authority" --setenv=XDG_SESSION_TYPE=x11 "$@" 3<&- 4>&- &
   desktop=$!
   echo ready >&4
   exec 4>&-
-  end() {
-    if [ -n "$scope" ]; then
-      systemctl --user stop "$scope"
-    else
-      kill -TERM -"$desktop"
-      sleep 5
-      kill -KILL -"$desktop"
-    fi
-  }
-  (read -r _ <&3; end) &
+  (read -r _ <&3; exec systemctl --user stop "$unit") &
   watcher=$!
   wait "$desktop"
   kill "$watcher"
-  [ -z "$scope" ] || end
+  systemctl --user stop "$unit"
   kill "$server"
   wait "$server"
 fi
-rm -f "$authority"
+for mount in $(awk -v runtime="$runtime/" 'index($2, runtime) == 1 { print $2 }' /proc/self/mounts); do
+  fusermount3 -u -z "$mount" || fusermount -u -z "$mount"
+done
+rm -rf "$runtime"
 "#;
 
 /// What the screen of this account shows.
@@ -223,11 +227,19 @@ pub struct InstalledDesktop {
 }
 
 impl InstalledDesktop {
-    /// The account's own X session, else the first installed X11 desktop, while Xvfb is installed.
+    /// The account's own X session, else the first installed X11 desktop, while Xvfb is installed
+    /// and the account's systemd user manager runs: only systemd ends every program of a desktop.
     /// Desktops that run only on Wayland do not start on a virtual screen.
     fn find() -> Option<Self> {
         let server = installed("Xvfb")?;
-        installed("setsid")?;
+        installed("dbus-run-session")?;
+        installed("systemd-run")?;
+        let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+        if !["bus", "systemd/private"].into_iter().all(|socket| {
+            std::fs::metadata(runtime.join(socket)).is_ok_and(|file| file.file_type().is_socket())
+        }) {
+            return None;
+        }
         let own = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".xsession"));
         Self::choose(own.as_deref(), &x11_desktops(), server)
     }
@@ -289,39 +301,54 @@ impl VirtualScreen {
     pub(crate) async fn start(installed: &InstalledDesktop) -> io::Result<Self> {
         let folder = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
-            .filter(|folder| folder.is_dir())
-            .unwrap_or_else(std::env::temp_dir);
+            .ok_or_else(|| io::Error::other("the account has no runtime folder"))?;
         for number in (FIRST_NUMBER..).filter(|number| free(*number)).take(4) {
             let mut random = [0_u8; 24];
             getrandom::fill(&mut random)?;
             let (cookie, name) = random.split_at(16);
-            let mut file = String::from("kodosi-screen-");
+            let mut runtime = String::from("kodosi-screen-");
             for byte in name {
-                write!(file, "{byte:02x}").map_err(io::Error::other)?;
+                write!(runtime, "{byte:02x}").map_err(io::Error::other)?;
             }
-            let authority = folder.join(file + ".xauth");
-            write_authority(&authority, number, cookie)?;
+            let runtime = folder.join(runtime);
+            DirBuilder::new().mode(0o700).create(&runtime)?;
+            let authority = runtime.join("xauth");
+            if let Err(error) = write_authority(&authority, number, cookie) {
+                drop(std::fs::remove_dir_all(&runtime));
+                return Err(error);
+            }
             let desktop = Desktop::of_virtual_screen(number, &authority, installed.names.as_ref());
             let mut script = Command::new("/bin/sh");
             script
                 .args(["-c", VIRTUAL_SCREEN_SCRIPT, "sh"])
                 .arg(&installed.server)
                 .arg(format!(":{number}"))
-                .arg(&authority)
+                .arg(&runtime)
                 .arg(&installed.program)
                 .args(&installed.arguments);
             desktop.enter(&mut script);
-            let mut script = script
+            let mut script = match script
                 .env(VIRTUAL_SCREEN, "1")
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
-                .spawn()?;
+                .spawn()
+            {
+                Ok(script) => script,
+                Err(error) => {
+                    drop(std::fs::remove_dir_all(&runtime));
+                    return Err(error);
+                }
+            };
             let (Some(lifeline), Some(said)) = (script.stdin.take(), script.stdout.take()) else {
                 return Err(io::Error::other("the virtual screen has no pipes"));
             };
             let mut line = String::new();
-            BufReader::new(said).read_line(&mut line).await?;
+            tokio::time::timeout(SERVER_START, BufReader::new(said).read_line(&mut line))
+                .await
+                .map_err(|_| {
+                    io::Error::other("the X server of the virtual screen did not answer")
+                })??;
             if line == "ready\n" {
                 return Ok(Self {
                     desktop,

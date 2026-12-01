@@ -261,8 +261,8 @@ ListGroup {
         visible: root.info !== null && (root.info.permissions || []).length > 1
         title: qsTr("Permissions")
         detail: root.permissionDetail(root.permissions)
-        iconName: root.permissions === "unrestricted" ? "unrestricted" : root.permissions === "auto" ? "wand" : "ask"
-        tint: root.permissions === "unrestricted" ? "#d9a441" : Identity.kindTint(root.agent)
+        iconName: Models.Chats.modeIcon(root.permissions)
+        tint: root.permissions === "unrestricted" ? KodosiTheme.tileAmber : Identity.kindTint(root.agent)
         options: (root.info ? root.info.permissions || [] : []).map(id => ({ value: id, label: root.permissionLabel(id) }))
         current: root.permissions
         identifier: "settings.agents.permissions"
@@ -273,7 +273,7 @@ ListGroup {
         title: qsTr("Verbosity")
         detail: root.outputDetail(root.output)
         iconName: "menu"
-        tint: "#6b6560"
+        tint: KodosiTheme.tileGraphite
         options: (root.info ? root.info.outputs || [] : []).map(id => ({ value: id, label: root.outputLabel(id) }))
         current: root.output
         identifier: "settings.agents.output"

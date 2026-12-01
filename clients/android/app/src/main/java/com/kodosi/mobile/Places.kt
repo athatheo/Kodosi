@@ -37,7 +37,7 @@ internal enum class Place(
     val symbol: AppSymbol,
     val tint: Color
 ) {
-    SESSIONS("terminals", R.string.sessions, AppSymbol.PLACE_SESSIONS, AppSymbol.TERMINAL, TileTint.graphite),
+    SESSIONS("sessions", R.string.sessions, AppSymbol.PLACE_SESSIONS, AppSymbol.TERMINAL, TileTint.graphite),
     PROJECTS("projects", R.string.projects, AppSymbol.PLACE_PROJECTS, AppSymbol.PROJECTS, TileTint.blue),
     DOSI("dosi", R.string.dosi, AppSymbol.PLACE_DOSI, AppSymbol.DOSI, TileTint.orange),
     MACHINES("machines", R.string.my_machines, AppSymbol.PLACE_MACHINES, AppSymbol.COMPUTER, TileTint.teal),

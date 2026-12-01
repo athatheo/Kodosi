@@ -115,11 +115,11 @@ class MainActivity : ComponentActivity() {
             model.deviceJoin.value = code
             intent.data = null
         }
-        val terminal = intent.getStringExtra(SessionNotifications.TERMINAL)
+        val session = intent.getStringExtra(SessionNotifications.SESSION)
         val account = intent.getStringExtra(SessionNotifications.ACCOUNT)
-        if (terminal != null && account != null) {
-            model.sessionTarget.value = AppModel.SessionTarget(terminal, account)
-            intent.removeExtra(SessionNotifications.TERMINAL)
+        if (session != null && account != null) {
+            model.sessionTarget.value = AppModel.SessionTarget(session, account)
+            intent.removeExtra(SessionNotifications.SESSION)
             intent.removeExtra(SessionNotifications.ACCOUNT)
         }
     }

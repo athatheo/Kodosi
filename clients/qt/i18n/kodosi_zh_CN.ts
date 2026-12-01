@@ -2984,6 +2984,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>在它被唤醒之前，它的会话将暂停。</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>完成</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -3303,12 +3311,12 @@
         <translation>添加好友</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>隐藏对话</translation>
+        <source>Hide chat</source>
+        <translation>隐藏聊天</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>显示对话</translation>
+        <source>Show chat</source>
+        <translation>显示聊天</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3393,8 +3401,8 @@
         <translation>重试</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>调整对话大小</translation>
+        <source>Resize chat</source>
+        <translation>调整聊天大小</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3433,19 +3441,19 @@
         <translation>离开</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Kodosi 会为所有人删除对话和任务。会话将继续运行。</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi 会为所有人删除聊天和任务。会话将继续运行。</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>你将失去其中的会话、对话和任务。</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>你将失去其中的会话、聊天和任务。</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>对话</translation>
+        <source>Chat</source>
+        <translation>聊天</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3472,8 +3480,8 @@
         <translation>清空聊天…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>对话未能加载</translation>
+        <source>The chat did not load</source>
+        <translation>聊天未能加载</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4102,6 +4110,21 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>会话将继续运行。所有者可以再次与你共享。</translation>
+    </message>
+</context>
+<context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>调整会话行高</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>调整会话列宽</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>百分之 %1</translation>
     </message>
 </context>
 <context>
@@ -4744,21 +4767,6 @@
     <message>
         <source>Live terminal</source>
         <translation>实时终端</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>调整终端行高</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>调整终端列宽</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>百分之 %1</translation>
     </message>
 </context>
 <context>
@@ -5532,10 +5540,6 @@
     <message>
         <source>This session is no longer available.</source>
         <translation>此会话已不可用。</translation>
-    </message>
-    <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>已打开六个会话。请先最小化一个，再打开新的。</translation>
     </message>
     <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>

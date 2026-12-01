@@ -451,7 +451,7 @@ public struct PlaceGlyph: View {
     }
 
     public var body: some View {
-        Image(icon: Self.symbol(for: kind)).accessibilityHidden(true)
+        Image(icon: Self.symbol(for: kind))
     }
 }
 
@@ -480,7 +480,7 @@ public struct DeviceGlyph: View {
     }
 
     public var body: some View {
-        Image(icon: Self.symbol(for: label)).accessibilityHidden(true)
+        Image(icon: Self.symbol(for: label))
     }
 }
 

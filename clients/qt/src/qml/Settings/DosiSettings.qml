@@ -164,7 +164,7 @@ ColumnLayout {
                 visible: root.efforts.length > 0
                 title: qsTr("Effort")
                 iconName: "gauge"
-                tint: "#4f9bb0"
+                tint: KodosiTheme.tileTeal
 
                 KPicker {
                     objectName: "settings.dosi.effort"
@@ -247,7 +247,7 @@ ColumnLayout {
             title: qsTr("Instructions")
             subtitle: root.instructions.edited === true ? qsTr("Yours") : qsTr("Standard")
             iconName: "doc"
-            tint: "#4f9bb0"
+            tint: KodosiTheme.tileTeal
 
             RowLayout {
                 spacing: 6
@@ -329,7 +329,7 @@ ColumnLayout {
             title: qsTr("Dosi's folder")
             subtitle: root.details.folder || ""
             iconName: "folder"
-            tint: "#d9a441"
+            tint: KodosiTheme.tileAmber
 
             KButton {
                 compact: true

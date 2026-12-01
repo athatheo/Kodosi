@@ -82,9 +82,9 @@
     <array>
         <dict>
             <key>UTTypeIdentifier</key>
-            <string>com.kodosi.terminal</string>
+            <string>com.kodosi.session</string>
             <key>UTTypeDescription</key>
-            <string>Kodosi terminal</string>
+            <string>Kodosi session</string>
             <key>UTTypeConformsTo</key>
             <array>
                 <string>public.data</string>

@@ -151,7 +151,6 @@ QList<QJsonObject> toolsOf(const QList<QJsonObject>& items)
     return tools;
 }
 
-// How a turn ended and how long it took.
 struct TurnClose {
     QString how = QStringLiteral("done");
     qint64 ms = 0;
@@ -347,7 +346,6 @@ QVariantMap mention(const QJsonObject& value)
     return { { QStringLiteral("name"), text(value, "name") }, { QStringLiteral("agent"), text(value, "agent") } };
 }
 
-// How a turn closed, for the row under its last words.
 void insertClose(QVariantMap& line, const TurnClose& close)
 {
     line.insert({ { QStringLiteral("end"), close.how },
@@ -628,10 +626,10 @@ void SessionChat::unqueue(const QString& id)
     request({ { QStringLiteral("do"), QStringLiteral("unqueue") }, { QStringLiteral("id"), id } });
 }
 
-void SessionChat::handOff(const QString& terminal)
+void SessionChat::handOff(const QString& sessionId)
 {
     if (canWrite())
-        request({ { QStringLiteral("do"), QStringLiteral("handOff") }, { QStringLiteral("terminal"), terminal } });
+        request({ { QStringLiteral("do"), QStringLiteral("handOff") }, { QStringLiteral("terminal"), sessionId } });
 }
 
 void SessionChat::stop()
@@ -1293,6 +1291,11 @@ SessionChat* SessionChats::chat(const QString& sessionId)
 QString SessionChats::modelName(const QString& model, const QVariantMap& models)
 {
     return ChatWords::modelName(model, models);
+}
+
+QString SessionChats::modeIcon(const QString& mode)
+{
+    return ChatWords::modeIcon(mode);
 }
 
 SessionChat* SessionChats::byPipe(const QString& pipe) const

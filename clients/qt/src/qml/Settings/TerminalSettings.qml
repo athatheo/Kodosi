@@ -134,7 +134,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "wind"
-            tint: "#4f9bb0"
+            tint: KodosiTheme.tileTeal
             title: qsTr("Reduce motion")
             subtitle: Models.Appearance.systemReducesMotion ? qsTr("On in the system settings") : ""
 
@@ -170,7 +170,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "focus"
-            tint: "#4f9bb0"
+            tint: KodosiTheme.tileTeal
             title: qsTr("Size")
 
             KSpinBox {
@@ -226,7 +226,7 @@ ColumnLayout {
         }
         ListRow {
             iconName: "ibeam"
-            tint: "#d9a441"
+            tint: KodosiTheme.tileAmber
             title: qsTr("Blink the cursor")
 
             KSwitch {
@@ -299,7 +299,7 @@ ColumnLayout {
 
         ListRow {
             iconName: "branch"
-            tint: "#c96f8e"
+            tint: KodosiTheme.tilePink
             title: qsTr("Branch folders")
             subtitle: Models.DesktopSettings.branchFolder || qsTr("Beside the repository")
 

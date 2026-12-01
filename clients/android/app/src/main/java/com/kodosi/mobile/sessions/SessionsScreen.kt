@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -269,7 +270,10 @@ private fun GroupHeader(
             Spacer(Modifier.width(10.dp))
             Text(stringResource(R.string.waking), style = KodosiType.caption, color = colors.inkMuted)
         } else if (power?.canWake == true) {
-            KodosiTextButton(onClick = wake) { Text(stringResource(R.string.wake_computer)) }
+            val wakeName = stringResource(R.string.wake_named, group.place.name)
+            KodosiTextButton(onClick = wake, Modifier.semantics { contentDescription = wakeName }) {
+                Text(stringResource(R.string.wake_computer))
+            }
         }
         if (start != null) ActionIcon(AppSymbol.ADD, R.string.new_session, start)
     }

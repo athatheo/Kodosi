@@ -493,7 +493,7 @@ Item {
                                             IconTile {
                                                 anchors.centerIn: parent
                                                 iconName: root.glyph(card.modelData.kind)
-                                                tint: card.modelData.missing === true ? KodosiTheme.inkFaint : "#d9a441"
+                                                tint: card.modelData.missing === true ? KodosiTheme.inkFaint : KodosiTheme.tileAmber
                                                 size: 28
                                             }
                                             BreathingDot { x: parent.width - 4; y: -3; size: 7; color: KodosiTheme.glowOrange; visible: card.fresh }

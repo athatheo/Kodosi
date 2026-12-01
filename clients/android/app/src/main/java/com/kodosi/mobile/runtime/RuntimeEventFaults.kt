@@ -8,7 +8,7 @@ class RuntimeEventFaults {
     fun unreadable(type: String?, reason: String) =
         once("the app could not read ${type?.let { "the event $it" } ?: "an event"}: $reason")
 
-    fun unreadableChatFrame(reason: String) = once("the app could not read a frame of a terminal's chat: $reason")
+    fun unreadableChatFrame(reason: String) = once("the app could not read a frame of a session's chat: $reason")
 
     private fun once(fault: String) {
         if (fault == last) return

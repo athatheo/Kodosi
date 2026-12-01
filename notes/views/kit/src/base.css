@@ -150,6 +150,17 @@ svg {
   display: none !important;
 }
 
+/* With less motion asked of the system or of the app, every change is instant: no fades, and no ticks drawn. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+:root[data-motion="reduce"] * {
+  transition: none !important;
+}
+
 /* ── The sheet and its frame ── */
 
 .desk {
@@ -185,7 +196,7 @@ svg {
   opacity: 1;
 }
 
-/* Movement needs both the system and the app to allow it; fades stay. */
+/* Movement needs both the system and the app to allow it. */
 @media (prefers-reduced-motion: no-preference) {
   :root[data-frame="desk"]:not([data-motion="reduce"]) .desk {
     transform: translateY(10px) scale(0.985);
@@ -316,6 +327,7 @@ svg {
 @media (width >= 52rem) {
   :root[data-frame="desk"] .desk {
     --around: 2rem;
+    --paper-block: clamp(20rem, 100dvh - 4rem - var(--kept-top) - var(--kept-bottom), 37.75rem);
     grid-template: ". paper tabs" auto / minmax(0, 1fr) auto minmax(0, 1fr);
     align-content: center;
     padding-inline: 0;
@@ -329,20 +341,30 @@ svg {
   :root[data-frame="desk"] .paper {
     z-index: 2;
     inline-size: 37.5rem;
-    block-size: clamp(20rem, 100dvh - 4rem - var(--kept-top) - var(--kept-bottom), 37.75rem);
+    block-size: var(--paper-block);
     border-radius: 1.375rem;
     overflow: hidden;
   }
 
+  /*
+   * The tabs scroll within the paper's height, so the paper stays in the middle with any number of them. Their
+   * column starts under the paper's edge, where they tuck in, and leaves room for their shadows on the other sides.
+   */
   :root[data-frame="desk"] .tabs {
     flex-direction: column;
     align-items: flex-start;
     align-self: start;
     justify-self: start;
     gap: 0;
-    margin-block: 3.625rem 0;
-    padding: 0;
-    overflow: visible;
+    box-sizing: border-box;
+    max-block-size: calc(var(--paper-block) - 4.5rem);
+    margin-block: 3.125rem 0;
+    margin-inline-start: -0.75rem;
+    padding: 0.5rem 1rem 0.75rem 0.75rem;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scroll-padding-block: 0.5rem;
     mask: none;
     animation: none;
   }
@@ -399,9 +421,12 @@ svg {
 
   /* Tablets get a larger page, since a pencil needs room. */
   @media (pointer: coarse) {
+    :root[data-frame="desk"] .desk {
+      --paper-block: clamp(20rem, 100dvh - 4rem - var(--kept-top) - var(--kept-bottom), 50rem);
+    }
+
     :root[data-frame="desk"] .paper {
       inline-size: min(42rem, 100vw - 2 * var(--tab-inline));
-      block-size: clamp(20rem, 100dvh - 4rem - var(--kept-top) - var(--kept-bottom), 50rem);
     }
   }
 
@@ -874,12 +899,14 @@ svg {
   inset-block-end: 4.5rem;
   inset-inline: 0;
   inline-size: fit-content;
+  max-inline-size: min(100% - 3rem, 26rem);
   margin: 0 auto;
   padding: 0.3125rem 0.75rem;
   border-radius: 99px;
   background: var(--ink);
   color: var(--lifted);
   font: 500 var(--caption) / 1.3 var(--sans);
+  text-align: center;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s;
@@ -947,16 +974,6 @@ svg {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .menu {
-    transition-duration: 0.1s;
-  }
-}
-
-:root[data-motion="reduce"] .menu {
-  transition-duration: 0.1s;
-}
-
 /* Without anchor positioning the popover keeps the browser's default centered placement. */
 @supports (position-area: block-end) {
   .menu {
@@ -993,6 +1010,13 @@ svg {
   .row:hover {
     background: color-mix(in srgb, var(--raised), var(--ink) 6%);
   }
+}
+
+.menu .note {
+  margin: 0;
+  padding: 0.375rem 0.5rem;
+  color: var(--ink-soft);
+  font: 500 var(--caption) / 1.35 var(--sans);
 }
 
 .rule {

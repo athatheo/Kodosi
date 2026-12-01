@@ -1,7 +1,7 @@
 import Foundation
 @preconcurrency import UserNotifications
 
-/// Push payloads from the server carry only opaque identifiers and state, so terminal names and
+/// Push payloads from the server carry only opaque identifiers and state, so session names and
 /// localized notification text are resolved locally on the device.
 final class NotificationService: UNNotificationServiceExtension {
     override func didReceive(
@@ -13,7 +13,7 @@ final class NotificationService: UNNotificationServiceExtension {
             contentHandler(request.content)
             return
         }
-        let names = SessionNames.read()?.terminals[alert.terminal]
+        let names = SessionNames.read()?.sessions[alert.session]
         if let names {
             content.title = names.name
             content.subtitle = names.computer ?? ""
@@ -30,7 +30,7 @@ final class NotificationService: UNNotificationServiceExtension {
         center.getDeliveredNotifications { delivered in
             center.removeDeliveredNotifications(withIdentifiers: pushed.withdrawn(from: delivered.map(\.request)))
             // Sending badge 0 in an APNs payload clears all delivered notifications, so the server
-            // omits the badge when no terminal is waiting and we reset it locally instead.
+            // omits the badge when no session is waiting and we reset it locally instead.
             if content.badge == nil {
                 center.setBadgeCount(0)
             }

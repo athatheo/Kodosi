@@ -49,7 +49,7 @@ Item {
         visible: root.repositories.length === 0
         spacing: 14
 
-        IconTile { Layout.alignment: Qt.AlignHCenter; iconName: "repository"; tint: "#8c7bd1"; size: 48 }
+        IconTile { Layout.alignment: Qt.AlignHCenter; iconName: "repository"; tint: KodosiTheme.tilePurple; size: 48 }
         PlainLabel { Layout.alignment: Qt.AlignHCenter; text: qsTr("Link a repository"); font.pixelSize: KodosiTheme.fontTitle; font.weight: Font.DemiBold }
         Item {
             Layout.fillWidth: true

@@ -73,7 +73,7 @@ pub(super) fn resize_frame(
         "cellWidthPixels":cell.width,"cellHeightPixels":cell.height,"atSequence":at_sequence}))
 }
 
-pub fn input_ack_frame(result: &Result<()>) -> Result<Vec<u8>> {
+pub(super) fn input_ack_frame(result: &Result<()>) -> Result<Vec<u8>> {
     let mut frame = vec![INPUT_ACK];
     frame.extend(serde_json::to_vec(&json!({
         "accepted": result.is_ok(),

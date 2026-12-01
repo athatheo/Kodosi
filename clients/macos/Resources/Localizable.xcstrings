@@ -1585,6 +1585,136 @@
         }
       }
     },
+    "%lld sessions are open. Minimize one to open another." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Session ist offen. Minimiere sie, um eine weitere zu öffnen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Sessions sind offen. Minimiere eine, um eine weitere zu öffnen."
+                }
+              }
+            }
+          }
+        },
+        "el" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Είναι ανοιχτή %lld συνεδρία. Ελαχιστοποιήστε την για να ανοίξετε άλλη."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Είναι ανοιχτές %lld συνεδρίες. Ελαχιστοποιήστε μία για να ανοίξετε άλλη."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld session is open. Minimize it to open another."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sessions are open. Minimize one to open another."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hay %lld sesión abierta. Minimízala para abrir otra."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hay %lld sesiones abiertas. Minimiza una para abrir otra."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld session est ouverte. Réduisez-la pour en ouvrir une autre."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sessions sont ouvertes. Réduisez-en une pour en ouvrir une autre."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "C'è %lld sessione aperta. Riducila per aprirne un'altra."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ci sono %lld sessioni aperte. Riducine una per aprirne un'altra."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションが %lld 件開いています。別のセッションを開くには、1 つを最小化してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 %lld개가 열려 있어요. 다른 세션을 열려면 하나를 최소화하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已打开 %lld 个会话。请先最小化一个，再打开新的。"
+          }
+        }
+      }
+    },
     "%lld sessions on this Mac stop. They start again when Kodosi opens." : {
       "localizations" : {
         "de" : {
@@ -6057,58 +6187,6 @@
         }
       }
     },
-    "Checking…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wird geprüft…"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Γίνεται έλεγχος…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comprobando…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vérification…"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verifica in corso…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "確認中…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "확인 중…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在检查…"
-          }
-        }
-      }
-    },
     "Choose" : {
       "localizations" : {
         "de" : {
@@ -7925,58 +8003,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "继续登录"
-          }
-        }
-      }
-    },
-    "Conversation" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unterhaltung"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Συζήτηση"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conversación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conversation"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conversazione"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "会話"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "대화"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "对话"
           }
         }
       }
@@ -14221,58 +14247,6 @@
         }
       }
     },
-    "Kodosi cannot open the Keychain, where it keeps your sign-in. Kodosi tries again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi kann den Schlüsselbund nicht öffnen, in dem es deine Anmeldung speichert. Kodosi versucht es erneut."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi δεν μπορεί να ανοίξει την Κλειδοθήκη, όπου κρατά τη σύνδεσή σας. Θα δοκιμάσει ξανά."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi no puede abrir el Llavero, donde guarda tu acceso. Lo volverá a intentar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi ne peut pas ouvrir le trousseau, où il conserve votre connexion. Kodosi va réessayer."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi non riesce ad aprire il Portachiavi, dove conserva il tuo accesso. Kodosi riproverà."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サインイン情報を保存しているキーチェーンを Kodosi が開けません。自動的に再試行します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 로그인 정보를 보관하는 키체인을 열 수 없어요. 자동으로 다시 시도해요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 无法打开保存你登录信息的钥匙串。Kodosi 会重试。"
-          }
-        }
-      }
-    },
     "Kodosi could not reach the earlier Kodosi." : {
       "localizations" : {
         "de" : {
@@ -14841,58 +14815,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 使用 macOS 的语言，或你在这里选择的语言。"
-          }
-        }
-      }
-    },
-    "Kodosi signs you in when it reaches the server." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi meldet dich an, sobald es den Server erreicht."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi σας συνδέει μόλις επικοινωνήσει με τον διακομιστή."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi accederá con tu cuenta cuando conecte con el servidor."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi vous connecte dès qu'il joint le serveur."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi ti fa accedere appena raggiunge il server."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サーバーにつながり次第、Kodosi がサインインします。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "서버에 연결되면 Kodosi가 로그인해 줘요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 连上服务器后会为你登录。"
           }
         }
       }
@@ -28027,58 +27949,6 @@
         }
       }
     },
-    "Six sessions are open. Minimize one to open another." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sechs Sessions sind offen. Minimiere eine, um eine weitere zu öffnen."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Είναι ανοιχτές έξι συνεδρίες. Ελαχιστοποιήστε μία για να ανοίξετε άλλη."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hay seis sesiones abiertas. Minimiza una para abrir otra."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Six sessions sont ouvertes. Réduisez-en une pour en ouvrir une autre."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ci sono sei sessioni aperte. Riducine una per aprirne un'altra."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "セッションが 6 つ開いています。別のセッションを開くには、1 つを最小化してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "세션 6개가 열려 있어요. 다른 세션을 열려면 하나를 최소화하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已打开六个会话。请先最小化一个，再打开新的。"
-          }
-        }
-      }
-    },
     "Size" : {
       "localizations" : {
         "de" : {
@@ -29433,58 +29303,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "操作未成功。"
-          }
-        }
-      }
-    },
-    "The Kodosi server does not answer. Kodosi tries again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Kodosi-Server antwortet nicht. Kodosi versucht es erneut."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ο διακομιστής του Kodosi δεν απαντά. Το Kodosi θα δοκιμάσει ξανά."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El servidor de Kodosi no responde. Kodosi lo volverá a intentar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le serveur Kodosi ne répond pas. Kodosi va réessayer."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il server di Kodosi non risponde. Kodosi riproverà."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi サーバーが応答しません。自動的に再試行します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 서버가 응답하지 않아요. 자동으로 다시 시도해요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 服务器没有响应。Kodosi 会重试。"
           }
         }
       }
@@ -31799,58 +31617,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已是最新"
-          }
-        }
-      }
-    },
-    "Update Kodosi to sign in." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktualisiere Kodosi, um dich anzumelden."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ενημερώστε το Kodosi για να συνδεθείτε."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actualiza Kodosi para acceder."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mettez Kodosi à jour pour vous connecter."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiorna Kodosi per accedere."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サインインするには Kodosi をアップデートしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "로그인하려면 Kodosi를 업데이트하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请更新 Kodosi 后再登录。"
           }
         }
       }

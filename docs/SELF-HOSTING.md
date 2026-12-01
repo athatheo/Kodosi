@@ -119,7 +119,9 @@ owner and pending invites), `SharePeople` (people who can see one of the user's 
 `ReceivedFriendRequests`.
 
 Any omitted field falls back to the backend's built-in limit, and a project or session uses its
-owner's plan. Exceeding `ProjectBytes` evicts the project's oldest messages. Moving to a smaller
+owner's plan. Exceeding `ProjectBytes` evicts the project's oldest messages, and refuses the write
+once only tasks and repositories are left. A person's notes and Dosi's conversation count against
+their `ProjectBytes` too, and notes are never evicted: the write is refused. Moving to a smaller
 plan never deletes existing data, account recovery is never capped, and edits to `users.Plan` take
 effect immediately. Invalid plan config stops startup and logs the offending value.
 

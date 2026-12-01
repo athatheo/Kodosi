@@ -154,7 +154,7 @@ private struct FriendItem: View {
 
     var body: some View {
         let name = friend.personName
-        FriendCard(friend: friend, shared: deps.listedSessions.filter { $0.ownerUserId == friend.userId }, openTerminal: open,
+        FriendCard(friend: friend, shared: deps.listedSessions.filter { $0.ownerUserId == friend.userId }, openSession: open,
                    trust: trust, verify: toggleVerify)
         {
             Menu {

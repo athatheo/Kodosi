@@ -2984,6 +2984,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>スリープが解除されるまで、そのセッションは一時停止します。</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>完了</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失敗</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -3303,12 +3311,12 @@
         <translation>フレンドを追加</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>会話を非表示</translation>
+        <source>Hide chat</source>
+        <translation>チャットを非表示</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>会話を表示</translation>
+        <source>Show chat</source>
+        <translation>チャットを表示</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3393,8 +3401,8 @@
         <translation>再試行</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>会話のサイズを変更</translation>
+        <source>Resize chat</source>
+        <translation>チャットのサイズを変更</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3433,19 +3441,19 @@
         <translation>退出</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Kodosi は全員の会話とタスクを削除します。セッションは実行を続けます。</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi は全員のチャットとタスクを削除します。セッションは実行を続けます。</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>そのプロジェクトのセッション、会話、タスクにアクセスできなくなります。</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>そのプロジェクトのセッション、チャット、タスクにアクセスできなくなります。</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>会話</translation>
+        <source>Chat</source>
+        <translation>チャット</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3472,8 +3480,8 @@
         <translation>チャットを消去…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>会話を読み込めませんでした</translation>
+        <source>The chat did not load</source>
+        <translation>チャットを読み込めませんでした</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4102,6 +4110,21 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>セッションは実行を続けます。オーナーは再びあなたと共有できます。</translation>
+    </message>
+</context>
+<context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>セッションの行の高さを変更</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>セッションの列幅を変更</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1 パーセント</translation>
     </message>
 </context>
 <context>
@@ -4744,21 +4767,6 @@
     <message>
         <source>Live terminal</source>
         <translation>ライブターミナル</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>ターミナルの行の高さを変更</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>ターミナルの列幅を変更</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>%1 パーセント</translation>
     </message>
 </context>
 <context>
@@ -5532,10 +5540,6 @@
     <message>
         <source>This session is no longer available.</source>
         <translation>このセッションはもう利用できません。</translation>
-    </message>
-    <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>セッションが 6 つ開いています。別のセッションを開くには、1 つを最小化してください。</translation>
     </message>
     <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>

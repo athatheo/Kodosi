@@ -1,6 +1,14 @@
 import KodosiDesign
 import SwiftUI
 
+extension EnvironmentValues {
+    /// An iPad screen with room to show each place as a tab. A big iPhone on its side is regular in
+    /// width too, and keeps the bar of a phone.
+    var wideLayout: Bool {
+        ThisDevice.isPad && horizontalSizeClass == .regular
+    }
+}
+
 extension View {
     func readableWidth(_ width: CGFloat = 760) -> some View {
         modifier(ReadableWidth(width: width))
@@ -24,14 +32,10 @@ extension View {
 }
 
 private struct TabPage: ViewModifier {
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.wideLayout) private var namedByTabBar
     let title: LocalizedStringKey
     let inline: Bool
     let facts: String?
-
-    private var namedByTabBar: Bool {
-        ThisDevice.isPad && sizeClass == .regular
-    }
 
     func body(content: Content) -> some View {
         content

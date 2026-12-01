@@ -4,7 +4,7 @@ import SwiftUI
 
 enum SidebarSelection: Hashable {
     case project(String)
-    case terminal(String)
+    case session(String)
     case people
     case settings
     case none
@@ -23,7 +23,7 @@ struct SidebarView: View {
     private var selection: SidebarSelection {
         let workbench = deps.workbench
         switch workbench.section {
-        case .sessions: return workbench.selectedSessionId.map(SidebarSelection.terminal) ?? .none
+        case .sessions: return workbench.selectedSessionId.map(SidebarSelection.session) ?? .none
         case .projects: return workbench.selectedProjectId.map(SidebarSelection.project) ?? .none
         case .people: return .people
         case .settings: return .settings
@@ -134,7 +134,8 @@ struct SidebarView: View {
     }
 
     private var projects: some View {
-        let foldable = !deps.account.isReady || !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
+        let hint = !deps.account.isReady && !deps.account.signingIn
+        let foldable = hint || !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
         let collapsed = foldable && deps.workbench.projectsCollapsed
         let unread = collapsed && (!deps.projects.invitations.isEmpty || deps.projects.entries.contains(where: \.unread))
         let waitingSign: StatusSign.Form? = collapsed && !unread
@@ -160,6 +161,7 @@ struct SidebarView: View {
                         deps.beginSignIn()
                     }
                 }
+                .disabled(deps.account.signingIn)
             }
             .animation(theme.motion.snappy, value: unread)
             .animation(theme.motion.snappy, value: waitingSign)
@@ -169,7 +171,7 @@ struct SidebarView: View {
                 }
             }
             if !collapsed {
-                if !deps.account.isReady {
+                if hint {
                     Button { deps.beginSignIn() } label: {
                         HStack(spacing: 9) {
                             Image(icon: .invitations).font(scaled: 12, weight: .semibold).frame(width: 22)
@@ -215,7 +217,7 @@ struct SidebarView: View {
             if !pinned.isEmpty {
                 SidebarPinnedHeader()
                 ForEach(pinned) { session in
-                    SidebarSessionRow(session: session, selected: selection == .terminal(session.id), pill: pill)
+                    SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill)
                         .transition(AnyTransition.rise)
                 }
             }
@@ -263,7 +265,7 @@ struct SidebarView: View {
         }
         if !collapsed {
             ForEach(group.sessions) { session in
-                SidebarSessionRow(session: session, selected: selection == .terminal(session.id), pill: pill, showsOwner: false)
+                SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill, showsOwner: false)
                     .transition(AnyTransition.rise)
             }
         }
@@ -282,7 +284,7 @@ struct SidebarView: View {
     private func foldMarks(_ sessions: [RuntimeSession]) -> some View {
         ZStack {
             ForEach(sessions) { session in
-                Color.clear.frame(width: 22, height: 22).fold(.terminal(session.id), at: .row)
+                Color.clear.frame(width: 22, height: 22).fold(.session(session.id), at: .row)
             }
         }
         .frame(width: 13)
@@ -424,6 +426,7 @@ struct AccountCapsule: View {
                 .padding(.horizontal, -6).frame(height: 34)
             }
             .buttonStyle(.kodosi(.secondary))
+            .disabled(deps.account.signingIn)
             .accessibilityIdentifier("header.signIn")
         } else {
             Button { deps.workbench.showAccount() } label: {

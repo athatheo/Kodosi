@@ -10,18 +10,15 @@ use std::{
 };
 
 use crate::{
-    body::{self, Body, OPEN},
+    body::{Body, OPEN, task},
     book::{self, PAGES, PageEntry, Unit},
-    contract::{LeafState, ToNotes, ToView},
+    contract::{LeafState, MOST_NAME_CHARS, MOST_PAGES, ToNotes, ToView},
     date, merge,
     store::{Replica, Store},
 };
 
 /// Maximum size of one encoded unit, so that it fits in what the devices exchange.
-pub const MOST_UNIT_BYTES: usize = 30 * 1024;
-const MOST_PAGES: usize = 64;
-/// Longer names are truncated, so that the page list always fits in its unit.
-const MOST_NAME_CHARS: usize = 80;
+const MOST_UNIT_BYTES: usize = 30 * 1024;
 const MOST_SUGGESTIONS: usize = 32;
 /// How many past leaf revisions a notebook keeps, of all leaves and of one leaf, for edits made
 /// against an older revision.
@@ -39,9 +36,6 @@ struct Edit {
     text: String,
     ink: Option<BTreeMap<String, crate::Ink>>,
 }
-
-/// One JSON message for the views.
-pub type Frame = String;
 
 /// A unit to send to the other devices, as the replacement for version `expected`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +57,7 @@ pub struct Notes {
     sending: Option<(String, Unit)>,
     pushed_last: String,
     refused: BTreeMap<String, Unit>,
+    full: bool,
 }
 
 impl Notes {
@@ -80,11 +75,12 @@ impl Notes {
             sending: None,
             pushed_last: String::new(),
             refused: BTreeMap::new(),
+            full: false,
         })
     }
 
     /// Handles a message from a view and returns the resulting messages for the views.
-    pub fn frame(&mut self, frame: &str) -> io::Result<Vec<Frame>> {
+    pub fn frame(&mut self, frame: &str) -> io::Result<Vec<String>> {
         let Ok(message) = serde_json::from_str::<ToNotes>(frame) else {
             return Ok(Vec::new());
         };
@@ -110,6 +106,7 @@ impl Notes {
                         pages: self.pages(),
                         suggestions: self.suggestions.clone(),
                         leaves,
+                        full: self.full,
                     },
                 );
             }
@@ -153,13 +150,23 @@ impl Notes {
     }
 
     /// Sets the names that the views suggest for a new page.
-    pub fn suggest(&mut self, mut names: Vec<String>) -> Vec<Frame> {
+    pub fn suggest(&mut self, mut names: Vec<String>) -> Vec<String> {
         names.truncate(MOST_SUGGESTIONS);
         if names == self.suggestions {
             return Vec::new();
         }
         self.suggestions.clone_from(&names);
         self.said(&[ToView::Suggestions { names }])
+    }
+
+    /// Sets whether the other devices have room for more of the notebook, which the views tell the
+    /// person.
+    pub fn full(&mut self, full: bool) -> Vec<String> {
+        if full == self.full {
+            return Vec::new();
+        }
+        self.full = full;
+        self.said(&[ToView::Room { full }])
     }
 
     /// Returns the next unit that the other devices do not have yet. Only one push is in flight
@@ -249,7 +256,7 @@ impl Notes {
     /// Applies a unit as the other devices have it. A version no newer than the one this device
     /// knows is ignored, so a duplicate or late delivery is harmless. A version that is one of
     /// this device's own pushes counts as accepted: what the person wrote after it stays as it is.
-    pub fn fetched(&mut self, unit: &str, version: u64, bytes: &[u8]) -> io::Result<Vec<Frame>> {
+    pub fn fetched(&mut self, unit: &str, version: u64, bytes: &[u8]) -> io::Result<Vec<String>> {
         let Some(blank) = Unit::blank(unit) else {
             return Ok(Vec::new());
         };
@@ -263,7 +270,7 @@ impl Notes {
             .units
             .get(unit)
             .cloned()
-            .unwrap_or_else(|| Replica::new(blank.clone()));
+            .unwrap_or_else(|| Replica::new(blank));
         if version <= next.version {
             return Ok(Vec::new());
         }
@@ -272,7 +279,10 @@ impl Notes {
         if !next.dirty {
             next.local.clone_from(&theirs);
         } else if !sent.contains(&theirs) {
-            let base = next.base.clone().unwrap_or(blank);
+            let base = next
+                .base
+                .clone()
+                .unwrap_or_else(|| Unit::shared(&next.local, &theirs));
             next.local = Unit::merged(&base, &next.local, &theirs);
         }
         next.version = version;
@@ -311,7 +321,7 @@ impl Notes {
             .map(|(name, replica)| (name.as_str(), replica.version))
     }
 
-    fn said(&self, out: &[ToView]) -> Vec<Frame> {
+    fn said(&self, out: &[ToView]) -> Vec<String> {
         if self.views.is_empty() {
             return Vec::new();
         }
@@ -627,7 +637,15 @@ impl Notes {
         let leaf = format!("day:{today}");
         let mut body = self.body(&leaf);
         let mut lines: Vec<String> = body.lines().into_iter().map(str::to_owned).collect();
-        carried.retain(|task| !lines.contains(task));
+        // A task that today has already, open or done, is the same task. Two devices that bring
+        // their copies together can each hold it, one ticked on today and one open on the day
+        // before.
+        let mut kept: BTreeSet<String> = lines
+            .iter()
+            .filter_map(|line| task(line))
+            .map(|(_, words)| words.to_owned())
+            .collect();
+        carried.retain(|open| task(open).is_some_and(|(_, words)| kept.insert(words.to_owned())));
         if lines.is_empty() {
             lines.push(String::new());
         }
@@ -698,22 +716,6 @@ impl Notes {
     }
 }
 
-/// Renders a body as plain text for an agent or a person reading it outside the app. Each drawing
-/// becomes a placeholder word, since a line of text cannot show it.
-pub fn plain(body: &Body) -> String {
-    body.lines()
-        .into_iter()
-        .map(|line| {
-            if body::drawing(line).is_some() {
-                "[drawing]"
-            } else {
-                line
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -728,7 +730,7 @@ mod tests {
         )
     }
 
-    fn said(frames: &[Frame]) -> Vec<ToView> {
+    fn said(frames: &[String]) -> Vec<ToView> {
         frames
             .iter()
             .map(|frame| serde_json::from_str(frame).unwrap())
@@ -867,6 +869,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let mut notes = Notes::open(folder.path()).unwrap();
         open(&mut notes, "v", "2026-11-27");
+        edit(&mut notes, "v", "day:2026-11-26", 1, "[ ] Thank Leo");
         edit(
             &mut notes,
             "v",
@@ -879,10 +882,22 @@ mod tests {
             text(&notes, "day:2026-11-27"),
             "Write up the launch\n[x] Write it"
         );
+        assert_eq!(text(&notes, "day:2026-11-26"), "");
         assert_eq!(text(&notes, "day:2026-11-30"), "\n[ ] Thank Leo");
         assert!(matches!(&book[0], ToView::Book { .. }));
         open(&mut notes, "v", "2026-11-30");
         assert_eq!(text(&notes, "day:2026-11-30"), "\n[ ] Thank Leo");
+    }
+
+    #[test]
+    fn the_views_hear_when_the_other_devices_are_full_also_when_they_open_later() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        assert_eq!(notes.full(true), Vec::<String>::new());
+        let book = open(&mut notes, "v", "2026-11-28");
+        assert!(matches!(&book[0], ToView::Book { full: true, .. }));
+        assert_eq!(notes.full(true), Vec::<String>::new());
+        assert_eq!(said(&notes.full(false)), [ToView::Room { full: false }]);
     }
 
     #[test]
@@ -1193,5 +1208,57 @@ mod tests {
         notes.start_over().unwrap();
         let again = notes.push().unwrap().unwrap();
         assert_eq!((again.unit.as_str(), again.expected), ("page:ideas", 0));
+    }
+
+    #[test]
+    fn copies_that_meet_again_after_a_fresh_start_keep_their_order_and_a_ticked_task_stays_done() {
+        let (one, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (mut mac, mut phone) = (
+            Notes::open(one.path()).unwrap(),
+            Notes::open(other.path()).unwrap(),
+        );
+        let mut kept = BTreeMap::new();
+        open(&mut mac, "m", "2026-11-27");
+        open(&mut phone, "p", "2026-11-27");
+        edit(
+            &mut mac,
+            "m",
+            "page:plan",
+            1,
+            "Monday\nOne\nTwo\nThree\nFriday",
+        );
+        edit(&mut mac, "m", "day:2026-11-27", 1, "[ ] Thank Leo");
+        trade(&mut mac, &mut phone, &mut kept);
+        // Neither device hears what the other writes next before the person starts fresh.
+        edit(
+            &mut mac,
+            "m",
+            "page:plan",
+            2,
+            "Monday\nOne\nOne and a half\nTwo\nThree\nFriday",
+        );
+        edit(
+            &mut phone,
+            "p",
+            "page:plan",
+            2,
+            "Monday\nOne\nTwo\nThree\nThree and a half\nFriday",
+        );
+        open(&mut mac, "m", "2026-11-28");
+        edit(&mut mac, "m", "day:2026-11-28", 2, "\n[x] Thank Leo");
+        mac.start_over().unwrap();
+        phone.start_over().unwrap();
+        let mut kept = BTreeMap::new();
+        trade(&mut mac, &mut phone, &mut kept);
+        open(&mut phone, "p", "2026-11-28");
+        trade(&mut phone, &mut mac, &mut kept);
+        for notes in [&mac, &phone] {
+            assert_eq!(
+                text(notes, "page:plan"),
+                "Monday\nOne\nOne and a half\nTwo\nThree\nThree and a half\nFriday"
+            );
+            assert_eq!(text(notes, "day:2026-11-27"), "");
+            assert_eq!(text(notes, "day:2026-11-28"), "\n[x] Thank Leo");
+        }
     }
 }
