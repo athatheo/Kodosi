@@ -123,11 +123,12 @@ tiles are squircles, and people are circles. Empty fillable slots use a dashed o
 ## Components
 
 ### Icons and avatars
-Agents use a squircle in the provider's color with its glyph, and each helper an agent started
-shows as a small squircle in that color before the status indicator while the helper works.
-People are circles colored from their identifier (your own avatar is copper). Projects use a
-squircle of four colored tiles derived deterministically from the project ID. Files appear as a
-dog-eared sheet tinted by file type.
+Icons are the [Kodosi icons](../icons/README.md), each in the form that their README gives its use,
+and people's initials are set in Kodosi NF. Agents use a squircle in the provider's color with its
+glyph, and each helper an agent started shows as a small squircle in that color before the status
+indicator while the helper works. People are circles colored from their identifier (your own avatar
+is copper). Projects use a squircle of four colored tiles derived deterministically from the project
+ID. Files appear as a dog-eared sheet tinted by file type.
 
 ### Status indicators
 Every list row, card, tab, and tile header ends with a single status indicator, and it is the only
