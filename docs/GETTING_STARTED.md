@@ -181,6 +181,10 @@ go. The copy button under the answer that ends a turn copies that answer as writ
 computer, pointing at a message of yours shows the same button beside it. On a phone or tablet,
 touch and hold any message, also one that still waits for the agent, to copy it.
 
+On a Mac or a Linux computer, Antigravity CLI can open in its chat instead of its own app in the
+terminal; you choose which when you start it. In the chat, it works in a conversation of its own
+that shows only there, and it signs in with its own steps in the terminal.
+
 In chat, type `@` to mention another of your running agents so the two can talk: Kodosi tells the
 chat's agent who that agent is and how to message it. To hand an agent's work to the chat's agent,
 drag that agent's session onto the chat and choose **Hand off**, or touch and hold the agent in the

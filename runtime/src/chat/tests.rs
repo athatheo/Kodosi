@@ -2,8 +2,9 @@
 //! - `claude/`: events emitted by the Claude Code link module.
 //! - `codex/`: relevant Codex app-server messages forwarded by the Codex link.
 //! - `copilot/`: events emitted by the Copilot extension (Copilot CLI 1.0.115).
-//! - `antigravity/`: `agy acp` 1.5.14 messages via `kodosi acp`, in sessions backed by a local
-//!   Gemini API mock via `GOOGLE_GEMINI_BASE_URL`.
+//! - `antigravity/`: `agy acp` messages via `kodosi acp`: 1.5.14 in sessions backed by a local
+//!   Gemini API mock via `GOOGLE_GEMINI_BASE_URL` (`allow`, `load`), and 1.5.21 signed in
+//!   (`form`, `steer`).
 //!
 //! Private paths in fixtures have been scrubbed. Synthetic harness directives in the JSONL
 //! (`answer`, `prompt`, `stop`) represent expected prompt decisions, chat messages, and
@@ -905,6 +906,38 @@ async fn the_chat_tells_the_session_how_many_helpers_work() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn only_the_session_s_own_program_names_the_conversation_that_its_app_shows() {
+    let chat = ChatHandle::spawn(String::new(), None, None);
+    let jobs = chat.jobs().upgrade().expect("the chat");
+    let shown = |process_session| Job::AppShows {
+        conversation: Some("c0ffee00-1111-4222-8333-444455556666".to_owned()),
+        process_session: Some(process_session),
+    };
+    jobs.send(Job::Terminal {
+        process_session: 40,
+    })
+    .await
+    .ok();
+    jobs.send(shown(41)).await.ok();
+    assert_eq!(
+        chat.app_conversation().await,
+        None,
+        "a program that left the session's terminal names none"
+    );
+    jobs.send(shown(40)).await.ok();
+    assert_eq!(
+        chat.app_conversation().await.as_deref(),
+        Some("c0ffee00-1111-4222-8333-444455556666")
+    );
+    assert_eq!(
+        chat.conversation().await,
+        None,
+        "another agent's restore never takes the app's conversation"
+    );
+}
+
 #[tokio::test]
 async fn an_answer_of_a_viewer_reaches_the_agent_before_or_after_the_agent_asks_for_it() {
     let (asking, _) = record!("command-allow")
@@ -1664,6 +1697,196 @@ fn a_person_allows_a_command_and_a_file_of_antigravity_in_the_chat() {
     assert_eq!(
         (facts.model.as_deref(), facts.effort.as_deref(), facts.mode),
         (Some("gemini-3.1-pro"), Some("low"), Some(ChatMode::Ask))
+    );
+}
+
+#[test]
+fn a_message_while_antigravity_works_steers_its_turn() {
+    let play = Play::antigravity(antigravity!("steer"), &[]);
+
+    assert_eq!(calls(&play, "session/prompt").len(), 2);
+    assert_eq!(
+        play.people(),
+        [
+            "Write the numbers from 1 to 60, one per line.",
+            "Stop counting. Reply only with the word STEERED."
+        ]
+    );
+    assert_eq!(play.answers(), ["1\n2\n3\n\nSTEERED"]);
+    assert_eq!(
+        play.ends(),
+        [TurnEnd::Done],
+        "the server ends the earlier prompt at once, and that ends no turn"
+    );
+    assert_eq!(play.view.state, ChatState::Idle);
+}
+
+#[test]
+fn antigravity_sends_its_first_prompt_and_no_live_change_reaches_its_model() {
+    let mut record = antigravity!("steer").lines();
+    let mut hello: Value = serde_json::from_str(record.next().expect("the start")).expect("JSON");
+    let started = record.next().expect("the conversation");
+    hello["start"]["prompt"] = json!("Say hello.");
+    let typed = |text: &str| json!({"k": "typed", "t": 1, "text": text}).to_string();
+    let mut play = Play::antigravity(&format!("{hello}\n{started}"), &[]);
+
+    let prompts = calls(&play, "session/prompt");
+    assert_eq!(
+        prompts.len(),
+        1,
+        "the first prompt goes once the conversation starts"
+    );
+    assert_eq!(prompts[0]["p"]["prompt"][0]["text"], "Say hello.");
+    play.more(&typed("/mode turbo"), &[]);
+    assert_eq!(
+        calls(&play, "session/set_mode").last().expect("a call")["p"]["modeId"],
+        "turbo",
+        "the server, which offers no such mode, refuses it"
+    );
+    assert_eq!(calls(&play, "session/prompt").len(), 1);
+
+    hello["start"]["model"] = json!("claude-opus-5-5");
+    hello["start"]["effort"] = json!("low");
+    let mut play = Play::antigravity(&format!("{hello}\n{started}"), &[]);
+    let mut changed: Value = serde_json::from_str(started).expect("JSON");
+    changed["tag"] = json!("option:model");
+    play.more(&changed.to_string(), &[]);
+    let order = play
+        .calls
+        .iter()
+        .map(|call| {
+            call["p"]["configId"]
+                .as_str()
+                .or_else(|| call["m"].as_str())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        order,
+        ["session/new", "model", "thought_level", "session/prompt"],
+        "the first prompt waits for the chosen model and effort"
+    );
+
+    hello["start"]["prompt"] = Value::Null;
+    hello["arguments"] = json!([
+        "kodosi",
+        "acp",
+        "--",
+        "agy",
+        "acp",
+        "--dangerously-skip-permissions"
+    ]);
+    let mut play = Play::antigravity(&format!("{hello}\n{started}"), &[]);
+    play.more(&typed("/mode default"), &[]);
+    assert!(
+        calls(&play, "session/set_mode").is_empty() && calls(&play, "session/prompt").is_empty(),
+        "no mode turns back on the checks that the server started without"
+    );
+}
+
+#[test]
+fn antigravity_asks_in_a_form_and_takes_the_answer_in_the_same_turn() {
+    let (before, after) = split_at(antigravity!("form"), "\"answer\"");
+    let mut play = Play::antigravity(&before, &[]);
+
+    assert_eq!(play.view.state, ChatState::Asking);
+    let [ask] = play.view.asks.as_slice() else {
+        panic!("one question");
+    };
+    let AskBody::Question { questions } = &ask.body else {
+        panic!("a question");
+    };
+    let [question] = questions.as_slice() else {
+        panic!("one question in the form");
+    };
+    assert_eq!(question.question, "Which color do you prefer?");
+    assert_eq!(
+        question
+            .options
+            .iter()
+            .map(|option| option.label.as_str())
+            .collect::<Vec<_>>(),
+        ["red", "green", "blue"]
+    );
+
+    play.more(
+        &after,
+        &[ChatAnswer::Answers {
+            answers: vec![vec!["green".to_owned()]],
+        }],
+    );
+
+    let [asked, helper] = play.tools()[..] else {
+        panic!("the question and the subagent");
+    };
+    assert_eq!(
+        (asked.kind, asked.target.as_str(), asked.state),
+        (
+            ToolKind::Question,
+            "Which color do you prefer?",
+            ToolState::Done
+        )
+    );
+    assert!(
+        matches!(&asked.detail, Some(ToolDetail::Question { answers, .. }) if answers == &["green"])
+    );
+    assert_eq!(
+        (helper.kind, helper.target.as_str()),
+        (ToolKind::Agent, "Directory Lister")
+    );
+    assert_eq!(
+        play.people(),
+        [
+            "Use your question tool to ask me which color I prefer.",
+            "Start a subagent to list the files."
+        ],
+        "the answer goes in the form, not as a message"
+    );
+    assert_eq!(play.ends(), [TurnEnd::Done, TurnEnd::Done]);
+    assert!(
+        play.view
+            .commands
+            .iter()
+            .any(|command| command.name == "goal")
+    );
+}
+
+#[test]
+fn antigravity_shows_the_plan_limits_of_its_model() {
+    let (before, after) = split_at(antigravity!("form"), "config_option_update");
+    let mut play = Play::antigravity(
+        &before,
+        &[ChatAnswer::Answers {
+            answers: vec![vec!["green".to_owned()]],
+        }],
+    );
+    let limits = |play: &Play| {
+        play.view
+            .facts
+            .limits
+            .iter()
+            .map(|limit| {
+                (
+                    limit.scope.clone().unwrap_or_default(),
+                    limit.hours,
+                    limit.used,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let gemini = "Gemini Models".to_owned();
+    assert_eq!(
+        limits(&play),
+        [(gemini.clone(), Some(168), 0), (gemini, Some(5), 0)]
+    );
+
+    play.more(&after, &[]);
+
+    let claude = "Claude and GPT models".to_owned();
+    assert_eq!(
+        limits(&play),
+        [(claude.clone(), Some(168), 99), (claude, Some(5), 0)],
+        "the limits follow the model to its group"
     );
 }
 

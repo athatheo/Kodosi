@@ -41,7 +41,7 @@ pub(crate) use claude::MODULE as CLAUDE_MODULE;
 #[cfg(feature = "host")]
 pub(crate) use copilot::EXTENSION as COPILOT_EXTENSION;
 #[cfg(feature = "host")]
-pub(crate) use link::{Links, SessionChat};
+pub(crate) use link::{Links, SessionChat, report_shown};
 #[cfg(feature = "host")]
 pub(crate) use mention::Peer;
 #[cfg(feature = "host")]

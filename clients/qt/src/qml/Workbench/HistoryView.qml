@@ -35,7 +35,7 @@ KPopover {
     }
 
     Connections {
-        function onDirectoryPicked(purpose, path) {
+        function onDirectoryPicked(purpose: string, path: string) {
             if (purpose !== "history" || !root.opened)
                 return;
             Models.ConversationHistory.open(Models.ConversationHistory.provider, path);

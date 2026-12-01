@@ -31,7 +31,7 @@ apple-test:
 # Lint Swift sources for the Mac app and shared Apple package.
 lint: tools-install
     "{{ swiftformat }}" Sources Tests ../apple/Sources ../apple/Tests ../apple/Package.swift --lint
-    "{{ swiftlint }}" lint --quiet Sources Tests ../apple/Sources ../apple/Tests
+    "{{ swiftlint }}" lint --strict --quiet Sources Tests ../apple/Sources ../apple/Tests
 
 # Format Swift sources for the Mac app and shared Apple package.
 format: tools-install

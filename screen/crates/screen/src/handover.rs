@@ -436,14 +436,9 @@ pub fn vouched(vouch: &str, limit: Duration, signer: &Signer) -> io::Result<()> 
         unsafe { mach_msg_destroy(&raw mut answer.message) };
         return Err(refused());
     }
-    if signer.trusts(&AuditToken(answer.trailer.audit)) {
-        Ok(())
-    } else {
-        Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "another program vouched",
-        ))
-    }
+    signer
+        .trusts(&AuditToken(answer.trailer.audit))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "another program vouched"))
 }
 
 /// Sends `ask`, a message that starts with its header, to the program that registered `name`,
@@ -540,11 +535,7 @@ fn millis(limit: Duration) -> u32 {
 }
 
 fn checked(result: i32, doing: &str) -> io::Result<()> {
-    if result == SUCCESS {
-        Ok(())
-    } else {
-        Err(failed(result, doing))
-    }
+    (result == SUCCESS).ok_or_else(|| failed(result, doing))
 }
 
 fn failed(result: i32, doing: &str) -> io::Error {

@@ -392,7 +392,6 @@ impl Layer {
                 let _: () = msg_send![&*buffer, waitUntilCompleted];
                 let status: usize = msg_send![&*buffer, status];
                 (status == METAL_COMPLETED)
-                    .then_some(())
                     .ok_or_else(|| format!("the copy of the picture failed: {status}"))
             }
         })

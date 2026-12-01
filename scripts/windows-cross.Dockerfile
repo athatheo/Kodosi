@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-FROM rust:slim-trixie@sha256:6f14b2b4b278ec0d50aa1d69541c304ce0f95e0f6268487aa9924af1c2e9aebe
+FROM rust:slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates clang cmake lld llvm nasm ninja-build \
@@ -9,7 +9,7 @@ ARG RUST_VERSION
 RUN rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt,llvm-tools-preview \
         --target x86_64-pc-windows-msvc,aarch64-pc-windows-msvc \
     && rustup default "$RUST_VERSION" \
-    && cargo install cargo-xwin --version 0.23.1
+    && cargo install cargo-xwin --version 0.24.2
 
 ENV CARGO_TARGET_DIR=/src/runtime/target/windows-cross \
     XWIN_CACHE_DIR=/cache/xwin \

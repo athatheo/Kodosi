@@ -67,8 +67,9 @@ independent of your backend. The feeds point to Kodosi's releases on GitHub.
 ## Account deletion sync
 
 When using Keycloak, the backend can follow account deletions through Keycloak's events. Create a
-confidential client with only a service account enabled, grant it the `realm-management` role
-`view-events` and the `kc-admin-api` client scope, and set:
+confidential client with only a service account enabled. Grant it the `realm-management` role
+`view-events`, add that role to its scope with Full Scope Allowed off, give it the `kc-admin-api`
+client scope, and set:
 
 | Variable | Value |
 | --- | --- |

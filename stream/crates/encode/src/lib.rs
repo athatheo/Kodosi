@@ -47,11 +47,7 @@ fn due(pace: Pace, last: Option<Instant>, now: Instant) -> Result<(), Instant> {
     };
     let slack = Pace::Acting.frame_time() / 2;
     let frame = last + pace.frame_time();
-    if now + slack >= frame {
-        Ok(())
-    } else {
-        Err(frame + slack)
-    }
+    (now + slack >= frame).ok_or(frame + slack)
 }
 
 /// Where an encoder sends its frames.
