@@ -5,6 +5,7 @@ main_checkout := `python3 ../../scripts/worktree.py root`
 android_home := env('ANDROID_HOME', if os() == "macos" { home_directory() + "/Library/Android/sdk" } else { root + "/.tools/android/sdk" })
 ndk_version := `sed -n 's/^ndk = "\(.*\)"$/\1/p' gradle/libs.versions.toml`
 min_sdk := `sed -n 's/^minSdk = "\(.*\)"$/\1/p' gradle/libs.versions.toml`
+cargo_ndk_version := `sed -n 's/^cargo_ndk_version := "\(.*\)"$/\1/p' ../../justfile`
 runtime_rustc := "rustc --locked -p kodosi-ffi-c --lib --no-default-features --crate-type cdylib"
 
 export ANDROID_HOME := android_home
@@ -16,15 +17,20 @@ export PATH := main_checkout + "/.tools/rust/bin:" + env('PATH')
 [private]
 default: build
 
+# The worktrees share cargo-ndk, which another pin may have replaced.
+[private]
+cargo-ndk-check:
+    @cargo ndk --version 2>/dev/null | grep -qxF "cargo-ndk {{ cargo_ndk_version }}" || { echo "Run just android-tools-install first." >&2; exit 1; }
+
 # Build the viewer runtime for Android as a shared library in app/build/runtime/<profile>.
-runtime-build profile="dev":
+runtime-build profile="dev": cargo-ndk-check
     cd "{{ root }}/runtime" && CARGO_INCREMENTAL=0 {{ if profile == "dist" { 'CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"' } else if profile == "dev" { "" } else { error("Use the dev or the dist profile.") } }} \
         cargo ndk --target arm64-v8a --platform {{ min_sdk }} \
         --output-dir "{{ justfile_directory() }}/app/build/runtime/{{ if profile == "dist" { "release" } else { profile } }}" \
         {{ runtime_rustc }} --profile {{ profile }} -- -C link-arg=-Wl,-soname,libkodosi_ffi_c.so
 
 # Lint the viewer runtime for Android.
-rust-lint:
+rust-lint: cargo-ndk-check
     cd "{{ root }}/runtime" && CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 \
         cargo ndk --target arm64-v8a --platform {{ min_sdk }} \
         clippy --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib -- -D warnings
