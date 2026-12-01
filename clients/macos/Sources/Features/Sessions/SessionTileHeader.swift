@@ -113,7 +113,7 @@ struct SessionTileHeader: View {
                 Text(power?.problem ?? session.statusLabel).appTextStyle(.caption).foregroundStyle(theme.colors.caution).lineLimit(1)
                     .help(power?.problem ?? "")
                     .accessibilityIdentifier("\(stageId).offline")
-                if let power, power.canWake || power.busy == .waking {
+                if let power, power.away == .asleep {
                     Button(power.canWake ? "Wake" : "Waking…") { deps.power.wake(power.deviceId) }
                         .buttonStyle(.kodosi(.ghost, size: .small))
                         .disabled(!power.canWake)

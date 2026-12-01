@@ -2,6 +2,7 @@
 // to the local Kodosi host without injecting keystrokes. No-ops outside Kodosi.
 
 import { joinSession } from '@microsoft/copilot-sdk/extension'
+import fs from 'node:fs'
 import http from 'node:http'
 
 const VERSION = 1
@@ -16,6 +17,18 @@ const HISTORY_PART = 40
 // Keep batches under the host's 8 MiB limit (each UTF-16 code unit in JS
 // string length can expand to up to 3 UTF-8 bytes).
 const MOST_BATCH = 2 * 1024 * 1024
+// The base64 of one picture that goes to Kodosi, and of the pictures of one event together,
+// which stays under the host's limit of a request; the history's pictures, newest first.
+const MOST_PICTURE = 4 * 1024 * 1024
+const MOST_EVENT_PICTURES = 6 * 1024 * 1024
+const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
+const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i
+// A picture that Kodosi keeps itself, which the host needs no bytes of while it has the file.
+const KEPT_PICTURE = /(^|[\\/])picture-[0-9a-f]{16}\.(png|jpg|gif|webp)$/
+// The base64 of the bytes that Copilot kept lately as assets, which its later events name by id.
+const MOST_RECENT_ASSETS = 32 * 1024 * 1024
+const recent = new Map()
+let recentSize = 0
 // Allowlist of events and fields forwarded to Kodosi, skipping bulky unused
 // payloads like system prompts, partial tool args, and encrypted reasoning.
 const READ = {
@@ -43,6 +56,8 @@ const READ = {
   'session.permissions_changed': ['mode'],
 }
 const QUOTA = ['remainingPercentage', 'isUnlimitedEntitlement', 'usageAllowedWithExhaustedQuota', 'resetDateEpochMs']
+// Copilot counts AI credits in billionths.
+const NANO_PER_CREDIT = 1e9
 
 // On Windows, Node's `http.request` connects to a named pipe (`KODOSI_AGENT_PIPE`)
 // rather than the Unix socket path in `KODOSI_AGENT_LINK`.
@@ -147,19 +162,92 @@ function brief(value, depth) {
   return out
 }
 
-function shaped(event) {
+function shaped(event, assets) {
   const fields = event && READ[event.type]
   if (!fields) return null
   const data = {}
-  for (const field of fields) if (event.data && event.data[field] !== undefined) data[field] = brief(event.data[field], 0)
-  // Only the kind and the file of each attachment: the chat shows the pictures among them.
+  for (const field of fields) {
+    if (event.data && event.data[field] !== undefined) {
+      data[field] = brief(field === 'result' ? withoutPictures(event.data[field]) : event.data[field], 0)
+    }
+  }
+  // The kind and the file of each attachment, and its bytes when it is a picture.
   if (event.type === 'user.message' && Array.isArray(event.data && event.data.attachments)) {
     data.attachments = event.data.attachments.slice(0, 16).map(attached => {
-      const { type, path } = attached || {}
-      return { type: String(type), path: typeof path === 'string' ? path : undefined }
+      const { type, path, mimeType } = attached || {}
+      const shown = { type: String(type), path: typeof path === 'string' ? path : undefined }
+      if (type === 'file' && !(KEPT_PICTURE.test(path) && fs.existsSync(path))) {
+        shown.picture = pictureFile(path) || bytesOf(attached, assets)
+      }
+      if (type === 'blob' && String(mimeType).startsWith('image/')) shown.picture = bytesOf(attached, assets)
+      return shown
     })
+    within(data.attachments, MOST_EVENT_PICTURES)
+  }
+  if (event.type === 'tool.execution_complete') {
+    data.pictures = picturesOf(event.data && event.data.result, assets)
+    within(data.pictures, MOST_EVENT_PICTURES)
   }
   return { type: event.type, data, id: event.id, agent: event.agentId, at: Date.parse(event.timestamp) || undefined }
+}
+
+function withoutPictures(result) {
+  if (!result || typeof result !== 'object') return result
+  const { contents, binaryResultsForLlm, ...rest } = result
+  return rest
+}
+
+function pictureFile(path) {
+  if (typeof path !== 'string' || !PICTURE_FILE.test(path)) return undefined
+  try {
+    if (Math.ceil(fs.statSync(path).size / 3) * 4 > MOST_PICTURE) return undefined
+    return fs.readFileSync(path).toString('base64')
+  } catch (error) {
+    return undefined
+  }
+}
+
+// The base64 of a picture that Copilot holds itself or names by the asset that keeps its bytes.
+function bytesOf(blob, assets) {
+  if (!blob || typeof blob !== 'object') return undefined
+  const data = typeof blob.data === 'string' ? blob.data : assets.get(blob.assetId)
+  return typeof data === 'string' && data.length <= MOST_PICTURE ? data : undefined
+}
+
+// The pictures of a tool's result. Those that none of the result gave the model, such as one that an
+// MCP tool addresses to the user, are for the person, who sees them without opening the call.
+function picturesOf(result, assets) {
+  const images = list => (Array.isArray(list) ? list : []).filter(item => item && item.type === 'image')
+  const contents = images(result && result.contents)
+  const forModel = images(result && result.binaryResultsForLlm)
+  const shown = contents.length > 0 && forModel.length === 0
+  return (contents.length > 0 ? contents : forModel)
+    .slice(0, 8)
+    .map(image => ({ picture: bytesOf(image, assets), shown }))
+}
+
+// Leaves out the bytes of the pictures past `most` base64 characters together.
+function within(items, most) {
+  let left = most
+  for (const item of items) {
+    if (typeof item.picture !== 'string') continue
+    if (item.picture.length > left) item.picture = undefined
+    else left -= item.picture.length
+  }
+  return left
+}
+
+// Keeps the bytes of an asset that Copilot reports, for the events that name it next.
+function remember(event) {
+  const asset = event && event.type === 'session.binary_asset' ? event.data : null
+  if (!asset || typeof asset.data !== 'string' || asset.data.length > MOST_PICTURE) return
+  recent.set(asset.assetId, asset.data)
+  recentSize += asset.data.length
+  for (const [id, data] of recent) {
+    if (recentSize <= MOST_RECENT_ASSETS) break
+    recent.delete(id)
+    recentSize -= data.length
+  }
 }
 
 // `session.todos_changed` carries no payload, so fetch the todo list from
@@ -196,12 +284,12 @@ async function hello(early) {
     const current = await session.rpc.model.getCurrent()
     facts.model = current && current.modelId
     facts.effort = current && current.reasoningEffort
+    facts.contextTier = current && current.contextTier
   } catch (error) {
     facts.model = undefined
   }
   try {
-    const mode = await session.rpc.mode.get()
-    facts.mode = typeof mode === 'string' ? mode : mode && mode.mode
+    facts.mode = await session.rpc.mode.get()
   } catch (error) {
     facts.mode = undefined
   }
@@ -220,22 +308,46 @@ async function hello(early) {
   } catch (error) {
     facts.context = undefined
   }
-  let saved = []
+  let events = []
   try {
-    saved = (await session.getEvents()).map(shaped).filter(Boolean)
+    events = (await session.getEvents()).filter(Boolean)
   } catch (error) {
-    saved = []
+    events = []
+  }
+  const assets = new Map()
+  for (const event of events) {
+    if (event.type === 'session.binary_asset' && event.data) assets.set(event.data.assetId, event.data.data)
   }
   // A finished message holds its whole text, so the history leaves out the pieces it came in.
-  const earlier = saved.filter(event => event.type !== 'assistant.message_delta').slice(-HISTORY)
-  tell('hello', facts)
-  for (let at = 0; at < earlier.length; at += HISTORY_PART) {
-    tell('history', { events: earlier.slice(at, at + HISTORY_PART), more: at + HISTORY_PART < earlier.length })
+  const earlier = events
+    .filter(event => READ[event.type] && event.type !== 'assistant.message_delta')
+    .slice(-HISTORY)
+    .map(event => shaped(event, assets))
+  let left = MOST_HISTORY_PICTURES
+  for (let at = earlier.length - 1; at >= 0; at -= 1) {
+    const { attachments, pictures } = earlier[at].data
+    left = within([...(attachments || []), ...(pictures || [])], left)
   }
-  const known = new Set(saved.map(event => event.id))
+  tell('hello', facts)
+  // Each part of the history stays within a batch, apart from one event that is larger alone.
+  let part = []
+  let size = 0
+  for (const event of earlier) {
+    const length = JSON.stringify(event).length
+    if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
+      tell('history', { events: part, more: true })
+      part = []
+      size = 0
+    }
+    part.push(event)
+    size += length
+  }
+  if (part.length > 0) tell('history', { events: part, more: false })
+  const known = new Set(events.map(event => event.id))
   for (const event of early.splice(0)) if (!known.has(event.id)) tell('event', event)
   await readTasks()
   await readQuota()
+  await readCredits()
 }
 
 // `session.quota.get` gives the quota that the session last received, without a network request.
@@ -253,7 +365,61 @@ async function readQuota() {
   tell('quota', { quota: read })
 }
 
+// The AI credits that the conversation used, which Copilot does not know for every provider, and
+// the limit that the person set for it.
+async function readCredits() {
+  const credits = {}
+  try {
+    const metrics = await session.rpc.usage.getMetrics()
+    const nano = metrics && metrics.totalNanoAiu
+    if (metrics && metrics.aiCreditsStatus !== 'unavailable' && Number.isFinite(nano)) credits.used = nano / NANO_PER_CREDIT
+  } catch (error) {
+    return
+  }
+  try {
+    const snapshot = await session.rpc.metadata.snapshot()
+    const limit = snapshot && snapshot.sessionLimits && snapshot.sessionLimits.maxAiCredits
+    if (Number.isFinite(limit)) credits.limit = limit
+  } catch (error) {}
+  tell('credits', credits)
+}
+
+// Kodosi's words for a change: `/model [<model>] [--effort=<effort>] [--context=<window>]`, or
+// `/rename <name>`. A new model without an effort or a window takes its own.
+async function change(command) {
+  const text = String(command.text).trim()
+  const [name, ...words] = text.split(/\s+/)
+  try {
+    if (name === '/rename') {
+      await session.rpc.name.set({ name: text.slice(name.length).trim() })
+    } else if (name === '/model') {
+      const given = key => {
+        const word = words.find(each => each.startsWith(`--${key}=`))
+        return word && word.slice(key.length + 3)
+      }
+      const model = words.find(each => !each.startsWith('--'))
+      const effort = given('effort')
+      const context = given('context')
+      if (!model && !context) {
+        await session.rpc.model.setReasoningEffort({ reasoningEffort: effort })
+      } else {
+        const current = model ? null : await session.rpc.model.getCurrent()
+        const result = await session.rpc.model.switchTo({
+          modelId: model || (current && current.modelId),
+          ...(effort ? { reasoningEffort: effort } : model && { reasoningEffort: null }),
+          ...(context && { contextTier: context }),
+        })
+        if (result && result.status === 'confirmation_required') throw new Error(result.message || result.status)
+      }
+    }
+    tell('did', { n: command.n })
+  } catch (error) {
+    tell('did', { n: command.n, error: String((error && error.message) || error) })
+  }
+}
+
 async function run(command) {
+  if (command.do === 'change') return change(command)
   if (command.do === 'stop') {
     // The abort clears the messages that Copilot has not read yet; Kodosi sends them after the stop.
     for (const n of Array.isArray(command.back) ? command.back : []) await takeBack(n)
@@ -379,19 +545,23 @@ async function plan(request) {
 if (socket && sessionId) {
   session = await joinSession({
     events: { streaming: true },
-    onPermissionRequest: decide,
-    onElicitationRequest: form,
-    onExitPlanModeRequest: plan,
+    permissions: { onRequest: decide },
+    interaction: { onElicitationRequest: form, onExitPlanModeRequest: plan },
   })
   const early = []
   let started = false
   session.on(event => {
     if (event && event.type === 'session.todos_changed' && started) readTasks()
+    if (event && event.type === 'session.session_limits_changed' && started) readCredits()
     if (event && event.type === 'session.idle') {
       steered.clear()
-      if (started) readQuota()
+      if (started) {
+        readQuota()
+        readCredits()
+      }
     }
-    const shown = shaped(event)
+    remember(event)
+    const shown = shaped(event, recent)
     if (!shown) return
     if (started) tell('event', shown)
     else early.push(shown)

@@ -4,20 +4,22 @@
 //! adapter tracks the terminal's active thread and translates updates, approvals, and plan flows.
 //! Field parsing is lenient so schema changes across Codex updates degrade gracefully.
 
-use std::collections::{HashMap, VecDeque};
+use std::{
+    collections::{HashMap, VecDeque},
+    path::Path,
+};
 
 use serde_json::{Map, Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatGiven, ChatMode, ChatNote,
-    ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET,
-    MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatFacts, ChatGiven, ChatMode,
+    ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OUTPUT, MOST_QUESTIONS,
+    MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, list, open_items, person, pictured, plan_command, question,
         remember, show_state, stop_open, text, words,
     },
-    diff,
-    mention::picture,
+    diff, pictures,
     state::{Chat, ends_of, start_of},
 };
 
@@ -131,10 +133,10 @@ impl Codex {
             .filter(|version| !version.is_empty())
             .map(|version| start_of(version, 32).to_owned());
         chat.change_facts(|facts| {
-            *facts = super::ChatFacts {
+            *facts = ChatFacts {
                 agent: Some(Self::NAME.to_owned()),
                 version,
-                ..super::ChatFacts::default()
+                ..ChatFacts::default()
             };
         });
         self.call("modes", "collaborationMode/list", &json!({}));
@@ -665,17 +667,30 @@ impl Codex {
                 });
                 None
             }
-            (kind, None) => other(kind, item, places).map(|tool| {
-                chat.push(
+            (kind, None) => other(kind, item, places).map(|mut tool| {
+                let (looked_at, for_person) = pictures_of(kind, item);
+                tool.pictures = looked_at;
+                let shown = chat.push(
                     at,
                     ChatBody::Tool {
                         tool: Box::new(tool),
                     },
-                )
+                );
+                if done {
+                    show(chat, at, for_person, item);
+                }
+                shown
             }),
-            (_, Some(shown)) if done => {
+            (kind, Some(shown)) if done => {
                 let state = state_of(item);
-                chat.change_tool(&shown, |tool| tool.state = state);
+                let (looked_at, for_person) = pictures_of(kind, item);
+                chat.change_tool(&shown, |tool| {
+                    tool.state = state;
+                    if !looked_at.is_empty() {
+                        tool.pictures = looked_at;
+                    }
+                });
+                show(chat, at, for_person, item);
                 None
             }
             _ => None,
@@ -789,10 +804,12 @@ impl Codex {
             .join("\n");
         let pictures = list(item, "content")
             .filter_map(|part| match text(part, "type") {
-                "localImage" => Some(picture(text(part, "path"))),
-                "image" => Some(ChatPicture {
-                    name: String::new(),
-                }),
+                "localImage" => Some(
+                    pictures::of(part)
+                        .filter(|kept| !kept.name.is_empty())
+                        .unwrap_or_else(|| pictures::named(text(part, "path"))),
+                ),
+                "image" => Some(pictures::of(part).unwrap_or_default()),
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -911,6 +928,7 @@ impl Codex {
                         answers: Vec::new(),
                     }),
                     ms: None,
+                    pictures: Vec::new(),
                 }),
             },
         );
@@ -1035,6 +1053,10 @@ impl Codex {
 impl Agent for Codex {
     fn name(&self) -> &'static str {
         Self::NAME
+    }
+
+    fn runs<'a>(&'a self, facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
+        facts.model.as_deref().map(|model| (model, None))
     }
 
     fn apply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
@@ -1478,6 +1500,7 @@ fn command(item: &Value, places: &Places) -> ChatTool {
             background: false,
         }),
         ms: None,
+        pictures: Vec::new(),
     }
 }
 
@@ -1511,6 +1534,7 @@ fn change(item: &Value, places: &Places) -> Option<ChatTool> {
         target: start_of(&names, MOST_TARGET).to_owned(),
         detail: Some(lines.detail(text(first, "path").to_owned())),
         ms: None,
+        pictures: Vec::new(),
     })
 }
 
@@ -1528,7 +1552,22 @@ fn plan(item: &Value, done: bool) -> ChatTool {
             text: start_of(text(item, "text"), MOST_TEXT).to_owned(),
         }),
         ms: None,
+        pictures: Vec::new(),
     }
+}
+
+/// Shows the pictures that an item made or addresses to the person as an item of their own.
+fn show(chat: &mut Chat, at: u64, pictures: Vec<ChatPicture>, item: &Value) {
+    if pictures.is_empty() {
+        return;
+    }
+    chat.push(
+        at,
+        ChatBody::Pictures {
+            pictures,
+            text: start_of(text(item, "revisedPrompt"), MOST_TEXT).to_owned(),
+        },
+    );
 }
 
 fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
@@ -1540,17 +1579,114 @@ fn other(kind: &str, item: &Value, places: &Places) -> Option<ChatTool> {
             ToolKind::Read,
             words(item, "path").map(|path| places.file(&path)),
         ),
-        "imageGeneration" => (ToolKind::Other, None),
+        "imageGeneration" => (ToolKind::Other, words(item, "revisedPrompt")),
         _ => return None,
     };
     Some(ChatTool {
         name: kind.to_owned(),
         kind: shown,
         state: state_of(item),
-        target: subject.unwrap_or_default(),
+        target: start_of(&subject.unwrap_or_default(), MOST_TARGET).to_owned(),
         detail: None,
         ms: None,
+        pictures: Vec::new(),
     })
+}
+
+/// The pictures of an item: those that it gave Codex, and those that it made or addresses to the
+/// person, which the chat shows without opening the call.
+fn pictures_of(kind: &str, item: &Value) -> (Vec<ChatPicture>, Vec<ChatPicture>) {
+    match kind {
+        "imageView" => (pictures::of(item).into_iter().collect(), Vec::new()),
+        "imageGeneration" => (Vec::new(), pictures::of(item).into_iter().collect()),
+        "mcpToolCall" => {
+            let (for_person, looked_at): (Vec<_>, Vec<_>) = list(&item["result"], "content")
+                .filter(|block| text(block, "type") == "image")
+                .filter_map(|block| Some((for_person(block), pictures::of(block)?)))
+                .partition(|(for_person, _)| *for_person);
+            let pictures = |shown: Vec<(bool, ChatPicture)>| {
+                shown.into_iter().map(|(_, picture)| picture).collect()
+            };
+            (pictures(looked_at), pictures(for_person))
+        }
+        _ => (Vec::new(), Vec::new()),
+    }
+}
+
+/// An MCP block that its tool addresses to the person alone.
+fn for_person(block: &Value) -> bool {
+    let audience = list(&block["annotations"], "audience")
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>();
+    audience.contains(&"user") && !audience.contains(&"assistant")
+}
+
+/// Keeps the pictures of the items that `event` carries in `folder`, and puts the name and size of
+/// each under `pictures::KEY` in place of its bytes: the files that Codex names stay as they are.
+pub(super) fn take_pictures(event: &mut Value, folder: &Path) {
+    match event {
+        Value::Object(fields) => {
+            let kind = fields
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let file = |key: &str| fields.get(key).and_then(Value::as_str).map(Path::new);
+            let kept = match kind {
+                "localImage" | "imageView" => {
+                    file("path").map(|path| pictures::keep_file(path, folder))
+                }
+                "imageGeneration" => file("savedPath")
+                    .map(|path| pictures::keep_file(path, folder))
+                    .filter(|kept| !kept.name.is_empty())
+                    .or_else(|| {
+                        let data = fields.get("result").and_then(Value::as_str)?;
+                        Some(pictures::keep_bytes(data, folder))
+                    }),
+                "image" => fields
+                    .get("data")
+                    .or_else(|| {
+                        fields
+                            .get("url")
+                            .filter(|url| url.as_str().is_some_and(|url| url.starts_with("data:")))
+                    })
+                    .and_then(Value::as_str)
+                    .map(|data| pictures::keep_bytes(data, folder)),
+                _ => None,
+            };
+            if let Some(kept) = kept {
+                fields.remove("result");
+                fields.remove("data");
+                fields.insert(pictures::KEY.to_owned(), pictures::shown(&kept));
+            }
+            for (key, inner) in fields.iter_mut() {
+                if key != pictures::KEY {
+                    take_pictures(inner, folder);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                take_pictures(item, folder);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether `event` names a picture of Codex that the host has not kept yet.
+pub(super) fn has_pictures(event: &Value) -> bool {
+    match event {
+        Value::Object(fields) => {
+            !fields.contains_key(pictures::KEY)
+                && matches!(
+                    fields.get("type").and_then(Value::as_str),
+                    Some("localImage" | "imageView" | "imageGeneration" | "image")
+                )
+                || fields.values().any(has_pictures)
+        }
+        Value::Array(items) => items.iter().any(has_pictures),
+        _ => false,
+    }
 }
 
 /// Formats answers for `requestUserInput`. Free-text `Deny` input fills the first question,

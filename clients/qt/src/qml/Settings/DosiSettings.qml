@@ -23,10 +23,7 @@ ColumnLayout {
     readonly property bool changed: instructions.loaded === true && draft !== instructions.text
 
     function effortsFor(id: var): var {
-        if (!modelSet)
-            return []
-        const allowed = ((modelSet.models || []).find(entry => entry.id === id) || {}).efforts || []
-        return (modelSet.efforts || []).filter(entry => allowed.length === 0 || allowed.indexOf(entry.id) >= 0)
+        return modelSet ? Models.Launcher.efforts(modelSet, id || "") : []
     }
     function chooseModel(id: string): void {
         const kept = effortsFor(id).some(entry => entry.id === setup.effort)

@@ -15,13 +15,13 @@ const EXPECTED_OPTIMIZE: &str = "ReleaseFast";
 const NATIVE_BUILD: &str = "NativeBuild.env";
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=KODOSI_GHOSTTY_CHECK_ONLY");
+    println!("cargo::rerun-if-env-changed=KODOSI_GHOSTTY_CHECK_ONLY");
     if env::var_os("KODOSI_GHOSTTY_CHECK_ONLY").is_some() {
         return;
     }
-    println!("cargo:rerun-if-env-changed=KODOSI_GHOSTTY_DIR");
-    println!("cargo:rerun-if-env-changed=KODOSI_WORKING_TREE_VALIDATION");
-    println!("cargo:rerun-if-changed=../../../Ghostty.lock");
+    println!("cargo::rerun-if-env-changed=KODOSI_GHOSTTY_DIR");
+    println!("cargo::rerun-if-env-changed=KODOSI_WORKING_TREE_VALIDATION");
+    println!("cargo::rerun-if-changed=../../../Ghostty.lock");
     let target = env::var("TARGET").expect("Cargo target triple");
     let artifact = target_artifact(&target);
 
@@ -47,7 +47,7 @@ fn main() {
     };
     if working_tree {
         println!(
-            "cargo:warning=Non-publishable Ghostty working-tree validation at {expected_ghostty_commit}"
+            "cargo::warning=Non-publishable Ghostty working-tree validation at {expected_ghostty_commit}"
         );
     }
     require_platform_ref(
@@ -56,9 +56,9 @@ fn main() {
         artifact.commit_lock_key,
     );
 
-    println!("cargo:rerun-if-changed={}", platform_ref.display());
-    println!("cargo:rerun-if-changed={}", provenance.display());
-    println!("cargo:rerun-if-changed={}", archive.display());
+    println!("cargo::rerun-if-changed={}", platform_ref.display());
+    println!("cargo::rerun-if-changed={}", provenance.display());
+    println!("cargo::rerun-if-changed={}", archive.display());
 
     require_metadata(
         &metadata,
@@ -70,7 +70,7 @@ fn main() {
         ZigTarget::Fixed(target) => target.to_owned(),
         ZigTarget::NativeBuild { key, suffix } => {
             let native_build = root.join(NATIVE_BUILD);
-            println!("cargo:rerun-if-changed={}", native_build.display());
+            println!("cargo::rerun-if-changed={}", native_build.display());
             let options = fs::read_to_string(&native_build).unwrap_or_else(|error| {
                 panic!("failed to read {}: {error}", native_build.display())
             });
@@ -96,11 +96,14 @@ fn main() {
         artifact.archive_lock_key
     );
 
-    println!("cargo:rustc-link-search=native={}", artifact_dir.display());
+    println!("cargo::rustc-link-search=native={}", artifact_dir.display());
 
-    println!("cargo:rustc-link-lib=static:-bundle={}", artifact.link_name);
+    println!(
+        "cargo::rustc-link-lib=static:-bundle={}",
+        artifact.link_name
+    );
     for library in artifact.system_libraries {
-        println!("cargo:rustc-link-lib={library}");
+        println!("cargo::rustc-link-lib={library}");
     }
 }
 

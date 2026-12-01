@@ -526,6 +526,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
         Runtime {
             pipes: HashMap::new(),
             messages: HashMap::new(),
+            coming: pictures::Coming::new(&config.data_root),
             direct: HashMap::new(),
             #[cfg(feature = "host")]
             services: crate::canvas::CanvasServices::new(
@@ -1209,6 +1210,117 @@ fn sent(id: &str, refusal: Option<crate::text::Text>) -> Vec<u8> {
         refusal,
     })
     .unwrap()
+}
+
+/// Asks for the picture `name` of `chat` as its app does, and gives the request's id.
+fn ask_for_picture(runtime: &mut Runtime, chat: &OpenDocument, name: &str) -> String {
+    let request = Uuid::now_v7().to_string();
+    let ask = Command::ChatPicture {
+        request_id: request.clone(),
+        pipe: chat.pipe.to_string(),
+        name: name.to_owned(),
+        small: false,
+    };
+    runtime.command(
+        &as_client(runtime, ask),
+        chat.consumer,
+        chat.lifetime.clone(),
+        Origin::App,
+    );
+    request
+}
+
+/// The offset of the part of a picture that the runtime asks the chat for next.
+async fn part_asked(requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>) -> u64 {
+    let mut frame = Vec::new();
+    loop {
+        frame.extend_from_slice(&pipe_part(requests).await);
+        if let Ok(crate::chat::ChatRequest::Picture { offset, .. }) = serde_json::from_slice(&frame)
+        {
+            return offset;
+        }
+    }
+}
+
+fn picture_part(name: &str, offset: u64, bytes: &[u8]) -> Vec<u8> {
+    use base64::Engine as _;
+    let from = usize::try_from(offset).unwrap();
+    let to = (from + crate::canvas::PART_BYTES).min(bytes.len());
+    serde_json::to_vec(&crate::chat::ChatFrame::Picture {
+        name: name.to_owned(),
+        small: false,
+        offset,
+        total: bytes.len() as u64,
+        data: base64::engine::general_purpose::STANDARD.encode(&bytes[from..to]),
+    })
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_picture_of_a_chat_comes_part_by_part_and_waits_on_the_device_for_its_next_view() {
+    let (mut runtime, _root) = registry_fixture();
+    let RemoteChat {
+        pipe: mut chat,
+        mut requests,
+        frames,
+        mut changes,
+        _view,
+    } = open_chat(&mut runtime).await;
+    let mut events = runtime.events.subscribe();
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.extend((0..400_000u32).map(|number| u8::try_from(number % 251).unwrap()));
+    let name = format!("picture-{}.png", &crate::hex::sha256_hex(&bytes)[..16]);
+
+    let request = ask_for_picture(&mut runtime, &chat, &name);
+    let mut offset = part_asked(&mut requests).await;
+    assert_eq!(offset, 0);
+    loop {
+        frames
+            .send(picture_part(&name, offset, &bytes))
+            .await
+            .unwrap();
+        runtime.change(changes.recv().await.unwrap());
+        if offset + crate::canvas::PART_BYTES as u64 >= bytes.len() as u64 {
+            break;
+        }
+        offset = part_asked(&mut requests).await;
+        assert!(offset > 0, "the runtime asks for the next part");
+    }
+    complete_next_job(&mut runtime).await;
+    let answer = chat_answer(&mut events, &request).await;
+    assert_eq!(answer["type"], "chat.result");
+    let file = answer["file"].as_str().unwrap().to_owned();
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    assert!(
+        chat.events.try_recv().is_err(),
+        "the app hears no part of the picture"
+    );
+
+    let again = ask_for_picture(&mut runtime, &chat, &name);
+    assert_eq!(
+        chat_answer(&mut events, &again).await["file"],
+        file,
+        "the device keeps the picture for its next view"
+    );
+
+    let other = "picture-0000000000000000.png";
+    let request = ask_for_picture(&mut runtime, &chat, other);
+    assert_eq!(part_asked(&mut requests).await, 0);
+    frames
+        .send(picture_part(
+            other,
+            0,
+            b"\x89PNG\r\n\x1a\nnot what its name tells",
+        ))
+        .await
+        .unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    complete_next_job(&mut runtime).await;
+    assert_eq!(
+        chat_answer(&mut events, &request).await["type"],
+        "chat.error",
+        "a picture whose bytes differ from its name never shows"
+    );
 }
 
 async fn chat_answer(events: &mut broadcast::Receiver<Event>, request: &str) -> Value {
@@ -2958,6 +3070,7 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -3311,6 +3424,11 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
         (&json!(true), &json!(false))
     );
     assert_eq!(desk["problem"], Value::Null);
+    assert_eq!(
+        desk["wakes"],
+        Value::Null,
+        "an untested wake that this device cannot test now has no sign"
+    );
 
     my_computers(&mut runtime, &[]);
     let desk = wake_state(&runtime, "20");
@@ -3324,6 +3442,7 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
     runtime.wakes.forget_account();
     assert_eq!(wake_state(&runtime, "20")["problem"], Value::Null);
     assert_eq!(wake_state(&runtime, "20")["canWake"], false);
+    assert_eq!(wake_state(&runtime, "20")["away"], "offline");
 }
 
 #[tokio::test]
@@ -3377,8 +3496,47 @@ async fn a_computer_whose_sleep_apps_cannot_see_offers_no_wake_test() {
     let desk = wake_state(&runtime, "20");
     assert_eq!(
         (&desk["canTest"], &desk["wakes"]),
-        (&json!(false), &json!("untested")),
-        "the laptop could send, but the test would have no result"
+        (&json!(false), &Value::Null),
+        "the laptop could send, but the test would have no result, so its key does not show"
+    );
+}
+
+#[tokio::test]
+async fn a_computer_is_asleep_while_a_wake_can_reach_it_or_is_on_its_way() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, true);
+    runtime.online = true;
+    my_computers(&mut runtime, &["20"]);
+    runtime.complete(wake_answer(&runtime, "20", runtime.wakes_asked(), None));
+    runtime.own_network_read(crate::wake::OwnNetwork::default(), Some(0));
+    let away = |runtime: &Runtime| wake_state(runtime, "20")["away"].clone();
+    assert_eq!(
+        away(&runtime),
+        Value::Null,
+        "an online computer is not away"
+    );
+
+    my_computers(&mut runtime, &[]);
+    assert_eq!(
+        away(&runtime),
+        "offline",
+        "no device of the person is on its network to wake it"
+    );
+
+    my_computers(&mut runtime, &["30"]);
+    runtime.complete(wake_answer(&runtime, "30", runtime.wakes_asked(), None));
+    assert_eq!(
+        away(&runtime),
+        "asleep",
+        "the laptop on its network can wake it"
+    );
+
+    runtime.wakes.waking("20");
+    my_computers(&mut runtime, &[]);
+    assert_eq!(
+        (away(&runtime), &wake_state(&runtime, "20")["canWake"]),
+        (json!("asleep"), &json!(false)),
+        "a wake on its way keeps it asleep"
     );
 }
 
@@ -3402,7 +3560,7 @@ async fn a_wake_test_with_no_signal_sent_has_no_result() {
 
     runtime.wake_tested("20", &details, unsent(false));
     assert_eq!(runtime.wakes.unreported("owner", "20"), None);
-    assert_eq!(wake_state(&runtime, "20")["wakes"], "untested");
+    assert_eq!(wake_state(&runtime, "20")["wakes"], Value::Null);
 
     runtime.wake_tested("20", &details, unsent(true));
     assert_eq!(
@@ -3427,7 +3585,7 @@ async fn the_result_of_a_wake_test_stays_until_the_computer_has_it() {
     let before_the_test = runtime.wakes_asked();
     runtime.complete(wake_answer(&runtime, "20", before_the_test, None));
     let desk = wake_state(&runtime, "20");
-    assert_eq!(desk["wakes"], "untested");
+    assert_eq!(desk["wakes"], Value::Null);
 
     let details = wake_details("192.168.1.20", None);
     let woke = Tested::Roused(Roused {
@@ -3520,7 +3678,7 @@ async fn a_wake_that_the_computer_does_not_take_is_no_result() {
     });
     assert_eq!(runtime.wakes.unreported("owner", "20"), None);
     let desk = wake_state(&runtime, "20");
-    assert_eq!(desk["wakes"], "untested");
+    assert_eq!(desk["wakes"], Value::Null);
     assert_ne!(desk["problem"], Value::Null);
 }
 
@@ -4140,7 +4298,7 @@ fn befriend(username: &str, accept: bool) -> Command {
             request_id,
         }
     } else {
-        Command::RequestFriend {
+        Command::Befriend {
             username,
             request_id,
         }
@@ -5513,16 +5671,21 @@ async fn a_project_choice_asks_when_its_people_cannot_be_verified_and_counts_onl
 }
 
 /// A server for an approved device of the owner that knows only the user name carl, lists carl in
-/// each project, and keeps the body of each friend request that it gets.
-async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
+/// each project, and has carl's friend request to the owner when `asked`. It keeps the body of each
+/// friend request that it gets, and `{"accept":"carl"}` for an accepted one.
+async fn friend_server(carl: &str, asked: bool) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
     let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
     let (kept, carl) = (Arc::clone(&requests), carl.to_owned());
     let address = crate::network::fake_backend::serve(move |request| {
         if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
             return answer;
         }
+        let person = json!({"userId":carl,"handle":"carl","displayName":"Carl",
+            "createdAt":"2026-12-01T09:00:00Z"});
         match request.line.as_str() {
-            "GET /api/sessions" => (200, json!([])),
+            "GET /api/sessions" | "GET /api/friends" | "GET /api/friends/blocked" => {
+                (200, json!([]))
+            }
             project
                 if project
                     .strip_prefix("GET /api/projects/")
@@ -5530,20 +5693,26 @@ async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>
             {
                 (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
             }
+            "GET /api/friends/requests" => (
+                200,
+                json!({"incoming":if asked { vec![person] } else { vec![] },"outgoing":[]}),
+            ),
+            "PUT /api/me/friend-list" => (204, Value::Null),
             "POST /api/friends/requests" => {
                 let asked: Value = serde_json::from_slice(&request.body).unwrap();
                 kept.lock().unwrap().push(asked.clone());
                 match (asked["check"].as_bool(), asked["username"].as_str()) {
-                    (Some(true), Some("carl")) => (
-                        200,
-                        json!({"userId":carl,"handle":"carl","displayName":"Carl"}),
-                    ),
+                    (Some(true), Some("carl")) => (200, person),
                     (Some(true), _) => (
                         404,
                         json!({"error":"No Kodosi account has this user name."}),
                     ),
                     _ => (204, Value::Null),
                 }
+            }
+            "POST /api/friends/requests/carl/accept" => {
+                kept.lock().unwrap().push(json!({"accept":"carl"}));
+                (204, Value::Null)
             }
             _ => (404, json!({})),
         }
@@ -5582,7 +5751,7 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
         ..
     } = sharing_fixture();
     let carl = Uuid::now_v7().to_string();
-    let (address, sent) = friend_server(&carl).await;
+    let (address, sent) = friend_server(&carl, false).await;
     let storage = tempfile::tempdir().unwrap();
     reaching(&mut runtime, &address, &storage);
     let (app, app_life) = joined(&mut runtime, Origin::App);
@@ -5644,7 +5813,7 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
         "the request that the owner allowed goes to the account of its check, so the server counts the user name once"
     );
 
-    let known = ask(&mut runtime, &mut events, "ben").await;
+    let known = ask(&mut runtime, &mut events, "carl").await;
     assert!(
         known
             .iter()
@@ -5670,6 +5839,148 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
     );
 }
 
+/// Befriends carl, named by `username`, with the kodosi command and answers the owner's question
+/// in the app. Gives the question, the answer of the command, what went to the server after the
+/// checks of user names, and the friend list that this account signed then.
+async fn befriend_carl(
+    carl: &str,
+    username: &str,
+    asked: bool,
+    allowed: bool,
+) -> (
+    Value,
+    Value,
+    Vec<Value>,
+    crate::identity::friends::FriendList,
+) {
+    let Sharing {
+        mut runtime,
+        mut events,
+        ..
+    } = sharing_fixture();
+    let incoming = if asked {
+        vec![json!({"userId":carl,"handle":"carl","displayName":"Carl",
+            "createdAt":"2026-12-01T09:00:00Z"})]
+    } else {
+        Vec::new()
+    };
+    runtime.cached_events.insert(
+        "friends.snapshot".to_owned(),
+        json!({"type":"friends.snapshot","friends":[],"incoming":incoming,"outgoing":[],
+            "blocked":[]}),
+    );
+    let (address, sent) = friend_server(carl, asked).await;
+    let storage = tempfile::tempdir().unwrap();
+    reaching(&mut runtime, &address, &storage);
+    let (app, app_life) = joined(&mut runtime, Origin::App);
+    let (command, command_life) = joined(&mut runtime, Origin::Command);
+    runtime.command(
+        &as_client(&runtime, befriend(username, false)),
+        command,
+        command_life,
+        Origin::Command,
+    );
+    complete_next_job(&mut runtime).await;
+    let question = heard_by(&mut events)
+        .into_iter()
+        .find(|(to, event)| *to == Some(app) && event["type"] == "sharing.approval")
+        .map(|(_, question)| question)
+        .unwrap();
+    runtime.command(
+        &as_client(&runtime, allow(&question, allowed)),
+        app,
+        app_life,
+        Origin::App,
+    );
+    if allowed {
+        complete_next_job(&mut runtime).await;
+    }
+    let answer = heard_by(&mut events)
+        .into_iter()
+        .find(|(to, event)| {
+            *to == Some(command)
+                && crate::protocol::is_final(event["type"].as_str().unwrap_or_default())
+        })
+        .map(|(_, answer)| answer)
+        .unwrap();
+    let changes = sent
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|body| body["check"] != true)
+        .cloned()
+        .collect();
+    let (friends, _) = runtime.network.signed_friends().await.unwrap();
+    (question, answer, changes, friends)
+}
+
+#[tokio::test]
+async fn befriending_accepts_the_request_of_a_person_who_asked_and_else_asks_them() {
+    let carl = Uuid::now_v7().to_string();
+
+    let (question, answer, changes, _) = befriend_carl(&carl, "carl", true, true).await;
+    assert_eq!(question["title"], "Accept @carl as a friend?");
+    assert_eq!(
+        (&answer["type"], &answer["befriended"]),
+        (&json!("friends.result"), &json!("accepted"))
+    );
+    assert_eq!(
+        changes,
+        [json!({"accept":"carl"})],
+        "a person who asked gets no request of their own"
+    );
+
+    let (question, answer, changes, _) = befriend_carl(&carl, "carl", false, true).await;
+    assert_eq!(question["title"], "Add @carl as a friend?");
+    assert_eq!(
+        (&answer["type"], &answer["befriended"]),
+        (&json!("friends.result"), &json!("requested"))
+    );
+    assert_eq!(changes, [json!({"userId":carl})]);
+
+    let (_, answer, changes, _) = befriend_carl(&carl, "carl", true, false).await;
+    assert_eq!(
+        (&answer["type"], &answer["refused"]),
+        (&json!("friends.error"), &json!(true)),
+        "an app ends quietly when the owner said no"
+    );
+    assert_eq!(changes, Vec::<Value>::new(), "a refusal sends nothing");
+}
+
+#[tokio::test]
+async fn an_invite_accepts_the_request_of_a_person_who_asked_or_sends_one_and_verifies_them() {
+    let carl = Uuid::now_v7().to_string();
+    let root = "ab".repeat(32);
+    let invite = format!("kodosi:carl:{root}");
+
+    let (question, answer, changes, friends) = befriend_carl(&carl, &invite, true, true).await;
+    assert_eq!(question["title"], "Accept @carl as a friend?");
+    assert!(
+        question["message"]
+            .as_str()
+            .unwrap()
+            .ends_with("The identity in the invite starts with abab abab abab abab."),
+        "{question}"
+    );
+    assert_eq!(answer["befriended"], "accepted");
+    assert_eq!(changes, [json!({"accept":"carl"})]);
+    let friend = &friends.friends[&carl];
+    assert_eq!(
+        (friend.root.as_deref(), friend.verified),
+        (Some(root.as_str()), true)
+    );
+
+    let (_, answer, changes, friends) = befriend_carl(&carl, &invite, false, true).await;
+    assert_eq!(answer["befriended"], "requested");
+    assert_eq!(changes, [json!({"userId":carl})]);
+    let friend = &friends.friends[&carl];
+    assert_eq!(
+        (friend.root.as_deref(), friend.verified),
+        (Some(root.as_str()), true),
+        "an invite verifies a person who did not ask as well"
+    );
+}
+
 #[tokio::test]
 async fn a_request_reads_what_its_question_counts_before_it_asks() {
     let team = Uuid::now_v7();
@@ -5684,7 +5995,7 @@ async fn a_request_reads_what_its_question_counts_before_it_asks() {
             json!({"type":"projects.snapshot","invitations":[],"projects":[
                 {"id":team,"name":"Team","ownerUserId":"owner"}]}),
         );
-        let (address, _sent) = friend_server("carl").await;
+        let (address, _sent) = friend_server("carl", false).await;
         let storage = tempfile::tempdir().unwrap();
         reaching(&mut runtime, &address, &storage);
         let (consumer, life) = joined(&mut runtime, Origin::Command);
@@ -5884,7 +6195,7 @@ async fn a_question_counts_the_project_of_a_terminal_here_as_this_computer_keeps
         "the project that has the terminal already asks nothing, also with nothing read"
     );
 
-    let (address, _sent) = friend_server("carl").await;
+    let (address, _sent) = friend_server("carl", false).await;
     let storage = tempfile::tempdir().unwrap();
     reaching(&mut runtime, &address, &storage);
     let (consumer, life) = joined(&mut runtime, Origin::Command);
@@ -6053,7 +6364,12 @@ fn a_restored_server_of_the_chat_loads_its_conversation_again() {
             .iter()
             .map(|argument| (*argument).to_owned())
             .collect::<Vec<_>>();
-        restore::resumed_server_line(&arguments, id, Path::new("/bin/zsh"))
+        restore::resumed_server_line(
+            &arguments,
+            &crate::agents::AgentSettings::default(),
+            id,
+            Path::new("/bin/zsh"),
+        )
     };
     assert_eq!(
         line(&[
@@ -6085,6 +6401,74 @@ fn a_restored_server_of_the_chat_loads_its_conversation_again() {
     );
     assert_eq!(line(&["agy", "acp"]), None);
     assert_eq!(line(&["kodosi", "acp", "agy", "acp"]), None);
+    let changed = crate::agents::AgentSettings {
+        model: Some("claude-opus-5-5".to_owned()),
+        permissions: Some(crate::agents::Permissions::Ask),
+        ..crate::agents::AgentSettings::default()
+    };
+    let arguments = [
+        "kodosi",
+        "acp",
+        "--prompt",
+        "Fix the failing test",
+        "--model",
+        "gemini-4-neon",
+        "--mode",
+        "auto",
+        "--",
+        "agy",
+        "acp",
+    ]
+    .map(str::to_owned);
+    assert_eq!(
+        restore::resumed_server_line(&arguments, &changed, id, Path::new("/bin/zsh")).unwrap(),
+        format!("kodosi acp --resume {id} --model claude-opus-5-5 --mode= -- agy acp"),
+        "the choices made while it ran come back with it, and its first prompt does not run again"
+    );
+}
+
+#[cfg(feature = "host")]
+#[test]
+fn a_restored_antigravity_app_continues_the_conversation_that_it_showed() {
+    let id = "c0ffee00-1111-4222-8333-444455556666";
+    let line = |arguments: &[&str], changed: &crate::agents::AgentSettings| {
+        let arguments = arguments
+            .iter()
+            .map(|argument| (*argument).to_owned())
+            .collect::<Vec<_>>();
+        restore::resumed_app_line(&arguments, changed, id, Path::new("/bin/zsh"))
+    };
+    let settings = r#"{"title":{"command":"kodosi internal-title","type":"command"}}"#;
+    let changed = crate::agents::AgentSettings {
+        model: Some("claude-opus-5-5".to_owned()),
+        ..crate::agents::AgentSettings::default()
+    };
+    assert_eq!(
+        line(
+            &[
+                "agy",
+                "--model",
+                "gemini-4-neon",
+                "--effort",
+                "high",
+                "--settings",
+                settings,
+                "-r",
+                "old",
+                "-i",
+                "Fix the failing test",
+            ],
+            &changed
+        )
+        .unwrap(),
+        format!("agy --effort high --settings '{settings}' --model claude-opus-5-5 --resume {id}"),
+        "its first prompt does not run again"
+    );
+    assert_eq!(
+        line(&["kodosi", "acp", "--", "agy", "acp"], &changed),
+        None,
+        "the chat's server resumes its own way"
+    );
 }
 
 #[cfg(feature = "host")]
@@ -6400,6 +6784,7 @@ async fn saved_terminals_wait_for_an_app_and_stay_saved_until_they_start() {
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy: false,
     };
@@ -6429,6 +6814,7 @@ async fn an_agent_cut_off_by_an_update_goes_on_and_one_cut_off_otherwise_waits()
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy,
     };
@@ -6494,6 +6880,7 @@ async fn a_saved_screen_keeps_its_newest_lines_until_its_terminal_comes_back() {
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy: false,
     };
@@ -6778,6 +7165,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
             wanted: restore::Sharing::of(Some(&"owner".to_owned()), Some(&chosen), &[]),
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -6836,6 +7224,14 @@ fn a_message_names_the_terminal_whose_whole_name_follows_the_at_sign() {
         [2, 3]
     );
     assert_eq!(crate::names::named("@Build-fix is red", &terminals), [1]);
+    assert_eq!(
+        crate::names::named("@build", &[(1, "Build"), (2, "build")]),
+        [2]
+    );
+    assert_eq!(
+        crate::names::named("@a @b", &[(1, "a @b"), (2, "b")]),
+        [1, 2]
+    );
     for text in [
         "@Builder",
         "write to ana@Build",
@@ -7004,6 +7400,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -7157,6 +7554,7 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -7549,6 +7947,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -7671,6 +8070,135 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
         Some(fast(change(Some("sonnet"), Some("high"))))
     );
     assert_eq!(runtime.local[&id].entry.program_pending, None);
+    runtime.replace_remotes(vec![RemoteSession {
+        name: "Login fix".to_owned(),
+        ..remote_session(id, terminal.incarnation_id)
+    }]);
+    assert!(
+        types_until(&mut runtime, Duration::from_secs(20), |_| {
+            std::fs::read_to_string(&typed)
+                .unwrap_or_default()
+                .ends_with("/fast on\n/rename Login fix\n")
+        })
+        .await,
+        "a new name of the session from any device names the agent's conversation"
+    );
+    terminal.close().await.unwrap();
+    drop(terminal);
+}
+
+#[cfg(all(unix, feature = "host"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agent_shows_the_model_and_the_window_that_it_tells_its_chat_it_runs() {
+    use crate::{
+        agents::{Agent, AgentSettings},
+        terminal::{AgentRuns, TerminalFace},
+    };
+
+    let (mut runtime, storage) = registry_fixture();
+    let id = Uuid::now_v7();
+    let terminal = TerminalSession::spawn(
+        id,
+        Uuid::now_v7(),
+        PathBuf::from(SHELL),
+        Vec::new(),
+        storage.path().to_owned(),
+        None,
+        None,
+        Vec::new(),
+        Default::default(),
+        stand_in_canvas(),
+        crate::chat::SessionChat::alone(),
+        runtime.look.watch(),
+        std::env::temp_dir().join(Uuid::now_v7().to_string()),
+        runtime.changes.clone(),
+    )
+    .await
+    .unwrap();
+    let settings = |model: Option<&str>, context: Option<&str>| AgentSettings {
+        model: model.map(str::to_owned),
+        effort: Some("high".to_owned()),
+        context: context.map(str::to_owned),
+        ..AgentSettings::default()
+    };
+    let mut entry = listed_session(json!({"id": id, "incarnationId": terminal.incarnation_id}));
+    entry.program = Some("copilot".to_owned());
+    entry.program_settings = Some(settings(None, None));
+    runtime.local.insert(
+        id,
+        Local {
+            terminal: terminal.clone(),
+            entry,
+            creation: Command::ListSessions {
+                request_id: Uuid::now_v7().to_string(),
+            },
+            published: true,
+            project_sequence: 0,
+            worktree: None,
+            wanted: None,
+            conversation: restore::Conversation::default(),
+            changed: AgentSettings::default(),
+            runs: None,
+            account_folder: None,
+            marked: watch::channel(None).0,
+            counted: None,
+            counting: false,
+        },
+    );
+    let tell = |runtime: &mut Runtime, helpers, agent, model: &str, context: Option<&str>| {
+        runtime.change(SessionChange::Chat {
+            id,
+            face: Some(TerminalFace::Terminal),
+            helpers,
+            runs: Some(AgentRuns {
+                agent,
+                settings: AgentSettings {
+                    model: Some(model.to_owned()),
+                    context: context.map(str::to_owned),
+                    ..AgentSettings::default()
+                },
+            }),
+        });
+    };
+    let shown = |runtime: &Runtime| runtime.local[&id].entry.program_settings.clone();
+
+    tell(&mut runtime, 0, Agent::Claude, "opus", None);
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(None, None)),
+        "the word of another agent stays out"
+    );
+    tell(
+        &mut runtime,
+        0,
+        Agent::Copilot,
+        "gpt-6-sol",
+        Some("long_context"),
+    );
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(Some("gpt-6-sol"), Some("long_context"))),
+        "an agent on its own model shows that model and its window, with the effort it started with"
+    );
+    runtime.local.get_mut(&id).unwrap().entry.program_settings =
+        Some(settings(Some("gpt-6"), None));
+    tell(
+        &mut runtime,
+        1,
+        Agent::Copilot,
+        "gpt-6-sol",
+        Some("long_context"),
+    );
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(Some("gpt-6"), None)),
+        "what the agent told before does not undo a later change"
+    );
+    tell(&mut runtime, 1, Agent::Copilot, "claude-sonnet-5.5", None);
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(Some("claude-sonnet-5.5"), None))
+    );
     terminal.close().await.unwrap();
     drop(terminal);
 }
@@ -7763,6 +8291,7 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
         account: Some("default".to_owned()),
         model: Some("haiku".to_owned()),
         effort: Some("high".to_owned()),
+        context: None,
         permissions: Some(Permissions::Ask),
         output: Some(crate::agents::Output::Standard),
         fast: false,
@@ -7809,7 +8338,7 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     assert_eq!(
         typed(&work).await,
         format!(
-            "env CLAUDE_CONFIG_DIR={}/.claude-work claude --model opus --effort max --dangerously-skip-permissions --fast-mode off\n",
+            "env CLAUDE_CONFIG_DIR={}/.claude-work claude --model opus --effort max --name Build --dangerously-skip-permissions --fast-mode off\n",
             home.display()
         ),
         "the account, model and permissions of the agent and the effort that waits; the output of the last choice"
@@ -7827,18 +8356,18 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     started(&mut runtime, &default, Some(agent)).await;
     assert_eq!(
         typed(&default).await,
-        "claude --model sonnet --dangerously-skip-permissions --fast-mode off\n",
+        "claude --model sonnet --name Build --dangerously-skip-permissions --fast-mode off\n",
         "a new model that waits runs at its own effort"
     );
 
     let entry = &mut runtime.local.get_mut(&agent).unwrap().entry;
-    entry.program_settings = Some(settings("opus[1m]", None, Permissions::Unrestricted));
+    entry.program_settings = Some(settings("claude-opus-4-8", None, Permissions::Unrestricted));
     entry.program_pending = None;
     let by_hand = folder("by-hand");
     started(&mut runtime, &by_hand, Some(agent)).await;
     assert_eq!(
         typed(&by_hand).await,
-        "claude --model sonnet --dangerously-skip-permissions --fast-mode off\n",
+        "claude --model sonnet --name Build --dangerously-skip-permissions --fast-mode off\n",
         "a model that Kodosi cannot start stays the last choice"
     );
 

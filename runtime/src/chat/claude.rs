@@ -9,15 +9,17 @@ use serde_json::{Value, json};
 
 use super::{
     AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatCommand, ChatContext, ChatControl,
-    ChatGiven, ChatMode, ChatNote, ChatNow, ChatPerson, ChatPicture, ChatQuestion, ChatSetting,
-    ChatSettingKind, ChatStep, ChatTool, MOST_CALLS, MOST_CHOICES, MOST_OUTPUT, MOST_QUESTIONS,
-    MOST_QUEUED, MOST_TARGET, MOST_TEXT, PlanChoice, ToolDetail, ToolKind, ToolState, TurnEnd,
+    ChatFacts, ChatGiven, ChatMode, ChatNote, ChatNow, ChatPerson, ChatPicture, ChatQuestion,
+    ChatSetting, ChatSettingKind, ChatStep, ChatTool, MOST_CALLS, MOST_CHOICES, MOST_OUTPUT,
+    MOST_QUESTIONS, MOST_QUEUED, MOST_TARGET, MOST_TEXT, PlanChoice, ToolDetail, ToolKind,
+    ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, is_command, list, person, pictured, question, show_state,
         stop_open, text, words,
     },
     diff,
     mention::with_pictures,
+    pictures,
     state::{Chat, ends_of, start_of},
 };
 
@@ -69,6 +71,9 @@ pub(super) struct Claude {
     linked: bool,
     /// Claude Code's ID of the conversation that the chat shows.
     conversation: String,
+    /// The model that Claude Code runs, as it named it at the link's start and at each switch,
+    /// rather than the model of one request that a step names.
+    model: Option<String>,
     ways: Ways,
     /// Refusal text to show as a chat message. Claude Code passes denial text to the model as the
     /// tool result without recording a user message row.
@@ -293,10 +298,10 @@ impl Claude {
                 .collect::<Vec<_>>(),
         );
         self.saw_mode(chat, event);
+        self.switched(chat, event);
         chat.change_facts(|facts| {
             facts.agent = Some(Self::NAME.to_owned());
             facts.version = words(event, "version").or_else(|| facts.version.take());
-            facts.model = words(event, "model").or_else(|| facts.model.take());
             facts.folder = words(event, "cwd").or_else(|| facts.folder.take());
         });
         if let Some(usage) = event.get("usage") {
@@ -316,6 +321,13 @@ impl Claude {
             })
         }));
         closed
+    }
+
+    fn switched(&mut self, chat: &mut Chat, event: &Value) {
+        if let Some(model) = words(event, "model") {
+            self.model = Some(model.clone());
+            chat.change_facts(|facts| facts.model = Some(model));
+        }
     }
 
     fn renew(&mut self, chat: &mut Chat) -> Vec<String> {
@@ -370,6 +382,9 @@ impl Claude {
                 };
                 tool.ms = used.get("durationMs").and_then(Value::as_u64);
                 finish(&mut tool, text(used, "text"));
+                tool.pictures = list(used, "pictures")
+                    .map(|part| pictures::of(part).unwrap_or_default())
+                    .collect();
                 chat.push(
                     0,
                     ChatBody::Tool {
@@ -391,9 +406,7 @@ impl Claude {
         // words.
         let mut pictures = list(event, "content")
             .filter(|block| text(block, "type") == "image")
-            .map(|_| ChatPicture {
-                name: String::new(),
-            })
+            .map(|block| pictures::of(block).unwrap_or_default())
             .collect::<Vec<_>>();
         for block in list(event, "content") {
             match (door, text(block, "type")) {
@@ -757,9 +770,14 @@ impl Claude {
             .map(|part| text(part, "text"))
             .collect::<Vec<_>>()
             .join("\n");
+        let got = list(block, "content")
+            .filter(|part| text(part, "type") == "image")
+            .map(|part| pictures::of(part).unwrap_or_default())
+            .collect::<Vec<_>>();
         let stopped = self.turn.as_ref().is_some_and(|turn| turn.stopped);
         let works = self.works(id);
         chat.change_tool(&item, |tool| {
+            tool.pictures = got;
             if failed {
                 tool.state = match tool.state {
                     ToolState::Denied => ToolState::Denied,
@@ -1123,6 +1141,10 @@ impl Agent for Claude {
         Self::NAME
     }
 
+    fn runs<'a>(&'a self, _facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
+        self.model.as_deref().map(|model| (model, None))
+    }
+
     fn apply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
         let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
         let helper = text(event, "agent");
@@ -1169,9 +1191,7 @@ impl Agent for Claude {
                 }
             }
             "measure" => measure(chat, event),
-            "model" => chat.change_facts(|facts| {
-                facts.model = words(event, "model").or_else(|| facts.model.take());
-            }),
+            "model" => self.switched(chat, event),
             "cwd" => chat.change_facts(|facts| {
                 facts.folder = words(event, "cwd").or_else(|| facts.folder.take());
             }),
@@ -1771,6 +1791,7 @@ fn described(name: &str, input: &Value, places: &Places) -> ChatTool {
         target: start_of(target, MOST_TARGET).to_owned(),
         detail,
         ms: None,
+        pictures: Vec::new(),
     }
 }
 

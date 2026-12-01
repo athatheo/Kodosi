@@ -173,6 +173,10 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions { allWarningsAsErrors = true }
+}
+
 abstract class CollectNotices @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)

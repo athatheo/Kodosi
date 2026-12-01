@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 128;
+pub const VERSION: u32 = 131;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
@@ -208,8 +208,11 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
-    #[serde(rename = "friends.request.send")]
-    RequestFriend {
+    /// Makes a person a friend, named by user name or by the text of their invite: accepts the
+    /// friend request that they sent this account, or else sends them one. An invite also verifies
+    /// who they are.
+    #[serde(rename = "friends.befriend")]
+    Befriend {
         username: String,
         #[serde(rename = "requestId")]
         request_id: String,
@@ -747,6 +750,18 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
     },
+    /// The file on this device of the picture `name` of the open chat `pipe`, or of its small copy,
+    /// which is at most `SMALL_PICTURE_SIDE` pixels on its longer side. The runtime fetches the
+    /// picture from the session's computer once and keeps it for a while. Answers with `file`.
+    #[serde(rename = "chat.picture")]
+    ChatPicture {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        pipe: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        small: bool,
+    },
     /// A message from a view of the person's notes, in the form the notebook accepts. Replies
     /// arrive as `notes.frame`.
     #[serde(rename = "notes.send")]
@@ -1203,8 +1218,9 @@ pub struct SessionEntry {
     pub context: Option<crate::terminal::TerminalContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<crate::canvas::Canvas>,
-    /// Where the agent that reports to the session's chat works, while one does: the apps show
-    /// that face of the session first, and the pipe `chat` carries the chat.
+    /// The face that the session opens in while an agent reports to its chat: the chat when the
+    /// person chose it for the agent or the agent works there, else the terminal. The apps show
+    /// that face first, and the pipe `chat` carries the chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<crate::terminal::TerminalFace>,
     /// The face that this device shows: the one that its person picked, until the agent reports
@@ -1442,6 +1458,9 @@ pub enum EventBody {
         /// The rows of the QR code of `text`, with `1` for a dark module, without the quiet zone.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         qr: Option<Vec<String>>,
+        /// What `friends.befriend` did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        befriended: Option<Befriended>,
     },
     #[serde(rename = "friends.error")]
     FriendsError {
@@ -1739,11 +1758,13 @@ pub enum EventBody {
     /// The session of the pipe is gone, so the pipe never opens again.
     #[serde(rename = "document.closed")]
     DocumentClosed { pipe: String },
-    /// The chat took the message.
+    /// The chat took the message, or the picture of `chat.picture` is in `file` on this device.
     #[serde(rename = "chat.result")]
     ChatResult {
         request_id: String,
         operation: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<String>,
     },
     #[serde(rename = "chat.error")]
     ChatError {
@@ -1966,6 +1987,15 @@ pub struct FriendEntry {
 pub enum FriendIdentityState {
     Fixed,
     Changed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Befriended {
+    /// The person had asked, and is a friend now.
+    Accepted,
+    /// The person has a friend request now.
+    Requested,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -2211,13 +2241,27 @@ pub enum WakeProof {
     Blocked,
 }
 
+/// Why a computer of the person is not online, as every app says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Away {
+    /// A wake can reach it now, or is on its way.
+    Asleep,
+    Offline,
+}
+
 /// How one computer of the person wakes, as this device knows it now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputerPower {
     pub device_id: String,
     pub system: ComputerSystem,
-    /// The same as the note says in words, for the sign that an app shows.
+    /// None while the computer is online.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<Away>,
+    /// The sign of a wake from sleep that the apps show, the same as the note says in words. An
+    /// untested wake has a sign only while this device can test it, as the sign is then the key
+    /// that starts the test.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wakes: Option<WakeProof>,
     /// What the person can expect of a wake, or the one setting to change for it.
@@ -2586,7 +2630,7 @@ impl Command {
             Self::RegisterPush { .. } => "push.register",
             Self::UnregisterPush { .. } => "push.unregister",
             Self::RefreshFriends { .. } => "friends.refresh",
-            Self::RequestFriend { .. } => "friends.request.send",
+            Self::Befriend { .. } => "friends.befriend",
             Self::AcceptFriend { .. } => "friends.request.accept",
             Self::RejectFriend { .. } => "friends.request.reject",
             Self::CancelFriend { .. } => "friends.request.cancel",
@@ -2647,6 +2691,7 @@ impl Command {
             Self::DocumentSend { .. } => "document.send",
             Self::DocumentClose { .. } => "document.close",
             Self::ChatSend { .. } => "chat.send",
+            Self::ChatPicture { .. } => "chat.picture",
             Self::NotesSend { .. } => "notes.send",
             Self::ShowProject { .. } => "project.show",
             Self::ListProjects { .. } => "project.list",
@@ -2757,7 +2802,7 @@ impl Command {
             | Self::RegisterPush { request_id, .. }
             | Self::UnregisterPush { request_id }
             | Self::RefreshFriends { request_id }
-            | Self::RequestFriend { request_id, .. }
+            | Self::Befriend { request_id, .. }
             | Self::AcceptFriend { request_id, .. }
             | Self::RejectFriend { request_id, .. }
             | Self::CancelFriend { request_id, .. }
@@ -2818,6 +2863,7 @@ impl Command {
             | Self::DocumentSend { request_id, .. }
             | Self::DocumentClose { request_id, .. }
             | Self::ChatSend { request_id, .. }
+            | Self::ChatPicture { request_id, .. }
             | Self::NotesSend { request_id, .. }
             | Self::ListProjects { request_id }
             | Self::ShowProject { request_id, .. }
@@ -3153,6 +3199,14 @@ impl Command {
                     ));
                 }
             }
+            Self::ChatPicture { pipe, name, .. } => {
+                parse_id(pipe)?;
+                if !crate::terminal::is_picture_name(name) {
+                    return Err(Error::Invalid(
+                        "Name a picture of the chat as the chat names it.".to_owned(),
+                    ));
+                }
+            }
             Self::CanvasAsk { request, .. } if !request.is_valid() => {
                 return Err(Error::Invalid(
                     "The canvas request is not valid.".to_owned(),
@@ -3346,7 +3400,7 @@ impl Command {
                 parse_id(expected_runtime_incarnation_id)?;
                 if change.is_empty() || !change.is_valid() {
                     return Err(Error::Invalid(
-                        "Change the model, effort, fast mode, permissions or output of the agent."
+                        "Change the model, effort, context window, fast mode, permissions or output of the agent."
                             .to_owned(),
                     ));
                 }
@@ -3360,7 +3414,7 @@ impl Command {
                 change: AgentChoiceChange::Pick(pick),
                 ..
             } => {
-                for value in [&pick.account, &pick.model, &pick.effort]
+                for value in [&pick.account, &pick.model, &pick.effort, &pick.context]
                     .into_iter()
                     .flatten()
                 {
@@ -3406,8 +3460,8 @@ impl Command {
             | Self::LinkDevice {
                 code: Some(code), ..
             } => text(code, "code", DEVICE_CODE_BYTES)?,
-            Self::RequestFriend { username, .. } if parse_invite(username).is_some() => {}
-            Self::RequestFriend { username, .. }
+            Self::Befriend { username, .. } if parse_invite(username).is_some() => {}
+            Self::Befriend { username, .. }
             | Self::AcceptFriend { username, .. }
             | Self::RejectFriend { username, .. }
             | Self::CancelFriend { username, .. }
@@ -3639,7 +3693,10 @@ fn agent_start(start: &AgentStart) -> Result<()> {
     if let Some(account) = &start.account {
         text(account, "account", 128)?;
     }
-    for value in [&start.model, &start.effort].into_iter().flatten() {
+    for value in [&start.model, &start.effort, &start.context]
+        .into_iter()
+        .flatten()
+    {
         if !value.is_empty() {
             text(value, "choice", 128)?;
         }
@@ -3679,6 +3736,7 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
             message_wait(2 * crate::terminal::MOST_MESSAGE_PICTURE_BYTES)
                 + std::time::Duration::from_mins(1)
         }
+        "chat.picture" => message_wait(crate::terminal::TERMINAL_PICTURE_MAX_BYTES),
         _ => std::time::Duration::from_secs(30),
     }
 }
@@ -3836,7 +3894,7 @@ pub(crate) mod tests {
             json!({"type":"devices.recovery.use","requestId":ID,"key":"ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789"}),
             json!({"type":"push.register","requestId":ID,"platform":"apns","token":"0f".repeat(32),"environment":"production"}),
             json!({"type":"push.register","requestId":ID,"platform":"fcm","token":"fcm:token-1"}),
-            json!({"type":"friends.request.send","username":"example","requestId":ID}),
+            json!({"type":"friends.befriend","username":"example","requestId":ID}),
             json!({"type":"friends.block","username":"example","requestId":ID}),
             json!({"type":"friends.unblock","username":"example","requestId":ID}),
             json!({"type":"friends.report","username":"example","note":"Sent spam\nto all of us","requestId":ID}),
@@ -3905,7 +3963,7 @@ pub(crate) mod tests {
         );
         let invite = format!("kodosi:example:{}", "ab".repeat(32));
         values.extend([
-            json!({"type":"friends.request.send","username":invite,"requestId":ID}),
+            json!({"type":"friends.befriend","username":invite,"requestId":ID}),
             json!({"type":"friends.verify","requestId":ID,"username":"example","invite":invite}),
         ]);
         values.extend(["session.close","session.interrupt","session.leave"].into_iter().map(|kind| json!({"type":kind,"requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID})));

@@ -27,6 +27,8 @@ mod link;
 #[cfg(feature = "host")]
 mod mention;
 #[cfg(feature = "host")]
+mod pictures;
+#[cfg(feature = "host")]
 mod room;
 #[cfg(feature = "host")]
 mod state;
@@ -41,7 +43,7 @@ pub(crate) use claude::MODULE as CLAUDE_MODULE;
 #[cfg(feature = "host")]
 pub(crate) use copilot::EXTENSION as COPILOT_EXTENSION;
 #[cfg(feature = "host")]
-pub(crate) use link::{Links, SessionChat};
+pub(crate) use link::{Links, SessionChat, report_shown};
 #[cfg(feature = "host")]
 pub(crate) use mention::Peer;
 #[cfg(feature = "host")]
@@ -111,7 +113,24 @@ pub enum ChatFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         refusal: Option<crate::text::Text>,
     },
+    /// A part of the picture that the viewer that gets this frame asked for with
+    /// `ChatRequest::Picture`, from `offset` of its `total` bytes; `total` is 0 when the chat no
+    /// longer keeps the picture. The runtime of the viewer keeps the picture, so no app gets it.
+    #[serde(rename_all = "camelCase")]
+    Picture {
+        name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        small: bool,
+        offset: u64,
+        total: u64,
+        /// The part's bytes in base64.
+        data: String,
+    },
 }
+
+/// The longer side of the small copy of a picture, which a view shows in place of the picture
+/// until a person opens it.
+pub const SMALL_PICTURE_SIDE: u32 = 640;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -249,6 +268,14 @@ pub enum ChatBody {
     Tool {
         tool: Box<ChatTool>,
     },
+    /// Pictures that the agent made or showed for the people of the chat, such as one that it drew,
+    /// apart from those that it only looked at.
+    Pictures {
+        pictures: Vec<ChatPicture>,
+        /// What the agent said that they show, such as the prompt that it drew them from.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        text: String,
+    },
     Turn {
         end: TurnEnd,
         ms: u64,
@@ -299,6 +326,10 @@ pub struct ChatTool {
     pub detail: Option<ToolDetail>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ms: Option<u64>,
+    /// The pictures that the call gave the agent, such as a screenshot that it looked at, which a
+    /// view shows small once a person opens the call.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<ChatPicture>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -544,13 +575,19 @@ pub enum ChatGiven {
     Turn,
 }
 
-/// A picture that came with a person's message, saved on the session's computer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+/// A picture of the chat, which the session's computer keeps under a name from its content.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatPicture {
-    /// The name of its file there; empty for a picture that the agent's terminal took.
+    /// The name of its file there; empty for a picture whose bytes the chat never got, such as one
+    /// in a format that Kodosi does not read.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// Its upright size in pixels, so that a view keeps its room before it comes; 0 when unknown.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub width: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub height: u32,
 }
 
 /// A slash command of the agent, as its own menu lists it.
@@ -681,9 +718,42 @@ pub struct ChatFacts {
     /// Estimated conversation cost in USD.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<f64>,
+    /// The AI credits of the conversation, for an agent that bills by them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<ChatCredits>,
     /// Running background command count.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub background: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatCredits {
+    pub used: f64,
+    /// The most that the person lets the conversation use. The agent checks it after each model
+    /// call, so one call can go past it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    /// The share of the limit that the conversation used, in percent, at most all of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share: Option<u8>,
+    pub level: crate::agents::UsageLevel,
+}
+
+#[cfg(feature = "host")]
+impl ChatCredits {
+    pub(super) fn of(used: f64, limit: Option<f64>) -> Self {
+        let (share, level) = limit.map_or((None, crate::agents::UsageLevel::Normal), |limit| {
+            let (share, level) = filled(used, limit);
+            (Some(share), level)
+        });
+        Self {
+            used,
+            limit,
+            share,
+            level,
+        }
+    }
 }
 
 #[expect(
@@ -706,29 +776,41 @@ pub struct ChatContext {
 
 #[cfg(feature = "host")]
 impl ChatContext {
-    /// A conversation nears the end of its window from 65% and reaches it past 85%, where agents
-    /// start to compact it.
     pub(super) fn of(tokens: u64, window: u64) -> Self {
-        use crate::agents::UsageLevel;
-
-        let filled = u128::from(tokens.min(window)) * 100;
-        let whole = u128::from(window);
-        let level = if whole > 0 && filled > whole * 85 {
-            UsageLevel::Reached
-        } else if whole > 0 && filled >= whole * 65 {
-            UsageLevel::Near
-        } else {
-            UsageLevel::Normal
-        };
+        let (used, level) = filled(tokens as f64, window as f64);
         Self {
             tokens,
             window,
-            used: (filled + whole / 2)
-                .checked_div(whole)
-                .map_or(0, |used| u8::try_from(used).unwrap_or(u8::MAX)),
+            used,
             level,
         }
     }
+}
+
+/// How much of `whole` the `part` fills, in percent, and how near its end that is: a
+/// conversation nears the end of its window, or of the limit of its credits, from 65% and reaches
+/// it past 85%, where agents start to compact a context window.
+#[cfg(feature = "host")]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the share is clamped to 0 through 100 first"
+)]
+fn filled(part: f64, whole: f64) -> (u8, crate::agents::UsageLevel) {
+    use crate::agents::UsageLevel;
+
+    if !whole.is_finite() || whole <= 0.0 {
+        return (0, UsageLevel::Normal);
+    }
+    let part = part.clamp(0.0, whole) * 100.0;
+    let level = if part > whole * 85.0 {
+        UsageLevel::Reached
+    } else if part >= whole * 65.0 {
+        UsageLevel::Near
+    } else {
+        UsageLevel::Normal
+    };
+    ((part / whole).round() as u8, level)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -783,6 +865,15 @@ pub enum ChatRequest {
     Set {
         key: String,
         value: String,
+    },
+    /// Asks for the bytes of the chat's picture `name` from `offset`, or for its small copy. The
+    /// chat answers this viewer alone with a `ChatFrame::Picture`.
+    Picture {
+        name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        small: bool,
+        #[serde(default)]
+        offset: u64,
     },
 }
 

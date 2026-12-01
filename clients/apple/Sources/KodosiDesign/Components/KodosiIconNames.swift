@@ -80,7 +80,6 @@ public extension KodosiIcon {
     static let ibeam = KodosiIcon(key: "ibeam")
     static let info = KodosiIcon(key: "info")
     static let install = KodosiIcon(key: "install")
-    static let invitations = KodosiIcon(key: "invitations")
     static let issue = KodosiIcon(key: "issue")
     static let key = KodosiIcon(key: "key")
     static let keyboard = KodosiIcon(key: "keyboard")

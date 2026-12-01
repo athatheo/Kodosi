@@ -93,6 +93,7 @@ pub(super) async fn serve(
     room: mpsc::WeakSender<Job>,
     mut chat: watch::Receiver<Option<crate::terminal::ChatAgent>>,
     stop: CancellationToken,
+    pictures: Option<PathBuf>,
 ) {
     let mut listener = match kodosi_os::ipc::Listener::bind(&endpoint).await {
         Ok(listener) => listener,
@@ -118,7 +119,7 @@ pub(super) async fn serve(
         };
         tokio::select! {
             () = stop.cancelled() => return,
-            () = session(first, &mut listener, &server, room) => {}
+            () = session(first, &mut listener, &server, room, pictures.clone()) => {}
         }
     }
 }
@@ -131,6 +132,7 @@ async fn session(
     listener: &mut kodosi_os::ipc::Listener,
     socket: &Path,
     room: mpsc::Sender<Job>,
+    pictures: Option<PathBuf>,
 ) {
     let Some(start) = first.peer_pid().and_then(kodosi_pty::process_start) else {
         return;
@@ -145,7 +147,7 @@ async fn session(
     let mut relays = JoinSet::new();
     relays.spawn(relay(first, socket.to_owned()));
     let left = CancellationToken::new();
-    let mut ours = tokio::spawn(follow(socket.to_owned(), room, left.clone()));
+    let mut ours = tokio::spawn(follow(socket.to_owned(), room, left.clone(), pictures));
     let mut listens = true;
     while !relays.is_empty() {
         tokio::select! {
@@ -289,22 +291,39 @@ fn toml_string(text: &str) -> String {
     out
 }
 
-async fn follow(socket: PathBuf, room: mpsc::Sender<Job>, left: CancellationToken) {
+async fn follow(
+    socket: PathBuf,
+    room: mpsc::Sender<Job>,
+    left: CancellationToken,
+    pictures: Option<PathBuf>,
+) {
     tokio::time::sleep(AFTER_CODEX).await;
     let Ok(stream) = kodosi_os::ipc::connect_file(&socket).await else {
         return;
     };
-    report(stream, room, left).await;
+    report(stream, room, left, pictures).await;
 }
 
 struct Reports {
     room: mpsc::Sender<Job>,
     link: String,
     batch: u64,
+    /// The session's folder, where the chat keeps the pictures that Codex reports.
+    pictures: Option<PathBuf>,
 }
 
 impl Reports {
     async fn tell(&mut self, mut event: Value) -> bool {
+        if let Some(folder) = self.pictures.clone()
+            && super::codex::has_pictures(&event)
+        {
+            event = tokio::task::spawn_blocking(move || {
+                super::codex::take_pictures(&mut event, &folder);
+                event
+            })
+            .await
+            .unwrap_or_default();
+        }
         event["t"] = crate::identity::now_ms().into();
         self.batch += 1;
         let (reply, heard) = oneshot::channel();
@@ -319,13 +338,18 @@ impl Reports {
     }
 }
 
-pub(super) async fn report<S>(stream: S, room: mpsc::Sender<Job>, left: CancellationToken)
-where
+pub(super) async fn report<S>(
+    stream: S,
+    room: mpsc::Sender<Job>,
+    left: CancellationToken,
+    pictures: Option<PathBuf>,
+) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let Some((mut server, mut reports)) = greet(stream, room.clone()).await else {
         return;
     };
+    reports.pictures = pictures;
     let (commands, mut asked) = mpsc::channel::<Value>(MOST_WAITING);
     let (decisions, mut decided) = mpsc::channel::<(Value, Value)>(MOST_WAITING);
     let asking = tokio::spawn(ask_for_commands(
@@ -400,6 +424,7 @@ where
         room,
         link: Uuid::now_v7().to_string(),
         batch: 0,
+        pictures: None,
     };
     let greeting = json!({
         "k": "hello",

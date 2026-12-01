@@ -1,5 +1,6 @@
 package com.kodosi.mobile.sessions
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,7 +34,9 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
@@ -84,10 +88,12 @@ import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
+import com.kodosi.mobile.ui.CheckRow
 import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.IconTile
 import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiDialog
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
@@ -136,6 +142,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
     }
     var browsing by remember(chosen?.deviceId) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -329,38 +336,51 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                         } else {
                             stringResource(R.string.start_agent, agentLabel(AgentKind.of(agent.agent)))
                         }
+                        fun begin(chat: Boolean? = null, everyAgent: Boolean = false) {
+                            busy = true
+                            failure = null
+                            if (chat != null && everyAgent) {
+                                scope.launch { model.runAction { launcher.chooseView(chat) } }
+                            }
+                            scope.launch {
+                                try {
+                                    launcher.start(
+                                        folder,
+                                        prompt.text.toString(),
+                                        request.project,
+                                        chat
+                                    )?.let { id ->
+                                        model.preferences.launched(launcher.computer, folder)
+                                        dismiss()
+                                        started(id)
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Refused) {
+                                } catch (error: Exception) {
+                                    failure = error.localizedMessage
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
                         KodosiButton(
                             if (busy) stringResource(R.string.working) else startTitle,
-                            onClick = {
-                                busy = true
-                                failure = null
-                                val inChat = agent?.chat == true && state.pick?.chat == true
-                                scope.launch {
-                                    try {
-                                        launcher.start(
-                                            folder,
-                                            prompt.text.toString(),
-                                            request.project
-                                        )?.let { id ->
-                                            if (inChat) model.sessions.pick(SessionFace.CHAT, id)
-                                            model.preferences.launched(launcher.computer, folder)
-                                            dismiss()
-                                            started(id)
-                                        }
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Refused) {
-                                    } catch (error: Exception) {
-                                        failure = error.localizedMessage
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            },
+                            onClick = { if (state.asksForView) asking = true else begin() },
                             enabled = !busy && state.loaded && (agent == null || state.modelsLoaded),
                             size = ButtonSize.LARGE,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
                         )
+                        if (asking && agent != null) {
+                            ViewQuestion(
+                                agent,
+                                chat = state.pick?.chat == true,
+                                dismiss = { asking = false }
+                            ) { chat, everyAgent ->
+                                asking = false
+                                begin(chat, everyAgent)
+                            }
+                        }
                     }
                 }
             }
@@ -402,6 +422,64 @@ private fun ProgramChoice(kind: AgentKind, selected: Boolean, enabled: Boolean, 
         AgentMark(kind, 22.dp)
         Text(agentLabel(kind), style = KodosiType.subhead, color = if (selected) colors.ink else colors.inkMuted)
         if (selected) AppIcon(AppSymbol.CHECK, Modifier.size(10.dp), tint = colors.accentStrong)
+    }
+}
+
+@Composable
+private fun ViewQuestion(
+    agent: AgentInfo,
+    chat: Boolean,
+    dismiss: () -> Unit,
+    pick: (chat: Boolean, everyAgent: Boolean) -> Unit
+) {
+    var everyAgent by remember { mutableStateOf(true) }
+    KodosiDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.view_question)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.view_question_message, agentLabel(AgentKind.of(agent.agent))))
+                ViewChoice(
+                    AppSymbol.TERMINAL,
+                    stringResource(R.string.terminal),
+                    stringResource(openingDetail(agent.ownChat, chat = false)),
+                    suggested = !chat
+                ) { pick(false, everyAgent) }
+                ViewChoice(
+                    AppSymbol.CHAT,
+                    stringResource(R.string.chat),
+                    stringResource(openingDetail(agent.ownChat, chat = true)),
+                    suggested = chat
+                ) { pick(true, everyAgent) }
+                CheckRow(stringResource(R.string.view_every_agent), everyAgent, { everyAgent = it })
+                Text(
+                    stringResource(R.string.view_change_later),
+                    style = KodosiType.footnote,
+                    color = KodosiTheme.colors.inkFaint
+                )
+            }
+        },
+        confirmButton = { KodosiTextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+@Composable
+private fun ViewChoice(symbol: AppSymbol, title: String, detail: String, suggested: Boolean, choose: () -> Unit) {
+    KodosiButton(
+        choose,
+        Modifier.fillMaxWidth().semantics { selected = suggested },
+        kind = if (suggested) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
+        size = ButtonSize.LARGE
+    ) {
+        val ink = LocalContentColor.current
+        AppIcon(symbol, tint = ink)
+        Column(
+            Modifier.weight(1f).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(title)
+            Text(detail, style = KodosiType.footnote, color = ink.copy(alpha = 0.8f))
+        }
     }
 }
 
@@ -496,10 +574,11 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             leading = { IconTile(AppSymbol.DOSI, AgentKind.of(agent.agent).tint()) },
             enabled = enabled
         ) {
-            scope.launch { model.runAction { launcher.choose(pick.copy(model = it.ifBlank { null }, effort = null)) } }
+            val change = pick.copy(model = it.ifBlank { null }, effort = null, context = null)
+            scope.launch { model.runAction { launcher.choose(change) } }
         }
     }
-    val efforts = state.models.firstOrNull { it.id == pick.model }?.efforts?.takeIf { it.isNotEmpty() } ?: state.efforts
+    val efforts = state.levels
     if (efforts.isNotEmpty()) {
         MenuPicker(
             stringResource(R.string.effort),
@@ -509,6 +588,22 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             enabled = enabled
         ) {
             scope.launch { model.runAction { launcher.choose(pick.copy(effort = it.ifBlank { null })) } }
+        }
+    }
+    if (state.contexts.isNotEmpty()) {
+        val context = state.contexts.firstOrNull { it.id == state.contextId }
+        val ownWindow = stringResource(R.string.context_window_own)
+        val costsMore = stringResource(R.string.context_window_costs_more)
+        MenuPicker(
+            stringResource(R.string.context_window),
+            context?.label ?: ownWindow,
+            listOf("" to stringResource(R.string.automatic)) + state.contexts.map { it.id to it.label },
+            leading = { IconTile(AppSymbol.WINDOW, TileTint.purple) },
+            enabled = enabled,
+            subtitle = costsMore.takeIf { context?.costsMore == true },
+            details = mapOf("" to ownWindow) + state.contexts.filter { it.costsMore }.associate { it.id to costsMore }
+        ) {
+            scope.launch { model.runAction { launcher.choose(pick.copy(context = it.ifBlank { null })) } }
         }
     }
     if (agent.fast) {
@@ -530,8 +625,8 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             leading = { IconTile(if (chat) AppSymbol.CHAT else AppSymbol.TERMINAL, AgentKind.of(agent.agent).tint()) },
             enabled = enabled,
             details = mapOf(
-                "terminal" to stringResource(R.string.opens_in_terminal_detail),
-                "chat" to stringResource(R.string.opens_in_chat_detail)
+                "terminal" to stringResource(openingDetail(agent.ownChat, chat = false)),
+                "chat" to stringResource(openingDetail(agent.ownChat, chat = true))
             )
         ) {
             scope.launch { model.runAction { launcher.choose(pick.copy(chat = it == "chat")) } }
@@ -551,14 +646,15 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
         }
     }
     val output = pick.output?.takeIf(agent.outputs::contains) ?: agent.defaultOutput
-    if (agent.outputs.isNotEmpty() && !chat) {
+    val outputs = if (chat && agent.ownChat) emptyList() else agent.outputs
+    if (outputs.isNotEmpty()) {
         MenuPicker(
             stringResource(R.string.agent_output),
             output.label(),
-            agent.outputs.map { it.name to it.label() },
+            outputs.map { it.name to it.label() },
             leading = { IconTile(AppSymbol.LIST, TileTint.blue) },
             enabled = enabled,
-            details = agent.outputs.associate { it.name to it.detail() }
+            details = outputs.associate { it.name to it.detail() }
         ) {
             scope.launch { model.runAction { launcher.choose(pick.copy(output = AgentOutput.valueOf(it))) } }
         }
@@ -706,4 +802,12 @@ private fun FolderChoices(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
         )
     }
+}
+
+@StringRes
+private fun openingDetail(ownChat: Boolean, chat: Boolean): Int = when {
+    ownChat && chat -> R.string.opens_in_own_chat_detail
+    ownChat -> R.string.opens_in_own_terminal_detail
+    chat -> R.string.opens_in_chat_detail
+    else -> R.string.opens_in_terminal_detail
 }

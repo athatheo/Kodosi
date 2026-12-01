@@ -159,7 +159,7 @@ struct SessionTileView: View {
                         .accessibilityIdentifier("\(AccessibilityIdentifier.stageSession(session.id)).connect")
                 } else if session.connectionState == .blocked {
                     Button("Open devices") { deps.workbench.showAccount() }
-                } else if let power, power.canWake || power.busy == .waking {
+                } else if let power, power.away == .asleep {
                     Button(power.canWake ? "Wake" : "Waking…") { deps.power.wake(power.deviceId) }
                         .buttonStyle(.kodosi(.primary))
                         .disabled(!power.canWake)

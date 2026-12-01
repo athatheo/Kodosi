@@ -143,6 +143,20 @@ public final class DocumentLink: Sendable {
         ])
     }
 
+    /// The file on this device of the chat's picture `name`, or of its small copy. The runtime
+    /// fetches it over the chat's pipe once and keeps it a while.
+    @MainActor
+    func picture(_ name: String, small: Bool) async throws -> URL {
+        guard let pipe else { throw RuntimeError.unavailable }
+        let answer = try await commands.request("chat.picture", [
+            "pipe": .string(pipe), "name": .string(name), "small": .bool(small),
+        ])
+        guard let file = answer.string("file") else {
+            throw RuntimeError.invalidResponse(String(localized: "Kodosi got an incomplete answer.", bundle: .module))
+        }
+        return URL(filePath: file)
+    }
+
     public func close() {
         let pipe = state.withLock { state in
             defer { state.pipe = nil }

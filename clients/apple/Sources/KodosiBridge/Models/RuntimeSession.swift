@@ -92,9 +92,10 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let activity: String?
     public let context: TerminalContext?
     public let canvas: Canvas?
-    /// Where the agent that reports to the terminal's chat works, while one does.
+    /// While an agent reports to the terminal's chat: the chat when the person chose it for that agent,
+    /// else where the agent works.
     public let face: SessionFace?
-    /// The face that this device shows: the person's pick while it holds, else where the agent works.
+    /// The face that this device shows: the person's pick while it holds, else `face`, else the terminal.
     public let shownFace: SessionFace
     private let helpers: Int?
     private let look: TerminalLook?

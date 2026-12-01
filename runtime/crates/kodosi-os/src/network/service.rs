@@ -23,9 +23,5 @@ pub fn carry_as_screen_sharing(socket: &UdpSocket) -> io::Result<()> {
             socklen_t::try_from(size_of::<c_int>()).map_err(io::Error::other)?,
         )
     };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
+    (result == 0).ok_or_else(io::Error::last_os_error)
 }

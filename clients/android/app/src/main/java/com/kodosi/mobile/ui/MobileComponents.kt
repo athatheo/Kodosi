@@ -58,7 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -66,17 +65,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import com.kodosi.mobile.R
 import com.kodosi.mobile.runtime.Refused
 import java.util.concurrent.ConcurrentHashMap
@@ -457,57 +452,25 @@ fun TextEntryDialog(
     )
 }
 
+/** Words as they are written, with links to the web addresses in them. */
 @Composable
-fun SelectableWords(text: String, modifier: Modifier = Modifier, markdown: Boolean = false) {
-    val content = rememberWords(text, markdown)
+fun SelectableWords(text: String, modifier: Modifier = Modifier) {
+    val links = LocalLinkOpener.current
+    val colors = KodosiTheme.colors
+    val content = remember(text, colors.accent, links) {
+        buildAnnotatedString {
+            append(text)
+            LinkPolicy.inText(text).forEach { link ->
+                addLink(linkTo(link.address, colors, links), link.range.first, link.range.last + 1)
+            }
+        }
+    }
     SelectionContainer {
         Text(content, style = KodosiType.body, color = KodosiTheme.colors.ink, modifier = modifier)
     }
 }
 
-@Composable
-fun rememberWords(text: String, markdown: Boolean): AnnotatedString {
-    val links = LocalLinkOpener.current
-    val colors = KodosiTheme.colors
-    return remember(text, markdown, colors.accent, colors.ink, links) {
-        buildAnnotatedString {
-            val named = mutableListOf<IntRange>()
-            for (run in if (markdown) InlineMarkdown.runs(text) else listOf(InlineMarkdown.Run(text))) {
-                val start = length
-                appendRun(run, colors, links)
-                if (run.code || run.link != null) named += start until length
-            }
-            LinkPolicy.inText(toAnnotatedString().text).forEach { link ->
-                if (named.none { it.first <= link.range.last && link.range.first <= it.last }) {
-                    addLink(linkTo(link.address, colors, links), link.range.first, link.range.last + 1)
-                }
-            }
-        }
-    }
-}
-
-fun AnnotatedString.Builder.appendRun(run: InlineMarkdown.Run, colors: KodosiColors, links: LinkOpener) {
-    val start = length
-    append(run.text)
-    if (run.strong || run.emphasis || run.code || run.struck) {
-        addStyle(
-            SpanStyle(
-                fontWeight = if (run.strong) FontWeight.SemiBold else null,
-                fontStyle = if (run.emphasis) FontStyle.Italic else null,
-                fontFamily = if (run.code) FontFamily.Monospace else null,
-                // Scale monospace down to match the optical size of body text.
-                fontSize = if (run.code) 0.9.em else TextUnit.Unspecified,
-                background = if (run.code) colors.ink.copy(alpha = 0.07f) else Color.Unspecified,
-                textDecoration = if (run.struck) TextDecoration.LineThrough else null
-            ),
-            start,
-            length
-        )
-    }
-    run.link?.let { address -> addLink(linkTo(address, colors, links), start, length) }
-}
-
-private fun linkTo(address: String, colors: KodosiColors, links: LinkOpener) = LinkAnnotation.Clickable(
+internal fun linkTo(address: String, colors: KodosiColors, links: LinkOpener) = LinkAnnotation.Clickable(
     address,
     TextLinkStyles(style = SpanStyle(color = colors.accent, textDecoration = TextDecoration.Underline))
 ) { links.open(address) }

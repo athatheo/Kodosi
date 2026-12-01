@@ -38,8 +38,26 @@ public struct ComputerPower: Decodable, Equatable, Sendable {
         case blocked
     }
 
+    /// Why the computer is not online.
+    public enum Away: String, Decodable, Sendable {
+        /// A wake can reach it now, or is on its way.
+        case asleep
+        case offline
+
+        public var label: String {
+            switch self {
+            case .asleep: String(localized: "Asleep", bundle: .module)
+            case .offline: String(localized: "Offline", bundle: .module)
+            }
+        }
+    }
+
     public let deviceId: String
     public let system: System
+    /// `nil` while the computer is online.
+    public let away: Away?
+    /// The sign of a wake that an app shows: a result, or the key of a test that this device can
+    /// start now.
     public let wakes: Wakes?
     /// What the person can expect of a wake, or the one setting to change for it.
     public let note: String?
@@ -52,21 +70,9 @@ public struct ComputerPower: Decodable, Equatable, Sendable {
     public let busy: Busy?
     public let keepAwake: KeepAwake
 
-    /// The computer is offline, and a wake can reach it now or is on its way.
-    public var asleep: Bool {
-        canWake || busy == .waking
-    }
-
-    /// The state of the wake when there is something to show for it: a result, or a test to start.
-    public var shownWake: Wakes? {
-        wakes.flatMap { $0 == .untested && !canTest ? nil : $0 }
-    }
-
     /// What the computer is and that it sleeps or is offline, as the few words under its name.
-    public func kind(online: Bool) -> String {
-        let state: String? = online ? nil
-            : asleep ? String(localized: "Asleep", bundle: .module) : String(localized: "Offline", bundle: .module)
-        return [system.name, state].compactMap(\.self).joined(separator: " · ")
+    public var kind: String {
+        [system.name, away?.label].compactMap(\.self).joined(separator: " · ")
     }
 }
 
@@ -92,7 +98,7 @@ public final class PowerStore {
 
     /// The computers that sleep and that a wake can reach now, and the ones that wake now.
     public func asleep(among devices: [MyDeviceEntry]) -> [MyDeviceEntry] {
-        devices.filter { computers[$0.deviceId]?.asleep == true }
+        devices.filter { computers[$0.deviceId]?.away == .asleep }
             .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
     }
 

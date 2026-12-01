@@ -299,6 +299,9 @@
     <string name="parent_folder">Cartella superiore</string>
     <string name="model">Modello</string>
     <string name="effort">Ragionamento</string>
+    <string name="context_window">Finestra di contesto</string>
+    <string name="context_window_own">Finestra del modello</string>
+    <string name="context_window_costs_more">Costa di più con questo modello.</string>
     <string name="first_prompt">Primo prompt</string>
     <string name="type_task">Scrivi un compito</string>
     <string name="open_terminal">Apri un terminale</string>
@@ -472,8 +475,14 @@
     <string name="agent_permissions">Autorizzazioni</string>
     <string name="agent_output">Verbosità</string>
     <string name="opens_in">Si apre in</string>
-    <string name="opens_in_terminal_detail">La sua app gira nel terminale.</string>
-    <string name="opens_in_chat_detail">Lavora nella chat, in una conversazione tutta sua.</string>
+    <string name="opens_in_terminal_detail">Prima si vede la sua app. Puoi passare alla sua chat in qualsiasi momento.</string>
+    <string name="opens_in_chat_detail">Prima si vede la sua chat. La sua app continua a girare nel terminale.</string>
+    <string name="opens_in_own_terminal_detail">La sua app gira nel terminale.</string>
+    <string name="opens_in_own_chat_detail">Lavora nella chat, in una conversazione tutta sua.</string>
+    <string name="view_question">Terminale o chat?</string>
+    <string name="view_question_message">Scegli come si apre %1$s.</string>
+    <string name="view_every_agent">Usalo come predefinito per tutti gli agenti</string>
+    <string name="view_change_later">Puoi cambiarlo più tardi quando avvii una sessione.</string>
     <string name="agent_ask">Chiedi</string>
     <string name="agent_auto">Auto</string>
     <string name="agent_unrestricted">Accesso totale</string>
@@ -483,7 +492,6 @@
     <string name="agent_ask_detail">Chiede prima di modificare file o eseguire comandi.</string>
     <string name="agent_unrestricted_detail">Non chiede mai ed esegue ogni comando con i tuoi permessi.</string>
     <string name="agent_auto_check_detail">Un controllo di sicurezza approva ciò che è sicuro e ti chiede il resto. Il controllo consuma token.</string>
-    <string name="agent_auto_folder_detail">Lavora da solo in questa cartella e ti chiede il resto.</string>
     <string name="agent_auto_safe_detail">Modifica i file ed esegue i comandi sicuri da solo, e chiede prima di ciò che non si può annullare.</string>
     <string name="agent_auto_detail">Accetta le proprie azioni, tranne ciò che hai negato.</string>
     <string name="agent_quiet_detail">Mostra meno del suo lavoro.</string>
@@ -664,6 +672,7 @@
     <string name="chat_reads_after_turn">%1$s lo legge quando finisce il suo turno.</string>
     <string name="chat_add_picture">Aggiungi immagine</string>
     <string name="chat_picture">Immagine</string>
+    <string name="chat_picture_of">%1$d di %2$d</string>
     <string name="picture_unreadable">Kodosi non riesce a leggere questa immagine.</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="one">Un messaggio accetta fino a %1$d immagine, %2$d MB in tutto.</item>
@@ -682,6 +691,8 @@
     <string name="chat_tokens_of">%1$s di %2$s token</string>
     <string name="chat_resets_in">Si reimposta tra %1$s</string>
     <string name="chat_this_conversation">Questa conversazione</string>
+    <string name="chat_credits">Crediti IA: %1$s</string>
+    <string name="chat_credits_limit">Limite di questa conversazione: %1$s</string>
     <string name="chat_usage">Utilizzo</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d non riuscito</item>

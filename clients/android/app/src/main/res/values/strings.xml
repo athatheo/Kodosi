@@ -307,6 +307,9 @@
     <string name="parent_folder">Parent folder</string>
     <string name="model">Model</string>
     <string name="effort">Effort</string>
+    <string name="context_window">Context window</string>
+    <string name="context_window_own">Model\'s own window</string>
+    <string name="context_window_costs_more">Costs more with this model.</string>
     <string name="first_prompt">First prompt</string>
     <string name="type_task">Type a task</string>
     <string name="open_terminal">Open a terminal</string>
@@ -472,8 +475,14 @@
     <string name="agent_permissions">Permissions</string>
     <string name="agent_output">Verbosity</string>
     <string name="opens_in">Opens in</string>
-    <string name="opens_in_terminal_detail">Its own app runs in the terminal.</string>
-    <string name="opens_in_chat_detail">It works in the chat, in a conversation of its own.</string>
+    <string name="opens_in_terminal_detail">Its own app shows first. You can switch to its chat at any time.</string>
+    <string name="opens_in_chat_detail">Its chat shows first. Its own app keeps running in the terminal.</string>
+    <string name="opens_in_own_terminal_detail">Its own app runs in the terminal.</string>
+    <string name="opens_in_own_chat_detail">It works in the chat, in a conversation of its own.</string>
+    <string name="view_question">Terminal or chat?</string>
+    <string name="view_question_message">Choose how %1$s opens.</string>
+    <string name="view_every_agent">Make this my default for every agent</string>
+    <string name="view_change_later">You can change it later when you start a session.</string>
     <string name="agent_ask">Ask</string>
     <string name="agent_auto">Auto</string>
     <string name="agent_unrestricted">Unrestricted</string>
@@ -483,7 +492,6 @@
     <string name="agent_ask_detail">Asks before it changes files or runs commands.</string>
     <string name="agent_unrestricted_detail">Never asks, and runs every command as you.</string>
     <string name="agent_auto_check_detail">A safety check approves what is safe and asks you for the rest. The check uses tokens.</string>
-    <string name="agent_auto_folder_detail">Works in this folder on its own and asks you for the rest.</string>
     <string name="agent_auto_safe_detail">Edits files and runs safe commands on its own, and asks before what it cannot undo.</string>
     <string name="agent_auto_detail">Accepts its own actions, except what you denied.</string>
     <string name="agent_quiet_detail">Shows less of its work.</string>
@@ -648,6 +656,7 @@
     <string name="chat_reads_after_turn">%1$s reads this after its turn.</string>
     <string name="chat_add_picture">Add picture</string>
     <string name="chat_picture">Picture</string>
+    <string name="chat_picture_of">%1$d of %2$d</string>
     <string name="picture_unreadable">Kodosi cannot read this picture.</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="one">A message takes up to %1$d picture, %2$d MB in all.</item>
@@ -665,6 +674,8 @@
     <string name="chat_tokens_of">%1$s of %2$s tokens</string>
     <string name="chat_resets_in">Resets in %1$s</string>
     <string name="chat_this_conversation">This conversation</string>
+    <string name="chat_credits">AI credits: %1$s</string>
+    <string name="chat_credits_limit">Limit for this conversation: %1$s</string>
     <string name="chat_usage">Usage</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d failed</item>

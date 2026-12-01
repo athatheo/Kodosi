@@ -55,6 +55,8 @@ public:
     Q_INVOKABLE void loadModels(const QString& agent);
     Q_INVOKABLE void refreshUsage();
     Q_INVOKABLE QString accountTitle(const QString& name, const QString& program) const;
+    // The efforts of `offer` that the model `modelId` takes, or all of them for a model it does not list.
+    Q_INVOKABLE [[nodiscard]] static QVariantList efforts(const QVariantMap& offer, const QString& modelId);
     Q_INVOKABLE QVariant headline(const QVariantMap& usage, const QString& model) const;
     Q_INVOKABLE QString resetIn(const QVariantMap& limit, double now) const;
     Q_INVOKABLE QString timeToReset(const QVariantMap& limit, double now) const;
@@ -62,6 +64,9 @@ public:
     Q_INVOKABLE void addAccount(const QString& agent, const QString& name);
     Q_INVOKABLE void chooseAgent(const QString& agent);
     Q_INVOKABLE void choose(const QString& kind, const QString& agent, const QVariant& value);
+    // Returns the agent's start in the view that the person answered when asked; always keeps that view for
+    // every agent that has a chat.
+    Q_INVOKABLE QVariantMap answerView(const QString& agent, bool chat, bool always);
     Q_INVOKABLE void listFolders(const QString& path = {}, bool browse = false);
     Q_INVOKABLE void closeFolders();
 

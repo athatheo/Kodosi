@@ -11,7 +11,6 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDebug>
-#include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -73,6 +72,23 @@ QString thumbnail(const QImage& picture)
 QString text(const QJsonObject& object, const char* key)
 {
     return object.value(QLatin1StringView(key)).toString();
+}
+
+// The pictures of a message, a tool call or the agent, each with the id of the place where the chat
+// shows it and, for the agent's, what the agent said that they show.
+QVariantList shownPictures(const QJsonValue& pictures, const QString& place, const QString& words = {})
+{
+    QVariantList shown;
+    const auto list = pictures.toArray();
+    for (qsizetype index = 0; index < list.size(); ++index) {
+        const auto picture = list.at(index).toObject();
+        shown.append(QVariantMap { { QStringLiteral("id"), place + u'/' + QString::number(index) },
+            { QStringLiteral("name"), text(picture, "name") },
+            { QStringLiteral("width"), picture.value(QStringLiteral("width")).toInt() },
+            { QStringLiteral("height"), picture.value(QStringLiteral("height")).toInt() },
+            { QStringLiteral("text"), words } });
+    }
+    return shown;
 }
 
 QJsonObject body(const QJsonObject& item)
@@ -209,6 +225,10 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
                 endWork();
                 rows.append(Row { .id = text(item, "id"), .kind = QStringLiteral("answer"), .at = at(item), .item = {},
                     .work = {}, .text = text(body(item), "text"), .live = false, .close = {} });
+            } else if (kindOf(item) == QStringLiteral("pictures")) {
+                endWork();
+                rows.append(Row { .id = text(item, "id"), .kind = QStringLiteral("pictures"), .at = at(item), .item = item,
+                    .work = {}, .text = {}, .live = false, .close = {} });
             } else {
                 work.append(item);
             }
@@ -225,7 +245,7 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
             fold(true);
             rows.append(Row { .id = text(item, "id"), .kind = kind, .at = at(item), .item = item, .work = {}, .text = {},
                 .live = false, .close = {} });
-        } else if (kind == QStringLiteral("text") || kind == QStringLiteral("tool")) {
+        } else if (kind == QStringLiteral("text") || kind == QStringLiteral("tool") || kind == QStringLiteral("pictures")) {
             turn.append(item);
         } else if (kind == QStringLiteral("turn")) {
             fold(true, &item, TurnClose { .how = text(body(item), "end"),
@@ -340,7 +360,7 @@ void insertMentions(QVariantMap& shown, const QJsonObject& said)
 bool knownItem(const QJsonValue& value)
 {
     static const QSet<QString> kinds { QStringLiteral("person"), QStringLiteral("text"), QStringLiteral("tool"),
-        QStringLiteral("turn"), QStringLiteral("note") };
+        QStringLiteral("pictures"), QStringLiteral("turn"), QStringLiteral("note") };
     const auto item = value.toObject();
     return item.value(QStringLiteral("id")).isString() && item.value(QStringLiteral("at")).isDouble()
         && kinds.contains(kindOf(item));
@@ -849,6 +869,7 @@ void SessionChat::receive(const QByteArray& frame)
         emit threadChanged();
         emit stateChanged();
         emit asksChanged();
+        emit renewed();
         return;
     }
     const auto update = value.value(QStringLiteral("update")).toObject();
@@ -987,11 +1008,13 @@ QVariantMap SessionChat::step(const QJsonObject& item)
             { QStringLiteral("said"), said(id + QStringLiteral(".said"), text(detail, "said")).rich } });
         opens = true;
     }
+    const auto pictures = shownPictures(tool.value(QStringLiteral("pictures")), id);
     return { { QStringLiteral("id"), id }, { QStringLiteral("tool"), kind },
         { QStringLiteral("icon"), ChatWords::icon(kind) }, { QStringLiteral("words"), ChatWords::step(tool) },
         { QStringLiteral("mono"), mono(kind) }, { QStringLiteral("open"), open(tool) },
         { QStringLiteral("state"), text(tool, "state") }, { QStringLiteral("name"), text(tool, "name") },
-        { QStringLiteral("target"), target }, { QStringLiteral("opens"), opens }, { QStringLiteral("detail"), shown } };
+        { QStringLiteral("target"), target }, { QStringLiteral("opens"), opens || !pictures.isEmpty() },
+        { QStringLiteral("detail"), shown }, { QStringLiteral("pictures"), pictures } };
 }
 
 QVariantMap SessionChat::shapedAsk(const QJsonObject& ask)
@@ -1070,6 +1093,18 @@ QVariantMap SessionChat::shapedFacts() const
     shaped.insert(QStringLiteral("limit"), AgentLauncherModel::nearestLimit(limits, {}));
     const auto cost = facts.value(QStringLiteral("cost")).toDouble();
     shaped.insert(QStringLiteral("cost"), cost > 0 ? ChatWords::cost(cost) : QString {});
+    const auto credits = facts.value(QStringLiteral("credits")).toObject();
+    if (!credits.isEmpty()) {
+        const auto spent = credits.value(QStringLiteral("used")).toDouble();
+        QVariantMap shown { { QStringLiteral("spent"), ChatWords::credits(spent) } };
+        const auto limit = credits.value(QStringLiteral("limit"));
+        if (limit.isDouble()) {
+            shown.insert({ { QStringLiteral("limit"), ChatWords::credits(limit.toDouble()) },
+                { QStringLiteral("used"), credits.value(QStringLiteral("share")).toInt() },
+                { QStringLiteral("level"), credits.value(QStringLiteral("level")).toString() } });
+        }
+        shaped.insert(QStringLiteral("credits"), shown);
+    }
     return shaped;
 }
 
@@ -1078,6 +1113,19 @@ void SessionChat::shape()
     const auto live = working();
     const auto folded = rows(m_chat->items, live);
     QVariantList lines;
+    QVariantList album;
+    QSet<QString> inAlbum;
+    // A picture opens once in the viewer, though a tool may read the picture that a person sent, and
+    // not at all when the chat never got its bytes.
+    const auto addToAlbum = [&album, &inAlbum](const QVariantList& pictures) {
+        for (const auto& picture : pictures) {
+            const auto name = picture.toMap().value(QStringLiteral("name")).toString();
+            if (name.isEmpty() || inAlbum.contains(name))
+                continue;
+            inAlbum.insert(name);
+            album.append(picture);
+        }
+    };
     std::optional<QDate> day;
     bool agentBefore = false;
     QSet<QString> kept;
@@ -1098,10 +1146,16 @@ void SessionChat::shape()
         if (row.kind == QStringLiteral("person")) {
             const auto values = body(row.item);
             const auto by = values.value(QStringLiteral("by")).toObject();
+            const auto pictures = shownPictures(values.value(QStringLiteral("pictures")), row.id);
             line.insert({ { QStringLiteral("text"), text(values, "text") }, { QStringLiteral("byId"), text(by, "id") },
-                { QStringLiteral("byName"), text(by, "name") },
-                { QStringLiteral("pictures"), static_cast<int>(values.value(QStringLiteral("pictures")).toArray().size()) } });
+                { QStringLiteral("byName"), text(by, "name") }, { QStringLiteral("pictures"), pictures } });
             insertMentions(line, values);
+            addToAlbum(pictures);
+        } else if (row.kind == QStringLiteral("pictures")) {
+            const auto values = body(row.item);
+            const auto pictures = shownPictures(values.value(QStringLiteral("pictures")), row.id, text(values, "text"));
+            line.insert({ { QStringLiteral("text"), text(values, "text") }, { QStringLiteral("pictures"), pictures } });
+            addToAlbum(pictures);
         } else if (row.kind == QStringLiteral("answer") || row.kind == QStringLiteral("plan")) {
             kept.insert(row.id);
             line.insert({ { QStringLiteral("blocks"), blocks(row.id, row.text) }, { QStringLiteral("live"), row.live },
@@ -1125,6 +1179,7 @@ void SessionChat::shape()
                 if (kindOf(item) == QStringLiteral("tool") && detailKind(toolOf(item)) == QStringLiteral("agent"))
                     kept.insert(text(item, "id") + QStringLiteral(".said"));
                 steps.append(step(item));
+                addToAlbum(steps.last().toMap().value(QStringLiteral("pictures")).toList());
             }
             line.insert({ { QStringLiteral("icon"), ChatWords::icon(mainKind(tools)) },
                 { QStringLiteral("summary"), !done.isEmpty() ? ChatWords::summary(done)
@@ -1172,17 +1227,22 @@ void SessionChat::shape()
     QVariantList queued;
     for (const auto& value : m_chat->queued) {
         const auto waiting = value.toObject();
+        const auto pictures = shownPictures(waiting.value(QStringLiteral("pictures")), QStringLiteral("queued.") + text(waiting, "id"));
         QVariantMap entry { { QStringLiteral("id"), text(waiting, "id") }, { QStringLiteral("text"), text(waiting, "text") },
             { QStringLiteral("refused"), text(waiting, "refused") },
             { QStringLiteral("terminal"), waiting.value(QStringLiteral("terminal")).toBool() },
-            { QStringLiteral("given"), text(waiting, "given") },
-            { QStringLiteral("pictures"), static_cast<int>(waiting.value(QStringLiteral("pictures")).toArray().size()) } };
+            { QStringLiteral("given"), text(waiting, "given") }, { QStringLiteral("pictures"), pictures } };
         insertMentions(entry, waiting);
         queued.append(entry);
+        addToAlbum(pictures);
     }
     if (queued != m_queued) {
         m_queued = queued;
         emit queuedChanged();
+    }
+    if (album != m_album) {
+        m_album = album;
+        emit albumChanged();
     }
     QVariantList tasks;
     const bool unfinished = std::ranges::any_of(m_chat->tasks, [](const QJsonValue& task) {
@@ -1281,18 +1341,11 @@ QString SessionChat::control(const QString& draft) const
 
 void SessionChat::follow(const QString& link, const QString& otherComputer)
 {
-    const auto decision = decideLink(link, otherComputer);
-    switch (decision.action) {
-    case LinkDecision::Action::Open:
-        QDesktopServices::openUrl(decision.url);
-        return;
-    case LinkDecision::Action::Ask:
+    const auto decision = followLink(link, otherComputer);
+    if (decision.action == LinkDecision::Action::Ask)
         emit linkQuestionRequested(decision.url, decision.shown);
-        return;
-    case LinkDecision::Action::Refuse:
+    else if (decision.action == LinkDecision::Action::Refuse)
         emit linkRefused(decision.shown, decision.reason);
-        return;
-    }
 }
 
 SessionChats::SessionChats(CanvasDocuments& documents, SessionCatalogModel& sessions, QObject* parent)
@@ -1341,6 +1394,14 @@ QString SessionChats::modeIcon(const QString& mode)
 
 void SessionChats::apply(const QJsonObject& event)
 {
+    if (const auto done = m_pictureRequests.take(event.value(QStringLiteral("requestId")).toString())) {
+        const auto file = event.value(QStringLiteral("type")).toString() == QStringLiteral("chat.result")
+            ? event.value(QStringLiteral("file")).toString() : QString {};
+        if (file.isEmpty())
+            qInfo().noquote() << "A picture of a chat did not come:" << event.value(QStringLiteral("message")).toString();
+        done(file);
+        return;
+    }
     for (auto* chat : std::as_const(m_chats)) {
         if (chat->answered(event))
             return;
@@ -1351,6 +1412,58 @@ void SessionChats::abandonPending(const QString& reason)
 {
     for (auto* chat : std::as_const(m_chats))
         chat->abandonSend(reason);
+    for (const auto& done : std::exchange(m_pictureRequests, {}))
+        done({});
+}
+
+void SessionChats::pictureFile(const QString& sessionId, const QString& name, bool smallCopy, std::function<void(const QString&)> done)
+{
+    const auto* chat = m_chats.value(sessionId);
+    const auto pipe = chat ? chat->pipe() : QString {};
+    const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
+    const QJsonObject asked { { QStringLiteral("type"), QStringLiteral("chat.picture") }, { QStringLiteral("requestId"), request },
+        { QStringLiteral("pipe"), pipe }, { QStringLiteral("name"), name }, { QStringLiteral("small"), smallCopy } };
+    if (pipe.isEmpty() || !m_documents.commands().send(QJsonDocument(asked).toJson(QJsonDocument::Compact))) {
+        done({});
+        return;
+    }
+    m_pictureRequests.insert(request, std::move(done));
+}
+
+void SessionChats::copyPicture(const QString& sessionId, const QString& name)
+{
+    pictureFile(sessionId, name, false, [](const QString& file) {
+        if (file.isEmpty())
+            return;
+        QThreadPool::globalInstance()->start([file] {
+            QImageReader reader(file);
+            reader.setAutoTransform(true);
+            auto picture = reader.read();
+            if (picture.isNull()) {
+                qInfo().noquote() << "A picture of a chat could not be read:" << reader.errorString();
+                return;
+            }
+            QMetaObject::invokeMethod(QCoreApplication::instance(),
+                [picture = std::move(picture)] { QGuiApplication::clipboard()->setImage(picture); });
+        });
+    });
+}
+
+void SessionChats::savePicture(const QString& sessionId, const QString& name)
+{
+    pictureFile(sessionId, name, false, [owner = QPointer(this), name](const QString& file) {
+        if (file.isEmpty())
+            return;
+        QThreadPool::globalInstance()->start([owner, name, file] {
+            QFile picture(file);
+            if (!picture.open(QIODevice::ReadOnly))
+                return;
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [owner, name, content = picture.readAll()] {
+                if (owner)
+                    emit owner->copyReady(name, content);
+            });
+        });
+    });
 }
 
 SessionChat* SessionChats::byPipe(const QString& pipe) const

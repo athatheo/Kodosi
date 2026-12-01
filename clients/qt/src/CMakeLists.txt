@@ -90,6 +90,8 @@ qt_add_library(kodosi-application STATIC
     presentation/AppearanceModel.hpp
     presentation/CanvasDocuments.cpp
     presentation/CanvasDocuments.hpp
+    presentation/ChatImages.cpp
+    presentation/ChatImages.hpp
     presentation/ChatProse.cpp
     presentation/ChatProse.hpp
     presentation/ChatWords.cpp
@@ -125,6 +127,7 @@ target_link_libraries(kodosi-application
         Kodosi::RustRuntime
         Qt6::Gui
         Qt6::GuiPrivate
+        Qt6::Quick
 )
 
 qt_add_library(kodosi-desktop-integration STATIC
@@ -343,6 +346,7 @@ qt_add_qml_module(kodosi-ui
         qml/Chat/ChatHandOff.qml
         qml/Chat/ChatPeerMenu.qml
         qml/Chat/ChatPictures.qml
+        qml/Chat/ChatPictureViewer.qml
         qml/Chat/ChatSettings.qml
         qml/Chat/ChatStep.qml
         qml/Chat/ChatThread.qml
@@ -447,6 +451,7 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/Wordmark.qml
         qml/Shell/AboutDialog.qml
         qml/Shell/CommandPalette.qml
+        qml/Shell/KeepRunningQuestion.qml
         qml/Shell/MachinesSheet.qml
         qml/Shell/NotesPage.qml
         qml/Shell/NotesSheet.qml
@@ -476,12 +481,14 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/CanvasStage.qml
         qml/Workbench/ClipboardReadDialog.qml
         qml/Workbench/CloseSessionDialog.qml
+        qml/Workbench/ContextMeter.qml
         qml/Workbench/EffortMeter.qml
         qml/Workbench/HistoryView.qml
         qml/Workbench/LauncherDropdown.qml
         qml/Workbench/LauncherPrompt.qml
         qml/Workbench/LauncherSheet.qml
         qml/Workbench/LinkDialog.qml
+        qml/Workbench/Meter.qml
         qml/Workbench/ModeRow.qml
         qml/Workbench/OfflineSessionDialog.qml
         qml/Workbench/PickerKey.qml
@@ -495,6 +502,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/SessionStage.qml
         qml/Workbench/SessionTile.qml
         qml/Workbench/VideoCover.qml
+        qml/Workbench/ViewQuestion.qml
     RESOURCES
         qml/assets/kodosi-wordmark.png
         qml/assets/providers/antigravity-dark.svg

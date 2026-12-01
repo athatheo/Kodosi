@@ -1,7 +1,7 @@
 import KodosiBridge
 
-/// The chat as a person reads it: the agent's text during a turn shows as its own rows, and each
-/// run of steps between two texts folds into a single row.
+/// The chat as a person reads it: the agent's text and the pictures that it shows during a turn show
+/// as their own rows, and each run of steps between them folds into a single row.
 struct ChatRow: Identifiable, Equatable {
     /// How a turn ended and how long it took.
     struct End: Equatable {
@@ -21,6 +21,9 @@ struct ChatRow: Identifiable, Equatable {
         case plan(text: String, live: Bool, end: End?)
         /// The tool calls of a turn between two of the agent's texts, as far as they have arrived.
         case work([ChatItem])
+        /// Pictures that the agent made or showed for the people of the chat, with what it said that
+        /// they show.
+        case pictures([ChatPicture], text: String)
         /// The end of a turn that left no words.
         case end(End)
         case note(ChatNote)
@@ -64,6 +67,9 @@ struct ChatRow: Identifiable, Equatable {
                 } else if case let .text(text, _) = item.body {
                     endWork()
                     rows.append(ChatRow(id: item.id, kind: .answer(text: text, live: false, end: nil), at: item.at))
+                } else if case let .pictures(pictures, text) = item.body {
+                    endWork()
+                    rows.append(ChatRow(id: item.id, kind: .pictures(pictures, text: text), at: item.at))
                 } else {
                     work.append(item)
                 }
@@ -78,7 +84,7 @@ struct ChatRow: Identifiable, Equatable {
             case let .person(said, by):
                 fold(ended: true)
                 rows.append(ChatRow(id: item.id, kind: .person(said, by: by), at: item.at))
-            case .text, .tool:
+            case .text, .tool, .pictures:
                 turn.append(item)
             case let .turn(how, ms):
                 fold(ended: true, close: item, end: End(how: how, ms: ms))

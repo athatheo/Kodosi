@@ -30,16 +30,16 @@ private struct RingFrame {
     var opacity: Double = 0
 }
 
-private struct Ring<Value: Equatable>: ViewModifier {
+private struct Ring<Value: Equatable, Outline: InsettableShape>: ViewModifier {
     @Environment(\.theme) private var theme
     let trigger: Value
     let color: Color?
-    let radius: CGFloat
+    let outline: Outline
 
     func body(content: Content) -> some View {
         content.overlay {
             if !theme.motion.reduced {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                outline
                     .strokeBorder(color ?? theme.colors.glowAmber, lineWidth: 2)
                     .keyframeAnimator(initialValue: RingFrame(), trigger: trigger) { view, frame in
                         view.scaleEffect(frame.scale).opacity(frame.opacity)
@@ -147,7 +147,11 @@ public extension View {
     }
 
     func ring(trigger: some Equatable, color: Color? = nil, radius: CGFloat = Radius.sm) -> some View {
-        modifier(Ring(trigger: trigger, color: color, radius: radius))
+        ring(trigger: trigger, color: color, outline: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+
+    func ring(trigger: some Equatable, color: Color? = nil, outline: some InsettableShape) -> some View {
+        modifier(Ring(trigger: trigger, color: color, outline: outline))
     }
 
     func squash(trigger: some Hashable, when active: Bool = true) -> some View {

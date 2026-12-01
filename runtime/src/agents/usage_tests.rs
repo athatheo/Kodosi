@@ -143,7 +143,7 @@ done
     let quiet = program(root.path(), "copilot", "read -r line");
     assert_eq!(
         read(Agent::Copilot, &quiet, root.path()).await,
-        Err("Copilot CLI ended without its usage.".to_owned())
+        Err("Copilot CLI ended without an answer.".to_owned())
     );
 }
 

@@ -137,7 +137,7 @@ export function CodeTiles({
   label: string;
   small?: boolean;
 }) {
-  const letters = [...code];
+  const letters = code.split("");
   return (
     <span className={cn("inline-flex items-center", small ? "gap-[3px]" : "gap-[5px] sm:gap-1.5")}>
       <span className="sr-only">

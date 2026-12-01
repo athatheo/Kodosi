@@ -370,6 +370,36 @@ impl Runtime {
         );
     }
 
+    /// Sends `frame` to the chat of the open `pipe`, and gives the attempt of the pipe that carries
+    /// it, or `None` when the pipe is not an open chat or its way is full.
+    pub(super) fn tell_chat(&self, pipe: Uuid, frame: Vec<u8>) -> Option<Uuid> {
+        let Some(Kept {
+            key,
+            state: State::Open {
+                sender, attempt, ..
+            },
+            ..
+        }) = self.pipes.get(&pipe)
+        else {
+            return None;
+        };
+        (key == crate::chat::CHAT_PIPE && sender.try_send(frame).is_ok()).then_some(*attempt)
+    }
+
+    /// Whether `attempt` of `pipe` still carries its frames.
+    pub(super) fn carries(&self, pipe: Uuid, attempt: Uuid) -> bool {
+        self.pipes
+            .get(&pipe)
+            .is_some_and(|kept| kept.carries(attempt))
+    }
+
+    /// Whether `pipe` is a chat's pipe that the app keeps.
+    pub(super) fn is_chat(&self, pipe: Uuid) -> bool {
+        self.pipes
+            .get(&pipe)
+            .is_some_and(|kept| kept.key == crate::chat::CHAT_PIPE)
+    }
+
     /// The chat of `pipe` took the message `id`, or did not for `refusal`.
     pub(super) fn message_answered(&mut self, pipe: Uuid, id: &str, refusal: Option<Text>) {
         if self
@@ -977,6 +1007,32 @@ impl Delivery {
                     pipe: self.pipe,
                     id,
                     refusal,
+                })
+                .await
+                .is_ok();
+        }
+        if self.chat
+            && frame.starts_with(br#"{"picture":"#)
+            && let Ok(crate::chat::ChatFrame::Picture {
+                name,
+                small,
+                offset,
+                total,
+                data,
+            }) = serde_json::from_slice(&frame)
+        {
+            return self
+                .ended
+                .send(SessionChange::ChatPicture {
+                    pipe: self.pipe,
+                    attempt,
+                    part: crate::terminal::PicturePart {
+                        name,
+                        small,
+                        offset,
+                        total,
+                        data,
+                    },
                 })
                 .await
                 .is_ok();

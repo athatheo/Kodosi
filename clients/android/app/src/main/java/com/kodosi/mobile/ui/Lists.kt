@@ -127,6 +127,7 @@ fun MenuPicker(
     options: List<Pair<String, String>>,
     leading: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
+    subtitle: String? = null,
     details: Map<String, String> = emptyMap(),
     choose: (String) -> Unit
 ) {
@@ -134,7 +135,7 @@ fun MenuPicker(
     var expanded by remember { mutableStateOf(false) }
     Box {
         val row: @Composable () -> Unit = {
-            ListLine(title, leading = leading) {
+            ListLine(title, subtitle = subtitle, leading = leading) {
                 androidx.compose.foundation.layout.Row(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically

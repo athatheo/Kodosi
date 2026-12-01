@@ -23,9 +23,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Make room on the disk while the next steps run
-        run: sudo nohup rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &
+      - name: Make room on the disk
+        background: true
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
       - name: Install the system libraries
+        id: system-libraries
+        background: true
         timeout-minutes: 15
         run: |
           sudo apt-get update
@@ -56,6 +59,7 @@ jobs:
         with:
           path: .tools/agent-browser
           key: agent-browser-linux-${{ hashFiles('AgentBrowser.lock', 'rust-toolchain.toml', 'scripts/build-agent-browser.py', 'scripts/worktree.py') }}
+      - wait: system-libraries
       - run: just linux-check
       - run: just scripts-test
       - if: ${{ github.ref == 'refs/heads/main' && steps.qt-tools.outputs.cache-hit != 'true' }}

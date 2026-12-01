@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://updates.kodosi.com/download/macos"><img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Mac-c98566?style=for-the-badge&labelColor=2a211d" alt="Mac 版 Kodosi をダウンロード"></a>
   <a href="https://updates.kodosi.com/download/linux"><img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Linux-c98566?style=for-the-badge&labelColor=2a211d" alt="Linux 版 Kodosi をダウンロード"></a>
-  <a href="https://updates.kodosi.com/download/windows"><img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Windows 版 Kodosi をダウンロード"></a>
+  <a href="https://kodosi.com/download#windows"><img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Windows 版 Kodosi をダウンロード"></a>
   <a href="https://updates.kodosi.com/download/android"><img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Android-c98566?style=for-the-badge&labelColor=2a211d" alt="Android 版 Kodosi をダウンロード"></a>
 </p>
 
@@ -77,7 +77,7 @@ Dosi は、ほかのエージェントをまとめるエージェントです。
 | --- | --- | --- |
 | Mac | Apple silicon、macOS 26 以降 | ディスクイメージを開いて Kodosi をアプリケーションフォルダへドラッグするか、`brew install --cask johnkozaris/tap/kodosi` を実行します。アプリは自動でアップデートされます。 |
 | Linux | x86-64、Ubuntu 24.04 または Debian 13 以降 | Debian パッケージをインストールします。Kodosi の apt リポジトリが追加されるため、システムのアップデートで Kodosi も最新に保たれます。[最新リリース](https://github.com/johnkozaris/Kodosi/releases/latest)には Arch パッケージとポータブルアーカイブも含まれています。 |
-| Windows | x64、Windows 11 24H2 以降 | インストーラーを初めて開く前に、管理者として [Kodosi の証明書](https://updates.kodosi.com/windows/Kodosi.cer)を「ローカルコンピューター › 信頼されたユーザー」に追加してください。アプリは自動でアップデートされます。 |
+| Windows | x64、Windows 11 24H2 以降 | 初回インストールの前に、Kodosi の証明書を一度だけ信頼してください。必要な 2 つのコマンドは[ダウンロードページ](https://kodosi.com/download#windows)（英語）にあります。アプリは自動でアップデートされます。 |
 | Android | ARM64、Android 15 以降 | 端末に APK をダウンロードして開き、Android の確認画面でインストールを許可します。アップデートも同じ手順でインストールします。 |
 | iPhone と iPad | iOS 26 以降 | [iPhone と iPad](../../clients/ios/README.md) 向けにソースから Kodosi をビルドします。 |
 

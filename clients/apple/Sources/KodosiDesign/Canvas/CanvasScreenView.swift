@@ -212,7 +212,7 @@ private struct ScreenBar: View {
                 .accessibilityHint(Text("Show another display or window", bundle: .module))
                 .accessibilityIdentifier("canvas.screen.source")
                 .kodosiPopover(isPresented: $picking, arrowEdge: .bottom, alignment: .leading) {
-                    ScrollView {
+                    SteadyScrollView {
                         VStack(alignment: .leading, spacing: 1) {
                             ForEach(choices, id: \.source) { choice in
                                 Button {

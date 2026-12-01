@@ -2,6 +2,7 @@ package com.kodosi.mobile.runtime
 
 import java.security.SecureRandom
 import kotlin.uuid.Uuid
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -11,7 +12,12 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
-val RuntimeJson = Json { ignoreUnknownKeys = true }
+@OptIn(ExperimentalSerializationApi::class)
+val RuntimeJson = Json {
+    ignoreUnknownKeys = true
+    // Its faults go to the logs, which must not carry what people write in chats and terminals.
+    exceptionsWithDebugInfo = false
+}
 
 class InvalidEvent(message: String) : IllegalArgumentException(message)
 
@@ -22,21 +28,23 @@ class RuntimeEvent(val type: String, val accountUserId: String?, val accountEpoc
 
     operator fun get(key: String): JsonElement? = payload[key]
 
-    // Suppress user-facing errors for background refreshes; the runtime retries on reconnect.
-    val failedRefresh: Boolean
-        get() = type.endsWith(".error") && string("operation") in REFRESHES
+    // Suppress user-facing errors for background refreshes, which the runtime retries on reconnect, and for a chat's
+    // pictures, which show a placeholder where they did not come, also after their view stopped waiting.
+    val failedQuietly: Boolean
+        get() = type.endsWith(".error") && string("operation") in QUIET
 
     val refused: Boolean
         get() = type.endsWith(".error") && bool("refused") == true
 
     companion object {
-        private val REFRESHES =
+        private val QUIET =
             setOf(
                 "session.list",
                 "auth.refresh",
                 "friends.refresh",
                 "devices.refresh",
-                "project.list"
+                "project.list",
+                "chat.picture"
             )
         fun parse(bytes: ByteArray): RuntimeEvent {
             val fields = RuntimeJson.parseToJsonElement(bytes.decodeToString()) as? JsonObject
