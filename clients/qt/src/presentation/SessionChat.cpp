@@ -47,8 +47,6 @@ constexpr qsizetype mostChangeLines = 40;
 constexpr qsizetype mostAskLines = 14;
 // Three times the size at which the draft shows a picture.
 constexpr int thumbnailPixels = 144;
-// Enough of a picture's first bytes for the runtime to know its format.
-constexpr qint64 headBytes = 16;
 
 QString unreadablePicture()
 {
@@ -84,6 +82,18 @@ QImage bare(const QImage& picture)
     clean.setColorTable(picture.colorTable());
     clean.setColorSpace(picture.colorSpace());
     return clean;
+}
+
+// Whether every pixel covers what is behind it.
+bool covers(const QImage& picture)
+{
+    const auto pixels = picture.convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < pixels.height(); ++y) {
+        const auto* row = reinterpret_cast<const QRgb*>(pixels.constScanLine(y));
+        if (!std::all_of(row, row + pixels.width(), [](QRgb pixel) { return qAlpha(pixel) == 255; }))
+            return false;
+    }
+    return true;
 }
 
 QByteArray png(const QImage& image)
@@ -669,10 +679,12 @@ void SessionChat::take(const std::optional<Picture>& picture, const QString& fil
 }
 
 // The runtime's rule for every app decides whether the picture goes as it is, or is encoded again
-// upright, without the metadata of the original, with its longest side as long as the rule says.
+// upright, without the metadata of the original, with its longest side as long as the rule says:
+// as a JPEG, or as a PNG when pixels of it let something through, and smaller until it fits the
+// bytes that the runtime keeps for one picture.
 std::optional<SessionChat::Picture> SessionChat::ready(QIODevice& source, const QString& file)
 {
-    const auto head = source.peek(headBytes);
+    const auto head = source.peek(KODOSI_PICTURE_HEAD_BYTES);
     const auto length = source.size();
     QImageReader reader(&source);
     reader.setAutoTransform(true);
@@ -694,17 +706,29 @@ std::optional<SessionChat::Picture> SessionChat::ready(QIODevice& source, const 
         return std::nullopt;
     const auto longest = static_cast<int>(side);
     reader.setScaledSize(size.scaled(longest, longest, Qt::KeepAspectRatio));
-    const auto picture = reader.read();
-    if (picture.isNull() || !out.open(QIODevice::WriteOnly))
+    auto picture = reader.read();
+    if (picture.isNull())
         return std::nullopt;
-    const auto opaque = !picture.hasAlphaChannel();
-    QImageWriter writer(&out, opaque ? "jpeg" : "png");
-    if (opaque)
-        writer.setQuality(KODOSI_PICTURE_QUALITY);
-    if (!writer.write(bare(picture)))
-        return std::nullopt;
-    out.close();
-    return Picture { .file = file, .bytes = QFileInfo(file).size(), .thumbnail = thumbnail(picture) };
+    auto png = picture.hasAlphaChannel();
+    while (true) {
+        QByteArray encoded;
+        QBuffer buffer(&encoded);
+        buffer.open(QIODevice::WriteOnly);
+        QImageWriter writer(&buffer, png ? "png" : "jpeg");
+        if (!png)
+            writer.setQuality(KODOSI_PICTURE_QUALITY);
+        if (!writer.write(bare(picture)))
+            return std::nullopt;
+        if (encoded.size() <= KODOSI_PICTURE_MAX_BYTES || std::min(picture.width(), picture.height()) < 4) {
+            if (!out.open(QIODevice::WriteOnly) || out.write(encoded) != encoded.size())
+                return std::nullopt;
+            return Picture { .file = file, .bytes = encoded.size(), .thumbnail = thumbnail(picture) };
+        }
+        if (png && covers(picture))
+            png = false;
+        else
+            picture = picture.scaled(picture.width() * 3 / 4, picture.height() * 3 / 4, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
 }
 
 void SessionChat::removePicture(int index)

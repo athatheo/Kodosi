@@ -7,14 +7,18 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMimeData>
+#include <QRandomGenerator>
 #include <QTemporaryDir>
 #include <QtTest/QTest>
+
+#include <kodosi_runtime.h>
 
 #include <utility>
 
@@ -338,6 +342,62 @@ private slots:
         QVERIFY(chat->submit());
         QCOMPARE(open.sent().value(QStringLiteral("do")).toString(), QStringLiteral("answer"));
         QCOMPARE(chat->pictures().size(), 8);
+    }
+
+    void aPhotoOnItsSideGoesUprightWithoutWhereItWasTaken()
+    {
+        OpenChat open;
+        auto* chat = open.chat;
+        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
+                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        chat->addPictures({ QUrl::fromLocalFile(QStringLiteral(KODOSI_PICTURE_FIXTURES "/photo.jpg")) });
+        QTRY_COMPARE(chat->pictures().size(), 1);
+
+        QVERIFY(chat->submit());
+        QFile sent(open.commands.of(QStringLiteral("chat.send")).last().value(QStringLiteral("pictures")).toArray().first().toString());
+        QVERIFY(sent.open(QIODevice::ReadOnly));
+        const auto bytes = sent.readAll();
+        QVERIFY(!bytes.contains("Exif"));
+        const auto photo = QImage::fromData(bytes);
+        QCOMPARE(photo.size(), QSize(16, 32));
+        const auto top = photo.pixelColor(8, 2);
+        const auto bottom = photo.pixelColor(8, 29);
+        QVERIFY(top.red() > top.blue() && bottom.blue() > bottom.red());
+    }
+
+    void aLargePictureGoesAsAJpegWhenNothingShowsThroughItAndSmallerWhenSomethingDoes()
+    {
+        OpenChat open;
+        auto* chat = open.chat;
+        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
+                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        QTemporaryDir folder;
+        QRandomGenerator random(7);
+        for (const int cover : { 0xFF, 0x7F }) {
+            QImage noise(1200, 1200, QImage::Format_ARGB32);
+            for (int y = 0; y < noise.height(); ++y) {
+                auto* row = reinterpret_cast<QRgb*>(noise.scanLine(y));
+                for (int x = 0; x < noise.width(); ++x)
+                    row[x] = qRgba(random.bounded(256), random.bounded(256), random.bounded(256), cover);
+            }
+            const auto path = folder.filePath(QStringLiteral("noise-%1.png").arg(cover));
+            QVERIFY(noise.save(path, "PNG"));
+            QVERIFY(QFileInfo(path).size() > KODOSI_PICTURE_MAX_BYTES);
+            chat->addPictures({ QUrl::fromLocalFile(path) });
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(chat->pictures().size(), 2, 30000);
+
+        QVERIFY(chat->submit());
+        const auto files = open.commands.of(QStringLiteral("chat.send")).last().value(QStringLiteral("pictures")).toArray();
+        QCOMPARE(files.size(), 2);
+        for (const auto& [index, format] : { std::pair { 0, QByteArray("jpeg") }, std::pair { 1, QByteArray("png") } }) {
+            const auto file = files.at(index).toString();
+            QVERIFY(QFileInfo(file).size() <= KODOSI_PICTURE_MAX_BYTES);
+            QImageReader sent(file);
+            QCOMPARE(sent.format(), format);
+            if (format == "png")
+                QVERIFY(sent.size().width() < 1200);
+        }
     }
 
     void aMessageThatDidNotGoKeepsItsWordsAndPicturesAndSaysWhy()
