@@ -109,11 +109,9 @@ fun SharingQuestion(approval: SharingApproval, answer: (allow: Boolean) -> Unit)
     val readMillis = approval.readSeconds * 1000L
     // Saved under the approval's id, so a question never takes over the tick or the read time of
     // the one before it when the activity comes back.
-    val gate = rememberSaveable(
-        approval.approvalId,
-        saver = ConfirmGate.saver(readMillis),
-        key = approval.approvalId
-    ) { ConfirmGate(readMillis) }
+    val gate = key(approval.approvalId) {
+        rememberSaveable(saver = ConfirmGate.saver(readMillis)) { ConfirmGate(readMillis) }
+    }
     // A tap or a key meant for what was there a moment ago does not answer a new question.
     var settled by remember(approval.approvalId) { mutableStateOf(false) }
     LaunchedEffect(approval.approvalId) {
