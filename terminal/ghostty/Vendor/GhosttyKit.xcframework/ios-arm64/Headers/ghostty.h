@@ -1247,8 +1247,10 @@ GHOSTTY_API bool ghostty_surface_process_exited(ghostty_surface_t);
 // serialized output; a snapshot that ends at READY has no history. A snapshot
 // does not carry whether a resize pulls rows from scrollback, so the caller
 // gives it. Only the host changes the grid of a host-managed terminal: a host
-// resize gives its columns, rows and cell pixel size. Output after exit and
-// repeated exit notifications are ignored.
+// resize gives its columns, rows and cell pixel size. ghostty_surface_size
+// reports that grid in the surface's own cells, and the size of the view only
+// goes to the host through receive_resize. Output after exit and repeated exit
+// notifications are ignored.
 GHOSTTY_API void ghostty_surface_write_buffer(ghostty_surface_t,
                                               const uint8_t* GHOSTTY_NULLABLE,
                                               uintptr_t);

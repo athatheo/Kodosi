@@ -4,6 +4,9 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
+/// The grids that Ghostty gives the host for the views of the rigs' surfaces.
+private let viewGrids = LockedValues<InMemoryTerminalViewport>()
+
 @MainActor
 @Suite(.serialized)
 struct TerminalSurfaceCoordinatorTests {
@@ -20,6 +23,7 @@ struct TerminalSurfaceCoordinatorTests {
         let collector = LockedValues<InMemoryTerminalViewport>()
         let session: InMemoryTerminalSession
         var size = (width: 640.0, height: 480.0)
+        private let earlierViewGrids = viewGrids.values.count
 
         init(configuration: TerminalConfiguration?) {
             view.wantsLayer = true
@@ -35,6 +39,9 @@ struct TerminalSurfaceCoordinatorTests {
                         nsview: Unmanaged.passUnretained(view).toOpaque()
                     )
                 )
+                config.receive_resize = { _, columns, rows, _, _ in
+                    viewGrids.append(InMemoryTerminalViewport(columns: columns, rows: rows))
+                }
             }
             coordinator.configuration = TerminalSurfaceOptions(
                 session: session,
@@ -51,6 +58,17 @@ struct TerminalSurfaceCoordinatorTests {
                 cellHeightPixels: cell.cellHeightPixels
             )))
             session.waitForPendingOutput()
+        }
+
+        /// Expects the grid that the view reported last to be the grid that
+        /// Ghostty gives the host for the view, which it does on its IO thread.
+        func expectGhosttyGrid(sourceLocation: SourceLocation = #_sourceLocation) async throws {
+            let viewport = try #require(collector.values.last, sourceLocation: sourceLocation)
+            let grid = InMemoryTerminalViewport(columns: viewport.columns, rows: viewport.rows)
+            #expect(
+                await viewGrids.last(after: earlierViewGrids, awaiting: grid) == grid,
+                sourceLocation: sourceLocation
+            )
         }
 
         func stop() {
@@ -88,31 +106,29 @@ struct TerminalSurfaceCoordinatorTests {
     }
 
     @Test(arguments: [(640.0, 480.0), (333.0, 217.0), (1229.5, 371.5), (81.0, 41.0)])
-    func `the grid of a view is the grid that Ghostty gives a surface of that size`(
+    func `the grid of a view is the grid that Ghostty gives the host for it`(
         width: Double,
         height: Double
-    ) throws {
+    ) async throws {
         let rig = Rig(configuration: Self.padding)
         defer { rig.stop() }
+        try await rig.expectGhosttyGrid()
         rig.size = (width, height)
 
         rig.coordinator.synchronizeMetrics()
 
-        let reported = try #require(rig.coordinator.surface?.size())
-        let viewport = try #require(rig.collector.values.last)
-        #expect((viewport.columns, viewport.rows) == (reported.columns, reported.rows))
+        try await rig.expectGhosttyGrid()
     }
 
     @Test
-    func `a surface without its own padding uses the padding of Ghostty`() throws {
+    func `a surface without its own padding uses the padding of Ghostty`() async throws {
         let rig = Rig(configuration: nil)
         defer { rig.stop() }
+        try await rig.expectGhosttyGrid()
         rig.size = (width: 401, height: 303)
 
         rig.coordinator.synchronizeMetrics()
 
-        let reported = try #require(rig.coordinator.surface?.size())
-        let viewport = try #require(rig.collector.values.last)
-        #expect((viewport.columns, viewport.rows) == (reported.columns, reported.rows))
+        try await rig.expectGhosttyGrid()
     }
 }
