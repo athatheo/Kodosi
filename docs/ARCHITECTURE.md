@@ -266,7 +266,8 @@ shell. For a session of another computer, the runtime sends the file over the
 session's encrypted channel instead, one file at a time at the measured speed of the link, and the
 host pastes the path of its copy; `kodosi session file <session> <file>...` does the same for
 agents and scripts. A file that a person adds to the canvas of a session of another computer goes
-the same way, so one transport carries every file that goes to another computer.
+the same way, while the pictures and files of a chat message travel inside the message on the
+chat's pipe.
 
 The session's computer keeps the pictures and files of pastes and messages in a private folder of
 the session in the host's data folder, where each keeps its name and a file of the same name with
