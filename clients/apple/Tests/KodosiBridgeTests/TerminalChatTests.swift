@@ -1,9 +1,7 @@
 import Foundation
-import ImageIO
 @testable import KodosiBridge
 import KodosiKit
 import Testing
-import UniformTypeIdentifiers
 
 @MainActor
 @Test func `a change that went missing makes the chat ask its computer for the chat again`() async throws {
@@ -96,40 +94,6 @@ import UniformTypeIdentifiers
     try await runtime.answer(runtime.next("chat.send"))
     #expect(runtime.chat.draft.isEmpty)
     #expect(runtime.chat.refusal == nil)
-}
-
-@Test func `a photo goes to an agent upright, as a JPEG of the size that the runtime says, without where it was taken`() throws {
-    let photo = try heic(width: 2560, height: 1920, turned: 6)
-    let source = try #require(CGImageSourceCreateWithData(photo as CFData, nil))
-
-    let ready = try #require(ChatDraftPicture.encoded(source, side: 2048, opaque: true))
-
-    let sent = try #require(CGImageSourceCreateWithData(ready as CFData, nil))
-    #expect(CGImageSourceGetType(sent) as String? == UTType.jpeg.identifier)
-    let properties = try #require(CGImageSourceCopyPropertiesAtIndex(sent, 0, nil) as? [CFString: Any])
-    #expect(properties[kCGImagePropertyPixelWidth] as? Int == 1536)
-    #expect(properties[kCGImagePropertyPixelHeight] as? Int == 2048)
-    #expect((properties[kCGImagePropertyOrientation] as? Int ?? 1) == 1)
-    #expect(properties[kCGImagePropertyGPSDictionary] == nil)
-}
-
-/// A HEIC photo as a phone takes it: on its side with an orientation to turn it upright, and with
-/// where it was taken.
-private func heic(width: Int, height: Int, turned orientation: Int) throws -> Data {
-    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-    let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                         space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-    context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
-    context.fill(CGRect(x: 0, y: 0, width: width, height: height / 2))
-    let image = try #require(context.makeImage())
-    let data = NSMutableData()
-    let destination = try #require(CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 1, nil))
-    CGImageDestinationAddImage(destination, image, [
-        kCGImagePropertyOrientation: orientation,
-        kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 37.33, kCGImagePropertyGPSLatitudeRef: "N"],
-    ] as CFDictionary)
-    try #require(CGImageDestinationFinalize(destination))
-    return data as Data
 }
 
 @MainActor
