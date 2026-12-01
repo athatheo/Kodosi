@@ -1,5 +1,6 @@
 package com.kodosi.mobile.canvas
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.snap
@@ -46,6 +47,7 @@ import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LocalEpaper
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.dropShadow
 import com.kodosi.mobile.ui.personTint
@@ -57,7 +59,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
-internal fun BrowserPointers(window: JsonObject, browser: CanvasBrowser, feed: BrowserFeed) {
+internal fun BrowserPointers(latest: JsonObject, browser: CanvasBrowser, feed: BrowserFeed) {
+    val window = sampled(latest, POINTERS_MILLIS)
     BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics {}) {
         val width = window.number("width")?.toFloat() ?: return@BoxWithConstraints
         val height = window.number("height")?.toFloat() ?: return@BoxWithConstraints
@@ -81,6 +84,25 @@ internal fun BrowserPointers(window: JsonObject, browser: CanvasBrowser, feed: B
         AgentPointer(browser, feed, project)
     }
 }
+
+/**
+ * On e-paper, [value] as it was at most [every] milliseconds ago, so that what moves all the time, like another
+ * person's pointer, redraws the slow panel a few times a second.
+ */
+@Composable
+private fun <T> sampled(value: T, every: Long): T {
+    if (!LocalEpaper.current) return value
+    var shown by remember { mutableStateOf(value) }
+    var shownAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(value) {
+        delay(shownAt + every - SystemClock.uptimeMillis())
+        shown = value
+        shownAt = SystemClock.uptimeMillis()
+    }
+    return shown
+}
+
+private const val POINTERS_MILLIS = 333L
 
 @Composable
 private fun HumanPointer(target: Offset, name: String, tint: Color) {

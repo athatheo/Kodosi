@@ -2,6 +2,7 @@ package com.kodosi.mobile
 
 import android.os.Build
 import java.util.Locale
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /** Makers of e-paper devices that the app recognizes from the device's identity. */
 enum class EpaperMaker(val title: String) {
@@ -31,4 +32,23 @@ fun Preferences.drawsForEpaper(device: EpaperMaker? = EpaperMaker.device): Boole
     "on" -> true
     "off" -> false
     else -> device != null
+}
+
+/**
+ * Lets the app call BOOX's additions to Android, its screen updates and its handwriting mode, which Android hides from
+ * apps as it hides its own internals. Only those are let through, and only on a BOOX. Returns whether this is a BOOX.
+ */
+fun reachOnyx(): Boolean = onyx
+
+private val onyx: Boolean by lazy {
+    if (EpaperMaker.device != EpaperMaker.BOOX) return@lazy false
+    runCatching {
+        HiddenApiBypass.addHiddenApiExemptions(
+            "Landroid/onyx/",
+            "Landroid/view/View;->refreshScreen",
+            "Landroid/view/View;->setDefaultUpdateMode",
+            "Landroid/view/View;->resetUpdateMode"
+        )
+    }
+    true
 }

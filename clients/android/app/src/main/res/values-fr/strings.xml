@@ -256,6 +256,8 @@
     <string name="on">Oui</string>
     <string name="off">Non</string>
     <string name="epaper_found">Activé sur ce %1$s</string>
+    <string name="boox_fast_pen">Stylet rapide</string>
+    <string name="boox_fast_pen_description">Dans Mes notes, l\'écran BOOX dessine vos traits pendant que vous écrivez. Expérimental.</string>
     <string name="boox_notifications">Pour recevoir les notifications sur un BOOX, laissez Kodosi actif en arrière-plan dans Optimisation des apps et désactivez le gel des apps.</string>
     <string name="refresh_screen">Rafraîchir l\'écran</string>
     <string name="smaller">Plus petit</string>

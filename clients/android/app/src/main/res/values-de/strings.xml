@@ -256,6 +256,8 @@
     <string name="on">An</string>
     <string name="off">Aus</string>
     <string name="epaper_found">Auf diesem %1$s an</string>
+    <string name="boox_fast_pen">Schneller Stift</string>
+    <string name="boox_fast_pen_description">In deinen Notizen zeichnet der BOOX-Bildschirm deine Striche direkt beim Schreiben. Experimentell.</string>
     <string name="boox_notifications">Damit Mitteilungen auf einem BOOX ankommen, lass Kodosi unter App-Optimierung im Hintergrund aktiv bleiben und schalte das Einfrieren von Apps aus.</string>
     <string name="refresh_screen">Bildschirm auffrischen</string>
     <string name="smaller">Kleiner</string>

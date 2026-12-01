@@ -90,6 +90,10 @@ abstract class VideoFeed(
     private var settling: Job? = null
     private var holding = false
 
+    // When the person last gave the stream input, read by the decoder's thread.
+    @Volatile
+    private var inputAt = 0L
+
     init {
         link.onNews = ::heard
         pipes.execute { pipes.follow(this) }
@@ -144,7 +148,8 @@ abstract class VideoFeed(
                 rendered = { shown -> pipes.execute { if (decoder === shown) rendered() } },
                 refused = { refused -> pipes.execute { if (decoder === refused) refuse() } },
                 lost = { failed -> pipes.execute { if (decoder === failed) restart() } },
-                heat = { pipes.heat }
+                heat = { pipes.heat },
+                pace = ::pace
             )
         }
         shows()
@@ -153,6 +158,14 @@ abstract class VideoFeed(
     private fun rendered() {
         picture.value = true
         live.value = true
+    }
+
+    // On e-paper every picture is a slow update of the panel, so the stream shows a few pictures a second while the
+    // person works in it, and one a second while they watch.
+    private fun pace(): Long = when {
+        !pipes.paced -> 0L
+        System.nanoTime() - inputAt < WORKING_NANOS -> WORKING_PACE_NANOS
+        else -> WATCHING_PACE_NANOS
     }
 
     private fun refuse() {
@@ -253,6 +266,7 @@ abstract class VideoFeed(
 
     fun input(value: JsonObject) = pipes.execute {
         if (!takesInput) return@execute
+        inputAt = System.nanoTime()
         pipes.wake(this)
         touches.value++
         post(fields("type" to "input", "input" to value))
@@ -365,6 +379,7 @@ abstract class VideoFeed(
         } else if (picture.value && decoder != null) {
             live.value = true
         }
+        if (!stale) decoder?.newest()
     }
 
     // The decoder starts over, so the runtime waits for a keyframe and asks for one.
@@ -395,6 +410,9 @@ abstract class VideoFeed(
     private companion object {
         const val SETTLE_MS = 250L
         const val DETACH_MS = 1000L
+        const val WORKING_NANOS = 2_000_000_000L
+        const val WORKING_PACE_NANOS = 333_000_000L
+        const val WATCHING_PACE_NANOS = 1_000_000_000L
     }
 }
 
@@ -417,6 +435,8 @@ internal class VideoDecoder(
     private val refused: (VideoDecoder) -> Unit,
     private val lost: (VideoDecoder) -> Unit,
     private val heat: () -> Int = { PowerManager.THERMAL_STATUS_NONE },
+    // The least time between two pictures on the screen, in nanoseconds, or 0 to show each picture at once.
+    private val pace: () -> Long = { 0L },
     private val decoders: (VideoCodec, IntSize) -> List<String> = ::deviceDecoders,
     private val fullSpeed: (String) -> Map<String, Int> = { fullSpeedRequest(it) }
 ) : AutoCloseable {
@@ -446,6 +466,12 @@ internal class VideoDecoder(
     private var again: Keyframe? = null
     private val failures = mutableMapOf<String, Int>()
     private val buffers = ArrayDeque<Int>()
+
+    // Under a pace, the newest picture waits in its output buffer for its turn, and a picture that waited there before
+    // it goes unshown.
+    private var held: Int? = null
+    private var shownAt = 0L
+    private val showHeld = Runnable { lock.withLock { if (!closed) showHeld() } }
 
     // On the pipe's thread: copies the bytes into an input buffer, waiting up to WAIT for one, and returns false when
     // the decoder cannot go on. A closed decoder takes every frame.
@@ -525,24 +551,23 @@ internal class VideoDecoder(
                     }
                 }
 
-                // A timestamp of now shows the picture at the next refresh of the display.
                 override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
                     lock.withLock {
                         if (closed || this@VideoDecoder.codec !== codec) return
-                        val shows = info.size > 0
-                        runCatching {
-                            if (shows) {
-                                codec.releaseOutputBuffer(index, System.nanoTime())
-                            } else {
-                                codec.releaseOutputBuffer(index, false)
+                        if (info.size <= 0) {
+                            runCatching { codec.releaseOutputBuffer(index, false) }
+                            return
+                        }
+                        val gap = pace()
+                        val now = System.nanoTime()
+                        if (gap > 0 && (held != null || now - shownAt < gap)) {
+                            held?.let { runCatching { codec.releaseOutputBuffer(it, false) } }
+                            held = index
+                            if (!handler.hasCallbacks(showHeld)) {
+                                handler.postDelayed(showHeld, ((shownAt + gap - now) / 1_000_000).coerceAtLeast(0))
                             }
-                        }.onSuccess {
-                            if (shows && !showed) {
-                                showed = true
-                                start = null
-                                failures.remove(chosen)
-                                rendered(this@VideoDecoder)
-                            }
+                        } else {
+                            show(codec, index)
                         }
                     }
                 }
@@ -584,6 +609,31 @@ internal class VideoDecoder(
             0
         )
         next.start()
+    }
+
+    // A timestamp of now shows the picture at the next refresh of the display.
+    private fun show(codec: MediaCodec, index: Int) {
+        runCatching { codec.releaseOutputBuffer(index, System.nanoTime()) }.onSuccess {
+            shownAt = System.nanoTime()
+            if (!showed) {
+                showed = true
+                start = null
+                name?.let(failures::remove)
+                rendered(this)
+            }
+        }
+    }
+
+    private fun showHeld() {
+        handler.removeCallbacks(showHeld)
+        val index = held ?: return
+        held = null
+        codec?.let { show(it, index) }
+    }
+
+    /** Shows the picture that waits for its turn now, as the newest of a stream that rests. */
+    fun newest() {
+        handler.post(showHeld)
     }
 
     private fun queue(codec: MediaCodec, bytes: ByteBuffer) {
@@ -635,6 +685,8 @@ internal class VideoDecoder(
         askedFullSpeed = false
         configured = null
         again = null
+        held = null
+        handler.removeCallbacks(showHeld)
         runCatching { current?.stop() }
         runCatching { current?.release() }
         buffers.clear()

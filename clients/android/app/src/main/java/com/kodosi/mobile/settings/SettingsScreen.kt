@@ -53,6 +53,7 @@ import com.kodosi.mobile.account.AppLock
 import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.machines.computerKind
+import com.kodosi.mobile.notes.BooxPen
 import com.kodosi.mobile.sessions.TerminalPreview
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -348,6 +349,15 @@ internal fun SettingsScreen(
                         ) { index ->
                             model.preferences.update { it.copy(epaper = listOf("automatic", "on", "off")[index]) }
                         }
+                    }
+                    if (BooxPen.available) {
+                        SwitchRow(
+                            stringResource(R.string.boox_fast_pen),
+                            preferences.booxFastPen,
+                            { on -> model.preferences.update { it.copy(booxFastPen = on) } },
+                            leading = { IconTile(AppSymbol.PENCIL, TileTint.graphite) },
+                            subtitle = stringResource(R.string.boox_fast_pen_description)
+                        )
                     }
                     ListLine(stringResource(R.string.size), leading = {
                         IconTile(AppSymbol.TEXT_SIZE, TileTint.teal)

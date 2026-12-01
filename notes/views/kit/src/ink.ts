@@ -1,6 +1,6 @@
 // Pencil strokes: how they are stored, simplified, and drawn. A drawing is 1000 units wide on every screen.
 
-import type { Ink, Stroke } from "@notes/contract";
+import type { Color, Ink, Stroke, Tool } from "@notes/contract";
 
 export const WIDE = 1000;
 
@@ -13,7 +13,12 @@ export interface Point {
 
 const MOST_PRESSURE = 255;
 
-export function unpack(stroke: Stroke): Point[] {
+const unpacked = new WeakMap<Stroke, readonly Point[]>();
+
+/** A stroke's points. A stroke never changes, so each one is unpacked once. */
+export function unpack(stroke: Stroke): readonly Point[] {
+  const known = unpacked.get(stroke);
+  if (known) return known;
   const points: Point[] = [];
   let x = 0;
   let y = 0;
@@ -22,10 +27,23 @@ export function unpack(stroke: Stroke): Point[] {
     y += stroke.points[at + 1] ?? 0;
     points.push({ x, y, p: (stroke.points[at + 2] ?? 0) / MOST_PRESSURE });
   }
+  unpacked.set(stroke, points);
   return points;
 }
 
-export function pack(id: number, width: number, points: readonly Point[]): Stroke {
+/** What a stroke is drawn with, apart from its points: a pen without `tool`, in the ink's color without `color`. */
+export interface Nib {
+  readonly width: number;
+  readonly tool?: Tool | undefined;
+  readonly color?: Color | undefined;
+}
+
+/** A new stroke's ID. It is random, so strokes that two devices draw at once keep apart when they merge. */
+export function strokeId(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+}
+
+export function pack(id: number, nib: Nib, points: readonly Point[]): Stroke {
   const packed: number[] = [];
   let x = 0;
   let y = 0;
@@ -38,7 +56,13 @@ export function pack(id: number, width: number, points: readonly Point[]): Strok
     );
     [x, y] = [nextX, nextY];
   }
-  return { id, width, points: packed };
+  return {
+    id,
+    width: nib.width,
+    points: packed,
+    ...(nib.tool ? { tool: nib.tool } : {}),
+    ...(nib.color ? { color: nib.color } : {}),
+  };
 }
 
 function distance(point: Point, from: Point, to: Point): number {
@@ -85,38 +109,43 @@ export function outline(points: readonly Point[], width: number): string {
   if (points.length === 1) {
     return `M${round(first.x - half)} ${round(first.y)}a${half} ${half} 0 1 0 ${width} 0a${half} ${half} 0 1 0 ${-width} 0Z`;
   }
-  const last = points.length - 1;
-  const left: [number, number][] = [];
-  const right: [number, number][] = [];
-  points.forEach((point, at) => {
-    const before = points[Math.max(0, at - 1)] ?? point;
-    const after = points[Math.min(last, at + 1)] ?? point;
+  // Both sides of the stroke as x and y after another; the right side runs back from the end. A page builds many
+  // outlines at once, so they avoid an array per point.
+  const count = points.length;
+  const last = count - 1;
+  const left = new Float64Array(count * 2);
+  const right = new Float64Array(count * 2);
+  for (let at = 0; at < count; at++) {
+    const point = points[at] ?? first;
+    const before = points[at > 0 ? at - 1 : 0] ?? point;
+    const after = points[at < last ? at + 1 : last] ?? point;
     const length = Math.hypot(after.x - before.x, after.y - before.y) || 1;
     const [nx, ny] = [-(after.y - before.y) / length, (after.x - before.x) / length];
     const pressed = point.p ? 0.45 + 1.1 * point.p : 1;
     const end = Math.min(1, 0.55 + 0.45 * Math.min(at, last - at));
     const reach = half * pressed * end;
-    left.push([point.x + nx * reach, point.y + ny * reach]);
-    right.push([point.x - nx * reach, point.y - ny * reach]);
-  });
-  const through = (side: [number, number][]) =>
-    side
-      .slice(1)
-      .map(([x, y], at) => {
-        const next = side[at + 2];
-        return next
-          ? `Q${round(x)} ${round(y)} ${round((x + next[0]) / 2)} ${round((y + next[1]) / 2)}`
+    left[at * 2] = point.x + nx * reach;
+    left[at * 2 + 1] = point.y + ny * reach;
+    right[(last - at) * 2] = point.x - nx * reach;
+    right[(last - at) * 2 + 1] = point.y - ny * reach;
+  }
+  const through = (side: Float64Array) => {
+    let path = "";
+    for (let at = 1; at < count; at++) {
+      const [x, y] = [side[at * 2] ?? 0, side[at * 2 + 1] ?? 0];
+      path +=
+        at < last
+          ? `Q${round(x)} ${round(y)} ${round((x + (side[at * 2 + 2] ?? 0)) / 2)} ${round((y + (side[at * 2 + 3] ?? 0)) / 2)}`
           : `L${round(x)} ${round(y)}`;
-      })
-      .join("");
-  const back = [...right].reverse();
-  const [start, turn] = [left[0], back[0]];
-  if (!start || !turn) return "";
+    }
+    return path;
+  };
+  const [startX, startY] = [round(left[0] ?? 0), round(left[1] ?? 0)];
   const cap = round(half * 0.55);
-  return `M${round(start[0])} ${round(start[1])}${through(left)}A${cap} ${cap} 0 0 1 ${round(turn[0])} ${round(turn[1])}${through(back)}A${cap} ${cap} 0 0 1 ${round(start[0])} ${round(start[1])}Z`;
+  return `M${startX} ${startY}${through(left)}A${cap} ${cap} 0 0 1 ${round(right[0] ?? 0)} ${round(right[1] ?? 0)}${through(right)}A${cap} ${cap} 0 0 1 ${startX} ${startY}Z`;
 }
 
-/** Whether a stroke passes within `reach` of a point. */
+/** Whether a stroke passes within `reach` of a point, measured from the middle of its line. */
 export function touches(points: readonly Point[], x: number, y: number, reach: number): boolean {
   const at = { x, y, p: 0 };
   return points.some((point, index) => distance(at, points[index - 1] ?? point, point) <= reach);
@@ -132,13 +161,87 @@ export function strokePath(stroke: Stroke): SVGPathElement {
   const path = document.createElementNS(SVG, "path");
   path.setAttribute("d", outline(unpack(stroke), stroke.width));
   path.dataset.stroke = String(stroke.id);
+  if (stroke.color) path.dataset.color = stroke.color;
   return path;
 }
 
+/**
+ * A drawing's strokes, the marker's under the pen's. The marker's strokes share one layer, whose opacity lets the
+ * ink beneath show through without darkening where two of them cross.
+ */
 export function picture(ink: Ink): SVGSVGElement {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", `0 0 ${WIDE} ${ink.height}`);
-  svg.setAttribute("aria-hidden", "true");
-  svg.append(...ink.strokes.map(strokePath));
+  const svg = sheet(ink);
+  redraw(svg, ink);
   return svg;
+}
+
+/** A drawing's `svg` at its size, with its layers but no strokes yet. */
+export function sheet(ink: Ink): SVGSVGElement {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  const marks = document.createElementNS(SVG, "g");
+  marks.classList.add("marks");
+  const pens = document.createElementNS(SVG, "g");
+  pens.classList.add("pens");
+  svg.append(marks, pens);
+  resize(svg, ink);
+  return svg;
+}
+
+/** Gives a drawing's `svg` the height of `ink`. */
+export function resize(svg: SVGSVGElement, ink: Ink): void {
+  const box = `0 0 ${WIDE} ${ink.height}`;
+  if (svg.getAttribute("viewBox") !== box) svg.setAttribute("viewBox", box);
+}
+
+/** The ink that each drawing's `svg` shows exactly. */
+const shown = new WeakMap<SVGSVGElement, Ink>();
+
+/**
+ * Makes a drawing's `svg` show `ink`, keeping the paths of the strokes that it shows already. Only what changed is
+ * drawn again, which on an e-paper screen also keeps the rest of the drawing from being updated.
+ */
+export function redraw(svg: SVGSVGElement, ink: Ink): void {
+  resize(svg, ink);
+  if (shown.get(svg) === ink) return;
+  shown.set(svg, ink);
+  const paths = new Map<string, SVGPathElement>();
+  for (const path of svg.querySelectorAll<SVGPathElement>("path[data-stroke]")) {
+    paths.set(path.dataset.stroke ?? "", path);
+  }
+  const previous = new Map<SVGGElement, Element>();
+  const groups = new Map<Tool | undefined, SVGGElement>();
+  for (const stroke of ink.strokes) {
+    const group = groups.get(stroke.tool) ?? layer(svg, stroke.tool);
+    groups.set(stroke.tool, group);
+    let path = paths.get(String(stroke.id));
+    paths.delete(String(stroke.id));
+    if (path?.parentNode !== group) {
+      path?.remove();
+      path = strokePath(stroke);
+    }
+    const before = previous.get(group);
+    const next = before ? before.nextSibling : group.firstChild;
+    if (path !== next) group.insertBefore(path, next);
+    previous.set(group, path);
+  }
+  for (const path of paths.values()) path.remove();
+}
+
+/** Tells that a drawing's `svg` no longer shows its ink exactly, as after a gesture changed its paths on the way. */
+export function forget(svg: SVGSVGElement): void {
+  shown.delete(svg);
+}
+
+/** The layer of a drawing's `svg` where a stroke drawn with `tool` goes. */
+export function layer(svg: SVGSVGElement, tool: Tool | undefined): SVGGElement {
+  const found = svg.querySelector<SVGGElement>(
+    tool === "marker" ? ":scope > .marks" : ":scope > .pens",
+  );
+  if (found) return found;
+  const made = document.createElementNS(SVG, "g");
+  made.classList.add(tool === "marker" ? "marks" : "pens");
+  if (tool === "marker") svg.prepend(made);
+  else svg.append(made);
+  return made;
 }

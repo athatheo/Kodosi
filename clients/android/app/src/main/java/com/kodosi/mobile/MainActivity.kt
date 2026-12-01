@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
             receive(intent)
         }
         val epaper = model.preferences.state.value.drawsForEpaper()
+        model.video.paced = epaper
         val content: @Composable () -> Unit = {
             val preferences by model.preferences.state.collectAsStateWithLifecycle()
             val dark = when (preferences.appearance) {

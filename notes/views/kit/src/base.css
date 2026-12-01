@@ -24,6 +24,20 @@
 
   --done: light-dark(#2f7d54, #7dbb99);
   --danger: light-dark(#b23a32, #e77a75);
+  /* The pens write darker than the marker, whose strokes lie under them. */
+  --pen-blue: light-dark(#1f5fbf, #7aa7ff);
+  --pen-red: light-dark(#c4362b, #ff8a7f);
+  --pen-green: light-dark(#2e7d4f, #74cf96);
+  --pen-orange: light-dark(#bf5a12, #f5a45c);
+  --pen-purple: light-dark(#7a3fb5, #c49cf4);
+  --pen-yellow: light-dark(#9a7a00, #f2d14b);
+  --mark-yellow: light-dark(#ffd400, #e6c200);
+  --mark-green: light-dark(#4cd07d, #3fb46b);
+  --mark-blue: light-dark(#59a8ff, #4a90e2);
+  --mark-orange: light-dark(#ff9f40, #e98a2f);
+  --mark-purple: light-dark(#c28cff, #a874e8);
+  --mark-red: light-dark(#ff6b6b, #e05a5a);
+  --marks: 0.4;
   --quiet: color-mix(in srgb, var(--ink-faint), var(--ink-soft) 50%);
   --edge: light-dark(
     color-mix(in srgb, var(--line) 70%, transparent),
@@ -633,13 +647,14 @@ svg {
 }
 
 .ln[data-kind="ink"] {
+  position: relative;
   margin: 0.25rem 0 0.25rem calc(var(--margin) + var(--gap));
   border-radius: 0.5rem;
   outline-offset: 0;
   touch-action: pan-y;
 }
 
-.ln[data-kind="ink"] svg {
+.ln[data-kind="ink"] > svg {
   inline-size: 100%;
   block-size: auto;
   overflow: visible;
@@ -650,6 +665,109 @@ svg {
 .ln[data-kind="ink"]:focus,
 .ln.armed {
   outline: 1.5px solid color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+/* While the lasso has chosen strokes, their frame shows where the keys act. */
+.ln[data-kind="ink"].choosing:focus {
+  outline: none;
+}
+
+[data-color="blue"] {
+  --pen: var(--pen-blue);
+  --mark: var(--mark-blue);
+}
+
+[data-color="red"] {
+  --pen: var(--pen-red);
+  --mark: var(--mark-red);
+}
+
+[data-color="green"] {
+  --pen: var(--pen-green);
+  --mark: var(--mark-green);
+}
+
+[data-color="orange"] {
+  --pen: var(--pen-orange);
+  --mark: var(--mark-orange);
+}
+
+[data-color="purple"] {
+  --pen: var(--pen-purple);
+  --mark: var(--mark-purple);
+}
+
+[data-color="yellow"] {
+  --pen: var(--pen-yellow);
+  --mark: var(--mark-yellow);
+}
+
+.pens > path {
+  fill: var(--pen, var(--ink));
+}
+
+/* The marker's strokes are see-through as one layer, so they do not darken where they cross. */
+.marks {
+  opacity: var(--marks);
+}
+
+.marks > path {
+  fill: var(--mark, var(--mark-yellow));
+}
+
+.ln[data-kind="ink"] .chosen {
+  stroke: color-mix(in srgb, var(--accent) 55%, transparent);
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke;
+}
+
+.frame,
+.loop {
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 4;
+}
+
+.frame,
+.loop > polyline {
+  vector-effect: non-scaling-stroke;
+}
+
+.frame {
+  fill: color-mix(in srgb, var(--accent) 6%, transparent);
+  cursor: move;
+  touch-action: none;
+}
+
+.loop {
+  fill: none;
+}
+
+.unchoose {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inline-size: var(--key);
+  block-size: var(--key);
+  translate: -50% -50%;
+  border-radius: 99px;
+  background: var(--lifted);
+  box-shadow:
+    0 0 0 0.5px var(--edge),
+    var(--shade-low);
+  color: var(--danger);
+  touch-action: none;
+}
+
+.unchoose svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .rest {
@@ -892,6 +1010,201 @@ svg {
   }
 }
 
+/* ── Pencil toolbox: shown once a pencil has come near the page ── */
+
+.tools {
+  flex: none;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  margin-block-start: 0.5rem;
+  padding: 0.1875rem;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  background:
+    linear-gradient(var(--raised), var(--raised)) padding-box,
+    var(--bevel) border-box,
+    var(--raised);
+  box-shadow: var(--shade-low);
+}
+
+.tool,
+.nib {
+  display: grid;
+  place-items: center;
+  inline-size: var(--key);
+  block-size: var(--key);
+  border-radius: 99px;
+  color: var(--ink-soft);
+  transition:
+    color 0.12s,
+    background-color 0.12s;
+}
+
+.tool svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.tool:disabled {
+  opacity: 0.35;
+}
+
+@media (hover: hover) {
+  .tool:not(:disabled, [aria-pressed="true"]):hover {
+    color: var(--ink);
+  }
+}
+
+.tools .sep {
+  inline-size: 1px;
+  block-size: calc(var(--key) * 0.55);
+  margin-inline: 0.25rem;
+  background: var(--line);
+}
+
+.nib {
+  anchor-name: --nib;
+}
+
+[data-tool="pen"] {
+  --paint: var(--pen, var(--ink));
+}
+
+[data-tool="marker"] {
+  --paint: var(--mark, var(--mark-yellow));
+}
+
+.dot,
+.swatch::before {
+  border-radius: 50%;
+  background: var(--paint);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+.dot {
+  inline-size: var(--dot);
+  block-size: var(--dot);
+}
+
+.dot[data-width="0"] {
+  --dot: 0.4375rem;
+}
+
+.dot[data-width="1"] {
+  --dot: 0.625rem;
+}
+
+.dot[data-width="2"] {
+  --dot: 0.8125rem;
+}
+
+.choices {
+  box-sizing: border-box;
+  padding: 0.375rem;
+  border: 1px solid transparent;
+  border-radius: 0.875rem;
+  background:
+    linear-gradient(var(--lifted), var(--lifted)) padding-box,
+    var(--bevel) border-box,
+    var(--lifted);
+  box-shadow:
+    0 0 0 0.5px var(--edge),
+    var(--shade-high);
+  color: var(--ink);
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: 0.14s;
+  transition-timing-function: var(--out);
+  transition-behavior: allow-discrete;
+}
+
+.choices:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* Without anchor positioning the popover keeps the browser's default centered placement. */
+@supports (position-area: block-end) {
+  .choices {
+    position-anchor: --nib;
+    position-area: block-end;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    margin: 0.375rem 0;
+  }
+}
+
+.swatches,
+.widths {
+  display: flex;
+  justify-content: center;
+  gap: 0.125rem;
+}
+
+.swatch,
+.width {
+  display: grid;
+  place-items: center;
+  inline-size: var(--key);
+  block-size: var(--key);
+  border-radius: 99px;
+}
+
+.swatch[aria-checked="true"],
+.width[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.swatch::before {
+  content: "";
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.width::before {
+  content: "";
+  inline-size: 1.25rem;
+  block-size: var(--thick);
+  border-radius: 99px;
+  background: var(--paint);
+}
+
+.width[data-width="0"] {
+  --thick: 2px;
+}
+
+.width[data-width="1"] {
+  --thick: 4px;
+}
+
+.width[data-width="2"] {
+  --thick: 7px;
+}
+
+/* The nib's color as the screen shows it, for a host that draws strokes itself. */
+.probe {
+  display: none;
+  color: var(--paint);
+}
+
 /* ── Status message: hidden by opacity so it stays in the accessibility tree ── */
 
 .said {
@@ -1025,4 +1338,31 @@ svg {
   margin: 0.25rem 0.5rem;
   border: 0;
   background: color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+/* ── E-paper: no shades, and a slow screen that smears whatever moves or fades ── */
+
+:root[data-paper="on"] {
+  --bevel: linear-gradient(var(--ink), var(--ink));
+  --shade-low: none;
+  --shade-high: none;
+  --marks: 0.55;
+  /* A blinking caret would update the panel twice a second for as long as the page waits for words. */
+  caret-animation: manual;
+}
+
+:root[data-paper="on"] * {
+  animation: none !important;
+  transition: none !important;
+}
+
+:root[data-paper="on"] .scroll,
+:root[data-paper="on"] .tabs {
+  mask: none;
+}
+
+/* Thin lines turn into faint grays on the panel. */
+:root[data-paper="on"] .tool svg,
+:root[data-paper="on"] .unchoose svg {
+  stroke-width: 1.8;
 }

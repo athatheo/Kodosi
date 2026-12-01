@@ -4,10 +4,11 @@
 // Each run of text lines is its own editable element and drawings sit between the runs, outside any editable
 // element: a system's handwriting recognition takes over a pencil wherever text can be edited.
 
-import type { Ink } from "@notes/contract";
+import type { Color, Ink, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
-import { capture, erases, NEW_DRAWING, redrawn } from "./drawing";
-import { picture } from "./ink";
+import { capture, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
+import { lowest, type Nib, type Point, redraw, resize, sheet, strokeId, WIDE } from "./ink";
+import { Chosen, loop } from "./lasso";
 import {
   type Change,
   cut,
@@ -23,6 +24,8 @@ import {
   typed,
   words,
 } from "./lines";
+import { FIRST, type Mode, nibOf } from "./pens";
+import { boundsOf, recolored, shifted } from "./shapes";
 
 type Inks = Readonly<Record<string, Ink>>;
 
@@ -49,10 +52,23 @@ interface Moment {
   readonly caret: Place | undefined;
 }
 
-interface Stroke {
+interface Gesture {
   /** The ID of the drawing under the pencil. */
   readonly id: string;
   cancel(): void;
+}
+
+/** A stroke that the host draws, on the drawing `id` as it was when the stroke began. */
+interface Hosted {
+  readonly id: string;
+  readonly ink: Ink;
+  readonly before: Moment;
+}
+
+interface Lassoed {
+  /** The ID of the drawing whose strokes the lasso chose. */
+  readonly id: string;
+  readonly strokes: ReadonlySet<number>;
 }
 
 const MOST_UNDO = 200;
@@ -66,6 +82,22 @@ function alike(one: Page, other: Page): boolean {
       (line, at) => line.kind === other.lines[at]?.kind && line.text === other.lines[at]?.text,
     ) &&
     (one.inks === other.inks || JSON.stringify(one.inks) === JSON.stringify(other.inks))
+  );
+}
+
+/** Whether a gesture on the drawing `id` left the page as it was, without comparing the rest of the page. */
+function unchanged(before: Page, after: Page, id: string): boolean {
+  const shown = (page: Page) => page.lines.some((line) => line.kind === "ink" && line.text === id);
+  if (shown(before) !== shown(after)) return false;
+  const [was, is] = [before.inks[id], after.inks[id]];
+  return (
+    !shown(after) ||
+    was === is ||
+    (was !== undefined &&
+      is !== undefined &&
+      was.height === is.height &&
+      was.strokes.length === is.strokes.length &&
+      was.strokes.every((stroke, at) => stroke === is.strokes[at]))
   );
 }
 
@@ -86,6 +118,8 @@ export class Editor {
   readonly rest = document.createElement("div");
   /** Whether a line can be a task. On a page of things to copy, `[ ] ` is text like any other. */
   tasks = true;
+  /** What the pen and the marker draw with. */
+  nib: Nib = nibOf("pen", FIRST.pen);
   private readonly hooks: Hooks;
   private page: Page = { lines: [BLANK], inks: {} };
   private elements: HTMLElement[] = [];
@@ -94,9 +128,21 @@ export class Editor {
   private typedAt = 0;
   private composing = false;
   private armed = -1;
-  private stroke: Stroke | undefined;
+  private doing: Mode = "pen";
+  private gesture: Gesture | undefined;
+  private hosted: Hosted | undefined;
   /** The page as another device changed it while the pencil was down. */
   private held: Page | undefined;
+  private chosen: Lassoed | undefined;
+  private marks: Chosen | undefined;
+  /** The element of each drawing on the page, by the drawing's ID. */
+  private drawings = new Map<string, HTMLElement>();
+  /** The drawings that show no strokes yet, until they come near the view. */
+  private readonly unfilled = new Set<HTMLElement>();
+  private filler: IntersectionObserver | undefined;
+  private filling = 0;
+  /** The element that scrolls the page, which drawings come near before they show their strokes. */
+  scroller: HTMLElement | undefined;
   private editable = true;
   private name = "";
 
@@ -120,6 +166,10 @@ export class Editor {
       surface.addEventListener("pointerdown", (event) => this.pencil(event));
       // Fingers scroll these surfaces natively, so only the pencil's own touch is stopped from scrolling.
       surface.addEventListener("touchstart", (event) => this.hold(event), { passive: false });
+      // A tap elsewhere lets go of what the lasso chose. A pencil does that as it starts its next gesture.
+      surface.addEventListener("click", (event) => {
+        if (event.pointerType !== "pen" && !this.marks?.holds(event.target)) this.unchoose();
+      });
     }
     this.rest.addEventListener("click", (event) => {
       if (event.pointerType !== "pen") this.writeOn();
@@ -159,9 +209,142 @@ export class Editor {
       run.setAttribute("aria-label", name);
   }
 
+  /** What the pencil does. Putting the lasso down lets go of what it chose. */
+  get mode(): Mode {
+    return this.doing;
+  }
+
+  set mode(mode: Mode) {
+    this.doing = mode;
+    if (mode !== "lasso") this.unchoose();
+  }
+
+  get canUndo(): boolean {
+    return this.past.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.future.length > 0;
+  }
+
+  /** Undoes from the toolbox or with a tap of two fingers, without placing the caret, which would bring up a keyboard. */
+  undo(): void {
+    this.step(this.past, this.future, false);
+  }
+
+  redo(): void {
+    this.step(this.future, this.past, false);
+  }
+
+  /** Gives the strokes that the lasso chose another color. Returns whether it had chosen any. */
+  paint(color: Color | undefined): boolean {
+    const { chosen } = this;
+    const ink = chosen && this.page.inks[chosen.id];
+    if (!chosen || !ink) return false;
+    const kept: number[] = [];
+    const strokes = ink.strokes.map((stroke) => {
+      if (!chosen.strokes.has(stroke.id)) return stroke;
+      // The marker has no color of the ink to fall back on, so it keeps its own.
+      const next = stroke.tool === "marker" ? (color ?? stroke.color) : color;
+      const painted = next === stroke.color ? stroke : recolored(stroke, next, strokeId());
+      kept.push(painted.id);
+      return painted;
+    });
+    this.edit(chosen.id, strokes, kept);
+    return true;
+  }
+
+  /** Removes the strokes that the lasso chose. Returns whether it had chosen any. */
+  discard(): boolean {
+    const { chosen } = this;
+    const ink = chosen && this.page.inks[chosen.id];
+    if (!chosen || !ink) return false;
+    this.edit(
+      chosen.id,
+      ink.strokes.filter((stroke) => !chosen.strokes.has(stroke.id)),
+      [],
+    );
+    return true;
+  }
+
+  /** How wide a drawing is on the screen, in CSS pixels. */
+  get drawingWidth(): number {
+    const svg = this.root.querySelector(":scope > .ln[data-kind='ink'] > svg");
+    if (svg) return svg.getBoundingClientRect().width;
+    const run = this.root.querySelector(":scope > .text");
+    return (
+      this.root.clientWidth -
+      (run ? Number.parseFloat(getComputedStyle(run).paddingInlineStart) : 0)
+    );
+  }
+
+  /**
+   * The host draws a stroke itself, for less delay, from `x`, `y` in the viewport. Returns whether a drawing takes
+   * the stroke. The page then keeps still, as it does under its own pencil, until the stroke ends.
+   */
+  penDown(x: number, y: number): boolean {
+    const surface = this.surface(document.elementFromPoint(x, y));
+    if (!surface || !this.editable || this.gesture) return false;
+    this.unchoose();
+    const before = this.now();
+    const line = surface === this.rest ? this.begin() : this.lineOf(surface);
+    const id = this.page.lines[line]?.text;
+    const ink = id ? this.page.inks[id] : undefined;
+    if (!id || !ink) return false;
+    this.hosted = { id, ink, before };
+    this.gesture = {
+      id,
+      cancel: () => {
+        this.hosted = undefined;
+      },
+    };
+    return true;
+  }
+
+  /** The host's stroke ended after drawing `points`, in the viewport. A straightened line has its two ends. */
+  penUp(points: readonly Point[], straight: boolean): void {
+    const { hosted } = this;
+    if (!hosted) return;
+    [this.hosted, this.gesture] = [undefined, undefined];
+    const line = this.page.lines.findIndex(
+      (other) => other.kind === "ink" && other.text === hosted.id,
+    );
+    const box = this.lineAt(line)?.querySelector("svg")?.getBoundingClientRect();
+    const scale = box?.width ? WIDE / box.width : 0;
+    const drawn =
+      box && scale && points.length
+        ? finished(
+            hosted.ink,
+            points.map((point) => ({
+              x: (point.x - box.left) * scale,
+              y: (point.y - box.top) * scale,
+              p: point.p,
+            })),
+            this.nib,
+            straight,
+          )
+        : undefined;
+    this.lifted(hosted.id, hosted.ink, drawn, hosted.before);
+  }
+
+  penCancel(): void {
+    const { hosted } = this;
+    if (!hosted) return;
+    [this.hosted, this.gesture] = [undefined, undefined];
+    this.lifted(hosted.id, hosted.ink, undefined, hosted.before);
+  }
+
+  /** Lets go of the strokes that the lasso chose. Returns whether it had chosen any. */
+  unchoose(): boolean {
+    if (!this.chosen) return false;
+    this.chosen = undefined;
+    this.mark();
+    return true;
+  }
+
   /** Shows another page, or the same page after another device changed it, keeping the caret on its line. */
   show(page: Page, keepCaret: boolean): void {
-    if (keepCaret && this.stroke) {
+    if (keepCaret && this.gesture) {
       this.held = page;
       return;
     }
@@ -241,9 +424,11 @@ export class Editor {
     this.armed = -1;
     const runs = [...this.root.querySelectorAll<HTMLElement>(":scope > .text")];
     const children: HTMLElement[] = [];
+    const drawings = this.drawings;
+    this.drawings = new Map();
     let run: HTMLElement | undefined;
     this.elements = this.page.lines.map((line) => {
-      const element = this.element(line);
+      const element = line.kind === "ink" ? this.drawing(line.text, drawings) : this.element(line);
       if (line.kind === "ink") {
         run = undefined;
         children.push(element);
@@ -258,6 +443,12 @@ export class Editor {
       return element;
     });
     this.place(children);
+    for (const element of this.unfilled) {
+      if (element.isConnected) continue;
+      this.unfilled.delete(element);
+      this.filler?.unobserve(element);
+    }
+    this.mark();
   }
 
   /** Makes `children` the children of the page's text, without moving those that are among them already. */
@@ -291,19 +482,80 @@ export class Editor {
     const element = document.createElement("div");
     element.className = "ln";
     element.dataset.kind = line.kind;
-    if (line.kind === "ink") {
-      element.dataset.ink = line.text;
+    if (line.text) element.textContent = line.text;
+    else element.append(document.createElement("br"));
+    return element;
+  }
+
+  /**
+   * The element of the drawing `id`: the one that the page showed it in before, if any, with only the strokes that
+   * changed drawn again. Redrawing whole drawings would update their part of an e-paper screen for nothing.
+   */
+  private drawing(id: string, before: Map<string, HTMLElement>): HTMLElement {
+    let element = before.get(id);
+    before.delete(id);
+    if (element) {
+      element.classList.remove("armed");
+    } else {
+      element = document.createElement("div");
+      element.className = "ln";
+      element.dataset.kind = "ink";
+      element.dataset.ink = id;
       element.tabIndex = 0;
       element.setAttribute("role", "img");
       element.setAttribute("aria-label", say("Drawing"));
-      const ink = this.page.inks[line.text];
-      if (ink) element.append(picture(ink));
-    } else if (line.text) {
-      element.textContent = line.text;
-    } else {
-      element.append(document.createElement("br"));
     }
+    const ink = this.page.inks[id];
+    const svg = element.querySelector<SVGSVGElement>(":scope > svg");
+    if (!ink) {
+      svg?.remove();
+    } else if (!svg) {
+      element.prepend(sheet(ink));
+      this.later(element);
+    } else if (this.unfilled.has(element)) {
+      resize(svg, ink);
+    } else {
+      redraw(svg, ink);
+    }
+    this.drawings.set(id, element);
     return element;
+  }
+
+  /**
+   * Leaves a drawing's strokes for when it comes within half a screen of the view, as most of a long page is out of
+   * sight.
+   */
+  private later(element: HTMLElement): void {
+    this.unfilled.add(element);
+    this.filler ??= new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.target instanceof HTMLElement) this.fill(entry.target);
+        }
+      },
+      { root: this.scroller ?? null, rootMargin: "50% 0px" },
+    );
+    this.filler.observe(element);
+    // The drawings in sight get their strokes before the first frame that shows them, and those near it soon after.
+    // Every position is read before any drawing changes, so the page is laid out once.
+    this.filling ||= requestAnimationFrame(() => {
+      this.filling = 0;
+      const view = (this.scroller ?? document.documentElement).getBoundingClientRect();
+      const seen = [...this.unfilled].filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.bottom >= view.top && box.top <= view.bottom;
+      });
+      for (const element of seen) this.fill(element);
+    });
+  }
+
+  /** Draws the strokes of a drawing that the page left for later. */
+  private fill(element: HTMLElement): void {
+    if (!this.unfilled.delete(element)) return;
+    this.filler?.unobserve(element);
+    const ink = this.page.inks[element.dataset.ink ?? ""];
+    const svg = element.querySelector<SVGSVGElement>(":scope > svg");
+    if (ink && svg) redraw(svg, ink);
   }
 
   /** The line nodes as they stand in the page, which after native editing may differ from `elements`. */
@@ -367,12 +619,8 @@ export class Editor {
       const run = element.parentElement;
       if (run !== document.activeElement) run?.focus({ preventScroll: true });
       const text = element.firstChild instanceof Text ? element.firstChild : undefined;
-      const range = document.createRange();
-      if (text) range.setStart(text, Math.min(place.at, text.length));
-      else range.setStart(element, 0);
-      range.collapse(true);
-      selection?.removeAllRanges();
-      selection?.addRange(range);
+      if (text) selection?.collapse(text, Math.min(place.at, text.length));
+      else selection?.collapse(element, 0);
     }
     if (reveal) element.scrollIntoView({ block: "nearest" });
   }
@@ -407,7 +655,7 @@ export class Editor {
     this.hooks.changed(false);
   }
 
-  private step(from: Moment[], to: Moment[]): void {
+  private step(from: Moment[], to: Moment[], focus = true): void {
     const moment = from.pop();
     if (!moment) return;
     const here = this.now();
@@ -416,7 +664,8 @@ export class Editor {
     this.render();
     // A pencil gesture is remembered without a caret, and the keys need one to step again.
     const caret = moment.caret ?? here.caret;
-    if (caret) this.put({ line: Math.min(caret.line, this.page.lines.length - 1), at: caret.at });
+    if (focus && caret)
+      this.put({ line: Math.min(caret.line, this.page.lines.length - 1), at: caret.at });
     // The notebook drops a drawing together with its line, so a step that brings one back sends the strokes too.
     this.hooks.changed(true);
   }
@@ -623,6 +872,12 @@ export class Editor {
       else this.step(this.past, this.future);
     } else if (command || event.altKey) {
       return;
+    } else if (
+      (event.key === "Backspace" || event.key === "Delete") &&
+      this.chosen?.id === lines[line]?.text
+    ) {
+      event.preventDefault();
+      this.discard();
     } else if (event.key === "Backspace" || event.key === "Delete") {
       event.preventDefault();
       const left = lines.toSpliced(line, 1);
@@ -655,7 +910,8 @@ export class Editor {
     const pencil = [...event.changedTouches].some(
       (touch) => "touchType" in touch && touch.touchType === "stylus",
     );
-    if ((pencil || this.stroke) && event.cancelable) event.preventDefault();
+    if ((pencil || this.gesture || this.marks?.holds(event.target)) && event.cancelable)
+      event.preventDefault();
   }
 
   /**
@@ -676,37 +932,54 @@ export class Editor {
       : undefined;
   }
 
-  /** Draws with a pencil, or erases with its eraser end. Fingers keep scrolling the page. */
+  /**
+   * Draws with a pencil, erases with its eraser end or the eraser, or chooses strokes with the lasso. Fingers keep
+   * scrolling the page.
+   */
   private pencil(down: PointerEvent): void {
     const surface = this.surface(down.target);
     if (!surface || down.pointerType !== "pen" || !this.editable) return;
-    if (surface === this.rest && erases(down)) return;
+    if (this.marks?.holds(down.target)) return;
+    const erasing = erases(down) || this.doing === "eraser";
+    const lasso = this.doing === "lasso" && !erasing;
+    if (surface === this.rest && (erasing || lasso)) return;
     down.preventDefault();
-    if (this.stroke) return;
+    if (this.gesture) return;
+    this.unchoose();
     const before = this.now();
     const line = surface === this.rest ? this.begin() : this.lineOf(surface);
     const element = this.lineAt(line);
     const id = this.page.lines[line]?.text;
     const ink = id ? this.page.inks[id] : undefined;
     if (!element || !id || !ink) return;
+    this.fill(element);
     let over = false;
-    const cancel = capture(down, element, ink, (drawn) => {
-      over = true;
-      this.stroke = undefined;
-      this.lifted(id, ink, drawn, before);
-    });
-    if (!over) this.stroke = { id, cancel };
+    const cancel = lasso
+      ? loop(down, element, ink, (strokes) => {
+          over = true;
+          this.gesture = undefined;
+          const { held } = this;
+          this.held = undefined;
+          if (held) this.show(held, true);
+          this.choose(id, strokes);
+        })
+      : capture(down, element, ink, erasing ? undefined : this.nib, (drawn) => {
+          over = true;
+          this.gesture = undefined;
+          this.lifted(id, ink, drawn, before);
+        });
+    if (!over) this.gesture = { id, cancel };
   }
 
   /** Drawing a page again removes the element under the pencil, so the gesture ends there and leaves nothing. */
   private abandon(): void {
-    const { stroke } = this;
-    if (!stroke) return;
-    this.stroke = undefined;
+    const { gesture } = this;
+    if (!gesture) return;
+    this.gesture = undefined;
     this.held = undefined;
-    stroke.cancel();
-    if (this.page.inks[stroke.id]?.strokes.length !== 0) return;
-    const lines = this.page.lines.filter((line) => line.kind !== "ink" || line.text !== stroke.id);
+    gesture.cancel();
+    if (this.page.inks[gesture.id]?.strokes.length !== 0) return;
+    const lines = this.page.lines.filter((line) => line.kind !== "ink" || line.text !== gesture.id);
     this.page = { lines: lines.length ? lines : [BLANK], inks: this.page.inks };
   }
 
@@ -750,7 +1023,11 @@ export class Editor {
     const line = this.page.lines.findIndex((other) => other.kind === "ink" && other.text === id);
     if (ink?.strokes.length) {
       this.page = { lines: this.page.lines, inks: { ...this.page.inks, [id]: ink } };
-      this.lineAt(line)?.replaceChildren(picture(ink));
+      const element = this.lineAt(line);
+      if (element) this.fill(element);
+      const svg = element?.querySelector<SVGSVGElement>(":scope > svg");
+      if (svg) redraw(svg, ink);
+      this.mark();
     } else {
       const lines = this.page.lines.toSpliced(line, 1);
       const caret = this.typing();
@@ -758,8 +1035,76 @@ export class Editor {
       this.render();
       if (caret) this.put({ line: caret.line - (caret.line > line ? 1 : 0), at: caret.at }, false);
     }
-    if (alike(this.page, before.page)) return;
+    if (unchanged(before.page, this.page, id)) return;
     this.remember(before);
     this.hooks.changed(true);
+  }
+
+  /** Chooses the strokes that the lasso surrounded. The drawing takes the focus, for its keys to act on them. */
+  private choose(id: string, strokes: readonly number[]): void {
+    this.chosen = strokes.length ? { id, strokes: new Set(strokes) } : undefined;
+    this.mark();
+    if (!this.chosen) return;
+    const line = this.page.lines.findIndex((other) => other.kind === "ink" && other.text === id);
+    getSelection()?.removeAllRanges();
+    this.lineAt(line)?.focus({ preventScroll: true });
+  }
+
+  /** Frames the strokes that the lasso chose, as they are in the drawing now. */
+  private mark(): void {
+    this.marks?.clear();
+    this.marks = undefined;
+    const { chosen } = this;
+    if (!chosen) return;
+    const line = this.page.lines.findIndex(
+      (other) => other.kind === "ink" && other.text === chosen.id,
+    );
+    const element = this.lineAt(line);
+    const ink = this.page.inks[chosen.id];
+    const strokes = new Set(
+      ink?.strokes.filter((stroke) => chosen.strokes.has(stroke.id)).map((stroke) => stroke.id),
+    );
+    if (!element || !ink || !strokes.size) {
+      this.chosen = undefined;
+      return;
+    }
+    this.chosen = { id: chosen.id, strokes };
+    this.fill(element);
+    this.marks = new Chosen(element, ink, strokes, {
+      moved: (dx, dy) => this.shift(dx, dy),
+      removed: () => this.discard(),
+    });
+  }
+
+  /** Moves the chosen strokes, as far as the drawing's sides and top allow. The drawing grows downward to fit. */
+  private shift(dx: number, dy: number): void {
+    const { chosen } = this;
+    const ink = chosen && this.page.inks[chosen.id];
+    if (!chosen || !ink) return;
+    const bounds = boundsOf(ink.strokes.filter((stroke) => chosen.strokes.has(stroke.id)));
+    if (!bounds) return;
+    const x = Math.min(Math.max(dx, Math.min(0, -bounds.left)), Math.max(0, WIDE - bounds.right));
+    const y = Math.max(dy, Math.min(0, -bounds.top));
+    const kept: number[] = [];
+    const strokes = ink.strokes.map((stroke) => {
+      if (!chosen.strokes.has(stroke.id)) return stroke;
+      const moved = shifted(stroke, x, y, strokeId());
+      kept.push(moved.id);
+      return moved;
+    });
+    this.edit(chosen.id, strokes, kept);
+  }
+
+  /** Keeps what the lasso did to the strokes of the drawing `id`, with `kept` chosen afterward. */
+  private edit(id: string, strokes: readonly Stroke[], kept: readonly number[]): void {
+    const ink = this.page.inks[id];
+    if (!ink) return;
+    const before = this.now();
+    this.chosen = kept.length ? { id, strokes: new Set(kept) } : undefined;
+    const height = Math.max(
+      ink.height,
+      tall(lowest({ height: ink.height, strokes: [...strokes] })),
+    );
+    this.drew(id, { height, strokes: [...strokes] }, before);
   }
 }

@@ -256,6 +256,8 @@
     <string name="on">开</string>
     <string name="off">关</string>
     <string name="epaper_found">已在此 %1$s 上开启</string>
+    <string name="boox_fast_pen">快速笔</string>
+    <string name="boox_fast_pen_description">在“我的笔记”中，BOOX 屏幕会在你书写时直接绘制笔画。实验性功能。</string>
     <string name="boox_notifications">要在 BOOX 上收到通知，请在“应用优化”中允许 Kodosi 在后台保持活动，并关闭“应用冻结”。</string>
     <string name="refresh_screen">刷新屏幕</string>
     <string name="smaller">较小</string>

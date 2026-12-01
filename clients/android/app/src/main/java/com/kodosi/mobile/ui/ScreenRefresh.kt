@@ -1,5 +1,6 @@
 package com.kodosi.mobile.ui
 
+import android.annotation.SuppressLint
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,7 +16,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import com.kodosi.mobile.EpaperMaker
+import com.kodosi.mobile.reachOnyx
 import java.lang.reflect.Method
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,20 +57,28 @@ fun ScreenRefresh(content: @Composable () -> Unit) {
 }
 
 // BOOX firmware adds View.refreshScreen(left, top, right, bottom, mode) for its own apps, which KOReader and Readest
-// call as well; mode 34 asks for a full update of all 16 grays. Without it, a black and then a white screen drives
-// every pixel through both ends, as Mihon does.
+// call as well. Without it, a black and then a white screen drives every pixel through both ends, as Mihon does.
 private object OnyxScreen {
+    /** The full update of all 16 grays as KOReader and Readest ask for it, where the firmware does not name it. */
     private const val FULL_GRAYS = 34
 
     private val refreshScreen: Method? by lazy {
-        if (EpaperMaker.device != EpaperMaker.BOOX) return@lazy null
+        if (!reachOnyx()) return@lazy null
         val place = Int::class.javaPrimitiveType
         runCatching { View::class.java.getMethod("refreshScreen", place, place, place, place, place) }.getOrNull()
     }
 
+    private val fullGrays: Int by lazy { namedMode("UI_GC_MODE") ?: FULL_GRAYS }
+
+    // BOOX's framework names the number of each update mode, which can differ between firmware, and its own SDK
+    // reads them from there.
+    @SuppressLint("PrivateApi")
+    private fun namedMode(name: String): Int? =
+        runCatching { Class.forName("android.onyx.ViewUpdateHelper").getField(name).getInt(null) }.getOrNull()
+
     fun refresh(view: View): Boolean {
         val method = refreshScreen ?: return false
-        return runCatching { method.invoke(view, 0, 0, view.width, view.height, FULL_GRAYS) }.isSuccess
+        return runCatching { method.invoke(view, 0, 0, view.width, view.height, fullGrays) }.isSuccess
     }
 }
 
