@@ -26,17 +26,83 @@ EVERY_CHECK = ("justfile", "scripts/worktree.py", ".github/workflows/")
 
 # Every app draws these icons and sets initials in this font.
 SHARED_CLIENT_FILES = ("clients/icons/**", "clients/fonts/**")
+# The Mac and the iPhone app draw terminals with this Swift package and its Ghostty library, and lint
+# their Swift with these settings. The Mac check also runs the package's tests.
+APPLE_FILES = (
+    "terminal/ghostty/Package.swift",
+    "terminal/ghostty/Sources/**",
+    "terminal/ghostty/Vendor/GhosttyKit.xcframework/**",
+    "clients/.swiftlint.yml",
+    "clients/.swiftformat",
+)
+# The builds of the apps run these scripts.
+RUNTIME_LIBRARY = "scripts/build-runtime-library.py"
+VIEWS = "scripts/build-views.py"
+# Each desktop app bundles these programs next to the kodosi program.
+DESKTOP_PROGRAMS = ("AgentBrowser.lock", "scripts/build-agent-browser.py", "screen/build/**")
 
 # Recipe, the files it covers, and the system that can run it (None: each system).
 APP_CHECKS: list[tuple[str, list[str], str | None]] = [
-    ("mac-check", ["clients/macos/**", "clients/apple/**", *SHARED_CLIENT_FILES], "Darwin"),
-    ("ios-check", ["clients/ios/**", "clients/apple/**", *SHARED_CLIENT_FILES], "Darwin"),
-    ("android-check", ["clients/android/**", *SHARED_CLIENT_FILES], None),
-    ("linux-check", ["clients/qt/**", *SHARED_CLIENT_FILES], "Linux"),
-    ("windows-check", ["clients/qt/**", *SHARED_CLIENT_FILES], "Windows"),
+    (
+        "mac-check",
+        [
+            "clients/macos/**",
+            "clients/apple/**",
+            *APPLE_FILES,
+            "terminal/ghostty/Tests/**",
+            RUNTIME_LIBRARY,
+            VIEWS,
+            *DESKTOP_PROGRAMS,
+            *SHARED_CLIENT_FILES,
+        ],
+        "Darwin",
+    ),
+    (
+        "ios-check",
+        ["clients/ios/**", "clients/apple/**", *APPLE_FILES, RUNTIME_LIBRARY, VIEWS, *SHARED_CLIENT_FILES],
+        "Darwin",
+    ),
+    (
+        "android-check",
+        ["clients/android/**", "terminal/ghostty/Vendor/GhosttyVt/android-arm64/**", VIEWS, *SHARED_CLIENT_FILES],
+        None,
+    ),
+    (
+        "linux-check",
+        [
+            "clients/qt/**",
+            "terminal/ghostty/Vendor/GhosttyVt/linux-x86_64/**",
+            RUNTIME_LIBRARY,
+            VIEWS,
+            *DESKTOP_PROGRAMS,
+            *SHARED_CLIENT_FILES,
+        ],
+        "Linux",
+    ),
+    (
+        "windows-check",
+        [
+            "clients/qt/**",
+            "terminal/ghostty/Vendor/GhosttyVt/windows-*/**",
+            "terminal/conpty/**",
+            "scripts/windows-env.sh",
+            RUNTIME_LIBRARY,
+            VIEWS,
+            *DESKTOP_PROGRAMS,
+            *SHARED_CLIENT_FILES,
+        ],
+        "Windows",
+    ),
+    ("windows-rust-lint", ["scripts/windows-cross.Dockerfile"], None),
     (
         "scripts-test",
-        ["scripts/generate-update-site.py", "scripts/generate-engine-feed.py", "scripts/check.py", "scripts/tests/**"],
+        [
+            "scripts/generate-update-site.py",
+            "scripts/appinstaller-worker.js",
+            "scripts/generate-engine-feed.py",
+            "scripts/check.py",
+            "scripts/tests/**",
+        ],
         None,
     ),
 ]
