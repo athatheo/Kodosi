@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 127;
+pub const VERSION: u32 = 129;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
@@ -289,10 +289,14 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
+    /// Another device of the person asks what this computer's sessions show. With the version that
+    /// it has, this computer answers only when that changed, or after a while with no details.
     #[serde(rename = "session.details")]
     ListSessionDetails {
         #[serde(rename = "requestId")]
         request_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<u64>,
     },
     #[serde(rename = "session.suggestBranch")]
     SuggestBranch {
@@ -457,6 +461,8 @@ pub enum Command {
         #[serde(rename = "sessionId")]
         session_id: String,
     },
+    /// What an app shows: the sessions on its screen, whether the person works in it, and whether its
+    /// window is on the screen, where its lists show what the sessions of other computers do.
     #[serde(rename = "session.visible")]
     Visible {
         #[serde(rename = "requestId")]
@@ -464,6 +470,8 @@ pub enum Command {
         #[serde(rename = "sessionIds")]
         session_ids: Vec<String>,
         watching: bool,
+        #[serde(rename = "onScreen")]
+        on_screen: bool,
     },
     /// Each app sends it on each change of how its person uses the device.
     #[serde(rename = "app.presence")]
@@ -1533,6 +1541,8 @@ pub enum EventBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         details: Option<Vec<SessionDetail>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        details_version: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
     },
     #[serde(rename = "session.show")]
@@ -2021,7 +2031,7 @@ pub struct FolderList {
 
 /// What a computer tells about one of its sessions: its folder, and what it shows under its name
 /// with the program that gave that.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionDetail {
     pub session_id: String,
@@ -2789,7 +2799,7 @@ impl Command {
             | Self::FriendInvite { request_id }
             | Self::ListSessions { request_id }
             | Self::RestoreSessions { request_id }
-            | Self::ListSessionDetails { request_id }
+            | Self::ListSessionDetails { request_id, .. }
             | Self::SuggestBranch { request_id }
             | Self::CreateSession { request_id, .. }
             | Self::RenameSession { request_id, .. }
@@ -3864,7 +3874,7 @@ pub(crate) mod tests {
             json!({"type":"session.rename","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"name":"Renamed"}),
             json!({"type":"session.openRemote","requestId":ID,"sessionId":ID}),
             json!({"type":"session.disconnect","requestId":ID,"sessionId":ID}),
-            json!({"type":"session.visible","requestId":ID,"sessionIds":[ID],"watching":true}),
+            json!({"type":"session.visible","requestId":ID,"sessionIds":[ID],"watching":true,"onScreen":true}),
             json!({"type":"app.presence","requestId":ID,"state":"here"}),
             json!({"type":"app.lifecycle","requestId":ID,"state":"background"}),
             json!({"type":"app.network","requestId":ID}),

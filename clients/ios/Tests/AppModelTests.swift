@@ -97,6 +97,14 @@ struct AppModelTests {
         #expect(sent.all("app.presence").compactMap { $0["state"] as? String } == ["kodosi", "away", "away", "kodosi"])
     }
 
+    @Test func `each runtime connection hears that the phone is on the screen, and nothing goes before it is ready`() throws {
+        let ready: [String: Any] = ["protocolVersion": RuntimeHandle.expectedProtocolVersion, "awaySeconds": 180]
+        model.sceneChanged(to: .active)
+        try deliver("system.ready", ready)
+        try deliver("system.ready", ready)
+        #expect(sent.all("session.visible").map { $0["onScreen"] as? Bool } == [true, true])
+    }
+
     private func session(id: String) -> [String: Any] {
         [
             "id": id, "incarnationId": "\(id)-1", "kind": "remote", "program": "claude",

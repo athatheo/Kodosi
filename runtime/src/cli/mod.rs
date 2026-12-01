@@ -829,7 +829,7 @@ async fn dispatch(args: Arguments) -> Result<u8> {
             request(
                 &mut client,
                 &mut context,
-                json!({"type":"session.visible","sessionIds":[session],"watching":true}),
+                json!({"type":"session.visible","sessionIds":[session],"watching":true,"onScreen":false}),
                 false,
             )
             .await?;

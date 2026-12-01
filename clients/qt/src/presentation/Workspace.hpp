@@ -17,6 +17,7 @@
 #include <QUrl>
 
 #include <optional>
+#include <tuple>
 
 namespace kodosi {
 class CanvasModel;
@@ -84,7 +85,7 @@ private:
     DesktopSettings& m_settings;
     QPointer<CanvasModel> m_canvas;
     QHash<QString, Pending> m_pending;
-    std::optional<std::pair<QStringList, bool>> m_reportedVisible;
+    std::optional<std::tuple<QStringList, bool, bool>> m_reportedVisible;
     QString m_terminalLook;
     QString m_reportedLook;
     bool m_hostReady = false;

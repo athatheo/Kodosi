@@ -195,6 +195,7 @@ private slots:
         QCOMPARE(f.commands.values.last().value(QStringLiteral("type")).toString(), QStringLiteral("session.visible"));
         QCOMPARE(visible(), QJsonArray { test::id(2) });
         QCOMPARE(f.commands.values.last().value(QStringLiteral("watching")), QJsonValue(false));
+        QCOMPARE(f.commands.values.last().value(QStringLiteral("onScreen")), QJsonValue(false));
         f.sessions.setVisible(test::id(1), true);
         f.sessions.setVisible(test::id(1), true);
         QCOMPARE(visible(), (QJsonArray { test::id(1), test::id(2) }));

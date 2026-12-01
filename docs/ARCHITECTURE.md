@@ -100,9 +100,9 @@ Terminal traffic has priority over canvas traffic: terminal output is scheduled 
 document and browser frames, and while someone is actively typing, canvas frames are throttled to
 a small slice of the link.
 
-Apps tell their host which sessions are currently visible on screen. Remote channels stay open
-only while a client is viewing the session or sending work to it; hidden sessions keep their
-last frame while receiving status and alerts through the backend.
+Apps tell their host which sessions are currently visible on screen, and whether their window is on
+the screen. Remote channels stay open only while a client is viewing the session or sending work to
+it; hidden sessions keep their last frame while receiving status and alerts through the backend.
 
 ### Sizing, input, and appearance
 
@@ -153,10 +153,13 @@ A device can open an end-to-end encrypted channel to the host of another compute
 same user. It works like a view's channel but reaches the host itself, which serves launcher
 queries on it (listing available agents and folders, and starting new sessions) and power calls
 (putting that computer to sleep, its stay-awake setting, and the wake calls below). The host
-treats it like another client and accepts calls only from the user's own approved devices. A device
-also asks it for the folder of each of its sessions and what each shows under its name, so that it
-lists the user's sessions there in their folders and with their agents' summaries before opening
-them, and asks again while an agent there works, since agents change their summaries as they go.
+treats it like another client and accepts calls only from the user's own approved devices. While an
+app of a device is on the screen, the device also keeps one request open to the host for the folder
+of each of its sessions and what each shows under its name, so that it lists the user's sessions
+there in their folders and with their agents' summaries before opening them. The request names the
+version that the device has, and the host answers when its sessions show something else, so a
+summary arrives as the agent changes it, and nothing travels while no app is on the screen. A
+session list that the CLI or Dosi reads asks each host once.
 
 ### Waking a computer
 

@@ -85,13 +85,17 @@ impl Runtime {
             Command::Visible {
                 session_ids,
                 watching,
+                on_screen,
                 ..
             } => {
                 self.see(
                     consumer,
-                    lifetime,
-                    session_ids.iter().cloned().collect(),
-                    *watching,
+                    super::Shown {
+                        lifetime,
+                        ids: session_ids.iter().cloned().collect(),
+                        watching: *watching,
+                        on_screen: *on_screen,
+                    },
                 );
                 self.result(command);
                 Ok(())
@@ -141,6 +145,7 @@ impl Runtime {
         match command {
             Command::ListSessions { .. } => {
                 self.publish_asked_catalog();
+                self.refresh_details();
                 if self.scope.user.is_some() {
                     self.job_capacity()?;
                     self.network_command(command.clone());
@@ -157,9 +162,14 @@ impl Runtime {
             }
             #[cfg(not(feature = "host"))]
             Command::RestoreSessions { .. } => self.result(command),
-            Command::ListSessionDetails { .. } => {
+            Command::ListSessionDetails { after, .. } => {
+                let details = self.session_details();
+                let version = self.note_details(&details);
                 let mut value = super::answer(command, Ok(()));
-                value["details"] = json!(self.session_details());
+                value["detailsVersion"] = json!(version);
+                if *after != Some(version) {
+                    value["details"] = json!(details);
+                }
                 self.emit(value);
             }
             Command::SuggestBranch { .. } => {
