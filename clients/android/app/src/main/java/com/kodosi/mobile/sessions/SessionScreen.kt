@@ -151,7 +151,7 @@ fun SessionScreen(
     BackHandler(selected) { view?.endSelection() }
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val chatting = session?.shownFace == SessionFace.CHAT
-    val chatShown = chatting && session?.isConnected == true
+    val chatShown = chatting && session.isConnected
     val news by model.canvas.news.collectAsStateWithLifecycle()
     var composing by rememberSaveable(sessionId) { mutableStateOf(false) }
     val draft = rememberSaveable(sessionId, saver = TextFieldState.Saver) { TextFieldState() }
@@ -254,7 +254,7 @@ fun SessionScreen(
                 CanvasNotice(terminal, key, open = { canvas(key) }, dismiss = { model.canvas.saw(terminal) })
             }
         }
-        if (chatShown && session != null) {
+        if (chatShown) {
             SessionChatView(model, session, terminal, canvas, Modifier.weight(1f).fillMaxWidth())
         } else {
             Box(
