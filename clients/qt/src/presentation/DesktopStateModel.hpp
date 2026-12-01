@@ -83,6 +83,7 @@ public:
     Q_INVOKABLE void bringToFront(const QString& activationToken = {});
     void askForAttention();
     Q_INVOKABLE bool selectSession(const QString& id);
+    Q_INVOKABLE void selectAdjacentSession(int offset);
     bool stageSession(const QString& id, bool revealStage = true);
     bool unstageSession(const QString& id);
     // The session is on the stage, a place is free, or a session out of sight can make room.

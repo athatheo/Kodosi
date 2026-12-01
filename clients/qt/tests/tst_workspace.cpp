@@ -229,6 +229,18 @@ private slots:
         QCOMPARE(last.value(QStringLiteral("type")).toString(), QStringLiteral("session.disconnect"));
         QCOMPARE(last.value(QStringLiteral("sessionId")).toString(), test::id(7));
     }
+    void thePreviousAndNextKeysGoRoundTheSessionsOnTheStage()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        f.workspace.apply(test::snapshot({ test::session(1), test::session(2) }), 1);
+        QVERIFY(f.workspace.sessionActions().activate(test::id(1)));
+        QVERIFY(f.workspace.sessionActions().activate(test::id(2)));
+        f.desktop.selectAdjacentSession(1);
+        QCOMPARE(f.desktop.selectedSessionId(), test::id(1));
+        f.desktop.selectAdjacentSession(-1);
+        QCOMPARE(f.desktop.selectedSessionId(), test::id(2));
+    }
     void accountChangeClearsViewsAndPending()
     {
         Fixture f;

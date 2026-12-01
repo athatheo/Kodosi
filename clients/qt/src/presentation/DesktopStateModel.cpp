@@ -215,6 +215,13 @@ bool DesktopStateModel::selectSession(const QString& id)
     clearError();
     return true;
 }
+void DesktopStateModel::selectAdjacentSession(int offset)
+{
+    auto action = act(QLatin1StringView("step"));
+    action.insert(QStringLiteral("offset"), offset);
+    step(action);
+    clearError();
+}
 void DesktopStateModel::openCanvas(const QString& id, const QString& section)
 {
     if (!selectSession(id))

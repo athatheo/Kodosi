@@ -108,12 +108,9 @@ ApplicationWindow {
         if (staged.length > 0)
             Models.SessionActions.activate(staged[number === 9 ? staged.length - 1 : Math.min(number, staged.length) - 1]);
     }
-    function openAdjacentTerminal(offset: int): void {
-        const staged = Models.DesktopState.stagedSessionIds;
-        if (staged.length === 0)
-            return;
-        const index = Math.max(0, staged.indexOf(Models.DesktopState.selectedSessionId));
-        Models.SessionActions.activate(staged[(index + offset + staged.length) % staged.length]);
+    function selectAdjacentSession(offset: int): void {
+        Models.DesktopState.selectAdjacentSession(offset);
+        (stageLoader.item as SessionStage)?.scheduleTerminalFocus();
     }
 
     color: KodosiTheme.ground
@@ -540,13 +537,13 @@ ApplicationWindow {
         enabled: !window.modalOpen && Models.DesktopState.activeView === Models.DesktopState.Sessions
         sequences: Models.Shortcuts.keys.previousTerminal
 
-        onActivated: window.openAdjacentTerminal(-1)
+        onActivated: window.selectAdjacentSession(-1)
     }
     Shortcut {
         enabled: !window.modalOpen && Models.DesktopState.activeView === Models.DesktopState.Sessions
         sequences: Models.Shortcuts.keys.nextTerminal
 
-        onActivated: window.openAdjacentTerminal(1)
+        onActivated: window.selectAdjacentSession(1)
     }
     Instantiator {
         model: ["left", "right", "up", "down"]
