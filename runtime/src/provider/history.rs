@@ -1,6 +1,10 @@
 use std::{fs, path::Path, time::SystemTime};
 
-use super::{ConversationListPage, ConversationRef, Provider, storage};
+use super::{
+    ConversationListPage, ConversationRef, Provider,
+    page::{self, Page},
+    storage,
+};
 
 pub(super) fn discover(
     state_root: &Path,
@@ -17,47 +21,16 @@ pub(super) fn discover(
     }
 }
 
-fn empty() -> ConversationListPage {
-    ConversationListPage {
-        items: vec![],
-        next_cursor: None,
-        has_more: false,
-    }
-}
-
-fn cursor_id<'a>(cursor: Option<&'a str>, prefix: &str) -> Result<Option<&'a str>, String> {
-    cursor
-        .map(|cursor| {
-            let id = cursor
-                .strip_prefix(prefix)
-                .ok_or("Invalid history cursor")?;
-            if prefix == "all-copilot:" {
-                if id.is_empty() || id.len() > 116 || id.chars().any(char::is_control) {
-                    return Err("Invalid history cursor".into());
-                }
-            } else {
-                storage::conversation_id(id)?;
-            }
-            Ok(id)
-        })
-        .transpose()
-}
-
 fn copilot(
     state_root: &Path,
     cursor: Option<&str>,
     limit: usize,
     budget: usize,
 ) -> Result<ConversationListPage, String> {
-    if !state_root
-        .join("session-store.db")
-        .try_exists()
-        .map_err(|error| error.to_string())?
-    {
-        return Ok(empty());
-    }
-    let connection = storage::copilot_database(state_root)?;
-    let cursor = cursor_id(cursor, "all-copilot:")?;
+    let Some(connection) = storage::copilot_index(state_root)? else {
+        return Ok(ConversationListPage::default());
+    };
+    let cursor = page::after(cursor, Provider::Copilot)?;
     let anchor = if let Some(id) = cursor {
         Some(
             connection
@@ -91,43 +64,30 @@ fn copilot(
             },
         )
         .map_err(|error| error.to_string())?;
-    let mut page = empty();
-    let mut response_bytes = 0_usize;
-    let mut last_id = None;
+    let mut page = Page::new(budget);
+    let mut more = false;
+    let mut last = None;
     for (consumed, row) in rows.enumerate() {
         if consumed == limit {
-            page.has_more = true;
+            more = true;
             break;
         }
         let item = row.map_err(|error| error.to_string())?;
-        let bytes = serde_json::to_vec(&item)
-            .map_err(|error| error.to_string())?
-            .len();
-        if response_bytes + bytes > budget {
-            if consumed == 0 {
-                return Err("Conversation metadata exceeds maxBytes".into());
-            }
-            page.has_more = true;
-            break;
-        }
         if storage::conversation_id(&item.native_conversation_id).is_err() {
-            if item.native_conversation_id.is_empty()
-                || item.native_conversation_id.len() > 116
-                || item.native_conversation_id.chars().any(char::is_control)
-            {
+            if !page::is_copilot_id(&item.native_conversation_id) {
                 return Err("Conversation index contains an invalid identifier".into());
             }
-            last_id = Some(item.native_conversation_id);
+            last = Some(item.native_conversation_id);
             continue;
         }
-        last_id = Some(item.native_conversation_id.clone());
-        response_bytes += bytes;
-        page.items.push(item);
+        let id = item.native_conversation_id.clone();
+        if !page.add(item)? {
+            more = true;
+            break;
+        }
+        last = Some(id);
     }
-    if page.has_more {
-        page.next_cursor = last_id.map(|id| format!("all-copilot:{id}"));
-    }
-    Ok(page)
+    Ok(page.end(Provider::Copilot, last.as_deref().filter(|_| more)))
 }
 
 fn claude(
@@ -139,7 +99,9 @@ fn claude(
     let root = storage::transcript_root(state_root, Provider::Claude);
     let projects = match fs::read_dir(&root) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(empty()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(ConversationListPage::default());
+        }
         Err(error) => return Err(error.to_string()),
     };
     let mut files = Vec::new();
@@ -186,13 +148,11 @@ fn claude(
                 metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH),
                 project_name.to_owned(),
                 id.to_owned(),
-                metadata.len(),
-                metadata.created().ok(),
             ));
         }
     }
     files.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.2.cmp(&right.2)));
-    let start = match cursor_id(cursor, "all-claude:")? {
+    let start = match page::after(cursor, Provider::Claude)? {
         None => 0,
         Some(id) => files
             .iter()
@@ -200,91 +160,24 @@ fn claude(
             .map(|index| index + 1)
             .ok_or("History changed; reload the list")?,
     };
-    let mut page = empty();
-    let mut response_bytes = 0_usize;
+    let mut page = Page::new(budget);
     let mut consumed = start;
-    for (modified, project, id, len, created) in files.iter().skip(start).take(128) {
-        if let Some(item) = claude_item(&root, project, id, *len, *created, *modified)? {
-            let bytes = serde_json::to_vec(&item)
-                .map_err(|error| error.to_string())?
-                .len();
-            if response_bytes + bytes > budget {
-                if consumed == start {
-                    return Err("Conversation metadata exceeds maxBytes".into());
-                }
-                break;
-            }
-            response_bytes += bytes;
-            page.items.push(item);
+    for (_, project, id) in files.iter().skip(start).take(128) {
+        let project = storage::open_directory(&root, project)?;
+        let mut file = storage::open_file(&project, &format!("{id}.jsonl"))?;
+        if let Some(item) = storage::claude_conversation(&mut file, id)
+            && !page.add(item)?
+        {
+            break;
         }
         consumed += 1;
-        if page.items.len() >= limit {
+        if page.len() >= limit {
             break;
         }
     }
-    page.has_more = consumed < files.len();
-    if page.has_more {
-        page.next_cursor = Some(format!("all-claude:{}", files[consumed - 1].2));
-    }
-    Ok(page)
-}
-
-fn claude_item(
-    root: &Path,
-    project: &str,
-    id: &str,
-    len: u64,
-    created: Option<SystemTime>,
-    modified: SystemTime,
-) -> Result<Option<ConversationRef>, String> {
-    let handle = storage::open_directory(root, project)?;
-    let mut file = storage::open_file(&handle, &format!("{id}.jsonl"))?;
-    let Some(directory) =
-        storage::claude_directory(&mut file, len.min(storage::MAX_IDENTITY_BYTES))
-            .ok()
-            .flatten()
-    else {
-        return Ok(None);
-    };
-    Ok(Some(ConversationRef {
-        provider: Provider::Claude,
-        native_conversation_id: id.to_owned(),
-        working_directory: directory.to_string_lossy().into_owned(),
-        title: preview_title(&mut file),
-        created_at: created.and_then(storage::timestamp),
-        updated_at: storage::timestamp(modified),
-    }))
-}
-
-pub(super) fn preview_title(file: &mut fs::File) -> Option<String> {
-    use std::io::{Read as _, Seek as _};
-    file.rewind().ok()?;
-    let mut bytes = Vec::new();
-    file.take(storage::MAX_IDENTITY_BYTES)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    bytes
-        .split(|byte| *byte == b'\n')
-        .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
-        .find_map(|value| {
-            let text = value
-                .get("customTitle")
-                .and_then(serde_json::Value::as_str)
-                .or_else(|| value.get("summary").and_then(serde_json::Value::as_str))
-                .or_else(|| {
-                    if value.get("type").and_then(serde_json::Value::as_str) == Some("user") {
-                        value
-                            .pointer("/message/content")
-                            .and_then(serde_json::Value::as_str)
-                    } else {
-                        None
-                    }
-                })?;
-            let title = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            if title.is_empty() {
-                None
-            } else {
-                Some(title.chars().take(160).collect())
-            }
-        })
+    let last = (consumed < files.len())
+        .then(|| consumed.checked_sub(1))
+        .flatten()
+        .map(|last| files[last].2.as_str());
+    Ok(page.end(Provider::Claude, last))
 }
