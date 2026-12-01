@@ -284,13 +284,18 @@ link in it opens the same item of the session's canvas, which the runtime also d
 come from anyone, so the runtime gives a client no more blocks, styles and characters than it can
 draw at once, and the words after them as plain words.
 
-People write to people, so the runtime reads a person's words, in a project's chat as in a
-session's chat and in Dosi, as Markdown within lines only: strong, emphasis, code, struck words,
-links and web addresses, with each space and line as written. The signs of a heading, a list, a
-quote, a table, a block of code or HTML stay words, and the words lead to no file. The runtime also
-finds the people and sessions that the words mention with `@`, by the rule with which the host
-delivers a project's message to the sessions that it mentions, so every client shows the same
-mentions. A client draws these runs as it draws an agent's blocks, with the same limits.
+People write to people, so the runtime reads a person's words, in a project's chat as in a session's
+chat and in Dosi, one line at a time, as Markdown within that line: strong, emphasis, code, struck
+words, links to web and mail addresses, and bare web addresses, also those that start with `www.`.
+Nothing in one line joins the next, and every space, line break and character reference stays as
+written, as does a backslash at the end of a line. The signs of a heading, a list, a quote, a table,
+a block of code or HTML stay words, and the words lead to no file. The runtime also finds the people
+and sessions that the words mention with `@`, by the rule with which the host delivers a project's
+message to the sessions that it mentions: an `@` that starts a word, and the longest name after it
+that ends a word. Of two names that are as long, a client shows the mention on the one that it lists
+first, and every client lists people before sessions; the host delivers to the later of two
+sessions, as it always has. The place that the words come from bounds their length, so they read
+whole, with every link and mention. A client draws these runs as it draws an agent's blocks.
 
 Chat never reads the terminal screen or synthesizes keystrokes, so terminal UI changes in an agent
 don't break it. Every event field is optional, and agents without chat hooks still work normally in

@@ -6783,6 +6783,14 @@ fn a_message_names_the_terminal_whose_whole_name_follows_the_at_sign() {
         [2, 3]
     );
     assert_eq!(crate::names::named("@Build-fix is red", &terminals), [1]);
+    assert_eq!(
+        crate::names::named("@build", &[(1, "Build"), (2, "build")]),
+        [2]
+    );
+    assert_eq!(
+        crate::names::named("@a @b", &[(1, "a @b"), (2, "b")]),
+        [1, 2]
+    );
     for text in [
         "@Builder",
         "write to ana@Build",

@@ -62,55 +62,93 @@ fn random_below(count: usize) -> usize {
     usize::from_le_bytes(random) % count
 }
 
-/// The sessions that `text` mentions, by the rule of `mentions`.
+/// The sessions that `text` mentions, by the rule of `mentions`. Of two sessions whose names are as
+/// long, the host has always given the mention to the later one, so it reads them from the last.
 #[cfg(feature = "host")]
 pub(crate) fn named<T: Copy>(text: &str, sessions: &[(T, &str)]) -> Vec<T> {
-    let names: Vec<&str> = sessions.iter().map(|(_, name)| *name).collect();
+    let names: Vec<&str> = sessions.iter().rev().map(|(_, name)| *name).collect();
     mentions(text, &names)
         .into_iter()
-        .map(|(_, place)| sessions[place].0)
+        .map(|(_, place)| sessions[sessions.len() - 1 - place].0)
         .collect()
 }
 
-/// Where `text` mentions one of `names`: an `@` that starts a word, then the name in any case up to
-/// the end of a word, the longest name where several fit. Each mention is the bytes of its `@` and
-/// its name, with the place of the name in `names`. The host delivers a project's message to the
-/// sessions that it mentions, and every app draws the mentions that the runtime reads by this rule.
+/// Where `text` mentions one of `names`: each `@` that starts a word, then the name in any case up to
+/// the end of a word, the longest name where several fit, and the first of names that are as long.
+/// Each mention is the bytes of its `@` and its name, with the place of the name in `names`, and a
+/// name can hold the `@` of another mention. The host delivers a project's message to the sessions
+/// that it mentions, and every app draws the mentions that the runtime reads by this rule.
 pub(crate) fn mentions(text: &str, names: &[&str]) -> Vec<(Range<usize>, usize)> {
-    let mut found: Vec<(Range<usize>, usize)> = Vec::new();
+    let mut found = Vec::new();
+    if !text.contains('@') {
+        return found;
+    }
+    // The names in lower case sign by sign, in the order of words, so that the names that start as
+    // the words after an `@` do stand together, each name before the longer names that it starts.
+    let lowered: Vec<Vec<[char; 3]>> = names
+        .iter()
+        .map(|name| name.chars().map(lower).collect())
+        .collect();
+    let mut sorted: Vec<usize> = (0..names.len())
+        .filter(|place| !lowered[*place].is_empty())
+        .collect();
+    sorted.sort_by(|a, b| lowered[*a].cmp(&lowered[*b]).then(a.cmp(b)));
     for (index, _) in text.match_indices('@') {
-        let inside = found.last().is_some_and(|(last, _)| index < last.end);
-        if inside || text[..index].chars().next_back().is_some_and(in_a_word) {
+        if text[..index].chars().next_back().is_some_and(in_a_word) {
             continue;
         }
         let rest = &text[index + 1..];
-        let best = names
-            .iter()
-            .enumerate()
-            .filter(|(_, name)| !name.is_empty())
-            .filter_map(|(place, name)| {
-                let after = after_name(rest, name)?;
-                let ends = !after.chars().next().is_some_and(in_a_word);
-                ends.then_some((place, name.len(), rest.len() - after.len()))
-            })
-            .max_by_key(|(_, length, _)| *length);
-        if let Some((place, _, length)) = best {
+        let mut names_here = &sorted[..];
+        let mut best: Option<(usize, usize, usize)> = None;
+        for (depth, (at, sign)) in rest.char_indices().enumerate() {
+            let sign_lowered = lower(sign);
+            let before = |place: &usize| {
+                lowered[*place]
+                    .get(depth)
+                    .is_none_or(|own| *own < sign_lowered)
+            };
+            let up_to = |place: &usize| {
+                lowered[*place]
+                    .get(depth)
+                    .is_none_or(|own| *own <= sign_lowered)
+            };
+            names_here =
+                &names_here[names_here.partition_point(before)..names_here.partition_point(up_to)];
+            if names_here.is_empty() {
+                break;
+            }
+            let end = at + sign.len_utf8();
+            if rest[end..].chars().next().is_some_and(in_a_word) {
+                continue;
+            }
+            for &place in names_here
+                .iter()
+                .take_while(|place| lowered[**place].len() == depth + 1)
+            {
+                let longer = best.is_none_or(|(bytes, first, _)| {
+                    names[place].len() > bytes || (names[place].len() == bytes && place < first)
+                });
+                if longer {
+                    best = Some((names[place].len(), place, end));
+                }
+            }
+        }
+        if let Some((_, place, length)) = best {
             found.push((index..index + 1 + length, place));
         }
     }
     found
 }
 
-fn in_a_word(character: char) -> bool {
-    character.is_alphanumeric() || character == '_'
+/// A sign in lower case, which is at most three signs.
+fn lower(sign: char) -> [char; 3] {
+    let mut lower = ['\0'; 3];
+    for (slot, sign) in lower.iter_mut().zip(sign.to_lowercase()) {
+        *slot = sign;
+    }
+    lower
 }
 
-fn after_name<'text>(text: &'text str, name: &str) -> Option<&'text str> {
-    let mut rest = text.chars();
-    for expected in name.chars() {
-        if !rest.next()?.to_lowercase().eq(expected.to_lowercase()) {
-            return None;
-        }
-    }
-    Some(rest.as_str())
+fn in_a_word(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
 }
