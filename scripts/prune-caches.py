@@ -89,6 +89,9 @@ def pinned_cargo_tools(root: Path) -> set[str]:
             for line in justfile.read_text(encoding="utf-8").splitlines():
                 if pin := re.fullmatch(r'(cargo_\w+)_version := "(.+)"', line):
                     tools.add(f"{pin[1].replace('_', '-')}-{pin[2]}")
+                # A checkout from before the version folders runs its tools from one shared bin.
+                elif line.startswith("cargo_tools_bin := "):
+                    tools.add("bin")
     return tools
 
 
