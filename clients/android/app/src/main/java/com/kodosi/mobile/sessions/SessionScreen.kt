@@ -1,7 +1,6 @@
 package com.kodosi.mobile.sessions
 
 import android.content.res.Configuration
-import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -56,11 +55,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -174,12 +173,6 @@ fun SessionScreen(
         }
     }
     LaunchedEffect(session) { connection.refresh() }
-    val window = LocalView.current
-    val keepAwake = preferences.keepScreenOn
-    DisposableEffect(window, keepAwake) {
-        if (keepAwake) ScreenAwake.hold(window)
-        onDispose { if (keepAwake) ScreenAwake.release(window) }
-    }
     LifecycleResumeEffect(composing, view, chatShown) {
         connection.inputFocus(!composing && !chatShown)
         val terminal = view
@@ -203,7 +196,8 @@ fun SessionScreen(
     val typing = WindowInsets.isImeVisible
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val textSize = (if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 14f else 12f) + preferences.textSize
-    Column(Modifier.fillMaxSize().background(colors.surface).statusBarsPadding().imePadding()) {
+    val awake = if (preferences.keepScreenOn) Modifier.keepScreenOn() else Modifier
+    Column(Modifier.fillMaxSize().then(awake).background(colors.surface).statusBarsPadding().imePadding()) {
         if (!(typing && landscape) || chatShown) {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
@@ -454,21 +448,6 @@ fun SessionScreen(
             sharing = false
             addFriend()
         })
-    }
-}
-
-// Reference-counted because transitioning from one terminal to another overlaps their lifecycles.
-private object ScreenAwake {
-    private var holders = 0
-
-    fun hold(window: View) {
-        holders++
-        window.keepScreenOn = true
-    }
-
-    fun release(window: View) {
-        holders--
-        if (holders == 0) window.keepScreenOn = false
     }
 }
 
