@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QCache>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 
 namespace kodosi {
@@ -26,8 +28,14 @@ public:
         QString plain;
     };
     [[nodiscard]] static Lines lines(const QString& text, const QString& folder = {}, const QStringList& shown = {});
-    // A person's Markdown, where only https:// addresses become links.
-    Q_INVOKABLE [[nodiscard]] static QString text(const QString& text);
+    // The runs that the runtime reads from a person's words, which can mention the `names` with `@`:
+    // the words of each run (`text`), as rich text (`html`), and the place in `names` of the name that
+    // it mentions (`mention`), or -1. Runs next to each other that mention nobody are one. Each text
+    // is read once.
+    Q_INVOKABLE [[nodiscard]] QVariantList said(const QString& text, const QStringList& names);
+
+private:
+    QCache<QString, QVariantList> m_said { 1024 };
 };
 
 }

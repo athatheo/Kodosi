@@ -248,7 +248,6 @@ Item {
                         id: bubble
 
                         width: parent.width
-                        html: Models.Markdown.text(entry.row.text || "")
                         text: entry.row.text || ""
                         onLinkActivated: link => Prose.open(link)
                     }
