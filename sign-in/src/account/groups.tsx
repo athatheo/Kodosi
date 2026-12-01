@@ -1,7 +1,7 @@
 import {
   Check,
   ChevronRight,
-  Fingerprint,
+  FingerprintPattern,
   KeyRound,
   LifeBuoy,
   Monitor,
@@ -145,7 +145,7 @@ const LOOKS: Record<
     many: false,
   },
   "webauthn-passwordless": {
-    icon: <Fingerprint />,
+    icon: <FingerprintPattern />,
     tint: "copper",
     name: "passkey",
     add: "passkeyAdd",
