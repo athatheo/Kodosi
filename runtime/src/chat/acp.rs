@@ -34,6 +34,10 @@ const END: Duration = Duration::from_secs(5);
 const MOST_MESSAGE: usize = 8 * 1024 * 1024;
 const MOST_HEAD: usize = 16 * 1024;
 const MOST_BATCH: usize = 64;
+/// The bytes of one request of events to the host, under its limit of a request, and the base64 of
+/// one picture among them.
+const MOST_POSTED: usize = 6 * 1024 * 1024;
+const MOST_PICTURE: usize = 4 * 1024 * 1024;
 const MOST_WAITING: usize = 256;
 const MOST_TITLE: usize = 120;
 const NO_METHOD: i64 = -32601;
@@ -704,7 +708,7 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
         }
         (Some(method), None) => Heard {
             title: session_title(&params),
-            event: Some(json!({"k": "note", "t": now_ms(), "m": method, "p": params})),
+            event: Some(json!({"k": "note", "t": now_ms(), "m": method, "p": marked(params)})),
             ..Heard::default()
         },
         (None, Some(id)) => {
@@ -740,6 +744,28 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
         }
         (None, None) => Heard::default(),
     }
+}
+
+/// `value` with the bytes of each of its images under the key that the host keeps pictures by,
+/// and without those of an image too large for one request.
+fn marked(mut value: Value) -> Value {
+    fn mark(value: &mut Value) {
+        match value {
+            Value::Object(fields) => {
+                if fields.get("type").and_then(Value::as_str) == Some("image")
+                    && let Some(Value::String(data)) = fields.remove("data")
+                    && data.len() <= MOST_PICTURE
+                {
+                    fields.insert("picture".to_owned(), Value::String(data));
+                }
+                fields.values_mut().for_each(mark);
+            }
+            Value::Array(items) => items.iter_mut().for_each(mark),
+            _ => {}
+        }
+    }
+    mark(&mut value);
+    value
 }
 
 fn session_title(params: &Value) -> Option<String> {
@@ -790,11 +816,27 @@ async fn post(
     lost: CancellationToken,
 ) {
     let mut batch = 1u64;
-    while let Some(first) = waiting.recv().await {
+    let mut held = None;
+    loop {
+        let first = match held.take() {
+            Some(first) => first,
+            None => match waiting.recv().await {
+                Some(first) => first,
+                None => return,
+            },
+        };
+        let mut size = size_of(&first);
         let mut events = vec![first];
         while events.len() < MOST_BATCH {
             match waiting.try_recv() {
-                Ok(event) => events.push(event),
+                Ok(event) if size + size_of(&event) > MOST_POSTED => {
+                    held = Some(event);
+                    break;
+                }
+                Ok(event) => {
+                    size += size_of(&event);
+                    events.push(event);
+                }
                 Err(_) => break,
             }
         }
@@ -829,6 +871,10 @@ async fn post(
             ));
         }
     }
+}
+
+fn size_of(event: &Value) -> usize {
+    serde_json::to_vec(event).map_or(0, |bytes| bytes.len())
 }
 
 async fn poll(link: Arc<Link>, commands: mpsc::Sender<Value>, lost: CancellationToken) {

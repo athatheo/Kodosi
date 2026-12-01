@@ -19,6 +19,7 @@ use super::{
     },
     diff,
     mention::with_pictures,
+    pictures,
     state::{Chat, ends_of, start_of},
 };
 
@@ -381,6 +382,9 @@ impl Claude {
                 };
                 tool.ms = used.get("durationMs").and_then(Value::as_u64);
                 finish(&mut tool, text(used, "text"));
+                tool.pictures = list(used, "pictures")
+                    .map(|part| pictures::of(part).unwrap_or_default())
+                    .collect();
                 chat.push(
                     0,
                     ChatBody::Tool {
@@ -402,9 +406,7 @@ impl Claude {
         // words.
         let mut pictures = list(event, "content")
             .filter(|block| text(block, "type") == "image")
-            .map(|_| ChatPicture {
-                name: String::new(),
-            })
+            .map(|block| pictures::of(block).unwrap_or_default())
             .collect::<Vec<_>>();
         for block in list(event, "content") {
             match (door, text(block, "type")) {
@@ -768,9 +770,14 @@ impl Claude {
             .map(|part| text(part, "text"))
             .collect::<Vec<_>>()
             .join("\n");
+        let got = list(block, "content")
+            .filter(|part| text(part, "type") == "image")
+            .map(|part| pictures::of(part).unwrap_or_default())
+            .collect::<Vec<_>>();
         let stopped = self.turn.as_ref().is_some_and(|turn| turn.stopped);
         let works = self.works(id);
         chat.change_tool(&item, |tool| {
+            tool.pictures = got;
             if failed {
                 tool.state = match tool.state {
                     ToolState::Denied => ToolState::Denied,
@@ -1784,6 +1791,7 @@ fn described(name: &str, input: &Value, places: &Places) -> ChatTool {
         target: start_of(target, MOST_TARGET).to_owned(),
         detail,
         ms: None,
+        pictures: Vec::new(),
     }
 }
 

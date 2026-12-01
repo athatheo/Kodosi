@@ -30,18 +30,24 @@ public struct ChatFile: Decodable, Equatable, Sendable {
     public let name: String
 }
 
-/// A picture that came with a person's message, kept on the terminal's computer.
+/// A picture of the chat, which the session's computer keeps under a name from its content, so that
+/// a name never shows another picture.
 public struct ChatPicture: Decodable, Equatable, Sendable {
-    /// The name of its file there; empty for a picture that the agent's terminal took.
+    /// The name of its file there; empty for a picture whose bytes the chat never got.
     public let name: String
+    /// Its upright size in pixels; 0 while the chat does not know it.
+    public let width: Int
+    public let height: Int
 
     private enum Key: String, CodingKey {
-        case name
+        case name, width, height
     }
 
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: Key.self)
         name = try fields.decodeIfPresent(String.self, forKey: .name) ?? ""
+        width = try fields.decodeIfPresent(Int.self, forKey: .width) ?? 0
+        height = try fields.decodeIfPresent(Int.self, forKey: .height) ?? 0
     }
 }
 

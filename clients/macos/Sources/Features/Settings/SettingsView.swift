@@ -8,7 +8,7 @@ struct SettingsView: View {
     var body: some View {
         let workbench = deps.workbench
         let sections = WorkbenchState.SettingsSection.allCases
-        ScrollView {
+        SteadyScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 PageHeader(title: "Settings") {
                     SectionDock(

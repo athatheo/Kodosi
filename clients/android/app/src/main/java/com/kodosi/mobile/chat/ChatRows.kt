@@ -23,6 +23,9 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
         /** A turn's calls between two of the agent's messages, as far as they have come. */
         data class Work(val items: List<ChatItem>) : Kind
 
+        /** Pictures that the agent made or showed, with what it said that they show. */
+        data class Pictures(val pictures: List<ChatPicture>, val text: String) : Kind
+
         /** The end of a turn that left no words. */
         data class Ended(val end: End) : Kind
 
@@ -71,6 +74,11 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                             add(ChatRow(item.id, item.at, Kind.Answer(body.text, false)))
                         }
 
+                        body is ChatBody.Pictures -> {
+                            endWork()
+                            add(ChatRow(item.id, item.at, Kind.Pictures(body.pictures, body.text)))
+                        }
+
                         else -> work += item
                     }
                 }
@@ -91,7 +99,7 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                         )
                     }
 
-                    is ChatBody.Text, is ChatBody.Tool -> turn += item
+                    is ChatBody.Text, is ChatBody.Tool, is ChatBody.Pictures -> turn += item
 
                     is ChatBody.Turn -> fold(ended = true, close = item, end = End(body.end, body.ms))
 

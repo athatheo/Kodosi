@@ -50,6 +50,7 @@ mod look;
 mod messages;
 mod notes;
 mod order;
+mod pictures;
 mod pipes;
 #[cfg(feature = "host")]
 mod power;
@@ -853,6 +854,11 @@ enum Completion {
         pipe: Uuid,
         frame: Result<Vec<u8>>,
     },
+    /// The file of the picture of a chat that `commands` wait for, or why there is none.
+    ChatPicture {
+        commands: Vec<Command>,
+        file: Result<PathBuf>,
+    },
     Canvas {
         command: Command,
         result: std::result::Result<crate::canvas::CanvasAnswer, crate::text::Text>,
@@ -1486,6 +1492,8 @@ struct Runtime {
     pipes: HashMap<Uuid, pipes::Kept>,
     /// The messages on their way to the chats of the pipes, by their ids.
     messages: HashMap<String, pipes::Unanswered>,
+    /// The pictures of chats on their way to this device.
+    coming: pictures::Coming,
     direct: HashMap<Uuid, mpsc::Sender<Event>>,
     remotes: HashMap<Uuid, SessionEntry>,
     starting: HashMap<Uuid, Starting>,
@@ -1635,7 +1643,9 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         crate::canvas::close_left(&config.data_root).await;
         crate::canvas::keep_profiles(&config.data_root, &restore.returning());
         keep_files(&config.data_root, restore.returning_files()).await;
+        remove_files(crate::terminal::pictures_root(&config.data_root)).await;
     }
+    pictures::forget_all(&config.data_root).await;
     #[cfg(feature = "host")]
     let (dosi, dosi_messages) = dosi_engine(&config, &launcher);
     #[cfg(not(feature = "host"))]
@@ -1653,6 +1663,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         host: cfg!(feature = "host").then_some(config.host),
         pipes: HashMap::new(),
         messages: HashMap::new(),
+        coming: pictures::Coming::new(&config.data_root),
         direct: HashMap::new(),
         #[cfg(feature = "host")]
         services: crate::canvas::CanvasServices::new(
@@ -2363,6 +2374,7 @@ impl Runtime {
         self.advance_lane();
         self.keep_pipes();
         self.expire_messages();
+        self.expire_pictures();
         if tokio::time::Instant::now() >= self.next_reconnects {
             self.reconnect_views();
         }
@@ -2564,6 +2576,8 @@ impl Runtime {
         self.services.close().await;
         #[cfg(feature = "host")]
         crate::canvas::close_left(&self.config.data_root).await;
+        #[cfg(feature = "host")]
+        remove_files(crate::terminal::pictures_root(&self.config.data_root)).await;
         #[cfg(feature = "host")]
         self.restore.saved().await;
         #[cfg(feature = "host")]
@@ -4634,6 +4648,11 @@ impl Runtime {
             SessionChange::ChatSent { pipe, id, refusal } => {
                 self.message_answered(pipe, &id, refusal);
             }
+            SessionChange::ChatPicture {
+                pipe,
+                attempt,
+                part,
+            } => self.picture_arrived(pipe, attempt, part),
             SessionChange::RemoteRoute {
                 id,
                 incarnation,

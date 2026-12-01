@@ -1,18 +1,25 @@
 //! A session's conversation as text for another agent, such as one that takes over its work: the
 //! messages, the agent's answers and one line for each step, oldest first.
 
-use std::{fmt::Write as _, path::Path};
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+};
 
-use super::{ChatBody, ChatNote, ChatSnapshot, ChatTool, ToolDetail, ToolKind, ToolState, TurnEnd};
+use super::{
+    ChatBody, ChatNote, ChatPicture, ChatSnapshot, ChatTool, ToolDetail, ToolKind, ToolState,
+    TurnEnd,
+};
 
 /// The most of a conversation that an agent reads at once: its newest part.
 const MOST: usize = 64 * 1024;
 /// The most of a step's subject on its line.
 const MOST_TARGET: usize = 200;
 
-/// The conversation that the chat shows, or `None` when the chat has none. `folder` holds the
-/// pictures and files of the session's messages when the reader is on the session's computer.
-pub(crate) fn transcript(chat: &ChatSnapshot, folder: Option<&Path>) -> Option<String> {
+/// The conversation that the chat shows, or `None` when the chat has none. `folders` hold the
+/// session's pictures and files when the reader is on the session's computer: those that people
+/// sent it, and those that its chat shows.
+pub(crate) fn transcript(chat: &ChatSnapshot, folders: &[PathBuf]) -> Option<String> {
     let agent = chat
         .facts
         .agent
@@ -38,16 +45,9 @@ pub(crate) fn transcript(chat: &ChatSnapshot, folder: Option<&Path>) -> Option<S
                     ),
                     _ => paragraph(&mut text, &format!("{person}: {words}")),
                 }
-                for picture in pictures {
-                    match folder.and_then(|folder| file_of(&picture.name, folder)) {
-                        Some(file) => {
-                            step_words(&mut text, &format!("(sent a picture: {})", file.display()));
-                        }
-                        None => step_words(&mut text, "(sent a picture)"),
-                    }
-                }
+                pictured(&mut text, pictures, folders, "sent");
                 for file in files {
-                    let kept = folder.and_then(|folder| file_of(&file.name, folder));
+                    let kept = file_of(&file.name, folders);
                     let kept =
                         kept.map_or_else(|| file.name.clone(), |kept| kept.display().to_string());
                     step_words(&mut text, &format!("(sent a file: {kept})"));
@@ -56,12 +56,24 @@ pub(crate) fn transcript(chat: &ChatSnapshot, folder: Option<&Path>) -> Option<S
             ChatBody::Text { text: words, .. } => {
                 paragraph(&mut text, &format!("{agent}: {words}"));
             }
-            ChatBody::Tool { tool } => match &tool.detail {
-                Some(ToolDetail::Plan { text: plan }) if !plan.is_empty() => {
-                    paragraph(&mut text, &format!("{agent}, plan: {plan}"));
+            ChatBody::Pictures {
+                pictures: shown,
+                text: about,
+            } => {
+                if !about.is_empty() {
+                    paragraph(&mut text, &format!("{agent}, pictures: {about}"));
                 }
-                _ => step(&mut text, tool),
-            },
+                pictured(&mut text, shown, folders, "showed");
+            }
+            ChatBody::Tool { tool } => {
+                match &tool.detail {
+                    Some(ToolDetail::Plan { text: plan }) if !plan.is_empty() => {
+                        paragraph(&mut text, &format!("{agent}, plan: {plan}"));
+                    }
+                    _ => step(&mut text, tool),
+                }
+                pictured(&mut text, &tool.pictures, folders, "got");
+            }
             ChatBody::Turn { end, .. } => match end {
                 TurnEnd::Done => {}
                 TurnEnd::Stopped => step_words(&mut text, "(stopped)"),
@@ -93,10 +105,24 @@ pub(crate) fn transcript(chat: &ChatSnapshot, folder: Option<&Path>) -> Option<S
     ))
 }
 
-fn file_of(name: &str, folder: &Path) -> Option<std::path::PathBuf> {
+/// A line for each of `shown`, which someone `did`, with its file where the reader can open it.
+fn pictured(text: &mut String, shown: &[ChatPicture], folders: &[PathBuf], did: &str) {
+    for picture in shown {
+        match file_of(&picture.name, folders) {
+            Some(file) => step_words(text, &format!("({did} a picture: {})", file.display())),
+            None => step_words(text, &format!("({did} a picture)")),
+        }
+    }
+}
+
+/// The file `name` in the first of `folders` that has it.
+fn file_of(name: &str, folders: &[PathBuf]) -> Option<PathBuf> {
     let name = Path::new(name);
-    let file = folder.join(name.file_name().filter(|own| *own == name.as_os_str())?);
-    file.is_file().then_some(file)
+    let own = name.file_name().filter(|own| *own == name.as_os_str())?;
+    folders
+        .iter()
+        .map(|folder| folder.join(own))
+        .find(|file| file.is_file())
 }
 
 fn paragraph(text: &mut String, words: &str) {

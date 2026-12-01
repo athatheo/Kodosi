@@ -50,7 +50,10 @@ that copy it and read it aloud right under it. Typing `@` lists your other runni
 mention, and a long press on one hands its work over instead. The attach key in the composer adds
 pictures from the system photo picker or any files from the system file picker, and pictures and
 files pasted or dropped into the field join the message too; they wait above your words until Send
-takes them, with or without words.
+takes them, with or without words. The chat shows the pictures of messages, those that a tool gave
+the agent once you open its step, and those that the agent shows. A tap opens a picture large over
+the chat: pinching or a double tap zooms, a swipe goes to the chat's other pictures, Share sends or
+saves it, and Back, the close key, or a swipe down closes it.
 
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your
 next message while you speak, after any words you typed, and the message sends after a long pause,

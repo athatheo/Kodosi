@@ -33,8 +33,16 @@ struct ChatQueuedRow: View {
                             Text(queued.said.text).appTextStyle(.footnote).foregroundStyle(theme.colors.ink).lineLimit(2)
                                 .messageTextSelection()
                         }
-                        if !queued.said.pictures.isEmpty || !queued.said.files.isEmpty {
-                            ChatAttachments(pictures: queued.said.pictures.count, files: queued.said.files.map(\.name), size: 20)
+                        if !queued.said.pictures.isEmpty {
+                            HStack(spacing: 4) {
+                                ForEach(Array(queued.said.pictures.enumerated()), id: \.offset) { _, picture in
+                                    ChatPictureThumb(picture: picture, size: CGSize(width: 24, height: 24), radius: Radius.xs).fixedSize()
+                                }
+                            }
+                            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                        }
+                        if !queued.said.files.isEmpty {
+                            MessageFiles(files: queued.said.files.map(\.name), size: 24)
                         }
                     }
                 }

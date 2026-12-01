@@ -105,7 +105,7 @@ private struct ProjectSessions: View {
                     }
                 }
             } else {
-                ScrollView {
+                SteadyScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Open a session").appTextStyle(.title).foregroundStyle(theme.colors.ink)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 12)], alignment: .leading, spacing: 12) {

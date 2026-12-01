@@ -252,7 +252,8 @@ internal class DocumentPage(
 
     private companion object {
         const val POLICY =
-            "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; " +
-                "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-src 'none'"
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; " +
+                "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; " +
+                "connect-src 'self'; form-action 'none'; base-uri 'none'; frame-src 'none'"
     }
 }

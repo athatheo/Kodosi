@@ -624,6 +624,7 @@
     <string name="photos">사진</string>
     <string name="chat_picture">이미지</string>
     <string name="chat_file">파일</string>
+    <string name="chat_picture_of">%2$d장 중 %1$d번째</string>
     <string name="picture_unreadable">Kodosi가 이 이미지를 읽을 수 없어요.</string>
     <plurals name="chat_files_too_many">
         <item quantity="other">한 메시지에는 파일을 %1$d개까지, 모두 합쳐 %2$dMB까지 넣을 수 있어요.</item>

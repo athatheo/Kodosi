@@ -226,6 +226,7 @@ impl Runtime {
             Command::DocumentSend { .. } => self.send_to_document(command)?,
             Command::DocumentClose { .. } => self.close_document(command)?,
             Command::ChatSend { .. } => self.send_to_chat(command)?,
+            Command::ChatPicture { .. } => self.fetch_picture(command)?,
             Command::NotesSend { frame, .. } => self.notes_send(frame),
             #[cfg(feature = "host")]
             Command::CanvasShow { .. }
@@ -646,9 +647,14 @@ impl Runtime {
         let read: std::pin::Pin<Box<dyn Future<Output = Result<String>> + Send>> = if *conversation
         {
             #[cfg(feature = "host")]
-            let files = self.local.get(&id).map(|local| local.files.1.clone());
+            let folders = self.local.get(&id).map_or_else(Vec::new, |local| {
+                vec![
+                    local.files.1.clone(),
+                    crate::terminal::pictures_root(&self.config.data_root).join(id.to_string()),
+                ]
+            });
             #[cfg(not(feature = "host"))]
-            let files = None;
+            let folders = Vec::new();
             let chat = target.document(
                 Uuid::now_v7(),
                 crate::chat::CHAT_PIPE.to_owned(),
@@ -656,7 +662,7 @@ impl Runtime {
                 self.scope.user.clone(),
                 Uuid::now_v7(),
             );
-            Box::pin(read_conversation(chat, files))
+            Box::pin(read_conversation(chat, folders))
         } else {
             target.read(*history)
         };
@@ -2121,6 +2127,12 @@ impl Runtime {
                 Err(error) => self.error(&command, &error),
             },
             Completion::ChatMessage { command, .. } => self.error(&command, &Error::Stale),
+            Completion::ChatPicture { commands, file } if current => {
+                self.picture_answered(commands, &file);
+            }
+            Completion::ChatPicture { commands, .. } => {
+                self.picture_answered(commands, &Err(Error::Stale));
+            }
             Completion::Canvas { command, result } if current => match result {
                 Ok(answer) => {
                     #[cfg(feature = "host")]
@@ -2986,11 +2998,11 @@ async fn provider_reply(
 }
 
 /// Reads the conversation of a terminal's chat from the first frame of its pipe, which closes
-/// again: the chat's agent gets nothing. `files` is the folder of the files that people sent the
-/// session when it runs on this computer.
+/// again: the chat's agent gets nothing. `folders` hold the session's pictures and files when it
+/// runs on this computer.
 async fn read_conversation(
     chat: impl Future<Output = Result<crate::canvas::PipeEnds>>,
-    files: Option<PathBuf>,
+    folders: Vec<PathBuf>,
 ) -> Result<String> {
     let mut ends = chat.await?;
     let frame = tokio::time::timeout(CONVERSATION_WAIT, ends.receiver.recv())
@@ -2999,7 +3011,7 @@ async fn read_conversation(
         .ok_or(Error::Stopped)?;
     tokio::task::spawn_blocking(move || match serde_json::from_slice(&frame) {
         Ok(crate::chat::ChatFrame::Snapshot(chat)) => {
-            crate::chat::transcript(&chat, files.as_deref())
+            crate::chat::transcript(&chat, &folders)
         }
         _ => None,
     })

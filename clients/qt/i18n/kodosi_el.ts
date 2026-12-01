@@ -890,13 +890,6 @@
     </message>
 </context>
 <context>
-    <name>ChatAttachments</name>
-    <message>
-        <source>Picture</source>
-        <translation>Εικόνα</translation>
-    </message>
-</context>
-<context>
     <name>ChatDock</name>
     <message>
         <source>Tasks: %1 of %2 done</source>
@@ -1055,6 +1048,49 @@
     <message>
         <source>Hand off</source>
         <translation>Παράδοση</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>Αντιγράφηκε</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Εικόνα</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>%1 από %2</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>Προηγούμενη εικόνα</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>Επόμενη εικόνα</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>Αντιγραφή εικόνας</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>Αποθήκευση εικόνας…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictures</name>
+    <message>
+        <source>Picture</source>
+        <translation>Εικόνα</translation>
     </message>
 </context>
 <context>
@@ -4585,14 +4621,6 @@
     <message>
         <source>New project</source>
         <translation>Νέο έργο</translation>
-    </message>
-    <message>
-        <source>Approve this device to work together</source>
-        <translation>Εγκρίνετε αυτή τη συσκευή για να συνεργαστείτε</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>Συνδεθείτε για να συνεργαστείτε</translation>
     </message>
     <message>
         <source>%1 invited you</source>

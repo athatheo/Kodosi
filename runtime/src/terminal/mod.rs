@@ -42,6 +42,9 @@ pub use picture::{
     MOST_KEPT_PICTURE_BYTES, MOST_PICTURE_SIDE, PICTURE_HEAD_BYTES, PICTURE_QUALITY, Picture,
     picture_side,
 };
+pub(crate) use picture::{PictureFormat, is_picture_name, keep_within, mark_used};
+#[cfg(feature = "host")]
+pub(crate) use picture::{picture_part, pictures_root, read_picture, save as save_picture};
 pub(crate) use remote::RemoteTerminal;
 #[cfg(feature = "host")]
 pub(crate) use session::{TerminalSession, pipe};
@@ -62,6 +65,16 @@ pub(crate) use types::snapshot_limits;
 #[cfg(feature = "host")]
 pub(crate) use types::{AgentRuns, ChatAgent};
 pub(crate) use types::{is_valid_folder, no_helpers};
+
+/// A part of a picture of a chat, as the chat's pipe gives it to this device: its bytes in base64
+/// from `offset` of its `total`, which is 0 when the chat no longer keeps it.
+pub(crate) struct PicturePart {
+    pub(crate) name: String,
+    pub(crate) small: bool,
+    pub(crate) offset: u64,
+    pub(crate) total: u64,
+    pub(crate) data: String,
+}
 
 pub(crate) enum SessionChange {
     RemoteEnded {
@@ -192,6 +205,12 @@ pub(crate) enum SessionChange {
         pipe: Uuid,
         id: String,
         refusal: Option<crate::text::Text>,
+    },
+    /// A part of a picture that the chat of `pipe` gave this device through `attempt`.
+    ChatPicture {
+        pipe: Uuid,
+        attempt: Option<Uuid>,
+        part: PicturePart,
     },
     RemoteRoute {
         id: Uuid,

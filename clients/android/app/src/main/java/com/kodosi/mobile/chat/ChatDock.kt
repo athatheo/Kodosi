@@ -395,7 +395,7 @@ private fun Queued(chat: SessionChat, queued: ChatQueued, agent: AgentKind, show
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                         }
-                        if (queued.pictures.isNotEmpty()) PictureTiles(queued.pictures, colors.accentSoft)
+                        if (queued.pictures.isNotEmpty()) QueuedPictures(queued.pictures, colors.accentSoft)
                     }
                     if (queued.files.isNotEmpty()) FileTiles(queued.files, colors.accentSoft)
                 }

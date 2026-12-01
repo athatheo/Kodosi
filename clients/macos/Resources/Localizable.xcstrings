@@ -31517,58 +31517,6 @@
         }
       }
     },
-    "Trust this Mac to work together" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vertraue diesem Mac, um zusammenzuarbeiten"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Εμπιστευτείτε αυτό το Mac για να συνεργαστείτε"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confía en este Mac para trabajar en equipo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Faites confiance à ce Mac pour travailler ensemble"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Considera attendibile questo Mac per lavorare insieme"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "いっしょに作業するにはこの Mac を信頼してください"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "함께 작업하려면 이 Mac을 신뢰하세요"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "信任这台 Mac 后即可协作"
-          }
-        }
-      }
-    },
     "Try again" : {
       "localizations" : {
         "de" : {

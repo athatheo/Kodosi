@@ -2,6 +2,7 @@
 
 #include "presentation/ChatProse.hpp"
 
+#include <QByteArray>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -40,6 +41,7 @@ class SessionChat final : public QObject {
     Q_PROPERTY(bool asking READ asking NOTIFY asksChanged FINAL)
     Q_PROPERTY(QVariantMap answers READ answers NOTIFY asksChanged FINAL)
     Q_PROPERTY(QVariantList queued READ queued NOTIFY queuedChanged FINAL)
+    Q_PROPERTY(QVariantList album READ album NOTIFY albumChanged FINAL)
     Q_PROPERTY(QVariantList tasks READ tasks NOTIFY tasksChanged FINAL)
     Q_PROPERTY(QVariantList helpers READ helpers NOTIFY helpersChanged FINAL)
     Q_PROPERTY(QVariantMap facts READ facts NOTIFY factsChanged FINAL)
@@ -73,6 +75,9 @@ public:
     [[nodiscard]] bool asking() const;
     [[nodiscard]] QVariantMap answers() const;
     [[nodiscard]] QVariantList queued() const { return m_queued; }
+    // The pictures that open, each once and in the order of the chat: those of the thread, also
+    // those of closed tool calls, then those of the messages that wait.
+    [[nodiscard]] QVariantList album() const { return m_album; }
     [[nodiscard]] QVariantList tasks() const { return m_tasks; }
     // The helpers that work now, in the order that the agent started them. A helper that goes on
     // after its turn is here until it ends.
@@ -146,6 +151,7 @@ signals:
     void stateChanged();
     void asksChanged();
     void queuedChanged();
+    void albumChanged();
     void tasksChanged();
     void helpersChanged();
     void factsChanged();
@@ -156,6 +162,9 @@ signals:
     void attachedChanged();
     void sendingChanged();
     void openedChanged();
+    // The chat came whole from the session's computer again, as after its pipe broke or fell
+    // behind, so that what did not come before may come now.
+    void renewed();
     void linkQuestionRequested(const QUrl& link, const QString& target);
     void linkRefused(const QString& target, const QString& reason);
 
@@ -260,6 +269,7 @@ private:
     bool m_empty = false;
     QVariantMap m_ask;
     QVariantList m_queued;
+    QVariantList m_album;
     QVariantList m_tasks;
     QVariantList m_helpers;
     QVariantMap m_facts;
@@ -281,6 +291,16 @@ public:
     void apply(const QJsonObject& event);
     // The answers to the messages on their way are lost, for `reason`.
     void abandonPending(const QString& reason);
+    // Calls `done` on the GUI thread with the file on this device of the picture `name` of the chat
+    // of `sessionId`, or of its small copy, or with no file when the chat cannot give it. The runtime
+    // keeps the file only for a while, so each call asks it again.
+    void pictureFile(const QString& sessionId, const QString& name, bool smallCopy, std::function<void(const QString&)> done);
+    Q_INVOKABLE void copyPicture(const QString& sessionId, const QString& name);
+    // Offers to save the picture where the person picks, through `copyReady`.
+    Q_INVOKABLE void savePicture(const QString& sessionId, const QString& name);
+
+signals:
+    void copyReady(const QString& name, const QByteArray& content);
 
 private:
     [[nodiscard]] SessionChat* byPipe(const QString& pipe) const;
@@ -289,6 +309,8 @@ private:
     CanvasDocuments& m_documents;
     SessionCatalogModel& m_sessions;
     QHash<QString, SessionChat*> m_chats;
+    // What waits for the answer to each request of a picture.
+    QHash<QString, std::function<void(const QString&)>> m_pictureRequests;
 };
 
 }

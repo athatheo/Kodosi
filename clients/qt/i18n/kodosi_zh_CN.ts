@@ -889,13 +889,6 @@
     </message>
 </context>
 <context>
-    <name>ChatAttachments</name>
-    <message>
-        <source>Picture</source>
-        <translation>图片</translation>
-    </message>
-</context>
-<context>
     <name>ChatDock</name>
     <message>
         <source>Tasks: %1 of %2 done</source>
@@ -1051,6 +1044,49 @@
     <message>
         <source>Hand off</source>
         <translation>交接</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>已复制</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>图片</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>第 %1 张，共 %2 张</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>上一张图片</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>下一张图片</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>复制图片</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>保存图片…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictures</name>
+    <message>
+        <source>Picture</source>
+        <translation>图片</translation>
     </message>
 </context>
 <context>
@@ -4555,14 +4591,6 @@
     <message>
         <source>New project</source>
         <translation>新建项目</translation>
-    </message>
-    <message>
-        <source>Approve this device to work together</source>
-        <translation>批准此设备以开始协作</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>登录以协作</translation>
     </message>
     <message>
         <source>%1 invited you</source>

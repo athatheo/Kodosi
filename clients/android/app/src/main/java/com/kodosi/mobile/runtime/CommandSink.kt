@@ -73,7 +73,7 @@ class CommandSink(private val words: Words) {
         try {
             val result = send(type, fields + ("requestId" to JsonPrimitive(requestId)))
             if (result != Ffi.OK) throw failure(result)
-            if (type in UPLOADS) return answer.await()
+            if (type in UNTIMED) return answer.await()
             val limit = if (type in MAY_ASK_OWNER) OWNER_ANSWER_TIME + ANSWER_TIME else ANSWER_TIME
             return withTimeoutOrNull(limit) { answer.await() } ?: throw RuntimeFailure(words.unavailable)
         } finally {
@@ -120,8 +120,9 @@ class CommandSink(private val words: Words) {
         const val MAX_PENDING = 64
         const val ANSWER_TIME = 60_000L
 
-        // The runtime answers these itself, as late as their files take to reach the session's computer.
-        val UPLOADS = setOf("chat.send", "canvas.attach")
+        // The runtime answers these itself: a message or a file as late as its files take to reach the session's
+        // computer, and a chat's picture as late as it takes to come from there.
+        val UNTIMED = setOf("chat.send", "canvas.attach", "chat.picture")
 
         // The runtime may hold these until the owner answers its question in the app. It ends an
         // unanswered question after five minutes with its own error, which should arrive first.

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import Kodosi 1.0
 import QtQuick
+import QtQuick.Shapes
 import Kodosi.Models 1.0 as Models
 
 Item {
@@ -15,9 +16,15 @@ Item {
     property int reacts: 0
 
     readonly property bool moving: !still && !KodosiTheme.reduceMotion && KodosiTheme.shown && visible
-    readonly property real eyeWidth: size * 0.15
-    readonly property real eyeHeight: size * 0.3
-    readonly property real gap: size * 0.12
+    // The shapes of clients/icons/svg/dosi.svg on the 24-point grid of the icons.
+    readonly property var grid: ({ headWidth: 14.8, headHeight: 17.8, corner: 7.04, bend: 2.307, eyeWidth: 3.1, eyeHeight: 4.9, eyeAside: 2.3, eyeLine: 7.4 })
+    readonly property real unit: size / grid.headHeight
+    readonly property real headWidth: grid.headWidth * unit
+    readonly property real headCorner: grid.corner * unit
+    readonly property real eyeWidth: grid.eyeWidth * unit
+    readonly property real eyeHeight: grid.eyeHeight * unit
+    readonly property real eyeAside: grid.eyeAside * unit
+    readonly property real eyeLine: grid.eyeLine * unit
     readonly property var pose: {
         switch (mood) {
         case "listening": return { x: 0, y: 0.05, left: 1.08, right: 1.08, tilt: 0, opacity: 1 }
@@ -50,6 +57,23 @@ Item {
     property real workX: 0
     property real workY: 0
 
+    function head(x: real, y: real, width: real, height: real): string {
+        const corner = width * grid.corner / grid.headWidth
+        const bend = width * grid.bend / grid.headWidth
+        const right = x + width
+        const bottom = y + height
+        const at = (px, py) => px.toFixed(3) + " " + py.toFixed(3)
+        return "M " + at(x + corner, y)
+            + " C " + at(x + bend, y) + " " + at(x, y + bend) + " " + at(x, y + corner)
+            + " L " + at(x, bottom - corner)
+            + " C " + at(x, bottom - bend) + " " + at(x + bend, bottom) + " " + at(x + corner, bottom)
+            + " L " + at(right - corner, bottom)
+            + " C " + at(right - bend, bottom) + " " + at(right, bottom - bend) + " " + at(right, bottom - corner)
+            + " L " + at(right, y + corner)
+            + " C " + at(right, y + bend) + " " + at(right - bend, y) + " " + at(right - corner, y)
+            + " Z"
+    }
+
     implicitWidth: size
     implicitHeight: size
     Accessible.role: Accessible.Graphic
@@ -80,37 +104,54 @@ Item {
     Behavior on workY { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
     Squircle {
-        anchors.fill: parent
+        x: (root.size - root.headWidth) / 2
+        width: root.headWidth
+        height: root.size
+        outline: (x, y, width, height, grown) => root.head(x, y, width, height)
         lightColor: KodosiTheme.darkLook.terminal
         darkColor: KodosiTheme.darkLook.terminal
         rimLight: 0.18
         rimShade: 0.3
         shadow: KodosiTheme.isDark ? 0.45 : 0.2
+        shadowRadius: root.size * 0.1
+        shadowX: root.size * 0.03
     }
     Item {
-        x: (root.gazeX + root.glanceX + root.ponderX + root.scanX + root.workX) * root.size
+        x: (root.gazeX + root.glanceX + root.ponderX + root.scanX + root.workX) * root.headWidth
         y: (root.gazeY + root.glanceY + root.nod + root.ponderY + root.scanY + root.workY) * root.size
         width: root.size
         height: root.size
-        rotation: root.tilt * 180 / Math.PI
         opacity: root.fade
+        transform: Rotation { origin.x: root.size / 2; origin.y: root.eyeLine; angle: root.tilt * 180 / Math.PI }
 
         Repeater {
             model: 2
 
-            Rectangle {
+            Shape {
                 id: eye
 
                 required property int index
                 readonly property real stretch: (index === 0 ? root.leftScale + root.ponder : root.rightScale) * root.closing * root.blink
 
-                x: root.size / 2 + (index === 0 ? -1 : 1) * (root.gap / 2 + root.eyeWidth / 2) - root.eyeWidth / 2
-                y: (root.size - root.eyeHeight) / 2
+                x: root.size / 2 + (index === 0 ? -1 : 1) * root.eyeAside - root.eyeWidth / 2
+                y: root.eyeLine - root.eyeHeight / 2
                 width: root.eyeWidth
                 height: root.eyeHeight
-                radius: root.eyeWidth * 0.3
-                color: "#db8a62"
+                preferredRendererType: Shape.CurveRenderer
                 transform: Scale { origin.x: eye.width / 2; origin.y: eye.height / 2; yScale: eye.stretch }
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillColor: "#db8a62"
+
+                    PathAngleArc {
+                        centerX: eye.width / 2
+                        centerY: eye.height / 2
+                        radiusX: eye.width / 2
+                        radiusY: eye.height / 2
+                        sweepAngle: 360
+                    }
+                }
             }
         }
     }

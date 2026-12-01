@@ -191,6 +191,7 @@ fn name_in(path: &str) -> String {
 pub(super) fn picture(path: &str) -> ChatPicture {
     ChatPicture {
         name: name_in(path),
+        ..ChatPicture::default()
     }
 }
 

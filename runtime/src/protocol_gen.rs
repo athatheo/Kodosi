@@ -507,6 +507,9 @@ mod tests {
             if object["type"] == "push.register" {
                 object["token"] = json!("ab".repeat(32));
             }
+            if object["type"] == "chat.picture" {
+                object["name"] = json!("picture-0123456789abcdef.png");
+            }
             let command: protocol::CommandEnvelope = serde_json::from_value(value.clone())
                 .unwrap_or_else(|error| panic!("{value}: {error}"));
             assert_eq!(value["type"], command.command.operation());

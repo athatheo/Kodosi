@@ -139,7 +139,7 @@ icon without any outer glow. A pulsing copper dot marks unread updates out of vi
 ### Buttons and selection
 Buttons are flat rounded rectangles lit from the top left: copper for primary actions and subtle
 neutral fills for secondary ones. Icon-only buttons turn copper only when toggled on and show a
-tooltip after a brief hover delay.
+tooltip after a brief hover delay. The sidebar's New key shows its shortcut only under the pointer.
 
 Selected rows use a raised pill with a copper indicator bar. Segmented controls and tabs animate a
 sliding raised thumb inside a recessed track.
@@ -181,14 +181,23 @@ same form under the pointer. A picture or file of the next message that still ge
 spinner in its place, and Send waits for it. A turn ends with a quiet row under its last answer:
 the key that copies the answer, then how the turn ended. No key of a message covers its words.
 
+A picture in the conversation keeps its room from its size before it comes, on a quiet well, and
+fades in; one that the chat cannot show keeps the sign of a picture there. A message shows one
+picture whole and several as square tiles, an opened step shows its pictures in a row of one height,
+and the pictures that the agent made stand on their own under its words, with what they show as a
+quiet caption. A picture opens over the dimmed window and rises as a sheet does, and sharpens in
+place once the whole picture comes, with its caption under it. Its keys sit on raised capsules:
+closing and keeping it at the top, and going through the chat's pictures at its sides, with a quiet
+count of where it is, only while the chat has more than one.
+
 Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside what
 talking does, a stop key with a copper square in the place of the mic, and Send in its own place,
 whose ring fills during the pause that sends. Words that did not go out yet wait above it as your
 own message, faint where the recognizer may still change them.
 
-Dosi's avatar doubles the copper cursor into two eyes on a dark squircle, sitting directly at the
-bottom of the sidebar without a container box. Its face and a single monospace status line report
-activity; nothing pops up unprompted.
+Dosi's avatar is the Dosi icon come alive: its head, the wordmark's rounded o, in the dark with two
+copper eyes, sitting directly at the bottom of the sidebar without a container box. Its face and a
+single monospace status line report activity; nothing pops up unprompted.
 
 ## Motion
 

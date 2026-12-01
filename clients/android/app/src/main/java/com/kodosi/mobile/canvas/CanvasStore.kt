@@ -1,5 +1,6 @@
 package com.kodosi.mobile.canvas
 
+import com.kodosi.mobile.chat.ChatPictureCache
 import com.kodosi.mobile.chat.SessionChat
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.RuntimeEvent
@@ -15,6 +16,8 @@ import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
 
 class CanvasStore(private val commands: CommandSink, private val words: Words) {
@@ -24,6 +27,8 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     private val links = mutableSetOf<DocumentLink>()
     private val chats = mutableMapOf<String, SessionChat>()
     private val opened = mutableMapOf<String, Long>()
+    internal val pictures = ChatPictureCache()
+    private val pictureRequests = Semaphore(PICTURE_REQUESTS)
 
     // The terminals whose browser this device woke since it fell asleep.
     private val woken = mutableSetOf<String>()
@@ -41,6 +46,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
         chats.clear()
         links.toList().forEach(DocumentLink::close)
         cache.clear()
+        pictures.clear()
         opened.clear()
         woken.clear()
         observed = null
@@ -104,6 +110,16 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
                 "files" to files.map(File::getAbsolutePath)
             )
         )
+    }
+
+    /**
+     * The file on this device of the picture [name] of the chat on [pipe], or of its small copy, which the runtime
+     * fetches from the session's computer once and keeps for a while. A few go at a time, which leaves room for the
+     * app's other requests.
+     */
+    suspend fun picture(pipe: String, name: String, small: Boolean): File = pictureRequests.withPermit {
+        val answer = commands.request("chat.picture", fields("pipe" to pipe, "name" to name, "small" to small))
+        File(answer.string("file") ?: throw RuntimeFailure(words.didNotWork))
     }
 
     fun stored(session: String, item: CanvasItem): ByteArray? = cache[Cached(session, item.key, item.revision)]
@@ -205,5 +221,6 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     private companion object {
         const val MAX_FILE_BYTES = 32 * 1024 * 1024
         const val MAX_CACHE_BYTES = 64 * 1024 * 1024
+        const val PICTURE_REQUESTS = 4
     }
 }

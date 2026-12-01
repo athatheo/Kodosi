@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
+    sync::Arc,
     time::Duration,
 };
 
@@ -8,7 +9,7 @@ use base64::Engine as _;
 use bytes::Bytes;
 use serde_json::Value;
 use tokio::{
-    sync::{mpsc, oneshot, watch},
+    sync::{Semaphore, mpsc, oneshot, watch},
     time::Instant,
 };
 
@@ -19,12 +20,15 @@ use super::{
     state::{Chat, ends_of},
 };
 use crate::{
-    canvas::{PIPE_QUEUE, PipeEnds},
-    terminal::{AgentRuns, Attached, ChatAgent, TerminalFace, keep_file},
+    canvas::{PART_BYTES, PIPE_QUEUE, PipeEnds},
+    terminal::{AgentRuns, Attached, ChatAgent, TerminalFace, keep_file, picture_part},
     text::Text,
 };
 
 const JOBS: usize = 256;
+/// The parts of pictures that one viewer waits for at once: more than a device asks for, so that
+/// its other requests never wait behind its pictures, and well within its queue of frames.
+const MOST_PICTURES_AT_ONCE: usize = 8;
 /// Disconnect timeout: an active link immediately re-issues long-poll requests (which return
 /// within `link::HOLD`), so 45 seconds of silence means the link is gone.
 const SILENCE: Duration = Duration::from_secs(45);
@@ -112,11 +116,13 @@ pub(crate) struct ChatHandle {
 
 impl ChatHandle {
     /// The chat of the session `id`, whose agent can reach the agents of `peers` but its own,
-    /// and which keeps the pictures and files of its messages in the folder `files`.
+    /// which keeps the pictures and files of its messages in the folder `files`, and the pictures
+    /// that it shows in the folder `pictures`.
     pub(super) fn spawn(
         id: String,
         peers: Option<watch::Receiver<Peers>>,
         files: Option<PathBuf>,
+        pictures: Option<PathBuf>,
     ) -> Self {
         let (jobs, receiver) = mpsc::channel(JOBS);
         let (linked, linking) = watch::channel(None);
@@ -124,6 +130,7 @@ impl ChatHandle {
             id,
             peers,
             files,
+            pictures,
             jobs: receiver,
             own: jobs.downgrade(),
             linked,
@@ -226,6 +233,7 @@ struct Room {
     id: String,
     peers: Option<watch::Receiver<Peers>>,
     files: Option<PathBuf>,
+    pictures: Option<PathBuf>,
     jobs: mpsc::Receiver<Job>,
     own: mpsc::WeakSender<Job>,
     linked: watch::Sender<Option<ChatAgent>>,
@@ -530,13 +538,17 @@ impl Room {
         }
         let (pictured, files) = match self.files.clone() {
             Some(folder) if !attached.pictures.is_empty() || !attached.files.is_empty() => {
-                tokio::task::spawn_blocking(move || keep(&folder, attached))
+                let kept = tokio::task::spawn_blocking(move || keep(&folder, attached))
                     .await
                     .ok()
                     .flatten()
                     .ok_or_else(|| {
                         text!("Kodosi could not keep the files of this message. Send it again.")
-                    })?
+                    })?;
+                for (name, size) in kept.sizes {
+                    self.chat.know_size(name, size);
+                }
+                (kept.pictures, kept.files)
             }
             _ => (Vec::new(), Vec::new()),
         };
@@ -580,7 +592,7 @@ impl Room {
             .get(&viewer)
             .map(|viewer| viewer.person.clone());
         match request {
-            ChatRequest::Send { .. } => {}
+            ChatRequest::Send { .. } | ChatRequest::Picture { .. } => {}
             ChatRequest::HandOff { terminal } => {
                 let Some(peer) = peers.iter().find(|peer| peer.shown.terminal == terminal) else {
                     return;
@@ -659,15 +671,35 @@ impl Room {
         }
         self.made += 1;
         let viewer = self.made;
+        let replies = frames.clone();
         self.viewers.insert(viewer, Viewer { person, frames });
         let jobs = self.own.clone();
+        let (pictures, sent) = (self.pictures.clone(), self.files.clone());
         tokio::spawn(async move {
+            let showing = Arc::new(Semaphore::new(MOST_PICTURES_AT_ONCE));
             while let Some(frame) = requests.recv().await {
                 let Ok(Some((request, attached))) =
                     tokio::task::spawn_blocking(move || read_request(&frame)).await
                 else {
                     continue;
                 };
+                if let ChatRequest::Picture {
+                    name,
+                    small,
+                    offset,
+                } = request
+                {
+                    let Ok(showing) = Arc::clone(&showing).acquire_owned().await else {
+                        return;
+                    };
+                    let (folder, sent, replies) = (pictures.clone(), sent.clone(), replies.clone());
+                    tokio::spawn(async move {
+                        let frame = picture_frame(folder, sent, name, small, offset).await;
+                        drop(replies.send(encoded(&frame)).await);
+                        drop(showing);
+                    });
+                    continue;
+                }
                 let Some(jobs) = jobs.upgrade() else {
                     return;
                 };
@@ -748,6 +780,44 @@ fn encoded(frame: &ChatFrame) -> Vec<u8> {
     serde_json::to_vec(frame).unwrap_or_default()
 }
 
+/// The part of the picture `name` from `offset` that a viewer asked for, from the `folder` of the
+/// chat's pictures or the folder of the files that people `sent` the session; a part of no bytes in
+/// all when the chat no longer keeps it.
+async fn picture_frame(
+    folder: Option<PathBuf>,
+    sent: Option<PathBuf>,
+    name: String,
+    small: bool,
+    offset: u64,
+) -> ChatFrame {
+    let side = small.then_some(super::SMALL_PICTURE_SIDE);
+    let asked = name.clone();
+    let part = match folder {
+        Some(folder) => tokio::task::spawn_blocking(move || {
+            picture_part(&folder, sent.as_deref(), &asked, side, offset, PART_BYTES)
+        })
+        .await
+        .ok()
+        .and_then(|part| {
+            part.inspect_err(|error| {
+                if !matches!(error, crate::Error::NotFound) {
+                    tracing::warn!(%error, "a picture of a chat was not shown");
+                }
+            })
+            .ok()
+        }),
+        None => None,
+    };
+    let (bytes, total) = part.unwrap_or_default();
+    ChatFrame::Picture {
+        name,
+        small,
+        offset,
+        total,
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    }
+}
+
 /// The request of a frame without the bytes of its pictures and files, and these as a message
 /// takes them or why it cannot have them, or `None` for a frame that is no request of a chat.
 fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
@@ -791,9 +861,16 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
     Some((request, attached))
 }
 
-/// Keeps the pictures and the files of a message in `folder`, and gives the paths of the pictures
-/// and of the files there, or `None` when one was not kept.
-fn keep(folder: &std::path::Path, attached: Attached) -> Option<(Vec<String>, Vec<String>)> {
+/// Where the session's computer keeps the pictures and the files of a message, and the size of
+/// each of its pictures by name.
+struct Kept {
+    pictures: Vec<String>,
+    files: Vec<String>,
+    sizes: Vec<(String, (u32, u32))>,
+}
+
+/// Keeps the pictures and the files of a message in `folder`, or `None` when one was not kept.
+fn keep(folder: &std::path::Path, attached: Attached) -> Option<Kept> {
     let kept = |file: &crate::terminal::SentFile| match keep_file(folder, file)
         .map(|path| path.into_os_string().into_string())
     {
@@ -807,13 +884,22 @@ fn keep(folder: &std::path::Path, attached: Attached) -> Option<(Vec<String>, Ve
             None
         }
     };
+    let sizes = attached
+        .pictures
+        .iter()
+        .map(|picture| (picture.name(), picture.size()))
+        .collect();
     let pictures = attached
         .pictures
         .into_iter()
         .map(|picture| kept(&picture.into_file()))
         .collect::<Option<_>>()?;
     let files = attached.files.iter().map(kept).collect::<Option<_>>()?;
-    Some((pictures, files))
+    Some(Kept {
+        pictures,
+        files,
+        sizes,
+    })
 }
 
 /// Whether the agents of `peers` changed; a room without them never hears of a change.

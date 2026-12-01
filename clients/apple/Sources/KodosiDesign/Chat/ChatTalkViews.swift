@@ -170,7 +170,7 @@ private struct ChatTalkBubble: View {
             HeightLimit(168) {
                 ViewThatFits(in: .vertical) {
                     spoken
-                    ScrollView { spoken }.defaultScrollAnchor(.bottom).scrollIndicators(.hidden)
+                    SteadyScrollView { spoken }.defaultScrollAnchor(.bottom).scrollIndicators(.hidden)
                 }
             }
             .projectBubble()

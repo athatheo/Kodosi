@@ -130,7 +130,7 @@ public final class CanvasDocumentPages {
 @Observable
 final class CanvasDocumentPage {
     nonisolated static let scheme = "kodosi-document"
-    nonisolated static let policy = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; "
+    nonisolated static let policy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; "
         + "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'"
 
     @ObservationIgnored let page: WebPage

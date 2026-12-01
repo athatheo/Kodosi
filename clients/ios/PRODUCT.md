@@ -32,7 +32,8 @@ of it, or reads it aloud in the voice of its language. The answer that ends a tu
 that copy it and read it aloud right under it. Typing `@` lists your other running agents to
 mention, and a long press on one hands its work over instead. The attach key beside the mic adds
 photos from the library or other files to your next message; on an iPad you can also drop them on
-the chat.
+the chat. A tap on a picture of the chat opens it over the whole screen: pinch or double-tap to
+zoom, swipe to the chat's other pictures, swipe down to close it, and Share saves or sends it.
 
 ### Talking in chat
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your

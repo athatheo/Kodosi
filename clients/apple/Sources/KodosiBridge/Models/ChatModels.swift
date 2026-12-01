@@ -160,11 +160,14 @@ public enum ChatBody: Decodable, Equatable, Sendable {
     case person(ChatSaid, by: ChatPerson?)
     case text(String, live: Bool)
     case tool(ChatTool)
+    /// Pictures that the agent made or showed for the people of the chat, apart from those that it
+    /// only looked at, with what it said that they show.
+    case pictures([ChatPicture], text: String)
     case turn(TurnEnd, ms: UInt64)
     case note(ChatNote)
 
     private enum Key: String, CodingKey {
-        case kind, text, by, live, tool, end, ms, note
+        case kind, text, by, live, tool, pictures, end, ms, note
     }
 
     public init(from decoder: any Decoder) throws {
@@ -174,6 +177,8 @@ public enum ChatBody: Decodable, Equatable, Sendable {
             self = try .person(ChatSaid(from: decoder), by: fields.decodeIfPresent(ChatPerson.self, forKey: .by))
         case "text": self = try .text(fields.decode(String.self, forKey: .text), live: fields.decodeIfPresent(Bool.self, forKey: .live) ?? false)
         case "tool": self = try .tool(fields.decode(ChatTool.self, forKey: .tool))
+        case "pictures":
+            self = try .pictures(fields.decode([ChatPicture].self, forKey: .pictures), text: fields.decodeIfPresent(String.self, forKey: .text) ?? "")
         case "turn": self = try .turn(fields.decode(TurnEnd.self, forKey: .end), ms: fields.decodeIfPresent(UInt64.self, forKey: .ms) ?? 0)
         case "note": self = try .note(fields.decode(ChatNote.self, forKey: .note))
         case let kind:
@@ -219,9 +224,11 @@ public struct ChatTool: Decodable, Equatable, Sendable {
     /// Short summary of what the tool operates on (command, file path, pattern, or URL).
     public let target: String
     public let detail: ChatToolDetail?
+    /// The pictures that the call gave the agent, such as a screenshot that it looked at.
+    public let pictures: [ChatPicture]
 
     private enum Key: String, CodingKey {
-        case name, kind, state, target, detail
+        case name, kind, state, target, detail, pictures
     }
 
     public init(name: String, kind: ChatToolKind, state: ChatToolState, target: String = "", detail: ChatToolDetail? = nil) {
@@ -230,6 +237,7 @@ public struct ChatTool: Decodable, Equatable, Sendable {
         self.state = state
         self.target = target
         self.detail = detail
+        pictures = []
     }
 
     public init(from decoder: any Decoder) throws {
@@ -239,6 +247,7 @@ public struct ChatTool: Decodable, Equatable, Sendable {
         state = try fields.decode(ChatToolState.self, forKey: .state)
         target = try fields.decodeIfPresent(String.self, forKey: .target) ?? ""
         detail = try fields.decodeIfPresent(ChatToolDetail.self, forKey: .detail)
+        pictures = try fields.decodeIfPresent([ChatPicture].self, forKey: .pictures) ?? []
     }
 }
 

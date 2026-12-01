@@ -12,6 +12,7 @@ Item {
 
     signal tapped
     signal linkActivated(string link)
+    signal pictureOpened(string name)
 
     required property Models.SessionChat chat
     required property var session
@@ -176,8 +177,8 @@ Item {
             readonly property string kind: line.kind || ""
             readonly property bool mine: kind === "person"
                 && (!line.byId || !Models.Account.signedIn || line.byId === Models.Account.userId)
-            readonly property bool agents: kind === "answer" || kind === "plan" || kind === "work" || kind === "end"
-                || kind === "now" || (kind === "note" && line.note !== "compacted")
+            readonly property bool agents: kind === "answer" || kind === "plan" || kind === "work" || kind === "pictures"
+                || kind === "end" || kind === "now" || (kind === "note" && line.note !== "compacted")
             readonly property bool lead: agents && line.lead === true
 
             width: ListView.view.width
@@ -226,10 +227,12 @@ Item {
                     text: entry.line.text || ""
                     parts: Mentions.said(mine.text, Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
                     handoff: entry.line.handoff || null
-                    pictures: entry.line.pictures || 0
+                    pictures: entry.line.pictures || []
                     files: entry.line.files || []
+                    chat: root.chat
                     look: root.look
                     onLinkActivated: link => root.linkActivated(link)
+                    onPictureOpened: name => root.pictureOpened(name)
 
                     // The key stands in the free room before the bubble, so it never covers a word.
                     CopyKey {
@@ -253,10 +256,12 @@ Item {
                     readonly property string text: entry.line.text || ""
                     readonly property var parts: Mentions.said(other.text,
                         Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
+                    // The words start under the pictures, which stand under the name.
+                    readonly property real wordsTop: tiles.visible ? tiles.y + tiles.height + 6 : who.height + 4
                     readonly property real wordsEnd: handed.active ? handed.y + handed.height
-                        : words.visible ? words.y + words.implicitHeight : who.height
+                        : words.visible ? words.y + words.implicitHeight : tiles.visible ? tiles.y + tiles.height : who.height
 
-                    implicitHeight: Math.max(28, tiles.visible ? tiles.y + tiles.height : other.wordsEnd)
+                    implicitHeight: Math.max(28, otherFiles.visible ? otherFiles.y + otherFiles.height : other.wordsEnd)
                     Accessible.role: Accessible.StaticText
                     Accessible.name: qsTr("%1: %2").arg(entry.line.byName || "", (handed.item as ChatHandOff)?.words ?? Mentions.plain(other.parts))
 
@@ -286,11 +291,22 @@ Item {
                             font.pixelSize: KodosiTheme.fontCaption2
                         }
                     }
+                    ChatPictures {
+                        id: tiles
+
+                        x: 38
+                        y: who.height + 6
+                        chat: root.chat
+                        pictures: entry.line.pictures || []
+                        room: other.width - 38
+                        look: root.look
+                        onOpened: name => root.pictureOpened(name)
+                    }
                     MentionText {
                         id: words
 
                         x: 38
-                        y: who.height + 4
+                        y: other.wordsTop
                         width: parent.width - 38
                         visible: !handed.active && other.text.length > 0
                         text: Prose.styled(Mentions.html(other.parts, "", root.look), root.look)
@@ -303,7 +319,7 @@ Item {
                         id: handed
 
                         x: 38
-                        y: who.height + 6
+                        y: other.wordsTop + 2
                         active: !!entry.line.handoff
                         sourceComponent: ChatHandOff {
                             handoff: entry.line.handoff
@@ -311,12 +327,11 @@ Item {
                             widest: other.width - 38
                         }
                     }
-                    ChatAttachments {
-                        id: tiles
+                    ChatFiles {
+                        id: otherFiles
 
                         x: 38
                         y: other.wordsEnd + 8
-                        pictures: entry.line.pictures || 0
                         files: entry.line.files || []
                         widest: other.width - 38
                         look: root.look
@@ -397,6 +412,7 @@ Item {
                             sourceComponent: entry.kind === "answer" ? answerView
                                 : entry.kind === "plan" ? planView
                                 : entry.kind === "work" ? workView
+                                : entry.kind === "pictures" ? picturesView
                                 : entry.kind === "end" ? endView
                                 : entry.kind === "now" ? nowView : noteView
                         }
@@ -487,6 +503,36 @@ Item {
                     look: root.look
                     onHeld: root.hold()
                     onLinkActivated: link => root.linkActivated(link)
+                    onPictureOpened: name => root.pictureOpened(name)
+                }
+            }
+            Component {
+                id: picturesView
+
+                Column {
+                    id: shown
+
+                    topPadding: 6
+                    spacing: 6
+
+                    ChatPictures {
+                        chat: root.chat
+                        pictures: entry.line.pictures || []
+                        kind: "shown"
+                        room: shown.width
+                        look: root.look
+                        onOpened: name => root.pictureOpened(name)
+                    }
+                    KReadOnlyText {
+                        width: shown.width
+                        visible: text.length > 0
+                        text: entry.line.text || ""
+                        color: root.look.inkMuted
+                        font.pixelSize: KodosiTheme.fontFootnote
+                        selectionColor: root.look.accent
+                        selectedTextColor: root.look.accentInk
+                        Accessible.ignored: true
+                    }
                 }
             }
             Component {

@@ -68,23 +68,14 @@ extension SessionChat {
     }
 #endif
 
-/// What came with the words of a message: a tile for each picture, and a chip with its name for each
-/// other file.
-struct ChatAttachments: View {
+/// The files other than pictures that came with a person's words: a chip with its name for each.
+struct MessageFiles: View {
     @Environment(\.theme) private var theme
-    let pictures: Int
     let files: [String]
     var size: CGFloat = 26
 
     var body: some View {
         FlowLayout(spacing: 4) {
-            ForEach(0 ..< pictures, id: \.self) { _ in
-                Image(icon: .picture).font(.system(size: (size * 0.48).rounded(), weight: .medium))
-                    .foregroundStyle(theme.colors.inkMuted)
-                    .frame(width: size, height: size)
-                    .well(Radius.xs)
-                    .accessibilityLabel(Text("Picture", bundle: .module))
-            }
             ForEach(Array(files.enumerated()), id: \.offset) { _, name in
                 HStack(spacing: 5) {
                     FileIcon(name: name, kind: .page, size: (size * 0.62).rounded())
@@ -107,7 +98,7 @@ struct ChatDraftFiles: View {
     let chat: SessionChat
 
     var body: some View {
-        ScrollView(.horizontal) {
+        SteadyScrollView(.horizontal) {
             HStack(spacing: 10) {
                 ForEach(Array(chat.pictures.enumerated()), id: \.element.id) { index, picture in
                     ChatDraftPictureView(picture: picture)

@@ -672,6 +672,7 @@
     <string name="photos">Photos</string>
     <string name="chat_picture">Image</string>
     <string name="chat_file">Fichier</string>
+    <string name="chat_picture_of">%1$d sur %2$d</string>
     <string name="picture_unreadable">Kodosi ne peut pas lire cette image.</string>
     <plurals name="chat_files_too_many">
         <item quantity="one">Un message accepte jusqu’à %1$d fichier, %2$d Mo au total.</item>

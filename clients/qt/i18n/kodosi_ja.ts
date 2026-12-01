@@ -889,13 +889,6 @@
     </message>
 </context>
 <context>
-    <name>ChatAttachments</name>
-    <message>
-        <source>Picture</source>
-        <translation>画像</translation>
-    </message>
-</context>
-<context>
     <name>ChatDock</name>
     <message>
         <source>Tasks: %1 of %2 done</source>
@@ -1051,6 +1044,49 @@
     <message>
         <source>Hand off</source>
         <translation>引き継ぎ</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>コピーしました</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>画像</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>%2 枚中 %1 枚目</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>前の画像</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>次の画像</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>画像をコピー</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>画像を保存…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictures</name>
+    <message>
+        <source>Picture</source>
+        <translation>画像</translation>
     </message>
 </context>
 <context>
@@ -4555,14 +4591,6 @@
     <message>
         <source>New project</source>
         <translation>新しいプロジェクト</translation>
-    </message>
-    <message>
-        <source>Approve this device to work together</source>
-        <translation>いっしょに作業するには、このデバイスを承認してください</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>サインインしていっしょに作業</translation>
     </message>
     <message>
         <source>%1 invited you</source>

@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 130;
+pub const VERSION: u32 = 132;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
@@ -782,6 +782,18 @@ pub enum Command {
         pictures: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<String>,
+    },
+    /// The file on this device of the picture `name` of the open chat `pipe`, or of its small copy,
+    /// which is at most `SMALL_PICTURE_SIDE` pixels on its longer side. The runtime fetches the
+    /// picture from the session's computer once and keeps it for a while. Answers with `file`.
+    #[serde(rename = "chat.picture")]
+    ChatPicture {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        pipe: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        small: bool,
     },
     /// A message from a view of the person's notes, in the form the notebook accepts. Replies
     /// arrive as `notes.frame`.
@@ -1782,11 +1794,13 @@ pub enum EventBody {
     /// The session of the pipe is gone, so the pipe never opens again.
     #[serde(rename = "document.closed")]
     DocumentClosed { pipe: String },
-    /// The chat took the message.
+    /// The chat took the message, or the picture of `chat.picture` is in `file` on this device.
     #[serde(rename = "chat.result")]
     ChatResult {
         request_id: String,
         operation: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<String>,
     },
     #[serde(rename = "chat.error")]
     ChatError {
@@ -2715,6 +2729,7 @@ impl Command {
             Self::DocumentSend { .. } => "document.send",
             Self::DocumentClose { .. } => "document.close",
             Self::ChatSend { .. } => "chat.send",
+            Self::ChatPicture { .. } => "chat.picture",
             Self::NotesSend { .. } => "notes.send",
             Self::ShowProject { .. } => "project.show",
             Self::ListProjects { .. } => "project.list",
@@ -2888,6 +2903,7 @@ impl Command {
             | Self::DocumentSend { request_id, .. }
             | Self::DocumentClose { request_id, .. }
             | Self::ChatSend { request_id, .. }
+            | Self::ChatPicture { request_id, .. }
             | Self::NotesSend { request_id, .. }
             | Self::ListProjects { request_id }
             | Self::ShowProject { request_id, .. }
@@ -3228,6 +3244,14 @@ impl Command {
                 {
                     return Err(Error::Invalid(
                         "Name the file by its absolute path.".to_owned(),
+                    ));
+                }
+            }
+            Self::ChatPicture { pipe, name, .. } => {
+                parse_id(pipe)?;
+                if !crate::terminal::is_picture_name(name) {
+                    return Err(Error::Invalid(
+                        "Name a picture of the chat as the chat names it.".to_owned(),
                     ));
                 }
             }
@@ -3778,6 +3802,7 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
             message_wait(2 * crate::terminal::MOST_MESSAGE_BYTES)
                 + std::time::Duration::from_mins(1)
         }
+        "chat.picture" => message_wait(crate::terminal::MOST_FILE_BYTES),
         _ => std::time::Duration::from_secs(30),
     }
 }

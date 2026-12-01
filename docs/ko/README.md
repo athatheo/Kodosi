@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://updates.kodosi.com/download/macos"><img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Mac-c98566?style=for-the-badge&labelColor=2a211d" alt="Mac용 Kodosi 다운로드"></a>
   <a href="https://updates.kodosi.com/download/linux"><img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Linux-c98566?style=for-the-badge&labelColor=2a211d" alt="Linux용 Kodosi 다운로드"></a>
-  <a href="https://updates.kodosi.com/download/windows"><img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Windows용 Kodosi 다운로드"></a>
+  <a href="https://kodosi.com/download#windows"><img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Windows-c98566?style=for-the-badge&labelColor=2a211d" alt="Windows용 Kodosi 다운로드"></a>
   <a href="https://updates.kodosi.com/download/android"><img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Android-c98566?style=for-the-badge&labelColor=2a211d" alt="Android용 Kodosi 다운로드"></a>
 </p>
 
@@ -84,7 +84,7 @@ Kodosi는 오픈 소스이며, 서버를 직접 운영할 수도 있어요.
 | --- | --- | --- |
 | Mac | Apple silicon, macOS 26 이상 | 디스크 이미지를 열고 Kodosi를 응용 프로그램 폴더로 끌어다 놓거나, `brew install --cask johnkozaris/tap/kodosi`를 실행하세요. 앱은 자동으로 업데이트돼요. |
 | Linux | x86-64, Ubuntu 24.04 또는 Debian 13 이상 | Debian 패키지를 설치하세요. Kodosi apt 저장소가 자동으로 추가되어 시스템 업데이트 시 Kodosi도 최신 상태로 유지돼요. [최신 릴리스](https://github.com/johnkozaris/Kodosi/releases/latest)에는 Arch 패키지와 포터블 압축 파일도 포함되어 있어요. |
-| Windows | x64, Windows 11 24H2 이상 | 설치 프로그램을 처음 열기 전에 관리자 권한으로 [Kodosi 인증서](https://updates.kodosi.com/windows/Kodosi.cer)를 로컬 컴퓨터 › 신뢰할 수 있는 사람에 추가하세요. 앱은 자동으로 업데이트돼요. |
+| Windows | x64, Windows 11 24H2 이상 | 처음 설치하기 전에 Kodosi 인증서를 한 번만 신뢰하세요. 필요한 명령 두 개는 [다운로드 페이지](https://kodosi.com/download#windows)(영어)에 있어요. 앱은 자동으로 업데이트돼요. |
 | Android | ARM64, Android 15 이상 | 기기에서 APK를 다운로드해 열고, Android가 확인을 요청하면 설치를 허용하세요. 업데이트도 같은 방법으로 설치해요. |
 | iPhone과 iPad | iOS 26 이상 | [iPhone과 iPad](../../clients/ios/README.md)(영어)용으로 Kodosi를 소스에서 직접 빌드하세요. |
 

@@ -54,7 +54,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -368,24 +367,6 @@ private fun Removable(index: Int, remove: () -> Unit, content: @Composable () ->
 
 private val Tile = 24.dp
 private val FileTileWidth = 180.dp
-
-/** A small tile for each picture of a message, in a bubble of [fill]. */
-@Composable
-internal fun PictureTiles(pictures: List<ChatPicture>, fill: Color) {
-    val colors = KodosiTheme.colors
-    val words = stringResource(R.string.chat_picture)
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(pictures.size) {
-            Box(
-                Modifier.size(Tile).background(lerp(fill, colors.ink, 0.08f), RoundedCornerShape(Radius.xs))
-                    .clearAndSetSemantics { contentDescription = words },
-                contentAlignment = Alignment.Center
-            ) {
-                AppIcon(AppSymbol.PICTURE, Modifier.size(13.dp), tint = colors.inkMuted)
-            }
-        }
-    }
-}
 
 /** A small tile with the icon and the name of each other file of a message, in a bubble of [fill]. */
 @Composable

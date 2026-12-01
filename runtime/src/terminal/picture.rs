@@ -4,7 +4,12 @@ use bytes::Bytes;
 use super::files::{MOST_FILE_BYTES, SentFile, read_most, too_large};
 use crate::{Error, Result, hex::hex, text::Text};
 
+#[cfg(feature = "host")]
+mod kept;
 mod metadata;
+
+#[cfg(feature = "host")]
+pub(crate) use kept::{part as picture_part, read as read_picture};
 
 /// The agents' own vision scales a larger picture down before it reads it.
 pub const MOST_PICTURE_SIDE: u32 = 2048;
@@ -56,7 +61,7 @@ pub enum PictureFormat {
 }
 
 impl PictureFormat {
-    fn of(bytes: &[u8]) -> Option<Self> {
+    pub(crate) fn of(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             Some(Self::Png)
         } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
@@ -70,7 +75,7 @@ impl PictureFormat {
         }
     }
 
-    const fn extension(self) -> &'static str {
+    pub(crate) const fn extension(self) -> &'static str {
         match self {
             Self::Png => "png",
             Self::Jpeg => "jpg",
@@ -122,6 +127,12 @@ impl Picture {
             .and_then(|bare| Self::new(bare.into()))
     }
 
+    /// The picture that an agent reported, as its chat keeps it: without its metadata.
+    #[cfg(feature = "host")]
+    pub(crate) fn reported(bytes: Bytes) -> Result<Self> {
+        Self::bare(bytes, || text!("Kodosi cannot read this picture."))
+    }
+
     /// Reads the picture that a person pastes into a terminal.
     pub(crate) async fn read(path: String) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
@@ -134,14 +145,25 @@ impl Picture {
         .map_err(|error| Error::Other(format!("The picture could not be read: {error}")))?
     }
 
+    /// Its file's name, which its content gives it.
+    pub(crate) fn name(&self) -> String {
+        format!(
+            "picture-{}.{}",
+            hex(&self.digest[..8]),
+            self.format.extension()
+        )
+    }
+
+    /// Its upright size in pixels, or 0 by 0 when its header does not tell.
+    #[cfg(feature = "host")]
+    pub(crate) fn size(&self) -> (u32, u32) {
+        kept::size_of(&self.bytes).unwrap_or_default()
+    }
+
     /// The picture as a file, named by its content.
     pub(crate) fn into_file(self) -> SentFile {
         SentFile {
-            name: format!(
-                "picture-{}.{}",
-                hex(&self.digest[..8]),
-                self.format.extension()
-            ),
+            name: self.name(),
             bytes: self.bytes,
             digest: self.digest,
         }
@@ -159,6 +181,80 @@ impl SentFile {
             .map_err(|_| Error::Text(super::files::unreadable(&self.name)))?;
         Self::new(picture.bytes, self.name)
     }
+}
+
+/// Whether `name` is the name of a picture's file as `Picture::name` makes it, which names no other
+/// file.
+pub(crate) fn is_picture_name(name: &str) -> bool {
+    let Some((hash, extension)) = name
+        .strip_prefix("picture-")
+        .and_then(|rest| rest.split_once('.'))
+    else {
+        return false;
+    };
+    hash.len() == 16
+        && hash
+            .bytes()
+            .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
+        && matches!(extension, "png" | "jpg" | "gif" | "webp")
+}
+
+/// Whether `file` is there, which it marks as used now, so that a folder of pictures that keeps
+/// within its room lets go of it last.
+pub(crate) fn mark_used(file: &std::path::Path) -> bool {
+    std::fs::File::options()
+        .append(true)
+        .open(file)
+        .and_then(|opened| opened.set_modified(std::time::SystemTime::now()))
+        .is_ok()
+}
+
+/// Lets go of the files in `folders` that were used least lately until they take at most `most`
+/// bytes, but never of `kept`.
+pub(crate) fn keep_within(folders: &[std::path::PathBuf], most: u64, kept: &std::path::Path) {
+    let mut files = folders
+        .iter()
+        .filter_map(|folder| std::fs::read_dir(folder).ok())
+        .flatten()
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let metadata = entry.metadata().ok().filter(std::fs::Metadata::is_file)?;
+            Some((metadata.modified().ok()?, metadata.len(), entry.path()))
+        })
+        .collect::<Vec<_>>();
+    let mut total = files.iter().map(|(_, bytes, _)| bytes).sum::<u64>();
+    files.sort_unstable_by_key(|(modified, ..)| *modified);
+    for (_, bytes, file) in files {
+        if total <= most {
+            return;
+        }
+        if file != kept && std::fs::remove_file(&file).is_ok() {
+            total -= bytes;
+        }
+    }
+}
+
+/// The folder of the pictures that the chats of this computer's sessions show, which the host
+/// empties when it starts. Uses the short space-free IPC directory on Unix so the paths of these
+/// pictures rarely need quoting.
+#[cfg(feature = "host")]
+pub(crate) fn pictures_root(data_root: &std::path::Path) -> std::path::PathBuf {
+    #[cfg(unix)]
+    if let Ok(folder) = kodosi_os::ipc::private_dir(&crate::local_host::namespace(data_root)) {
+        return folder.join("pictures");
+    }
+    data_root.join("pictures")
+}
+
+#[cfg(feature = "host")]
+pub(crate) fn save(folder: &std::path::Path, picture: &Picture) -> Result<std::path::PathBuf> {
+    kodosi_os::fs::create_private_dir(folder)?;
+    let path = folder.join(picture.name());
+    if !path.is_file() {
+        kodosi_os::fs::write_private(&path, &picture.bytes)?;
+        kept::keep_within(folder, &path);
+    }
+    Ok(path)
 }
 
 /// Pictures with what cameras and apps keep beside their pixels, such as where a photo was taken.

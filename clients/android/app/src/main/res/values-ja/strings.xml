@@ -624,6 +624,7 @@
     <string name="photos">写真</string>
     <string name="chat_picture">画像</string>
     <string name="chat_file">ファイル</string>
+    <string name="chat_picture_of">%2$d 枚中 %1$d 枚目</string>
     <string name="picture_unreadable">Kodosi はこの画像を読み込めません。</string>
     <plurals name="chat_files_too_many">
         <item quantity="other">1 つのメッセージに添付できるファイルは %1$d 個、合計 %2$d MB までです。</item>

@@ -889,13 +889,6 @@
     </message>
 </context>
 <context>
-    <name>ChatAttachments</name>
-    <message>
-        <source>Picture</source>
-        <translation>이미지</translation>
-    </message>
-</context>
-<context>
     <name>ChatDock</name>
     <message>
         <source>Tasks: %1 of %2 done</source>
@@ -1051,6 +1044,49 @@
     <message>
         <source>Hand off</source>
         <translation>인계</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>복사됨</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>이미지</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>%2장 중 %1번째</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>이전 이미지</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>다음 이미지</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>이미지 복사</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>이미지 저장…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictures</name>
+    <message>
+        <source>Picture</source>
+        <translation>이미지</translation>
     </message>
 </context>
 <context>
@@ -4555,14 +4591,6 @@
     <message>
         <source>New project</source>
         <translation>새 프로젝트</translation>
-    </message>
-    <message>
-        <source>Approve this device to work together</source>
-        <translation>함께 작업하려면 이 기기를 승인하세요</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>함께 작업하려면 로그인하세요</translation>
     </message>
     <message>
         <source>%1 invited you</source>

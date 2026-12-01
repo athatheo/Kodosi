@@ -890,13 +890,6 @@
     </message>
 </context>
 <context>
-    <name>ChatAttachments</name>
-    <message>
-        <source>Picture</source>
-        <translation>Immagine</translation>
-    </message>
-</context>
-<context>
     <name>ChatDock</name>
     <message>
         <source>Tasks: %1 of %2 done</source>
@@ -1055,6 +1048,49 @@
     <message>
         <source>Hand off</source>
         <translation>Passa le consegne</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>Copiato</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Immagine</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>%1 di %2</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>Immagine precedente</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>Immagine successiva</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>Copia l’immagine</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>Salva l’immagine…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Chiudi</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPictures</name>
+    <message>
+        <source>Picture</source>
+        <translation>Immagine</translation>
     </message>
 </context>
 <context>
@@ -4585,14 +4621,6 @@
     <message>
         <source>New project</source>
         <translation>Nuovo progetto</translation>
-    </message>
-    <message>
-        <source>Approve this device to work together</source>
-        <translation>Approva questo dispositivo per lavorare insieme</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>Accedi per lavorare insieme</translation>
     </message>
     <message>
         <source>%1 invited you</source>
