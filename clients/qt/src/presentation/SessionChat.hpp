@@ -212,6 +212,7 @@ public:
 
     Q_INVOKABLE kodosi::SessionChat* chat(const QString& sessionId);
     Q_INVOKABLE [[nodiscard]] static QString modelName(const QString& model, const QVariantMap& models);
+    Q_INVOKABLE [[nodiscard]] static QString modeIcon(const QString& mode);
 
 private:
     [[nodiscard]] SessionChat* byPipe(const QString& pipe) const;

@@ -261,7 +261,7 @@ ListGroup {
         visible: root.info !== null && (root.info.permissions || []).length > 1
         title: qsTr("Permissions")
         detail: root.permissionDetail(root.permissions)
-        iconName: root.permissions === "unrestricted" ? "unrestricted" : root.permissions === "auto" ? "wand" : "ask"
+        iconName: Models.Chats.modeIcon(root.permissions)
         tint: root.permissions === "unrestricted" ? KodosiTheme.tileAmber : Identity.kindTint(root.agent)
         options: (root.info ? root.info.permissions || [] : []).map(id => ({ value: id, label: root.permissionLabel(id) }))
         current: root.permissions

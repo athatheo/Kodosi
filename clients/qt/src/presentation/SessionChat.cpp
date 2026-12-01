@@ -1293,6 +1293,11 @@ QString SessionChats::modelName(const QString& model, const QVariantMap& models)
     return ChatWords::modelName(model, models);
 }
 
+QString SessionChats::modeIcon(const QString& mode)
+{
+    return ChatWords::modeIcon(mode);
+}
+
 SessionChat* SessionChats::byPipe(const QString& pipe) const
 {
     if (pipe.isEmpty())
