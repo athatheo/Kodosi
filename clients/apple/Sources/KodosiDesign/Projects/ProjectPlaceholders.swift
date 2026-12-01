@@ -41,7 +41,6 @@ public struct ProjectRecovery: View {
                 .foregroundStyle(theme.colors.caution)
                 .frame(width: 56, height: 56)
                 .background(theme.colors.cautionSoft, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                .accessibilityHidden(true)
                 .arrive()
             VStack(spacing: 6) {
                 Text("This did not load", bundle: .module)

@@ -159,7 +159,7 @@ struct AgentMenuSection: View {
     private func choice<Value: Equatable & Sendable>(_ current: Value, change: @escaping (Value) -> AgentSettings) -> Binding<Value> {
         Binding(get: { current }, set: { picked in
             if picked != current {
-                model.terminals.changeAgent(change(picked), in: session)
+                model.sessions.changeAgent(change(picked), in: session)
             }
         })
     }

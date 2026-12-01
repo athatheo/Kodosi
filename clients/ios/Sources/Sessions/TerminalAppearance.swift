@@ -13,7 +13,7 @@ enum TerminalAppearance {
         static let storageKey = "terminal.textSize"
 
         var points: Float {
-            let usual: Float = UIDevice.current.userInterfaceIdiom == .pad ? 14 : 12
+            let usual: Float = ThisDevice.isPad ? 14 : 12
             return switch self {
             case .smaller: usual - 2
             case .standard: usual
@@ -46,19 +46,19 @@ enum TerminalAppearance {
 
 enum ScreenAwake {
     static let storageKey = "terminal.keepScreenOn"
-    private static var terminals = 0
+    private static var sessions = 0
 
-    static func terminalShown() {
-        terminals += 1
+    static func sessionShown() {
+        sessions += 1
         update()
     }
 
-    static func terminalGone() {
-        terminals = max(0, terminals - 1)
+    static func sessionGone() {
+        sessions = max(0, sessions - 1)
         update()
     }
 
     static func update() {
-        UIApplication.shared.isIdleTimerDisabled = terminals > 0 && UserDefaults.standard.bool(forKey: storageKey)
+        UIApplication.shared.isIdleTimerDisabled = sessions > 0 && UserDefaults.standard.bool(forKey: storageKey)
     }
 }

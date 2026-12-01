@@ -13,7 +13,6 @@ struct ChatTasks: View {
             Button { open.toggle() } label: {
                 HStack(spacing: 7) {
                     Image(icon: .tasks).font(mac: 10, ios: .caption, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
-                        .accessibilityHidden(true)
                     Text(verbatim: "\(done)/\(tasks.count)").font(mac: 11, ios: .caption, design: .monospaced).monospacedDigit()
                         .foregroundStyle(theme.colors.inkMuted)
                     ZStack(alignment: .leading) {
@@ -28,7 +27,6 @@ struct ChatTasks: View {
                     .clipped()
                     Image(icon: .chevronUp).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.colors.inkFaint)
-                        .accessibilityHidden(true)
                 }
                 .controlHeight(22).touchTarget(Rectangle())
             }
@@ -68,10 +66,8 @@ private struct ChatTaskLine: View {
                         .accessibilityLabel(Text("Done", bundle: .module))
                 case .working:
                     Image(icon: .circle.fill).foregroundStyle(theme.colors.ink)
-                        .accessibilityHidden(true)
                 case .pending:
                     Image(icon: .circle).foregroundStyle(theme.colors.inkFaint)
-                        .accessibilityHidden(true)
                 }
             }
             .font(mac: 8, ios: .caption2, weight: .bold)

@@ -106,7 +106,7 @@ struct ProjectHeader: View {
                     Text(detail.project.name).appTextStyle(.headline).foregroundStyle(theme.colors.ink).lineLimit(1)
                         .contentTransition(.interpolate)
                 }
-                ProjectFacts(people: detail.members.count, terminals: sessions.count)
+                ProjectFacts(people: detail.members.count, sessions: sessions.count)
                     .help("Kodosi encrypts everything in this project end to end.")
             }
             .layoutPriority(1)

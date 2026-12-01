@@ -71,6 +71,24 @@ public final class AccountStore {
         authResolved && !isReady
     }
 
+    /// A saved sign-in restores, or a sign-in finishes: the person has nothing to do but wait, and
+    /// a new sign-in would only get in its way.
+    public var signingIn: Bool {
+        stage == .finalizing || restoring != nil
+    }
+
+    /// Why a saved sign-in has not come back yet.
+    public var restoringNote: String? {
+        switch restoring {
+        case "offline": String(localized: "Kodosi signs you in when it reaches the server.", bundle: .module)
+        case "updateRequired": String(localized: "Update Kodosi to sign in.", bundle: .module)
+        case "unavailable": String(localized: "The Kodosi server does not answer. Kodosi tries again.", bundle: .module)
+        case "unreadable":
+            String(localized: "Kodosi cannot open the Keychain, where it keeps your sign-in. Kodosi tries again.", bundle: .module)
+        default: nil
+        }
+    }
+
     public var selfName: String {
         let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return name.isEmpty ? String(localized: "You", bundle: .module) : name
@@ -161,6 +179,9 @@ public final class AccountStore {
         case "auth.restoring":
             restoring = event.string("reason")
             receivePlace(event)
+            if stage == .finalizing {
+                stage = .idle
+            }
         case "auth.browser":
             let url = event.string("url").flatMap(ExternalAuthURL.parse)
             stage = .awaitingBrowser(url)

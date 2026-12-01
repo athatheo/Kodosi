@@ -381,12 +381,10 @@ private struct ChatHelpers: View {
             Button { open.toggle() } label: {
                 HStack(spacing: 7) {
                     Image(icon: .friends).font(mac: 10, ios: .caption, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
-                        .accessibilityHidden(true)
                     Text("\(helpers.count) helpers work", bundle: .module).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(icon: .chevronUp).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.colors.inkFaint)
-                        .accessibilityHidden(true)
                 }
                 .controlHeight(22).touchTarget(Rectangle())
             }
@@ -703,7 +701,6 @@ public struct ChatModelFace: View {
                 Image(icon: .chevronDown).font(scaled: 8, weight: .bold)
                     .foregroundStyle(open ? theme.colors.accentStrong : theme.colors.inkFaint)
                     .rotationEffect(.degrees(open ? 180 : 0))
-                    .accessibilityHidden(true)
             }
         }
         .appTextStyle(.footnote)

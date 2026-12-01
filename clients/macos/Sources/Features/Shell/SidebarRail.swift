@@ -47,13 +47,13 @@ struct SidebarRail: View {
                         Capsule().fill(theme.colors.hairline.mix(with: theme.colors.ground, by: 0.3)).frame(width: 18, height: 1).padding(.vertical, 4)
                     }
                     ForEach(deps.listedSessions) { session in
-                        railItem(selected: selection == .terminal(session.id), help: session.name,
+                        railItem(selected: selection == .session(session.id), help: session.name,
                                  identifier: AccessibilityIdentifier.sidebarSession(session.id))
                         {
                             deps.activateSession(session.id)
                         } content: {
                             AgentMark(session: session, size: 26, activity: deps.activity(of: session))
-                                .fold(.terminal(session.id), at: .rail)
+                                .fold(.session(session.id), at: .rail)
                                 .overlay(alignment: .topTrailing) {
                                     if let sign = deps.sign(of: session) {
                                         StatusSign(form: sign, size: 9, backing: theme.colors.ground).offset(x: 5, y: -5)
@@ -122,6 +122,7 @@ private struct RailAccount: View {
                     .hoverRow(radius: Radius.lg)
             }
             .buttonStyle(PressScaleStyle())
+            .disabled(deps.account.signingIn)
             .tip(verbatim: prompt).accessibilityLabel(Text(verbatim: prompt))
             .accessibilityIdentifier("header.signIn")
         } else {

@@ -67,7 +67,7 @@ struct SessionSharingPopover: View {
                 Button(deps.signInPrompt ?? String(localized: "Sign in")) {
                     dismiss()
                     deps.beginSignIn()
-                }.buttonStyle(.kodosi(.primary)).frame(maxWidth: .infinity)
+                }.buttonStyle(.kodosi(.primary)).frame(maxWidth: .infinity).disabled(deps.account.signingIn)
             } else {
                 choices
                 if let error {

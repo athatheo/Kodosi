@@ -7,12 +7,12 @@ import SwiftUI
 /// from other participants display their names. `modelKey` builds the control that changes the
 /// agent's model and effort, which `/model` also opens. `showTerminal` shows the terminal's screen
 /// in place of the chat. Links open by the same rules as links in the terminal, and
-/// `otherComputer` names the computer of a terminal that is not on this device, where its files
-/// are. A link to what the terminal's `canvas` shows opens there instead, with `openCanvas`, and so
-/// does the name of a file that the canvas shows. `names`, such as the terminal's and its project's, help talking spell them right.
-/// `goOn` lets an agent that a restart stopped in the middle of a task go on. `openTerminal` opens
-/// the terminal of an agent that a message names. `keys` counts the times that a person picked the
-/// terminal while its chat may take the keyboard: the message field takes the keyboard at each new
+/// `otherComputer` names the computer of a session that is not on this device, where its files
+/// are. A link to what the session's `canvas` shows opens there instead, with `openCanvas`, and so
+/// does the name of a file that the canvas shows. `names`, such as the session's and its project's, help talking spell them right.
+/// `goOn` lets an agent that a restart stopped in the middle of a task go on. `openSession` opens
+/// the session of an agent that a message names. `keys` counts the times that a person picked the
+/// session while its chat may take the keyboard: the message field takes the keyboard at each new
 /// count, while the chat takes messages.
 public struct SessionChatView<ModelKey: View>: View {
     @Environment(\.theme) private var theme
@@ -24,7 +24,7 @@ public struct SessionChatView<ModelKey: View>: View {
     let openCanvas: ((CanvasShown) -> Void)?
     let names: [String]
     let keys: Int?
-    let openTerminal: ((String) -> Void)?
+    let openSession: ((String) -> Void)?
     let goOn: (() -> Void)?
     let showTerminal: () -> Void
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
@@ -34,7 +34,7 @@ public struct SessionChatView<ModelKey: View>: View {
     public init(
         chat: SessionChat, agent: AgentKind, me: String?, otherComputer: String?, canvas: KodosiBridge.Canvas? = nil,
         openCanvas: ((CanvasShown) -> Void)? = nil, names: [String] = [], keys: Int? = nil,
-        openTerminal: ((String) -> Void)? = nil, goOn: (() -> Void)? = nil,
+        openSession: ((String) -> Void)? = nil, goOn: (() -> Void)? = nil,
         showTerminal: @escaping () -> Void,
         @ContentBuilder modelKey: @escaping (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey,
     ) {
@@ -46,7 +46,7 @@ public struct SessionChatView<ModelKey: View>: View {
         self.openCanvas = openCanvas
         self.names = names
         self.keys = keys
-        self.openTerminal = openTerminal
+        self.openSession = openSession
         self.goOn = goOn
         self.showTerminal = showTerminal
         self.modelKey = modelKey
@@ -67,8 +67,8 @@ public struct SessionChatView<ModelKey: View>: View {
         .environment(\.proseFolder, chat.facts.folder)
         .environment(\.proseShown, openCanvas == nil ? [] : canvas?.items.map(\.key) ?? [])
         .environment(\.openURL, OpenURLAction { url in
-            if let terminal = ProjectMentions.terminalId(in: url) {
-                openTerminal?(terminal)
+            if let session = ProjectMentions.terminalId(in: url) {
+                openSession?(session)
                 return .handled
             }
             if let openCanvas, let shown = canvas?.shown(at: url) {

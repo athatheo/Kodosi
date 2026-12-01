@@ -80,7 +80,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
     #expect(condition())
 }
 
-@Test func `the runtime's call posts its terminal also while Kodosi is in front, as loud as its cue says`() async throws {
+@Test func `the runtime's call posts its session also while Kodosi is in front, as loud as its cue says`() async throws {
     let driver = NotificationDriver()
     let defaults = try #require(EphemeralUserDefaults(prefix: "SessionAlert"))
     let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
@@ -145,7 +145,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
     #expect(again.content.interruptionLevel == .active)
 }
 
-@Test func `a program's own notification leaves when the mark of its terminal ends`() async throws {
+@Test func `a program's own notification leaves when the mark of its session ends`() async throws {
     let driver = NotificationDriver()
     let defaults = try #require(EphemeralUserDefaults(prefix: "ProgramNotificationMark"))
     let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
@@ -174,7 +174,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
     #expect(driver.withdrawn == [posted.identifier])
 }
 
-@Test func `terminal notification pending authorization cannot cross restart or account`() async throws {
+@Test func `session notification pending authorization cannot cross restart or account`() async throws {
     let driver = NotificationDriver(delaysAuthorization: true)
     let notifications = SessionNotifications(driver: driver)
     let session = try runtimeSession(kind: "local", connection: "local")
@@ -196,7 +196,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
     #expect(driver.posted.isEmpty)
 }
 
-@Test func `terminal notification coalesces and bounds inflight work`() async throws {
+@Test func `session notification coalesces and bounds inflight work`() async throws {
     let driver = NotificationDriver(delaysDelivery: true)
     let notifications = SessionNotifications(driver: driver)
     let sessions = try (0 ..< 40).map { _ in try runtimeSession(UUIDv7.generate(), kind: "local", connection: "local") }
@@ -212,7 +212,7 @@ private func awaitNotification(_ condition: () -> Bool) async {
     driver.finishDelivery()
 }
 
-@Test func `terminal notification withdraws on replacement and on another account`() async throws {
+@Test func `session notification withdraws on replacement and on another account`() async throws {
     let driver = NotificationDriver()
     let notifications = SessionNotifications(driver: driver)
     let session = try runtimeSession(kind: "local", connection: "local")

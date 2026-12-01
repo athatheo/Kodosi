@@ -122,13 +122,19 @@ public struct MenuRow: View {
     public var detail: String?
     public var selected = false
     public var destructive = false
+    /// Lights the row that the arrow keys of its list reached, in place of the row under the pointer.
+    public var highlighted: Bool?
 
-    public init(title: String, symbol: KodosiIcon? = nil, detail: String? = nil, selected: Bool = false, destructive: Bool = false) {
+    public init(
+        title: String, symbol: KodosiIcon? = nil, detail: String? = nil, selected: Bool = false, destructive: Bool = false,
+        highlighted: Bool? = nil,
+    ) {
         self.title = title
         self.symbol = symbol
         self.detail = detail
         self.selected = selected
         self.destructive = destructive
+        self.highlighted = highlighted
     }
 
     public var body: some View {
@@ -149,7 +155,7 @@ public struct MenuRow: View {
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 32)
-        .menuRowFace(lit: hovered)
+        .menuRowFace(lit: highlighted ?? hovered)
         .onHover { hovered = $0 }
     }
 }

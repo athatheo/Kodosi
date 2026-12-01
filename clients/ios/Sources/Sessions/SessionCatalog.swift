@@ -7,17 +7,17 @@ enum SessionCatalog {
         sessions.filter { $0.needsUser && $0.canCall }
     }
 
-    /// Matches the APNs badge count: only owned, waiting terminals with unseen attention.
+    /// Matches the APNs badge count: only owned, waiting sessions with unseen attention.
     static func unseenWaits(_ sessions: [RuntimeSession]) -> Int {
         sessions.count { $0.isOwner && $0.needsUser && $0.attention }
     }
 
-    static func newTerminal(on computer: SessionComputerGroup, online: [String]) -> NewSessionRequest? {
+    static func newSession(on computer: SessionComputerGroup, online: [String]) -> NewSessionRequest? {
         guard computer.owner == nil, let id = computer.computerId, online.contains(id) else { return nil }
         return NewSessionRequest(computer: id)
     }
 
-    static func newTerminal(in folder: SessionFolderGroup, online: [String]) -> NewSessionRequest? {
+    static func newSession(in folder: SessionFolderGroup, online: [String]) -> NewSessionRequest? {
         guard folder.canStartTerminal, let id = folder.computerId, online.contains(id) else { return nil }
         return NewSessionRequest(computer: id, folder: folder.directory)
     }

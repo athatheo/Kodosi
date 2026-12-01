@@ -1,7 +1,7 @@
 import KodosiDesign
 import SwiftUI
 
-/// A place that the bar of a narrow screen can show between Terminals and its last key.
+/// A place that the bar of a narrow screen can show between Sessions and its last key.
 enum BarPlace: String, CaseIterable {
     case projects, dosi, machines, notes
 
@@ -28,12 +28,12 @@ enum BarPlace: String, CaseIterable {
     }
 }
 
-/// The keys of a narrow screen's bar after Terminals: up to three places in the person's order, then More or
+/// The keys of a narrow screen's bar after Sessions: up to three places in the person's order, then More or
 /// Settings. What has no key is on the page of that last key.
 struct BarLayout: RawRepresentable, Equatable {
     static let storageKey = "bar.layout"
 
-    /// The three keys between Terminals and the last key. A key with no place takes no room in the bar.
+    /// The three keys between Sessions and the last key. A key with no place takes no room in the bar.
     private(set) var slots: [BarPlace?] = [.notes, .dosi, .projects]
     /// Settings has the last key. Else More has it, and Settings is on the page of More.
     var endsWithSettings = false
