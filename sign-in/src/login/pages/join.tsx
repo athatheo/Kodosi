@@ -85,8 +85,7 @@ function problemOf(i18n: I18n, attribute: Attribute, value: string): string | nu
   if (breaksPattern(attribute, typed)) return patternWords(i18n, attribute);
   const min = Number(length?.min ?? 0);
   const max = Number(length?.max ?? 0);
-  const letters = [...typed].length;
-  if (letters < min || (max > 0 && letters > max))
+  if (typed.length < min || (max > 0 && typed.length > max))
     return max > 0 ? msgStr("kdsBadLength", `${min}`, `${max}`) : msgStr("kdsTooShort", `${min}`);
   return null;
 }
