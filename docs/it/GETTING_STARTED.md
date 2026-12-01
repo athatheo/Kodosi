@@ -204,6 +204,10 @@ uno strumento ha dato all'agente, dentro quel passaggio, e quelle che l'agente d
 clic o tocca un'immagine per vederla in grande; con i tasti freccia o scorrendo passi tra le
 immagini della chat.
 
+Su un Mac o su un computer Linux, Antigravity CLI può aprirsi nella chat invece che nella sua app
+nel terminale: lo scegli quando lo avvii. Nella chat lavora in una conversazione tutta sua, che si
+vede solo lì, e accede con i suoi passaggi nel terminale.
+
 Nella chat, digita `@` per menzionare un altro dei tuoi agenti in esecuzione, così i due possono
 parlarsi: Kodosi dice all'agente della chat chi è e come scrivergli. Per passare il lavoro di un
 agente all'agente della chat, trascina la sessione di quell'agente sulla chat e scegli **Passa le

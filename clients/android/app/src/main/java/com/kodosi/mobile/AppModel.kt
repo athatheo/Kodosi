@@ -339,6 +339,7 @@ class AppModel(
                 phase.value = Phase.Ready
                 reportPresence()
                 reportLifecycle()
+                sessions.reportVisible()
                 refresh()
             }
 

@@ -185,6 +185,10 @@ The chat shows the pictures themselves: yours, those pasted into the agent's ter
 tool gave the agent, inside that step, and those that the agent draws, on their own. Click or tap a
 picture to see it large; the arrow keys or a swipe move through the chat's pictures.
 
+On a Mac or a Linux computer, Antigravity CLI can open in its chat instead of its own app in the
+terminal; you choose which when you start it. In the chat, it works in a conversation of its own
+that shows only there, and it signs in with its own steps in the terminal.
+
 In chat, type `@` to mention another of your running agents so the two can talk: Kodosi tells the
 chat's agent who that agent is and how to message it. To hand an agent's work to the chat's agent,
 drag that agent's session onto the chat and choose **Hand off**, or touch and hold the agent in the

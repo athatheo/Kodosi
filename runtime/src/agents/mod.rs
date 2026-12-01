@@ -23,7 +23,9 @@ pub(crate) use live::asks;
 pub(crate) use live::live_of;
 pub use live::{AgentLive, AgentSettings};
 #[cfg(feature = "host")]
-pub(crate) use usage::{claude_limits, codex as codex_limits, copilot_limits};
+pub(crate) use usage::{
+    UsageGroup, antigravity_plan, claude_limits, codex as codex_limits, copilot_limits,
+};
 
 #[cfg(feature = "host")]
 use std::path::Path;
@@ -200,7 +202,7 @@ impl Agent {
     /// that `kodosi acp` runs in the terminal, where the chat's link reaches a socket file.
     #[cfg(feature = "host")]
     pub(crate) const fn runs_in_chat(self) -> bool {
-        CHAT_SESSIONS && cfg!(unix) && matches!(self, Self::Antigravity)
+        cfg!(unix) && matches!(self, Self::Antigravity)
     }
 
     #[cfg(feature = "host")]
@@ -541,15 +543,10 @@ const ANTIGRAVITY_QUIET: &str =
     r#"{"verbosity":"low","showTips":false,"showFeedbackSurvey":false}"#;
 #[cfg(feature = "host")]
 const ANTIGRAVITY_DETAILED: &str = r#"{"verbosity":"high","showThinking":true}"#;
-/// Antigravity CLI does not set a terminal title unless a `title` command is configured.
+/// Antigravity CLI sets a terminal title only from a `title` command, which also gets its state.
 #[cfg(feature = "host")]
 pub(super) const ANTIGRAVITY_TITLE: &str =
     r#"{"title":{"command":"kodosi internal-title","type":"command"}}"#;
-/// Kodosi starts no agent in a chat session of its own: Google's FAQ says that agy inside
-/// another application is not supported on personal plans, and no check with a signed-in
-/// account showed yet that Google takes it.
-#[cfg(feature = "host")]
-pub(crate) const CHAT_SESSIONS: bool = false;
 #[cfg(feature = "host")]
 pub(crate) const SKILL: &str = include_str!("../../skills/kodosi/SKILL.md");
 #[cfg(feature = "host")]
@@ -851,21 +848,25 @@ fn read_json(file: &Path) -> Option<serde_json::Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
+/// The title that a person set for Antigravity CLI in its own settings.
 #[cfg(feature = "host")]
-pub(crate) fn antigravity_has_title(home: &Path) -> bool {
+pub(crate) enum OwnTitle {
+    Command(String),
+    Off,
+}
+
+#[cfg(feature = "host")]
+pub(crate) fn antigravity_title_command(home: &Path) -> Option<OwnTitle> {
     let settings = home
         .join(".gemini")
         .join("antigravity-cli")
         .join("settings.json");
-    read_json(&settings)
-        .and_then(|value| {
-            value
-                .get("title")?
-                .get("command")?
-                .as_str()
-                .map(|command| !command.trim().is_empty())
-        })
-        .unwrap_or(false)
+    let title = read_json(&settings)?.get("title")?.clone();
+    if title.get("enabled").and_then(serde_json::Value::as_bool) == Some(false) {
+        return Some(OwnTitle::Off);
+    }
+    let command = title.get("command")?.as_str()?.trim();
+    (!command.is_empty()).then(|| OwnTitle::Command(command.to_owned()))
 }
 
 #[cfg(feature = "host")]

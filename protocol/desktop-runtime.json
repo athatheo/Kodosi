@@ -5939,6 +5939,17 @@
               }
             ]
           },
+          "after": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "computer": {
             "anyOf": [
               {
@@ -7198,6 +7209,9 @@
               }
             ]
           },
+          "onScreen": {
+            "type": "boolean"
+          },
           "requestId": {
             "type": "string"
           },
@@ -7220,7 +7234,8 @@
           "type",
           "requestId",
           "sessionIds",
-          "watching"
+          "watching",
+          "onScreen"
         ],
         "type": "object"
       },
@@ -14908,6 +14923,17 @@
               }
             ]
           },
+          "detailsVersion": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operation": {
             "type": "string"
           },
@@ -21144,7 +21170,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 126,
+  "protocolVersion": 128,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

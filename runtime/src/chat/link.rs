@@ -7,7 +7,7 @@ use std::{
 
 use serde_json::{Value, json};
 use tokio::{
-    io::AsyncReadExt as _,
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
     sync::{Semaphore, mpsc, oneshot, watch},
 };
 use tokio_util::sync::CancellationToken;
@@ -356,6 +356,17 @@ async fn respond(
                 (410, None)
             }
         }
+        "/v1/conversation" => {
+            let job = Job::AppShows {
+                conversation: name("conversation"),
+                process_session: peer.and_then(process_session_of),
+            };
+            if room.send(job).await.is_ok() {
+                (204, None)
+            } else {
+                (404, None)
+            }
+        }
         "/v1/ask" => {
             let Some(ask) = name("ask") else {
                 return Some((400, None));
@@ -391,6 +402,34 @@ async fn respond(
         }
         _ => (404, None),
     })
+}
+
+/// Tells the session's chat which conversation the agent's terminal app shows, from a program of
+/// the terminal: `conversation` empty when it shows none yet.
+pub(crate) async fn report_shown(session: &str, conversation: &str) {
+    const REPORT_TIME: Duration = Duration::from_secs(1);
+    let Some(socket) = std::env::var_os(super::LINK_VARIABLE) else {
+        return;
+    };
+    let body = json!({
+        "v": claude::VERSION,
+        "terminal": session,
+        "link": "title",
+        "conversation": conversation,
+    })
+    .to_string();
+    let request = format!(
+        "POST /v1/conversation HTTP/1.1\r\nhost: kodosi\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let sent = async {
+        let mut stream = kodosi_os::ipc::connect_file(Path::new(&socket)).await?;
+        stream.write_all(request.as_bytes()).await?;
+        stream.flush().await?;
+        // The answer comes once the chat holds the conversation.
+        stream.read(&mut [0; 64]).await
+    };
+    drop(tokio::time::timeout(REPORT_TIME, sent).await);
 }
 
 #[cfg(unix)]

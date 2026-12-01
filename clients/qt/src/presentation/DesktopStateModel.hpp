@@ -98,6 +98,8 @@ public:
     void keepShown();
     bool modalOpen() const { return !m_modals.isEmpty(); }
     bool watching() const;
+    // The window is on the screen, where its sidebar shows what the sessions of other computers do.
+    bool onScreen() const;
     Q_INVOKABLE void setModalVisible(QObject* modal, bool visible);
     void dismissDialogs();
     Q_INVOKABLE void clearError();
@@ -117,6 +119,7 @@ public:
     Q_INVOKABLE void clearLauncherDraft();
 signals:
     void watchingChanged();
+    void onScreenChanged();
     void activeViewChanged();
     void sidebarOpenChanged();
     void projectsCollapsedChanged();

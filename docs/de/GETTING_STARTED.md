@@ -208,6 +208,10 @@ Werkzeug dem Agent gegeben hat, in diesem Schritt, und die, die der Agent zeichn
 oder tippe auf ein Bild, um es groß zu sehen; mit den Pfeiltasten oder einem Wischen gehst du durch
 die Bilder des Chats.
 
+Auf einem Mac oder einem Linux-Computer kann sich Antigravity CLI statt in seiner eigenen App im
+Terminal im Chat öffnen; du wählst das beim Starten. Im Chat arbeitet es in einem eigenen Gespräch,
+das nur dort zu sehen ist, und es meldet sich mit seinen eigenen Schritten im Terminal an.
+
 Tippe im Chat `@`, um einen anderen deiner laufenden Agents zu erwähnen, damit die beiden
 miteinander sprechen können: Kodosi sagt dem Agent des Chats, wer das ist und wie er ihm schreiben
 kann. Um die Arbeit eines Agents an den Agent des Chats zu übergeben, ziehe dessen Session auf den
