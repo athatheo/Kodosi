@@ -1684,7 +1684,16 @@ impl LocalActor {
             .live_program()
             .and_then(|program| crate::agents::Agent::named(&program))
             .ok_or_else(|| Error::Invalid(crate::agents::NO_RUNNING_AGENT.to_owned()))?;
-        agent.live_lines(&change).map_err(Error::Invalid)?;
+        agent
+            .live_lines(
+                &change,
+                self.face(),
+                self.agent
+                    .settings
+                    .as_ref()
+                    .and_then(|settings| settings.permissions),
+            )
+            .map_err(Error::Invalid)?;
         self.changes
             .try_send(SessionChange::AgentChange {
                 id: self.id,

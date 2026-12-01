@@ -2962,16 +2962,22 @@ impl Runtime {
 
     #[cfg(feature = "host")]
     fn change_agent_here(&mut self, id: Uuid, change: &crate::agents::AgentSettings) -> Result<()> {
-        let agent = self
-            .local
-            .get(&id)
-            .ok_or(Error::NotFound)?
-            .entry
+        let entry = &self.local.get(&id).ok_or(Error::NotFound)?.entry;
+        let agent = entry
             .program
             .as_deref()
             .and_then(crate::agents::Agent::named)
             .ok_or_else(|| Error::Invalid(crate::agents::NO_RUNNING_AGENT.to_owned()))?;
-        let lines = agent.live_lines(change).map_err(Error::Invalid)?;
+        let lines = agent
+            .live_lines(
+                change,
+                entry.face,
+                entry
+                    .program_settings
+                    .as_ref()
+                    .and_then(|settings| settings.permissions),
+            )
+            .map_err(Error::Invalid)?;
         self.agent_changes.add(id, lines);
         self.show_pending(id);
         self.type_agent_changes();
@@ -4067,6 +4073,10 @@ impl Runtime {
         } else {
             shared.and_then(|status| status.program.clone())
         };
+        let face = previous.filter(|_| live).and_then(|entry| entry.face);
+        let settings = previous
+            .filter(|_| streaming)
+            .and_then(|entry| entry.program_settings.clone());
         let mut entry = SessionEntry {
             attention: false,
             unread: false,
@@ -4075,10 +4085,8 @@ impl Runtime {
             } else {
                 vec![]
             },
-            program_live: crate::agents::live_of(program.as_deref()),
-            program_settings: previous
-                .filter(|_| streaming)
-                .and_then(|entry| entry.program_settings.clone()),
+            program_live: crate::agents::live_of(program.as_deref(), face, settings.as_ref()),
+            program_settings: settings,
             program_pending: previous
                 .filter(|_| streaming)
                 .and_then(|entry| entry.program_pending.clone()),
@@ -4110,7 +4118,7 @@ impl Runtime {
             canvas: previous
                 .filter(|_| live)
                 .and_then(|entry| entry.canvas.clone()),
-            face: previous.filter(|_| live).and_then(|entry| entry.face),
+            face,
             shown_face: crate::terminal::TerminalFace::Terminal,
             helpers: previous
                 .filter(|_| remote.online)
@@ -4250,7 +4258,8 @@ impl Runtime {
                     local.entry.program_outside = false;
                     local.entry.program_note = None;
                     local.entry.program_settings = None;
-                    local.entry.program_live = crate::agents::live_of(program.as_deref());
+                    local.entry.program_live =
+                        crate::agents::live_of(program.as_deref(), local.entry.face, None);
                     local.entry.program_pending = None;
                     local.changed = crate::agents::AgentSettings::default();
                     self.agent_changes.forget(id);
@@ -4268,6 +4277,11 @@ impl Runtime {
             #[cfg(feature = "host")]
             SessionChange::Settings { id, settings } => {
                 if let Some(local) = self.local.get_mut(&id) {
+                    local.entry.program_live = crate::agents::live_of(
+                        local.entry.program.as_deref(),
+                        local.entry.face,
+                        Some(&settings),
+                    );
                     local.entry.program_settings = Some(settings);
                     self.publish_catalog();
                 }
@@ -4368,6 +4382,11 @@ impl Runtime {
                 {
                     local.entry.face = face;
                     local.entry.helpers = helpers;
+                    local.entry.program_live = crate::agents::live_of(
+                        local.entry.program.as_deref(),
+                        face,
+                        local.entry.program_settings.as_ref(),
+                    );
                     if face.is_some() {
                         local.entry.program_note = None;
                     }
@@ -4414,7 +4433,11 @@ impl Runtime {
                     entry.working_dir = metadata.directory;
                     entry.title = metadata.title;
                     entry.title_program.clone_from(&metadata.program);
-                    entry.program_live = crate::agents::live_of(metadata.program.as_deref());
+                    entry.program_live = crate::agents::live_of(
+                        metadata.program.as_deref(),
+                        metadata.face,
+                        metadata.settings.as_deref(),
+                    );
                     entry.program = metadata.program;
                     entry.program_account = metadata.account;
                     entry.program_settings = metadata.settings.map(|settings| *settings);
