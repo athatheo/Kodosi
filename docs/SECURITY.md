@@ -97,6 +97,11 @@ see and control the screen, so there turning the sharing on in Kodosi is all it 
 watches, the computer's menu bar or system tray says which devices watch; turning the sharing off,
 or **Stop sharing** there, ends every view.
 
+On Linux, an account with no display, such as an account that you use only over SSH, does not need
+this setting. When one of your approved devices opens the screen, Kodosi starts the desktop of that
+account on a virtual screen, which nobody sits at. Your devices can see and control that desktop.
+This gives them no more than the terminals of that account already do.
+
 On a Mac, this part of Kodosi also asks the person at the Mac in its own alert before it serves an
 account: once for each account, when the sharing is turned on. No program can make this alert
 appear; only the person's own click on the switch in Kodosi can. The alert names the account, and

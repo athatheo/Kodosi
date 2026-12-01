@@ -343,15 +343,25 @@ released one, serves every account.
 On Linux and Windows the helper ships beside the `kodosi` program and runs as the host's child: on
 Linux the desktop's screen sharing portal asks the person at the computer once and remembers the
 grant, while an X11 desktop, which has no such portal, lets the helper capture through the X server
-without asking, as Windows does. A Linux host shares the person's desktop: the one that it runs
-in, else the desktop of another program of the same person, so how the host started, by the app or
-in an SSH login, does not matter. Another program counts only when its environment names its
-desktop, so a server's virtual display is no desktop. The host offers the sharing on an X11 desktop
-that an X server on the computer runs, and on Wayland where the portal shares the screen and takes
-input. The host starts the helper only while the person at the computer
-allows the sharing and when they turn it on or, on a Mac, off, which only the computer's own app
-does. While anyone watches, the helper shows which devices watch, in the menu bar or the tray, with
-a way to stop that turns the sharing off on every canvas.
+without asking, as Windows does. A Linux host shares the person's desktop: the one that it runs in,
+else the desktop of another program of the same person, so how the host started, by the app or in an
+SSH login, does not matter. Another program counts only when its environment names its desktop, so a
+server's virtual display is no desktop. The host offers the sharing on an X11 desktop that an X
+server on the computer runs, and on Wayland where the portal shares the screen and takes input. An
+account with no display gets its installed desktop on a virtual screen instead: when a device opens
+the screen, the host starts the account's own X session, else an installed X11 desktop, on an Xvfb
+server. Nobody sits at a virtual screen, so nobody at the computer allows it, and it gives the
+owner's devices no more than the account's terminals do. A script runs the X server and the desktop,
+in a systemd scope where the account has systemd, and watches a pipe from the host. When the desktop
+logs out, or when the pipe closes some minutes after the last device stopped watching or as the host
+ends in any way, the script ends every program of the desktop, also one that left its process group
+such as the SSH agent of Xfce, and then the X server. Only the X server carries a mark that it is
+Kodosi's, because desktops hand their environment on to the account's services, so a virtual screen
+never passes for a display of the account. An account with a display never gets a virtual screen,
+and a server with no desktop installed offers no screen. For a display, the host starts the helper
+only while the person at the computer allows the sharing and when they turn it on or, on a Mac, off,
+which only the computer's own app does. While anyone watches, the helper shows which devices watch,
+in the menu bar or the tray, with a way to stop that turns the sharing off on every canvas.
 
 One capture serves every viewer of a computer. It shows a display or one window, sized to the view
 that the person opened or used last, with as many pixels as that view shows, fewer while a phone

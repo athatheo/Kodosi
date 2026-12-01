@@ -250,6 +250,26 @@ impl Screens {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) use crate::desktop::VirtualScreen;
+/// Only Linux starts a desktop on a virtual screen.
+#[cfg(not(target_os = "linux"))]
+pub(crate) type VirtualScreen = std::convert::Infallible;
+
+/// Waits until the desktop on `screen` ends, as when the person logs out of it.
+#[cfg(target_os = "linux")]
+pub(crate) async fn desktop_ended(screen: &mut Option<VirtualScreen>) {
+    match screen {
+        Some(screen) => screen.ended().await,
+        None => std::future::pending().await,
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) async fn desktop_ended(_: &mut Option<VirtualScreen>) {
+    std::future::pending::<()>().await;
+}
+
 /// The helper's end of the link: a socket on a Mac, the helper's own pipes elsewhere.
 pub(crate) type Reading = Box<dyn AsyncRead + Send + Unpin>;
 pub(crate) type Writing = Box<dyn AsyncWrite + Send + Unpin>;
@@ -260,6 +280,8 @@ pub(crate) struct Started {
     pub(crate) writer: Writing,
     /// The helper where the host runs it as its child, which ends with the screen.
     pub(crate) child: Option<tokio::process::Child>,
+    /// The virtual screen that the helper shows, which ends with the screen.
+    pub(crate) screen: Option<VirtualScreen>,
     pub(crate) encodable: Vec<stream::Codec>,
     pub(crate) largest: (u32, u32),
     pub(crate) access: Access,
@@ -302,7 +324,7 @@ async fn start(settings: &Settings) -> Result<Started, Error> {
         })?;
     link.set_nonblocking(true)?;
     let (reader, writer) = tokio::net::UnixStream::from_std(link)?.into_split();
-    hello(Box::new(reader), Box::new(writer), None, &token).await
+    hello(Box::new(reader), Box::new(writer), None, None, &token).await
 }
 
 /// Runs the helper as the host's child, linked through its standard input and output.
@@ -318,20 +340,43 @@ async fn start(settings: &Settings) -> Result<Started, Error> {
         .stdout(std::process::Stdio::piped())
         .kill_on_drop(true);
     #[cfg(target_os = "linux")]
-    if let Ok(Some(desktop)) = tokio::task::spawn_blocking(crate::Desktop::find).await {
-        desktop.enter(&mut helper);
-    }
+    let screen = match tokio::task::spawn_blocking(crate::Screen::find)
+        .await
+        .ok()
+        .flatten()
+    {
+        Some(crate::Screen::Display(desktop)) => {
+            desktop.enter(&mut helper);
+            None
+        }
+        Some(crate::Screen::Virtual(installed)) => {
+            let screen = VirtualScreen::start(&installed).await?;
+            screen.desktop().enter(&mut helper);
+            Some(screen)
+        }
+        None => None,
+    };
+    #[cfg(not(target_os = "linux"))]
+    let screen = None;
     let mut child = helper.spawn()?;
     let (Some(writer), Some(reader)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(Error::Helper("it has no pipes".to_owned()));
     };
-    hello(Box::new(reader), Box::new(writer), Some(child), &token).await
+    hello(
+        Box::new(reader),
+        Box::new(writer),
+        Some(child),
+        screen,
+        &token,
+    )
+    .await
 }
 
 async fn hello(
     mut reader: Reading,
     writer: Writing,
     child: Option<tokio::process::Child>,
+    screen: Option<VirtualScreen>,
     token: &str,
 ) -> Result<Started, Error> {
     let hello = tokio::time::timeout(HELLO_LIMIT, link::read::<FromHelper>(&mut reader))
@@ -349,6 +394,7 @@ async fn hello(
             reader,
             writer,
             child,
+            screen,
             encodable,
             largest,
             access,
