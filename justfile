@@ -403,9 +403,17 @@ linux-check:
 linux-strings-sync:
     just --justfile clients/qt/justfile strings-sync
 
-# Build and test the Windows app on Windows in Git Bash.
+# Build and test the Windows app in Git Bash.
 [group('windows')]
+[windows]
 windows-check: (turn "--justfile clients/qt/justfile windows-check")
+
+# Run windows-check on the Windows computer that `git config kodosi.windows-check` names.
+[group('windows')]
+[linux]
+[macos]
+windows-check:
+    @python3 scripts/remote-check.py windows-check
 
 # Lint the runtime for both Windows targets in Docker on any host.
 [group('windows')]

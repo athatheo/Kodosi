@@ -61,7 +61,7 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just mac-build`, `just mac-check` | Build or check the macOS app |
 | `just mac-release-build`, `just ios-device-build` | Build the Release macOS app or the Release iOS app for devices, as a release does |
 | `just linux-build`, `just linux-check` | Build or fully check the Linux app |
-| `just windows-check` | Build and check the Windows app (run on Windows) |
+| `just windows-check` | Build and check the Windows app on Windows, or on the Windows computer that `git config kodosi.windows-check` names |
 | `just windows-rust-lint` | Cross-lint the Windows Rust runtime in Docker from any host |
 | `just ios-build`, `just ios-check` | Build or check the iOS app |
 | `just android-build`, `just android-check` | Build or fully check the Android app |
@@ -96,19 +96,20 @@ checks that run together slow each other and fail tests that have time limits.
   rules, of the code that they keep for the JNI bridge, or of its Gradle setup, run
   `just android-release-build`, then install the app on a phone and use it, because what R8 removes
   fails only when it runs. `just check` names these builds for the files that it knows.
-- Linux or Windows app code on a computer with another system. For Linux, name once a Linux
-  computer that you reach over SSH and that can [build the app](../clients/qt/README.md), and a
-  folder there that only this check uses:
+- Linux or Windows app code on a computer with another system. Name once a computer of that system
+  that you reach over SSH (into Git Bash on Windows) and that can
+  [build the app](../clients/qt/README.md), and a folder there that only this check uses:
 
   ```sh
   git config kodosi.linux-check <user>@<computer>:<folder>
+  git config kodosi.windows-check <user>@<computer>:<folder>
   ```
 
-  `just linux-check`, and so `just check`, then copies the working tree to that folder with `rsync`,
-  which both computers need and Git for Windows lacks, deletes there what left the working tree, and
-  runs the check there. For Windows, or with no such computer, `just check` names the check that it
-  cannot run. Trigger the `Linux app` or `Windows app` workflow manually against your branch and
-  wait for it to pass:
+  `just linux-check` or `just windows-check`, and so `just check`, then copies the working tree to
+  that folder with `rsync`, which both computers need and Git for Windows lacks, deletes there what
+  left the working tree, and runs the check there. With no such computer, `just check` names the
+  check that it cannot run. Trigger the `Linux app` or `Windows app` workflow manually against your
+  branch and wait for it to pass:
 
   ```sh
   gh workflow run "Linux app" --ref <branch>

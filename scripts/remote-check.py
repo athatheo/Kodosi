@@ -53,6 +53,18 @@ def there(computer: str, command: str, *, given: bytes | None = None) -> bytes:
     return subprocess.run([*SSH, computer, command], input=given, check=True, stdout=subprocess.PIPE).stdout
 
 
+def copy(computer: str, folder: str, names: list[bytes], *options: str) -> None:
+    """Copy these files of the working tree there. A file that keeps its content keeps its time there,
+    so the build there sees only real changes."""
+    subprocess.run(
+        ["rsync", "--recursive", *options, "--checksum", "--from0", "--files-from=-", "-e", shlex.join(SSH)]
+        + ["./", f"{computer}:{folder}/"],
+        input=b"\0".join(names),
+        cwd=ROOT,
+        check=True,
+    )
+
+
 def prepare(recipe: str, computer: str, folder: str) -> tuple[str, list[bytes]]:
     """The full path of the folder there, and the files that the last copy put there."""
     script = PREPARE.format(folder=for_shell(folder), copied=COPIED)
@@ -82,24 +94,24 @@ def main() -> None:
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, check=True, capture_output=True
     ).stdout.split(b"\0")
-    paths = ((name, ROOT / name.decode()) for name in listed if name)
-    names = [name for name, path in paths if path.is_symlink() or path.is_file()]
+    paths = [(name, ROOT / name.decode()) for name in listed if name]
+    files = [name for name, path in paths if path.is_file() and not path.is_symlink()]
+    links = [name for name, path in paths if path.is_symlink()]
+    copied = b"\0".join(files + links)
     # The worktrees of a checkout share the folder, so one copies and checks at a time.
     with file_lock(shared_root(ROOT) / ".tools" / f"{recipe}.elsewhere.lock"):
         folder, before = prepare(recipe, computer, folder)
         remote = shlex.quote(folder)
-        # A file that keeps its content keeps its time there, so the build there sees only real changes.
-        subprocess.run(
-            ["rsync", "-rlp", "--checksum", "--from0", "--files-from=-", "-e", shlex.join(SSH)]
-            + ["./", f"{computer}:{folder}/"],
-            input=b"\0".join(names),
-            cwd=ROOT,
-            check=True,
-        )
-        gone = sorted(set(before) - set(names) - {b""})
+        copy(computer, folder, files, "--perms")
+        # rsync on Windows fails where it cannot set the permissions of a link, so links go without them.
+        # Git Bash would make each a copy of the file that it names, so they become links of its own kind.
+        if links:
+            copy(computer, folder, links, "--links", "--rsync-path=MSYS=winsymlinks:sys rsync")
+        # Windows OpenSSH may never end the input of a command there, so each reads only the bytes it is given.
+        gone = b"\0".join(sorted(set(before) - {*files, *links, b""}))
         if gone:
-            there(computer, f"cd {remote} && xargs -0 rm -f --", given=b"\0".join(gone))
-        there(computer, f"cat > {remote}/{COPIED}", given=b"\0".join(names))
+            there(computer, f"cd {remote} && head -c {len(gone)} | xargs -0 rm -f --", given=gone)
+        there(computer, f"head -c {len(copied)} > {remote}/{COPIED}", given=copied)
         command = f"cd {remote} && exec bash -lc {shlex.quote('just ' + recipe)}"
         check = subprocess.run([*SSH, computer, command], check=False)
     sys.exit(check.returncode)
