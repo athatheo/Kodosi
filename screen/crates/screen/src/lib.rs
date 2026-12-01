@@ -17,7 +17,7 @@ mod live;
 mod wire;
 
 #[cfg(all(target_os = "linux", feature = "host"))]
-pub use desktop::Desktop;
+pub use desktop::{Desktop, InstalledDesktop, Screen};
 #[cfg(feature = "host")]
 pub use host::{Error, Pipe, Screens, Settings};
 pub use link::{Notice, Question};

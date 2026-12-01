@@ -153,7 +153,7 @@ impl CanvasHandle {
             agent_browser: services.agent_browser,
             browser: None,
             screen: services.screen.clone(),
-            allowed: services.screen.allowed(),
+            watchable: services.screen.watchable(),
             screen_shown: false,
             open: None,
             change: None,
@@ -405,7 +405,8 @@ struct Actor {
     agent_browser: PathBuf,
     browser: Option<(Arc<Browser>, watch::Receiver<CanvasBrowser>)>,
     screen: ScreenHost,
-    allowed: watch::Receiver<bool>,
+    /// Whether the owner's devices may watch the screen now.
+    watchable: watch::Receiver<bool>,
     screen_shown: bool,
     open: Option<CanvasOpen>,
     change: Option<CanvasOpen>,
@@ -434,7 +435,7 @@ impl Actor {
                         tokio::spawn(async move { browser.change_profile().await });
                     }
                 }
-                changed = self.allowed.changed() => {
+                changed = self.watchable.changed() => {
                     if changed.is_ok() {
                         self.publish();
                     }
@@ -482,7 +483,7 @@ impl Actor {
                 .as_ref()
                 .map(|(_, state)| state.borrow().clone()),
             screen: self.screen_shown.then(|| CanvasScreen {
-                shared: *self.allowed.borrow(),
+                shared: *self.watchable.borrow(),
             }),
             open: self.open.as_ref().filter(shows).cloned(),
             change: self.change.as_ref().filter(shows).cloned(),

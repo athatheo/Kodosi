@@ -248,6 +248,8 @@ pub enum CanvasRequest {
 
 /// The screen stays on the canvas while the person at the computer does not share it, so that its
 /// owner's devices see why it does not show, and watch it again as soon as it is shared.
+///
+/// A virtual screen, which nobody sits at, is always shared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CanvasScreen {

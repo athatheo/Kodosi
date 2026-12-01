@@ -17,7 +17,7 @@ use tokio::{
 };
 
 use crate::{
-    host::{Error, Reading, Started},
+    host::{Error, Reading, Started, VirtualScreen, desktop_ended},
     link::{
         self, Access, Away, FromHelper, MOST_CLIPBOARD, Message, Notice, Pointer, Question, Shape,
         Source, Sources, ToHelper, Window,
@@ -30,6 +30,9 @@ const HELPER_MESSAGES: usize = 256;
 const RETRY_CAPTURE: Duration = Duration::from_secs(1);
 /// How long the helper stays after the last viewer left, for a quick return.
 const IDLE: Duration = Duration::from_mins(1);
+/// How long a virtual screen stays after the last viewer left: its apps stay open for a return,
+/// and its memory frees after.
+const VIRTUAL_SCREEN_STAYS: Duration = Duration::from_mins(10);
 /// How long a helper that runs as the host's child has to quit before it is ended.
 const QUIT_LIMIT: Duration = Duration::from_secs(2);
 /// The smallest region a viewer zooms into, in points.
@@ -239,6 +242,10 @@ pub(crate) struct Live {
     asking: VecDeque<oneshot::Sender<Result<bool, Error>>>,
     /// The helper where it runs as the host's child.
     child: Option<tokio::process::Child>,
+    /// The virtual screen that the helper shows, which ends with this, and this with its desktop.
+    screen: Option<VirtualScreen>,
+    /// How long the screen stays after the last viewer left.
+    idle: Duration,
     encodable: Vec<Codec>,
     /// The largest picture that the helper encodes in real time, long side by short side.
     largest: (f64, f64),
@@ -297,6 +304,12 @@ impl Live {
             waiting_for_owner: Vec::new(),
             asking: VecDeque::new(),
             child: started.child,
+            idle: if started.screen.is_some() {
+                VIRTUAL_SCREEN_STAYS
+            } else {
+                IDLE
+            },
+            screen: started.screen,
             encodable: started.encodable,
             largest: (f64::from(started.largest.0), f64::from(started.largest.1)),
             access: started.access,
@@ -344,6 +357,7 @@ impl Live {
                 event = events.recv() => event.is_some_and(|event| self.handle(event)),
                 message = hearing.recv() => message.is_some_and(|message| self.hear(message)),
                 _ = tick.tick() => self.tick(),
+                () = desktop_ended(&mut self.screen) => false,
                 changed = owners.changed(), if owners_open => {
                     owners_open = changed.is_ok();
                     *owners.borrow_and_update() == self.owner
@@ -708,7 +722,7 @@ impl Live {
         }
         if self.flow.is_empty() {
             let since = *self.idle_since.get_or_insert(now);
-            return now.duration_since(since) < IDLE;
+            return now.duration_since(since) < self.idle;
         }
         self.idle_since = None;
         true
@@ -1124,6 +1138,7 @@ mod tests {
                 reader: Box::new(reader),
                 writer: Box::new(writer),
                 child: None,
+                screen: None,
                 encodable: vec![Codec::H264, Codec::Hevc],
                 largest: (4096, 2304),
                 access: Access {
