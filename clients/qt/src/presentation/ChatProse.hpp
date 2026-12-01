@@ -41,7 +41,11 @@ public:
     Q_INVOKABLE [[nodiscard]] static QVariantMap follow(const QString& link, const QString& otherComputer);
 
 private:
-    QCache<QString, QVariantList> m_said { 1024 };
+    // As in every app, the readings that `said` keeps cost at most this: a reading costs the length
+    // of its text and names and `runCost` for each run, which also bounds the memory of hostile
+    // words that read as many runs.
+    QCache<QString, QVariantList> m_said { 1 << 21 };
+    static constexpr qsizetype runCost = 64;
 };
 
 }

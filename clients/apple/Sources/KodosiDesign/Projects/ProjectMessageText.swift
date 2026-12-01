@@ -80,7 +80,9 @@ public struct ProjectMessageText: View {
 }
 
 /// The runs of the words that people write, read once for each text and the names that it can
-/// mention, and not each time that a view draws them.
+/// mention, and not each time that a view draws them. As in every app, the readings that it keeps
+/// cost at most `room`: a reading costs the length of its text and names and `run` for each run,
+/// which also bounds the memory of hostile words that read as many runs.
 @MainActor
 enum PersonWords {
     private struct Words: Hashable {
@@ -88,21 +90,36 @@ enum PersonWords {
         let names: [String]
     }
 
-    private static let most = 1024
-    private static var read: [Words: [ProseRun]] = [:]
+    private struct Kept {
+        let runs: [ProseRun]
+        let cost: Int
+    }
+
+    private static let room = 1 << 21
+    private static let run = 64
+    private static var read: [Words: Kept] = [:]
     private static var order: [Words] = []
+    private static var spent = 0
 
     static func runs(of text: String, names: [String] = []) -> [ProseRun] {
         let words = Words(text: text, names: names)
-        if let runs = read[words] {
-            return runs
+        if let kept = read[words] {
+            return kept.runs
         }
         let runs = ProseRun.runs(of: text, names: names)
-        if order.count == most {
-            read[order.removeFirst()] = nil
+        let cost = names.reduce(text.utf16.count) { $0 + $1.utf16.count } + run * runs.count
+        guard cost <= room else {
+            return runs
         }
-        read[words] = runs
+        var dropped = 0
+        while spent + cost > room {
+            spent -= read.removeValue(forKey: order[dropped])?.cost ?? 0
+            dropped += 1
+        }
+        order.removeFirst(dropped)
+        read[words] = Kept(runs: runs, cost: cost)
         order.append(words)
+        spent += cost
         return runs
     }
 }

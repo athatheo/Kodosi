@@ -212,16 +212,37 @@ internal data class ProseRun(
     }
 }
 
-/** The runs of the words that people write, read once for each text and the names that it can mention. */
+/**
+ * The runs of the words that people write, read once for each text and the names that it can mention. As in every
+ * app, the readings that it keeps cost at most [ROOM]: a reading costs the length of its text and names and [RUN] for
+ * each run, which also bounds the memory of hostile words that read as many runs.
+ */
 internal object PersonRuns {
-    private const val MOST = 1024
-    private val read = object : LinkedHashMap<Pair<String, List<String>>, List<ProseRun>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, List<String>>, List<ProseRun>>) =
-            size > MOST
-    }
+    private const val ROOM = 1 shl 21
+    private const val RUN = 64
 
-    fun of(text: String, names: List<String> = emptyList()): List<ProseRun> =
-        synchronized(read) { read.getOrPut(text to names) { ProseRun.of(text, names) } }
+    private class Kept(val runs: List<ProseRun>, val cost: Int)
+
+    private val read = LinkedHashMap<Pair<String, List<String>>, Kept>(16, 0.75f, true)
+    private var spent = 0
+
+    fun of(text: String, names: List<String> = emptyList()): List<ProseRun> {
+        val words = text to names
+        synchronized(read) { read[words] }?.let { return it.runs }
+        val runs = ProseRun.of(text, names)
+        val cost = text.length + names.sumOf { it.length } + RUN * runs.size
+        if (cost > ROOM) return runs
+        synchronized(read) {
+            read.put(words, Kept(runs, cost))?.let { spent -= it.cost }
+            spent += cost
+            val eldest = read.values.iterator()
+            while (spent > ROOM) {
+                spent -= eldest.next().cost
+                eldest.remove()
+            }
+        }
+        return runs
+    }
 }
 
 internal val List<ProseRun>.plain: String get() = joinToString("") { it.text }

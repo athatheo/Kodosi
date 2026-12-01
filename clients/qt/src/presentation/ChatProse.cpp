@@ -264,7 +264,7 @@ QVariantList ChatProse::said(const QString& text, const QStringList& names)
             { QStringLiteral("mention"), run.value(QStringLiteral("mention")).toInt() } });
     }
     close();
-    m_said.insert(key, new QVariantList(parts));
+    m_said.insert(key, new QVariantList(parts), key.size() + runCost * runs.size());
     return parts;
 }
 
