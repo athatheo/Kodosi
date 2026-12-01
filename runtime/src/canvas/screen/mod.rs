@@ -118,21 +118,15 @@ impl ScreenHost {
     /// Refuses where Kodosi Screen did not come with the app or the desktop does not let it share
     /// the screen, so the screen never shows.
     pub(crate) async fn offered(&self) -> Result<(), Text> {
-        if self.available().await {
-            Ok(())
-        } else {
-            Err(text!("This computer cannot share its screen."))
-        }
+        self.available()
+            .await
+            .ok_or_else(|| text!("This computer cannot share its screen."))
     }
 
     /// Refuses unless the person at the computer allowed the sharing.
     async fn check(&self) -> Result<(), Text> {
         self.offered().await?;
-        if *self.0.allowed.borrow() {
-            Ok(())
-        } else {
-            Err(off())
-        }
+        self.0.allowed.borrow().ok_or_else(off)
     }
 
     pub(crate) async fn watch(&self, viewer: Viewer) -> Result<PipeEnds, Text> {

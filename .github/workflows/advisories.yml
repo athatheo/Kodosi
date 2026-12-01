@@ -43,10 +43,6 @@ jobs:
         with:
           tool: ${{ steps.versions.outputs.tool }}
           fallback: none
-      - name: Put the check tool where the recipe finds it
-        run: |
-          mkdir -p .tools/rust/bin
-          ln -s "$(command -v cargo-deny)" .tools/rust/bin/
       - run: just rust-advisories-check
       - if: ${{ !cancelled() }}
         run: just bun-advisories-check

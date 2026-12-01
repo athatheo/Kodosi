@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -67,6 +68,16 @@ def pinned_apple_tools(root: Path) -> set[str]:
         key, _, value = line.partition("=")
         if key.endswith("_VERSION"):
             tools.add(f"{key.removesuffix('_VERSION').lower()}-{value.strip()}")
+    return tools
+
+
+def pinned_cargo_tools(root: Path) -> set[str]:
+    tools = set()
+    for justfile in (root / "justfile", root / "clients/android/justfile"):
+        if justfile.is_file():
+            for line in justfile.read_text(encoding="utf-8").splitlines():
+                if pin := re.fullmatch(r'(cargo_\w+)_version := "(.+)"', line):
+                    tools.add(f"{pin[1].replace('_', '-')}-{pin[2]}")
     return tools
 
 
@@ -143,6 +154,9 @@ def main() -> None:
         reclaimed += prune_others(
             main_root / "clients/apple/.tools", apple_tools | {"downloads"}, "old Apple tool version", arguments.dry_run
         )
+    cargo_tools = set().union(*map(pinned_cargo_tools, pinning))
+    if cargo_tools:
+        reclaimed += prune_others(main_root / ".tools/rust", cargo_tools, "old Cargo tool version", arguments.dry_run)
 
     verb = "Reclaimable" if arguments.dry_run else "Reclaimed"
     print(f"{verb}: {format_size(reclaimed)}")
