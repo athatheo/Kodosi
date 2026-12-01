@@ -46,20 +46,15 @@ pub(crate) fn create_user_only_dir(path: &Path) -> io::Result<()> {
 }
 
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| invalid("private storage path has no parent"))?;
-    imp::prepare_private_parent(parent)?;
-    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-    imp::restrict_file(temporary.as_file())?;
-    temporary.write_all(bytes)?;
-    temporary.as_file().sync_all()?;
-    temporary.persist(path).map_err(|error| error.error)?;
-    imp::sync_dir(parent)
+    write_private_file(path, bytes, true)
 }
 
 /// Writes as `write_private` does, but fails with `AlreadyExists` when a file is at `path`.
 pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_private_file(path, bytes, false)
+}
+
+fn write_private_file(path: &Path, bytes: &[u8], replaces: bool) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid("private storage path has no parent"))?;
@@ -68,9 +63,12 @@ pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     imp::restrict_file(temporary.as_file())?;
     temporary.write_all(bytes)?;
     temporary.as_file().sync_all()?;
-    temporary
-        .persist_noclobber(path)
-        .map_err(|error| error.error)?;
+    if replaces {
+        temporary.persist(path)
+    } else {
+        temporary.persist_noclobber(path)
+    }
+    .map_err(|error| error.error)?;
     imp::sync_dir(parent)
 }
 

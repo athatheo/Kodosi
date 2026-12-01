@@ -1226,7 +1226,7 @@ impl Agent for Codex {
                     queued.pictured.clone(),
                 ))
             });
-        if let Some((queued, text, by, files)) = next {
+        if let Some((queued, text, by, pictures)) = next {
             self.sent += 1;
             if command_of(&text) == Some("compact") {
                 commands.push(self.compact(&thread, queued, text, by));
@@ -1255,7 +1255,7 @@ impl Agent for Codex {
             }
             let mut start = json!({
                 "threadId": thread,
-                "input": input(&text, &files),
+                "input": input(&text, &pictures),
             });
             if let Some(mode) = plan_mode {
                 start["collaborationMode"] = mode;
@@ -1324,17 +1324,17 @@ impl Agent for Codex {
     }
 }
 
-/// A message as Codex takes it into a turn: its words, then each picture as a file of this
+/// A message as Codex takes it into a turn: its words, then each of `pictures` as a file of this
 /// computer, which Codex shows its model itself.
-fn input(text: &str, files: &[String]) -> Value {
-    let words = (!text.is_empty() || files.is_empty())
+fn input(text: &str, pictures: &[String]) -> Value {
+    let words = (!text.is_empty() || pictures.is_empty())
         .then(|| json!({"type": "text", "text": text, "text_elements": []}));
     words
         .into_iter()
         .chain(
-            files
+            pictures
                 .iter()
-                .map(|file| json!({"type": "localImage", "path": file})),
+                .map(|path| json!({"type": "localImage", "path": path})),
         )
         .collect()
 }

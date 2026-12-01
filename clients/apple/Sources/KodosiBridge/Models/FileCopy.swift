@@ -59,7 +59,7 @@ public enum FileCopy {
         let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard values?.isRegularFile == true, let bytes = values?.fileSize else { throw unreadable }
         guard bytes <= Int(KODOSI_FILE_MAX_BYTES) else {
-            throw RuntimeError.operation(String(localized: "Kodosi sends files up to 32 MB.", bundle: .module))
+            throw RuntimeError.operation(String(localized: "Kodosi sends files up to \(Int(KODOSI_FILE_MAX_BYTES) >> 20) MB.", bundle: .module))
         }
         let folder = FileManager.default.temporaryDirectory.appending(path: folderName + UUID().uuidString, directoryHint: .isDirectory)
         let copy = folder.appending(path: file.lastPathComponent)

@@ -1659,8 +1659,8 @@ impl RemoteActor {
         }
     }
 
-    /// Queues the files of one paste, or none of them. A file that goes already for a paste does
-    /// not go again.
+    /// Queues the files of one paste or the file of one canvas upload, or none of them. A file that
+    /// goes already for a paste does not go again for another.
     fn wait_files(&mut self, files: Vec<Outgoing>) -> Result<()> {
         let files = files
             .into_iter()

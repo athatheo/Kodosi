@@ -73,22 +73,7 @@ impl SentFile {
     /// metadata such as where a photo was taken.
     pub(crate) async fn read(path: PathBuf, bare: bool) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
-            use std::io::Read as _;
-            let name = name_of(&path);
-            if path.is_dir() {
-                return Err(Error::Text(text!(
-                    "{name} is a folder. Send the files in it.",
-                    name = name
-                )));
-            }
-            let mut bytes = Vec::new();
-            std::fs::File::open(&path)
-                .and_then(|file| {
-                    file.take(MOST_FILE_BYTES as u64 + 1)
-                        .read_to_end(&mut bytes)
-                })
-                .map_err(|_| Error::Text(unreadable(&name)))?;
-            let file = Self::new(Bytes::from(bytes), name)?;
+            let file = Self::new(read_sent(&path, MOST_FILE_BYTES)?, name_of(&path))?;
             if bare { file.bare() } else { Ok(file) }
         })
         .await
@@ -98,6 +83,30 @@ impl SentFile {
     pub(crate) fn sha256(&self) -> String {
         hex(&self.digest)
     }
+}
+
+/// The bytes of the file at `path`, at most `most` of them and one more, which tells that the file
+/// holds more.
+pub(super) fn read_most(path: &Path, most: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(most as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// The bytes of the file at `path` that a person sends, at most `most` of them and one more.
+fn read_sent(path: &Path, most: usize) -> Result<Bytes> {
+    if path.is_dir() {
+        return Err(Error::Text(text!(
+            "{name} is a folder. Send the files in it.",
+            name = name_of(path)
+        )));
+    }
+    read_most(path, most)
+        .map(Bytes::from)
+        .map_err(|_| Error::Text(unreadable(&name_of(path))))
 }
 
 /// Fails as reading a file fails when one of `paths` is not there, so that a paste into a session
@@ -155,29 +164,27 @@ impl Attached {
 
     /// Reads the pictures and the files of a message from their files on this computer.
     pub(crate) fn read(pictures: &[String], files: &[String]) -> Result<Self> {
-        use std::io::Read as _;
         let mut left = MOST_MESSAGE_BYTES;
-        let mut read = |path: &str, unreadable: Text| {
-            let mut bytes = Vec::new();
-            std::fs::File::open(path)
-                .and_then(|file| file.take(left as u64 + 1).read_to_end(&mut bytes))
-                .map_err(|_| Error::Text(unreadable))?;
+        let mut read = |path: &Path, picture: bool| {
+            let bytes = if picture {
+                read_most(path, left)
+                    .map(Bytes::from)
+                    .map_err(|_| Error::Text(unreadable_picture()))?
+            } else {
+                read_sent(path, left)?
+            };
             left = left
                 .checked_sub(bytes.len())
                 .ok_or_else(|| Error::Text(too_many_files()))?;
-            Ok(Bytes::from(bytes))
+            Ok(bytes)
         };
         let pictures = pictures
             .iter()
-            .map(|path| read(path, unreadable_picture()))
+            .map(|path| read(Path::new(path), true))
             .collect::<Result<_>>()?;
         let files = files
             .iter()
-            .map(|path| {
-                let name = name_of(Path::new(path));
-                let bytes = read(path, unreadable(&name))?;
-                Ok((name, bytes))
-            })
+            .map(|path| Ok((name_of(Path::new(path)), read(Path::new(path), false)?)))
             .collect::<Result<_>>()?;
         Self::new(pictures, files)
     }
@@ -248,6 +255,9 @@ pub(crate) fn keep(folder: &Path, file: &SentFile) -> Result<PathBuf> {
         let path = folder.join(numbered(&file.name, number));
         if holds(&path, file.bytes.len() as u64, &file.digest) {
             return Ok(path);
+        }
+        if std::fs::symlink_metadata(&path).is_ok() {
+            continue;
         }
         match kodosi_os::fs::write_private_new(&path, &file.bytes) {
             Ok(()) => return Ok(path),

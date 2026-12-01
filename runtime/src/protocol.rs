@@ -3768,7 +3768,11 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
         "auth.deleteAccount" => crate::network::DELETION_LIFE + std::time::Duration::from_mins(1),
         "project.act" => std::time::Duration::from_mins(1),
         "canvas.browser" | "canvas.document" => std::time::Duration::from_mins(3),
-        // More than the base64 of the most pictures of a message.
+        // A file for the canvas of another computer's session gets its answer once it arrived.
+        "canvas.attach" => {
+            message_wait(crate::terminal::MOST_FILE_BYTES) + std::time::Duration::from_mins(1)
+        }
+        // More than the base64 of the most pictures and files of a message.
         "chat.send" => {
             message_wait(2 * crate::terminal::MOST_MESSAGE_BYTES)
                 + std::time::Duration::from_mins(1)

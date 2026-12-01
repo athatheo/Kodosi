@@ -76,7 +76,7 @@ enum Job {
     Attach {
         file: SentFile,
         page: bool,
-        reply: Reply,
+        reply: oneshot::Sender<Result<String, Text>>,
     },
     Render {
         file: PathBuf,
@@ -371,10 +371,7 @@ impl CanvasHandle {
     /// Adds `file` to the session's folder and gives its path there. The canvas shows it, unless
     /// it is for a `page` of the browser that asked for a file.
     pub(crate) async fn attach(&self, file: SentFile, page: bool) -> Result<String, Text> {
-        match self.ask(|reply| Job::Attach { file, page, reply }).await? {
-            CanvasAnswer::Attached { key } => Ok(key),
-            _ => Err(text!("The canvas did not take the file.")),
-        }
+        self.ask(|reply| Job::Attach { file, page, reply }).await
     }
 
     pub(crate) fn address(&self) -> Option<String> {
@@ -408,7 +405,10 @@ impl CanvasHandle {
         }
     }
 
-    async fn ask(&self, job: impl FnOnce(Reply) -> Job) -> Result<CanvasAnswer, Text> {
+    async fn ask<T>(
+        &self,
+        job: impl FnOnce(oneshot::Sender<Result<T, Text>>) -> Job,
+    ) -> Result<T, Text> {
         let (reply, answer) = oneshot::channel();
         self.jobs.try_send(job(reply)).map_err(|_| busy())?;
         answer
@@ -819,7 +819,7 @@ impl Actor {
         Ok(CanvasAnswer::Done)
     }
 
-    async fn attach(&mut self, file: SentFile, page: bool) -> Result<CanvasAnswer, Text> {
+    async fn attach(&mut self, file: SentFile, page: bool) -> Result<String, Text> {
         if !page && super::kind_of(Path::new(&file.name)).is_none() {
             return Err(text!(
                 "The canvas shows pages (HTML, Markdown, text), pictures, documents, sheets, presentations and PDFs."
@@ -831,13 +831,13 @@ impl Actor {
             .map_err(|_| text!("{name} could not be saved.", name = &file.name))?;
         let key = key_of(&path);
         if page {
-            return Ok(CanvasAnswer::Attached { key });
+            return Ok(key);
         }
         let showing = files::examine_all(vec![path])
             .await
             .map(|files| self.files.show(files, &self.stamp));
         self.publish();
-        showing.map(|_| CanvasAnswer::Attached { key })
+        showing.map(|_| key)
     }
 
     fn last_tab_closed(&mut self, closed: &Weak<Browser>) {

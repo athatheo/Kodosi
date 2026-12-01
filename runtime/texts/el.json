@@ -105,7 +105,6 @@
 "Kodosi pastes PNG, JPEG, GIF and WebP pictures.": "Το Kodosi επικολλά εικόνες PNG, JPEG, GIF και WebP.",
 "Kodosi runs only the server of Antigravity CLI this way: kodosi acp -- agy acp.": "Το Kodosi εκτελεί έτσι μόνο τον server του Antigravity CLI: kodosi acp -- agy acp.",
 "Kodosi sends files up to {megabytes} MB.": "Το Kodosi στέλνει αρχεία έως {megabytes} MB.",
-"Kodosi sends pictures up to 32 MB.": "Το Kodosi στέλνει εικόνες έως 32 MB.",
 "Kodosi still sends earlier files to this session. Send this in a moment.": "Το Kodosi στέλνει ακόμη προηγούμενα αρχεία σε αυτή τη συνεδρία. Στείλτε το σε λίγο.",
 "Kodosi stopped waiting for the confirmation.": "Το Kodosi σταμάτησε να περιμένει την επιβεβαίωση.",
 "Kodosi stopped.": "Το Kodosi σταμάτησε.",

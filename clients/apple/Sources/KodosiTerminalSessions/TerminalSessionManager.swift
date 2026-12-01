@@ -473,8 +473,6 @@ public final class TerminalSessionManager {
         default:
             filesBySession.removeValue(forKey: sessionId)
             inputErrorsBySession[sessionId] = event.string("message")
-                ?? name.map { String(localized: "\($0) did not arrive. Send it again.", bundle: .module) }
-                ?? String(localized: "The picture did not arrive. Paste it again.", bundle: .module)
         }
     }
 

@@ -10,10 +10,9 @@ const MOST: usize = 64 * 1024;
 /// The most of a step's subject on its line.
 const MOST_TARGET: usize = 200;
 
-/// The conversation that the chat shows, or `None` when the chat has none. `files` is the folder of
-/// the pictures and files of the session's messages when the reader is on the session's computer,
-/// where they are.
-pub(crate) fn transcript(chat: &ChatSnapshot, files: Option<&Path>) -> Option<String> {
+/// The conversation that the chat shows, or `None` when the chat has none. `folder` holds the
+/// pictures and files of the session's messages when the reader is on the session's computer.
+pub(crate) fn transcript(chat: &ChatSnapshot, folder: Option<&Path>) -> Option<String> {
     let agent = chat
         .facts
         .agent
@@ -28,7 +27,7 @@ pub(crate) fn transcript(chat: &ChatSnapshot, files: Option<&Path>) -> Option<St
                 by,
                 handoff,
                 pictures,
-                files: sent,
+                files,
                 ..
             } => {
                 let person = by.as_ref().map_or("User", |by| by.name.as_str());
@@ -40,18 +39,18 @@ pub(crate) fn transcript(chat: &ChatSnapshot, files: Option<&Path>) -> Option<St
                     _ => paragraph(&mut text, &format!("{person}: {words}")),
                 }
                 for picture in pictures {
-                    match files.and_then(|folder| file_of(&picture.name, folder)) {
+                    match folder.and_then(|folder| file_of(&picture.name, folder)) {
                         Some(file) => {
                             step_words(&mut text, &format!("(sent a picture: {})", file.display()));
                         }
                         None => step_words(&mut text, "(sent a picture)"),
                     }
                 }
-                for sent in sent {
-                    let file = files.and_then(|folder| file_of(&sent.name, folder));
-                    let file =
-                        file.map_or_else(|| sent.name.clone(), |file| file.display().to_string());
-                    step_words(&mut text, &format!("(sent a file: {file})"));
+                for file in files {
+                    let kept = folder.and_then(|folder| file_of(&file.name, folder));
+                    let kept =
+                        kept.map_or_else(|| file.name.clone(), |kept| kept.display().to_string());
+                    step_words(&mut text, &format!("(sent a file: {kept})"));
                 }
             }
             ChatBody::Text { text: words, .. } => {

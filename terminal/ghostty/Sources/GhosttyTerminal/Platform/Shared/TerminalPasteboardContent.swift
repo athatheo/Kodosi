@@ -92,7 +92,7 @@ enum TerminalPasteboardContent {
         if pasteboard.hasImages, let picture = picture(from: pasteboard) {
             return .picture(picture)
         }
-        return pasteboard.numberOfItems > 0 ? .files : nil
+        return canPaste(from: pasteboard) ? .files : nil
     }
 
     static func files(from pasteboard: UIPasteboard = .general) -> TerminalFiles {

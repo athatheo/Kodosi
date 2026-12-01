@@ -288,12 +288,11 @@ with its Read tool. Every agent gets each other file as a line from Kodosi that 
 reads it with its own tools.
 
 A file dropped or pasted onto a terminal of the same computer goes in as its path, escaped for the
-shell. For a session of another computer, the runtime sends the file over the
-session's encrypted channel instead, one file at a time at the measured speed of the link, and the
-host pastes the path of its copy; `kodosi session file <session> <file>...` does the same for
-agents and scripts. A file that a person adds to the canvas of a session of another computer goes
-the same way, while the pictures and files of a chat message travel inside the message on the
-chat's pipe.
+shell. For a session of another computer, the runtime sends the file over the session's encrypted
+channel instead, one file at a time at the measured speed of the link, and the host pastes the path
+of its copy; `kodosi session file <session> <file>...` does the same for agents and scripts. A file
+that a person adds to the canvas of a session of another computer goes the same way, while the
+pictures and files of a chat message travel inside the message on the chat's pipe.
 
 The session's computer keeps the pictures and files of pastes and messages in a private folder of
 the session in the host's data folder, where each keeps its name and a file of the same name with
@@ -309,8 +308,9 @@ followed by one short Kodosi line for each named agent: its agent kind and the c
 its details. A hand-off asks the agent to continue another agent's work and to read that agent's
 conversation with `kodosi session read <session> --conversation`, which takes it from the other
 session's chat without a message to its agent, with the paths of its pictures and files when that
-session runs on the same computer. The host reads its own lines back out of the agent's record, so the chat shows
-the person's words, the named agents, the pictures and the files apart, also after a restart.
+session runs on the same computer. The host reads its own lines back out of the agent's record, so
+the chat shows the person's words, the named agents, the pictures and the files apart, also after a
+restart.
 
 The host also reports which view an agent primarily runs in: the terminal, or the chat for an agent
 whose chat is a session of its own, which switches back to the terminal while it waits for sign-in.

@@ -411,16 +411,17 @@ impl Antigravity {
     }
 
     /// The prompt of a message, with what the chat shows of it: the words and an image of each
-    /// picture where the agent takes pictures, else the words and a line that names each file.
-    fn prompt(&self, said: String, files: &[String]) -> (String, Vec<Value>, Vec<ChatPicture>) {
+    /// picture at `paths` where the agent takes pictures, else the words and a line that names
+    /// each of their files.
+    fn prompt(&self, said: String, paths: &[String]) -> (String, Vec<Value>, Vec<ChatPicture>) {
         if !self.offers.pictures {
-            let text = with_pictures(&said, files);
+            let text = with_pictures(&said, paths);
             let prompt = vec![json!({"type": "text", "text": text})];
             return (text, prompt, Vec::new());
         }
-        let (pictures, images): (Vec<_>, Vec<_>) = files
+        let (pictures, images): (Vec<_>, Vec<_>) = paths
             .iter()
-            .filter_map(|file| Some((picture(file), image(file)?)))
+            .filter_map(|path| Some((picture(path), image(path)?)))
             .unzip();
         let prompt = (!said.is_empty() || images.is_empty())
             .then(|| json!({"type": "text", "text": said}))
@@ -981,10 +982,10 @@ impl Agent for Antigravity {
                     queued.by.clone(),
                 ))
             });
-        let Some((queued, said, files, by)) = next else {
+        let Some((queued, said, paths, by)) = next else {
             return commands;
         };
-        let (text, prompt, pictures) = self.prompt(said, &files);
+        let (text, prompt, pictures) = self.prompt(said, &paths);
         self.sent += 1;
         commands.push(json!({
             "tag": format!("prompt:{}", self.sent),

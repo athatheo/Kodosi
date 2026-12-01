@@ -1949,54 +1949,54 @@
         }
       }
     },
-    "Kodosi sends files up to 32 MB." : {
+    "Kodosi sends files up to %lld MB." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi sendet Dateien bis 32 MB."
+            "value" : "Kodosi sendet Dateien bis %lld MB."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi στέλνει αρχεία έως 32 MB."
+            "value" : "Το Kodosi στέλνει αρχεία έως %lld MB."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi envía archivos de hasta 32 MB."
+            "value" : "Kodosi envía archivos de hasta %lld MB."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi envoie des fichiers jusqu’à 32 Mo."
+            "value" : "Kodosi envoie des fichiers jusqu’à %lld Mo."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi invia file fino a 32 MB."
+            "value" : "Kodosi invia file fino a %lld MB."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi で送れるファイルは 32 MB までです。"
+            "value" : "Kodosi で送れるファイルは %lld MB までです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi에서는 32MB 이하의 파일만 보낼 수 있어요."
+            "value" : "Kodosi에서는 %lldMB 이하의 파일만 보낼 수 있어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 可发送最大 32 MB 的文件。"
+            "value" : "Kodosi 可发送最大 %lld MB 的文件。"
           }
         }
       }

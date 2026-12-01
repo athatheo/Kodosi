@@ -50,8 +50,6 @@ impl SessionChat {
 pub(crate) struct Links {
     rooms: Rooms,
     peers: Arc<watch::Sender<Peers>>,
-    /// Whether the chats keep the files of messages, which a test without a host does not.
-    serves_files: bool,
     addresses: Arc<[(&'static str, String)]>,
     codex: Option<CodexAddresses>,
     _served: Arc<tokio_util::sync::DropGuard>,
@@ -77,7 +75,6 @@ impl Links {
         Self {
             rooms,
             peers: Arc::new(watch::Sender::new(Peers::default())),
-            serves_files: true,
             addresses: addresses.into(),
             codex,
             _served: Arc::new(stop.drop_guard()),
@@ -90,7 +87,6 @@ impl Links {
         Self {
             rooms: Rooms::default(),
             peers: Arc::new(watch::Sender::new(Peers::default())),
-            serves_files: false,
             addresses: Arc::new([]),
             codex: None,
             _served: Arc::new(stop.drop_guard()),
@@ -102,7 +98,7 @@ impl Links {
         let handle = ChatHandle::spawn(
             session.to_string(),
             Some(self.peers.subscribe()),
-            self.serves_files.then_some(files),
+            Some(files),
         );
         {
             let mut rooms = self.rooms.lock().unwrap_or_else(PoisonError::into_inner);

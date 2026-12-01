@@ -2263,17 +2263,30 @@ async fn paste_files(
             "Kodosi pasted the paths of the files.",
         );
     }
+    // The files of other pastes into the session arrive among these, and a file that goes already
+    // for another paste goes once, so each of these waits for a file of its own name.
+    let mut waiting = paths
+        .iter()
+        .map(|path| crate::terminal::name_of(path))
+        .collect::<Vec<_>>();
     let mut arrived = Vec::with_capacity(paths.len());
     tokio::time::timeout(Duration::from_mins(10), async {
-        while arrived.len() < paths.len() {
+        while !waiting.is_empty() {
             let frame = client.next().await?;
             let Some(event) = frame.get("event").filter(|event| context.observe(event)) else {
                 continue;
             };
-            if event["type"] == "session.file"
-                && event["sessionId"] == session.to_string().as_str()
-                && event["state"] != "sending"
+            if event["type"] != "session.file"
+                || event["sessionId"] != session.to_string().as_str()
+                || event["state"] == "sending"
             {
+                continue;
+            }
+            if let Some(at) = waiting
+                .iter()
+                .position(|name| event["name"] == name.as_str())
+            {
+                waiting.swap_remove(at);
                 arrived.push(event.clone());
             }
         }

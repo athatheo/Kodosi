@@ -158,9 +158,9 @@ impl Message {
 }
 
 /// The message for an agent that sees a picture only when it reads its file: `said`, then a line
-/// for each file.
-pub(super) fn with_pictures(said: &str, files: &[String]) -> String {
-    with_lines(said, PICTURE, files)
+/// for the file of each of `pictures`.
+pub(super) fn with_pictures(said: &str, pictures: &[String]) -> String {
+    with_lines(said, PICTURE, pictures)
 }
 
 /// `said`, then a line `start` and each of `paths`.

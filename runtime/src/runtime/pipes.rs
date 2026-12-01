@@ -279,9 +279,8 @@ impl Runtime {
     }
 
     /// Reads and checks the pictures and files of a message off the runtime's loop, and builds its
-    /// frame. The
-    /// same message sent again while it waits for its chat does not go again: the chat's answer
-    /// answers the request that sent it last.
+    /// frame. The same message sent again while it waits for its chat does not go again: the
+    /// chat's answer answers the request that sent it last.
     pub(super) fn send_to_chat(&mut self, command: &Command) -> Result<()> {
         let Command::ChatSend {
             pipe,

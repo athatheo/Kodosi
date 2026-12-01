@@ -105,7 +105,6 @@
 "Kodosi pastes PNG, JPEG, GIF and WebP pictures.": "Kodosi 支持粘贴 PNG、JPEG、GIF 和 WebP 图片。",
 "Kodosi runs only the server of Antigravity CLI this way: kodosi acp -- agy acp.": "Kodosi 只以这种方式运行 Antigravity CLI 的服务器：kodosi acp -- agy acp。",
 "Kodosi sends files up to {megabytes} MB.": "Kodosi 可发送最大 {megabytes} MB 的文件。",
-"Kodosi sends pictures up to 32 MB.": "Kodosi 可发送最大 32 MB 的图片。",
 "Kodosi still sends earlier files to this session. Send this in a moment.": "Kodosi 仍在向此会话发送之前的文件。请稍后再发送。",
 "Kodosi stopped waiting for the confirmation.": "Kodosi 已停止等待确认。",
 "Kodosi stopped.": "Kodosi 已停止。",

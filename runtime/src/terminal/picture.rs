@@ -1,8 +1,7 @@
 use aws_lc_rs::digest::{SHA256, digest};
 use bytes::Bytes;
-use serde::{Deserialize, Serialize};
 
-use super::files::{MOST_FILE_BYTES, SentFile};
+use super::files::{MOST_FILE_BYTES, SentFile, read_most, too_large};
 use crate::{Error, Result, hex::hex, text::Text};
 
 mod metadata;
@@ -48,8 +47,7 @@ pub(crate) fn message_picture(bytes: Bytes) -> Result<Picture> {
     Picture::bare(bytes, unreadable_picture)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PictureFormat {
     Png,
     Jpeg,
@@ -102,7 +100,7 @@ pub struct Picture {
 impl Picture {
     pub(crate) fn new(bytes: Bytes) -> Result<Self> {
         if bytes.len() > MOST_FILE_BYTES {
-            return Err(Error::Text(text!("Kodosi sends pictures up to 32 MB.")));
+            return Err(Error::Text(too_large()));
         }
         let format = PictureFormat::of(&bytes)
             .ok_or_else(|| Error::Text(text!("Kodosi pastes PNG, JPEG, GIF and WebP pictures.")))?;
@@ -127,11 +125,7 @@ impl Picture {
     /// Reads the picture that a person pastes into a terminal.
     pub(crate) async fn read(path: String) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
-            use std::io::Read as _;
-            let file = std::fs::File::open(&path)?;
-            let mut bytes = Vec::new();
-            file.take(MOST_FILE_BYTES as u64 + 1)
-                .read_to_end(&mut bytes)?;
+            let bytes = read_most(std::path::Path::new(&path), MOST_FILE_BYTES)?;
             Self::bare(Bytes::from(bytes), || {
                 text!("Kodosi cannot read this picture.")
             })

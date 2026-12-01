@@ -135,7 +135,7 @@ pub(super) fn list<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a 
 }
 
 /// A message as the agent got it, which the chat shows as the person's words with the agents that
-/// they name and the pictures apart.
+/// they name, the pictures and the files apart.
 pub(super) fn person(said: &str, by: Option<ChatPerson>) -> ChatBody {
     pictured(said, by, Vec::new())
 }

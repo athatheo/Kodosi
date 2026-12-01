@@ -646,9 +646,9 @@ impl Runtime {
         let read: std::pin::Pin<Box<dyn Future<Output = Result<String>> + Send>> = if *conversation
         {
             #[cfg(feature = "host")]
-            let pictures = self.local.get(&id).map(|local| local.files.1.clone());
+            let files = self.local.get(&id).map(|local| local.files.1.clone());
             #[cfg(not(feature = "host"))]
-            let pictures = None;
+            let files = None;
             let chat = target.document(
                 Uuid::now_v7(),
                 crate::chat::CHAT_PIPE.to_owned(),
@@ -656,7 +656,7 @@ impl Runtime {
                 self.scope.user.clone(),
                 Uuid::now_v7(),
             );
-            Box::pin(read_conversation(chat, pictures))
+            Box::pin(read_conversation(chat, files))
         } else {
             target.read(*history)
         };
@@ -2986,11 +2986,11 @@ async fn provider_reply(
 }
 
 /// Reads the conversation of a terminal's chat from the first frame of its pipe, which closes
-/// again: the chat's agent gets nothing. `pictures` is the folder of the terminal's pictures when
-/// it runs on this computer.
+/// again: the chat's agent gets nothing. `files` is the folder of the files that people sent the
+/// session when it runs on this computer.
 async fn read_conversation(
     chat: impl Future<Output = Result<crate::canvas::PipeEnds>>,
-    pictures: Option<PathBuf>,
+    files: Option<PathBuf>,
 ) -> Result<String> {
     let mut ends = chat.await?;
     let frame = tokio::time::timeout(CONVERSATION_WAIT, ends.receiver.recv())
@@ -2999,7 +2999,7 @@ async fn read_conversation(
         .ok_or(Error::Stopped)?;
     tokio::task::spawn_blocking(move || match serde_json::from_slice(&frame) {
         Ok(crate::chat::ChatFrame::Snapshot(chat)) => {
-            crate::chat::transcript(&chat, pictures.as_deref())
+            crate::chat::transcript(&chat, files.as_deref())
         }
         _ => None,
     })

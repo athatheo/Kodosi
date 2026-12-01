@@ -32,14 +32,14 @@ pub use files::{
     MOST_FILE_BYTES, MOST_MESSAGE_BYTES, MOST_MESSAGE_FILES, MOST_PASTED_FILES, SentFile,
 };
 #[cfg(feature = "host")]
-pub(crate) use files::{all_there, is_file_name, numbered, numbers};
+pub(crate) use files::{all_there, is_file_name, name_of, numbered, numbers};
 #[cfg(feature = "host")]
 pub(crate) use files::{files_root, keep as keep_file, kept as kept_file, paste_text};
 #[cfg(test)]
 pub(crate) use picture::fixtures as picture_fixtures;
 pub use picture::{
     MOST_KEPT_PICTURE_BYTES, MOST_PICTURE_SIDE, PICTURE_HEAD_BYTES, PICTURE_QUALITY, Picture,
-    PictureFormat, picture_side,
+    picture_side,
 };
 pub(crate) use remote::RemoteTerminal;
 #[cfg(feature = "host")]

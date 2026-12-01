@@ -160,7 +160,7 @@ private struct ChatDraftPictureView: View {
         .clipShape(shape)
         .overlay { shape.strokeBorder(theme.colors.hairline, lineWidth: 0.5) }
         .accessibilityElement()
-        .accessibilityLabel(Text("Picture", bundle: .module))
+        .accessibilityLabel(picture == nil ? Text("Getting ready", bundle: .module) : Text("Picture", bundle: .module))
     }
 }
 

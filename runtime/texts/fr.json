@@ -105,7 +105,6 @@
 "Kodosi pastes PNG, JPEG, GIF and WebP pictures.": "Kodosi colle les images PNG, JPEG, GIF et WebP.",
 "Kodosi runs only the server of Antigravity CLI this way: kodosi acp -- agy acp.": "Kodosi n'exécute ainsi que le serveur d'Antigravity CLI : kodosi acp -- agy acp.",
 "Kodosi sends files up to {megabytes} MB.": "Kodosi envoie des fichiers jusqu'à {megabytes} Mo.",
-"Kodosi sends pictures up to 32 MB.": "Kodosi envoie des images jusqu'à 32 Mo.",
 "Kodosi still sends earlier files to this session. Send this in a moment.": "Kodosi envoie encore des fichiers précédents à cette session. Envoyez celui-ci dans un instant.",
 "Kodosi stopped waiting for the confirmation.": "Kodosi a cessé d'attendre la confirmation.",
 "Kodosi stopped.": "Kodosi s'est arrêté.",
