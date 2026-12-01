@@ -85,7 +85,7 @@ struct BarSection: View {
                         face(place?.barKey ?? .add)
                     }
                     .buttonStyle(.kodosi(place == nil ? .ghost : .secondary))
-                    .accessibilityLabel(Text("Next to Sessions"))
+                    .accessibilityLabel(Text("Key \(slot + 2)"))
                     .accessibilityValue(Text(verbatim: place?.title ?? String(localized: "None")))
                     .accessibilityIdentifier("settings.bar.\(slot)")
                 }
@@ -100,7 +100,7 @@ struct BarSection: View {
                     face(layout.endsWithSettings ? MainTab.settings.barKey : .placeMore)
                 }
                 .buttonStyle(.kodosi(.secondary))
-                .accessibilityLabel(Text("Next to Sessions"))
+                .accessibilityLabel(Text("Last key"))
                 .accessibilityValue(Text(verbatim: layout.endsWithSettings ? MainTab.settings.title : String(localized: "More")))
                 .accessibilityIdentifier("settings.bar.last")
             }
