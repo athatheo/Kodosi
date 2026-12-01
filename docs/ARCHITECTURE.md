@@ -235,8 +235,9 @@ one. The app reads and encodes pictures off its main thread and hands the runtim
 the message. The runtime takes the metadata out of every picture, such as where a photo was taken,
 before it leaves the computer, and the chat answers each message: the app clears a message from its
 composer only once the chat took it, and otherwise says why. The runtime waits for the answer as
-long as the pictures take to upload, and a message that is sent again after it may have arrived
-keeps its id, so that the chat takes it once. The session's computer saves the pictures once the
+long as the pictures take to upload. The app keeps one id with a draft while it sends the draft
+again unchanged, and the chat remembers the ids of the messages that it took, so that a message
+that may have arrived and is sent again reaches the agent once. The session's computer saves the pictures once the
 chat takes the message and keeps them as files for as long as its host runs. Codex and Copilot CLI
 get the files as their own picture input, and Antigravity CLI gets the pictures in the prompt where
 its ACP server takes images. Claude Code takes only text from a plugin, so the message
