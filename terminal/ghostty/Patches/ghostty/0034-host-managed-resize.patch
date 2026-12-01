@@ -1,8 +1,8 @@
 diff --git a/include/ghostty.h b/include/ghostty.h
-index 3d6a11eec..7729ecbf3 100644
+index 3d6a11eec..681e49dd1 100644
 --- a/include/ghostty.h
 +++ b/include/ghostty.h
-@@ -1241,12 +1241,14 @@ GHOSTTY_API ghostty_surface_config_s ghostty_surface_inherited_config(ghostty_su
+@@ -1241,12 +1241,16 @@ GHOSTTY_API ghostty_surface_config_s ghostty_surface_inherited_config(ghostty_su
  GHOSTTY_API void ghostty_surface_update_config(ghostty_surface_t, ghostty_config_t);
  GHOSTTY_API bool ghostty_surface_needs_confirm_quit(ghostty_surface_t);
  GHOSTTY_API bool ghostty_surface_process_exited(ghostty_surface_t);
@@ -18,12 +18,14 @@ index 3d6a11eec..7729ecbf3 100644
 +// serialized output; a snapshot that ends at READY has no history. A snapshot
 +// does not carry whether a resize pulls rows from scrollback, so the caller
 +// gives it. Only the host changes the grid of a host-managed terminal: a host
-+// resize gives its columns, rows and cell pixel size. Output after exit and
-+// repeated exit notifications are ignored.
++// resize gives its columns, rows and cell pixel size. ghostty_surface_size
++// reports that grid in the surface's own cells, and the size of the view only
++// goes to the host through receive_resize. Output after exit and repeated exit
++// notifications are ignored.
  GHOSTTY_API void ghostty_surface_write_buffer(ghostty_surface_t,
                                                const uint8_t* GHOSTTY_NULLABLE,
                                                uintptr_t);
-@@ -1254,6 +1256,11 @@ GHOSTTY_API ghostty_result_e ghostty_surface_checkpoint_restore(ghostty_surface_
+@@ -1254,6 +1258,11 @@ GHOSTTY_API ghostty_result_e ghostty_surface_checkpoint_restore(ghostty_surface_
                                                                  const uint8_t* GHOSTTY_NULLABLE,
                                                                  size_t,
                                                                  bool);
@@ -36,10 +38,43 @@ index 3d6a11eec..7729ecbf3 100644
  GHOSTTY_API void ghostty_surface_refresh(ghostty_surface_t);
  GHOSTTY_API void ghostty_surface_draw(ghostty_surface_t);
 diff --git a/src/Surface.zig b/src/Surface.zig
-index df8032268..c1b019ea3 100644
+index df8032268..7dc9d72cb 100644
 --- a/src/Surface.zig
 +++ b/src/Surface.zig
-@@ -2861,7 +2861,7 @@ test "checkpoint notifications coalesce without producers when the app mailbox i
+@@ -2534,12 +2534,16 @@ fn setSelectionAndCopy(self: *Surface, sel: terminal.Selection) !void {
+ /// Change the cell size for the terminal grid. This can happen as
+ /// a result of changing the font size at runtime.
+ fn setCellSize(self: *Surface, size: rendererpkg.CellSize) !void {
+-    // Update our cell size within our size struct
+-    self.size.cell = size;
+-    self.balancePaddingIfNeeded();
++    if (std.meta.activeTag(self.io.backend) == .host_managed) {
++        try self.showHostGrid(size, self.size.padding);
++    } else {
++        // Update our cell size within our size struct
++        self.size.cell = size;
++        self.balancePaddingIfNeeded();
+ 
+-    // Notify the terminal
+-    self.queueIo(.{ .resize = self.size }, .unlocked);
++        // Notify the terminal
++        self.queueIo(.{ .resize = self.size }, .unlocked);
++    }
+ 
+     // Update our terminal default size if necessary.
+     self.recomputeInitialSize() catch |err| {
+@@ -2642,6 +2646,10 @@ pub fn sizeCallback(self: *Surface, size: apprt.SurfaceSize) !void {
+ }
+ 
+ fn resize(self: *Surface, size: rendererpkg.ScreenSize) !void {
++    if (std.meta.activeTag(self.io.backend) == .host_managed) {
++        return self.showHostGrid(self.size.cell, self.size.padding);
++    }
++
+     // Save our screen size
+     self.size.screen = size;
+     self.balancePaddingIfNeeded();
+@@ -2861,10 +2869,40 @@ test "checkpoint notifications coalesce without producers when the app mailbox i
      while (app_mailbox.pop(testing.io)) |_| {}
  }
  
@@ -48,6 +83,52 @@ index df8032268..c1b019ea3 100644
      self.size = size;
  }
  
++/// Show the host's grid of a host-managed terminal in these cells and
++/// padding, and give the host the size of the view. A restore or a host
++/// resize changes the grid on the thread that feeds the terminal its output,
++/// so the size of this surface changes under the renderer state mutex.
++fn showHostGrid(
++    self: *Surface,
++    cell: rendererpkg.CellSize,
++    padding: rendererpkg.Padding,
++) !void {
++    const view = try self.rt_surface.getSize();
++
++    self.renderer_state.mutex.lockUncancelable(global.io());
++    self.io.showHostGridLocked(cell, padding) catch |err| {
++        log.warn("host grid does not fit the cells of this surface err={}", .{err});
++    };
++    self.applyHostManagedSize(self.io.size);
++    const size = self.size;
++    self.renderer_state.mutex.unlock(global.io());
++
++    self.queueIo(.{ .resize = .{
++        .screen = .{ .width = view.width, .height = view.height },
++        .cell = cell,
++        .padding = padding,
++    } }, .unlocked);
++    _ = self.renderer_thread.mailbox.push(global.io(), .{ .resize = size }, .forever);
++    self.queueRender() catch |err| {
++        log.warn("failed to notify renderer of resize err={}", .{err});
++    };
++}
++
+ /// Recalculate the balanced padding if needed.
+ fn balancePaddingIfNeeded(self: *Surface) void {
+     if (self.config.window_padding_balance == .false) return;
+@@ -4007,7 +4045,11 @@ pub fn contentScaleCallback(self: *Surface, content_scale: apprt.ContentScale) !
+     // Update our padding which is dependent on DPI. We only do this for
+     // unbalanced padding since balanced padding is not dependent on DPI.
+     if (self.config.window_padding_balance == .false) {
+-        self.size.padding = self.config.scaledPadding(x_dpi, y_dpi);
++        const padding = self.config.scaledPadding(x_dpi, y_dpi);
++        if (std.meta.activeTag(self.io.backend) == .host_managed) {
++            return self.showHostGrid(self.size.cell, padding);
++        }
++        self.size.padding = padding;
+     }
+ 
+     // Force a resize event because the change in padding will affect
 diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
 index 6fbe97b76..3c2440a02 100644
 --- a/src/apprt/embedded.zig
@@ -97,39 +178,19 @@ index 6fbe97b76..3c2440a02 100644
      /// must be externally serialized with ghostty_surface_write_buffer.
      export fn ghostty_surface_process_exit(
 diff --git a/src/termio/Termio.zig b/src/termio/Termio.zig
-index 9b36e5a24..f71a1e15a 100644
+index 9b36e5a24..49431634c 100644
 --- a/src/termio/Termio.zig
 +++ b/src/termio/Termio.zig
-@@ -535,19 +535,26 @@ pub fn resize(
+@@ -535,6 +535,8 @@ pub fn resize(
      td: *ThreadData,
      size: renderer.Size,
  ) !void {
--    self.size = size;
++    if (std.meta.activeTag(self.backend) == .host_managed) return self.resizeView(size);
++
+     self.size = size;
      const grid_size = size.grid();
  
-     // Enter the critical area that we want to keep small
--    {
-+    critical: {
-         self.renderer_state.mutex.lockUncancelable(global.io());
-         defer self.renderer_state.mutex.unlock(global.io());
- 
-+        // A host-managed surface also sets the size when the host resizes
-+        // its terminal, on the thread that feeds it output.
-+        self.size = size;
-+
-         // Resizing the pty can immediately wake the shell with SIGWINCH.
-         // Hold the same lock used by processOutput before notifying it, so
-         // its redraw cannot be parsed against the old terminal dimensions.
-         try self.backend.resize(grid_size, size.terminal());
- 
-+        // A host-managed terminal keeps the grid of the computer that runs
-+        // its program, which resizes it at its place in the output.
-+        if (std.meta.activeTag(self.backend) == .host_managed) break :critical;
-+
-         // Update the size of our terminal state
-         try self.terminal.resize(
-             self.alloc,
-@@ -774,34 +781,10 @@ pub fn restoreCheckpointLocked(
+@@ -774,34 +776,10 @@ pub fn restoreCheckpointLocked(
      var new_stream_owned = true;
      defer if (new_stream_owned) new_stream.deinit();
  
@@ -166,7 +227,7 @@ index 9b36e5a24..f71a1e15a 100644
  
      preCommit(pre_commit_context);
      var old_terminal = self.terminal;
-@@ -829,6 +812,56 @@ pub fn restoreCheckpointLocked(
+@@ -829,6 +807,82 @@ pub fn restoreCheckpointLocked(
      return .success;
  }
  
@@ -192,6 +253,32 @@ index 9b36e5a24..f71a1e15a 100644
 +    };
 +    self.size = new_size;
 +    return .success;
++}
++
++/// Show the host's grid of a host-managed terminal in new cells or padding
++/// of this surface.
++pub fn showHostGridLocked(
++    self: *Termio,
++    cell: renderer.CellSize,
++    padding: renderer.Padding,
++) error{Overflow}!void {
++    var local = self.size;
++    local.cell = cell;
++    local.padding = padding;
++    self.size = try hostManagedSize(local, self.terminal.cols, self.terminal.rows);
++}
++
++/// Give the host the size of the view of a host-managed terminal. A view
++/// resize can reach this thread after a later restore or host resize, so it
++/// changes neither the host's grid nor the size that shows it.
++fn resizeView(self: *Termio, view: renderer.Size) !void {
++    try self.backend.resize(view.grid(), view.terminal());
++
++    self.renderer_state.mutex.lockUncancelable(global.io());
++    const size = self.size;
++    self.renderer_state.mutex.unlock(global.io());
++    _ = self.renderer_mailbox.push(global.io(), .{ .resize = size }, .{ .forever = {} });
++    self.renderer_wakeup.notify() catch {};
 +}
 +
 +/// The size of a host-managed surface that shows the host's grid in the
@@ -223,7 +310,7 @@ index 9b36e5a24..f71a1e15a 100644
  fn snapshotResult(err: anyerror) Result {
      return switch (err) {
          error.OutOfMemory => .out_of_memory,
-@@ -1032,3 +1065,21 @@ pub const ThreadData = struct {
+@@ -1032,3 +1086,100 @@ pub const ThreadData = struct {
  pub fn getProcessInfo(self: *Termio, comptime info: ProcessInfo) ?ProcessInfo.Type(info) {
      return self.backend.getProcessInfo(info);
  }
@@ -244,4 +331,83 @@ index 9b36e5a24..f71a1e15a 100644
 +    var wide = surface;
 +    wide.cell.width = std.math.maxInt(u32);
 +    try testing.expectError(error.Overflow, hostManagedSize(wide, 2, 1));
++}
++
++test "the view of a host-managed terminal resizes neither it nor its size" {
++    const testing = std.testing;
++    const Host = struct {
++        grid: ?renderer.GridSize = null,
++        pixels: ?renderer.ScreenSize = null,
++
++        fn receiveBuffer(_: ?*anyopaque, _: [*]const u8, _: usize) callconv(.c) void {}
++
++        fn receiveResize(
++            userdata: ?*anyopaque,
++            columns: u16,
++            rows: u16,
++            width: u32,
++            height: u32,
++        ) callconv(.c) void {
++            const self: *@This() = @ptrCast(@alignCast(userdata.?));
++            self.grid = .{ .columns = columns, .rows = rows };
++            self.pixels = .{ .width = width, .height = height };
++        }
++    };
++
++    const mailbox = try renderer.Thread.Mailbox.create(testing.allocator);
++    defer mailbox.destroy(testing.allocator);
++    var wakeup = try xev.Async.init();
++    defer wakeup.deinit();
++    var mutex: std.Io.Mutex = .init;
++    var state: renderer.State = .{ .mutex = &mutex, .terminal = undefined };
++    var host: Host = .{};
++
++    const shown: renderer.Size = .{
++        .screen = .{ .width = 68, .height = 40 },
++        .cell = .{ .width = 8, .height = 18 },
++        .padding = .{ .top = 2, .bottom = 2, .left = 2, .right = 2 },
++    };
++    var io: Termio = undefined;
++    io.backend = .{ .host_managed = .init(.{
++        .userdata = &host,
++        .write = Host.receiveBuffer,
++        .resize = Host.receiveResize,
++    }) };
++    io.renderer_state = &state;
++    io.renderer_mailbox = mailbox;
++    io.renderer_wakeup = wakeup;
++    io.size = shown;
++
++    var view = shown;
++    view.screen = .{ .width = 800, .height = 600 };
++    var td: ThreadData = undefined;
++    try io.resize(&td, view);
++
++    try testing.expectEqual(shown, io.size);
++    try testing.expectEqual(renderer.GridSize{ .columns = 99, .rows = 33 }, host.grid.?);
++    try testing.expectEqual(renderer.ScreenSize{ .width = 796, .height = 596 }, host.pixels.?);
++    switch (mailbox.pop(testing.io).?) {
++        .resize => |size| try testing.expectEqual(shown, size),
++        else => return error.TestUnexpectedResult,
++    }
++}
++
++test "new cells of a host-managed surface show the host's grid" {
++    const testing = std.testing;
++    var io: Termio = undefined;
++    io.terminal = try .init(testing.io, testing.allocator, .{ .cols = 8, .rows = 2 });
++    defer io.terminal.deinit(testing.allocator);
++    io.size = .{
++        .screen = .{ .width = 800, .height = 600 },
++        .cell = .{ .width = 8, .height = 18 },
++        .padding = .{},
++    };
++
++    const padding: renderer.Padding = .{ .top = 1, .bottom = 2, .left = 3, .right = 4 };
++    try io.showHostGridLocked(.{ .width = 10, .height = 20 }, padding);
++    try testing.expectEqual(renderer.Size{
++        .screen = .{ .width = 87, .height = 43 },
++        .cell = .{ .width = 10, .height = 20 },
++        .padding = padding,
++    }, io.size);
 +}

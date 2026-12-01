@@ -120,10 +120,12 @@ struct TerminalLifecycleTests {
         #expect(hostGrid.rows == 4)
 
         ghostty_surface_set_size(surface, 320, 240)
-        let viewGrid = ghostty_surface_size(surface)
-        #expect(viewGrid.columns > 10)
-        #expect(viewGrid.rows > 4)
         try? await Task.sleep(for: .milliseconds(200))
+        let afterViewResize = ghostty_surface_size(surface)
+        #expect(afterViewResize.columns == 10)
+        #expect(afterViewResize.rows == 4)
+        // DECSET 40 resizes the terminal to the size of its surface.
+        #expect(session.receive("\u{1B}[?40h"))
         #expect(visibleCrosses() == 15)
         #expect(session.receive("\r\nw"))
         #expect(visibleCrosses() == 5)
@@ -233,7 +235,7 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `only the view that shows a terminal sets its size`() {
+    func `only the view that shows a terminal sets its size`() throws {
         let sizes = LockedValues<InMemoryTerminalViewport>()
         let session = InMemoryTerminalSession(write: { _ in }, resize: { sizes.append($0) })
         let controller = TerminalController()
@@ -251,14 +253,13 @@ struct TerminalLifecycleTests {
             shown.tearDownSurface()
             windows.forEach { $0.contentView = nil }
         }
-        let shownColumns = shown.surface?.size()?.columns
+        let shownColumns = try #require(sizes.values.last?.columns)
         let reports = sizes.values.count
 
         windows[0].setContentSize(NSSize(width: 320, height: 240))
         earlier.core.synchronizeMetrics()
 
         #expect(session.currentSurface == shown.surface?.rawValue)
-        #expect(earlier.surface?.size()?.columns != shownColumns)
         #expect(sizes.values.count == reports)
         #expect(sizes.values.last?.columns == shownColumns)
     }
