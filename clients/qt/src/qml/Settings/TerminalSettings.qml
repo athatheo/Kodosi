@@ -324,7 +324,7 @@ ColumnLayout {
         }
     }
     Connections {
-        function onDirectoryPicked(purpose, path) {
+        function onDirectoryPicked(purpose: string, path: string) {
             if (purpose === "branches")
                 Models.DesktopSettings.setBranchFolder(path);
         }

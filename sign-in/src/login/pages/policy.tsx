@@ -16,17 +16,16 @@ function rules(
   person: { username?: string | undefined; email?: string | undefined },
 ): Rule[] {
   const { msgStr } = i18n;
-  const letters = [...password].length;
   const found: Rule[] = [];
   if (policies.length)
     found.push({
       text: msgStr("kdsPolicyLength", `${policies.length}`),
-      met: letters >= policies.length,
+      met: password.length >= policies.length,
     });
   if (policies.maxLength)
     found.push({
       text: msgStr("kdsPolicyMax", `${policies.maxLength}`),
-      met: letters <= policies.maxLength,
+      met: password.length <= policies.maxLength,
       not: true,
     });
   if (policies.notUsername && person.username)

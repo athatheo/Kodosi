@@ -328,7 +328,7 @@ async fn git_at_most(directory: &Path, arguments: &[&str], most: usize) -> Resul
         drop(child.start_kill());
         drop(child.wait().await);
         output.truncate(most);
-        return Ok(String::from_utf8_lossy(&output).into_owned());
+        return Ok(String::from_utf8_lossy_owned(output));
     }
     let status = child.wait().await?;
     if status.success() {

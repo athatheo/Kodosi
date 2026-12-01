@@ -8,7 +8,7 @@ use std::{env, fmt::Write as _, fs, path::PathBuf};
 fn main() {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("manifest directory"));
     let version_file = root.join("../VERSION");
-    println!("cargo:rerun-if-changed={}", version_file.display());
+    println!("cargo::rerun-if-changed={}", version_file.display());
     let version = fs::read_to_string(&version_file).expect("read the product version");
     let version = version.trim();
     assert!(
@@ -16,7 +16,7 @@ fn main() {
             && version.split('.').all(|part| part.parse::<u32>().is_ok()),
         "VERSION must be MAJOR.MINOR.PATCH"
     );
-    println!("cargo:rustc-env=KODOSI_VERSION={version}");
+    println!("cargo::rustc-env=KODOSI_VERSION={version}");
     let mut output = String::new();
     for (file, fields) in [
         (
@@ -57,7 +57,7 @@ fn main() {
         ),
     ] {
         let path = root.join("../protocol").join(file);
-        println!("cargo:rerun-if-changed={}", path.display());
+        println!("cargo::rerun-if-changed={}", path.display());
         let value: serde_json::Value =
             serde_json::from_slice(&fs::read(path).expect("read protocol authority"))
                 .expect("parse protocol authority");

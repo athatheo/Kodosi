@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,7 +79,7 @@ fun CodeScanDialog(words: CodeScanWords, accepts: (String) -> String?, found: (S
     var otherCode by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { camera = it }
-    LaunchedEffect(Unit) {
+    SideEffect(Unit) {
         if (camera == null) {
             ask.launch(Manifest.permission.CAMERA)
         }

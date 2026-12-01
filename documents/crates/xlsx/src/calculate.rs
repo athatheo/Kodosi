@@ -139,7 +139,8 @@ fn workbook(model: &Model, time: Duration) -> Option<(Workbook, HashSet<(usize, 
     Some((book, unreadable))
 }
 
-/// Cancels `formualizer`'s evaluation token when `time` expires (polled between formula batches).
+/// Cancels `formualizer`'s evaluation token when `time` expires. `formualizer` polls it between
+/// formula batches and inside long-running functions and range walks.
 struct Deadline {
     token: CancelToken,
     at: Instant,

@@ -81,10 +81,6 @@ export function Account({
     };
   }, [open]);
 
-  useEffect(() => {
-    document.title = `${say("title")} · Kodosi`;
-  }, [say]);
-
   useLayoutEffect(() => {
     const leavePage = () => handOver(first.current, cursor.current?.box() ?? null, "");
     const back = (event: PageTransitionEvent) => {
@@ -163,6 +159,7 @@ export function Account({
         </>
       }
     >
+      <title>{`${say("title")} · Kodosi`}</title>
       {state === "unreachable" ? (
         <>
           <h1 className="mt-8 text-center font-mono text-title font-medium text-ink">
@@ -194,7 +191,7 @@ export function Account({
             <h1
               ref={title}
               tabIndex={-1}
-              className="mt-3.5 max-w-full font-mono text-title font-medium text-balance break-words text-ink outline-none"
+              className="mt-3.5 max-w-full font-mono text-title font-medium text-balance wrap-break-word text-ink outline-none"
             >
               {name || " "}
             </h1>

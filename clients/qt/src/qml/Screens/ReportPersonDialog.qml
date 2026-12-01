@@ -36,7 +36,7 @@ KDialog {
             root.received = true;
             receivedTimer.restart();
         }
-        function onReportFailed(message) {
+        function onReportFailed(message: string) {
             root.failure = message;
             failureNote.Accessible.announce(message);
         }

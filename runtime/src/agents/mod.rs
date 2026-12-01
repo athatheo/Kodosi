@@ -136,7 +136,6 @@ impl Agent {
                 Some(&["--dangerously-bypass-approvals-and-sandbox"])
             }
             (Self::Copilot | Self::Cursor | Self::Opencode, Permissions::Ask) => Some(&[]),
-            (Self::Copilot, Permissions::Auto) => Some(&["--assisted-approval"]),
             (Self::Copilot, Permissions::Unrestricted) => Some(&["--yolo"]),
             (Self::Cursor, Permissions::Unrestricted) => Some(&["--force"]),
             (Self::Opencode, Permissions::Auto) => Some(&["--auto"]),
@@ -145,7 +144,11 @@ impl Agent {
             (Self::Antigravity, Permissions::Unrestricted) => {
                 Some(&["--dangerously-skip-permissions"])
             }
-            (Self::Cursor, Permissions::Auto) | (Self::Opencode, Permissions::Unrestricted) => None,
+            // Copilot CLI exits at --assisted-approval unless it runs a single prompt with -p, and
+            // no other start option gives its assisted mode; `/permissions assisted` switches a
+            // running Copilot to it.
+            (Self::Copilot | Self::Cursor, Permissions::Auto)
+            | (Self::Opencode, Permissions::Unrestricted) => None,
         }
     }
 
@@ -192,7 +195,7 @@ impl Agent {
         match (self, fast) {
             (Self::Claude, true) => Some(&["--fast-mode", "on"]),
             (Self::Claude, false) => Some(&["--fast-mode", "off"]),
-            (Self::Codex, true) => Some(&["-c", "service_tier=fast"]),
+            (Self::Codex, true) => Some(&["-c", "service_tier=priority"]),
             (Self::Codex, false) => Some(&["-c", "service_tier=default"]),
             (Self::Copilot | Self::Cursor | Self::Opencode | Self::Antigravity, _) => None,
         }
@@ -292,7 +295,6 @@ impl Agent {
                 ("--allow-all-tools", None, Permissions),
                 ("--allow-all-paths", None, Permissions),
                 ("--allow-all-urls", None, Permissions),
-                ("--assisted-approval", None, Permissions),
             ],
             Self::Cursor => &[
                 ("--force", None, Permissions),
@@ -782,9 +784,9 @@ fn copilot_plugin(notes: &Path) -> Option<String> {
     plugin.to_str().map(str::to_owned)
 }
 
-/// Copilot lets an extension answer its questions only after a person allowed it, for a folder or
-/// for its repository. Kodosi gives that answer in Copilot's own file for the folder where it
-/// starts Copilot, so that the chat can answer from the start.
+/// Copilot launches an extension, which can answer its questions, only after a person allowed it for
+/// a folder or for its repository, and until then asks in its terminal. Kodosi gives that answer in
+/// Copilot's own file for the folder where it starts Copilot, so that the chat works from the start.
 #[cfg(feature = "host")]
 pub(crate) fn allow_copilot_link(home: &Path, folder: &Path) -> std::io::Result<()> {
     const APPROVALS: &str = "permissions-config.json";

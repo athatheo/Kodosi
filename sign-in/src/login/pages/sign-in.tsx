@@ -1,7 +1,7 @@
 import { useScript as usePasskeyFill } from "keycloakify/login/pages/Login.useScript";
 import { useScript as usePasskeyFillAtPassword } from "keycloakify/login/pages/LoginPassword.useScript";
 import { useScript as usePasskeyFillAtName } from "keycloakify/login/pages/LoginUsername.useScript";
-import { Fingerprint } from "lucide-react";
+import { FingerprintPattern } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { BrandMark } from "../../parts/brands";
@@ -65,7 +65,7 @@ function OtherWays({
           {passkey && (
             <Way
               id={PASSKEY_BUTTON}
-              icon={<Fingerprint aria-hidden />}
+              icon={<FingerprintPattern aria-hidden />}
               onClick={onPasskey}
               aria-describedby={problem ? "passkey-note" : undefined}
             >
