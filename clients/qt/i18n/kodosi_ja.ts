@@ -5130,6 +5130,13 @@
     </message>
 </context>
 <context>
+    <name>kodosi::AgentPictures</name>
+    <message>
+        <source>Kodosi cannot read this picture.</source>
+        <translation>Kodosi はこの画像を読み込めません。</translation>
+    </message>
+</context>
+<context>
     <name>kodosi::AppearanceModel</name>
     <message>
         <source>Appearance was not saved because the selected preference is invalid.</source>
@@ -5620,12 +5627,8 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>Kodosi cannot read this picture.</source>
-        <translation>Kodosi はこの画像を読み込めません。</translation>
-    </message>
-    <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>1 つのメッセージに添付できる画像は 8 枚、合計 32 MB までです。</translation>
+        <source>A message takes up to %1 pictures, %2 MB in all.</source>
+        <translation>1 つのメッセージに添付できる画像は %1 枚、合計 %2 MB までです。</translation>
     </message>
     <message>
         <source>Approve</source>
@@ -5832,10 +5835,6 @@
     <message>
         <source>The terminal input queue is full, so Kodosi did not take the input.</source>
         <translation>ターミナルの入力キューがいっぱいのため、Kodosi は入力を受け付けませんでした。</translation>
-    </message>
-    <message>
-        <source>Kodosi could not keep the picture to paste it.</source>
-        <translation>Kodosi は貼り付ける画像を保持できませんでした。</translation>
     </message>
     <message>
         <source>Kodosi could not open the link.</source>

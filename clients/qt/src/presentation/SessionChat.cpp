@@ -1,13 +1,14 @@
 #include "presentation/SessionChat.hpp"
 #include "presentation/AgentLauncherModel.hpp"
+#include "presentation/AgentPictures.hpp"
 #include "presentation/CanvasDocuments.hpp"
 #include "presentation/ChatProse.hpp"
 #include "presentation/ChatWords.hpp"
 #include "presentation/Link.hpp"
 #include "presentation/SessionCatalogModel.hpp"
 
-#include <QBuffer>
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDebug>
 #include <QDesktopServices>
@@ -21,9 +22,15 @@
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QSet>
+#include <QThreadPool>
+#include <QUuid>
+
+#include <kodosi_runtime.h>
 
 #include <algorithm>
+#include <memory>
 #include <numeric>
+#include <utility>
 
 namespace kodosi {
 namespace {
@@ -32,51 +39,20 @@ constexpr qint64 longTurn = 30000;
 constexpr qsizetype longCommand = 96;
 constexpr qsizetype mostChangeLines = 40;
 constexpr qsizetype mostAskLines = 14;
-constexpr qsizetype mostPictures = 8;
-constexpr qsizetype mostPictureBytes = 32 * 1024 * 1024;
 // Three times the size at which the draft shows a picture.
 constexpr int thumbnailPixels = 144;
 
-QString unreadablePicture()
-{
-    return SessionChat::tr("Kodosi cannot read this picture.");
-}
-
 QString tooManyPictures()
 {
-    return SessionChat::tr("A message takes up to 8 pictures, 32 MB in all.");
+    return SessionChat::tr("A message takes up to %1 pictures, %2 MB in all.")
+        .arg(KODOSI_MESSAGE_MAX_PICTURES)
+        .arg(KODOSI_MESSAGE_MAX_PICTURE_BYTES >> 20);
 }
 
-// The host knows a picture by its first bytes.
-QByteArray agentFormat(const QByteArray& bytes)
+// The picture of `file`, read only as large as its thumbnail needs.
+QImage smallPicture(QIODevice& file)
 {
-    if (bytes.startsWith(QByteArrayView("\x89PNG\r\n\x1a\n")))
-        return QByteArrayLiteral("png");
-    if (bytes.startsWith(QByteArrayView("\xff\xd8\xff")))
-        return QByteArrayLiteral("jpeg");
-    if (bytes.startsWith(QByteArrayView("GIF87a")) || bytes.startsWith(QByteArrayView("GIF89a")))
-        return QByteArrayLiteral("gif");
-    if (bytes.size() >= 12 && bytes.startsWith(QByteArrayView("RIFF")) && bytes.sliced(8, 4) == QByteArrayView("WEBP"))
-        return QByteArrayLiteral("webp");
-    return {};
-}
-
-QByteArray png(const QImage& image)
-{
-    QByteArray bytes;
-    QBuffer buffer(&bytes);
-    buffer.open(QIODevice::WriteOnly);
-    image.save(&buffer, "PNG");
-    return bytes;
-}
-
-// The picture of `bytes`, read only as large as its thumbnail needs.
-QImage smallPicture(const QByteArray& bytes)
-{
-    QBuffer buffer;
-    buffer.setData(bytes);
-    buffer.open(QIODevice::ReadOnly);
-    QImageReader reader(&buffer);
+    QImageReader reader(&file);
     reader.setAutoTransform(true);
     const auto size = reader.size();
     if (size.width() > thumbnailPixels && size.height() > thumbnailPixels)
@@ -91,7 +67,7 @@ QString thumbnail(const QImage& picture)
     auto square = picture.copy((picture.width() - side) / 2, (picture.height() - side) / 2, side, side);
     if (side > thumbnailPixels)
         square = square.scaled(thumbnailPixels, thumbnailPixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png(square).toBase64());
+    return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(pngBytes(square).toBase64());
 }
 
 QString text(const QJsonObject& object, const char* key)
@@ -389,6 +365,10 @@ SessionChat::~SessionChat()
 {
     if (m_documents && !m_pipe.isEmpty())
         m_documents->close(m_pipe);
+    QStringList files;
+    for (const auto& picture : std::as_const(m_pictures))
+        files.append(picture.file);
+    removePictureFiles(files);
 }
 
 QString SessionChat::state() const
@@ -438,6 +418,7 @@ void SessionChat::setDraft(const QString& draft)
     if (m_draft == draft)
         return;
     m_draft = draft;
+    m_message.clear();
     emit draftChanged();
 }
 
@@ -472,23 +453,61 @@ bool SessionChat::submit()
         answer(waiting, { { QStringLiteral("kind"), QStringLiteral("deny") }, { QStringLiteral("text"), words } });
         return true;
     }
-    if (words.isEmpty() && m_pictures.isEmpty())
+    if ((words.isEmpty() && m_pictures.isEmpty()) || !m_waiting.isEmpty() || sending() || !m_documents || m_pipe.isEmpty())
         return false;
-    QJsonObject message { { QStringLiteral("do"), QStringLiteral("send") }, { QStringLiteral("text"), words } };
-    if (!m_pictures.isEmpty()) {
-        QJsonArray pictures;
-        for (const auto& picture : std::as_const(m_pictures))
-            pictures.append(QString::fromLatin1(picture.bytes.toBase64()));
-        message.insert(QStringLiteral("pictures"), pictures);
-    }
-    const bool pictured = !m_pictures.isEmpty() || !m_pictureRefusal.isEmpty();
-    m_pictures.clear();
-    m_pictureRefusal.clear();
-    setDraft({});
-    if (pictured)
+    QStringList files;
+    for (const auto& picture : std::as_const(m_pictures))
+        files.append(picture.file);
+    const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
+    if (m_message.isEmpty())
+        m_message = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
+    const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
+        { QStringLiteral("pipe"), m_pipe }, { QStringLiteral("messageId"), m_message }, { QStringLiteral("text"), words },
+        { QStringLiteral("pictures"), QJsonArray::fromStringList(files) } };
+    if (const auto sent = m_documents->commands().send(QJsonDocument(message).toJson(QJsonDocument::Compact)); !sent) {
+        m_pictureRefusal = sent.error().message;
         emit picturesChanged();
-    request(message);
+        return false;
+    }
+    m_sent = { .request = request, .draft = m_draft, .files = files };
+    m_pictureRefusal.clear();
+    emit sendingChanged();
+    emit picturesChanged();
     return true;
+}
+
+bool SessionChat::answered(const QJsonObject& event)
+{
+    if (!sending() || event.value(QStringLiteral("requestId")).toString() != m_sent.request)
+        return false;
+    const auto sent = std::exchange(m_sent, {});
+    if (event.value(QStringLiteral("type")).toString() == QStringLiteral("chat.result")) {
+        // Words that the person typed after the message stay in the draft.
+        if (m_draft.startsWith(sent.draft)) {
+            auto start = sent.draft.size();
+            while (start < m_draft.size() && m_draft.at(start).isSpace())
+                ++start;
+            setDraft(m_draft.sliced(start));
+        }
+        m_pictures.removeIf([&sent](const Picture& picture) { return sent.files.contains(picture.file); });
+        m_message.clear();
+        removePictureFiles(sent.files);
+    } else {
+        m_pictureRefusal = event.value(QStringLiteral("message")).toString();
+    }
+    emit sendingChanged();
+    emit picturesChanged();
+    return true;
+}
+
+void SessionChat::abandonSend(const QString& reason)
+{
+    if (!sending())
+        return;
+    m_sent = {};
+    m_pictureRefusal = reason;
+    emit sendingChanged();
+    emit picturesChanged();
 }
 
 QVariantList SessionChat::pictures() const
@@ -521,18 +540,11 @@ bool SessionChat::addPicturesOf(const QMimeData& mime)
         addPictures(files);
         return true;
     }
-    QByteArray picture;
-    for (const auto* type : { "image/png", "image/jpeg", "image/gif", "image/webp" }) {
-        picture = mime.data(QString::fromLatin1(type));
-        if (!picture.isEmpty())
-            break;
-    }
-    if (picture.isEmpty() && mime.hasImage())
-        picture = png(qvariant_cast<QImage>(mime.imageData()));
-    if (picture.isEmpty())
+    auto picture = pictureIn(mime);
+    if (!picture)
         return false;
     m_pictureRefusal.clear();
-    addPicture(std::move(picture));
+    prepare(std::move(picture));
     emit picturesChanged();
     return true;
 }
@@ -541,61 +553,81 @@ void SessionChat::addPictures(const QList<QUrl>& files)
 {
     m_pictureRefusal.clear();
     for (const auto& file : files) {
-        const auto path = file.toLocalFile();
-        QFile picture(path);
-        if (!file.isLocalFile() || !QFileInfo(path).isFile() || !picture.open(QIODevice::ReadOnly)) {
+        if (!file.isLocalFile()) {
             m_pictureRefusal = unreadablePicture();
             continue;
         }
-        auto bytes = picture.read(mostPictureBytes + 1);
-        if (bytes.size() > mostPictureBytes)
-            m_pictureRefusal = tooManyPictures();
-        else
-            addPicture(std::move(bytes));
+        prepare([path = file.toLocalFile()]() -> std::unique_ptr<QIODevice> {
+            auto source = std::make_unique<QFile>(path);
+            if (!source->open(QIODevice::ReadOnly))
+                return nullptr;
+            return source;
+        });
     }
     emit picturesChanged();
 }
 
-// The agents read PNG, JPEG, GIF and WebP pictures as they are; any other picture goes as PNG.
-void SessionChat::addPicture(QByteArray bytes)
+void SessionChat::prepare(std::function<std::unique_ptr<QIODevice>()> open)
 {
-    if (m_pictures.size() >= mostPictures) {
+    if (m_pictures.size() + m_waiting.size() >= KODOSI_MESSAGE_MAX_PICTURES) {
         m_pictureRefusal = tooManyPictures();
         return;
     }
-    QString shown;
-    if (const auto format = agentFormat(bytes); !format.isEmpty()) {
-        const auto picture = smallPicture(bytes);
-        // Without its plugin Qt reads no WebP, which the agents still read.
-        if (picture.isNull() && QImageReader::supportedImageFormats().contains(format)) {
-            m_pictureRefusal = unreadablePicture();
-            return;
-        }
-        if (!picture.isNull())
-            shown = thumbnail(picture);
+    m_waiting.append(std::move(open));
+    if (m_waiting.size() == 1)
+        prepareNext();
+}
+
+void SessionChat::prepareNext()
+{
+    QThreadPool::globalInstance()->start([owner = QPointer(this), open = m_waiting.first(), file = agentPictureFile()] {
+        const auto source = open();
+        auto picture = source ? ready(*source, file) : std::nullopt;
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [owner, picture = std::move(picture), file] {
+            if (owner)
+                owner->take(picture, file);
+            else
+                QFile::remove(file);
+        });
+    });
+}
+
+void SessionChat::take(const std::optional<Picture>& picture, const QString& file)
+{
+    m_waiting.removeFirst();
+    if (!m_waiting.isEmpty())
+        prepareNext();
+    const auto held = std::accumulate(m_pictures.cbegin(), m_pictures.cend(), qint64(0),
+        [](qint64 sum, const Picture& kept) { return sum + kept.bytes; });
+    if (!picture) {
+        m_pictureRefusal = unreadablePicture();
+        QFile::remove(file);
+    } else if (m_pictures.size() >= KODOSI_MESSAGE_MAX_PICTURES || held + picture->bytes > KODOSI_MESSAGE_MAX_PICTURE_BYTES) {
+        m_pictureRefusal = tooManyPictures();
+        QFile::remove(file);
     } else {
-        const auto picture = QImage::fromData(bytes);
-        if (picture.isNull()) {
-            m_pictureRefusal = unreadablePicture();
-            return;
-        }
-        bytes = png(picture);
-        shown = thumbnail(picture);
+        m_pictures.append(*picture);
+        m_message.clear();
     }
-    const auto held = std::accumulate(m_pictures.cbegin(), m_pictures.cend(), qsizetype(0),
-        [](qsizetype sum, const Picture& picture) { return sum + picture.bytes.size(); });
-    if (held + bytes.size() > mostPictureBytes) {
-        m_pictureRefusal = tooManyPictures();
-        return;
-    }
-    m_pictures.append(Picture { .bytes = std::move(bytes), .thumbnail = std::move(shown) });
+    emit picturesChanged();
+}
+
+std::optional<SessionChat::Picture> SessionChat::ready(QIODevice& source, const QString& file)
+{
+    const auto bytes = readyPicture(source, file);
+    if (!bytes)
+        return std::nullopt;
+    QFile kept(file);
+    const auto shown = kept.open(QIODevice::ReadOnly) ? smallPicture(kept) : QImage();
+    return Picture { .file = file, .bytes = *bytes, .thumbnail = shown.isNull() ? QString() : thumbnail(shown) };
 }
 
 void SessionChat::removePicture(int index)
 {
     if (index < 0 || index >= m_pictures.size())
         return;
-    m_pictures.removeAt(index);
+    removePictureFiles({ m_pictures.takeAt(index).file });
+    m_message.clear();
     m_pictureRefusal.clear();
     emit picturesChanged();
 }
@@ -1305,6 +1337,20 @@ QString SessionChats::modelName(const QString& model, const QVariantMap& models)
 QString SessionChats::modeIcon(const QString& mode)
 {
     return ChatWords::modeIcon(mode);
+}
+
+void SessionChats::apply(const QJsonObject& event)
+{
+    for (auto* chat : std::as_const(m_chats)) {
+        if (chat->answered(event))
+            return;
+    }
+}
+
+void SessionChats::abandonPending(const QString& reason)
+{
+    for (auto* chat : std::as_const(m_chats))
+        chat->abandonSend(reason);
 }
 
 SessionChat* SessionChats::byPipe(const QString& pipe) const

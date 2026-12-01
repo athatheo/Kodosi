@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -71,7 +70,12 @@ fun SessionChatView(
         onPauseOrDispose { watching.cancel() }
     }
     val draft = rememberSaveable(session.id, saver = TextFieldState.Saver) { TextFieldState(chat.draft) }
-    LaunchedEffect(draft) { snapshotFlow { draft.text.toString() }.collect { chat.draft = it } }
+    var unsentMessage by rememberSaveable(session.id) { mutableStateOf(chat.attempt.value?.saved()) }
+    LaunchedEffect(draft) {
+        chat.resume(draft.text.toString(), unsentMessage?.let { SessionChat.Attempt.of(it) })
+        launch { chat.attempt.collect { unsentMessage = it?.saved() } }
+        snapshotFlow { draft.text.toString() }.collect { chat.draft = it }
+    }
     var sent by rememberSaveable(session.id) { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -105,18 +109,25 @@ fun SessionChatView(
         }
     }
     val shownFiles = remember(session.canvas?.items) { session.canvas?.items.orEmpty().map { it.key } }
-    val submit: (String) -> Boolean = { text ->
-        chat.submit(text).also { submitted ->
-            if (submitted) {
+    // The words [typed] in the composer leave it only once the runtime has the message.
+    val submit: (text: String, typed: String, lost: () -> Unit) -> Boolean = { text, typed, lost ->
+        chat.submit(text, scope) { taken ->
+            if (taken) {
+                draft.leave(typed)
                 sent++
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            } else {
+                lost()
             }
         }
     }
-    // Talking goes on from the words that the person typed, which go out with its first message.
+    // Talking goes on from the words that the person typed, which go out with its first message; spoken words
+    // that did not go wait in the composer.
     val talkSubmit: (String) -> Boolean = { message ->
-        val typed = draft.text.toString().trim()
-        submit(joinedWords(typed, message)).also { submitted -> if (submitted && typed.isNotEmpty()) draft.clearText() }
+        val typed = draft.text.toString()
+        submit(joinedWords(typed.trim(), message), typed) {
+            draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString().trimEnd(), message))
+        }
     }
     val talk = rememberChatTalk(chat, session, view, talkSubmit) { words ->
         draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString().trimEnd(), words))
@@ -147,7 +158,10 @@ fun SessionChatView(
                     draft,
                     talk,
                     known,
-                    send = { if (submit(draft.text.toString())) draft.clearText() },
+                    send = {
+                        val typed = draft.text.toString()
+                        submit(typed, typed) {}
+                    },
                     handOff = { peer ->
                         chat.handOff(peer).also { handed ->
                             if (handed) {
@@ -170,4 +184,10 @@ fun SessionChatView(
             }
         }
     }
+}
+
+/** Takes the words that went out of the draft, and keeps the words that the person typed after them. */
+private fun TextFieldState.leave(sent: String) {
+    val now = text.toString()
+    if (now.startsWith(sent)) setTextAndPlaceCursorAtEnd(now.removePrefix(sent).trimStart())
 }

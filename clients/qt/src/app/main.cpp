@@ -254,6 +254,8 @@ int main(int argc, char* argv[])
             canvas.apply(event);
         if (type.startsWith(QStringLiteral("document.")))
             documents.apply(event);
+        if (type == QStringLiteral("chat.result") || type == QStringLiteral("chat.error"))
+            chats.apply(event);
         if (type == QStringLiteral("notes.frame"))
             notes.apply(event);
         if (type.startsWith(QStringLiteral("browser.")))
@@ -276,6 +278,7 @@ int main(int argc, char* argv[])
         workspace.abandonPending(message);
         canvas.abandonPending(message);
         documents.renewPipes();
+        chats.abandonPending(message);
         notes.renew();
         history.abandonPending(message);
         providerFiles.abandonPending(message);
@@ -286,6 +289,7 @@ int main(int argc, char* argv[])
             workspace.reset();
             canvas.reset();
             documents.reset();
+            chats.abandonPending({});
             history.reset();
             providerFiles.reset();
             launcher.reset();

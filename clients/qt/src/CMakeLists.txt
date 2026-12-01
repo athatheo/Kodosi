@@ -58,6 +58,8 @@ qt_add_library(kodosi-application STATIC
     presentation/AccountModel.hpp
     presentation/AgentLauncherModel.cpp
     presentation/AgentLauncherModel.hpp
+    presentation/AgentPictures.cpp
+    presentation/AgentPictures.hpp
     presentation/ConversationHistoryModel.cpp
     presentation/ConversationHistoryModel.hpp
     presentation/DevicesModel.cpp

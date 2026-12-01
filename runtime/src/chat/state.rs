@@ -244,6 +244,10 @@ impl Chat {
         &self.queued
     }
 
+    pub(super) fn is_full(&self) -> bool {
+        self.queued.len() >= MOST_QUEUED
+    }
+
     /// Queues a message with the pictures of `files`, which the session's computer keeps.
     pub(super) fn queue(
         &mut self,
@@ -251,7 +255,7 @@ impl Chat {
         by: Option<ChatPerson>,
         files: Vec<String>,
     ) -> Option<String> {
-        if self.queued.len() >= MOST_QUEUED {
+        if self.is_full() {
             return None;
         }
         let message = message.into();

@@ -26,6 +26,7 @@ mod instance;
 #[cfg_attr(not(feature = "host"), path = "viewer_link.rs")]
 mod link;
 mod links;
+mod picture;
 mod prose;
 mod screen;
 mod stage;
@@ -91,6 +92,15 @@ pub const KODOSI_VIDEO_HEVC: u8 = 1;
 pub const KODOSI_VIDEO_DELTA: u8 = 0;
 pub const KODOSI_VIDEO_KEY: u8 = 1;
 pub const KODOSI_VIDEO_ANCHOR: u8 = 2;
+/// The quality, out of 100, of a picture that `kodosi_picture_side` has an app encode as a JPEG.
+pub const KODOSI_PICTURE_QUALITY: u8 = 80;
+/// The first bytes of a picture that `kodosi_picture_side` reads at most.
+pub const KODOSI_PICTURE_HEAD_BYTES: usize = 65_536;
+/// The bytes that a picture that an app encodes again holds at most.
+pub const KODOSI_PICTURE_MAX_BYTES: u64 = 3_145_728;
+/// The pictures of one chat message, and their bytes together.
+pub const KODOSI_MESSAGE_MAX_PICTURES: usize = 8;
+pub const KODOSI_MESSAGE_MAX_PICTURE_BYTES: usize = 33_554_432;
 
 #[cfg(feature = "host")]
 const _: () = assert!(KODOSI_ACTIVATION_MAX_BYTES == local_host::MAX_ACTIVATION_BYTES);
@@ -100,6 +110,13 @@ const _: () =
 const _: () = assert!(
     KODOSI_VIDEO_H264 == kodosi_runtime::video::Codec::H264.wire()
         && KODOSI_VIDEO_HEVC == kodosi_runtime::video::Codec::Hevc.wire()
+);
+const _: () = assert!(
+    KODOSI_PICTURE_QUALITY == terminal::PICTURE_QUALITY
+        && KODOSI_PICTURE_HEAD_BYTES == terminal::PICTURE_HEAD_BYTES
+        && KODOSI_PICTURE_MAX_BYTES == terminal::MOST_KEPT_PICTURE_BYTES
+        && KODOSI_MESSAGE_MAX_PICTURES == terminal::MOST_MESSAGE_PICTURES
+        && KODOSI_MESSAGE_MAX_PICTURE_BYTES == terminal::MOST_MESSAGE_PICTURE_BYTES
 );
 
 const MAX_SUBSCRIPTIONS: usize = 4_096;

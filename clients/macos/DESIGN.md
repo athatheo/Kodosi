@@ -175,7 +175,8 @@ their icon, owner, and session name. Mentions render as tinted chips.
 
 A session's chat composer is one object. The facts of the session (model, mode, and use) are quiet
 words on its face beside its round keys, and a fact that opens something rises as a key in the
-same form under the pointer. A turn ends with a quiet row under its last answer: the key that
+same form under the pointer. A picture of the next message that still gets ready shows a spinner in
+its place, and Send waits for it. A turn ends with a quiet row under its last answer: the key that
 copies the answer, then how the turn ended. No key of a message covers its words.
 
 Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside what

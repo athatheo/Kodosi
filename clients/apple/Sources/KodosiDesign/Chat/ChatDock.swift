@@ -74,9 +74,7 @@ struct ChatDock<ModelKey: View>: View {
                 ChatDockFailure(text: Text(failure))
             }
             if let refusal = chat.refusal {
-                ChatDockFailure(text: refusal == .full
-                    ? Text("A message takes up to 8 pictures, 32 MB in all.", bundle: .module)
-                    : Text("Kodosi cannot read this picture.", bundle: .module))
+                ChatDockFailure(text: Self.words(of: refusal))
                     .accessibilityIdentifier("chat.picture.refusal")
             }
             if away {
@@ -111,6 +109,7 @@ struct ChatDock<ModelKey: View>: View {
         .animation(theme.motion.fade, value: chat.failure)
         .animation(theme.motion.fade, value: chat.refusal)
         .animation(theme.motion.snappy, value: chat.pictures.map(\.id))
+        .animation(theme.motion.snappy, value: chat.preparing)
         .animation(theme.motion.snappy, value: stops)
         .animation(theme.motion.snappy, value: chat.unsent)
         .animation(theme.motion.hover, value: focused.wrappedValue)
@@ -139,7 +138,7 @@ struct ChatDock<ModelKey: View>: View {
     /// the facts of the session at the start and what sends the message at the end.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !chat.pictures.isEmpty {
+            if !chat.pictures.isEmpty || chat.preparing > 0 {
                 ChatDraftPictures(chat: chat).transition(AnyTransition.rise)
             }
             field
@@ -203,12 +202,21 @@ struct ChatDock<ModelKey: View>: View {
                     .accessibilityIdentifier("chat.stop")
                     .transition(AnyTransition.pop)
             } else {
-                SendKey(enabled: chat.unsent && chat.canWrite, action: send)
+                SendKey(enabled: chat.sendable, action: send)
                     .tip(Text("Send", bundle: .module))
                     .accessibilityLabel(Text("Send", bundle: .module))
                     .accessibilityIdentifier("chat.send")
                     .transition(AnyTransition.pop)
             }
+        }
+    }
+
+    private static func words(of refusal: ChatDraftPicture.Refusal) -> Text {
+        switch refusal {
+        case .unreadable: Text("Kodosi cannot read this picture.", bundle: .module)
+        case .full: Text("A message takes up to \(ChatDraftPicture.most) pictures, \(ChatDraftPicture.mostBytes >> 20) MB in all.",
+                         bundle: .module)
+        case let .unsent(words): Text(words)
         }
     }
 
@@ -248,13 +256,13 @@ struct ChatDock<ModelKey: View>: View {
     }
 
     private func send() {
-        guard chat.unsent, chat.canWrite else { return }
+        guard chat.sendable else { return }
         if let control = chat.control(of: chat.draft) {
             chat.draft = ""
             open(control)
             return
         }
-        chat.submit()
+        guard chat.submit() else { return }
         mentioning.sent()
         sends += 1
         sent()

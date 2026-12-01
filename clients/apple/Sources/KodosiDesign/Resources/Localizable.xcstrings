@@ -1940,54 +1940,54 @@
         }
       }
     },
-    "A message takes up to 8 pictures, 32 MB in all." : {
+    "A message takes up to %lld pictures, %lld MB in all." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eine Nachricht nimmt bis zu 8 Bilder mit zusammen 32 MB."
+            "value" : "Eine Nachricht nimmt bis zu %1$lld Bilder mit zusammen %2$lld MB."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ένα μήνυμα παίρνει έως 8 εικόνες, συνολικά έως 32 MB."
+            "value" : "Ένα μήνυμα παίρνει έως %1$lld εικόνες, συνολικά έως %2$lld MB."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un mensaje admite hasta 8 imágenes, 32 MB en total."
+            "value" : "Un mensaje admite hasta %1$lld imágenes, %2$lld MB en total."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un message accepte jusqu’à 8 images, 32 Mo au total."
+            "value" : "Un message accepte jusqu’à %1$lld images, %2$lld Mo au total."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un messaggio accetta fino a 8 immagini, 32 MB in tutto."
+            "value" : "Un messaggio accetta fino a %1$lld immagini, %2$lld MB in tutto."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1 つのメッセージに添付できる画像は 8 枚、合計 32 MB までです。"
+            "value" : "1 つのメッセージに添付できる画像は %1$lld 枚、合計 %2$lld MB までです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "한 메시지에는 이미지를 8개까지, 모두 합쳐 32MB까지 넣을 수 있어요."
+            "value" : "한 메시지에는 이미지를 %1$lld개까지, 모두 합쳐 %2$lldMB까지 넣을 수 있어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "一条消息最多可包含 8 张图片，合计不超过 32 MB。"
+            "value" : "一条消息最多可包含 %1$lld 张图片，合计不超过 %2$lld MB。"
           }
         }
       }

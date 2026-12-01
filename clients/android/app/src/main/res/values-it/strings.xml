@@ -654,8 +654,12 @@
     <string name="chat_reads_after_turn">%1$s lo legge quando finisce il suo turno.</string>
     <string name="chat_add_picture">Aggiungi immagine</string>
     <string name="chat_picture">Immagine</string>
-    <string name="chat_picture_unreadable">Kodosi non riesce a leggere questa immagine.</string>
-    <string name="chat_pictures_too_many">Un messaggio accetta fino a 8 immagini, 32 MB in tutto.</string>
+    <string name="picture_unreadable">Kodosi non riesce a leggere questa immagine.</string>
+    <plurals name="chat_pictures_too_many">
+        <item quantity="one">Un messaggio accetta fino a %1$d immagine, %2$d MB in tutto.</item>
+        <item quantity="many">Un messaggio accetta fino a %1$d immagini, %2$d MB in tutto.</item>
+        <item quantity="other">Un messaggio accetta fino a %1$d immagini, %2$d MB in tutto.</item>
+    </plurals>
     <string name="chat_waiting_for">In attesa di %1$s</string>
     <string name="chat_needs_terminal_view">Il comando richiede la vista terminale</string>
     <string name="chat_find_setting">Trova un\'impostazione</string>

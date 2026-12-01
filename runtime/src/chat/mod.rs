@@ -59,6 +59,13 @@ pub(crate) const PIPE_VARIABLE: &str = "KODOSI_AGENT_PIPE";
 pub(crate) const CODEX_VARIABLE: &str = "KODOSI_CODEX_SERVER";
 
 pub const CHAT_PIPE: &str = "chat";
+/// The bytes of a message's id, which its chat keeps for a while once it took the message.
+pub const MOST_MESSAGE_ID: usize = 64;
+
+/// Whether `id` can name a message.
+pub fn is_message_id(id: &str) -> bool {
+    (1..=MOST_MESSAGE_ID).contains(&id.len())
+}
 #[cfg(feature = "host")]
 const MOST_ITEMS: usize = 400;
 #[cfg(feature = "host")]
@@ -89,8 +96,6 @@ const MOST_COMMANDS: usize = 256;
 const MOST_SETTINGS: usize = 256;
 #[cfg(feature = "host")]
 const MOST_CHOICES: usize = 64;
-#[cfg(feature = "host")]
-const MOST_PICTURES: usize = 8;
 
 /// Host sends a `Snapshot` on attach, then sequential `Update` frames.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -98,6 +103,14 @@ const MOST_PICTURES: usize = 8;
 pub enum ChatFrame {
     Snapshot(Box<ChatSnapshot>),
     Update(ChatUpdate),
+    /// Whether the chat took the message `id` of the viewer that gets this frame, or why not.
+    /// The runtime of the viewer answers the app's `chat.send` with it, so no app gets it.
+    #[serde(rename_all = "camelCase")]
+    Sent {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        refusal: Option<crate::text::Text>,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -742,10 +755,13 @@ pub enum ChatRequest {
     /// so pasted logs keep both the start and the trailing prompt. Each peer that the words name
     /// with `@` gets a line after them that tells the agent who it is and how to message it.
     /// The words may be empty when pictures come with them.
+    /// The chat answers the viewer with `ChatFrame::Sent` of the same `id`, which the app of the
+    /// message chose. It takes a message whose id it took lately only once.
     Send {
+        id: String,
         text: String,
-        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, at most `MOST_PICTURES` of
-        /// them and together at most `TERMINAL_PICTURE_MAX_BYTES`.
+        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, up to `MOST_MESSAGE_PICTURES`
+        /// of `MOST_MESSAGE_PICTURE_BYTES` together.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
     },
@@ -768,4 +784,24 @@ pub enum ChatRequest {
         key: String,
         value: String,
     },
+}
+
+impl ChatRequest {
+    /// The message `id` of `text` with `pictures`, as the pipe of a chat carries it.
+    pub(crate) fn message_frame(
+        id: String,
+        text: String,
+        pictures: &[crate::terminal::Picture],
+    ) -> Vec<u8> {
+        use base64::Engine as _;
+        let message = Self::Send {
+            id,
+            text,
+            pictures: pictures
+                .iter()
+                .map(|picture| base64::engine::general_purpose::STANDARD.encode(&picture.bytes))
+                .collect(),
+        };
+        serde_json::to_vec(&message).unwrap_or_default()
+    }
 }

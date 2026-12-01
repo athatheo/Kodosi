@@ -707,6 +707,21 @@ pub enum Command {
         request_id: String,
         pipe: String,
     },
+    /// Sends a message on the open chat `pipe`, with the pictures in the files of `pictures`, each
+    /// named by its absolute path. The runtime reads and checks the pictures before the message
+    /// goes, and answers once the chat took the message, or with why it did not. The app keeps
+    /// `message_id` while it sends the same draft again, so that a chat takes the message once.
+    #[serde(rename = "chat.send")]
+    ChatSend {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        pipe: String,
+        #[serde(rename = "messageId")]
+        message_id: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pictures: Vec<String>,
+    },
     /// A message from a view of the person's notes, in the form the notebook accepts. Replies
     /// arrive as `notes.frame`.
     #[serde(rename = "notes.send")]
@@ -1680,6 +1695,18 @@ pub enum EventBody {
     /// The session of the pipe is gone, so the pipe never opens again.
     #[serde(rename = "document.closed")]
     DocumentClosed { pipe: String },
+    /// The chat took the message.
+    #[serde(rename = "chat.result")]
+    ChatResult {
+        request_id: String,
+        operation: String,
+    },
+    #[serde(rename = "chat.error")]
+    ChatError {
+        request_id: String,
+        operation: String,
+        message: Text,
+    },
     /// A message from the person's notebook for their views. Each view picks out the messages
     /// addressed to it.
     #[serde(rename = "notes.frame")]
@@ -2329,6 +2356,8 @@ impl EventBody {
             | Self::ScreenError { request_id, .. }
             | Self::DocumentResult { request_id, .. }
             | Self::DocumentError { request_id, .. }
+            | Self::ChatResult { request_id, .. }
+            | Self::ChatError { request_id, .. }
             | Self::PowerResult { request_id, .. }
             | Self::PowerError { request_id, .. }
             | Self::RepositoriesResult { request_id, .. }
@@ -2413,6 +2442,8 @@ impl EventBody {
             Self::DocumentLost { .. } => "document.lost",
             Self::DocumentFrame { .. } => "document.frame",
             Self::DocumentClosed { .. } => "document.closed",
+            Self::ChatResult { .. } => "chat.result",
+            Self::ChatError { .. } => "chat.error",
             Self::NotesFrame { .. } => "notes.frame",
             Self::TerminalBell { .. } => "term.bell",
             Self::TerminalAttention { .. } => "term.attention",
@@ -2548,6 +2579,7 @@ impl Command {
             Self::DocumentOpen { .. } => "document.open",
             Self::DocumentSend { .. } => "document.send",
             Self::DocumentClose { .. } => "document.close",
+            Self::ChatSend { .. } => "chat.send",
             Self::NotesSend { .. } => "notes.send",
             Self::ShowProject { .. } => "project.show",
             Self::ListProjects { .. } => "project.list",
@@ -2715,6 +2747,7 @@ impl Command {
             | Self::DocumentOpen { request_id, .. }
             | Self::DocumentSend { request_id, .. }
             | Self::DocumentClose { request_id, .. }
+            | Self::ChatSend { request_id, .. }
             | Self::NotesSend { request_id, .. }
             | Self::ListProjects { request_id }
             | Self::ShowProject { request_id, .. }
@@ -3021,6 +3054,31 @@ impl Command {
             }
             Self::DocumentClose { pipe, .. } => {
                 parse_id(pipe)?;
+            }
+            Self::ChatSend {
+                pipe,
+                message_id,
+                pictures,
+                ..
+            } => {
+                parse_id(pipe)?;
+                if !crate::chat::is_message_id(message_id) {
+                    return Err(Error::Invalid(format!(
+                        "A message id has 1 to {} bytes.",
+                        crate::chat::MOST_MESSAGE_ID
+                    )));
+                }
+                if pictures.len() > crate::terminal::MOST_MESSAGE_PICTURES {
+                    return Err(Error::Text(crate::terminal::too_many_pictures()));
+                }
+                if pictures
+                    .iter()
+                    .any(|picture| !std::path::Path::new(picture).is_absolute())
+                {
+                    return Err(Error::Invalid(
+                        "Name the picture by its absolute path.".to_owned(),
+                    ));
+                }
             }
             Self::CanvasAsk { request, .. } if !request.is_valid() => {
                 return Err(Error::Invalid(
@@ -3535,8 +3593,21 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
         "auth.deleteAccount" => crate::network::DELETION_LIFE + std::time::Duration::from_mins(1),
         "project.act" => std::time::Duration::from_mins(1),
         "canvas.browser" | "canvas.document" => std::time::Duration::from_mins(3),
+        // More than the base64 of the most pictures of a message.
+        "chat.send" => {
+            message_wait(2 * crate::terminal::MOST_MESSAGE_PICTURE_BYTES)
+                + std::time::Duration::from_mins(1)
+        }
         _ => std::time::Duration::from_secs(30),
     }
+}
+
+/// How long a message of `bytes` waits for its chat to say whether it took the message: as long as
+/// its pictures take to reach another computer from a phone with a weak signal, and a little more.
+pub fn message_wait(bytes: usize) -> std::time::Duration {
+    const SLOWEST_UPLOAD: u64 = 64 * 1024;
+    std::time::Duration::from_secs(20)
+        + std::time::Duration::from_millis(bytes as u64 * 1000 / SLOWEST_UPLOAD)
 }
 
 /// The frames of a document get no answer: its pipe closes when it fails. The notebook replies to
@@ -3735,6 +3806,7 @@ pub(crate) mod tests {
             json!({"type":"dosi.history","requestId":ID,"before":ID}),
             json!({"type":"session.focus","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
             json!({"type":"session.blur","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID,"clientId":ID,"subscriptionGeneration":1}),
+            json!({"type":"chat.send","requestId":ID,"pipe":ID,"messageId":ID,"text":"What is on it?","pictures":[DIRECTORY]}),
         ]);
         values.extend(
             [

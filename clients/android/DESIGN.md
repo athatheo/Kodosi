@@ -34,8 +34,9 @@ and ergonomics:
   illustrations and in battery-saver mode. Section selectors use a recessed track with a sliding
   raised thumb showing only the active label. Message composers lift on focus and keep their send
   button inside the field. The chat composer shows the pictures of the next message as thumbnails
-  above the words, each with a small raised remove key, and a message shows a small tile with a
-  picture glyph for each of its pictures.
+  above the words, each with a small raised remove key, and a spinner in the place of a picture
+  that still gets ready, which Send waits for; a message shows a small tile with a picture glyph for
+  each of its pictures.
 - My notes is paper in the lifted color. On phones the paper fills the screen behind the system
   bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
   sheet, shadow, and index tabs instead of a native card.

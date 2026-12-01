@@ -1,4 +1,5 @@
 #include "terminal/TerminalView.hpp"
+#include "presentation/AgentPictures.hpp"
 #include "runtime/JsonEnvelope.hpp"
 
 #include <kodosi_runtime.h>
@@ -277,6 +278,7 @@ TerminalView::~TerminalView()
 {
     m_renderPerformanceGeneration.fetch_add(1, std::memory_order_acq_rel);
     detach();
+    removePictureFiles(QStringList(m_pictures.cbegin(), m_pictures.cend()));
 }
 
 QSizeF TerminalView::gridSize() const

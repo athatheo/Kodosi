@@ -1,4 +1,3 @@
-import ImageIO
 import KodosiBridge
 import SwiftUI
 import UniformTypeIdentifiers
@@ -6,44 +5,37 @@ import UniformTypeIdentifiers
     import AppKit
 #else
     import PhotosUI
-    import UIKit
 #endif
-
-/// The bytes of a picture as the runtime takes them: PNG, JPEG, GIF and WebP as they are, and any
-/// other picture that this device reads as PNG.
-enum ChatPictureBytes {
-    static func taken(_ data: Data) -> Data? {
-        if ChatDraftPicture.isPicture(data) {
-            return data
-        }
-        #if os(macOS)
-            guard let tiff = NSImage(data: data)?.tiffRepresentation else { return nil }
-            return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
-        #else
-            return UIImage(data: data)?.pngData()
-        #endif
-    }
-}
 
 /// A picture, or a file of one, dropped on the chat.
 struct ChatPictureDrop: Transferable {
-    let data: Data?
+    let data: Data
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .image) { file in
-            try ChatPictureDrop(data: ChatPictureBytes.taken(Data(contentsOf: file.file)))
+            try await ChatPictureDrop(data: read(file.file))
         }
         DataRepresentation(importedContentType: .image) { data in
-            ChatPictureDrop(data: ChatPictureBytes.taken(data))
+            ChatPictureDrop(data: data)
         }
+    }
+
+    @concurrent
+    private static func read(_ file: URL) async throws -> Data {
+        try Data(contentsOf: file)
     }
 }
 
 extension SessionChat {
     /// The person has words to send, or pictures while no question of the agent waits, which only
-    /// words answer.
+    /// words answer; pictures that still get ready count.
     var unsent: Bool {
-        typed || (!pictures.isEmpty && question == nil)
+        typed || ((!pictures.isEmpty || preparing > 0) && question == nil)
+    }
+
+    /// Send takes the message now: no message is on its way, and the message's pictures are ready.
+    var sendable: Bool {
+        unsent && canWrite && !sending && (question != nil || preparing == 0)
     }
 }
 
@@ -66,7 +58,8 @@ struct ChatPictureTiles: View {
     }
 }
 
-/// The pictures that go with the next message, each with a key that takes it out.
+/// The pictures that go with the next message, each with a key that takes it out, and a quiet mark
+/// for each picture that still gets ready.
 struct ChatDraftPictures: View {
     @Environment(\.theme) private var theme
     let chat: SessionChat
@@ -87,6 +80,10 @@ struct ChatDraftPictures: View {
                             .offset(x: 7, y: -7)
                         }
                 }
+                ForEach(0 ..< chat.preparing, id: \.self) { index in
+                    ChatDraftPictureView(picture: nil)
+                        .accessibilityIdentifier("chat.draft.picture.preparing.\(index)")
+                }
             }
             .padding(.top, 10).padding(.horizontal, 10).padding(.trailing, 6)
         }
@@ -94,16 +91,18 @@ struct ChatDraftPictures: View {
     }
 }
 
+/// A picture of the next message, or the mark of one that still gets ready.
 private struct ChatDraftPictureView: View {
     @Environment(\.theme) private var theme
-    let picture: ChatDraftPicture
-    @State private var thumbnail: Image?
+    let picture: ChatDraftPicture?
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
         Group {
-            if let thumbnail {
-                thumbnail.resizable().scaledToFill()
+            if let thumbnail = picture?.thumbnail {
+                Image(decorative: thumbnail, scale: 3).resizable().scaledToFill()
+            } else if picture == nil {
+                Spinner(size: 14)
             } else {
                 Image(icon: .picture).foregroundStyle(theme.colors.inkFaint)
             }
@@ -113,17 +112,6 @@ private struct ChatDraftPictureView: View {
         .overlay { shape.strokeBorder(theme.colors.hairline, lineWidth: 0.5) }
         .accessibilityElement()
         .accessibilityLabel(Text("Picture", bundle: .module))
-        .task(id: picture.id) { thumbnail = Self.thumbnail(of: picture.data) }
-    }
-
-    private static func thumbnail(of data: Data) -> Image? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 144,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-              ] as CFDictionary)
-        else { return nil }
-        return Image(decorative: image, scale: 3)
     }
 }
 
@@ -135,28 +123,32 @@ private struct ChatDraftPictureView: View {
         @State private var picking = false
         @State private var picked: [PhotosPickerItem] = []
 
+        private var room: Int {
+            ChatDraftPicture.most - chat.pictures.count - chat.preparing
+        }
+
         var body: some View {
+            let enabled = chat.canWrite && room > 0
             Button { picking = true } label: {
                 Image(icon: .picture).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(chat.canWrite ? theme.colors.ink : theme.colors.inkFaint)
+                    .foregroundStyle(enabled ? theme.colors.ink : theme.colors.inkFaint)
                     .frame(width: 30, height: 30)
                     .background { BezelBackground(shape: Circle(), fill: theme.buttonFace(), bezel: .quiet) }
                     .touchTarget()
             }
             .buttonStyle(PressScaleStyle())
-            .disabled(!chat.canWrite)
+            .disabled(!enabled)
             .accessibilityLabel(Text("Add picture", bundle: .module))
             .accessibilityIdentifier("chat.picture.add")
-            .photosPicker(isPresented: $picking, selection: $picked,
-                          maxSelectionCount: max(1, ChatDraftPicture.most - chat.pictures.count), matching: .images)
+            // The photo as the library keeps it, often HEIC, which the chat makes smaller itself,
+            // faster than the picker turns the whole photo into a JPEG first.
+            .photosPicker(isPresented: $picking, selection: $picked, maxSelectionCount: max(1, room), matching: .images,
+                          preferredItemEncoding: .current)
             .onChange(of: picked) { _, items in
                 guard !items.isEmpty else { return }
                 picked = []
-                Task {
-                    for item in items {
-                        let data = try? await item.loadTransferable(type: Data.self)
-                        chat.attach(data.flatMap(ChatPictureBytes.taken))
-                    }
+                for item in items {
+                    chat.attach { try await item.loadTransferable(type: Data.self) }
                 }
             }
         }
@@ -180,7 +172,8 @@ private struct ChatPictureDropping: ViewModifier {
             .dropDestination(for: ChatPictureDrop.self) { pictures, _ in
                 guard chat.canWrite else { return false }
                 for picture in pictures {
-                    chat.attach(picture.data)
+                    let data = picture.data
+                    chat.attach { data }
                 }
                 return true
             } isTargeted: { targeted = $0 && chat.canWrite }
@@ -194,6 +187,8 @@ private struct ChatPictureDropping: ViewModifier {
         let chat: SessionChat
         let focused: Bool
         @State private var monitor: Any?
+        /// The key of V on a US keyboard, where macOS takes ⌘V from a layout that writes no Latin letters.
+        private static let keyOfV: UInt16 = 9
 
         func body(content: Content) -> some View {
             content
@@ -203,9 +198,7 @@ private struct ChatPictureDropping: ViewModifier {
                     stop()
                     if focused {
                         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [chat] event in
-                            guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                                  event.charactersIgnoringModifiers == "v", chat.canWrite,
-                                  let pictures = Self.pictures(on: .general)
+                            guard Self.pastes(event), chat.canWrite, let pictures = Self.pictures(on: .general)
                             else { return event }
                             for picture in pictures {
                                 chat.attach(picture)
@@ -224,23 +217,32 @@ private struct ChatPictureDropping: ViewModifier {
             monitor = nil
         }
 
-        static func pictures(on board: NSPasteboard) -> [Data?]? {
+        /// ⌘V with Caps Lock on or off, in every keyboard layout.
+        static func pastes(_ event: NSEvent) -> Bool {
+            guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+                  let key = event.charactersIgnoringModifiers?.lowercased()
+            else { return false }
+            return key == "v" || event.keyCode == keyOfV && !key.allSatisfy(\.isASCII)
+        }
+
+        /// What reads each picture on the pasteboard off the main thread: picture files, or pictures
+        /// without words.
+        static func pictures(on board: NSPasteboard) -> [@Sendable @concurrent () async throws -> Data?]? {
             let files = board.readObjects(forClasses: [NSURL.self], options: [
                 .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier],
             ]) as? [URL] ?? []
             if !files.isEmpty {
-                return files.map { try? ChatPictureBytes.taken(Data(contentsOf: $0)) }
+                return files.map { file in { try Data(contentsOf: file) } }
             }
             guard board.string(forType: .string) == nil else { return nil }
-            let pictures = (board.pasteboardItems ?? []).compactMap { item -> Data?? in
-                let kinds: [NSPasteboard.PasteboardType] = [
-                    .png, .init(UTType.jpeg.identifier), .init(UTType.gif.identifier),
-                    .init(UTType.webP.identifier), .tiff, .init(UTType.heic.identifier),
-                ]
-                guard let data = kinds.lazy.compactMap({ item.data(forType: $0) }).first else { return nil }
-                return .some(ChatPictureBytes.taken(data))
+            let kinds: [NSPasteboard.PasteboardType] = [
+                .png, .init(UTType.jpeg.identifier), .init(UTType.gif.identifier),
+                .init(UTType.webP.identifier), .init(UTType.heic.identifier), .tiff,
+            ]
+            let pictures = (board.pasteboardItems ?? []).compactMap { item in
+                kinds.lazy.compactMap { item.data(forType: $0) }.first
             }
-            return pictures.isEmpty ? nil : pictures
+            return pictures.isEmpty ? nil : pictures.map { data in { data } }
         }
     }
 #endif

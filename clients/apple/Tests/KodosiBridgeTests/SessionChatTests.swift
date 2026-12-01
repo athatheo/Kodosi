@@ -74,6 +74,43 @@ import Testing
 }
 
 @MainActor
+@Test func `a message keeps its words and its id until the chat takes it, and says why when it did not go`() async throws {
+    let runtime = ChatRuntime()
+    let watching = Task { await runtime.chat.watch() }
+    defer { watching.cancel() }
+    try await runtime.open()
+    try runtime.send(#"{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}"#)
+    runtime.chat.draft = "Fix the login test"
+    let unknown = "Kodosi does not know whether the message arrived. Look at the chat before you send it again."
+
+    #expect(runtime.chat.submit())
+    let lost = try await runtime.next("chat.send")
+    #expect(lost["text"] as? String == "Fix the login test")
+    #expect(runtime.chat.draft == "Fix the login test")
+    try await runtime.answer(lost, failure: unknown)
+    #expect(runtime.chat.draft == "Fix the login test")
+    #expect(runtime.chat.refusal == .unsent(unknown))
+
+    #expect(runtime.chat.submit())
+    let again = try await runtime.next("chat.send")
+    #expect(again["messageId"] as? String == lost["messageId"] as? String)
+    try await runtime.answer(again, failure: unknown)
+
+    runtime.chat.draft = "Fix the login test now"
+    #expect(runtime.chat.submit())
+    let edited = try await runtime.next("chat.send")
+    #expect(edited["messageId"] as? String != lost["messageId"] as? String)
+    try await runtime.answer(edited)
+    #expect(runtime.chat.draft.isEmpty)
+    #expect(runtime.chat.refusal == nil)
+
+    runtime.chat.draft = "Fix the login test now"
+    #expect(runtime.chat.submit())
+    let next = try await runtime.next("chat.send")
+    #expect(next["messageId"] as? String != edited["messageId"] as? String)
+}
+
+@MainActor
 private final class ChatRuntime {
     let chat: SessionChat
     private(set) var pipe: String?
@@ -113,6 +150,20 @@ private final class ChatRuntime {
 
     func closed() async throws -> String? {
         try await log.next("document.close")["pipe"] as? String
+    }
+
+    func next(_ type: String) async throws -> [String: Any] {
+        try await log.next(type)
+    }
+
+    /// Answers `command` as the runtime does, and waits until the chat has heard the answer.
+    func answer(_ command: [String: Any], failure: String? = nil) async throws {
+        var fields: [String: Any] = ["requestId": command["requestId"] ?? "", "operation": command["type"] ?? ""]
+        fields["message"] = failure
+        try deliver(failure == nil ? "chat.result" : "chat.error", fields)
+        for _ in 0 ..< 500 where chat.sending {
+            try await Task.sleep(for: .milliseconds(2))
+        }
     }
 
     func send(_ frame: String) throws {

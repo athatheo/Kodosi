@@ -8,7 +8,6 @@
 #include <QFont>
 #include <QJsonObject>
 #include <QMimeData>
-#include <QTemporaryFile>
 #include <QKeySequence>
 #include <QList>
 #include <QPoint>
@@ -247,7 +246,8 @@ private:
     std::deque<QByteArray> m_inputQueue;
     // Temporary files for the most recently pasted images, kept so the host can still read them
     // after the paste.
-    std::deque<std::unique_ptr<QTemporaryFile>> m_pictures;
+    // The last pictures that the view pasted, whose files the runtime may still read.
+    std::deque<QString> m_pictures;
     void pastePicture(const QMimeData& mime);
     qsizetype m_queuedInputBytes = 0;
     bool m_inputRetryQueued = false;

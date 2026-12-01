@@ -19,7 +19,9 @@ Item {
         - (tasks.visible ? tasks.implicitHeight + dock.spacing : 0) - (helpers.visible ? helpers.implicitHeight + dock.spacing : 0)
     readonly property bool typed: chat.draft.trim().length > 0
     // Only words answer a question of the agent; the pictures wait in the draft.
-    readonly property bool sendable: typed || (chat.pictures.length > 0 && !chat.asking)
+    readonly property bool sendable: typed || ((chat.pictures.length > 0 || chat.preparing > 0) && !chat.asking)
+    // A message waits for its pictures to get ready and for the message before it to go.
+    readonly property bool waits: chat.sending || (!chat.asking && chat.preparing > 0)
     readonly property bool stops: chat.working && !sendable
     readonly property bool away: chat.loaded && chat.state === "away"
     readonly property real column: Math.min(760, width - 20)
@@ -50,7 +52,7 @@ Item {
         field.forceActiveFocus()
     }
     function send(): void {
-        if (!root.sendable || !root.chat.canWrite)
+        if (!root.sendable || root.waits || !root.chat.canWrite)
             return
         const control = root.chat.control(root.chat.draft)
         if (control.length > 0) {
@@ -863,7 +865,7 @@ Item {
                 x: 11
                 y: 7
                 width: parent.width - 22
-                visible: root.chat.pictures.length > 0
+                visible: root.chat.pictures.length > 0 || root.chat.preparing > 0
                 spacing: 8
 
                 Repeater {
@@ -962,6 +964,34 @@ Item {
                                     name: "close"
                                     color: removeKey.hovered ? root.look.ink : root.look.inkMuted
                                 }
+                            }
+                        }
+                    }
+                }
+                Repeater {
+                    model: root.chat.preparing
+
+                    Item {
+                        required property int index
+
+                        width: 52
+                        height: 52
+                        objectName: "chat.draft.picture.preparing." + index
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: qsTr("Picture")
+
+                        Rectangle {
+                            y: 4
+                            width: 48
+                            height: 48
+                            radius: KodosiTheme.radiusMd
+                            color: root.look.raised
+                            border.width: 1
+                            border.color: KodosiTheme.alpha(root.look.hairline, 0.8)
+
+                            Spinner {
+                                anchors.centerIn: parent
+                                size: 14
                             }
                         }
                     }
@@ -1083,7 +1113,7 @@ Item {
                     anchors.fill: parent
                     visible: opacity > 0
                     opacity: root.stops ? 0 : 1
-                    ready: root.sendable && root.chat.canWrite
+                    ready: root.sendable && !root.waits && root.chat.canWrite
                     look: root.look
                     objectName: "chat.send"
                     Accessible.id: objectName
