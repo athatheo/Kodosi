@@ -226,6 +226,9 @@ internal fun PersonWords(
 
 internal class Chip(val start: Int, val end: Int, val fill: Color)
 
+/** A text draws the boxes of this many chips at most; the words of any mention after them keep the ink of a chip. */
+private const val MOST_CHIPS = 256
+
 internal class MentionChips(val words: AnnotatedString, val chips: List<Chip>)
 
 /** The runs as words, where a run that mentions one of the [named], by its place among them, is a chip. */
@@ -255,7 +258,7 @@ internal fun mentionChips(
                     append(run.text)
                 }
             }
-            chips += Chip(start, length, lerp(fill, target.ink, 0.18f))
+            if (chips.size < MOST_CHIPS) chips += Chip(start, length, lerp(fill, target.ink, 0.18f))
         }
     }
     return MentionChips(words, chips)
