@@ -273,7 +273,7 @@ internal fun SettingsScreen(
                         ListLine(
                             request.deviceLabel,
                             subtitle = stringResource(R.string.waiting_for_approval),
-                            leading = { IconTile(AppSymbol.PHONE, TileTint.blue) }
+                            leading = { IconTile(AppSymbol.PAIR, TileTint.blue) }
                         ) {
                             KodosiButton(
                                 stringResource(R.string.approve),

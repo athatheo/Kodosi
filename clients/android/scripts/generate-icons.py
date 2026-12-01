@@ -122,7 +122,6 @@ SYMBOLS = {
     "CHATS": "chats",
     "GAUGE": "gauge",
     "CHIP": "chip",
-    "SHIELD_CHECK": "shield-check",
     "MENU": "menu",
     "EMPTY": "empty",
     "PAIR": "pair",

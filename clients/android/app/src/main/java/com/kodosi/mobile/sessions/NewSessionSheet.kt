@@ -642,7 +642,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             stringResource(R.string.agent_permissions),
             permissions.label(),
             agent.permissions.map { it.name to it.label() },
-            leading = { IconTile(AppSymbol.SHIELD_CHECK, TileTint.orange) },
+            leading = { IconTile(permissions.symbol, TileTint.orange) },
             enabled = enabled,
             details = agent.permissions.associate { it.name to it.detail(AgentKind.of(agent.agent)) }
         ) {

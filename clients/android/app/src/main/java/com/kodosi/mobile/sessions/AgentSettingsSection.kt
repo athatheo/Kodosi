@@ -178,7 +178,7 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
             stringResource(R.string.agent_permissions),
             shown(current.permissions?.label() ?: stringResource(R.string.default_value), pending.permissions != null),
             options.map { it.name to it.label() },
-            leading = { AppIcon(AppSymbol.SHIELD_CHECK) },
+            leading = { AppIcon((current.permissions ?: AgentPermissions.ASK).symbol) },
             enabled = !changing && session.canControl,
             details = options.associate { it.name to it.detail(session.agent) }
         ) {
@@ -203,6 +203,13 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
         }
     }
 }
+
+internal val AgentPermissions.symbol: AppSymbol
+    get() = when (this) {
+        AgentPermissions.ASK -> AppSymbol.ASK
+        AgentPermissions.AUTO -> AppSymbol.WAND
+        AgentPermissions.UNRESTRICTED -> AppSymbol.UNRESTRICTED
+    }
 
 @Composable
 internal fun AgentPermissions.label(): String = stringResource(
