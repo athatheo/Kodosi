@@ -193,7 +193,7 @@ impl Agent {
         match (self, fast) {
             (Self::Claude, true) => Some(&["--fast-mode", "on"]),
             (Self::Claude, false) => Some(&["--fast-mode", "off"]),
-            (Self::Codex, true) => Some(&["-c", "service_tier=fast"]),
+            (Self::Codex, true) => Some(&["-c", "service_tier=priority"]),
             (Self::Codex, false) => Some(&["-c", "service_tier=default"]),
             (Self::Copilot | Self::Cursor | Self::Opencode | Self::Antigravity, _) => None,
         }
