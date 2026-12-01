@@ -1002,6 +1002,25 @@ fn claude_code_shows_a_picture_of_a_prompt_and_those_that_a_tool_gave_it() {
 }
 
 #[test]
+fn a_claude_code_chat_that_links_again_shows_the_pictures_that_its_tools_gave_it() {
+    let (read, read_picture) = kept(10);
+    let mut play = Play::of(record!("text"), &[]);
+    play.take(&json!({"k": "history", "rows": [{
+        "role": "assistant",
+        "text": "",
+        "uuid": "h1",
+        "toolUses": [{
+            "tool": "Read",
+            "input": {"file_path": "/home/sam/shop/shot.png"},
+            "text": "",
+            "pictures": [{"type": "image", "picture": read}],
+        }],
+    }]}));
+
+    assert_eq!(pictures_of_call(&play.view, "Read"), [read_picture]);
+}
+
+#[test]
 fn codex_shows_a_picture_that_it_viewed_in_its_step_and_one_that_it_drew_on_its_own() {
     let (viewed, viewed_picture) = kept(6);
     let (drawn, drawn_picture) = kept(7);

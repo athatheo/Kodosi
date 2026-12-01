@@ -371,6 +371,9 @@ impl Claude {
                 };
                 tool.ms = used.get("durationMs").and_then(Value::as_u64);
                 finish(&mut tool, text(used, "text"));
+                tool.pictures = list(used, "pictures")
+                    .map(|part| pictures::of(part).unwrap_or_default())
+                    .collect();
                 chat.push(
                     0,
                     ChatBody::Tool {

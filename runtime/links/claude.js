@@ -25,9 +25,10 @@ const PICKERS = new Set(['rewind'])
 // string length can expand to up to 3 UTF-8 bytes).
 const MOST_BATCH = 2 * 1024 * 1024
 // The base64 of one picture that goes to Kodosi, and of the pictures of one row together, which
-// stays under the host's limit of a request.
+// stays under the host's limit of a request; the history's pictures, newest first.
 const MOST_PICTURE = 4 * 1024 * 1024
 const MOST_ROW_PICTURES = 6 * 1024 * 1024
+const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
 const pending = []
 const early = []
 const drained = []
@@ -213,10 +214,22 @@ function unpictured(response) {
   return { ...response, file }
 }
 
+// The pictures that a tool's result gave Claude: the file that Read gives, or an MCP tool's images.
+function resultPictures(result, left) {
+  return (Array.isArray(result) ? result : [result])
+    .filter(image => image && image.type === 'image')
+    .slice(0, 8)
+    .map(image => ({
+      type: 'image',
+      picture: picture(image.file ? { type: 'base64', data: image.file.base64 } : image.source, left),
+    }))
+}
+
 function earlier(rows) {
   const out = []
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || (!row.text && !(row.toolUses && row.toolUses.length))) continue
+    const left = { pictures: MOST_ROW_PICTURES }
     out.push({
       role: row.role,
       text: brief(row.text, 0),
@@ -227,8 +240,15 @@ function earlier(rows) {
         text: brief(use.text, 0),
         isError: use.isError === true,
         durationMs: use.durationMs,
+        pictures: resultPictures(use.result, left),
       })),
     })
+  }
+  const left = { pictures: MOST_HISTORY_PICTURES }
+  for (const row of out.slice().reverse()) {
+    for (const use of row.toolUses) {
+      for (const image of use.pictures) image.picture = picture({ type: 'base64', data: image.picture }, left)
+    }
   }
   return out
 }
@@ -263,7 +283,20 @@ async function hello($, rewound) {
     facts.mode = mode || undefined
     facts.bypass = bypass
     tell($, 'hello', facts)
-    for (let at = 0; at < rows.length; at += HISTORY_PART) tell($, 'history', { rows: rows.slice(at, at + HISTORY_PART) })
+    // Each part of the history stays within a batch, apart from one row that is larger alone.
+    let part = []
+    let size = 0
+    for (const row of rows) {
+      const length = JSON.stringify(row).length
+      if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
+        tell($, 'history', { rows: part })
+        part = []
+        size = 0
+      }
+      part.push(row)
+      size += length
+    }
+    if (part.length > 0) tell($, 'history', { rows: part })
   }
   pending.push(...early.splice(0))
   flush($)
