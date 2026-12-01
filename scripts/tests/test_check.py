@@ -1,4 +1,4 @@
-"""The lints that `just check` adds for runtime code that the build on a developer's computer leaves out."""
+"""The checks that `just check` adds for Rust code that the build on a developer's computer leaves out."""
 
 import importlib.util
 import unittest
@@ -10,12 +10,13 @@ spec.loader.exec_module(check)
 
 WINDOWS, IOS, ANDROID = "windows-rust-lint", "ios-rust-lint", "android-rust-lint"
 EACH = {WINDOWS, IOS, ANDROID}
+RUNTIME_LINTS = [build for build in check.PLATFORM_BUILDS if build[0] in EACH]
 
 
 def lints(text: str, system: str = "Darwin", whole_module: bool = False) -> set[str]:
     check.SYSTEM = system
     ((gate, _),) = check.gates(f"#[cfg({text})]")
-    return check.lints_of(gate, whole_module)
+    return check.needed(gate, RUNTIME_LINTS, whole_module)
 
 
 class PlatformLints(unittest.TestCase):
@@ -66,9 +67,22 @@ class PlatformLints(unittest.TestCase):
         check.SYSTEM = "Darwin"
         several = '#[cfg(any(\n+        target_os = "macos",\n+        windows,\n+    ))]\n fn a() {}'
         ((gate, _),) = check.gates(several)
-        self.assertEqual(check.lints_of(gate), {IOS, ANDROID})
+        self.assertEqual(check.needed(gate, RUNTIME_LINTS), {IOS, ANDROID})
         ((gate, _),) = check.gates('#[cfg_attr(windows, path = "console_windows.rs")]')
-        self.assertEqual(check.lints_of(gate), {WINDOWS})
+        self.assertEqual(check.needed(gate, RUNTIME_LINTS), {WINDOWS})
+
+    def test_the_phones_compile_no_crate_that_only_the_host_takes(self) -> None:
+        check.SYSTEM = "Darwin"
+        ((gate, _),) = check.gates('#[cfg(target_os = "macos")]')
+        self.assertEqual(check.needed(gate, check.builds_of("runtime/src/lib.rs")), EACH)
+        self.assertEqual(check.needed(gate, check.builds_of("documents/crates/documents/src/lib.rs")), {WINDOWS})
+
+    def test_only_the_app_of_its_system_compiles_kodosi_screen(self) -> None:
+        check.SYSTEM = "Darwin"
+        windows = check.platform_checks(["screen/crates/helper/src/windows/app.rs"])
+        self.assertEqual(windows, [("windows-check", "Windows")])
+        check.SYSTEM = "Linux"
+        self.assertEqual(check.platform_checks(["screen/crates/helper/src/mac/app.rs"]), [("mac-check", "Darwin")])
 
 
 if __name__ == "__main__":

@@ -7,12 +7,15 @@ there. The app checks run only on a developer's computer and are listed here."""
 from __future__ import annotations
 
 import argparse
+import functools
 import itertools
 import platform
+import posixpath
 import re
 import subprocess
 import sys
-from collections.abc import Iterator
+import tomllib
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,8 +41,6 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
     ),
 ]
 
-# What the lints of the runtime compile: its workspace and the crates it takes from these folders.
-RUNTIME_CODE = ("runtime/", "screen/", "stream/", "documents/", "notes/", "browser/crate/")
 # What a `cfg` can ask about the system of a build.
 SYSTEMS = {
     "Darwin": {"target_os": "macos", "target_family": "unix", "target_vendor": "apple"},
@@ -48,13 +49,18 @@ SYSTEMS = {
     "iOS": {"target_os": "ios", "target_family": "unix", "target_vendor": "apple"},
     "Android": {"target_os": "android", "target_family": "unix", "target_vendor": "unknown"},
 }
-# Each lint that compiles the runtime for another system: that system, what its build fixes where the
-# checks on this computer build both cases, and the system that can run it. The phones get the
-# library without the host, and Windows gets the runtime with it.
-PLATFORM_LINTS: list[tuple[str, dict[str, str], dict[str, bool], str | None]] = [
-    ("windows-rust-lint", SYSTEMS["Windows"], {'feature = "host"': True}, None),
-    ("ios-rust-lint", SYSTEMS["iOS"], {"test": False, 'feature = "host"': False}, "Darwin"),
-    ("android-rust-lint", SYSTEMS["Android"], {"test": False, 'feature = "host"': False}, None),
+Build = tuple[str, dict[str, str], dict[str, bool], str | None, str]
+# Each check that compiles Rust code for another system: that system, what its build fixes where the
+# checks on this computer build both cases, the system that can run the check, and the crates that it
+# compiles (see `compiled`). The lints of the runtime give the phones the library without the host,
+# and Windows the runtime with it. Only the app of each desktop builds Kodosi Screen for its system.
+PLATFORM_BUILDS: list[Build] = [
+    ("windows-rust-lint", SYSTEMS["Windows"], {'feature = "host"': True}, None, "runtime"),
+    ("ios-rust-lint", SYSTEMS["iOS"], {"test": False, 'feature = "host"': False}, "Darwin", "viewer"),
+    ("android-rust-lint", SYSTEMS["Android"], {"test": False, 'feature = "host"': False}, None, "viewer"),
+    ("mac-check", SYSTEMS["Darwin"], {"test": False}, "Darwin", "screen"),
+    ("linux-check", SYSTEMS["Linux"], {"test": False}, "Linux", "screen"),
+    ("windows-check", SYSTEMS["Windows"], {"test": False}, "Windows", "screen"),
 ]
 GATE = re.compile(r"cfg(?:_attr)?\(")
 TOKEN = re.compile(r'\w+|"[^"]*"|[(),=]')
@@ -134,29 +140,88 @@ def has(gate: tuple, system: dict[str, str], answers: dict[str, bool]) -> bool:
     return system[name] == rest if name in system else answers[question(gate)]
 
 
-def lints_of(gate: tuple, whole_module: bool = False) -> set[str]:
-    """The lints that a change behind a `cfg` needs.
+def needed(gate: tuple, builds: Iterable[Build], whole_module: bool = False) -> set[str]:
+    """The checks of these builds that a change behind a `cfg` needs.
 
-    A whole module needs each lint whose build has it when the build on this computer does not. Code
-    next to a `cfg` can have a twin for the other case, so it needs each lint whose build takes
-    another case than the build on this computer."""
+    A whole module needs each build that has it when the build on this computer does not. Code next to
+    a `cfg` can have a twin for the other case, so it needs each build that takes another case than the
+    build on this computer."""
     asked = sorted(questions(gate))
-    lints = set()
-    for lint, system, fixed, _ in PLATFORM_LINTS:
+    checks = set()
+    for check, system, fixed, _, _ in builds:
         for values in itertools.product((False, True), repeat=len(asked)):
             answers = dict(zip(asked, values))
             if any(answers.get(name, answer) != answer for name, answer in fixed.items()):
                 continue
             theirs, ours = has(gate, system, answers), has(gate, SYSTEMS[SYSTEM], answers)
             if theirs and not ours if whole_module else theirs != ours:
-                lints.add(lint)
-    return lints
+                checks.add(check)
+    return checks
 
 
-def gated_modules() -> list[tuple[str, set[str]]]:
-    """Each file or folder that a `cfg` on its `mod` line gates as a whole, with the lints of that `cfg`."""
+@functools.cache
+def manifest(folder: str) -> dict:
+    return tomllib.loads((ROOT / folder / "Cargo.toml").read_text(encoding="utf-8"))
+
+
+def workspace_of(folder: str) -> str:
+    for candidate in (Path(folder), *Path(folder).parents):
+        if (ROOT / candidate / "Cargo.toml").is_file() and "workspace" in manifest(candidate.as_posix()):
+            return candidate.as_posix()
+    return folder
+
+
+def local_crates(roots: Iterable[str], *, full: bool) -> set[str]:
+    """The folders of the crates of this repository that a build of these crates compiles. A full build
+    also takes optional dependencies, which the host feature turns on, and those of tests."""
+    kinds = ("dependencies", "build-dependencies", "dev-dependencies")[: 3 if full else 2]
+    found: set[str] = set()
+    waiting = list(roots)
+    while waiting:
+        folder = waiting.pop()
+        if folder in found:
+            continue
+        found.add(folder)
+        crate = manifest(folder)
+        for table in (crate, *crate.get("target", {}).values()):
+            for kind in kinds:
+                for name, dependency in table.get(kind, {}).items():
+                    if not isinstance(dependency, dict) or dependency.get("optional") and not full:
+                        continue
+                    origin = folder
+                    if dependency.get("workspace"):
+                        origin = workspace_of(folder)
+                        dependency = manifest(origin)["workspace"]["dependencies"][name]
+                    if isinstance(dependency, dict) and "path" in dependency:
+                        waiting.append(posixpath.normpath(posixpath.join(origin, dependency["path"])))
+    return found
+
+
+@functools.cache
+def compiled() -> dict[str, set[str]]:
+    """The crates that each kind of build in PLATFORM_BUILDS compiles."""
+    members = [f"runtime/{member}" for member in manifest("runtime")["workspace"]["members"]]
+    runtime = local_crates(["runtime", *members], full=True)
+    return {
+        "runtime": runtime,
+        "viewer": local_crates(["runtime", "runtime/crates/kodosi-ffi-c"], full=False),
+        # The lints of the runtime are the quicker check of the crates that Kodosi Screen shares with it.
+        "screen": local_crates(["screen/crates/helper"], full=False) - runtime,
+    }
+
+
+def builds_of(name: str) -> list[Build]:
+    """The builds for another system that compile a file, as the innermost crate that holds it."""
+    kinds = compiled()
+    crates = [crate for crate in set().union(*kinds.values()) if name.startswith(f"{crate}/")]
+    crate = max(crates, key=len, default=None)
+    return [build for build in PLATFORM_BUILDS if crate in kinds[build[4]]]
+
+
+def gated_modules() -> list[tuple[str, tuple]]:
+    """Each file or folder that a `cfg` on its `mod` line gates as a whole, with that `cfg`."""
     gated = []
-    for name in git("ls-files", "--", *RUNTIME_CODE).splitlines():
+    for name in git("ls-files", "--", *set().union(*compiled().values())).splitlines():
         source = ROOT / name
         if not name.endswith(".rs") or not source.is_file():
             continue
@@ -164,31 +229,37 @@ def gated_modules() -> list[tuple[str, set[str]]]:
         children = folder if Path(name).name in ("mod.rs", "lib.rs", "main.rs") else Path(name).with_suffix("")
         text = source.read_text(encoding="utf-8")
         for gate, after in gates(text):
-            module = MODULE.match(text, after)
-            if module and (lints := lints_of(gate, whole_module=True)):
+            if module := MODULE.match(text, after):
                 path, child = module.groups()
-                gated.append(((folder / path).as_posix() if path else (children / child).as_posix(), lints))
+                gated.append(((folder / path).as_posix() if path else (children / child).as_posix(), gate))
     return gated
 
 
-def platform_lints(names: list[str]) -> list[tuple[str, str | None]]:
-    """The lints, each with its system, for changed runtime code that this computer's build leaves out."""
-    code = [name for name in names if name.startswith(RUNTIME_CODE) and name.endswith((".rs", "Cargo.toml"))]
+def platform_checks(names: list[str]) -> list[tuple[str, str | None]]:
+    """The checks, each with its system, that compile changed Rust code that this computer's build
+    leaves out."""
+    code = {name: builds for name in names if name.endswith((".rs", "Cargo.toml")) if (builds := builds_of(name))}
     if not code:
         return []
-    lints: set[str] = set()
+    checks: set[str] = set()
     for place, gate in gated_modules():
-        if any(name in (place, f"{place}.rs") or name.startswith(f"{place}/") for name in code):
-            lints |= gate
+        for name, builds in code.items():
+            if name in (place, f"{place}.rs") or name.startswith(f"{place}/"):
+                checks |= needed(gate, builds, whole_module=True)
     new = set(untracked(*code))
-    # A manifest gates whole tables, which a change can be far below; other code has its `cfg` near it.
-    whole = [name for name in code if name in new or name.endswith("Cargo.toml")]
-    texts = [git("diff", "--no-renames", "--function-context", base(), "--", *code)]
-    texts += [(ROOT / name).read_text(encoding="utf-8") for name in whole if (ROOT / name).is_file()]
-    for text in texts:
-        for gate, _ in gates(text):
-            lints |= lints_of(gate)
-    return [(lint, system) for lint, _, _, system in PLATFORM_LINTS if lint in lints]
+    # Files that the same builds compile take one diff.
+    alike: dict[tuple[str, ...], list[str]] = {}
+    for name, builds in code.items():
+        alike.setdefault(tuple(build[0] for build in builds), []).append(name)
+    for files in alike.values():
+        # A manifest gates whole tables, which a change can be far below; other code has its `cfg` near it.
+        whole = [name for name in files if name in new or name.endswith("Cargo.toml")]
+        texts = [git("diff", "--no-renames", "--function-context", base(), "--", *files)]
+        texts += [(ROOT / name).read_text(encoding="utf-8") for name in whole if (ROOT / name).is_file()]
+        for text in texts:
+            for gate, _ in gates(text):
+                checks |= needed(gate, code[files[0]])
+    return [(check, system) for check, _, _, system, _ in PLATFORM_BUILDS if check in checks]
 
 
 def has_computer(recipe: str) -> bool:
@@ -229,17 +300,20 @@ def chosen(names: list[str]) -> tuple[list[str], list[str]]:
     """The recipes to run here, and those that cover the change but need another system."""
     here: list[str] = []
     elsewhere: list[str] = []
-    for recipe, patterns, system in workflow_checks() + APP_CHECKS:
-        if not any(covers(pattern, name) for pattern in patterns for name in names):
-            continue
+
+    def add(recipe: str, system: str | None) -> None:
         target = here if system in (None, SYSTEM) or has_computer(recipe) else elsewhere
         if recipe not in target:
             target.append(recipe)
+
+    for recipe, patterns, system in workflow_checks() + APP_CHECKS:
+        if any(covers(pattern, name) for pattern in patterns for name in names):
+            add(recipe, system)
     here.sort(key=lambda recipe: recipe != "translations-check")
-    for lint, system in platform_lints(names):
+    for check, system in platform_checks(names):
         # The checks of the iPhone and the Android app run their lint themselves.
-        if lint.replace("rust-lint", "check") not in here:
-            (here if system in (None, SYSTEM) else elsewhere).append(lint)
+        if check.replace("rust-lint", "check") not in here:
+            add(check, system)
     return here, elsewhere
 
 
