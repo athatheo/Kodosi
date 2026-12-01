@@ -5573,10 +5573,6 @@
         <translation>Cette session n&apos;est plus disponible.</translation>
     </message>
     <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>Six sessions sont ouvertes. Réduisez-en une pour en ouvrir une autre.</translation>
-    </message>
-    <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
         <translation>Utilisez un nom de 1 à 128 octets UTF-8.</translation>
     </message>

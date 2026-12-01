@@ -5534,10 +5534,6 @@
         <translation>このセッションはもう利用できません。</translation>
     </message>
     <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>セッションが 6 つ開いています。別のセッションを開くには、1 つを最小化してください。</translation>
-    </message>
-    <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
         <translation>名前は 1〜128 バイト（UTF-8）にしてください。</translation>
     </message>

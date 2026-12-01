@@ -5534,10 +5534,6 @@
         <translation>此会话已不可用。</translation>
     </message>
     <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>已打开六个会话。请先最小化一个，再打开新的。</translation>
-    </message>
-    <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
         <translation>请使用 1 到 128 个 UTF-8 字节的名称。</translation>
     </message>

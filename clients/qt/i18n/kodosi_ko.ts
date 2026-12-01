@@ -5534,10 +5534,6 @@
         <translation>이 세션은 더 이상 사용할 수 없어요.</translation>
     </message>
     <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>세션 6개가 열려 있어요. 다른 세션을 열려면 하나를 최소화하세요.</translation>
-    </message>
-    <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
         <translation>이름은 1~128바이트(UTF-8)로 정하세요.</translation>
     </message>

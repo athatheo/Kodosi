@@ -5573,10 +5573,6 @@
         <translation>Αυτή η συνεδρία δεν είναι πλέον διαθέσιμη.</translation>
     </message>
     <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>Είναι ανοιχτές έξι συνεδρίες. Ελαχιστοποιήστε μία για να ανοίξετε άλλη.</translation>
-    </message>
-    <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>
         <translation>Χρησιμοποιήστε όνομα από 1 έως 128 byte UTF-8.</translation>
     </message>
