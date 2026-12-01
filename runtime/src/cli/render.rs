@@ -291,12 +291,20 @@ fn pick<'a>(result: &'a Value, agent: &str) -> &'a Value {
 }
 
 fn chosen(pick: &Value) -> String {
-    ["account", "model", "effort", "permissions", "output"]
-        .into_iter()
-        .filter_map(|key| pick[key].as_str())
-        .chain((pick["fast"] == true).then_some("fast"))
-        .collect::<Vec<_>>()
-        .join(", ")
+    [
+        "account",
+        "model",
+        "effort",
+        "context",
+        "permissions",
+        "output",
+    ]
+    .into_iter()
+    .filter_map(|key| pick[key].as_str())
+    .chain((pick["fast"] == true).then_some("fast"))
+    .chain((pick["chat"] == true).then_some("opens in chat"))
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
 fn agents(result: &Value) -> String {
@@ -347,20 +355,45 @@ fn agents(result: &Value) -> String {
 }
 
 fn agent_models(result: &Value) -> String {
-    let models = result["models"]
-        .as_array()
+    let named = |model: &Value| {
+        let id = text(model, "id");
+        let name = text(model, "label");
+        if name == id {
+            id
+        } else {
+            format!("{id} ({name})")
+        }
+    };
+    let detail = |model: &Value| {
+        let efforts = model["efforts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>();
+        let contexts = model["contexts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|context| {
+                let more = if context["costsMore"] == true {
+                    ", costs more"
+                } else {
+                    ""
+                };
+                format!("{} ({}{more})", text(context, "id"), text(context, "label"))
+            })
+            .collect::<Vec<_>>();
+        [
+            (!efforts.is_empty()).then(|| format!("efforts {}", efforts.join(", "))),
+            (!contexts.is_empty()).then(|| format!("context windows {}", contexts.join(", "))),
+        ]
         .into_iter()
         .flatten()
-        .map(|model| {
-            let id = text(model, "id");
-            let name = text(model, "label");
-            if name == id {
-                id
-            } else {
-                format!("{id} ({name})")
-            }
-        })
-        .collect::<Vec<_>>();
+        .collect::<Vec<_>>()
+        .join("; ")
+    };
+    let models = result["models"].as_array().map_or(&[][..], Vec::as_slice);
     let efforts = result["efforts"]
         .as_array()
         .into_iter()
@@ -374,7 +407,18 @@ fn agent_models(result: &Value) -> String {
             items.join(", ")
         }
     };
-    format!("Models: {}\nEfforts: {}", list(models), list(efforts))
+    let models = if models.iter().any(|model| !detail(model).is_empty()) {
+        models
+            .iter()
+            .map(|model| match detail(model) {
+                detail if detail.is_empty() => format!("\n  {}", named(model)),
+                detail => format!("\n  {}: {detail}", named(model)),
+            })
+            .collect::<String>()
+    } else {
+        list(models.iter().map(named).collect())
+    };
+    format!("Models: {models}\nEfforts: {}", list(efforts))
 }
 
 fn usage(result: &Value, now_ms: u64) -> String {

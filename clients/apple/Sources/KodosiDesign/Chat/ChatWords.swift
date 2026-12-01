@@ -132,6 +132,10 @@ enum ChatWords {
         dollars.formatted(.currency(code: "USD").precision(.fractionLength(2)).locale(locale))
     }
 
+    static func credits(_ credits: Double) -> String {
+        credits.formatted(.number.precision(.fractionLength(0 ... 2)).locale(locale))
+    }
+
     private static func sentence(_ text: String) -> String {
         guard let space = text.firstIndex(of: " ") else { return text.capitalized(with: locale) }
         return text[..<space].capitalized(with: locale) + text[space...]

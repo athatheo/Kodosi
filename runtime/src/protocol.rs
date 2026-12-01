@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 129;
+pub const VERSION: u32 = 130;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
@@ -1206,8 +1206,9 @@ pub struct SessionEntry {
     pub context: Option<crate::terminal::TerminalContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<crate::canvas::Canvas>,
-    /// Where the agent that reports to the session's chat works, while one does: the apps show
-    /// that face of the session first, and the pipe `chat` carries the chat.
+    /// The face that the session opens in while an agent reports to its chat: the chat when the
+    /// person chose it for the agent or the agent works there, else the terminal. The apps show
+    /// that face first, and the pipe `chat` carries the chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<crate::terminal::TerminalFace>,
     /// The face that this device shows: the one that its person picked, until the agent reports
@@ -3375,7 +3376,7 @@ impl Command {
                 parse_id(expected_runtime_incarnation_id)?;
                 if change.is_empty() || !change.is_valid() {
                     return Err(Error::Invalid(
-                        "Change the model, effort, fast mode, permissions or output of the agent."
+                        "Change the model, effort, context window, fast mode, permissions or output of the agent."
                             .to_owned(),
                     ));
                 }
@@ -3389,7 +3390,7 @@ impl Command {
                 change: AgentChoiceChange::Pick(pick),
                 ..
             } => {
-                for value in [&pick.account, &pick.model, &pick.effort]
+                for value in [&pick.account, &pick.model, &pick.effort, &pick.context]
                     .into_iter()
                     .flatten()
                 {
@@ -3668,7 +3669,10 @@ fn agent_start(start: &AgentStart) -> Result<()> {
     if let Some(account) = &start.account {
         text(account, "account", 128)?;
     }
-    for value in [&start.model, &start.effort].into_iter().flatten() {
+    for value in [&start.model, &start.effort, &start.context]
+        .into_iter()
+        .flatten()
+    {
         if !value.is_empty() {
             text(value, "choice", 128)?;
         }

@@ -54,10 +54,6 @@
         <translation>安全チェックが安全な操作を承認し、それ以外は確認します。チェックにはトークンを使います。</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>このフォルダー内では自分で作業し、それ以外は確認します。</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>ファイルの編集と安全なコマンドの実行は自分で行い、元に戻せない操作の前に確認します。</translation>
     </message>
@@ -124,6 +120,18 @@
     <message>
         <source>Answers faster and costs more.</source>
         <translation>応答が速くなり、料金が高くなります。</translation>
+    </message>
+    <message>
+        <source>Opens in</source>
+        <translation>開く場所</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
     </message>
 </context>
 <context>
@@ -309,16 +317,8 @@
         <translation>開く場所</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>専用のアプリがターミナルで動きます。</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>チャット</translation>
-    </message>
-    <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>チャットで、専用の会話の中で動きます。</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -343,10 +343,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>安全チェックが安全な操作を承認し、それ以外は確認します。チェックにはトークンを使います。</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>このフォルダー内では自分で作業し、それ以外は確認します。</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -1023,6 +1019,14 @@
         <source>Settings</source>
         <translation>設定</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>AI クレジット：%1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>この会話の上限：%1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -1359,6 +1363,17 @@
     <message>
         <source>Nothing matches.</source>
         <translation>一致するものがありません。</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>コンテキストウィンドウ</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>モデル既定のウィンドウ</translation>
     </message>
 </context>
 <context>
@@ -2468,10 +2483,6 @@
         <source>Effort</source>
         <translation>推論レベル</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -2819,6 +2830,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>ウィンドウを閉じても Kodosi の実行を続けますか？</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>実行を続ける</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Kodosi を終了</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>セッションは実行を続け、Kodosi はシステムトレイに残ります。</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Kodosi を終了すると、セッションは停止し、Kodosi を開くと再び開始されます。</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>あとで設定から変更できます。</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -3050,6 +3088,17 @@
     <message>
         <source>Open Settings</source>
         <translation>設定を開く</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>このモデルでは料金が高くなります。</translation>
     </message>
 </context>
 <context>
@@ -3982,6 +4031,10 @@
         <translation>プロジェクトから削除</translation>
     </message>
     <message>
+        <source>Costs more with this model.</source>
+        <translation>このモデルでは料金が高くなります。</translation>
+    </message>
+    <message>
         <source>Only at start</source>
         <translation>起動時のみ</translation>
     </message>
@@ -4028,6 +4081,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1 は、次回の起動時もこのモデル、推論レベル、高速モードを使います。</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>コンテキストウィンドウ</translation>
     </message>
 </context>
 <context>
@@ -4993,6 +5050,33 @@
     </message>
 </context>
 <context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>ターミナルとチャットのどちらにしますか？</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>%1 の開き方を選んでください。</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>すべてのエージェントの既定にする</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>あとで設定から変更できます。</translation>
+    </message>
+</context>
+<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>
@@ -5354,6 +5438,22 @@
         <translation>最大</translation>
     </message>
     <message>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>チャットで、専用の会話の中で動きます。</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>専用のアプリがターミナルで動きます。</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</translation>
+    </message>
+    <message>
         <source>Choose valid terminal settings.</source>
         <translation>有効なターミナル設定を選んでください。</translation>
     </message>
@@ -5382,14 +5482,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Kodosi を終了</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi は実行を続けています</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>セッションは実行を続けます。システムトレイから Kodosi を開いたり終了したりできます。</translation>
     </message>
 </context>
 <context>

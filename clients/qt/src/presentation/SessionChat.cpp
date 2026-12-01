@@ -1070,6 +1070,18 @@ QVariantMap SessionChat::shapedFacts() const
     shaped.insert(QStringLiteral("limit"), AgentLauncherModel::nearestLimit(limits, {}));
     const auto cost = facts.value(QStringLiteral("cost")).toDouble();
     shaped.insert(QStringLiteral("cost"), cost > 0 ? ChatWords::cost(cost) : QString {});
+    const auto credits = facts.value(QStringLiteral("credits")).toObject();
+    if (!credits.isEmpty()) {
+        const auto spent = credits.value(QStringLiteral("used")).toDouble();
+        QVariantMap shown { { QStringLiteral("spent"), ChatWords::credits(spent) } };
+        const auto limit = credits.value(QStringLiteral("limit"));
+        if (limit.isDouble()) {
+            shown.insert({ { QStringLiteral("limit"), ChatWords::credits(limit.toDouble()) },
+                { QStringLiteral("used"), credits.value(QStringLiteral("share")).toInt() },
+                { QStringLiteral("level"), credits.value(QStringLiteral("level")).toString() } });
+        }
+        shaped.insert(QStringLiteral("credits"), shown);
+    }
     return shaped;
 }
 

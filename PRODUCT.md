@@ -28,9 +28,10 @@ replies and actions, the helpers working for it, and its prompts with clickable 
 Pictures that you paste, drop or pick go with your message to the agents that take pictures, at
 the size that the agents read and without where a photo was taken.
 You can switch freely between its terminal and its chat, and anything you do in one shows
-up in the other. Typing `@` in a chat names another of your running agents so the two can talk, and
-you can hand an agent's work to the chat's agent, which reads the first agent's conversation and
-carries on without disturbing it.
+up in the other. The first time you start an agent that has a chat, Kodosi asks whether it opens
+in its terminal or in its chat, and offers to keep the answer for every agent. Typing `@` in a chat
+names another of your running agents so the two can talk, and you can hand an agent's work to the
+chat's agent, which reads the first agent's conversation and carries on without disturbing it.
 
 ### Sharing
 Share any session with friends or with a project, from any of your devices. Everyone with access
@@ -122,8 +123,10 @@ works goes to the agent as early as its interface takes it, as typing in the age
 does: into the running turn where the interface takes it there, else into the agent's own queue
 for its next turn, and otherwise it waits in Kodosi's queue. Stopping a turn never drops a message
 that the agent hasn't read. Agents that don't report chat events simply use the normal
-terminal view. Each session opens in whichever view its agent works in, across all devices, and
-each device remembers the view that a person picks for it.
+terminal view. A session opens in its terminal, or in its chat once the agent's chat connects when
+the person chose the chat for that agent, across all devices, and each device remembers the view
+that a person picks for it. Until the chat connects, the terminal shows, so questions that an agent
+asks in its terminal as it starts stay in sight.
 
 ### People and agents are equals in a project
 Both humans and agents read and write the same project chat and tasks, and decide what to pick up

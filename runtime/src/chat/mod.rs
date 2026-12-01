@@ -681,9 +681,42 @@ pub struct ChatFacts {
     /// Estimated conversation cost in USD.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<f64>,
+    /// The AI credits of the conversation, for an agent that bills by them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<ChatCredits>,
     /// Running background command count.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub background: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatCredits {
+    pub used: f64,
+    /// The most that the person lets the conversation use. The agent checks it after each model
+    /// call, so one call can go past it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    /// The share of the limit that the conversation used, in percent, at most all of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share: Option<u8>,
+    pub level: crate::agents::UsageLevel,
+}
+
+#[cfg(feature = "host")]
+impl ChatCredits {
+    pub(super) fn of(used: f64, limit: Option<f64>) -> Self {
+        let (share, level) = limit.map_or((None, crate::agents::UsageLevel::Normal), |limit| {
+            let (share, level) = filled(used, limit);
+            (Some(share), level)
+        });
+        Self {
+            used,
+            limit,
+            share,
+            level,
+        }
+    }
 }
 
 #[expect(
@@ -706,29 +739,41 @@ pub struct ChatContext {
 
 #[cfg(feature = "host")]
 impl ChatContext {
-    /// A conversation nears the end of its window from 65% and reaches it past 85%, where agents
-    /// start to compact it.
     pub(super) fn of(tokens: u64, window: u64) -> Self {
-        use crate::agents::UsageLevel;
-
-        let filled = u128::from(tokens.min(window)) * 100;
-        let whole = u128::from(window);
-        let level = if whole > 0 && filled > whole * 85 {
-            UsageLevel::Reached
-        } else if whole > 0 && filled >= whole * 65 {
-            UsageLevel::Near
-        } else {
-            UsageLevel::Normal
-        };
+        let (used, level) = filled(tokens as f64, window as f64);
         Self {
             tokens,
             window,
-            used: (filled + whole / 2)
-                .checked_div(whole)
-                .map_or(0, |used| u8::try_from(used).unwrap_or(u8::MAX)),
+            used,
             level,
         }
     }
+}
+
+/// How much of `whole` the `part` fills, in percent, and how near its end that is: a
+/// conversation nears the end of its window, or of the limit of its credits, from 65% and reaches
+/// it past 85%, where agents start to compact it.
+#[cfg(feature = "host")]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the share is clamped to 0 through 100 first"
+)]
+fn filled(part: f64, whole: f64) -> (u8, crate::agents::UsageLevel) {
+    use crate::agents::UsageLevel;
+
+    if !whole.is_finite() || whole <= 0.0 {
+        return (0, UsageLevel::Normal);
+    }
+    let part = part.clamp(0.0, whole) * 100.0;
+    let level = if part > whole * 85.0 {
+        UsageLevel::Reached
+    } else if part >= whole * 65.0 {
+        UsageLevel::Near
+    } else {
+        UsageLevel::Normal
+    };
+    ((part / whole).round() as u8, level)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

@@ -170,12 +170,16 @@ QVariantMap AgentLauncherModel::plan(const QVariantMap& info) const
     const auto allowed = model == models.end() ? QStringList() : model->toMap().value(QStringLiteral("efforts")).toStringList();
     QVariantList efforts;
     for (const auto& entry : offer.value(QStringLiteral("efforts")).toList()) {
-        if (allowed.isEmpty() || allowed.contains(id(entry)))
+        if (model == models.end() || allowed.contains(id(entry)))
             efforts.append(entry);
     }
     auto effortId = saved.value(QStringLiteral("effort")).toString();
     if (listed && std::ranges::find(efforts, effortId, id) == efforts.end())
         effortId.clear();
+    const auto contexts = model == models.end() ? QVariantList() : model->toMap().value(QStringLiteral("contexts")).toList();
+    auto contextId = saved.value(QStringLiteral("context")).toString();
+    if (listed && std::ranges::find(contexts, contextId, id) == contexts.end())
+        contextId.clear();
     const auto offered = info.value(QStringLiteral("permissions")).toStringList();
     auto permissions = saved.value(QStringLiteral("permissions")).toString();
     if (!offered.contains(permissions))
@@ -186,10 +190,11 @@ QVariantMap AgentLauncherModel::plan(const QVariantMap& info) const
         output = info.value(QStringLiteral("defaultOutput")).toString();
     const bool fast = info.value(QStringLiteral("fast")).toBool() && saved.value(QStringLiteral("fast")).toBool();
     const bool chat = info.value(QStringLiteral("chat")).toBool() && saved.value(QStringLiteral("chat")).toBool();
+    const bool ownChat = chat && info.value(QStringLiteral("ownChat")).toBool();
     QVariant start;
     if (info.value(QStringLiteral("installed")).toBool() && account.isValid()) {
         QVariantMap starting { { QStringLiteral("agent"), agent }, { QStringLiteral("account"), field(account, "name") },
-            { QStringLiteral("model"), modelId }, { QStringLiteral("effort"), effortId },
+            { QStringLiteral("model"), modelId }, { QStringLiteral("effort"), effortId }, { QStringLiteral("context"), contextId },
             { QStringLiteral("permissions"), permissions }, { QStringLiteral("fast"), fast } };
         if (info.value(QStringLiteral("chat")).toBool())
             starting.insert(QStringLiteral("chat"), chat);
@@ -200,8 +205,12 @@ QVariantMap AgentLauncherModel::plan(const QVariantMap& info) const
     return { { QStringLiteral("account"), account }, { QStringLiteral("modelId"), modelId },
         { QStringLiteral("model"), model == models.end() ? QVariant() : *model },
         { QStringLiteral("efforts"), efforts }, { QStringLiteral("effortId"), effortId },
+        { QStringLiteral("contexts"), contexts }, { QStringLiteral("contextId"), contextId },
         { QStringLiteral("permissions"), permissions }, { QStringLiteral("output"), output },
+        { QStringLiteral("outputs"), ownChat ? QStringList() : outputs },
         { QStringLiteral("fast"), fast }, { QStringLiteral("chat"), chat },
+        { QStringLiteral("asksView"), start.isValid() && info.value(QStringLiteral("chat")).toBool()
+                && !m_choice.value(QStringLiteral("viewChosen")).toBool() },
         { QStringLiteral("start"), start } };
 }
 
@@ -395,7 +404,8 @@ void AgentLauncherModel::chooseAgent(const QString& agent)
 void AgentLauncherModel::choose(const QString& kind, const QString& agent, const QVariant& value)
 {
     static const QStringList kinds { QStringLiteral("account"), QStringLiteral("model"), QStringLiteral("effort"),
-        QStringLiteral("permissions"), QStringLiteral("output"), QStringLiteral("fast"), QStringLiteral("chat") };
+        QStringLiteral("context"), QStringLiteral("permissions"), QStringLiteral("output"), QStringLiteral("fast"),
+        QStringLiteral("chat") };
     const auto info = std::ranges::find(m_agents, agent, [](const QVariant& entry) { return field(entry, "agent"); });
     if (info == m_agents.end() || !kinds.contains(kind))
         return;
@@ -404,6 +414,7 @@ void AgentLauncherModel::choose(const QString& kind, const QString& agent, const
         { QStringLiteral("account"), nullable(field(shown.value(QStringLiteral("account")), "name")) },
         { QStringLiteral("model"), nullable(shown.value(QStringLiteral("modelId")).toString()) },
         { QStringLiteral("effort"), nullable(shown.value(QStringLiteral("effortId")).toString()) },
+        { QStringLiteral("context"), nullable(shown.value(QStringLiteral("contextId")).toString()) },
         { QStringLiteral("permissions"), shown.value(QStringLiteral("permissions")).toString() },
         { QStringLiteral("output"), shown.value(QStringLiteral("output")).toString() },
         { QStringLiteral("fast"), shown.value(QStringLiteral("fast")).toBool() },
@@ -412,6 +423,9 @@ void AgentLauncherModel::choose(const QString& kind, const QString& agent, const
                                                                                      : nullable(value.toString()));
     auto picks = m_choice.value(QStringLiteral("picks")).toList();
     const auto saved = std::ranges::find(picks, agent, [](const QVariant& entry) { return field(entry, "agent"); });
+    const bool savedChat = saved != picks.end() && saved->toMap().value(QStringLiteral("chat")).toBool();
+    if (pick.value(QStringLiteral("chat")).toBool() != savedChat)
+        m_choice.insert(QStringLiteral("viewChosen"), true);
     if (saved == picks.end())
         picks.append(pick.toVariantMap());
     else
@@ -420,6 +434,35 @@ void AgentLauncherModel::choose(const QString& kind, const QString& agent, const
     emit choiceChanged();
     pick.insert(QStringLiteral("type"), QStringLiteral("pick"));
     change(pick);
+}
+
+QVariantMap AgentLauncherModel::answerView(const QString& agent, bool chat, bool always)
+{
+    const auto hasChat = [this](const QString& name) {
+        return std::ranges::any_of(m_agents, [&name](const QVariant& entry) {
+            const auto info = entry.toMap();
+            return info.value(QStringLiteral("agent")).toString() == name && info.value(QStringLiteral("chat")).toBool();
+        });
+    };
+    if (always) {
+        auto picks = m_choice.value(QStringLiteral("picks")).toList();
+        for (auto& value : picks) {
+            auto pick = value.toMap();
+            if (hasChat(pick.value(QStringLiteral("agent")).toString())) {
+                pick.insert(QStringLiteral("chat"), chat);
+                value = pick;
+            }
+        }
+        m_choice.insert(QStringLiteral("picks"), picks);
+        m_choice.insert(QStringLiteral("viewChosen"), true);
+        emit choiceChanged();
+        change({ { QStringLiteral("type"), QStringLiteral("view") }, { QStringLiteral("chat"), chat } });
+    }
+    const auto info = std::ranges::find(m_agents, agent, [](const QVariant& entry) { return field(entry, "agent"); });
+    auto start = info == m_agents.end() ? QVariantMap() : plan(info->toMap()).value(QStringLiteral("start")).toMap();
+    if (!start.isEmpty() && hasChat(agent))
+        start.insert(QStringLiteral("chat"), chat);
+    return start;
 }
 
 void AgentLauncherModel::apply(const QJsonObject& event)

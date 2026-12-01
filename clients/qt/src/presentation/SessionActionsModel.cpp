@@ -188,10 +188,8 @@ void SessionActionsModel::markUnread(const QString& id, bool unread)
         QStringLiteral("session.unread"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("unread"), unread } });
 }
 
-void SessionActionsModel::completeCreation(const QString& id, const QString& projectId, bool chat)
+void SessionActionsModel::completeCreation(const QString& id, const QString& projectId)
 {
-    if (chat)
-        pickFace(id, QStringLiteral("chat"));
     if (m_created.size() > 64)
         m_created.clear();
     m_created.insert(id);

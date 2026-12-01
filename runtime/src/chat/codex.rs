@@ -9,9 +9,9 @@ use std::collections::{HashMap, VecDeque};
 use serde_json::{Map, Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatGiven, ChatMode, ChatNote,
-    ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET,
-    MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatFacts, ChatGiven, ChatMode,
+    ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OUTPUT, MOST_QUESTIONS,
+    MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, list, open_items, person, pictured, plan_command, question,
         remember, show_state, stop_open, text, words,
@@ -131,10 +131,10 @@ impl Codex {
             .filter(|version| !version.is_empty())
             .map(|version| start_of(version, 32).to_owned());
         chat.change_facts(|facts| {
-            *facts = super::ChatFacts {
+            *facts = ChatFacts {
                 agent: Some(Self::NAME.to_owned()),
                 version,
-                ..super::ChatFacts::default()
+                ..ChatFacts::default()
             };
         });
         self.call("modes", "collaborationMode/list", &json!({}));
@@ -1035,6 +1035,10 @@ impl Codex {
 impl Agent for Codex {
     fn name(&self) -> &'static str {
         Self::NAME
+    }
+
+    fn runs<'a>(&'a self, facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
+        facts.model.as_deref().map(|model| (model, None))
     }
 
     fn apply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
