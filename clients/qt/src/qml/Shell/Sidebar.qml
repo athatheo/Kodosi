@@ -964,7 +964,7 @@ Item {
                         SessionDropArea {
                             anchors.fill: parent
                             objectName: project.objectName + ".drop"
-                            onTerminalDropped: id => Models.SessionActions.dropOnProject(id, project.entry.id)
+                            onSessionDropped: id => Models.SessionActions.dropOnProject(id, project.entry.id)
                         }
                     }
                 }

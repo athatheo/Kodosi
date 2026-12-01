@@ -401,7 +401,7 @@ Item {
                     radius: KodosiTheme.radiusXl
                     label: qsTr("Share with project %1").arg(root.project.name || "")
                     objectName: "project.drop"
-                    onTerminalDropped: id => Models.SessionActions.dropOnProject(id, Models.Projects.selectedProjectId)
+                    onSessionDropped: id => Models.SessionActions.dropOnProject(id, Models.Projects.selectedProjectId)
                 }
 
                 StackLayout {

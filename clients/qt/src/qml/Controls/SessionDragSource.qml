@@ -8,7 +8,7 @@ Item {
     z: -1
     Drag.dragType: Drag.Automatic
     Drag.supportedActions: Qt.MoveAction
-    Drag.mimeData: ({ "application/x-kodosi-terminal": root.sessionId })
+    Drag.mimeData: ({ "application/x-kodosi-session": root.sessionId })
     Drag.active: handler.active
 
     DragHandler {

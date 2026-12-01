@@ -4113,6 +4113,21 @@
     </message>
 </context>
 <context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>セッションの行の高さを変更</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>セッションの列幅を変更</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1 パーセント</translation>
+    </message>
+</context>
+<context>
     <name>SessionStage</name>
     <message>
         <source>Session stage, %1</source>
@@ -4752,21 +4767,6 @@
     <message>
         <source>Live terminal</source>
         <translation>ライブターミナル</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>ターミナルの行の高さを変更</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>ターミナルの列幅を変更</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>%1 パーセント</translation>
     </message>
 </context>
 <context>

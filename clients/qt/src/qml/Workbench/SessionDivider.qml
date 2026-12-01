@@ -14,8 +14,8 @@ Item {
     Accessible.id: objectName
     Accessible.role: Accessible.Slider
     Accessible.name: orientation === Qt.Horizontal
-        ? qsTr("Resize terminal rows")
-        : qsTr("Resize terminal columns")
+        ? qsTr("Resize session rows")
+        : qsTr("Resize session columns")
     Accessible.description: qsTr("%1 percent").arg(
         Math.round(percentage))
     Accessible.focusable: true

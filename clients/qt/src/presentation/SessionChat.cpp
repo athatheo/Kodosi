@@ -628,10 +628,10 @@ void SessionChat::unqueue(const QString& id)
     request({ { QStringLiteral("do"), QStringLiteral("unqueue") }, { QStringLiteral("id"), id } });
 }
 
-void SessionChat::handOff(const QString& terminal)
+void SessionChat::handOff(const QString& sessionId)
 {
     if (canWrite())
-        request({ { QStringLiteral("do"), QStringLiteral("handOff") }, { QStringLiteral("terminal"), terminal } });
+        request({ { QStringLiteral("do"), QStringLiteral("handOff") }, { QStringLiteral("terminal"), sessionId } });
 }
 
 void SessionChat::stop()

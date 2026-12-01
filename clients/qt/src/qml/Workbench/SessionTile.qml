@@ -344,7 +344,7 @@ Item {
                     compact: true
                     variant: KButton.Ghost
                     text: "+" + root.session.added + " \u2212" + root.session.removed
-                    objectName: "terminal.changes." + root.sessionId
+                    objectName: root.objectName + ".changes"
                     Accessible.id: objectName
                     Accessible.name: qsTr("Lines added: %1. Lines removed: %2.").arg(root.session.added).arg(root.session.removed)
                     ToolTip.text: qsTr("Show the changes")
@@ -364,7 +364,7 @@ Item {
                     visible: root.session.offersContinue === true
                     compact: true
                     text: qsTr("Continue")
-                    objectName: "terminal.continue." + root.sessionId
+                    objectName: root.objectName + ".continue"
                     Accessible.id: objectName
                     onClicked: Models.SessionActions.continueTask(root.sessionId)
                 }
@@ -948,7 +948,7 @@ Item {
             }
         }
 
-        onTerminalDropped: id => {
+        onSessionDropped: id => {
             if (id === root.sessionId)
                 return
             if (Models.DesktopState.stagedSessionIds.indexOf(id) < 0)
@@ -1035,7 +1035,7 @@ Item {
             Accessible.id: objectName
             enabled: terminal.hasSelection
             iconName: "copy"
-            objectName: "panel.terminalTile.copy"
+            objectName: root.objectName + ".copy"
             text: qsTr("Copy")
 
             onTriggered: terminal.copySelectionToClipboard()
@@ -1044,7 +1044,7 @@ Item {
             Accessible.id: objectName
             enabled: terminal.terminalReady
             iconName: "doc"
-            objectName: "panel.terminalTile.paste"
+            objectName: root.objectName + ".paste"
             text: qsTr("Paste")
 
             onTriggered: terminal.pasteFromClipboard()

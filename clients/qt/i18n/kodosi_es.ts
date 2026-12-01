@@ -4142,6 +4142,21 @@
     </message>
 </context>
 <context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>Cambiar el tamaño de las filas de sesiones</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>Cambiar el tamaño de las columnas de sesiones</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1 por ciento</translation>
+    </message>
+</context>
+<context>
     <name>SessionStage</name>
     <message>
         <source>Session stage, %1</source>
@@ -4782,21 +4797,6 @@
     <message>
         <source>Live terminal</source>
         <translation>Terminal en directo</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>Cambiar el tamaño de las filas de terminales</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>Cambiar el tamaño de las columnas de terminales</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>%1 por ciento</translation>
     </message>
 </context>
 <context>

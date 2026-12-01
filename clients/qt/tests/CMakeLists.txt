@@ -26,7 +26,7 @@ kodosi_test(kodosi-desktop-file-integration-tests tst_desktop_file_integration.c
 kodosi_test(kodosi-app-activation-tests tst_app_activation.cpp)
 kodosi_test(kodosi-application-lifecycle-model-tests tst_application_lifecycle_model.cpp)
 kodosi_test(kodosi-terminal-kernel-tests tst_terminal_kernel.cpp)
-kodosi_test(kodosi-terminal-notifications-tests tst_terminal_notifications.cpp)
+kodosi_test(kodosi-session-notifications-tests tst_session_notifications.cpp)
 kodosi_test(kodosi-presence-tests tst_presence.cpp)
 kodosi_test(kodosi-terminal-type-ahead-tests tst_terminal_type_ahead.cpp)
 if(LINUX)

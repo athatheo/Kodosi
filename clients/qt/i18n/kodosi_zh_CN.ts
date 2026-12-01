@@ -4113,6 +4113,21 @@
     </message>
 </context>
 <context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>调整会话行高</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>调整会话列宽</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>百分之 %1</translation>
+    </message>
+</context>
+<context>
     <name>SessionStage</name>
     <message>
         <source>Session stage, %1</source>
@@ -4752,21 +4767,6 @@
     <message>
         <source>Live terminal</source>
         <translation>实时终端</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>调整终端行高</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>调整终端列宽</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>百分之 %1</translation>
     </message>
 </context>
 <context>

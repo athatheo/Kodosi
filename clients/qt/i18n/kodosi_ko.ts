@@ -4113,6 +4113,21 @@
     </message>
 </context>
 <context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>세션 행 크기 조절</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>세션 열 크기 조절</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1퍼센트</translation>
+    </message>
+</context>
+<context>
     <name>SessionStage</name>
     <message>
         <source>Session stage, %1</source>
@@ -4752,21 +4767,6 @@
     <message>
         <source>Live terminal</source>
         <translation>실시간 터미널</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>터미널 행 크기 조절</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>터미널 열 크기 조절</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>%1퍼센트</translation>
     </message>
 </context>
 <context>

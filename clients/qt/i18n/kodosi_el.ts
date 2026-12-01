@@ -4142,6 +4142,21 @@
     </message>
 </context>
 <context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>Αλλαγή μεγέθους γραμμών συνεδριών</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>Αλλαγή μεγέθους στηλών συνεδριών</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1 τοις εκατό</translation>
+    </message>
+</context>
+<context>
     <name>SessionStage</name>
     <message>
         <source>Session stage, %1</source>
@@ -4782,21 +4797,6 @@
     <message>
         <source>Live terminal</source>
         <translation>Ζωντανό τερματικό</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>Αλλαγή μεγέθους γραμμών τερματικών</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>Αλλαγή μεγέθους στηλών τερματικών</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>%1 τοις εκατό</translation>
     </message>
 </context>
 <context>
