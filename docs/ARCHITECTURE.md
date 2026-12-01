@@ -471,13 +471,18 @@ belong to. A unit is an encrypted, signed item in that project, replaced under t
 compare-and-swap as project tasks. A device that loses that race merges and tries again: text
 merges line by line against the last version both devices saw, a task's checkmark merges
 separately from its wording, and when both devices rewrote the same lines the result keeps both
-versions instead of picking one. Drawings merge stroke by stroke.
+versions instead of picking one. Drawings merge stroke by stroke. When the project has no room left,
+the device keeps what the person writes and the view says so. A person who starts fresh can no
+longer trust the project that their old identity signed, so the server deletes it with Dosi's, and
+each device that they approve again brings its notebook to a new one. The copies meet there without
+a version that both devices saw, so they merge against the lines they share, and nothing that
+either device kept is lost.
 
 The view is a single static page inside a locked-down webview with no network access, hosted by
 every app. Its messages go through the app to the runtime, which answers from the local notebook.
 A view sends one edit of a page at a time and names the revision it edited, so the notebook can
 merge an edit that crossed a change from another device. When the notebook opens on a new day,
-unfinished tasks from earlier days move to that day.
+and when midnight passes while it is open, unfinished tasks from earlier days move to that day.
 
 ## Localization
 

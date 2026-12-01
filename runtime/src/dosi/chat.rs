@@ -81,6 +81,10 @@ pub(crate) struct Account {
 
 pub(super) enum Heard {
     RecordsLost,
+    /// The conversation has no instructions since it lost its records, as after the person
+    /// started fresh.
+    #[cfg(feature = "host")]
+    Uninstructed,
     ConversationReplaced,
     #[cfg_attr(
         not(feature = "host"),
@@ -779,6 +783,8 @@ impl Chat {
         let known = shared.synced().unwrap_or_default();
         let again = shared.synced_to(log.sequence);
         #[cfg(feature = "host")]
+        let uninstructed = shared.offers(log.instructions.is_some());
+        #[cfg(feature = "host")]
         let instructions = log.instructions.filter(|_| !shared.saving());
         #[cfg(not(feature = "host"))]
         let instructions = None;
@@ -806,6 +812,10 @@ impl Chat {
         self.store.append(book, &entries);
         let heard = self.hold(|chat| {
             let mut heard = Vec::new();
+            #[cfg(feature = "host")]
+            if uninstructed {
+                heard.push(Heard::Uninstructed);
+            }
             for entry in entries {
                 heard.extend(chat.record(entry, restoring, out));
             }

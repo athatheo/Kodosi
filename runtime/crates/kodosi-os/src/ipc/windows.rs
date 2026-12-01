@@ -98,7 +98,12 @@ impl Listener {
                 descriptor,
                 next,
             } => {
-                next.connect().await?;
+                if let Err(error) = next.connect().await {
+                    // An instance that failed to connect a client takes no other until it is
+                    // disconnected, so a new one waits in its place.
+                    *next = create(name, descriptor, false)?;
+                    return Err(error);
+                }
                 let following = create(name, descriptor, false)?;
                 Ok(Stream::Server(std::mem::replace(next, following)))
             }

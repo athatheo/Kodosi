@@ -61,7 +61,7 @@ pub enum LinkRefusal {
     AddressElsewhere,
 }
 
-/// Decides a link that a session shows. `other_computer` names the computer of a session that is
+/// Decides a link that a terminal shows. `other_computer` names the computer of a session that is
 /// not on this device.
 pub fn decide(value: &str, other_computer: Option<&str>) -> LinkDecision {
     let other = other_computer.filter(|name| !name.is_empty());

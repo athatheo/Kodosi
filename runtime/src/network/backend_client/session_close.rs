@@ -90,7 +90,7 @@ mod tests {
     }
 
     #[test]
-    fn a_close_request_holds_only_for_its_own_terminal_person_and_device() {
+    fn a_close_request_holds_only_for_its_own_session_person_and_device() {
         let keys = DeviceKeys::generate().unwrap();
         let request = asked(&keys, "friend");
         assert!(close_signature_holds(&request, keys.signing_public()));

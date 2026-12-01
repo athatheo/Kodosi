@@ -568,7 +568,7 @@ impl BackendClient {
         }
     }
 
-    pub async fn shutdown(&self) {
+    pub(crate) async fn shutdown(&self) {
         self.inner.shutdown.cancel();
         if let Ok(credentials) = self.inner.credentials.read()
             && let Some(credentials) = credentials.as_ref()

@@ -179,6 +179,14 @@ impl Rig {
         self.apply(out);
     }
 
+    fn instruct(&mut self, text: &str) {
+        let mut out = Output::default();
+        self.engine
+            .write_instructions(Some(text), &mut out)
+            .unwrap();
+        self.apply(out);
+    }
+
     fn computer(&self, name: &str) -> DosiComputer {
         DosiComputer {
             device: self.shared.as_ref().unwrap().device.to_string(),
@@ -1048,6 +1056,34 @@ async fn records_that_the_server_loses_or_sends_again_do_not_run_again() {
             .count(),
         1
     );
+}
+
+#[tokio::test]
+async fn after_a_fresh_start_the_others_take_the_instructions_of_the_first_computer_back() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut laptop = Rig::shared(&server, user, "Laptop");
+    laptop.instruct("Be thorough.");
+    let mut studio = Rig::shared(&server, user, "Studio");
+    studio.send("What needs me?");
+    studio.idle().await;
+    laptop.nudge();
+
+    // The laptop is away while the person changes the instructions and starts fresh.
+    studio.instruct("Be brief.");
+    let mut lost = server.lock().unwrap();
+    *lost = Server {
+        devices: std::mem::take(&mut lost.devices),
+        ..Server::default()
+    };
+    drop(lost);
+    studio.nudge();
+    laptop.nudge();
+    let brief = SharedInstructions {
+        text: Some("Be brief.".into()),
+    };
+    assert_eq!(server.lock().unwrap().instructions, Some(brief));
+    assert_eq!(laptop.engine.read_instructions().text, "Be brief.");
 }
 
 #[tokio::test]

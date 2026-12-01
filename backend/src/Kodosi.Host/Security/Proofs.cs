@@ -12,8 +12,8 @@ internal static class DomainTags
     public static ReadOnlySpan<byte> ProjectStateV1 => "kodosi-room-state-v1"u8;
     public static ReadOnlySpan<byte> ProjectContentV1 => "kodosi-room-content-v1"u8;
     public static ReadOnlySpan<byte> ProjectRecipientV1 => "kodosi-room-recipient-v1"u8;
-    public static ReadOnlySpan<byte> TerminalProjectV2 => "kodosi-terminal-room-v2"u8;
-    public static ReadOnlySpan<byte> TerminalCloseV1 => "kodosi-terminal-close-v1"u8;
+    public static ReadOnlySpan<byte> SessionProjectV2 => "kodosi-terminal-room-v2"u8;
+    public static ReadOnlySpan<byte> SessionCloseV1 => "kodosi-terminal-close-v1"u8;
 }
 
 internal static class Proofs
@@ -47,12 +47,12 @@ internal static class Proofs
         return stream.ToArray();
     }
 
-    public static byte[] TerminalProject(Guid owner, Guid terminal, Guid incarnation, Guid? project, string history, long sequence, string device)
+    public static byte[] SessionProject(Guid owner, Guid session, Guid incarnation, Guid? project, string history, long sequence, string device)
     {
         using var stream = new MemoryStream();
-        stream.Write(DomainTags.TerminalProjectV2);
+        stream.Write(DomainTags.SessionProjectV2);
         Write(stream, owner.ToString("D"));
-        Write(stream, terminal.ToString("D"));
+        Write(stream, session.ToString("D"));
         Write(stream, incarnation.ToString("D"));
         Write(stream, project?.ToString("D") ?? "");
         Write(stream, history);
@@ -63,12 +63,12 @@ internal static class Proofs
         return stream.ToArray();
     }
 
-    public static byte[] TerminalClose(Guid owner, Guid terminal, Guid incarnation, Guid user, string device)
+    public static byte[] SessionClose(Guid owner, Guid session, Guid incarnation, Guid user, string device)
     {
         using var stream = new MemoryStream();
-        stream.Write(DomainTags.TerminalCloseV1);
+        stream.Write(DomainTags.SessionCloseV1);
         Write(stream, owner.ToString("D"));
-        Write(stream, terminal.ToString("D"));
+        Write(stream, session.ToString("D"));
         Write(stream, incarnation.ToString("D"));
         Write(stream, user.ToString("D"));
         Write(stream, device);

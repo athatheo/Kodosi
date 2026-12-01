@@ -1,6 +1,12 @@
 // The My notes page: which leaf is showing, and how the tabs, header, week row, and margin act on it.
 
-import type { Kind, PageEntry, ToNotes, ToView } from "@notes/contract";
+import {
+  type Kind,
+  MOST_NAME_CHARS,
+  type PageEntry,
+  type ToNotes,
+  type ToView,
+} from "@notes/contract";
 import { say } from "@notes/words";
 import { Book } from "./book";
 import { dayOf, mondayOf } from "./dates";
@@ -12,7 +18,7 @@ import { Margin } from "./margin";
 import { DAYS, Tabs } from "./tabs";
 import { Week } from "./week";
 
-export interface Host {
+interface Host {
   /** Dismisses the page. */
   close(): void;
   copy(text: string): Promise<void>;
@@ -47,9 +53,12 @@ export class Sheet {
   private over: Element | null = null;
   private hovered: number | undefined;
   private wantsFocus = false;
+  /** The notebook did not answer in the time it takes, as before the account is ready. */
+  private late = false;
   private silence: ReturnType<typeof setTimeout> | undefined;
   private lowering: ReturnType<typeof setTimeout> | undefined;
   private waiting: ReturnType<typeof setTimeout> | undefined;
+  private midnight: ReturnType<typeof setTimeout> | undefined;
 
   private readonly host: Host;
 
@@ -62,6 +71,7 @@ export class Sheet {
         if (this.tab === DAYS && mondayOf(this.day) === monday) this.showLeaf();
       },
       full: () => this.tell(say("This page is full.")),
+      room: () => this.rest(),
     });
     this.editor = new Editor({
       changed: (drew) => this.wrote(drew),
@@ -98,16 +108,20 @@ export class Sheet {
     this.desk.inert = false;
     document.documentElement.dataset.shown = "";
     this.wantsFocus = this.fine.matches;
+    this.late = false;
+    this.rest();
     this.draw();
     clearTimeout(this.waiting);
     this.waiting = setTimeout(() => {
-      if (!this.book.ready)
-        this.said.replaceChildren(say("Your notes open when Kodosi has connected."));
+      this.late = !this.book.ready;
+      this.rest();
     }, LATE_AFTER);
+    this.awaitMidnight();
   }
 
   hide(): void {
     clearTimeout(this.waiting);
+    clearTimeout(this.midnight);
     if (this.sweep(this.tab)) this.tab = DAYS;
     this.book.close();
     this.desk.inert = true;
@@ -128,6 +142,9 @@ export class Sheet {
     column.addEventListener("pointermove", (event) => this.point(event));
     column.addEventListener("pointerleave", () => this.hover(null));
     document.addEventListener("selectionchange", () => this.offer());
+    // Timers wait while the device sleeps or the app is away, so the day is checked again when the page is seen.
+    document.addEventListener("visibilitychange", () => this.turnDay());
+    addEventListener("focus", () => this.turnDay());
     document.addEventListener("keydown", (event) => {
       // Escape also cancels an IME composition, and Safari reports that only through the legacy key code.
       if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
@@ -166,8 +183,8 @@ export class Sheet {
   }
 
   private listed(): void {
-    if (this.said.textContent === say("Your notes open when Kodosi has connected."))
-      this.said.replaceChildren();
+    this.late = false;
+    this.rest();
     if (this.tab !== DAYS && !this.page()) this.tab = DAYS;
     if (this.tab === DAYS) this.book.week(mondayOf(this.day));
     this.draw();
@@ -228,7 +245,11 @@ export class Sheet {
 
   private wrote(drew: boolean): void {
     const text = print(this.editor.lines);
-    this.book.edited(this.leaf(), text, this.editor.inks, drew);
+    if (!this.book.edited(this.leaf(), text, this.editor.inks, drew)) {
+      this.showLeaf();
+      this.tell(say("This page is full."));
+      return;
+    }
     this.dress();
     const written = text.trim() !== "";
     if (written !== this.written) {
@@ -268,6 +289,33 @@ export class Sheet {
     return this.book.list(this.book.pages.filter((other) => other.id !== tab));
   }
 
+  /** Opens the new day once midnight has passed, which also brings it the open tasks of the days before. */
+  private turnDay(): void {
+    if (document.documentElement.dataset.shown === undefined) return;
+    const today = dayOf(new Date());
+    if (today !== this.today) {
+      const onToday = this.tab === DAYS && this.day === this.today;
+      this.book.flush(this.leaf());
+      this.today = today;
+      this.book.open(today);
+      // The page turns at once, so that nothing typed meanwhile lands on the day before.
+      if (onToday) {
+        this.wantsFocus = this.fine.matches && this.editor.root.contains(document.activeElement);
+        this.day = today;
+        this.drawHead();
+        this.showLeaf();
+      }
+    }
+    this.awaitMidnight();
+  }
+
+  private awaitMidnight(): void {
+    clearTimeout(this.midnight);
+    const now = new Date();
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    this.midnight = setTimeout(() => this.turnDay(), tomorrow.getTime() - now.getTime());
+  }
+
   private go(day: string): void {
     if (day === this.day) return;
     this.book.flush(this.leaf());
@@ -283,7 +331,9 @@ export class Sheet {
     else this.head.page(this.tab, this.page()?.name ?? "");
   }
 
-  private rename(name: string): void {
+  /** The notebook keeps the start of a long name, and the list goes to it in one message. */
+  private rename(written: string): void {
+    const name = [...written].slice(0, MOST_NAME_CHARS).join("");
     this.book.list(
       this.book.pages.map((page) => (page.id === this.tab ? { ...page, name } : page)),
     );
@@ -389,11 +439,28 @@ export class Sheet {
     if (action) {
       const key = button("act", action.label);
       key.addEventListener("click", () => {
-        this.said.replaceChildren();
+        this.quiet();
         action.run();
       });
       this.said.append(key);
     }
-    this.silence = setTimeout(() => this.said.replaceChildren(), action ? ACTS_FOR : SAID_FOR);
+    this.silence = setTimeout(() => this.quiet(), action ? ACTS_FOR : SAID_FOR);
+  }
+
+  private quiet(): void {
+    clearTimeout(this.silence);
+    this.silence = undefined;
+    this.rest();
+  }
+
+  /** Between short messages, the status line says what keeps the notes from opening or from syncing. */
+  private rest(): void {
+    if (this.silence !== undefined) return;
+    const words = this.late
+      ? say("Your notes open when Kodosi has connected.")
+      : this.book.full
+        ? say("Your notes are full and no longer sync. Remove pages that you do not need.")
+        : "";
+    if (this.said.textContent !== words) this.said.replaceChildren(words);
   }
 }

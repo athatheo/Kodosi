@@ -16,7 +16,7 @@ public sealed record SessionStatus(string? Program = null, string? State = null,
     private static readonly SearchValues<char> ProgramCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789-");
 
     internal static SessionStatus? Checked(SessionStatus? status) =>
-        status is null || status.IsValid ? status : throw ApiException.Invalid("Invalid terminal status.");
+        status is null || status.IsValid ? status : throw ApiException.Invalid("Invalid session status.");
 
     internal static SessionStatus? ToOthers(SessionStatus? status) => status is { Attention: not null } ? status with { Attention = null } : status;
 
@@ -35,7 +35,7 @@ internal sealed partial class SessionPresence(IServiceScopeFactory scopes, Conne
     ILogger<SessionPresence> logger) : BackgroundService
 {
     internal static readonly TimeSpan Spacing = TimeSpan.FromSeconds(1);
-    private const int RememberedTerminals = 65_536;
+    private const int RememberedSessions = 65_536;
     private readonly Channel<Guid> changed = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<Guid, byte> waiting = new();
     private readonly Dictionary<Guid, long> announced = [];
@@ -64,7 +64,7 @@ internal sealed partial class SessionPresence(IServiceScopeFactory scopes, Conne
                 }
                 waiting.TryRemove(sessionId, out _);
                 announced[sessionId] = now;
-                if (announced.Count > RememberedTerminals) Forget(now);
+                if (announced.Count > RememberedSessions) Forget(now);
                 try
                 {
                     await AnnounceAsync(sessionId, stoppingToken);
@@ -93,7 +93,7 @@ internal sealed partial class SessionPresence(IServiceScopeFactory scopes, Conne
             .Select(x => new { x.IncarnationId, x.OwnerUserId, x.HostDeviceId }).SingleOrDefaultAsync(ct);
         if (session is null) return;
         var people = await SessionAccess.PeopleAsync(db, sessionId, ct);
-        directory.NotifyTerminal(sessionId, session.IncarnationId, session.OwnerUserId, session.HostDeviceId, people);
+        directory.NotifySession(sessionId, session.IncarnationId, session.OwnerUserId, session.HostDeviceId, people);
     }
 
     private void Forget(long now)

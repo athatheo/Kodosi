@@ -76,6 +76,9 @@ public sealed partial class DeviceService
         await db.PushTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         if (await db.DeviceLists.SingleOrDefaultAsync(x => x.UserId == userId, ct) is { } list) db.DeviceLists.Remove(list);
         await db.FriendLists.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        // The identity that ends here signed the keys of the person's notes and of Dosi's conversation, so no device can
+        // trust them any more. The devices that the person approves again make both anew, from what they kept.
+        await db.Projects.Where(x => x.OwnerUserId == userId && (x.Dosi || x.Notes)).ExecuteDeleteAsync(ct);
         await db.DeviceLinks.Where(x => x.UserId == userId && x.State == "pending")
             .ExecuteUpdateAsync(set => set.SetProperty(x => x.State, "cancelled"), ct);
         db.IdentityResets.Remove(reset);

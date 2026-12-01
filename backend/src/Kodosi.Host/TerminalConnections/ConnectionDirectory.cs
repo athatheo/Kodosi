@@ -6,7 +6,7 @@ namespace Kodosi.TerminalConnections;
 public sealed class ConnectionDirectory
 {
     internal const int MaximumDeviceConnections = 20_000;
-    internal const int MaximumHostedTerminals = 65_536;
+    internal const int MaximumHostedSessions = 65_536;
     internal const int MaximumSessionPipes = 64;
     internal const int MaximumDevicePipes = 256;
     internal const int MaximumCalls = 16;
@@ -52,8 +52,8 @@ public sealed class ConnectionDirectory
             return accounts.TryGetValue(userId, out var devices)
                 ? devices.Values.Where(entry => entry.Connection.IsOpen)
                     .SelectMany(entry => entry.Hosted.Select(sessionId => (SessionId: sessionId, hosted[sessionId].Status)))
-                    .Where(terminal => terminal.Status is { Attention: true })
-                    .Select(terminal => (terminal.SessionId, terminal.Status!)).ToList()
+                    .Where(session => session.Status is { Attention: true })
+                    .Select(session => (session.SessionId, session.Status!)).ToList()
                 : [];
     }
 
@@ -75,7 +75,7 @@ public sealed class ConnectionDirectory
     public void Notify(IEnumerable<Guid> users, string surface, Guid? projectId = null, long? sequence = null) =>
         Send(users, Wire.Encode(new ChangedNotice(surface, projectId, sequence)));
 
-    public void NotifyTerminal(Guid sessionId, Guid incarnationId, Guid ownerId, string hostDeviceId, IReadOnlyCollection<Guid> people)
+    public void NotifySession(Guid sessionId, Guid incarnationId, Guid ownerId, string hostDeviceId, IReadOnlyCollection<Guid> people)
     {
         var (online, status) = Live(sessionId);
         Send(people.Where(user => user == ownerId), Wire.Encode(new SessionNotice(sessionId, incarnationId, online, status)),
@@ -200,7 +200,7 @@ public sealed class ConnectionDirectory
             }
             else
             {
-                if (hosted.Count >= MaximumHostedTerminals) throw new ApiException(503, "The server has reached its limit of session connections.");
+                if (hosted.Count >= MaximumHostedSessions) throw new ApiException(503, "The server has reached its limit of session connections.");
                 hosted[session.Id] = new Hosted(session.IncarnationId, entry);
             }
             entry.Hosted.Add(session.Id);

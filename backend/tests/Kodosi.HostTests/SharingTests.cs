@@ -13,7 +13,7 @@ namespace Kodosi.HostTests;
 public sealed class SharingTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task TheCatalogListsEveryTerminalUpToItsLimitAndRefusesRatherThanDropOne()
+    public async Task TheCatalogListsEverySessionUpToItsLimitAndRefusesRatherThanDropOne()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
@@ -58,8 +58,7 @@ public sealed class SharingTests(PostgresFixture postgres)
         Assert.Equal([Body(2)], Bodies(await store.Friends.SignedListAsync(owner.User.Id, 1, ct)));
         Assert.Empty(Bodies(await store.Friends.SignedListAsync(owner.User.Id, 2, ct)));
         await Assert.ThrowsAsync<ApiException>(() => store.Friends.SignedListAsync(friend.User.Id, null, ct));
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct);
-        await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, friend);
         var listed = Assert.Single(JsonSerializer.SerializeToElement(await store.Friends.ListAsync(owner.User.Id, ct), TestJson.Options).EnumerateArray());
         Assert.Equal(friend.User.IdentityIncarnationId, listed.GetProperty("identityIncarnationId").GetGuid());
     }
@@ -70,8 +69,7 @@ public sealed class SharingTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct);
-        await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, friend);
         var (mine, theirs, project) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         var (mineIncarnation, theirIncarnation) = (Guid.CreateVersion7(), Guid.CreateVersion7());
         await store.Projects.CreateAsync(owner.User.Id, new(project, "Project"), ct);
@@ -102,30 +100,26 @@ public sealed class SharingTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task TheCatalogTheAccessCheckAndTheAudienceOfEachTerminalAgree()
+    public async Task TheCatalogTheAccessCheckAndTheAudienceOfEachSessionAgree()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend"); var member = await store.UserAsync("member");
         var invitee = await store.UserAsync("invitee"); var stranger = await store.UserAsync("stranger");
-        foreach (var other in new[] { friend, member, invitee })
-        {
-            await store.Friends.MutateAsync(owner.User.Id, other.User.Handle, "send", ct);
-            await store.Friends.MutateAsync(other.User.Id, owner.User.Handle, "accept", ct);
-        }
+        foreach (var other in new[] { friend, member, invitee }) await store.BefriendAsync(owner, other);
         var project = new Project { Id = Guid.CreateVersion7(), Name = "Project", OwnerUserId = owner.User.Id };
         store.Db.Projects.Add(project);
         store.Db.ProjectMembers.Add(new ProjectMember { ProjectId = project.Id, UserId = member.User.Id });
         store.Db.ProjectInvitations.Add(new ProjectInvitation { Id = Guid.CreateVersion7(), ProjectId = project.Id, UserId = invitee.User.Id,
             InviterUserId = owner.User.Id, CreatedAt = DateTimeOffset.UtcNow });
         await store.Db.SaveChangesAsync(ct);
-        async Task<Guid> TerminalAsync(Guid? projectId)
+        async Task<Guid> SessionAsync(Guid? projectId)
         {
             var id = Guid.CreateVersion7();
             await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, Guid.CreateVersion7(), "Terminal", owner.Device.Id, "Host", projectId), ct);
             return id;
         }
-        var shared = await TerminalAsync(null); var inProject = await TerminalAsync(project.Id); var alone = await TerminalAsync(null);
+        var shared = await SessionAsync(null); var inProject = await SessionAsync(project.Id); var alone = await SessionAsync(null);
         var incarnation = (await store.Db.Sessions.AsNoTracking().SingleAsync(x => x.Id == shared, ct)).IncarnationId;
         await store.Sessions.ShareAsync(shared, owner.User.Id, owner.Device.Id, new(incarnation, 1, [friend.User.Id]), ct);
         var expected = new Dictionary<Guid, Guid[]>
@@ -133,32 +127,31 @@ public sealed class SharingTests(PostgresFixture postgres)
             [shared] = [owner.User.Id, friend.User.Id], [inProject] = [owner.User.Id, member.User.Id], [alone] = [owner.User.Id],
         };
         var audiences = await SessionAccess.PeopleAsync(store.Db, expected.Keys.ToArray(), ct);
-        foreach (var (terminal, people) in expected)
+        foreach (var (session, people) in expected)
         {
-            Assert.Equal(people.Order(), (await SessionAccess.PeopleAsync(store.Db, terminal, ct)).Order());
-            Assert.Equal(people.Order(), audiences[terminal].Order());
+            Assert.Equal(people.Order(), (await SessionAccess.PeopleAsync(store.Db, session, ct)).Order());
+            Assert.Equal(people.Order(), audiences[session].Order());
         }
         foreach (var person in new[] { owner, friend, member, invitee, stranger })
         {
             var mine = expected.Where(x => x.Value.Contains(person.User.Id)).Select(x => x.Key).Order().ToArray();
             Assert.Equal(mine, (await store.Sessions.ListAsync(person.User.Id, person.Device.Id, ct)).Select(x => x.Id).Order().ToArray());
-            foreach (var terminal in expected.Keys)
+            foreach (var session in expected.Keys)
             {
                 var allowed = true;
-                try { await store.Sessions.AuthorizedAsync(terminal, person.User.Id, ct); }
+                try { await store.Sessions.AuthorizedAsync(session, person.User.Id, ct); }
                 catch (ApiException) { allowed = false; }
-                Assert.Equal(mine.Contains(terminal), allowed);
+                Assert.Equal(mine.Contains(session), allowed);
             }
         }
     }
 
     [Fact]
-    public async Task ProjectMembershipGrantsOnlyTerminalsSharedWithThatProject()
+    public async Task ProjectMembershipGrantsOnlySessionsSharedWithThatProject()
     {
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", TestContext.Current.CancellationToken);
-        await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", TestContext.Current.CancellationToken);
+        await store.BefriendAsync(owner, friend);
         var project = new Project { Id = Guid.CreateVersion7(), Name = "Project", OwnerUserId = owner.User.Id };
         store.Db.Projects.Add(project); store.Db.ProjectMembers.Add(new ProjectMember { ProjectId = project.Id, UserId = friend.User.Id }); await store.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
@@ -176,34 +169,29 @@ public sealed class SharingTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AProjectTerminalGoesOnlyToTheFriendsOfItsOwnerInTheProject()
+    public async Task AProjectSessionGoesOnlyToTheFriendsOfItsOwnerInTheProject()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var alice = await store.UserAsync("alice"); var bob = await store.UserAsync("bob");
-        async Task BefriendAsync(TestUser one, TestUser other)
-        {
-            await store.Friends.MutateAsync(one.User.Id, other.User.Handle, "send", ct);
-            await store.Friends.MutateAsync(other.User.Id, one.User.Handle, "accept", ct);
-        }
-        await BefriendAsync(owner, alice); await BefriendAsync(owner, bob);
+        await store.BefriendAsync(owner, alice); await store.BefriendAsync(owner, bob);
         var project = new Project { Id = Guid.CreateVersion7(), Name = "Project", OwnerUserId = owner.User.Id };
         store.Db.Projects.Add(project);
         store.Db.ProjectMembers.AddRange(new ProjectMember { ProjectId = project.Id, UserId = alice.User.Id }, new ProjectMember { ProjectId = project.Id, UserId = bob.User.Id });
         await store.Db.SaveChangesAsync(ct);
-        var terminal = Guid.CreateVersion7();
-        await store.Sessions.CreateAsync(alice.User.Id, alice.Approved, new(terminal, Guid.CreateVersion7(), "Terminal", alice.Device.Id, "Host", project.Id), ct);
+        var session = Guid.CreateVersion7();
+        await store.Sessions.CreateAsync(alice.User.Id, alice.Approved, new(session, Guid.CreateVersion7(), "Terminal", alice.Device.Id, "Host", project.Id), ct);
         async Task<bool> UsesAsync(TestUser person)
         {
-            try { await store.Sessions.AuthorizedAsync(terminal, person.User.Id, ct); return true; }
+            try { await store.Sessions.AuthorizedAsync(session, person.User.Id, ct); return true; }
             catch (ApiException) { return false; }
         }
-        Task<long> RevisionAsync() => store.Db.Sessions.AsNoTracking().Where(x => x.Id == terminal).Select(x => x.AuthorizationRevision).SingleAsync(ct);
+        Task<long> RevisionAsync() => store.Db.Sessions.AsNoTracking().Where(x => x.Id == session).Select(x => x.AuthorizationRevision).SingleAsync(ct);
         Assert.True(await UsesAsync(owner));
         Assert.False(await UsesAsync(bob));
         Assert.Empty(await store.Sessions.ListAsync(bob.User.Id, bob.Device.Id, ct));
         var before = await RevisionAsync();
-        await BefriendAsync(alice, bob);
+        await store.BefriendAsync(alice, bob);
         Assert.True(await UsesAsync(bob));
         Assert.True(await RevisionAsync() > before);
         before = await RevisionAsync();
@@ -213,37 +201,31 @@ public sealed class SharingTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task ATerminalOfAProjectIsSharedAndLeftOnlyThroughItsProjectAndAnOwnerNeitherLeavesNorSharesWithThemself()
+    public async Task ASessionOfAProjectIsSharedAndLeftOnlyThroughItsProjectAndAnOwnerNeitherLeavesNorSharesWithThemself()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct); await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, friend);
         var project = new Project { Id = Guid.CreateVersion7(), Name = "Project", OwnerUserId = owner.User.Id };
         store.Db.Projects.Add(project);
         store.Db.ProjectMembers.Add(new ProjectMember { ProjectId = project.Id, UserId = friend.User.Id });
         await store.Db.SaveChangesAsync(ct);
-        async Task<(Guid Id, Guid Incarnation, long Revision)> TerminalAsync(Guid? inProject)
+        async Task<(Guid Id, Guid Incarnation, long Revision)> SessionAsync(Guid? inProject)
         {
             var (id, incarnation) = (Guid.CreateVersion7(), Guid.CreateVersion7());
             var made = await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", inProject), ct);
             return (id, incarnation, made.AuthorizationRevision);
         }
-        async Task<int> RefusalAsync(Func<Task> change)
-        {
-            var status = (await Assert.ThrowsAsync<ApiException>(change)).Status;
-            store.Db.ChangeTracker.Clear();
-            return status;
-        }
-        var own = await TerminalAsync(null);
-        var shared = await TerminalAsync(project.Id);
+        var own = await SessionAsync(null);
+        var shared = await SessionAsync(project.Id);
 
-        Assert.Equal(400, await RefusalAsync(() => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
-            new(own.Id, own.Incarnation, "Terminal", owner.Device.Id, "Host", null, RestoredFrom: own.Id), ct)));
-        Assert.Equal(400, await RefusalAsync(() => store.Sessions.ShareAsync(own.Id, owner.User.Id, owner.Device.Id, new(own.Incarnation, own.Revision, [owner.User.Id]), ct)));
-        Assert.Equal(400, await RefusalAsync(() => store.Sessions.LeaveAsync(own.Id, owner.User.Id, new(own.Incarnation, own.Revision), ct)));
-        Assert.Equal(409, await RefusalAsync(() => store.Sessions.ShareAsync(shared.Id, owner.User.Id, owner.Device.Id, new(shared.Incarnation, shared.Revision, [friend.User.Id]), ct)));
-        Assert.Equal(409, await RefusalAsync(() => store.Sessions.LeaveAsync(shared.Id, friend.User.Id, new(shared.Incarnation, shared.Revision), ct)));
+        await store.RefusedAsync(400, () => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
+            new(own.Id, own.Incarnation, "Terminal", owner.Device.Id, "Host", null, RestoredFrom: own.Id), ct));
+        await store.RefusedAsync(400, () => store.Sessions.ShareAsync(own.Id, owner.User.Id, owner.Device.Id, new(own.Incarnation, own.Revision, [owner.User.Id]), ct));
+        await store.RefusedAsync(400, () => store.Sessions.LeaveAsync(own.Id, owner.User.Id, new(own.Incarnation, own.Revision), ct));
+        await store.RefusedAsync(409, () => store.Sessions.ShareAsync(shared.Id, owner.User.Id, owner.Device.Id, new(shared.Incarnation, shared.Revision, [friend.User.Id]), ct));
+        await store.RefusedAsync(409, () => store.Sessions.LeaveAsync(shared.Id, friend.User.Id, new(shared.Incarnation, shared.Revision), ct));
         Assert.Empty(await store.Db.SessionMembers.AsNoTracking().ToListAsync(ct));
         Assert.Equal([own.Id, shared.Id], (await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, ct)).Select(x => x.Id).Order());
         Assert.Equal([shared.Id], (await store.Sessions.ListAsync(friend.User.Id, friend.Device.Id, ct)).Select(x => x.Id));
@@ -254,7 +236,7 @@ public sealed class SharingTests(PostgresFixture postgres)
     {
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", TestContext.Current.CancellationToken); await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", TestContext.Current.CancellationToken);
+        await store.BefriendAsync(owner, friend);
         var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
         await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", null), TestContext.Current.CancellationToken);
         var shared = await store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, 1, [friend.User.Id]), TestContext.Current.CancellationToken);
@@ -279,8 +261,7 @@ public sealed class SharingTests(PostgresFixture postgres)
         var list = DeviceFixture.ListBody(owner.User.Id, 2, [(owner.Device.Id, owner.Device.Id), (second.DeviceId, owner.Device.Id)], owner.Device.Id, now);
         await store.Devices.ApproveLinkAsync(owner.User.Id, owner.Approved, new(init.GetProperty("requestId").GetGuid(), Convert.ToBase64String(cert),
             owner.Fixture.SignedCertificate(cert), Convert.ToBase64String(list), owner.Fixture.SignedList(list), DeviceFixture.LinkProof), TestContext.Current.CancellationToken);
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", TestContext.Current.CancellationToken);
-        await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", TestContext.Current.CancellationToken);
+        await store.BefriendAsync(owner, friend);
         var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7(); var project = Guid.CreateVersion7();
         await store.Projects.CreateAsync(owner.User.Id, new(project, "Project"), TestContext.Current.CancellationToken);
         var history = await store.KeyProjectAsync(project);
@@ -307,7 +288,7 @@ public sealed class SharingTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task OnlyANewerProjectChoiceThatTheSendingDeviceSignedMovesATerminal()
+    public async Task OnlyANewerProjectChoiceThatTheSendingDeviceSignedMovesASession()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
@@ -320,7 +301,7 @@ public sealed class SharingTests(PostgresFixture postgres)
             store.Sessions.AttachAsync(id, owner.User.Id, owner.Approved, new(incarnation, target, choice), ct);
         var stranger = new DeviceFixture(owner.User.Id, owner.Device.Id);
         var forged = new SessionService.ProjectChoiceWrite(owner.Device.Id, 5,
-            Convert.ToBase64String(stranger.Sign(Proofs.TerminalProject(owner.User.Id, id, incarnation, project, history, 5, owner.Device.Id))), history);
+            Convert.ToBase64String(stranger.Sign(Proofs.SessionProject(owner.User.Id, id, incarnation, project, history, 5, owner.Device.Id))), history);
         Assert.Equal(403, (await Assert.ThrowsAsync<ApiException>(() => Attach(project, forged))).Status);
         Assert.Equal(403, (await Assert.ThrowsAsync<ApiException>(() => Attach(project, owner.ProjectChoice(id, incarnation, Guid.CreateVersion7(), 5, history)))).Status);
         Assert.Equal(403, (await Assert.ThrowsAsync<ApiException>(() => Attach(project, owner.ProjectChoice(id, incarnation, project, 5, history) with { DeviceId = "other" }))).Status);
@@ -346,7 +327,7 @@ public sealed class SharingTests(PostgresFixture postgres)
         var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend"); var stranger = await store.UserAsync("stranger");
         var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
         await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", null), ct);
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct); await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, friend);
         var revision = (await store.Db.Sessions.AsNoTracking().SingleAsync(x => x.Id == id, ct)).AuthorizationRevision;
         await store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, revision, [friend.User.Id]), ct);
         await store.Friends.MutateAsync(stranger.User.Id, "owner", "send", ct);
@@ -463,7 +444,7 @@ public sealed class SharingTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var prober = await store.UserAsync("prober"); await store.UserAsync("stranger");
-        var socket = new EventSocket();
+        var socket = new CapturingSocket();
         await using var events = new Kodosi.TerminalConnections.DeviceConnection(socket, prober.User.Id, prober.Device.Id, store.Connections.Relays, TimeProvider.System);
         store.Connections.Register(events);
         await store.Friends.MutateAsync(prober.User.Id, "stranger", "unblock", ct);
@@ -489,7 +470,7 @@ public sealed class SharingTests(PostgresFixture postgres)
             Assert.Empty(await store.Sessions.ListAsync(friend.User.Id, friend.Device.Id, ct));
         }
 
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct); await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, friend);
         var shareHolds = new PauseAfter("FOR SHARE");
         await using (var sharing = store.Fork(shareHolds))
         await using (var removing = store.Fork())
@@ -504,7 +485,7 @@ public sealed class SharingTests(PostgresFixture postgres)
         await AssertNoAccessAsync();
 
         store.Db.ChangeTracker.Clear();
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct); await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, friend);
         var removeHolds = new PauseAfter("FOR UPDATE");
         await using (var sharing = store.Fork())
         await using (var removing = store.Fork(removeHolds))
@@ -526,18 +507,18 @@ public sealed class SharingTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", ct); await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", ct);
+        await store.BefriendAsync(owner, friend);
         var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
         await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", null), ct);
         await store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, 1, [friend.User.Id]), ct);
-        var viewerSocket = new EventSocket();
-        await using var host = new Kodosi.TerminalConnections.DeviceConnection(new EventSocket(), owner.User.Id, owner.Device.Id, store.Connections.Relays, TimeProvider.System, true);
+        var viewerSocket = new CapturingSocket();
+        await using var host = new Kodosi.TerminalConnections.DeviceConnection(new CapturingSocket(), owner.User.Id, owner.Device.Id, store.Connections.Relays, TimeProvider.System, true);
         await using var viewer = new Kodosi.TerminalConnections.DeviceConnection(viewerSocket, friend.User.Id, friend.Device.Id, store.Connections.Relays, TimeProvider.System);
         store.Connections.Register(host); store.Connections.Register(viewer);
-        var terminal = await store.Db.Sessions.AsNoTracking().SingleAsync(x => x.Id == id, ct);
-        store.Connections.Host(host, terminal);
+        var session = await store.Db.Sessions.AsNoTracking().SingleAsync(x => x.Id == id, ct);
+        store.Connections.Host(host, session);
         var view = Guid.CreateVersion7();
-        store.Connections.Open(viewer, view, terminal);
+        store.Connections.Open(viewer, view, session);
 
         await store.Friends.MutateAsync(friend.User.Id, "owner", "remove", ct);
         JsonElement closed;
@@ -551,7 +532,7 @@ public sealed class SharingTests(PostgresFixture postgres)
     {
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner"); var friend = await store.UserAsync("friend");
-        await store.Friends.MutateAsync(owner.User.Id, "friend", "send", TestContext.Current.CancellationToken); await store.Friends.MutateAsync(friend.User.Id, "owner", "accept", TestContext.Current.CancellationToken);
+        await store.BefriendAsync(owner, friend);
         var id = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
         await store.Sessions.CreateAsync(owner.User.Id, owner.Approved, new(id, incarnation, "Terminal", owner.Device.Id, "Host", null), TestContext.Current.CancellationToken);
         await store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, 1, [friend.User.Id]), TestContext.Current.CancellationToken);

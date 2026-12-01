@@ -153,8 +153,10 @@ dispositivo attivo. Non vede come si riattivano i tuoi computer: i loro indirizz
 impostazioni di riattivazione viaggiano solo tra i tuoi dispositivi, crittografati end-to-end.
 
 Le tue note sono archiviate come i contenuti dei progetti: i tuoi dispositivi le cifrano e le
-firmano, e il backend conserva solo il testo cifrato. Eliminando il tuo account vengono eliminate
-anche loro.
+firmano, e il backend conserva solo il testo cifrato. Può comunque capire quali settimane hanno note,
+quanto contiene ogni settimana o pagina e quando cambia, ma non cosa dicono. Eliminando il tuo account
+vengono eliminate anche loro. Se avvii una nuova identità, il backend le elimina a sua volta, e ogni
+dispositivo che approvi di nuovo riporta le note che ha conservato.
 
 Le notifiche push mobili transitano tramite APNs di Apple o FCM di Google. Questi provider vedono
 gli ID delle sessioni in attesa, completate o non riuscite insieme al tipo di agente e allo stato,

@@ -33,7 +33,7 @@ impl Runtime {
     }
 
     #[cfg(not(feature = "host"))]
-    #[expect(clippy::unused_self, reason = "a viewer hosts no terminals")]
+    #[expect(clippy::unused_self, reason = "a viewer hosts no sessions")]
     pub(super) const fn session_folders(&self) -> Vec<SessionFolder> {
         Vec::new()
     }
@@ -83,7 +83,7 @@ impl Runtime {
                     .ask_computer(&device, request)
                     .await
                     .map_err(Error::from);
-                Completion::TerminalFolders {
+                Completion::SessionFolders {
                     device,
                     asked: ids,
                     result,
@@ -110,7 +110,7 @@ impl Runtime {
             }
             Err(error) => {
                 ask.retry = Some(Instant::now() + RETRY);
-                tracing::debug!(%error, "another computer did not give the folders of its terminals");
+                tracing::debug!(%error, "another computer did not give the folders of its sessions");
             }
         }
         self.ask_folders();
