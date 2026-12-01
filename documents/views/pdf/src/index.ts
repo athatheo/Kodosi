@@ -43,6 +43,9 @@ const LOADING = {
   wasmUrl: new URL("wasm/", DATA).href,
   iccUrl: new URL("iccs/", DATA).href,
   enableHWA: true,
+  // The apps serve the views from their own schemes, from which pdf.js lets its worker fetch only
+  // when told to; otherwise it fetches through the page and leaves ICC colours unconverted.
+  useWorkerFetch: true,
 };
 
 interface Page {
