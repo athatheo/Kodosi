@@ -4549,14 +4549,6 @@
         <translation>新しいプロジェクト</translation>
     </message>
     <message>
-        <source>Approve this device to work together</source>
-        <translation>いっしょに作業するには、このデバイスを承認してください</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>サインインしていっしょに作業</translation>
-    </message>
-    <message>
         <source>%1 invited you</source>
         <translation>%1 さんから招待されました</translation>
     </message>

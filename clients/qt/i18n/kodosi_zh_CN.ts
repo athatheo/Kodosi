@@ -4549,14 +4549,6 @@
         <translation>新建项目</translation>
     </message>
     <message>
-        <source>Approve this device to work together</source>
-        <translation>批准此设备以开始协作</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>登录以协作</translation>
-    </message>
-    <message>
         <source>%1 invited you</source>
         <translation>%1 邀请了你</translation>
     </message>

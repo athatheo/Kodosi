@@ -4579,14 +4579,6 @@
         <translation>Νέο έργο</translation>
     </message>
     <message>
-        <source>Approve this device to work together</source>
-        <translation>Εγκρίνετε αυτή τη συσκευή για να συνεργαστείτε</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>Συνδεθείτε για να συνεργαστείτε</translation>
-    </message>
-    <message>
         <source>%1 invited you</source>
         <translation>Ο χρήστης %1 σας προσκάλεσε</translation>
     </message>

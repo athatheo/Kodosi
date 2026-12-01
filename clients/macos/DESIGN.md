@@ -139,7 +139,7 @@ icon without any outer glow. A pulsing copper dot marks unread updates out of vi
 ### Buttons and selection
 Buttons are flat rounded rectangles lit from the top left: copper for primary actions and subtle
 neutral fills for secondary ones. Icon-only buttons turn copper only when toggled on and show a
-tooltip after a brief hover delay.
+tooltip after a brief hover delay. The sidebar's New key shows its shortcut only under the pointer.
 
 Selected rows use a raised pill with a copper indicator bar. Segmented controls and tabs animate a
 sliding raised thumb inside a recessed track.
@@ -186,9 +186,9 @@ talking does, a stop key with a copper square in the place of the mic, and Send 
 whose ring fills during the pause that sends. Words that did not go out yet wait above it as your
 own message, faint where the recognizer may still change them.
 
-Dosi's avatar doubles the copper cursor into two eyes on a dark squircle, sitting directly at the
-bottom of the sidebar without a container box. Its face and a single monospace status line report
-activity; nothing pops up unprompted.
+Dosi's avatar is the Dosi icon come alive: its head, the wordmark's rounded o, in the dark with two
+copper eyes, sitting directly at the bottom of the sidebar without a container box. Its face and a
+single monospace status line report activity; nothing pops up unprompted.
 
 ## Motion
 
