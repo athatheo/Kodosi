@@ -53,6 +53,7 @@ Workspace::Workspace(CommandDispatcher& commands, SessionCatalogModel& sessions,
 {
     connect(&sessions, &SessionCatalogModel::visibleChanged, this, &Workspace::reportVisible);
     connect(&desktop, &DesktopStateModel::watchingChanged, this, &Workspace::reportVisible);
+    connect(&desktop, &DesktopStateModel::onScreenChanged, this, &Workspace::reportVisible);
 }
 
 bool Workspace::validName(const QString& name)
@@ -122,12 +123,13 @@ void Workspace::notifyBusy()
 
 void Workspace::reportVisible()
 {
-    const auto visible = std::pair { m_sessions.visible(), m_desktop.watching() };
+    const auto visible = std::tuple { m_sessions.visible(), m_desktop.watching(), m_desktop.onScreen() };
     if (!m_hostReady || m_reportedVisible == visible)
         return;
+    const auto& [sessionIds, watching, onScreen] = visible;
     if (sendUntracked(QStringLiteral("session.visible"),
-            { { QStringLiteral("sessionIds"), QJsonArray::fromStringList(visible.first) },
-                { QStringLiteral("watching"), visible.second } }))
+            { { QStringLiteral("sessionIds"), QJsonArray::fromStringList(sessionIds) },
+                { QStringLiteral("watching"), watching }, { QStringLiteral("onScreen"), onScreen } }))
         m_reportedVisible = visible;
 }
 

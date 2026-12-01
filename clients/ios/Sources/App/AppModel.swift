@@ -343,6 +343,7 @@ final class AppModel {
         reportPresence()
         reportedLifecycle = nil
         reportLifecycle()
+        sessions.reportVisible()
         refresh()
     }
 

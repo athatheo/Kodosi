@@ -1,29 +1,51 @@
-use std::collections::{BTreeSet, HashMap};
+use std::{
+    collections::{BTreeSet, HashMap},
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 use serde_json::Value;
-use tokio::time::{Duration, Instant};
+use tokio::{
+    sync::watch,
+    time::{Duration, Instant},
+};
 use uuid::Uuid;
 
 use super::{Completion, MAX_JOBS, MAX_SESSIONS, Runtime};
 use crate::{Command, Error, EventBody, Result, protocol::SessionDetail};
 
-/// Agents change what they say about their work as they go, so while one works, a device asks its
-/// computer again this often, and once more after it stops.
-const WHILE_WORKING: Duration = Duration::from_secs(30);
-/// Some programs never say that they work.
-const NOW_AND_THEN: Duration = Duration::from_mins(10);
+/// A computer holds a request until what its sessions show changes, so the next request waits this
+/// long, which joins a burst of changes into one answer.
+const GAP: Duration = Duration::from_secs(2);
+const FIRST_RETRY: Duration = Duration::from_secs(30);
+const LAST_RETRY: Duration = Duration::from_mins(5);
 
+/// What this device knows of what the sessions of the person's other computers show, and the
+/// version of what its own sessions show.
+pub(super) struct Details {
+    pub(super) watches: HashMap<String, DetailWatch>,
+    /// An app of this device was on the screen at the last look.
+    shown: bool,
+    version: watch::Sender<u64>,
+}
+
+impl Details {
+    pub(super) fn new(version: watch::Sender<u64>) -> Self {
+        Self {
+            watches: HashMap::new(),
+            shown: false,
+            version,
+        }
+    }
+}
+
+/// What this device knows of one of the person's other computers: the version of what that
+/// computer's sessions show, and when it may ask again.
 #[derive(Default)]
-pub(super) struct DetailAsk {
+pub(super) struct DetailWatch {
     pub(super) asking: bool,
-    pub(super) asked: BTreeSet<Uuid>,
-    pub(super) answered: Option<Instant>,
-    /// An agent worked when the computer was asked, or it did not answer, or there is news of its
-    /// sessions.
-    pub(super) soon: bool,
-    /// The computer did not answer, so it is asked again only when that is due, also about new
-    /// sessions.
-    pub(super) failed: bool,
+    pub(super) version: Option<u64>,
+    next: Option<Instant>,
+    failures: u32,
 }
 
 impl Runtime {
@@ -53,58 +75,111 @@ impl Runtime {
         Vec::new()
     }
 
-    pub(super) fn ask_details(&mut self) {
-        let Some(identity) = self.network.identity().filter(|identity| identity.enrolled) else {
-            return;
-        };
-        let mut computers = HashMap::<String, (BTreeSet<Uuid>, BTreeSet<Uuid>, bool)>::new();
-        for (id, entry) in &self.remotes {
-            let Some(host) = entry
-                .host_device_id
-                .clone()
-                .filter(|host| entry.is_owner && *host != identity.device_id)
-            else {
-                continue;
-            };
-            let (online, unstreamed, working) = computers.entry(host).or_default();
-            if self.host_online(*id) {
-                online.insert(*id);
-                if !self.streams(*id) {
-                    unstreamed.insert(*id);
-                    *working |= !self.holds_view(*id) && super::works(entry);
-                }
+    /// The version of what this computer's sessions show. The requests of other devices that
+    /// wait for a change hear of a new one.
+    pub(super) fn note_details(&self, details: &[SessionDetail]) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        details.hash(&mut hasher);
+        let version = hasher.finish();
+        self.details
+            .version
+            .send_if_modified(|current| std::mem::replace(current, version) != version);
+        version
+    }
+
+    /// While an app of this device is on the screen, it keeps one request open to each of the
+    /// person's other computers that has sessions of theirs that this device does not stream. A
+    /// streamed session tells its title by itself, and nobody looks at a list off the screen.
+    pub(super) fn watch_details(&mut self) {
+        let on_screen = self.on_screen();
+        if on_screen && !self.details.shown {
+            for watch in self.details.watches.values_mut() {
+                watch.next = None;
+                watch.failures = 0;
             }
         }
-        self.detail_asks
-            .retain(|device, ask| ask.asking || computers.contains_key(device));
+        self.details.shown = on_screen;
+        if !on_screen {
+            return;
+        }
+        let Some(computers) = self.detailed_computers() else {
+            return;
+        };
+        self.details
+            .watches
+            .retain(|device, watch| watch.asking || computers.contains(device));
+        self.ask_details(computers, true);
+    }
+
+    /// The CLI and Dosi read the list while no app is on the screen, so a list from them asks
+    /// each computer once.
+    pub(super) fn refresh_details(&mut self) {
+        if !self.on_screen()
+            && let Some(computers) = self.detailed_computers()
+        {
+            self.ask_details(computers, false);
+        }
+    }
+
+    /// A request that waits for room among the jobs goes out when a job ends, not at a past time.
+    pub(super) fn details_due(&self) -> Option<Instant> {
+        let now = Instant::now();
+        self.details
+            .shown
+            .then(|| {
+                self.details
+                    .watches
+                    .values()
+                    .filter(|watch| !watch.asking)
+                    .filter_map(|watch| watch.next)
+                    .filter(|next| *next > now)
+                    .min()
+            })
+            .flatten()
+    }
+
+    fn on_screen(&self) -> bool {
+        !self.network.inner.link.in_background()
+            && self
+                .visible
+                .values()
+                .any(|shown| shown.on_screen && !shown.lifetime.is_cancelled())
+    }
+
+    fn detailed_computers(&self) -> Option<BTreeSet<String>> {
+        let identity = self
+            .network
+            .identity()
+            .filter(|identity| identity.enrolled)?;
+        Some(
+            self.remotes
+                .iter()
+                .filter(|(id, entry)| {
+                    entry.is_owner && self.host_online(**id) && !self.streams(**id)
+                })
+                .filter_map(|(_, entry)| entry.host_device_id.clone())
+                .filter(|host| *host != identity.device_id)
+                .collect(),
+        )
+    }
+
+    /// A held request names the version that this device has, and the computer answers when its
+    /// sessions show something else.
+    fn ask_details(&mut self, computers: BTreeSet<String>, hold: bool) {
         let now = Instant::now();
         let mut room = MAX_JOBS.saturating_sub(self.jobs.len());
-        for (device, (online, unstreamed, working)) in computers {
-            let ask = self.detail_asks.entry(device.clone()).or_default();
-            ask.asked.retain(|id| online.contains(id));
-            let due = ask.answered.is_some_and(|answered| {
-                now >= answered
-                    + if working || ask.soon {
-                        WHILE_WORKING
-                    } else {
-                        NOW_AND_THEN
-                    }
-            });
-            if room == 0
-                || ask.asking
-                || unstreamed.is_empty()
-                || (ask.failed || unstreamed.is_subset(&ask.asked)) && !due
-            {
+        for device in computers {
+            let watch = self.details.watches.entry(device.clone()).or_default();
+            if room == 0 || watch.asking || watch.next.is_some_and(|next| next > now) {
                 continue;
             }
             let Ok(request) = serde_json::to_value(Command::ListSessionDetails {
                 request_id: Uuid::now_v7().to_string(),
+                after: watch.version.filter(|_| hold),
             }) else {
                 continue;
             };
-            ask.asking = true;
-            ask.asked = online;
-            ask.soon = working;
+            watch.asking = true;
             room -= 1;
             let network = self.network.clone();
             self.spawn(async move {
@@ -117,46 +192,27 @@ impl Runtime {
         }
     }
 
-    /// The list came again, as when this device comes back to the network, and the sessions may
-    /// have changed meanwhile.
-    pub(super) fn ask_details_again(&mut self) {
-        for ask in self.detail_asks.values_mut() {
-            ask.soon = true;
-        }
-        self.ask_details();
-    }
-
-    /// The service tells of a session when its program starts, works, stops or ends, and what the
-    /// session shows changes with that. A view of the session tells this device by itself.
-    pub(super) fn ask_details_after_news(&mut self, id: Uuid) {
-        if !self.holds_view(id)
-            && let Some(ask) = self
-                .remotes
-                .get(&id)
-                .and_then(|entry| entry.host_device_id.as_ref())
-                .and_then(|host| self.detail_asks.get_mut(host))
-        {
-            ask.soon = true;
-        }
-        self.ask_details();
-    }
-
     pub(super) fn details_answered(&mut self, device: &str, result: Result<Value>) {
-        let Some(ask) = self.detail_asks.get_mut(device) else {
+        let Some(watch) = self.details.watches.get_mut(device) else {
             return;
         };
-        ask.asking = false;
-        ask.answered = Some(Instant::now());
-        let details = result.and_then(details_of);
-        ask.failed = details.is_err();
-        match details {
-            Ok(details) => self.learn_details(device, details),
+        watch.asking = false;
+        let now = Instant::now();
+        match result.and_then(details_of) {
+            Ok((version, details)) => {
+                watch.version = Some(version);
+                watch.failures = 0;
+                watch.next = Some(now + GAP);
+                if let Some(details) = details {
+                    self.learn_details(device, details);
+                }
+            }
             Err(error) => {
-                ask.soon = true;
+                watch.failures = watch.failures.saturating_add(1);
+                watch.next = Some(now + retry_after(watch.failures));
                 tracing::debug!(%error, "another computer did not tell about its sessions");
             }
         }
-        self.ask_details();
     }
 
     fn learn_details(&mut self, device: &str, details: Vec<SessionDetail>) {
@@ -217,13 +273,25 @@ impl Runtime {
     }
 }
 
-fn details_of(answer: Value) -> Result<Vec<SessionDetail>> {
+fn retry_after(failures: u32) -> Duration {
+    FIRST_RETRY
+        .saturating_mul(1_u32 << failures.saturating_sub(1).min(4))
+        .min(LAST_RETRY)
+}
+
+/// An answer without details says that they did not change since the version that the request
+/// named.
+fn details_of(answer: Value) -> Result<(u64, Option<Vec<SessionDetail>>)> {
     match EventBody::new(answer) {
         Ok(EventBody::SessionResult {
-            details: Some(details),
+            details_version: Some(version),
+            details,
             ..
-        }) if details.len() <= MAX_SESSIONS && details.iter().all(SessionDetail::is_valid) => {
-            Ok(details)
+        }) if details.as_ref().is_none_or(|details| {
+            details.len() <= MAX_SESSIONS && details.iter().all(SessionDetail::is_valid)
+        }) =>
+        {
+            Ok((version, details))
         }
         Ok(EventBody::SessionError { message, .. }) => Err(Error::Text(message)),
         _ => Err(Error::Text(crate::protocol::other_version())),

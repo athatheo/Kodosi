@@ -7,6 +7,9 @@ import KodosiTerminalSessions
 struct VisibleReport: Equatable {
     var sessionIds: [String]
     var watching: Bool
+    /// The window is on the screen, also behind another app, so its sidebar shows what the
+    /// sessions of other computers do.
+    var onScreen: Bool
 }
 
 extension AppDependencies {
@@ -313,11 +316,12 @@ extension AppDependencies {
     }
 
     func reportVisible() {
-        let report = VisibleReport(sessionIds: shownSessionIds, watching: isFront())
+        let report = VisibleReport(sessionIds: shownSessionIds, watching: isFront(), onScreen: windowShown())
         guard report != reportedVisible, commandSink.transport != nil else { return }
         reportedVisible = report
         commandSink.perform("session.visible", [
             "sessionIds": .array(report.sessionIds.map(JSONValue.string)), "watching": .bool(report.watching),
+            "onScreen": .bool(report.onScreen),
         ])
     }
 
