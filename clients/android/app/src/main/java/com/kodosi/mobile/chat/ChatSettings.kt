@@ -23,7 +23,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +62,7 @@ import com.kodosi.mobile.ui.Radius
 internal fun ChatSettingsSheet(chat: SessionChat, settings: List<ChatSetting>, dismiss: () -> Unit) {
     val colors = KodosiTheme.colors
     val finding = rememberTextFieldState()
-    LaunchedEffect(chat) { chat.askSettings() }
+    SideEffect(chat) { chat.askSettings() }
     val words = finding.text.toString().trim()
     val shown = if (words.isEmpty()) {
         settings
@@ -197,7 +197,7 @@ private fun SettingControl(setting: ChatSetting, set: (String) -> Unit) {
 
         ChatSettingKind.TEXT, ChatSettingKind.NUMBER -> {
             val draft = rememberTextFieldState(setting.value)
-            LaunchedEffect(setting.value) { draft.setTextAndPlaceCursorAtEnd(setting.value) }
+            SideEffect(setting.value) { draft.setTextAndPlaceCursorAtEnd(setting.value) }
             KodosiField(
                 draft,
                 lineLimits = TextFieldLineLimits.SingleLine,

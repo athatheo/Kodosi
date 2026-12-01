@@ -43,6 +43,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -172,13 +173,13 @@ fun BrowserScreen(
     LaunchedEffect(active, tabs.size, tabs.getOrNull(active)) {
         if (active >= 0) strip.keepInView(active)
     }
-    LaunchedEffect(tabs, feedTabs) {
+    SideEffect(tabs, feedTabs) {
         tabs.firstOrNull { it.active }?.url?.let(address::follow)
         feedTabs.firstOrNull { it.flag("active") && !it.flag("loading") }?.let {
             model.preferences.browsed(it.string("title").orEmpty(), it.string("address").orEmpty())
         }
     }
-    LaunchedEffect(dialog) { dialogText.setTextAndPlaceCursorAtEnd(dialog?.string("text").orEmpty()) }
+    SideEffect(dialog) { dialogText.setTextAndPlaceCursorAtEnd(dialog?.string("text").orEmpty()) }
     CopiesToClipboard(feed)
     LifecycleResumeEffect(feed) {
         feed.show(true)

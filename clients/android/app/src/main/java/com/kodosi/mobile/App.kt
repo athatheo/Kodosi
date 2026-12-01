@@ -42,6 +42,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -114,7 +115,7 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
     val locked by model.lock.locked.collectAsStateWithLifecycle()
     val home = rememberSaveableStateHolder()
     var previousUser by rememberSaveable { mutableStateOf(account.userId) }
-    LaunchedEffect(account.userId, account.authResolved) {
+    SideEffect(account.userId, account.authResolved) {
         if (account.authResolved && previousUser != account.userId) {
             previousUser?.let(home::removeState)
             previousUser = account.userId
@@ -243,7 +244,7 @@ private fun Home(model: AppModel) {
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         model.updatePush(force = true)
     }
-    LaunchedEffect(account.isReady) {
+    SideEffect(account.isReady) {
         if (account.isReady &&
             model.preferences.state.value.notifications && !model.preferences.notificationPermissionAsked &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -347,7 +348,7 @@ private fun Home(model: AppModel) {
         }
     }
     val invite by model.friendInvite.collectAsStateWithLifecycle()
-    LaunchedEffect(invite != null) {
+    SideEffect(invite != null) {
         if (invite != null) showFriends()
     }
     var addingFriend by rememberSaveable { mutableStateOf(false) }

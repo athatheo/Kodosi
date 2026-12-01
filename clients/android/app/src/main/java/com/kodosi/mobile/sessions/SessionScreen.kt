@@ -42,7 +42,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -172,7 +172,7 @@ fun SessionScreen(
             connection.show(false)
         }
     }
-    LaunchedEffect(session) { connection.refresh() }
+    SideEffect(session) { connection.refresh() }
     LifecycleResumeEffect(composing, view, chatShown) {
         connection.inputFocus(!composing && !chatShown)
         val terminal = view
