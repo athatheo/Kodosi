@@ -27,6 +27,8 @@ mod link;
 #[cfg(feature = "host")]
 mod mention;
 #[cfg(feature = "host")]
+mod pictures;
+#[cfg(feature = "host")]
 mod room;
 #[cfg(feature = "host")]
 mod state;
@@ -111,7 +113,24 @@ pub enum ChatFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         refusal: Option<crate::text::Text>,
     },
+    /// A part of the picture that the viewer that gets this frame asked for with
+    /// `ChatRequest::Picture`, from `offset` of its `total` bytes; `total` is 0 when the chat no
+    /// longer keeps the picture. The runtime of the viewer keeps the picture, so no app gets it.
+    #[serde(rename_all = "camelCase")]
+    Picture {
+        name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        small: bool,
+        offset: u64,
+        total: u64,
+        /// The part's bytes in base64.
+        data: String,
+    },
 }
+
+/// The longer side of the small copy of a picture, which a view shows in place of the picture
+/// until a person opens it.
+pub const SMALL_PICTURE_SIDE: u32 = 640;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -249,6 +268,14 @@ pub enum ChatBody {
     Tool {
         tool: Box<ChatTool>,
     },
+    /// Pictures that the agent made or showed for the people of the chat, such as one that it drew,
+    /// apart from those that it only looked at.
+    Pictures {
+        pictures: Vec<ChatPicture>,
+        /// What the agent said that they show, such as the prompt that it drew them from.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        text: String,
+    },
     Turn {
         end: TurnEnd,
         ms: u64,
@@ -299,6 +326,10 @@ pub struct ChatTool {
     pub detail: Option<ToolDetail>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ms: Option<u64>,
+    /// The pictures that the call gave the agent, such as a screenshot that it looked at, which a
+    /// view shows small once a person opens the call.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<ChatPicture>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -544,13 +575,19 @@ pub enum ChatGiven {
     Turn,
 }
 
-/// A picture that came with a person's message, saved on the session's computer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+/// A picture of the chat, which the session's computer keeps under a name from its content.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatPicture {
-    /// The name of its file there; empty for a picture that the agent's terminal took.
+    /// The name of its file there; empty for a picture whose bytes the chat never got, such as one
+    /// in a format that Kodosi does not read.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// Its upright size in pixels, so that a view keeps its room before it comes; 0 when unknown.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub width: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub height: u32,
 }
 
 /// A slash command of the agent, as its own menu lists it.
@@ -828,6 +865,15 @@ pub enum ChatRequest {
     Set {
         key: String,
         value: String,
+    },
+    /// Asks for the bytes of the chat's picture `name` from `offset`, or for its small copy. The
+    /// chat answers this viewer alone with a `ChatFrame::Picture`.
+    Picture {
+        name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        small: bool,
+        #[serde(default)]
+        offset: u64,
     },
 }
 

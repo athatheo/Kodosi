@@ -20,7 +20,7 @@ struct PeopleView: View {
         if !deps.account.isReady {
             SignInView(title: "Add the people you work with", message: "Friends can open the sessions you share, and you can open theirs.")
         } else {
-            ScrollView {
+            SteadyScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     PageHeader(title: "Friends", facts: facts) {
                         Button { deps.copyInvite() } label: {

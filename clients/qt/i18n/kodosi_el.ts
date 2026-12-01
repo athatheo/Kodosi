@@ -1051,6 +1051,42 @@
     </message>
 </context>
 <context>
+    <name>ChatPictureViewer</name>
+    <message>
+        <source>Copied</source>
+        <translation>Αντιγράφηκε</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Εικόνα</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <comment>the place of a picture among the chat&apos;s pictures</comment>
+        <translation>%1 από %2</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>Προηγούμενη εικόνα</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>Επόμενη εικόνα</translation>
+    </message>
+    <message>
+        <source>Copy picture</source>
+        <translation>Αντιγραφή εικόνας</translation>
+    </message>
+    <message>
+        <source>Save picture…</source>
+        <translation>Αποθήκευση εικόνας…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+</context>
+<context>
     <name>ChatPictures</name>
     <message>
         <source>Picture</source>

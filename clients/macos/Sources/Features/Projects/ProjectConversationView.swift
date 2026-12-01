@@ -83,7 +83,7 @@ struct ProjectConversationView: View {
     private func transcript(_ targets: [ProjectMention]) -> some View {
         let messages = messages
         return ScrollViewReader { proxy in
-            ScrollView {
+            SteadyScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if deps.projects.snapshots[projectId]?.hasOlder == true, let first = messages.first {
                         ProjectEarlierKey(loading: state.loading, identifier: "project.messages.earlier") {

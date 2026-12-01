@@ -226,6 +226,7 @@ impl Runtime {
             Command::DocumentSend { .. } => self.send_to_document(command)?,
             Command::DocumentClose { .. } => self.close_document(command)?,
             Command::ChatSend { .. } => self.send_to_chat(command)?,
+            Command::ChatPicture { .. } => self.fetch_picture(command)?,
             Command::NotesSend { frame, .. } => self.notes_send(frame),
             #[cfg(feature = "host")]
             Command::CanvasShow { .. }
@@ -2096,6 +2097,12 @@ impl Runtime {
                 Err(error) => self.error(&command, &error),
             },
             Completion::ChatMessage { command, .. } => self.error(&command, &Error::Stale),
+            Completion::ChatPicture { commands, file } if current => {
+                self.picture_answered(commands, &file);
+            }
+            Completion::ChatPicture { commands, .. } => {
+                self.picture_answered(commands, &Err(Error::Stale));
+            }
             Completion::Canvas { command, result } if current => match result {
                 Ok(answer) => {
                     #[cfg(feature = "host")]

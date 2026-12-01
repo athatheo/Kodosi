@@ -29,7 +29,7 @@ struct ChatCommandList: View {
         let picked = min(picked, commands.count - 1)
         let scrolls = Double(commands.count) > Self.visibleRows
         ScrollViewReader { proxy in
-            ScrollView {
+            SteadyScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
                         row(command, at: index, picked: index == picked).id(command.id)

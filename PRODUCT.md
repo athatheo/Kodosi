@@ -26,7 +26,10 @@ read without opening it; the mark shows on all your devices until you open it on
 Any session running a supported agent can also be viewed as a chat: your messages, the agent's
 replies and actions, the helpers working for it, and its prompts with clickable answer buttons.
 Pictures that you paste, drop or pick go with your message to the agents that take pictures, at
-the size that the agents read and without where a photo was taken.
+the size that the agents read and without where a photo was taken. The chat shows the pictures
+themselves: yours, those pasted into the agent's terminal, those that a tool gave the agent, inside
+that step, and those that the agent draws or that a tool addresses to you, on their own. Opening
+one shows it large in place, from where you move through the chat's pictures.
 You can switch freely between its terminal and its chat, and anything you do in one shows
 up in the other. The first time you start an agent that has a chat, Kodosi asks whether it opens
 in its terminal or in its chat, and offers to keep the answer for every agent. Typing `@` in a chat

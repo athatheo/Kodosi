@@ -16,6 +16,7 @@ Column {
 
     signal held()
     signal linkActivated(string link)
+    signal pictureOpened(string name)
 
     spacing: 4
 
@@ -332,6 +333,21 @@ Column {
                     onLinkActivated: link => root.linkActivated(link)
                 }
             }
+        }
+    }
+    // The pictures that the call gave the agent show only in the open step, so they come only then.
+    Loader {
+        x: 21
+        active: root.open && (root.step.pictures || []).length > 0
+        visible: active
+        sourceComponent: ChatPictures {
+            bottomPadding: 6
+            chat: root.chat
+            pictures: root.step.pictures
+            kind: "step"
+            room: root.width - 21
+            look: root.look
+            onOpened: name => root.pictureOpened(name)
         }
     }
 }

@@ -23,7 +23,7 @@ struct ProjectRepositoriesView: View {
     var body: some View {
         VStack(spacing: 0) {
             if repositories.isEmpty {
-                ScrollView {
+                SteadyScrollView {
                     VStack(spacing: 14) {
                         IconTile(symbol: .repository, tint: TileTint.purple, size: 52)
                         Text("Link a repository").appTextStyle(.title).foregroundStyle(theme.colors.ink)
@@ -34,7 +34,7 @@ struct ProjectRepositoriesView: View {
                 }
             } else {
                 HStack(spacing: 8) {
-                    ScrollView(.horizontal) {
+                    SteadyScrollView(.horizontal) {
                         HStack(spacing: 2) {
                             ForEach(repositories) { repository in repositoryChip(repository) }
                         }

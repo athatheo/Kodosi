@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +85,13 @@ fun SessionChatView(
         focus.clearFocus()
         keyboard?.hide()
     }
+    var viewing by remember(session.id) { mutableStateOf<String?>(null) }
+    val pictureSource = remember(chat) {
+        ChatPictureSource(chat) { picture ->
+            hideKeyboard()
+            viewing = picture.name
+        }
+    }
     val ask = view.asks.firstOrNull()?.id
     var seen by remember { mutableStateOf(ask) }
     LaunchedEffect(ask) {
@@ -137,7 +145,8 @@ fun SessionChatView(
     CompositionLocalProvider(
         LocalLinkOpener provides opener,
         LocalProseFolder provides view.facts.folder,
-        LocalProseShown provides shownFiles
+        LocalProseShown provides shownFiles,
+        LocalChatPictures provides pictureSource
     ) {
         Box(modifier.semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
@@ -183,6 +192,10 @@ fun SessionChatView(
                 ) { AgentSettingsSection(model, session) }
             }
         }
+    }
+    viewing?.let { start ->
+        val viewed = remember(view.items, view.queued) { viewedPictures(view.items, view.queued) }
+        key(start) { PictureViewer(chat, viewed, start) { viewing = null } }
     }
 }
 

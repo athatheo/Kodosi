@@ -9,7 +9,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -36,10 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
@@ -49,7 +46,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -259,26 +255,6 @@ private fun DraftThumbnail(picture: DraftPicture, index: Int, remove: () -> Unit
                 contentAlignment = Alignment.Center
             ) {
                 AppIcon(AppSymbol.CLOSE, Modifier.size(10.dp), tint = colors.ink)
-            }
-        }
-    }
-}
-
-private val PictureTile = 24.dp
-
-/** A small tile for each picture of a message, in a bubble of [fill]. */
-@Composable
-internal fun PictureTiles(pictures: List<ChatPicture>, fill: Color) {
-    val colors = KodosiTheme.colors
-    val words = stringResource(R.string.chat_picture)
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(pictures.size) {
-            Box(
-                Modifier.size(PictureTile).background(lerp(fill, colors.ink, 0.08f), RoundedCornerShape(Radius.xs))
-                    .clearAndSetSemantics { contentDescription = words },
-                contentAlignment = Alignment.Center
-            ) {
-                AppIcon(AppSymbol.PICTURE, Modifier.size(13.dp), tint = colors.inkMuted)
             }
         }
     }

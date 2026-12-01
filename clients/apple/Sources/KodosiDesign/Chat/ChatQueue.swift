@@ -34,7 +34,12 @@ struct ChatQueuedRow: View {
                                 .messageTextSelection()
                         }
                         if !queued.said.pictures.isEmpty {
-                            ChatPictureTiles(count: queued.said.pictures.count, size: 20)
+                            HStack(spacing: 4) {
+                                ForEach(Array(queued.said.pictures.enumerated()), id: \.offset) { _, picture in
+                                    ChatPictureThumb(picture: picture, size: CGSize(width: 24, height: 24), radius: Radius.xs).fixedSize()
+                                }
+                            }
+                            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                         }
                     }
                 }

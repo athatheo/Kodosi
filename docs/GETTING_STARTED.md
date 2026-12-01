@@ -196,6 +196,10 @@ go. The copy button under the answer that ends a turn copies that answer as writ
 computer, pointing at a message of yours shows the same button beside it. On a phone or tablet,
 touch and hold any message, also one that still waits for the agent, to copy it.
 
+The chat shows the pictures themselves: yours, those pasted into the agent's terminal, those that a
+tool gave the agent, inside that step, and those that the agent draws, on their own. Click or tap a
+picture to see it large; the arrow keys or a swipe move through the chat's pictures.
+
 In chat, type `@` to mention another of your running agents so the two can talk: Kodosi tells the
 chat's agent who that agent is and how to message it. To hand an agent's work to the chat's agent,
 drag that agent's session onto the chat and choose **Hand off**, or touch and hold the agent in the

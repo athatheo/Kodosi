@@ -190,7 +190,7 @@ private struct ChatQuestions: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 header
-                ScrollView { VStack(alignment: .leading, spacing: 14) { list } }
+                SteadyScrollView { VStack(alignment: .leading, spacing: 14) { list } }
                     .frame(maxHeight: 260).fixedSize(horizontal: false, vertical: true)
                 sendKey
             }
@@ -342,7 +342,7 @@ private struct ChatPlan: View {
                 }
             }
             if !text.isEmpty, most > 0 {
-                ScrollView {
+                SteadyScrollView {
                     AgentProse(text: text, live: false).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                 }
                 .frame(maxHeight: most).fixedSize(horizontal: false, vertical: true)

@@ -218,6 +218,11 @@ y, en un ordenador, el mismo botón aparece junto a un mensaje tuyo cuando pasas
 En un teléfono o una tableta, mantén pulsado cualquier mensaje, también uno que aún espera al
 agente, para copiarlo.
 
+El chat muestra las propias imágenes: las tuyas, las que se pegaron en el terminal del agente, las
+que una herramienta le dio al agente, dentro de ese paso, y las que dibuja el agente, por separado.
+Haz clic o toca una imagen para verla en grande; con las flechas o deslizando recorres las imágenes
+del chat.
+
 En el chat, escribe `@` para mencionar a otro de tus agentes en marcha y que los dos puedan hablar:
 Kodosi le dice al agente del chat quién es y cómo enviarle mensajes. Para traspasar el trabajo de un
 agente al agente del chat, arrastra la sesión de ese agente sobre el chat y elige **Traspasar** o,

@@ -641,6 +641,7 @@
     <string name="chat_reads_after_turn">%1$s liest das, wenn es mit seiner Antwort fertig ist.</string>
     <string name="chat_add_picture">Bild hinzufügen</string>
     <string name="chat_picture">Bild</string>
+    <string name="chat_picture_of">%1$d von %2$d</string>
     <string name="picture_unreadable">Kodosi kann dieses Bild nicht lesen.</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="one">Eine Nachricht nimmt bis zu %1$d Bild mit zusammen %2$d MB.</item>

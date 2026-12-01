@@ -16,12 +16,13 @@ use super::{
         Agent, Places, Stop, answer, is_command, list, person, pictured, plan_command, remember,
         show_state, stop_open, text, words,
     },
-    diff,
-    mention::picture,
+    diff, pictures,
     state::{Chat, ends_of, start_of},
 };
 
 pub(crate) const EXTENSION: &str = include_str!("../../links/copilot.mjs");
+/// Copilot's tool that draws a picture for the person.
+const DRAWS: &str = "image_generation";
 const MOST_HELPERS: usize = 256;
 const MOST_SAID: usize = 400;
 const MOST_FIELDS: usize = 8;
@@ -404,7 +405,11 @@ impl Copilot {
         let said = text(data, "content");
         let pictures = list(data, "attachments")
             .filter(|attached| is_picture(attached))
-            .map(|attached| picture(text(attached, "path")))
+            .map(|attached| {
+                pictures::of(attached)
+                    .filter(|got| !got.name.is_empty())
+                    .unwrap_or_else(|| pictures::named(text(attached, "path")))
+            })
             .collect::<Vec<_>>();
         if said.is_empty() && pictures.is_empty() {
             return;
@@ -473,6 +478,20 @@ impl Copilot {
             .iter()
             .find(|each| each.id == item)
             .map(|each| each.at);
+        let drew = chat.tool(&item).is_some_and(|tool| tool.name == DRAWS);
+        let (for_person, looked_at): (Vec<_>, Vec<_>) = list(data, "pictures")
+            .map(|got| {
+                let picture = pictures::of(got).unwrap_or_default();
+                (
+                    drew || got.get("shown").and_then(Value::as_bool) == Some(true),
+                    picture,
+                )
+            })
+            .partition(|(for_person, _)| *for_person);
+        let prompt = chat
+            .tool(&item)
+            .filter(|_| drew)
+            .map_or_else(String::new, |tool| tool.target.clone());
         chat.change_tool(&item, |tool| {
             tool.ms = began.map(|began| at.saturating_sub(began)).or(tool.ms);
             if tool.state != ToolState::Denied {
@@ -491,7 +510,17 @@ impl Copilot {
                 }
                 _ => {}
             }
+            tool.pictures = looked_at.into_iter().map(|(_, picture)| picture).collect();
         });
+        if !for_person.is_empty() {
+            chat.push(
+                at,
+                ChatBody::Pictures {
+                    pictures: for_person.into_iter().map(|(_, picture)| picture).collect(),
+                    text: prompt,
+                },
+            );
+        }
         // Close any prompt still open for this call (it was answered in the terminal).
         let ended = self
             .asked
@@ -1282,6 +1311,11 @@ fn described(data: &Value, places: &Places) -> ChatTool {
             text(arguments, "description").to_owned(),
             None,
         ),
+        DRAWS => (
+            ToolKind::Other,
+            words(arguments, "prompt").unwrap_or_else(|| text(data, "toolTitle").to_owned()),
+            None,
+        ),
         _ => (ToolKind::Other, text(data, "toolTitle").to_owned(), None),
     };
     ChatTool {
@@ -1291,6 +1325,7 @@ fn described(data: &Value, places: &Places) -> ChatTool {
         target: start_of(&target, MOST_TARGET).to_owned(),
         detail,
         ms: None,
+        pictures: Vec::new(),
     }
 }
 
@@ -1483,13 +1518,14 @@ fn patched(patch: &str, places: &Places) -> String {
         .join(", ")
 }
 
-/// A file of the message that Copilot shows its model as a picture.
+/// A file or bytes of the message that Copilot shows its model as a picture.
 fn is_picture(attached: &Value) -> bool {
     let path = text(attached, "path").to_ascii_lowercase();
-    text(attached, "type") == "file"
-        && [".png", ".jpg", ".jpeg", ".gif", ".webp"]
-            .iter()
-            .any(|kind| path.ends_with(kind))
+    attached.get(pictures::KEY).is_some()
+        || text(attached, "type") == "file"
+            && [".png", ".jpg", ".jpeg", ".gif", ".webp"]
+                .iter()
+                .any(|kind| path.ends_with(kind))
 }
 
 fn change(given: &str, path: &str) -> Option<ToolDetail> {

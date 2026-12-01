@@ -176,7 +176,7 @@ public struct CanvasBrowserView: View {
             }
             HStack(spacing: 4) {
                 ScrollViewReader { reader in
-                    ScrollView(.horizontal) {
+                    SteadyScrollView(.horizontal) {
                         tabKeys(tabs)
                     }
                     .scrollIndicators(.never)

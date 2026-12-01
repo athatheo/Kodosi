@@ -214,7 +214,7 @@ private fun StepState(state: ChatToolState) {
     }
 }
 
-private fun shows(tool: ChatTool): Boolean = when (val detail = tool.detail) {
+private fun shows(tool: ChatTool): Boolean = tool.pictures.isNotEmpty() || when (val detail = tool.detail) {
     is ChatToolDetail.Command -> detail.output.isNotEmpty() || detail.background || detail.command != tool.target
     is ChatToolDetail.Change, is ChatToolDetail.Plan, is ChatToolDetail.Agent -> true
     is ChatToolDetail.Output -> detail.text.isNotEmpty()
@@ -317,6 +317,7 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
 
             null -> Unit
         }
+        if (tool.pictures.isNotEmpty()) StepPictures(tool.pictures)
     }
 }
 
