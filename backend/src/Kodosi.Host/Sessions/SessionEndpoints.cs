@@ -32,6 +32,16 @@ internal static class SessionEndpoints
             await sessions.HideAsync(id, caller.User.Id, body, ct);
             return Results.NoContent();
         });
+        group.MapPut("/{id:guid}/unread", async (Guid id, DeviceCaller caller, SessionService sessions, CancellationToken ct) =>
+        {
+            await sessions.MarkUnreadAsync(id, caller.User.Id, true, ct);
+            return Results.NoContent();
+        });
+        group.MapDelete("/{id:guid}/unread", async (Guid id, DeviceCaller caller, SessionService sessions, CancellationToken ct) =>
+        {
+            await sessions.MarkUnreadAsync(id, caller.User.Id, false, ct);
+            return Results.NoContent();
+        });
         group.MapPut("/{id:guid}/close-request", async (Guid id, SessionService.RequestClose body, DeviceCaller caller, SessionService sessions,
             CancellationToken ct) =>
         {

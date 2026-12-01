@@ -19,3 +19,5 @@ elevation, shapes, components, and interaction rules.
   active.
 - On Linux, the window manager draws native window decorations. On Windows, Kodosi renders a
   custom title bar and window controls.
+- A dragged item carries no lifted chip, so a session dragged within its list in the sidebar stays
+  faintly visible in the slot where it would land.

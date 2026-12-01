@@ -796,6 +796,13 @@ impl BackendClient {
                 events.push(self.session_event().await?);
                 events.push(session_result(operation, &args));
             }
+            "session.unread" => {
+                let id = wire::id(&args, "sessionId")?;
+                self.mark(Marked::Session(id), args["unread"] == true)
+                    .await?;
+                events.push(self.session_event().await?);
+                events.push(session_result(operation, &args));
+            }
             "session.hide" => {
                 let credentials = self.credentials()?;
                 let current = self.current_session(&credentials, &args).await?;
@@ -889,6 +896,7 @@ impl BackendClient {
             "project.create"
             | "project.rename"
             | "project.delete"
+            | "project.unread"
             | "project.invite"
             | "project.invitation.accept"
             | "project.invitation.reject"
@@ -961,6 +969,22 @@ impl BackendClient {
             return Err(Error::Stale);
         }
         Ok(current)
+    }
+
+    /// The server then tells all devices of the person.
+    pub(crate) async fn mark(&self, marked: Marked, unread: bool) -> Result<()> {
+        let credentials = self.credentials()?;
+        let path = match marked {
+            Marked::Session(id) => format!("api/sessions/{id}/unread"),
+            Marked::Project(id) => format!("api/projects/{id}/unread"),
+        };
+        let method = if unread { Method::PUT } else { Method::DELETE };
+        let _response: Value = self
+            .inner
+            .http
+            .device(method, &path, &credentials, None)
+            .await?;
+        Ok(())
     }
 
     /// The sessions of this account as the server lists them now, without changing what this
@@ -1103,6 +1127,9 @@ impl BackendClient {
                         Some(json!({"name":wire::text(args,"name")?})),
                     ),
                     "project.delete" => (Method::DELETE, format!("api/projects/{id}"), None),
+                    "project.unread" => {
+                        return self.mark(Marked::Project(id), args["unread"] == true).await;
+                    }
                     "project.invite" => {
                         let user = wire::text(args, "userId")?;
                         let keys = self
@@ -1612,6 +1639,13 @@ fn sign_in_language(args: &Value) -> crate::text::Language {
     args.get("language")
         .and_then(Value::as_str)
         .map_or_default(crate::text::Language::of)
+}
+
+/// What a person marked unread on all of their devices.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Marked {
+    Session(Uuid),
+    Project(Uuid),
 }
 
 fn session_result(operation: &str, args: &Value) -> Value {

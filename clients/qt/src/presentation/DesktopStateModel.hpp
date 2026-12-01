@@ -58,6 +58,7 @@ public:
     QStringList stagedSessionIds() const { return m_staged; }
     QStringList pinnedSessionIds() const { return m_pins; }
     Q_INVOKABLE void togglePin(const QString& id);
+    Q_INVOKABLE void arrangePins(const QStringList& ids);
     Q_INVOKABLE bool moveStaged(const QString& id, const QString& target);
     QString canvasSessionId() const { return m_canvas; }
     bool canvasWide() const { return m_canvasWide; }

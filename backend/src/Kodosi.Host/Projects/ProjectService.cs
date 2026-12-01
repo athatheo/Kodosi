@@ -49,7 +49,9 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
     {
         var joined = ProjectMembership.ProjectsOf(db, userId);
         var listed = await db.Projects.AsNoTracking().Where(x => joined.Contains(x.Id) && !x.Dosi && !x.Notes)
-            .OrderBy(x => x.Name).ThenBy(x => x.Id).Take(Limits.MaxVisibleProjects + 1).Select(x => new { x.Id, x.Name, x.OwnerUserId }).ToListAsync(ct);
+            .OrderBy(x => x.Name).ThenBy(x => x.Id).Take(Limits.MaxVisibleProjects + 1)
+            .Select(x => new { x.Id, x.Name, x.OwnerUserId, MarkedUnread = db.UnreadConversations.Any(u => u.ProjectId == x.Id && u.UserId == userId) })
+            .ToListAsync(ct);
         var hidden = await db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId && (x.Dosi || x.Notes))
             .Select(x => new { x.Id, x.Dosi, x.Notes }).ToListAsync(ct);
         var invitations = await (from i in db.ProjectInvitations.AsNoTracking()
@@ -225,6 +227,7 @@ public sealed partial class ProjectService(KodosiDbContext db, ConnectionDirecto
         await db.ProjectMembers.Where(x => x.ProjectId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.ProjectInvitations.Where(x => x.ProjectId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.ClearedConversations.Where(x => x.ProjectId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.UnreadConversations.Where(x => x.ProjectId == id && x.UserId == userId).ExecuteDeleteAsync(ct);
         foreach (var session in sessions)
         {
             if (session.OwnerUserId == userId) SessionService.LeaveProject(session);
@@ -282,6 +285,16 @@ internal static class ProjectEndpoints
             CancellationToken ct) =>
         {
             await projects.ClearConversationAsync(id, caller.User.Id, body.Position, ct);
+            return Results.NoContent();
+        });
+        group.MapPut("/{id:guid}/unread", async (Guid id, DeviceCaller caller, ProjectService projects, CancellationToken ct) =>
+        {
+            await projects.MarkUnreadAsync(id, caller.User.Id, true, ct);
+            return Results.NoContent();
+        });
+        group.MapDelete("/{id:guid}/unread", async (Guid id, DeviceCaller caller, ProjectService projects, CancellationToken ct) =>
+        {
+            await projects.MarkUnreadAsync(id, caller.User.Id, false, ct);
             return Results.NoContent();
         });
         group.MapGet("/", async (DeviceCaller caller, ProjectService projects, CancellationToken ct) =>

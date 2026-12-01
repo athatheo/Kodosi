@@ -25,7 +25,7 @@ pub(crate) use backend_client::BackendClient;
 pub(crate) use backend_client::device_label;
 pub(crate) use backend_client::host_label;
 pub(crate) use backend_client::{
-    DELETION_LIFE, NoteWrite, NotesPage, ProjectMember, SIGN_IN_LIFE, SignIn, shareable,
+    DELETION_LIFE, Marked, NoteWrite, NotesPage, ProjectMember, SIGN_IN_LIFE, SignIn, shareable,
 };
 #[cfg(feature = "host")]
 pub(crate) use terminal_connections::Answering;
@@ -343,6 +343,7 @@ pub(crate) struct RemoteSession {
     pub status: Option<TerminalStatus>,
     pub hidden: bool,
     pub restored_from: Option<Uuid>,
+    pub marked_unread: bool,
 }
 
 /// Metadata visible to the relay server; must never contain terminal or program text.

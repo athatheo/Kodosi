@@ -400,6 +400,8 @@
     <string name="close_session_message">Dies beendet die Session und ihre Programme für alle.</string>
     <string name="hide_session">Bis zur nächsten Verbindung ausblenden</string>
     <string name="leave_session">Session verlassen</string>
+    <string name="mark_unread">Als ungelesen markieren</string>
+    <string name="mark_read">Als gelesen markieren</string>
     <string name="paste">Einfügen</string>
     <string name="select_text">Text auswählen</string>
     <string name="read_aloud">Vorlesen</string>

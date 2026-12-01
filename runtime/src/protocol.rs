@@ -37,7 +37,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 125;
+pub const VERSION: u32 = 126;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 /// The words that name a window for `kodosi show window`, at most.
@@ -286,8 +286,8 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
-    #[serde(rename = "session.folders")]
-    ListSessionFolders {
+    #[serde(rename = "session.details")]
+    ListSessionDetails {
         #[serde(rename = "requestId")]
         request_id: String,
     },
@@ -556,6 +556,23 @@ pub enum Command {
         session_id: String,
         face: crate::terminal::TerminalFace,
     },
+    /// The person put these sessions, which share a list in this device's sidebar, in this order.
+    #[serde(rename = "session.arrange")]
+    ArrangeSessions {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionIds")]
+        session_ids: Vec<String>,
+    },
+    /// The person marks a session unread, or read, on all of their devices.
+    #[serde(rename = "session.unread")]
+    MarkSession {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        unread: bool,
+    },
     #[serde(rename = "session.attachProject")]
     AttachSession {
         #[serde(rename = "requestId")]
@@ -770,6 +787,9 @@ pub enum Command {
         #[serde(rename = "projectId")]
         project_id: String,
     },
+    /// The person read the chat up to `position`. An app sends it when a look at the chat
+    /// starts, with `looking`, which also takes back the person's unread mark, and for each new
+    /// message while the look goes on.
     #[serde(rename = "project.seen")]
     SeeProject {
         #[serde(rename = "requestId")]
@@ -777,6 +797,16 @@ pub enum Command {
         #[serde(rename = "projectId")]
         project_id: String,
         position: u64,
+        looking: bool,
+    },
+    /// The person marks a project's chat unread, or read, on all of their devices.
+    #[serde(rename = "project.unread")]
+    MarkProject {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "projectId")]
+        project_id: String,
+        unread: bool,
     },
     #[serde(rename = "project.invite")]
     InviteProject {
@@ -1126,6 +1156,8 @@ pub struct ResizeIdentity {
 )]
 pub struct SessionEntry {
     pub attention: bool,
+    /// The person marked the session unread: an app shows it as unseen, and it never notifies.
+    pub unread: bool,
     pub connected_users: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
@@ -1148,8 +1180,8 @@ pub struct SessionEntry {
     pub repository: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// This device learns a remote session's title only while it streams its terminal, so the
-    /// title belongs to the program that ran then.
+    /// This device learns a remote session's title while it streams its terminal, and else asks the
+    /// session's computer what it shows. The title belongs to the program that gave it.
     #[serde(skip)]
     pub title_program: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1493,7 +1525,7 @@ pub enum EventBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        folders: Option<Vec<SessionFolder>>,
+        details: Option<Vec<SessionDetail>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
     },
@@ -1972,16 +2004,37 @@ pub struct FolderList {
     pub recent: Vec<String>,
 }
 
+/// What a computer tells about one of its sessions: its folder, and what it shows under its name
+/// with the program that gave that.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SessionFolder {
+pub struct SessionDetail {
     pub session_id: String,
-    pub working_dir: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
 }
 
-impl SessionFolder {
+impl SessionDetail {
+    pub(crate) const MOST_CHARS: usize = 512;
+
     pub(crate) fn is_valid(&self) -> bool {
-        parse_id(&self.session_id).is_ok() && crate::terminal::is_valid_folder(&self.working_dir)
+        parse_id(&self.session_id).is_ok()
+            && self
+                .working_dir
+                .as_deref()
+                .is_none_or(crate::terminal::is_valid_folder)
+            && self
+                .summary
+                .as_deref()
+                .is_none_or(|summary| crate::terminal::is_display_text(summary, Self::MOST_CHARS))
+            && self
+                .program
+                .as_deref()
+                .is_none_or(crate::agents::is_agent_name)
     }
 }
 
@@ -2536,7 +2589,7 @@ impl Command {
             Self::FriendInvite { .. } => "friends.invite",
             Self::ListSessions { .. } => "session.list",
             Self::RestoreSessions { .. } => "session.restore",
-            Self::ListSessionFolders { .. } => "session.folders",
+            Self::ListSessionDetails { .. } => "session.details",
             Self::SuggestBranch { .. } => "session.suggestBranch",
             Self::CreateSession { .. } => "session.create",
             Self::RenameSession { .. } => "session.rename",
@@ -2563,6 +2616,8 @@ impl Command {
             Self::LeaveSession { .. } => "session.leave",
             Self::HideSession { .. } => "session.hide",
             Self::PickFace { .. } => "session.face",
+            Self::ArrangeSessions { .. } => "session.arrange",
+            Self::MarkSession { .. } => "session.unread",
             Self::AttachSession { .. } => "session.attachProject",
             Self::AnswerSharing { .. } => "sharing.answer",
             Self::ActInProject { .. } => "project.act",
@@ -2589,6 +2644,7 @@ impl Command {
             Self::RenameProject { .. } => "project.rename",
             Self::DeleteProject { .. } => "project.delete",
             Self::SeeProject { .. } => "project.seen",
+            Self::MarkProject { .. } => "project.unread",
             Self::OpenProject { .. } => "project.open",
             Self::InviteProject { .. } => "project.invite",
             Self::AcceptProject { .. } => "project.invitation.accept",
@@ -2654,7 +2710,7 @@ impl Command {
                 | Self::AddAgentAccount { .. }
                 | Self::ChooseAgent { .. }
                 | Self::ListFolders { .. }
-                | Self::ListSessionFolders { .. }
+                | Self::ListSessionDetails { .. }
                 | Self::CreateSession { resume: None, .. }
                 | Self::ShareSession { .. }
                 | Self::Sleep { .. }
@@ -2704,7 +2760,7 @@ impl Command {
             | Self::FriendInvite { request_id }
             | Self::ListSessions { request_id }
             | Self::RestoreSessions { request_id }
-            | Self::ListSessionFolders { request_id }
+            | Self::ListSessionDetails { request_id }
             | Self::SuggestBranch { request_id }
             | Self::CreateSession { request_id, .. }
             | Self::RenameSession { request_id, .. }
@@ -2731,6 +2787,8 @@ impl Command {
             | Self::LeaveSession { request_id, .. }
             | Self::HideSession { request_id, .. }
             | Self::PickFace { request_id, .. }
+            | Self::ArrangeSessions { request_id, .. }
+            | Self::MarkSession { request_id, .. }
             | Self::AttachSession { request_id, .. }
             | Self::AnswerSharing { request_id, .. }
             | Self::ActInProject { request_id, .. }
@@ -2757,6 +2815,7 @@ impl Command {
             | Self::RenameProject { request_id, .. }
             | Self::DeleteProject { request_id, .. }
             | Self::SeeProject { request_id, .. }
+            | Self::MarkProject { request_id, .. }
             | Self::OpenProject { request_id, .. }
             | Self::InviteProject { request_id, .. }
             | Self::AcceptProject { request_id, .. }
@@ -2815,6 +2874,7 @@ impl Command {
             | Self::LeaveSession { session_id, .. }
             | Self::HideSession { session_id, .. }
             | Self::PickFace { session_id, .. }
+            | Self::MarkSession { session_id, .. }
             | Self::AttachSession { session_id, .. }
             | Self::CanvasShow { session_id, .. }
             | Self::CanvasBrowse { session_id, .. }
@@ -2911,6 +2971,7 @@ impl Command {
             | Self::OpenProject { project_id, .. }
             | Self::ShowProject { project_id, .. }
             | Self::SeeProject { project_id, .. }
+            | Self::MarkProject { project_id, .. }
             | Self::LeaveProject { project_id, .. } => {
                 parse_id(project_id)?;
             }
@@ -3223,6 +3284,14 @@ impl Command {
                     return Err(Error::Invalid(
                         "Name at most 256 visible sessions.".to_owned(),
                     ));
+                }
+                for id in session_ids {
+                    parse_id(id)?;
+                }
+            }
+            Self::ArrangeSessions { session_ids, .. } => {
+                if session_ids.len() > 128 {
+                    return Err(Error::Invalid("Arrange at most 128 sessions.".to_owned()));
                 }
                 for id in session_ids {
                     parse_id(id)?;
@@ -3738,7 +3807,7 @@ pub(crate) mod tests {
             "friends.invite",
             "session.list",
             "session.restore",
-            "session.folders",
+            "session.details",
             "project.list",
             "push.unregister",
         ]
@@ -3780,7 +3849,10 @@ pub(crate) mod tests {
             json!({"type":"sharing.answer","requestId":ID,"approvalId":ID,"allow":true}),
             json!({"type":"session.hide","requestId":ID,"sessionId":ID,"expectedRuntimeIncarnationId":ID}),
             json!({"type":"session.face","requestId":ID,"sessionId":ID,"face":"chat"}),
+            json!({"type":"session.arrange","requestId":ID,"sessionIds":[ID]}),
+            json!({"type":"session.unread","requestId":ID,"sessionId":ID,"unread":true}),
             json!({"type":"project.create","requestId":ID,"name":"Release"}),
+            json!({"type":"project.unread","requestId":ID,"projectId":ID,"unread":false}),
             json!({"type":"project.rename","requestId":ID,"projectId":ID,"name":"Renamed"}),
             json!({"type":"provider.discoverConversations","requestId":ID,"provider":"claude","workingDirectory":DIRECTORY}),
             json!({"type":"provider.readConversation","requestId":ID,"provider":"copilot","workingDirectory":DIRECTORY,"nativeConversationId":ID,"beforeByte":123,"limit":2,"maxBytes":4096}),

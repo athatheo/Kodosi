@@ -47,6 +47,10 @@ them on request with their previous screen contents and the command needed to re
 conversation. Restored sessions get a new ID that references the replaced session ID so remote
 views follow automatically.
 
+The order that a person gives the sessions of a folder by dragging them in a desktop app's sidebar
+stays with that device's runtime, so every app on the device lists them the same way. A restored
+session takes the place of the one it replaces. Pins and their order belong to each app's stage.
+
 Each snapshot also notes whether the session's agent was in the middle of a task. A host that
 stops to install an update leaves a note of that, and when the next host starts soon after, those
 agents continue on their own once they report that they are ready. After any other stop, the
@@ -135,13 +139,24 @@ device they're actively using:
 5. Opening the session on any device clears the flag on the host, dismisses the notification
    everywhere, and prevents re-notifying for that state.
 
+A person can also mark a session or a project chat unread, or read. The backend keeps these marks
+per person, as it keeps the cleared watermark of a chat, and tells the person's devices when one
+changes; they never notify. Each device shows a marked session as unseen and a marked project as
+unread, and takes the mark back when the person looks at the session or starts reading the chat
+there. A look that was already going on when the mark came does not count, so what the person marks
+while it is on screen stays unread until they look at it again. Marking a session read also clears
+the host's unseen flag, as opening it does.
+
 ### Remote host calls
 
 A device can open an end-to-end encrypted channel to the host of another computer belonging to the
 same user. It works like a view's channel but reaches the host itself, which serves launcher
 queries on it (listing available agents and folders, and starting new sessions) and power calls
 (putting that computer to sleep, its stay-awake setting, and the wake calls below). The host
-treats it like another client and accepts calls only from the user's own approved devices.
+treats it like another client and accepts calls only from the user's own approved devices. A device
+also asks it for the folder of each of its sessions and what each shows under its name, so that it
+lists the user's sessions there in their folders and with their agents' summaries before opening
+them, and asks again while an agent there works, since agents change their summaries as they go.
 
 ### Waking a computer
 

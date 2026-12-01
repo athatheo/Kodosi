@@ -5702,7 +5702,7 @@
             "type": "string"
           },
           "type": {
-            "const": "session.folders"
+            "const": "session.details"
           }
         },
         "required": [
@@ -7568,6 +7568,105 @@
               }
             ]
           },
+          "requestId": {
+            "type": "string"
+          },
+          "sessionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "const": "session.arrange"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "sessionIds"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "session.unread"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "sessionId",
+          "unread"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expectedRuntimeIncarnationId": {
             "type": "string"
           },
@@ -9287,6 +9386,9 @@
               }
             ]
           },
+          "looking": {
+            "type": "boolean"
+          },
           "position": {
             "format": "u64",
             "type": "integer"
@@ -9307,7 +9409,58 @@
           "type",
           "requestId",
           "projectId",
-          "position"
+          "position",
+          "looking"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "project.unread"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "projectId",
+          "unread"
         ],
         "type": "object"
       },
@@ -14300,6 +14453,9 @@
                     }
                   ]
                 },
+                "unread": {
+                  "type": "boolean"
+                },
                 "waiting": {
                   "anyOf": [
                     {
@@ -14336,6 +14492,7 @@
               },
               "required": [
                 "attention",
+                "unread",
                 "connectedUsers",
                 "prompt",
                 "repository",
@@ -14395,22 +14552,48 @@
               }
             ]
           },
-          "folders": {
+          "details": {
             "anyOf": [
               {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "program": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "sessionId": {
                       "type": "string"
                     },
+                    "summary": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "workingDir": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "sessionId",
-                    "workingDir"
+                    "sessionId"
                   ],
                   "type": "object"
                 },
@@ -20647,7 +20830,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 125,
+  "protocolVersion": 126,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

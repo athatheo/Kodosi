@@ -405,6 +405,8 @@
     <string name="close_session_message">Questo termina la sessione e i suoi programmi per tutti.</string>
     <string name="hide_session">Nascondi fino alla riconnessione</string>
     <string name="leave_session">Lascia la sessione</string>
+    <string name="mark_unread">Segna come non letto</string>
+    <string name="mark_read">Segna come letto</string>
     <string name="paste">Incolla</string>
     <string name="select_text">Seleziona testo</string>
     <string name="read_aloud">Leggi ad alta voce</string>

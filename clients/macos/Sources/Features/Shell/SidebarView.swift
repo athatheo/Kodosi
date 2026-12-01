@@ -82,7 +82,7 @@ struct SidebarView: View {
         .animation(theme.motion.spring, value: deps.listedSessions.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.invitations.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.entries.map(\.id))
-        .animation(theme.motion.spring, value: deps.listedSessions.map(\.attention))
+        .animation(theme.motion.spring, value: deps.listedSessions.map(\.unseen))
     }
 
     private var header: some View {
@@ -204,9 +204,9 @@ struct SidebarView: View {
     }
 
     private var terminals: some View {
-        let listed = deps.listedSessions
-        let pinned = deps.workbench.pinnedSessionIds.compactMap { id in listed.first { $0.id == id } }
-        let computers = SessionComputerGroup.groups(listed, pinned: Set(deps.workbench.pinnedSessionIds))
+        let listing = deps.sidebarListing
+        let pinned = listing.pinned
+        let computers = listing.computers
         let titled = computers.contains { $0.computer != nil }
         return VStack(alignment: .leading, spacing: 2) {
             if !titled {
@@ -216,10 +216,10 @@ struct SidebarView: View {
             }
             if !pinned.isEmpty {
                 SidebarPinnedHeader()
-                ForEach(pinned) { session in
+                ArrangedRows(sessions: pinned, arrange: deps.workbench.arrangePins) { session in
                     SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill)
-                        .transition(AnyTransition.rise)
                 }
+                .transition(AnyTransition.rise)
             }
             ForEach(computers) { computer in
                 let collapsed = titled && collapsedComputers.contains(computer.id)
@@ -264,10 +264,10 @@ struct SidebarView: View {
             }
         }
         if !collapsed {
-            ForEach(group.sessions) { session in
+            ArrangedRows(sessions: group.sessions, arrange: deps.arrange) { session in
                 SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill, showsOwner: false)
-                    .transition(AnyTransition.rise)
             }
+            .transition(AnyTransition.rise)
         }
     }
 

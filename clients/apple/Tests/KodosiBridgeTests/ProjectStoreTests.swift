@@ -35,6 +35,30 @@ struct ProjectStoreTests {
         #expect(try await position(of: log.next("project.seen")) == 5)
     }
 
+    @Test func `a project chat marked unread while it shows stays unread until the person looks at it again`() async throws {
+        let opening = Task { try await projects.loadDetail("project-1") }
+        let open = try await log.next("project.open")
+        let detail = ["id": "project-1", "name": "Release", "ownerUserId": "user-2", "unread": false] as [String: Any]
+        try reply(to: open, "project.result", ["operation": "project.open", "projectId": "project-1", "project": detail, "members": []])
+        try await opening.value
+        let state = projects.view("project-1")
+        state.show(.conversation)
+        let read = content("project-1", messages: [message("m4", 4, author: "user-2")])
+        try deliver("project.snapshot", ["content": read])
+        let first = try await log.next("project.seen")
+        #expect(position(of: first) == 4 && first["looking"] as? Bool == false)
+
+        let marked = ["id": "project-1", "name": "Release", "ownerUserId": "user-2", "unread": true] as [String: Any]
+        try deliver("projects.snapshot", ["projects": [marked], "invitations": []])
+        try deliver("project.snapshot", ["content": read])
+        #expect(log.take("project.seen") == nil)
+
+        state.hide(.conversation)
+        state.show(.conversation)
+        let look = try await log.next("project.seen")
+        #expect(position(of: look) == 4 && look["looking"] as? Bool == true)
+    }
+
     @Test func `draft edited while sending stays`() async throws {
         let state = projects.view("project-1")
         state.message = "First"

@@ -161,6 +161,8 @@ theme.
 A session and its open canvas form two lobes of one body, with a soft waist at the seam between
 them. Canvas tab controls sit in a recessed well, with files and browser tabs sitting above their
 content. Drop targets show a dashed copper outline while the dragged item appears as a lifted chip.
+A session dragged within its list in the sidebar leaves a dashed slot where it would land, and the
+other rows move aside for it.
 
 The shared browser and a computer's screen show one state on their picture, calm by default: the
 picture alone while live; the last picture dimmed with a pulsing `glowOrange` dot while it comes

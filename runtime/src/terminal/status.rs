@@ -276,7 +276,7 @@ fn is_app_name(app: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'+' | b'-'))
 }
 
-pub(super) fn is_display_text(text: &str, max_chars: usize) -> bool {
+pub(crate) fn is_display_text(text: &str, max_chars: usize) -> bool {
     !text.is_empty()
         && text.chars().count() <= max_chars
         && !text.chars().any(crate::links::is_hidden)

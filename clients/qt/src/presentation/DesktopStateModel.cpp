@@ -425,6 +425,10 @@ void DesktopStateModel::togglePin(const QString& id)
     action.insert(QStringLiteral("origin"), origin(id));
     step(action);
 }
+void DesktopStateModel::arrangePins(const QStringList& ids)
+{
+    step({ { QStringLiteral("type"), QStringLiteral("arrangePins") }, { QStringLiteral("ids"), QJsonArray::fromStringList(ids) } });
+}
 bool DesktopStateModel::moveStaged(const QString& id, const QString& target)
 {
     if (id == target || !m_staged.contains(id) || !m_staged.contains(target))

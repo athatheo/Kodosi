@@ -395,6 +395,8 @@
     <string name="close_session_message">모든 사용자에게 세션과 실행 중인 프로그램이 종료됩니다.</string>
     <string name="hide_session">온라인이 될 때까지 숨기기</string>
     <string name="leave_session">세션 나가기</string>
+    <string name="mark_unread">읽지 않음으로 표시</string>
+    <string name="mark_read">읽음으로 표시</string>
     <string name="paste">붙여넣기</string>
     <string name="select_text">텍스트 선택</string>
     <string name="read_aloud">소리 내어 읽기</string>

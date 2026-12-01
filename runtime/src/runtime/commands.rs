@@ -157,9 +157,9 @@ impl Runtime {
             }
             #[cfg(not(feature = "host"))]
             Command::RestoreSessions { .. } => self.result(command),
-            Command::ListSessionFolders { .. } => {
+            Command::ListSessionDetails { .. } => {
                 let mut value = super::answer(command, Ok(()));
-                value["folders"] = json!(self.session_folders());
+                value["details"] = json!(self.session_details());
                 self.emit(value);
             }
             Command::SuggestBranch { .. } => {
@@ -283,11 +283,26 @@ impl Runtime {
             Command::SeeProject {
                 project_id,
                 position,
+                looking,
                 ..
             } => {
-                self.see_project(project_id, *position)?;
+                self.see_project(project_id, *position, *looking)?;
                 self.result(command);
             }
+            Command::MarkProject {
+                project_id, unread, ..
+            } => {
+                if *unread {
+                    self.project_looked.remove(project_id);
+                    self.project_unread.marking(project_id, false);
+                } else {
+                    let latest = self.project_latest.get(project_id).copied();
+                    self.raise_seen(project_id, latest.unwrap_or_default())?;
+                }
+                self.job_capacity()?;
+                self.network_command(command.clone());
+            }
+            Command::MarkSession { .. } => self.mark_session(command)?,
             Command::PickFace {
                 session_id, face, ..
             } => {
@@ -301,6 +316,13 @@ impl Runtime {
                     *face,
                     entry.as_ref(),
                 );
+                self.publish_catalog();
+                self.result(command);
+            }
+            Command::ArrangeSessions { session_ids, .. } => {
+                let entries = self.entries();
+                self.order
+                    .arrange(self.scope.user.as_deref(), session_ids, &entries);
                 self.publish_catalog();
                 self.result(command);
             }
@@ -1170,6 +1192,53 @@ impl Runtime {
         Ok(())
     }
 
+    /// Marks a session unread, or read, for the person on all of their devices. Read also ends the
+    /// marks of attention that this device keeps, and tells the host of the person's other computer
+    /// while it is online, so that it ends the one that it keeps.
+    fn mark_session(&mut self, command: &Command) -> Result<()> {
+        let Command::MarkSession {
+            session_id: key,
+            unread,
+            ..
+        } = command
+        else {
+            return Err(Error::Invalid("expected a mark of a session".to_owned()));
+        };
+        let id = parse_id(key)?;
+        if *unread {
+            let looked = self.watched().contains(key);
+            self.unread.marking(key, looked);
+        } else {
+            if self.attention.reported_marked(key) && self.host_online(id) {
+                let Some(terminal) = self
+                    .connections
+                    .get(&id)
+                    .filter(|terminal| !terminal.is_closed())
+                else {
+                    return self.open_remote(id, command.clone());
+                };
+                let seen = terminal.control(None, crate::network::TerminalControl::Seen);
+                self.attention.told(key, tokio::time::Instant::now());
+                self.spawn(async move {
+                    Completion::Seen {
+                        id,
+                        result: seen.await.map(|_| ()),
+                    }
+                });
+            }
+            if self.attention.look_at(key) {
+                self.publish_catalog();
+            }
+            if self.scope.user.is_none() {
+                self.result(command);
+                return Ok(());
+            }
+        }
+        self.job_capacity()?;
+        self.network_command(command.clone());
+        Ok(())
+    }
+
     fn show_changes(&mut self, command: &Command) -> Result<()> {
         let id = self.command_session(command)?;
         self.reachable(id)?;
@@ -1856,6 +1925,31 @@ impl Runtime {
                 }
             }
             Completion::Paused { command } => self.result(&command),
+            Completion::TakenBack { marked, result } if current => match (result, marked) {
+                (Ok(()), crate::network::Marked::Session(id)) => {
+                    if self.unread.taken_back(&id.to_string()) {
+                        self.publish_catalog();
+                    }
+                }
+                (Ok(()), crate::network::Marked::Project(id)) => {
+                    let id = id.to_string();
+                    self.project_looked.remove(&id);
+                    if self.project_unread.taken_back(&id) {
+                        self.publish_projects();
+                    }
+                }
+                (Err(error), marked) => {
+                    tracing::debug!(%error, ?marked, "an unread mark stays until its next take-back");
+                }
+            },
+            Completion::Seen { id, result } if current => {
+                if let Err(error) = result {
+                    tracing::debug!(%error, "a session did not hear that its person read it");
+                }
+                if !self.hosts(&id) && !self.views.contains_key(&id) {
+                    self.disconnect_remote(id);
+                }
+            }
             Completion::Terminal { command, result } if current => {
                 match result {
                     Ok(()) => self.result(&command),
@@ -1938,12 +2032,10 @@ impl Runtime {
             Completion::WakeSignaled { command, signal } if current => {
                 self.wake_signaled(&command, signal);
             }
-            Completion::SessionFolders {
-                device,
-                asked,
-                result,
-            } if current => self.folders_answered(&device, asked, result),
-            Completion::SessionFolders { .. } => {}
+            Completion::SessionDetails { device, result } if current => {
+                self.details_answered(&device, result);
+            }
+            Completion::SessionDetails { .. } => {}
             Completion::Checkpoint { reply, result } => {
                 drop(reply.send(if current { result } else { Err(Error::Stale) }));
             }
@@ -1968,7 +2060,9 @@ impl Runtime {
                     drop(reply.send(Err(error)));
                 }
             },
-            Completion::Unpublished { .. } => {}
+            Completion::Unpublished { .. }
+            | Completion::TakenBack { .. }
+            | Completion::Seen { .. } => {}
             Completion::Terminal { command, .. } => self.error(&command, &Error::Stale),
             Completion::Read { command, result } if current => match result {
                 Ok(text) => {
@@ -2072,6 +2166,7 @@ impl Runtime {
                 }
                 let entry = SessionEntry {
                     attention: false,
+                    unread: false,
                     connected_users: vec![],
                     program: None,
                     program_account: None,

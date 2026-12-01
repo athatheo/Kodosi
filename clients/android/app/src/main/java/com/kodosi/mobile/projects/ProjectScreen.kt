@@ -287,14 +287,11 @@ private fun ProjectChat(
     val messages = snapshot?.messages.orEmpty()
     val following by remember { computedStateOf { !scroll.canScrollBackward } }
     LifecycleResumeEffect(projectId, following) {
-        if (following) {
-            model.projects.reading = projectId
-            model.projects.markRead(projectId)
-        }
-        onPauseOrDispose { if (model.projects.reading == projectId) model.projects.reading = null }
+        if (following) model.projects.startReading(projectId)
+        onPauseOrDispose { model.projects.stopReading(projectId) }
     }
     LaunchedEffect(messages.lastOrNull()?.id, following) {
-        if (following && model.projects.reading == projectId) model.projects.markRead(projectId)
+        if (following) model.projects.keepReading(projectId)
     }
     Column(Modifier.fillMaxSize().background(colors.sheet)) {
         LazyColumn(

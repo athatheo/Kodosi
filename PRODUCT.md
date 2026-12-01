@@ -19,7 +19,8 @@ every device. Each session is a real shell running on the computer that hosts it
 ### Attention and status
 Each session surfaces what its running program reports: working, waiting for input, done, or
 failed, and shows the helpers its agent started for as long as they work. Kodosi notifies you when
-a session needs attention.
+a session needs attention. You can mark a session or a project chat unread to come back to it, or
+read without opening it; the mark shows on all your devices until you open it on one of them.
 
 ### Chat view
 Any session running a supported agent can also be viewed as a chat: your messages, the agent's

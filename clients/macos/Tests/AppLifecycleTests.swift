@@ -228,3 +228,60 @@ import Testing
     try app.receive(runtimeEvent("friends.error", fields: refusal))
     #expect(app.errorMessage == "Ann cannot be reached.")
 }
+
+@Test func `a list keeps the order of a drop until the runtime answers, also through a list that it sent before`() async throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "ArrangeList"))
+    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    defer { app.shutdownProcess() }
+    var sent: [[String: JSONValue]] = []
+    app.commandSink.transport { data in
+        if let command = try? JSONDecoder().decode([String: JSONValue].self, from: data), command["type"] == .string("session.arrange") {
+            sent.append(command)
+        }
+        return 0
+    }
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    let ids = (0 ..< 5).map { "01992e43-53db-7040-8e02-f6ebf4149d2\($0)" }
+    let listing = { (order: [String]) throws -> RuntimeEvent in
+        try runtimeEvent("sessions.snapshot", fields: ["sessions": .array(order.map { id in .object([
+            "id": .string(id), "incarnationId": .string("01992e43-53db-7040-8e02-f6ebf4149b29"),
+            "kind": .string("local"), "name": .string("Terminal"), "workingDir": .string(id == ids[2] ? "/other" : "/repo"),
+            "isOwner": .bool(true), "status": .string("running"), "attention": .bool(false), "hidden": .bool(false),
+            "working": .bool(false), "connectionState": .string("local"), "sharedWith": .array([]), "shownFace": .string("terminal"),
+        ]) })])
+    }
+    let answer = { (type: String, request: JSONValue) throws -> RuntimeEvent in
+        try runtimeEvent(type, fields: [
+            "requestId": request, "operation": .string("session.arrange"), "message": .string("The runtime is busy."),
+        ])
+    }
+    try app.receive(listing(ids))
+    let arranged = [ids[4], ids[0], ids[3], ids[1]]
+    let shown = [ids[4], ids[0], ids[2], ids[3], ids[1]]
+    app.arrange(arranged)
+    #expect(app.listedSessions.map(\.id) == shown)
+    for _ in 0 ..< 100 where sent.isEmpty {
+        await Task.yield()
+    }
+    let arrange = try #require(sent.last)
+    #expect(arrange["sessionIds"] == .array(arranged.map(JSONValue.string)))
+    try app.receive(listing(ids))
+    #expect(app.listedSessions.map(\.id) == shown)
+    try app.receive(listing(shown))
+    try app.receive(answer("session.result", #require(arrange["requestId"])))
+    for _ in 0 ..< 100 where app.arrangement != nil {
+        await Task.yield()
+    }
+    try app.receive(listing(ids))
+    #expect(app.listedSessions.map(\.id) == ids)
+    app.arrange(arranged)
+    for _ in 0 ..< 100 where sent.count < 2 {
+        await Task.yield()
+    }
+    try app.receive(answer("session.error", #require(sent.last?["requestId"])))
+    for _ in 0 ..< 100 where app.arrangement != nil {
+        await Task.yield()
+    }
+    #expect(app.listedSessions.map(\.id) == ids, "a drop that the runtime refused goes back")
+}

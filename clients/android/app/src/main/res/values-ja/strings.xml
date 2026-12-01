@@ -395,6 +395,8 @@
     <string name="close_session_message">全員に対してセッションとそのプログラムを終了します。</string>
     <string name="hide_session">オンラインになるまで非表示</string>
     <string name="leave_session">セッションから退出</string>
+    <string name="mark_unread">未読にする</string>
+    <string name="mark_read">既読にする</string>
     <string name="paste">貼り付け</string>
     <string name="select_text">テキストを選択</string>
     <string name="read_aloud">読み上げ</string>

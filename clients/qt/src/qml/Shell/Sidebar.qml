@@ -72,7 +72,16 @@ Item {
     property Item pillTarget: null
     property var collapsedFolders: ({})
     property var collapsedComputers: ({})
+    readonly property var listed: root.groups.reduce((all, group) => all.concat(group.sessions || []), [])
 
+    function landed(sessions: var, landing: var): var {
+        const lifted = sessions.find(session => session.id === landing.sessionId)
+        if (!lifted)
+            return sessions
+        const arranged = sessions.filter(session => session !== lifted)
+        arranged.splice(Math.min(landing.place, arranged.length), 0, lifted)
+        return arranged
+    }
     function computerSessions(computer: string): var {
         return root.groups.filter(group => !group.pinned && group.computer === computer)
             .reduce((all, group) => all.concat(group.sessions || []), [])
@@ -242,7 +251,7 @@ Item {
         readonly property var keys: projects || []
         readonly property int count: list.length + keys.length
         readonly property var urgentSession: waitingSession || list.find(entry => entry.asks) || null
-        readonly property var unseenSession: urgentSession ? null : (list.find(entry => Models.Sessions.attention.indexOf(entry.id) >= 0) || null)
+        readonly property var unseenSession: urgentSession ? null : (list.find(entry => Models.Sessions.unseen.indexOf(entry.id) >= 0) || null)
 
         spacing: 5
 
@@ -332,6 +341,15 @@ Item {
                 color: KodosiTheme.alpha(KodosiTheme.ink, !item.selected && (item.hovered || item.visualFocus) ? 0.06 : 0)
             }
         }
+    }
+
+    component UnreadMenuItem: KMenuItem {
+        id: unreadItem
+
+        property bool unread: false
+
+        text: unreadItem.unread ? qsTr("Mark as read") : qsTr("Mark as unread")
+        iconName: unreadItem.unread ? "answered" : "app-badge"
     }
 
     ColumnLayout {
@@ -445,16 +463,16 @@ Item {
                     height: 1
                     radius: 0.5
                     color: KodosiTheme.alpha(KodosiTheme.hairline, 0.7)
-                    visible: root.projects.length > 0 && Models.Sessions.listedSessions.length > 0
+                    visible: root.projects.length > 0 && root.listed.length > 0
                 }
                 Repeater {
-                    model: Models.Sessions.listedSessions.length
+                    model: root.listed.length
 
                     RailItem {
                         id: mark
 
                         required property int index
-                        readonly property var session: Models.Sessions.listedSessions[index] || ({})
+                        readonly property var session: root.listed[index] || ({})
                         readonly property bool connected: session.connectionState === "local" || session.connectionState === "connected"
 
                         selected: root.selection === "terminal:" + session.id
@@ -482,7 +500,7 @@ Item {
                                 anchors.right: parent.right
                                 anchors.top: parent.top
                                 session: mark.session
-                                unseen: Models.Sessions.attention.indexOf(mark.session.id) >= 0
+                                unseen: Models.Sessions.unseen.indexOf(mark.session.id) >= 0
                                 size: 9
                                 backing: KodosiTheme.ground
                             }
@@ -965,6 +983,10 @@ Item {
                         }
 
                         onClicked: root.openProject(entry.id)
+                        T.ContextMenu.onRequested: position => {
+                            projectMenu.projectId = project.entry.id || ""
+                            projectMenu.popupFor(project, position)
+                        }
 
                         SessionDropArea {
                             anchors.fill: parent
@@ -1167,236 +1189,329 @@ Item {
                             KFocusIndicator { active: folderHeader.visualFocus }
                             onClicked: root.collapsedFolders = root.toggled(root.collapsedFolders, folder.group.key)
                         }
-                        Repeater {
-                            model: folder.folded || folder.computerFolded ? 0 : (folder.group.sessions || []).length
+                        DropArea {
+                            id: rows
 
-                            AbstractButton {
-                                id: row
+                            // A session of this list that the person drags over it, and the place where it would land.
+                            property var moving: null
+                            property bool settling: false
+                            // The rows take other sessions while one is dragged and as it lands, which changes no session.
+                            readonly property bool shuffling: moving !== null || settling
+                            readonly property var sessions: folder.group.sessions || []
+                            readonly property var shown: moving ? root.landed(sessions, moving) : sessions
 
-                                required property int index
-                                readonly property var session: (folder.group.sessions || [])[index] || ({})
-                                readonly property bool sharedBy: folder.group.pinned === true && session.isOwner === false && !!session.ownerName
-                                readonly property string sessionId: session.id || ""
-                                readonly property bool selected: root.selection === "terminal:" + sessionId
-                                readonly property bool staged: Models.DesktopState.stagedSessionIds.indexOf(sessionId) >= 0
-                                readonly property bool unseen: Models.Sessions.attention.indexOf(sessionId) >= 0
-                                readonly property bool renaming: root.renamingId === sessionId && sessionId.length > 0
-                                readonly property var viewers: (session.connectedUsers || []).filter(user => user !== Models.Account.userId)
-                                readonly property bool unreachable: session.kind === "remote" && !Models.Account.online && session.connectionState !== "blocked"
-                                readonly property string detail: session.kind === "remote" && session.status === "offline"
-                                    ? (unreachable ? qsTr("Offline") : qsTr("%1 is offline").arg(session.hostLabel || qsTr("Remote computer")))
-                                    : session.activity || (session.kind === "remote" && session.connectionState !== "connected"
-                                        ? (unreachable ? qsTr("Offline") : session.message || "") : "")
-                                readonly property bool connected: session.connectionState === "local" || session.connectionState === "connected"
-                                readonly property string summary: Models.Appearance.leadingSummary(session, Models.Appearance.summaryFirst)
-                                readonly property bool troubled: session.connectionState === "blocked" || session.status === "offline"
-                                    || (session.connectionState === "offline" && !!session.message)
-                                readonly property bool signed: sign.form.length > 0
+                            // The rows share the list's height evenly, so the pointer's height in the list names the place.
+                            function place(y: real): int {
+                                return Math.max(0, Math.min(Math.floor(y / (rows.height + rowColumn.spacing) * rows.sessions.length), rows.sessions.length - 1))
+                            }
+                            function dragged(drag: var): string {
+                                const sessionId = drag.getDataAsString("application/x-kodosi-sidebar-session")
+                                return rows.sessions.length > 1 && rows.sessions.some(session => session.id === sessionId) ? sessionId : ""
+                            }
+                            function settle(): void {
+                                rows.settling = true
+                                rows.moving = null
+                                Qt.callLater(() => {
+                                    rows.settling = false
+                                })
+                            }
 
-                                width: parent ? parent.width : 0
-                                height: 38
-                                hoverEnabled: true
-                                activeFocusOnTab: true
-                                objectName: "sidebar.session." + sessionId
-                                Accessible.id: objectName
-                                Accessible.name: session.name || ""
-                                Accessible.selected: selected
+                            width: parent.width
+                            height: rowColumn.height
+                            visible: rowRepeater.count > 0
+                            keys: ["application/x-kodosi-sidebar-session"]
+                            onYChanged: Qt.callLater(root.syncPill)
+                            onEntered: drag => {
+                                const sessionId = rows.dragged(drag)
+                                drag.accepted = sessionId.length > 0
+                                if (drag.accepted)
+                                    rows.moving = { sessionId, place: rows.place(drag.y) }
+                            }
+                            onPositionChanged: drag => {
+                                const place = rows.place(drag.y)
+                                if (rows.moving && rows.moving.place !== place)
+                                    rows.moving = { sessionId: rows.moving.sessionId, place }
+                            }
+                            onExited: rows.settle()
+                            onDropped: drop => {
+                                const sessionId = rows.dragged(drop)
+                                const ids = sessionId.length > 0
+                                    ? root.landed(rows.sessions, { sessionId, place: rows.place(drop.y) }).map(session => session.id)
+                                    : []
+                                if (ids.length > 0)
+                                    drop.accept(Qt.MoveAction)
+                                if (ids.length > 0 && ids.join() !== rows.sessions.map(session => session.id).join()) {
+                                    // The rows keep their places and show other sessions now, so the focus goes with its session.
+                                    const focused = Array.from({ length: rowRepeater.count }, (_, at) => rowRepeater.itemAt(at)).find(row => row && row.activeFocus)?.sessionId
+                                    if (folder.group.pinned)
+                                        Models.DesktopState.arrangePins(ids)
+                                    else
+                                        Models.SessionActions.arrange(ids)
+                                    if (focused)
+                                        Qt.callLater(() => rowRepeater.itemAt(rows.shown.findIndex(session => session.id === focused))?.forceActiveFocus())
+                                }
+                                rows.settle()
+                            }
 
-                                onSelectedChanged: root.claimPill(row, selected)
-                                Component.onCompleted: root.claimPill(row, selected)
-                                Component.onDestruction: root.claimPill(row, false)
-                                onYChanged: Qt.callLater(root.syncPill)
-                                onHeightChanged: Qt.callLater(root.syncPill)
+                            Column {
+                                id: rowColumn
 
-                                contentItem: RowLayout {
-                                    spacing: 9
+                                width: parent.width
+                                spacing: 2
 
-                                    AgentMark {
-                                        Layout.leftMargin: 8
-                                        program: row.session.program || ""
-                                        size: 22
-                                        asleep: !row.staged || !row.connected
-                                        session: row.session
-                                        opacity: rowSpot.hidden ? 0 : 1
+                                Repeater {
+                                    id: rowRepeater
 
-                                        ShareBadge {
-                                            anchors.right: parent.right
-                                            anchors.bottom: parent.bottom
-                                            anchors.rightMargin: -4
-                                            anchors.bottomMargin: -4
-                                            visible: !!row.session.projectId
-                                                || (row.session.isOwner !== false && (row.session.sharedWith || []).length > 0)
-                                            project: row.session.projectId || ""
-                                            ring: row.selected ? KodosiTheme.raised : KodosiTheme.ground
-                                        }
-                                        FoldSpot {
-                                            id: rowSpot
-                                            anchors.fill: parent
-                                            key: "terminal:" + row.sessionId
-                                            place: "row"
-                                            session: row.session
-                                            asleep: !row.staged || !row.connected
-                                            view: flick
-                                        }
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 1
-                                        visible: !row.renaming
+                                    model: folder.folded || folder.computerFolded ? 0 : rows.sessions.length
 
-                                        PlainLabel {
-                                            Layout.fillWidth: true
-                                            text: row.summary || row.session.name || ""
-                                            color: row.selected || row.staged ? KodosiTheme.ink : KodosiTheme.inkMuted
-                                            font.weight: row.selected ? Font.DemiBold : Font.Medium
-                                            elide: Text.ElideRight
-                                        }
-                                        Item {
-                                            id: caption
+                                    AbstractButton {
+                                        id: row
 
-                                            readonly property bool shown: place.shown || activity.shown
+                                        required property int index
+                                        readonly property var session: rows.shown[index] || ({})
+                                        readonly property bool sharedBy: folder.group.pinned === true && session.isOwner === false && !!session.ownerName
+                                        readonly property string sessionId: session.id || ""
+                                        readonly property bool selected: root.selection === "terminal:" + sessionId
+                                        readonly property bool lifted: rows.moving !== null && rows.moving.sessionId === sessionId
+                                        readonly property bool holdsPill: selected && !lifted
+                                        readonly property bool staged: Models.DesktopState.stagedSessionIds.indexOf(sessionId) >= 0
+                                        readonly property bool unseen: Models.Sessions.unseen.indexOf(sessionId) >= 0
+                                        readonly property bool renaming: root.renamingId === sessionId && sessionId.length > 0
+                                        readonly property var viewers: (session.connectedUsers || []).filter(user => user !== Models.Account.userId)
+                                        readonly property bool unreachable: session.kind === "remote" && !Models.Account.online && session.connectionState !== "blocked"
+                                        // This device is offline, so what it learned of the session's agent may be old.
+                                        readonly property bool stale: unreachable && session.connectionState !== "connected"
+                                        readonly property string detail: session.kind === "remote" && session.status === "offline"
+                                            ? (unreachable ? qsTr("Offline") : qsTr("%1 is offline").arg(session.hostLabel || qsTr("Remote computer")))
+                                            : stale ? qsTr("Offline")
+                                            : session.activity || (session.kind === "remote" && session.connectionState !== "connected" ? session.message || "" : "")
+                                        readonly property bool connected: session.connectionState === "local" || session.connectionState === "connected"
+                                        readonly property string summary: stale ? "" : Models.Appearance.leadingSummary(session, Models.Appearance.summaryFirst)
+                                        readonly property bool troubled: session.connectionState === "blocked" || session.status === "offline"
+                                            || (session.connectionState === "offline" && !!session.message)
+                                        readonly property bool signed: sign.form.length > 0
 
-                                            Layout.fillWidth: true
-                                            implicitHeight: Math.max(place.implicitHeight, activity.implicitHeight)
-                                            visible: shown
-
-                                            SessionPlace {
-                                                id: place
-                                                width: Math.min(implicitWidth, activity.shown ? caption.width * 0.6 : caption.width)
-                                                height: caption.height
-                                                session: row.session
-                                                color: KodosiTheme.inkFaint
-                                            }
-                                            PlainLabel {
-                                                id: dot
-                                                x: place.width + 4
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                visible: place.shown && activity.shown
-                                                text: "\u00b7"
-                                                color: KodosiTheme.inkFaint
-                                                font.pixelSize: KodosiTheme.fontCaption
-                                            }
-                                            ActivityLine {
-                                                id: activity
-                                                x: place.shown ? dot.x + dot.implicitWidth + 4 : 0
-                                                width: Math.max(0, caption.width - x)
-                                                height: caption.height
-                                                session: row.session
-                                                words: row.summary.length > 0 ? row.session.name || "" : row.detail
-                                                color: KodosiTheme.inkFaint
-                                                pixelSize: KodosiTheme.fontCaption
-                                            }
-                                        }
-                                    }
-                                    KTextField {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 26
-                                        visible: row.renaming
-                                        topPadding: 3
-                                        bottomPadding: 3
-                                        leftPadding: 8
-                                        objectName: row.objectName + ".name"
+                                        width: parent ? parent.width : 0
+                                        height: 38
+                                        hoverEnabled: true
+                                        activeFocusOnTab: true
+                                        objectName: "sidebar.session." + sessionId
                                         Accessible.id: objectName
-                                        Accessible.name: qsTr("Session name")
-                                        onVisibleChanged: {
-                                            if (visible) {
-                                                text = row.session.name || ""
-                                                forceActiveFocus()
-                                                selectAll()
+                                        Accessible.name: session.name || ""
+                                        Accessible.selected: selected
+
+                                        onHoldsPillChanged: root.claimPill(row, holdsPill)
+                                        Component.onCompleted: root.claimPill(row, holdsPill)
+                                        Component.onDestruction: root.claimPill(row, false)
+                                        onYChanged: Qt.callLater(root.syncPill)
+                                        onHeightChanged: Qt.callLater(root.syncPill)
+
+                                        contentItem: RowLayout {
+                                            spacing: 9
+                                            opacity: row.lifted ? 0.5 : 1
+
+                                            AgentMark {
+                                                Layout.leftMargin: 8
+                                                program: row.session.program || ""
+                                                size: 22
+                                                asleep: !row.staged || !row.connected
+                                                session: row.session
+                                                instant: rows.shuffling
+                                                opacity: rowSpot.hidden ? 0 : 1
+
+                                                ShareBadge {
+                                                    anchors.right: parent.right
+                                                    anchors.bottom: parent.bottom
+                                                    anchors.rightMargin: -4
+                                                    anchors.bottomMargin: -4
+                                                    visible: !!row.session.projectId
+                                                        || (row.session.isOwner !== false && (row.session.sharedWith || []).length > 0)
+                                                    project: row.session.projectId || ""
+                                                    ring: row.selected ? KodosiTheme.raised : KodosiTheme.ground
+                                                }
+                                                FoldSpot {
+                                                    id: rowSpot
+                                                    anchors.fill: parent
+                                                    key: "terminal:" + row.sessionId
+                                                    place: "row"
+                                                    session: row.session
+                                                    asleep: !row.staged || !row.connected
+                                                    view: flick
+                                                }
+                                            }
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 1
+                                                visible: !row.renaming
+
+                                                PlainLabel {
+                                                    Layout.fillWidth: true
+                                                    text: row.summary || row.session.name || ""
+                                                    color: row.selected || row.staged ? KodosiTheme.ink : KodosiTheme.inkMuted
+                                                    font.weight: row.selected ? Font.DemiBold : Font.Medium
+                                                    elide: Text.ElideRight
+                                                }
+                                                Item {
+                                                    id: caption
+
+                                                    readonly property bool shown: place.shown || activity.shown
+
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: Math.max(place.implicitHeight, activity.implicitHeight)
+                                                    visible: shown
+
+                                                    SessionPlace {
+                                                        id: place
+                                                        width: Math.min(implicitWidth, activity.shown ? caption.width * 0.6 : caption.width)
+                                                        height: caption.height
+                                                        session: row.session
+                                                        color: KodosiTheme.inkFaint
+                                                    }
+                                                    PlainLabel {
+                                                        id: dot
+                                                        x: place.width + 4
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        visible: place.shown && activity.shown
+                                                        text: "\u00b7"
+                                                        color: KodosiTheme.inkFaint
+                                                        font.pixelSize: KodosiTheme.fontCaption
+                                                    }
+                                                    ActivityLine {
+                                                        id: activity
+                                                        x: place.shown ? dot.x + dot.implicitWidth + 4 : 0
+                                                        width: Math.max(0, caption.width - x)
+                                                        height: caption.height
+                                                        session: row.session
+                                                        words: row.summary.length > 0 ? row.session.name || "" : row.detail
+                                                        color: KodosiTheme.inkFaint
+                                                        pixelSize: KodosiTheme.fontCaption
+                                                        instant: rows.shuffling
+                                                    }
+                                                }
+                                            }
+                                            KTextField {
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 26
+                                                visible: row.renaming
+                                                topPadding: 3
+                                                bottomPadding: 3
+                                                leftPadding: 8
+                                                objectName: row.objectName + ".name"
+                                                Accessible.id: objectName
+                                                Accessible.name: qsTr("Session name")
+                                                onVisibleChanged: {
+                                                    if (visible) {
+                                                        text = row.session.name || ""
+                                                        forceActiveFocus()
+                                                        selectAll()
+                                                    }
+                                                }
+                                                onAccepted: {
+                                                    Models.SessionActions.rename(row.sessionId, text)
+                                                    root.renamingId = ""
+                                                }
+                                                onActiveFocusChanged: {
+                                                    if (!activeFocus && row.renaming)
+                                                        root.renamingId = ""
+                                                }
+                                                Keys.onEscapePressed: root.renamingId = ""
+                                            }
+                                            AvatarStack {
+                                                visible: row.viewers.length > 0 && !actions.visible && !row.renaming
+                                                userIds: row.viewers
+                                                size: 15
+                                                limit: 2
+                                                ring: row.selected ? KodosiTheme.raised : KodosiTheme.ground
+                                            }
+                                            HelperMarks {
+                                                session: row.session
+                                                visible: working && !actions.visible
+                                                instant: rows.shuffling
+                                            }
+                                            StatusSign {
+                                                id: sign
+                                                session: row.session
+                                                unseen: row.unseen
+                                                instant: rows.shuffling
+                                                visible: form.length > 0 && !actions.visible
+                                            }
+                                            Rectangle {
+                                                Layout.rightMargin: 4
+                                                implicitWidth: 6
+                                                implicitHeight: 6
+                                                radius: 3
+                                                color: KodosiTheme.caution
+                                                visible: !row.signed && row.troubled && !actions.visible
+                                            }
+                                            PersonAvatar {
+                                                visible: !row.signed && !row.troubled && row.sharedBy
+                                                    && !actions.visible && !row.renaming
+                                                name: row.session.ownerName || ""
+                                                key: row.session.ownerUserId || ""
+                                                size: 15
+                                                Accessible.name: qsTr("Shared by %1").arg(row.session.ownerName || "")
+                                            }
+                                            Row {
+                                                id: actions
+                                                visible: (rowHover.hovered || row.visualFocus) && !row.renaming
+                                                spacing: 0
+
+                                                KIconButton {
+                                                    size: 24
+                                                    glyph: "remove"
+                                                    visible: row.staged
+                                                    objectName: row.objectName + ".minimize"
+                                                    Accessible.id: objectName
+                                                    Accessible.name: qsTr("Minimize")
+                                                    onClicked: Models.SessionActions.minimize(row.sessionId)
+                                                }
+                                                KIconButton {
+                                                    size: 24
+                                                    glyph: "close"
+                                                    destructive: true
+                                                    enabled: row.session.canClose === true
+                                                    objectName: row.objectName + ".close"
+                                                    Accessible.id: objectName
+                                                    Accessible.name: qsTr("Close session")
+                                                    onClicked: closeDialog.ask(row.sessionId, row.session.name || "")
+                                                }
+                                            }
+                                            Item {
+                                                Layout.preferredWidth: 2
                                             }
                                         }
-                                        onAccepted: {
-                                            Models.SessionActions.rename(row.sessionId, text)
-                                            root.renamingId = ""
+                                        background: Rectangle {
+                                            visible: !row.lifted
+                                            radius: KodosiTheme.radiusMd
+                                            color: KodosiTheme.alpha(KodosiTheme.ink, !row.selected && (rowHover.hovered || row.visualFocus) ? 0.06 : 0)
                                         }
-                                        onActiveFocusChanged: {
-                                            if (!activeFocus && row.renaming)
-                                                root.renamingId = ""
-                                        }
-                                        Keys.onEscapePressed: root.renamingId = ""
-                                    }
-                                    AvatarStack {
-                                        visible: row.viewers.length > 0 && !actions.visible && !row.renaming
-                                        userIds: row.viewers
-                                        size: 15
-                                        limit: 2
-                                        ring: row.selected ? KodosiTheme.raised : KodosiTheme.ground
-                                    }
-                                    HelperMarks {
-                                        session: row.session
-                                        visible: working && !actions.visible
-                                    }
-                                    StatusSign {
-                                        id: sign
-                                        session: row.session
-                                        unseen: row.unseen
-                                        visible: form.length > 0 && !actions.visible
-                                    }
-                                    Rectangle {
-                                        Layout.rightMargin: 4
-                                        implicitWidth: 6
-                                        implicitHeight: 6
-                                        radius: 3
-                                        color: KodosiTheme.caution
-                                        visible: !row.signed && row.troubled && !actions.visible
-                                    }
-                                    PersonAvatar {
-                                        visible: !row.signed && !row.troubled && row.sharedBy
-                                            && !actions.visible && !row.renaming
-                                        name: row.session.ownerName || ""
-                                        key: row.session.ownerUserId || ""
-                                        size: 15
-                                        Accessible.name: qsTr("Shared by %1").arg(row.session.ownerName || "")
-                                    }
-                                    Row {
-                                        id: actions
-                                        visible: (rowHover.hovered || row.visualFocus) && !row.renaming
-                                        spacing: 0
 
-                                        KIconButton {
-                                            size: 24
-                                            glyph: "remove"
-                                            visible: row.staged
-                                            objectName: row.objectName + ".minimize"
-                                            Accessible.id: objectName
-                                            Accessible.name: qsTr("Minimize")
-                                            onClicked: Models.SessionActions.minimize(row.sessionId)
+                                        onClicked: root.openTerminal(sessionId)
+                                        onDoubleClicked: {
+                                            if (row.session.isOwner === true)
+                                                root.renamingId = sessionId
                                         }
-                                        KIconButton {
-                                            size: 24
-                                            glyph: "close"
-                                            destructive: true
-                                            enabled: row.session.canClose === true
-                                            objectName: row.objectName + ".close"
-                                            Accessible.id: objectName
-                                            Accessible.name: qsTr("Close session")
-                                            onClicked: closeDialog.ask(row.sessionId, row.session.name || "")
+                                        T.ContextMenu.onRequested: position => {
+                                            terminalMenu.sessionId = row.sessionId
+                                            terminalMenu.popupFor(row, position)
+                                        }
+
+                                        HoverHandler { id: rowHover }
+                                        SessionDragSource {
+                                            anchors.fill: parent
+                                            enabled: !row.renaming
+                                            sessionId: row.sessionId
+                                            inSidebar: true
+                                        }
+                                        Loader {
+                                            anchors.fill: parent
+                                            active: row.lifted
+                                            sourceComponent: DropSlot {
+                                                shown: true
+                                                radius: KodosiTheme.radiusMd
+                                            }
                                         }
                                     }
-                                    Item {
-                                        Layout.preferredWidth: 2
-                                    }
-                                }
-                                background: Rectangle {
-                                    radius: KodosiTheme.radiusMd
-                                    color: KodosiTheme.alpha(KodosiTheme.ink, !row.selected && (rowHover.hovered || row.visualFocus) ? 0.06 : 0)
-                                }
-
-                                onClicked: root.openTerminal(sessionId)
-                                onDoubleClicked: {
-                                    if (row.session.isOwner === true)
-                                        root.renamingId = sessionId
-                                }
-                                T.ContextMenu.onRequested: position => {
-                                    terminalMenu.sessionId = row.sessionId
-                                    terminalMenu.popupFor(row, position)
-                                }
-
-                                HoverHandler { id: rowHover }
-                                SessionDragSource {
-                                    anchors.fill: parent
-                                    enabled: !row.renaming
-                                    sessionId: row.sessionId
                                 }
                             }
                         }
@@ -1566,6 +1681,17 @@ Item {
         KMenuItem { text: qsTr("Machine settings"); iconName: "menu"; onTriggered: root.machinesRequested(machineMenu.computer) }
     }
     KMenu {
+        id: projectMenu
+
+        property string projectId: ""
+
+        UnreadMenuItem {
+            unread: Models.Projects.unreadProjects.indexOf(projectMenu.projectId) >= 0
+            objectName: "sidebar.project.unread"
+            onTriggered: Models.Projects.markUnread(projectMenu.projectId, !unread)
+        }
+    }
+    KMenu {
         id: terminalMenu
 
         property string sessionId: ""
@@ -1577,6 +1703,11 @@ Item {
             iconName: "pin"
             objectName: "sidebar.terminal.pin"
             onTriggered: Models.DesktopState.togglePin(terminalMenu.sessionId)
+        }
+        UnreadMenuItem {
+            unread: Models.Sessions.unseen.indexOf(terminalMenu.sessionId) >= 0
+            objectName: "sidebar.terminal.unread"
+            onTriggered: Models.SessionActions.markUnread(terminalMenu.sessionId, !unread)
         }
         KMenuItem { text: qsTr("Rename"); iconName: "edit"; enabled: terminalMenu.session.isOwner === true; onTriggered: root.renamingId = terminalMenu.sessionId }
         KMenuItem { text: qsTr("Share…"); iconName: "share"; enabled: terminalMenu.session.isOwner === true; onTriggered: root.shareRequested(terminalMenu.sessionId) }

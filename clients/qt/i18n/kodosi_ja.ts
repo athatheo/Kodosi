@@ -4536,6 +4536,14 @@
         <translation>展開</translation>
     </message>
     <message>
+        <source>Mark as read</source>
+        <translation>既読にする</translation>
+    </message>
+    <message>
+        <source>Mark as unread</source>
+        <translation>未読にする</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%2 の %1</translation>
     </message>

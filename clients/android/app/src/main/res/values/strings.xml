@@ -408,6 +408,8 @@
     <string name="close_session_message">This ends the session and its programs for everyone.</string>
     <string name="hide_session">Hide until online</string>
     <string name="leave_session">Leave session</string>
+    <string name="mark_unread">Mark as unread</string>
+    <string name="mark_read">Mark as read</string>
     <string name="paste">Paste</string>
     <string name="select_text">Select text</string>
     <string name="read_aloud">Read aloud</string>

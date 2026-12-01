@@ -130,7 +130,9 @@ struct ProjectsHome: View {
             }
             .contextMenu {
                 if project.unread {
-                    Button { projects.markRead(project.id) } label: { Label("Mark as read", icon: .answered) }
+                    Button { projects.markUnread(project.id, false) } label: { Label("Mark as read", icon: .answered) }
+                } else {
+                    Button { projects.markUnread(project.id, true) } label: { Label("Mark as unread", icon: .appBadge) }
                 }
                 Button(role: .destructive) { confirming = project } label: {
                     if owner {

@@ -125,6 +125,11 @@ struct SessionsHome: View {
 
     @ContentBuilder
     private func actions(for session: RuntimeSession) -> some View {
+        if session.unseen {
+            Button("Mark as read", icon: .answered) { store.markUnread(session, false) }
+        } else {
+            Button("Mark as unread", icon: .appBadge) { store.markUnread(session, true) }
+        }
         if session.isOwner {
             Button("Rename", icon: .edit) { prompt = .rename(session) }
         }

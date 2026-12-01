@@ -4566,6 +4566,14 @@
         <translation>Ανεπτυγμένο</translation>
     </message>
     <message>
+        <source>Mark as read</source>
+        <translation>Σήμανση ως αναγνωσμένο</translation>
+    </message>
+    <message>
+        <source>Mark as unread</source>
+        <translation>Σήμανση ως μη αναγνωσμένο</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%1 στο %2</translation>
     </message>
