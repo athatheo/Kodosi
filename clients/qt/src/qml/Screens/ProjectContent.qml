@@ -697,6 +697,7 @@ Item {
                                             font.family: "monospace"
                                             font.pixelSize: 16
                                             font.weight: Font.Black
+                                            Accessible.ignored: true
                                         }
                                         CursorBlock { width: 11; height: 20; blinks: true }
                                     }
