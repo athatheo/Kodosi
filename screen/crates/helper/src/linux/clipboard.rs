@@ -30,7 +30,7 @@ const TEXT: [&str; 5] = [
     "TEXT",
 ];
 /// Password managers mark what they copy so that clipboard tools leave it alone.
-const PRIVATE: &str = "x-kde-passwordManagerHint";
+pub(super) const PRIVATE: &str = "x-kde-passwordManagerHint";
 /// How long another app may take to hand the copied text over, or to take a viewer's.
 const TRANSFER_LIMIT: Duration = Duration::from_secs(2);
 /// How long a viewer's paste waits for the desktop to take their text.

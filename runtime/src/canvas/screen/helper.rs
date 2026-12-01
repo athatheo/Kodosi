@@ -59,6 +59,7 @@ impl Screens {
                 }
             }),
             stopped: Arc::new(stopped),
+            problem: Arc::new(|problem| tracing::warn!(%problem, "Kodosi Screen")),
             owner,
         })))
     }

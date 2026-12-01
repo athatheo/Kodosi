@@ -285,7 +285,8 @@ impl Played {
     )]
     fn point(&mut self, x: f64, y: f64) {
         let at = (x as f32, y as f32);
-        if self.at == Some(at) {
+        // The person at the computer may have moved the pointer since the helper put it there.
+        if self.at == Some(at) && self.hand.showed((x, y)) {
             return;
         }
         // A desktop may give each display an absolute pointer of its own.

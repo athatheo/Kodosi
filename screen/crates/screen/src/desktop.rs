@@ -3,35 +3,54 @@
 //! app or in an SSH login, does not matter.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     ffi::OsString,
     fmt::Write as _,
     fs::DirBuilder,
     io::{self, Write as _},
-    os::unix::{
-        ffi::OsStringExt,
-        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
-        net::UnixStream,
+    os::{
+        linux::net::SocketAddrExt,
+        unix::{
+            ffi::OsStringExt,
+            fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+            net::{SocketAddr, UnixStream},
+        },
     },
     path::{Path, PathBuf},
     process::Stdio,
+    sync::Arc,
     time::Duration,
 };
 
+use rustix::{
+    net::UCred,
+    process::{Pid, Uid},
+};
 use tokio::{
     io::{AsyncBufReadExt as _, BufReader},
     process::{Child, ChildStdin, Command},
+    sync::watch,
+    task::JoinHandle,
 };
 
-/// What a program needs to reach a desktop.
-const VARIABLES: [&str; 6] = [
+/// What a program needs to reach a desktop: its display, the desktop's session bus, and the
+/// login session that the desktop runs in.
+const VARIABLES: [&str; 8] = [
     "DISPLAY",
     "XAUTHORITY",
     "WAYLAND_DISPLAY",
     "XDG_RUNTIME_DIR",
     "XDG_SESSION_TYPE",
     "XDG_CURRENT_DESKTOP",
+    "XDG_SESSION_ID",
+    "DBUS_SESSION_BUS_ADDRESS",
 ];
+
+/// Where X servers listen, as Kodosi Screen's X library reaches them.
+const X11_SOCKETS: &str = "/tmp/.X11-unix";
+
+/// Where logind keeps the login sessions of the computer.
+const LOGIN_SESSIONS: &str = "/run/systemd/sessions";
 
 /// Marks the X server of a virtual screen that Kodosi started, which is never a display of the
 /// account. The desktop on it does not get the mark: desktops hand their environment on to the
@@ -44,35 +63,71 @@ const FIRST_NUMBER: u32 = 100;
 /// How long the X server of a virtual screen has to answer.
 const SERVER_START: Duration = Duration::from_secs(10);
 
+/// The `Xsession` of the distribution, Debian's or Fedora's, which display managers start a
+/// desktop through so that it starts as after a sign-in.
+const XSESSIONS: [&str; 2] = ["/etc/X11/Xsession", "/etc/X11/xinit/Xsession"];
+
+/// Desktops that want a GPU and a login session, which a virtual screen lacks, so they start only
+/// where the account has no other desktop.
+const HEAVY: [&str; 2] = ["GNOME", "KDE"];
+
+/// How long a virtual screen stays after the last helper that showed it quit: its apps stay open
+/// for a return, and its memory frees after.
+const STAYS: Duration = Duration::from_mins(10);
+
 /// Runs a desktop on a virtual screen, with a runtime folder that holds the cookie of its X server.
 /// It starts the X server and says `ready` once the server answers. Through the account's user bus,
 /// it runs the desktop as a systemd service of the account, with a message bus of its own and that
 /// runtime folder: the desktop gets the account's environment from systemd, without the identity of
 /// another session, and what it starts at runtime, such as agents, mounts and the settings that it
-/// hands on, stays inside the virtual screen. When the desktop ends, or the standard input of the
-/// script closes, as when the host ends in any way, systemd ends every program of the desktop. Then
-/// the script ends the X server, unmounts what the desktop mounted in the runtime folder, and
-/// removes the folder.
+/// hands on, stays inside the virtual screen. When the desktop ends, the standard input of the
+/// script closes, as when the host ends in any way, or the script is told to end, systemd ends
+/// every program of the desktop. Then the script ends the X server, unmounts what the desktop
+/// mounted in the runtime folder, and removes the folder.
 const VIRTUAL_SCREEN_SCRIPT: &str = r#"
-xvfb=$1 display=$2 runtime=$3
-shift 3
+xvfb=$1 display=$2 runtime=$3 session=$4
+shift 4
 authority=$runtime/xauth
 exec 3<&0 4>&1 </dev/null >/dev/null 2>&1
-trap : USR1
+server= watcher= unit=
+end() {
+  trap '' TERM HUP INT
+  [ -z "$watcher" ] || kill "$watcher"
+  [ -z "$unit" ] || systemctl --user stop "$unit"
+  if [ -n "$server" ]; then
+    kill "$server"
+    wait "$server"
+  fi
+  for mount in $(awk -v runtime="$runtime/" 'index($2, runtime) == 1 { print $2 }' /proc/self/mounts); do
+    fusermount3 -u -z "$mount" || fusermount -u -z "$mount"
+  done
+  rm -rf "$runtime"
+  exit
+}
+trap end TERM HUP INT
+# An X server that starts with SIGUSR1 ignored sends its parent SIGUSR1 once it takes clients. The
+# signal can come before the shell waits for it, so the shell waits a second at a time.
+ready=
+trap 'ready=1' USR1
 (trap '' USR1; exec "$xvfb" "$display" -screen 0 1920x1080x24 -nolisten tcp -noreset -auth "$authority" 3<&- 4>&-) &
 server=$!
 (read -r _ <&3; kill "$server") 4>&- &
 watcher=$!
-wait "$server"
+while [ -z "$ready" ] && kill -0 "$server"; do
+  sleep 1 3<&- 4>&- &
+  wait $!
+done
 trap '' USR1
-kill "$watcher"
-if kill -0 "$server"; then
-  identity="WAYLAND_DISPLAY DESKTOP_SESSION XDG_MENU_PREFIX XDG_SEAT XDG_SEAT_PATH XDG_SESSION_CLASS XDG_SESSION_DESKTOP XDG_SESSION_ID XDG_SESSION_PATH XDG_VTNR"
+if [ -n "$ready" ]; then
+  kill "$watcher"
+  identity="WAYLAND_DISPLAY XDG_MENU_PREFIX XDG_SEAT XDG_SEAT_PATH XDG_SESSION_CLASS XDG_SESSION_ID XDG_SESSION_PATH XDG_VTNR"
   [ -n "${XDG_CURRENT_DESKTOP-}" ] || identity="$identity XDG_CURRENT_DESKTOP"
+  [ -n "$session" ] || identity="$identity DESKTOP_SESSION XDG_SESSION_DESKTOP"
   export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
   unit=kodosi-screen-$$.service
   set -- dbus-run-session -- "$@"
   [ -z "${XDG_CURRENT_DESKTOP-}" ] || set -- --setenv=XDG_CURRENT_DESKTOP="$XDG_CURRENT_DESKTOP" "$@"
+  [ -z "$session" ] || set -- --setenv=DESKTOP_SESSION="$session" --setenv=XDG_SESSION_DESKTOP="$session" "$@"
   systemd-run --user --quiet --wait --collect --unit="$unit" --property=TimeoutStopSec=5 \
     --property=WorkingDirectory=-"$HOME" --property=UnsetEnvironment="$identity" \
     --setenv=HOME="$HOME" --setenv=XDG_RUNTIME_DIR="$runtime" --setenv=DISPLAY="$DISPLAY" \
@@ -83,15 +138,8 @@ if kill -0 "$server"; then
   (read -r _ <&3; exec systemctl --user stop "$unit") &
   watcher=$!
   wait "$desktop"
-  kill "$watcher"
-  systemctl --user stop "$unit"
-  kill "$server"
-  wait "$server"
 fi
-for mount in $(awk -v runtime="$runtime/" 'index($2, runtime) == 1 { print $2 }' /proc/self/mounts); do
-  fusermount3 -u -z "$mount" || fusermount -u -z "$mount"
-done
-rm -rf "$runtime"
+end
 "#;
 
 /// What the screen of this account shows.
@@ -111,6 +159,21 @@ impl Screen {
     }
 }
 
+/// Where the computer keeps the sockets of its X servers and its login sessions.
+struct Places {
+    sockets: PathBuf,
+    sessions: PathBuf,
+}
+
+impl Places {
+    fn computer() -> Self {
+        Self {
+            sockets: PathBuf::from(X11_SOCKETS),
+            sessions: PathBuf::from(LOGIN_SESSIONS),
+        }
+    }
+}
+
 /// A desktop of the person that runs on this computer now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Desktop {
@@ -122,11 +185,12 @@ impl Desktop {
     /// The desktop that this program runs in, else the desktop of another program of the same
     /// person.
     fn find() -> Option<Self> {
+        let places = Places::computer();
         let own = VARIABLES
             .into_iter()
             .filter_map(|name| Some((name, std::env::var_os(name)?)))
             .collect();
-        Self::of(own, false).or_else(Self::of_another_program)
+        Self::of(own, false, &places).or_else(|| Self::of_another_program(&places))
     }
 
     /// Whether the desktop runs on X11, where Kodosi Screen captures it through the X server, not
@@ -145,8 +209,13 @@ impl Desktop {
 
     /// The desktop that `variables` reach. Another program counts only when it names its desktop,
     /// such as `XFCE`, `KDE` or `GNOME`: a program outside a desktop can have a display too, as the
-    /// virtual one of a server's browser tests.
-    fn of(mut variables: HashMap<&'static str, OsString>, named: bool) -> Option<Self> {
+    /// virtual one of a server's browser tests. A Wayland desktop counts only through its
+    /// compositor, as the X server that it runs for X11 programs shows none of the others.
+    fn of(
+        variables: BTreeMap<&'static str, OsString>,
+        named: bool,
+        places: &Places,
+    ) -> Option<Self> {
         if named
             && variables
                 .get("XDG_CURRENT_DESKTOP")
@@ -154,9 +223,9 @@ impl Desktop {
         {
             return None;
         }
-        let compositor = variables.get("WAYLAND_DISPLAY").map(|display| {
+        if let Some(display) = variables.get("WAYLAND_DISPLAY") {
             let display = PathBuf::from(display);
-            if display.is_absolute() {
+            let compositor = if display.is_absolute() {
                 display
             } else {
                 variables
@@ -165,27 +234,29 @@ impl Desktop {
                     .or_else(|| std::env::var_os("XDG_RUNTIME_DIR"))
                     .map_or_default(PathBuf::from)
                     .join(display)
-            }
-        });
-        if compositor.is_some_and(|socket| UnixStream::connect(socket).is_ok()) {
-            return Some(Self {
+            };
+            return UnixStream::connect(compositor).is_ok().then(|| Self {
                 x11: false,
                 variables: variables.into_iter().collect(),
             });
         }
-        variables.remove("WAYLAND_DISPLAY");
-        variables
-            .get("DISPLAY")
-            .and_then(|display| crate::local_display(display.to_str()?))
-            .is_some_and(|number| crate::x_server_answers(number) && !virtual_screen(number))
-            .then(|| Self {
-                x11: true,
-                variables: variables.into_iter().collect(),
-            })
+        if variables
+            .get("XDG_SESSION_TYPE")
+            .is_some_and(|session| session == "wayland")
+        {
+            return None;
+        }
+        let number = local_display(variables.get("DISPLAY")?.to_str()?)?;
+        let server = x_server(&places.sockets, number)?;
+        of_account(&server, rustix::process::getuid(), number, &places.sessions).then(|| Self {
+            x11: true,
+            variables: variables.into_iter().collect(),
+        })
     }
 
-    fn of_another_program() -> Option<Self> {
+    fn of_another_program(places: &Places) -> Option<Self> {
         let person = std::fs::metadata("/proc/self").ok()?.uid();
+        let mut tried = HashSet::new();
         std::fs::read_dir("/proc")
             .ok()?
             .flatten()
@@ -195,17 +266,21 @@ impl Desktop {
                     return None;
                 }
                 let environment = std::fs::read(program.path().join("environ")).ok()?;
-                Self::of(variables_of(&environment), true)
+                let variables = variables_of(&environment);
+                if !tried.insert(variables.clone()) {
+                    return None;
+                }
+                Self::of(variables, true, places)
             })
     }
 
-    fn of_virtual_screen(number: u32, authority: &Path, names: Option<&OsString>) -> Self {
+    fn of_virtual_screen(number: u32, authority: &Path, names: Option<&str>) -> Self {
         let mut variables = vec![
             ("DISPLAY", OsString::from(format!(":{number}"))),
             ("XAUTHORITY", authority.as_os_str().to_owned()),
             ("XDG_SESSION_TYPE", OsString::from("x11")),
         ];
-        variables.extend(names.map(|names| ("XDG_CURRENT_DESKTOP", names.clone())));
+        variables.extend(names.map(|names| ("XDG_CURRENT_DESKTOP", OsString::from(names))));
         variables
             .extend(std::env::var_os("XDG_RUNTIME_DIR").map(|folder| ("XDG_RUNTIME_DIR", folder)));
         Self {
@@ -215,21 +290,143 @@ impl Desktop {
     }
 }
 
+/// The number of a display of this computer: `:0`, `:1.0` or `unix:2`.
+fn local_display(display: &str) -> Option<u32> {
+    let (host, rest) = display.split_once(':')?;
+    if !host.is_empty() && host != "unix" {
+        return None;
+    }
+    rest.split('.').next()?.parse().ok()
+}
+
+/// The account and the process of the X server of display `number`, where Kodosi Screen's X
+/// library reaches it: its socket in the file system.
+fn x_server(sockets: &Path, number: u32) -> Option<UCred> {
+    let server = UnixStream::connect(sockets.join(format!("X{number}"))).ok()?;
+    rustix::net::sockopt::socket_peercred(&server).ok()
+}
+
+/// Whether the X server that runs as `server` shows a display of the account `own`. Another
+/// account's server would show the account's devices someone else's desktop, and take their keys
+/// and clipboard. The account's own server counts unless it is a virtual screen of Kodosi's; a
+/// server of root, as display managers run it, counts for a login session of the account on its
+/// display, or on a computer without logind, which cannot tell.
+fn of_account(server: &UCred, own: Uid, number: u32, sessions: &Path) -> bool {
+    if server.uid == own {
+        return !marked(server.pid);
+    }
+    server.uid.is_root() && (!sessions.is_dir() || logged_in(sessions, own, number))
+}
+
+/// Whether Kodosi started process `server` as the X server of a virtual screen.
+fn marked(server: Pid) -> bool {
+    std::fs::read(format!("/proc/{}/environ", server.as_raw_pid())).is_ok_and(|environment| {
+        environment.split(|byte| *byte == 0).any(|entry| {
+            entry
+                .strip_prefix(VIRTUAL_SCREEN.as_bytes())
+                .is_some_and(|value| value.starts_with(b"="))
+        })
+    })
+}
+
+/// Whether a login session of the account `own` that logind keeps in `sessions` is on display
+/// `number`.
+fn logged_in(sessions: &Path, own: Uid, number: u32) -> bool {
+    std::fs::read_dir(sessions).is_ok_and(|listed| {
+        listed.flatten().any(|session| {
+            let Ok(state) = std::fs::read_to_string(session.path()) else {
+                return false;
+            };
+            let field = |name: &str| {
+                state
+                    .lines()
+                    .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+            };
+            field("UID").and_then(|uid| uid.parse().ok()) == Some(own.as_raw())
+                && field("STATE") != Some("closing")
+                && field("DISPLAY").and_then(local_display) == Some(number)
+        })
+    })
+}
+
 /// An installed desktop of the account, which Kodosi can start on a virtual screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstalledDesktop {
-    program: OsString,
-    arguments: Vec<OsString>,
-    /// The names of the desktop, such as `XFCE`. The account's own X session sets them itself.
-    names: Option<OsString>,
+    start: Start,
+    /// The distribution's `Xsession`.
+    wrapper: Option<PathBuf>,
     /// Xvfb, the X server of a virtual screen.
     server: PathBuf,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Start {
+    /// The account's own X session file, which runs as a shell script when it is not a program,
+    /// as on Debian.
+    Own { file: PathBuf, program: bool },
+    /// The session file of an installed desktop: its name, such as `xfce`, the command that
+    /// starts it, and the names of the desktop, such as `XFCE`. The account's own X session sets
+    /// its names itself.
+    Session {
+        name: String,
+        exec: String,
+        names: Option<String>,
+    },
+}
+
+impl Start {
+    /// The desktop that a session file starts, when it is installed and meant to be chosen.
+    fn of_file(name: &str, file: &str) -> Option<Self> {
+        let entry = group(file, "Desktop Entry");
+        let exec = entry.get("Exec")?;
+        if *exec == "default"
+            || ["Hidden", "NoDisplay"]
+                .into_iter()
+                .any(|key| entry.get(key) == Some(&"true"))
+        {
+            return None;
+        }
+        if let Some(try_exec) = entry.get("TryExec") {
+            installed(try_exec)?;
+        }
+        Some(Self::Session {
+            name: name.to_owned(),
+            exec: (*exec).to_owned(),
+            names: entry
+                .get("DesktopNames")
+                .map(|names| names.trim_end_matches(';').replace(';', ":")),
+        })
+    }
+
+    /// The command line that starts the desktop, as the distribution's `Xsession` takes it.
+    fn line(&self) -> OsString {
+        match self {
+            Self::Own {
+                file,
+                program: true,
+            } => file.clone().into_os_string(),
+            Self::Own {
+                file,
+                program: false,
+            } => {
+                let mut line = OsString::from("sh ");
+                line.push(file);
+                line
+            }
+            Self::Session { exec, .. } => OsString::from(exec),
+        }
+    }
+
+    fn heavy(&self) -> bool {
+        matches!(self, Self::Session { names: Some(names), .. }
+            if names.split(':').any(|name| HEAVY.contains(&name)))
+    }
+}
+
 impl InstalledDesktop {
-    /// The account's own X session, else the first installed X11 desktop, while Xvfb is installed
-    /// and the account's systemd user manager runs: only systemd ends every program of a desktop.
-    /// Desktops that run only on Wayland do not start on a virtual screen.
+    /// The desktop to start on a virtual screen, while Xvfb is installed and the account's systemd
+    /// user manager runs: only systemd ends every program of a desktop. Desktops that run only on
+    /// Wayland do not start on a virtual screen.
     fn find() -> Option<Self> {
         let server = installed("Xvfb")?;
         installed("dbus-run-session")?;
@@ -240,65 +437,116 @@ impl InstalledDesktop {
         }) {
             return None;
         }
-        let own = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".xsession"));
-        Self::choose(own.as_deref(), &x11_desktops(), server)
-    }
-
-    /// `own` is the account's X session file, which runs as a shell script when it is not a
-    /// program, as on Debian. `desktops` are the session files of the installed X11 desktops.
-    fn choose(own: Option<&Path>, desktops: &[String], server: PathBuf) -> Option<Self> {
-        if let Some((own, file)) = own.and_then(|own| Some((own, std::fs::metadata(own).ok()?)))
-            && file.is_file()
-            && file.len() > 0
-        {
-            let (program, arguments) = if file.permissions().mode() & 0o111 == 0 {
-                (OsString::from("/bin/sh"), vec![own.as_os_str().to_owned()])
-            } else {
-                (own.as_os_str().to_owned(), Vec::new())
-            };
-            return Some(Self {
-                program,
-                arguments,
-                names: None,
-                server,
-            });
-        }
-        desktops.iter().find_map(|file| {
-            let entry = desktop_entry(file);
-            let exec = entry.get("Exec")?;
-            if *exec == "default"
-                || ["Hidden", "NoDisplay"]
-                    .into_iter()
-                    .any(|key| entry.get(key) == Some(&"true"))
-            {
-                return None;
-            }
-            if let Some(try_exec) = entry.get("TryExec") {
-                installed(try_exec)?;
-            }
-            Some(Self {
-                program: OsString::from("/bin/sh"),
-                arguments: vec![OsString::from("-c"), OsString::from(*exec)],
-                names: entry
-                    .get("DesktopNames")
-                    .map(|names| OsString::from(names.trim_end_matches(';').replace(';', ":"))),
-                server: server.clone(),
-            })
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let dmrc = home
+            .as_ref()
+            .and_then(|home| std::fs::read_to_string(home.join(".dmrc")).ok());
+        let chosen = dmrc
+            .as_deref()
+            .and_then(|dmrc| group(dmrc, "Desktop").get("Session").copied());
+        let own = home.map(|home| home.join(".xsession"));
+        let start = choose(chosen, own.as_deref(), &x11_desktops())?;
+        let wrapper = XSESSIONS
+            .into_iter()
+            .map(PathBuf::from)
+            .find(|wrapper| executable(wrapper));
+        Some(Self {
+            start,
+            wrapper,
+            server,
         })
     }
+
+    fn names(&self) -> Option<&str> {
+        match &self.start {
+            Start::Session { names, .. } => names.as_deref(),
+            Start::Own { .. } => None,
+        }
+    }
+
+    /// The name of the desktop's session, for `DESKTOP_SESSION`.
+    fn session(&self) -> Option<&str> {
+        match &self.start {
+            Start::Session { name, .. } => Some(name),
+            Start::Own { .. } => None,
+        }
+    }
+
+    /// What starts the desktop: the distribution's `Xsession`, as display managers start it, else
+    /// the desktop by itself.
+    fn command(&self) -> Vec<OsString> {
+        match (&self.wrapper, &self.start) {
+            (Some(wrapper), start) => vec![wrapper.clone().into_os_string(), start.line()],
+            (None, Start::Session { exec, .. }) => {
+                ["/bin/sh", "-c", exec].map(OsString::from).to_vec()
+            }
+            (
+                None,
+                Start::Own {
+                    file,
+                    program: true,
+                },
+            ) => vec![file.clone().into_os_string()],
+            (
+                None,
+                Start::Own {
+                    file,
+                    program: false,
+                },
+            ) => vec![OsString::from("/bin/sh"), file.clone().into_os_string()],
+        }
+    }
+}
+
+/// The desktop that the person chose at a sign-in screen, else the account's own X session, else
+/// an installed X11 desktop, the light ones first. `desktops` are the names and contents of the
+/// session files of the installed X11 desktops.
+fn choose(
+    chosen: Option<&str>,
+    own: Option<&Path>,
+    desktops: &[(String, String)],
+) -> Option<Start> {
+    let sessions: Vec<Start> = desktops
+        .iter()
+        .filter_map(|(name, file)| Start::of_file(name, file))
+        .collect();
+    if let Some(start) = chosen.and_then(|chosen| {
+        sessions
+            .iter()
+            .find(|start| matches!(start, Start::Session { name, .. } if name == chosen))
+    }) {
+        return Some(start.clone());
+    }
+    if let Some(own) = own
+        && let Ok(file) = std::fs::metadata(own)
+        && file.is_file()
+        && file.len() > 0
+    {
+        return Some(Start::Own {
+            file: own.to_owned(),
+            program: file.permissions().mode() & 0o111 != 0,
+        });
+    }
+    sessions
+        .iter()
+        .find(|start| !start.heavy())
+        .or_else(|| sessions.first())
+        .cloned()
 }
 
 /// An installed desktop that runs on a virtual screen. It ends when this is dropped, and also when
 /// the host ends in any other way.
-pub(crate) struct VirtualScreen {
+struct VirtualScreen {
     desktop: Desktop,
+    /// The systemd service that runs the desktop, whose log says how it went.
+    unit: String,
     /// Keeps the virtual screen while it is open.
     _lifeline: ChildStdin,
     script: Child,
 }
 
 impl VirtualScreen {
-    pub(crate) async fn start(installed: &InstalledDesktop) -> io::Result<Self> {
+    async fn start(installed: &InstalledDesktop) -> io::Result<Self> {
         let folder = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
             .ok_or_else(|| io::Error::other("the account has no runtime folder"))?;
@@ -317,15 +565,15 @@ impl VirtualScreen {
                 drop(std::fs::remove_dir_all(&runtime));
                 return Err(error);
             }
-            let desktop = Desktop::of_virtual_screen(number, &authority, installed.names.as_ref());
+            let desktop = Desktop::of_virtual_screen(number, &authority, installed.names());
             let mut script = Command::new("/bin/sh");
             script
                 .args(["-c", VIRTUAL_SCREEN_SCRIPT, "sh"])
                 .arg(&installed.server)
                 .arg(format!(":{number}"))
                 .arg(&runtime)
-                .arg(&installed.program)
-                .args(&installed.arguments);
+                .arg(installed.session().unwrap_or_default())
+                .args(installed.command());
             desktop.enter(&mut script);
             let mut script = match script
                 .env(VIRTUAL_SCREEN, "1")
@@ -340,6 +588,7 @@ impl VirtualScreen {
                     return Err(error);
                 }
             };
+            let unit = format!("kodosi-screen-{}.service", script.id().unwrap_or_default());
             let (Some(lifeline), Some(said)) = (script.stdin.take(), script.stdout.take()) else {
                 return Err(io::Error::other("the virtual screen has no pipes"));
             };
@@ -352,44 +601,136 @@ impl VirtualScreen {
             if line == "ready\n" {
                 return Ok(Self {
                     desktop,
+                    unit,
                     _lifeline: lifeline,
                     script,
                 });
             }
         }
-        Err(io::Error::other("no virtual screen started"))
+        Err(io::Error::other(
+            "no X server of a virtual screen started; Xvfb run by hand says why",
+        ))
+    }
+
+    /// Waits until the desktop ends, as when the person logs out of it.
+    async fn ended(&mut self) {
+        drop(self.script.wait().await);
+    }
+}
+
+/// A virtual screen that outlives the helpers that show it, so that its apps stay open while a
+/// helper starts again. It ends some minutes after the last helper quit, when its desktop ends, or
+/// once dropped.
+pub(crate) struct Kept {
+    desktop: Desktop,
+    /// How many helpers show it.
+    shown: watch::Sender<usize>,
+    ended: watch::Receiver<bool>,
+    task: JoinHandle<()>,
+}
+
+impl Kept {
+    /// Starts the desktop on a virtual screen; `problem` hears when the desktop ends by itself.
+    pub(crate) async fn start(
+        installed: &InstalledDesktop,
+        problem: Arc<dyn Fn(&str) + Send + Sync>,
+    ) -> io::Result<Self> {
+        let screen = VirtualScreen::start(installed).await?;
+        let desktop = screen.desktop.clone();
+        let (shown, showing) = watch::channel(0);
+        let (ending, ended) = watch::channel(false);
+        let task = tokio::spawn(keep(screen, showing, ending, problem));
+        Ok(Self {
+            desktop,
+            shown,
+            ended,
+            task,
+        })
     }
 
     pub(crate) const fn desktop(&self) -> &Desktop {
         &self.desktop
     }
 
-    /// Waits until the desktop ends, as when the person logs out of it.
-    pub(crate) async fn ended(&mut self) {
-        drop(self.script.wait().await);
+    pub(crate) fn runs(&self) -> bool {
+        !*self.ended.borrow()
+    }
+
+    /// Keeps the screen while the helper that holds the result shows it.
+    pub(crate) fn show(&self) -> Showing {
+        self.shown.send_modify(|count| *count += 1);
+        Showing {
+            shown: self.shown.clone(),
+            ended: self.ended.clone(),
+        }
     }
 }
 
-/// Whether Kodosi started the X server of display `number` for a virtual screen.
-fn virtual_screen(number: u32) -> bool {
-    std::fs::read_to_string(format!("/tmp/.X{number}-lock"))
-        .ok()
-        .and_then(|lock| lock.trim().parse::<u32>().ok())
-        .and_then(|server| std::fs::read(format!("/proc/{server}/environ")).ok())
-        .is_some_and(|environment| {
-            environment.split(|byte| *byte == 0).any(|entry| {
-                entry
-                    .strip_prefix(VIRTUAL_SCREEN.as_bytes())
-                    .is_some_and(|value| value.starts_with(b"="))
-            })
-        })
+impl Drop for Kept {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
-/// Whether no X server takes display `number`.
+/// A helper's hold on the virtual screen that it shows.
+pub(crate) struct Showing {
+    shown: watch::Sender<usize>,
+    ended: watch::Receiver<bool>,
+}
+
+impl Showing {
+    /// Waits until the desktop ends, as when the person logs out of it, or the screen ends.
+    pub(crate) async fn ended(&mut self) {
+        drop(self.ended.wait_for(|ended| *ended).await);
+    }
+}
+
+impl Drop for Showing {
+    fn drop(&mut self) {
+        self.shown
+            .send_modify(|count| *count = count.saturating_sub(1));
+    }
+}
+
+async fn keep(
+    mut screen: VirtualScreen,
+    mut shown: watch::Receiver<usize>,
+    ending: watch::Sender<bool>,
+    problem: Arc<dyn Fn(&str) + Send + Sync>,
+) {
+    tokio::select! {
+        () = screen.ended() => problem(&format!(
+            "the desktop on the virtual screen ended; journalctl --user --unit {} has its log",
+            screen.unit
+        )),
+        () = unshown(&mut shown) => {}
+    }
+    drop(screen);
+    ending.send_replace(true);
+}
+
+/// Returns once no helper showed the screen for a while.
+async fn unshown(shown: &mut watch::Receiver<usize>) {
+    loop {
+        if shown.wait_for(|count| *count == 0).await.is_err() {
+            return;
+        }
+        tokio::select! {
+            () = tokio::time::sleep(STAYS) => return,
+            _ = shown.wait_for(|count| *count > 0) => {}
+        }
+    }
+}
+
+/// Whether no X server takes display `number`, also one that holds only its abstract socket, as
+/// one with other folders does.
 fn free(number: u32) -> bool {
+    let socket = format!("{X11_SOCKETS}/X{number}");
     !Path::new(&format!("/tmp/.X{number}-lock")).exists()
-        && !Path::new(&format!("/tmp/.X11-unix/X{number}")).exists()
-        && !crate::x_server_answers(number)
+        && !Path::new(&socket).exists()
+        && SocketAddr::from_abstract_name(socket.as_bytes())
+            .and_then(|name| UnixStream::connect_addr(&name))
+            .is_err()
 }
 
 /// Writes the cookie that lets the account's programs, and no one else, use display `number`.
@@ -406,29 +747,30 @@ fn write_authority(path: &Path, number: u32, cookie: &[u8]) -> io::Result<()> {
     }
     std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(path)?
         .write_all(&entry)
 }
 
-/// The path of an installed program, from `PATH`.
 fn installed(program: &str) -> Option<PathBuf> {
     if program.contains('/') {
         return Path::new(program).is_file().then(|| PathBuf::from(program));
     }
     std::env::split_paths(&std::env::var_os("PATH")?)
         .map(|folder| folder.join(program))
-        .find(|path| {
-            std::fs::metadata(path)
-                .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
-        })
+        .find(|path| executable(path))
 }
 
-/// The session files of the installed X11 desktops, in the order of their file names. A file in a
-/// folder that comes first in `XDG_DATA_DIRS` hides the file of the same name in a later folder.
-fn x11_desktops() -> Vec<String> {
+fn executable(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
+}
+
+/// The names and contents of the session files of the installed X11 desktops, in the order of
+/// their names. A file in a folder that comes first in `XDG_DATA_DIRS` hides the file of the same
+/// name in a later folder.
+fn x11_desktops() -> Vec<(String, String)> {
     let folders = std::env::var("XDG_DATA_DIRS")
         .ok()
         .filter(|folders| !folders.is_empty())
@@ -440,20 +782,21 @@ fn x11_desktops() -> Vec<String> {
         .flat_map(Iterator::flatten)
     {
         if let Ok(name) = file.file_name().into_string()
-            && name.ends_with(".desktop")
-            && !desktops.contains_key(&name)
+            && let Some(name) = name.strip_suffix(".desktop")
+            && !desktops.contains_key(name)
             && let Ok(contents) = std::fs::read_to_string(file.path())
         {
-            desktops.insert(name, contents);
+            desktops.insert(name.to_owned(), contents);
         }
     }
-    desktops.into_values().collect()
+    desktops.into_iter().collect()
 }
 
-/// The keys of a session file's `[Desktop Entry]` group.
-fn desktop_entry(file: &str) -> HashMap<&str, &str> {
+/// The keys of a group of a desktop entry file, such as `[Desktop Entry]`.
+fn group<'a>(file: &'a str, name: &str) -> HashMap<&'a str, &'a str> {
+    let header = format!("[{name}]");
     file.lines()
-        .skip_while(|line| line.trim() != "[Desktop Entry]")
+        .skip_while(|line| line.trim() != header)
         .skip(1)
         .take_while(|line| !line.trim_start().starts_with('['))
         .filter_map(|line| {
@@ -464,7 +807,7 @@ fn desktop_entry(file: &str) -> HashMap<&str, &str> {
 }
 
 /// The variables of `VARIABLES` in a program's environment as `/proc` gives it.
-fn variables_of(environment: &[u8]) -> HashMap<&'static str, OsString> {
+fn variables_of(environment: &[u8]) -> BTreeMap<&'static str, OsString> {
     environment
         .split(|byte| *byte == 0)
         .filter_map(|entry| {
@@ -481,119 +824,308 @@ fn variables_of(environment: &[u8]) -> HashMap<&'static str, OsString> {
 #[cfg(test)]
 mod tests {
     use std::{
-        ffi::OsString,
         fs::Permissions,
         io::{BufRead as _, BufReader},
-        os::{
-            linux::net::SocketAddrExt,
-            unix::{
-                fs::PermissionsExt,
-                net::{SocketAddr, UnixListener},
-            },
-        },
-        path::PathBuf,
+        os::unix::{fs::PermissionsExt, net::UnixListener},
+        path::{Path, PathBuf},
         process::Stdio,
+        time::{Duration, Instant},
     };
 
-    use super::{Desktop, InstalledDesktop, VIRTUAL_SCREEN, variables_of};
+    use rustix::{
+        net::UCred,
+        process::{Gid, Pid, Signal, Uid},
+    };
 
-    fn x_server(number: u32) -> UnixListener {
-        let name = format!("/tmp/.X11-unix/X{number}");
-        UnixListener::bind_addr(&SocketAddr::from_abstract_name(name.as_bytes()).unwrap()).unwrap()
+    use super::{
+        Desktop, Places, Start, VIRTUAL_SCREEN, VIRTUAL_SCREEN_SCRIPT, choose, local_display,
+        of_account, variables_of,
+    };
+
+    fn places(folder: &Path) -> Places {
+        let places = Places {
+            sockets: folder.join("sockets"),
+            sessions: folder.join("sessions"),
+        };
+        std::fs::create_dir(&places.sockets).unwrap();
+        std::fs::create_dir(&places.sessions).unwrap();
+        places
+    }
+
+    #[test]
+    fn only_a_display_of_this_computer_can_be_its_desktop() {
+        assert_eq!(local_display(":0"), Some(0));
+        assert_eq!(local_display(":1.0"), Some(1));
+        assert_eq!(local_display("unix:10"), Some(10));
+        assert_eq!(local_display("localhost:10.0"), None);
+        assert_eq!(local_display("studio:0"), None);
+        assert_eq!(local_display(""), None);
     }
 
     #[test]
     fn only_a_program_in_a_desktop_brings_its_display() {
-        let number = 61_000 + std::process::id() % 4_000;
-        let _server = x_server(number);
-        let desktop = format!(
-            "HOME=/home/someone\0XDG_CURRENT_DESKTOP=XFCE\0DISPLAY=:{number}\0XAUTHORITY=/home/someone/.Xauthority\0"
-        );
-        let found = Desktop::of(variables_of(desktop.as_bytes()), true).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let places = places(folder.path());
+        let _server = UnixListener::bind(places.sockets.join("X7")).unwrap();
+        let desktop = "HOME=/home/someone\0XDG_CURRENT_DESKTOP=XFCE\0DISPLAY=:7\0XAUTHORITY=/home/someone/.Xauthority\0";
+        let found = Desktop::of(variables_of(desktop.as_bytes()), true, &places).unwrap();
         assert!(found.on_x11());
         assert!(
             found
                 .variables
                 .contains(&("XAUTHORITY", "/home/someone/.Xauthority".into()))
         );
-        let tests = format!("HOME=/home/someone\0DISPLAY=:{number}\0");
+        let tests = "HOME=/home/someone\0DISPLAY=:7\0";
         assert_eq!(
-            Desktop::of(variables_of(tests.as_bytes()), true),
+            Desktop::of(variables_of(tests.as_bytes()), true, &places),
             None,
             "a virtual display without a desktop, as a server's"
         );
     }
 
     #[test]
-    fn a_virtual_screen_of_kodosi_is_no_display_of_the_account() {
-        let number = 57_000 + std::process::id() % 4_000;
-        let _server = x_server(number);
-        let program = format!("XDG_CURRENT_DESKTOP=XFCE\0DISPLAY=:{number}\0");
-        assert!(Desktop::of(variables_of(program.as_bytes()), true).is_some());
-        let mut server = std::process::Command::new("sh")
+    fn only_an_x_server_of_the_account_shows_its_display() {
+        let folder = tempfile::tempdir().unwrap();
+        let sessions = places(folder.path()).sessions;
+        let (own, stranger) = (Uid::from_raw(4242), Uid::from_raw(4343));
+        let us = Pid::from_raw(i32::try_from(std::process::id()).unwrap()).unwrap();
+        let server = |uid, pid| UCred {
+            pid,
+            uid,
+            gid: Gid::ROOT,
+        };
+        assert!(of_account(&server(own, us), own, 0, &sessions));
+        assert!(
+            !of_account(&server(stranger, us), own, 0, &sessions),
+            "another account's server, which may let anyone in"
+        );
+        let root = server(Uid::ROOT, us);
+        std::fs::write(
+            sessions.join("3"),
+            "UID=4343\nUSER=stranger\nSTATE=active\nDISPLAY=:0\n",
+        )
+        .unwrap();
+        assert!(
+            !of_account(&root, own, 0, &sessions),
+            "root's server for another account's sign-in"
+        );
+        std::fs::write(
+            sessions.join("4"),
+            "UID=4242\nUSER=someone\nSTATE=active\nDISPLAY=:0\n",
+        )
+        .unwrap();
+        assert!(
+            of_account(&root, own, 0, &sessions),
+            "root's server for the account, as display managers run it"
+        );
+        assert!(!of_account(&root, own, 1, &sessions));
+
+        let mut marked = std::process::Command::new("sh")
             .args(["-c", "echo; read -r _"])
             .env(VIRTUAL_SCREEN, "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        BufReader::new(server.stdout.take().unwrap())
+        BufReader::new(marked.stdout.take().unwrap())
             .read_line(&mut String::new())
             .unwrap();
-        let lock = PathBuf::from(format!("/tmp/.X{number}-lock"));
-        std::fs::write(&lock, format!("{:>10}\n", server.id())).unwrap();
-        let found = Desktop::of(variables_of(program.as_bytes()), true);
-        drop(std::fs::remove_file(&lock));
-        drop(server.stdin.take());
-        drop(server.wait());
-        assert_eq!(
-            found, None,
-            "a service that the desktop on the virtual screen handed its display to"
+        let virtual_screen = Pid::from_raw(i32::try_from(marked.id()).unwrap()).unwrap();
+        let found = of_account(&server(own, virtual_screen), own, 100, &sessions);
+        drop(marked.stdin.take());
+        drop(marked.wait());
+        assert!(
+            !found,
+            "a virtual screen of Kodosi's, whose display its desktop hands on to the account's services"
         );
     }
 
     #[test]
-    fn a_wayland_desktop_counts_while_its_compositor_answers() {
+    fn a_wayland_desktop_counts_while_its_compositor_answers_and_never_as_x11() {
         let folder = tempfile::tempdir().unwrap();
+        let places = places(folder.path());
+        let _x11_programs = UnixListener::bind(places.sockets.join("X7")).unwrap();
         let session = format!(
-            "XDG_CURRENT_DESKTOP=KDE\0XDG_RUNTIME_DIR={}\0WAYLAND_DISPLAY=wayland-0\0",
+            "XDG_CURRENT_DESKTOP=KDE\0XDG_RUNTIME_DIR={}\0WAYLAND_DISPLAY=wayland-0\0DISPLAY=:7\0",
             folder.path().display()
         );
-        assert_eq!(Desktop::of(variables_of(session.as_bytes()), true), None);
+        assert_eq!(
+            Desktop::of(variables_of(session.as_bytes()), true, &places),
+            None,
+            "the X server that the desktop runs for X11 programs, which shows none of the others"
+        );
         let _compositor = UnixListener::bind(folder.path().join("wayland-0")).unwrap();
-        let desktop = Desktop::of(variables_of(session.as_bytes()), true).unwrap();
+        let desktop = Desktop::of(variables_of(session.as_bytes()), true, &places).unwrap();
         assert!(!desktop.on_x11());
     }
 
     #[test]
-    fn the_accounts_own_x_session_starts_first_then_an_installed_x11_desktop() {
+    fn the_persons_choice_starts_first_then_their_own_x_session_then_a_light_desktop() {
         let folder = tempfile::tempdir().unwrap();
         let own = folder.path().join(".xsession");
-        let server = PathBuf::from("/usr/bin/Xvfb");
         let desktops = [
-            "[Desktop Entry]\nName=Default Xsession\nExec=default\n".to_owned(),
-            "[Desktop Entry]\nName=Xfce Session\nExec=startxfce4\nDesktopNames=XFCE\n".to_owned(),
-        ];
-        let started = InstalledDesktop::choose(Some(&own), &desktops, server.clone()).unwrap();
-        assert_eq!(started.arguments, ["-c", "startxfce4"].map(OsString::from));
-        assert_eq!(started.names, Some(OsString::from("XFCE")));
-        std::fs::write(&own, "exec startxfce4\n").unwrap();
-        let started = InstalledDesktop::choose(Some(&own), &desktops, server.clone()).unwrap();
-        assert_eq!(
-            (started.program, started.arguments),
             (
-                OsString::from("/bin/sh"),
-                vec![own.clone().into_os_string()]
+                "default",
+                "[Desktop Entry]\nName=Default Xsession\nExec=default\n",
             ),
+            (
+                "gnome-xorg",
+                "[Desktop Entry]\nName=GNOME on Xorg\nExec=gnome-session\nDesktopNames=GNOME\n",
+            ),
+            (
+                "xfce",
+                "[Desktop Entry]\nName=Xfce Session\nExec=startxfce4\nDesktopNames=XFCE\n",
+            ),
+        ]
+        .map(|(name, file)| (name.to_owned(), file.to_owned()));
+        let xfce = Start::Session {
+            name: "xfce".to_owned(),
+            exec: "startxfce4".to_owned(),
+            names: Some("XFCE".to_owned()),
+        };
+        assert_eq!(choose(None, Some(&own), &desktops), Some(xfce));
+        assert!(
+            matches!(choose(Some("gnome-xorg"), Some(&own), &desktops),
+                Some(Start::Session { name, .. }) if name == "gnome-xorg"),
+            "the desktop that the person chose at a sign-in screen"
+        );
+        std::fs::write(&own, "exec startxfce4\n").unwrap();
+        assert_eq!(
+            choose(None, Some(&own), &desktops),
+            Some(Start::Own {
+                file: own.clone(),
+                program: false
+            }),
             "an X session file that is not a program, as many guides make it"
         );
-        std::fs::set_permissions(&own, Permissions::from_mode(0o755)).unwrap();
-        let started = InstalledDesktop::choose(Some(&own), &desktops, server.clone()).unwrap();
-        assert_eq!(started.program, own.into_os_string());
         assert_eq!(
-            InstalledDesktop::choose(None, &desktops[..1], server),
+            choose(None, None, &desktops[..1]),
             None,
             "a server without a desktop, also with a sign-in screen's default entry"
         );
+    }
+
+    fn stand_in(folder: &Path, name: &str, script: &str) -> PathBuf {
+        let path = folder.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{script}")).unwrap();
+        std::fs::set_permissions(&path, Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    /// The process whose id a stand-in wrote to `file`, once it did.
+    fn written(file: &Path) -> u32 {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Ok(id) = std::fs::read_to_string(file)
+                && let Some(id) = id.strip_suffix('\n')
+            {
+                return id.parse().unwrap();
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{} was not written",
+                file.display()
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Whether process `id` ended, also when nobody collected it yet.
+    fn ends(id: u32) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            let state = std::fs::read_to_string(format!("/proc/{id}/stat")).ok();
+            if state.is_none_or(|state| {
+                state
+                    .rsplit(')')
+                    .next()
+                    .and_then(|rest| rest.split_whitespace().next())
+                    == Some("Z")
+            }) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    enum Ending {
+        LogOut,
+        HostGoes,
+        ServiceStops,
+    }
+
+    /// Kodosi's script with stand-ins: an X server that is ready at once, perhaps before the
+    /// script waits for it, and a systemd service of the desktop that logs out at once, or stays
+    /// until the host goes or the host's service stops.
+    #[test]
+    fn a_virtual_screen_ends_its_desktop_and_its_x_server_and_leaves_nothing_behind() {
+        for ending in [Ending::LogOut, Ending::HostGoes, Ending::ServiceStops] {
+            let folder = tempfile::tempdir().unwrap();
+            let folder = folder.path();
+            let xvfb = stand_in(
+                folder,
+                "Xvfb",
+                "echo $$ >\"$0.pid\"\nkill -USR1 \"$PPID\"\nexec sleep 30\n",
+            );
+            stand_in(
+                folder,
+                "systemd-run",
+                if ending == Ending::LogOut {
+                    "exit 0\n"
+                } else {
+                    "echo $$ >\"$0.pid\"\nexec sleep 30\n"
+                },
+            );
+            stand_in(
+                folder,
+                "systemctl",
+                "kill \"$(cat \"${0%/*}/systemd-run.pid\")\"\n",
+            );
+            let runtime = folder.join("runtime");
+            std::fs::create_dir(&runtime).unwrap();
+            std::fs::write(runtime.join("xauth"), b"").unwrap();
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let mut paths = vec![folder.to_owned()];
+            paths.extend(std::env::split_paths(&path));
+            let mut script = std::process::Command::new("/bin/sh")
+                .args(["-c", VIRTUAL_SCREEN_SCRIPT, "sh"])
+                .arg(&xvfb)
+                .arg(":7")
+                .arg(&runtime)
+                .arg("xfce")
+                .arg("startxfce4")
+                .env("PATH", std::env::join_paths(paths).unwrap())
+                .env("HOME", folder)
+                .env("XDG_RUNTIME_DIR", folder)
+                .env("DISPLAY", ":7")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let lifeline = script.stdin.take();
+            let mut said = String::new();
+            BufReader::new(script.stdout.take().unwrap())
+                .read_line(&mut said)
+                .unwrap();
+            assert_eq!(said, "ready\n", "{ending:?}");
+            let server = written(&folder.join("Xvfb.pid"));
+            let desktop =
+                (ending != Ending::LogOut).then(|| written(&folder.join("systemd-run.pid")));
+            match ending {
+                Ending::LogOut => {}
+                Ending::HostGoes => drop(lifeline),
+                Ending::ServiceStops => rustix::process::kill_process(
+                    Pid::from_raw(i32::try_from(script.id()).unwrap()).unwrap(),
+                    Signal::TERM,
+                )
+                .unwrap(),
+            }
+            script.wait().unwrap();
+            assert!(ends(server), "the X server, {ending:?}");
+            assert!(desktop.is_none_or(ends), "the desktop, {ending:?}");
+            assert!(!runtime.exists(), "the runtime folder, {ending:?}");
+        }
     }
 }

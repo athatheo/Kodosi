@@ -34,7 +34,7 @@ use xkeysym::Keysym;
 use super::{Monitor, keys, problem, session::Event};
 use crate::{
     common::{is_modifier, single, typed},
-    linux::hand::Hand,
+    linux::{clipboard::PRIVATE, hand::Hand},
 };
 
 const ALT: u8 = 1;
@@ -51,6 +51,8 @@ const MODIFIERS: [(u8, Keysym); 4] = [
 /// Browsers scroll about this many pixels for one notch of a wheel, which X11 turns as a click of
 /// a button.
 const WHEEL_STEP: f64 = 100.0;
+/// The most notches that one turn of a viewer's wheel clicks.
+const MOST_NOTCHES: f64 = 20.0;
 const WHEEL_UP: u8 = 4;
 const WHEEL_DOWN: u8 = 5;
 const WHEEL_LEFT: u8 = 6;
@@ -97,6 +99,8 @@ pub(super) struct Desk {
     /// Wakes the thread, which waits for the X server otherwise.
     wake: Arc<OwnedFd>,
     thread: Option<JoinHandle<()>>,
+    /// The X server takes input from its test devices.
+    takes_input: bool,
 }
 
 impl Desk {
@@ -112,23 +116,39 @@ impl Desk {
         let woken = Arc::clone(&wake);
         let thread = std::thread::Builder::new()
             .name("kodosi-screen-desk".to_owned())
-            .spawn(move || match Desked::open(events, hand) {
+            .spawn(move || match Desked::open(events.clone(), hand) {
                 Ok(mut desked) => {
-                    drop(ready.send(Ok(())));
+                    drop(ready.send(Ok(desked.takes_input)));
                     desked.run(&taken, &woken);
                     desked.end();
+                    // The session opens the desk again, as the X server may be back.
+                    drop(events.send(Event::Changed));
                 }
                 Err(problem) => drop(ready.send(Err(problem))),
             })
             .map_err(|error| error.to_string())?;
-        opened
+        let takes_input = opened
             .await
             .unwrap_or_else(|_| Err("the X server did not answer".to_owned()))?;
         Ok(Self {
             orders,
             wake,
             thread: Some(thread),
+            takes_input,
         })
+    }
+
+    /// Whether viewers' input reaches the X server: the desk still has its connection, and the
+    /// server has test devices.
+    pub(super) fn takes_input(&self) -> bool {
+        self.takes_input && self.serves()
+    }
+
+    /// Whether the desk still has its connection to the X server.
+    pub(super) fn serves(&self) -> bool {
+        self.thread
+            .as_ref()
+            .is_some_and(|thread| !thread.is_finished())
     }
 
     pub(super) fn play(&self, input: Input, origin: (f64, f64)) {
@@ -192,6 +212,8 @@ struct Atoms {
     targets: Atom,
     text: Atom,
     incr: Atom,
+    /// What password managers list among the forms of what they copy, which stays on the computer.
+    private: Atom,
     /// Where the clipboard's text comes to the helper's window.
     landing: Atom,
 }
@@ -211,6 +233,7 @@ impl Atoms {
             targets: atom(b"TARGETS")?,
             text: atom(b"TEXT")?,
             incr: atom(b"INCR")?,
+            private: atom(PRIVATE.as_bytes())?,
             landing: atom(b"KODOSI_SCREEN_CLIPBOARD")?,
         })
     }
@@ -332,6 +355,7 @@ impl Keyboard {
 /// The thread's side: the connection and what viewers hold.
 struct Desked {
     x: RustConnection,
+    takes_input: bool,
     root: Window,
     /// The window that holds a viewer's text on the clipboard and takes the computer's.
     window: Window,
@@ -396,11 +420,16 @@ impl Desked {
         {
             drop(x.randr_select_input(root, randr::NotifyMask::SCREEN_CHANGE));
         }
-        drop(x.xtest_get_version(2, 2));
+        let takes_input = x
+            .xtest_get_version(2, 2)
+            .ok()
+            .and_then(|asked| asked.reply().ok())
+            .is_some();
         let keyboard = Keyboard::read(&x)?;
         x.flush().map_err(problem)?;
         Ok(Self {
             x,
+            takes_input,
             root,
             window,
             atoms,
@@ -500,13 +529,12 @@ impl Desked {
                     && changed.owner != NONE
                     && self.copies =>
             {
-                drop(self.x.convert_selection(
-                    self.window,
-                    self.atoms.clipboard,
-                    self.atoms.utf8,
-                    self.atoms.landing,
-                    changed.timestamp,
-                ));
+                self.convert(self.atoms.targets, changed.timestamp);
+            }
+            Happened::SelectionNotify(converted)
+                if converted.requestor == self.window && converted.target == self.atoms.targets =>
+            {
+                self.forms_arrive(converted);
             }
             Happened::SelectionNotify(converted)
                 if converted.requestor == self.window && converted.property != NONE =>
@@ -625,7 +653,8 @@ impl Desked {
             x.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16,
             y.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16,
         );
-        if self.at == Some(at) {
+        // The person at the computer may have moved the pointer since the helper put it there.
+        if self.at == Some(at) && self.hand.showed((f64::from(at.0), f64::from(at.1))) {
             return;
         }
         drop(self.x.xtest_fake_input(
@@ -908,6 +937,33 @@ impl Desked {
         );
     }
 
+    /// Asks the owner of the clipboard for what it holds in the form `target`, onto the helper's
+    /// window.
+    fn convert(&self, target: Atom, time: xproto::Timestamp) {
+        drop(self.x.convert_selection(
+            self.window,
+            self.atoms.clipboard,
+            target,
+            self.atoms.landing,
+            time,
+        ));
+    }
+
+    /// The forms of what the computer's clipboard holds came: the helper asks for the text unless
+    /// a password manager marked it as private. An owner that lists no forms is no password
+    /// manager.
+    fn forms_arrive(&self, converted: &SelectionNotifyEvent) {
+        let private = converted.property != NONE
+            && self.landed().is_some_and(|landed| {
+                landed
+                    .value32()
+                    .is_some_and(|mut forms| forms.any(|form| form == self.atoms.private))
+            });
+        if !private {
+            self.convert(self.atoms.utf8, converted.time);
+        }
+    }
+
     /// The computer's clipboard text came, whole or as the start of parts.
     fn copied_arrives(&mut self) {
         let Some(landed) = self.landed() else {
@@ -965,15 +1021,31 @@ impl Desked {
     }
 }
 
-/// Takes the whole notches of the wheel's pixels, and leaves the rest for later.
+/// Takes the whole notches of the wheel's pixels, and leaves the rest for later. A turn of more
+/// notches than a wheel clicks at once takes the most, and leaves nothing.
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "the notches are truncated to whole ones in the range of an i32"
+    reason = "the notches are whole ones of at most MOST_NOTCHES"
 )]
 fn notches(pixels: &mut f64) -> i32 {
-    let taken = (*pixels / WHEEL_STEP)
-        .trunc()
-        .clamp(f64::from(i32::MIN), f64::from(i32::MAX));
+    let taken = (*pixels / WHEEL_STEP).trunc();
+    if taken.abs() > MOST_NOTCHES {
+        *pixels = 0.0;
+        return MOST_NOTCHES.copysign(taken) as i32;
+    }
     *pixels = taken.mul_add(-WHEEL_STEP, *pixels);
     taken as i32
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_wheel_turn_clicks_a_bounded_number_of_notches() {
+        let mut pixels = 250.0;
+        assert_eq!(super::notches(&mut pixels), 2);
+        assert!((pixels - 50.0).abs() < f64::EPSILON);
+        let mut flung = -1e300;
+        assert_eq!(super::notches(&mut flung), -20);
+        assert!(flung.abs() < f64::EPSILON);
+    }
 }

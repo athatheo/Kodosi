@@ -28,8 +28,8 @@ pub(crate) fn run() {
     else {
         return;
     };
-    if screen::on_x11() {
-        runtime.block_on(x11::serve(arguments.token));
+    if arguments.x11 {
+        runtime.block_on(x11::serve(arguments.token, arguments.virtual_screen));
     } else {
         // libei's connection stays on the helper's thread.
         tokio::task::LocalSet::new().block_on(&runtime, session::serve(arguments));
@@ -38,27 +38,36 @@ pub(crate) fn run() {
     runtime.shutdown_timeout(Duration::ZERO);
 }
 
-/// `--token <token> --grant <file>`.
+/// `--token <token> --grant <file>`, with `--x11` where the host found an X11 desktop and
+/// `--virtual` where it is on a virtual screen.
 struct Arguments {
     token: String,
     /// Where the helper keeps what the desktop granted it, to share the screen again without
     /// asking the person at the computer.
     grant: PathBuf,
+    x11: bool,
+    virtual_screen: bool,
 }
 
 impl Arguments {
     fn read(mut arguments: impl Iterator<Item = OsString>) -> Option<Self> {
-        let (mut token, mut grant) = (None, None);
+        let (mut token, mut grant, mut x11, mut virtual_screen) = (None, None, false, false);
         while let Some(argument) = arguments.next() {
             if argument == "--token" {
                 token = arguments.next().and_then(|token| token.into_string().ok());
             } else if argument == "--grant" {
                 grant = arguments.next().map(PathBuf::from);
+            } else if argument == "--x11" {
+                x11 = true;
+            } else if argument == "--virtual" {
+                virtual_screen = true;
             }
         }
         Some(Self {
             token: token?,
             grant: grant?,
+            x11,
+            virtual_screen,
         })
     }
 }

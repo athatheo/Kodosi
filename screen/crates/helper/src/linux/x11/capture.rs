@@ -165,22 +165,24 @@ impl Drop for Capture {
     }
 }
 
-/// The capture's connection to the X server, with what it needs there.
-struct Screen {
-    x: RustConnection,
+/// Whether the capture takes the X server's screen, and why not.
+pub(super) fn check() -> Result<(), String> {
+    let (x, screen) = RustConnection::connect(None).map_err(problem)?;
+    Capturable::of(&x, screen).map(drop)
+}
+
+/// The X server's screen as the capture takes it.
+struct Capturable {
     root: Window,
     depth: u8,
-    /// What changed on the screen since the capture last took it.
-    damage: damage::Damage,
-    /// Where the damage goes when the capture takes it.
-    region: xfixes::Region,
     /// The X server draws into a pixmap in shared memory, so it copies only what changed.
     shared_pixmaps: bool,
 }
 
-impl Screen {
-    fn open() -> Result<Self, String> {
-        let (x, screen) = RustConnection::connect(None).map_err(problem)?;
+impl Capturable {
+    /// The screen, unless the server keeps its pixels in another way than four bytes each, blue
+    /// first, or lacks what the capture uses: MIT-SHM 1.2, DAMAGE and XFIXES.
+    fn of(x: &RustConnection, screen: usize) -> Result<Self, String> {
         let setup = x.setup();
         let shown = setup
             .roots
@@ -222,6 +224,35 @@ impl Screen {
             .map_err(problem)?
             .reply()
             .map_err(problem)?;
+        Ok(Self {
+            root,
+            depth,
+            shared_pixmaps: memory.shared_pixmaps
+                && memory.pixmap_format == u8::from(ImageFormat::Z_PIXMAP),
+        })
+    }
+}
+
+/// The capture's connection to the X server, with what it needs there.
+struct Screen {
+    x: RustConnection,
+    root: Window,
+    depth: u8,
+    /// What changed on the screen since the capture last took it.
+    damage: damage::Damage,
+    /// Where the damage goes when the capture takes it.
+    region: xfixes::Region,
+    shared_pixmaps: bool,
+}
+
+impl Screen {
+    fn open() -> Result<Self, String> {
+        let (x, screen) = RustConnection::connect(None).map_err(problem)?;
+        let Capturable {
+            root,
+            depth,
+            shared_pixmaps,
+        } = Capturable::of(&x, screen)?;
         let damage = x.generate_id().map_err(problem)?;
         x.damage_create(damage, root, damage::ReportLevel::NON_EMPTY)
             .map_err(problem)?;
@@ -245,8 +276,7 @@ impl Screen {
             depth,
             damage,
             region,
-            shared_pixmaps: memory.shared_pixmaps
-                && memory.pixmap_format == u8::from(ImageFormat::Z_PIXMAP),
+            shared_pixmaps,
         })
     }
 
@@ -265,19 +295,56 @@ impl Screen {
     }
 }
 
+/// A shared mapping of a memory file, which goes once dropped.
+struct Mapping {
+    map: NonNull<c_void>,
+    length: usize,
+}
+
+impl Mapping {
+    fn new(memory: &OwnedFd, length: usize) -> Result<Self, String> {
+        // SAFETY: a new shared mapping of a file that holds `length` bytes.
+        let map = unsafe {
+            rustix::mm::mmap(
+                std::ptr::null_mut(),
+                length,
+                ProtFlags::READ,
+                MapFlags::SHARED,
+                memory,
+                0,
+            )
+        }
+        .map_err(|error| error.to_string())?;
+        Ok(Self {
+            map: NonNull::new(map).ok_or("the memory did not map")?,
+            length,
+        })
+    }
+
+    fn bytes(&self) -> &[u8] {
+        // SAFETY: the mapping holds `length` bytes while `self` lives. The X server writes them
+        // while the capture waits in `take`, and another client of the server could draw into
+        // the shared pixmap at any time, which only changes which colors the capture reads.
+        unsafe { std::slice::from_raw_parts(self.map.as_ptr().cast::<u8>(), self.length) }
+    }
+}
+
+impl Drop for Mapping {
+    fn drop(&mut self) {
+        // SAFETY: the mapping of `length` bytes that `new` made, which nothing reads any more.
+        let _ = unsafe { rustix::mm::munmap(self.map.as_ptr(), self.length) };
+    }
+}
+
 /// Shared memory that holds the shown display's pixels in rows of four bytes each, blue first.
 struct Copied {
     monitor: Monitor,
     segment: shm::Seg,
     /// The pixmap over the memory and how it is drawn into, where the X server shares pixmaps.
     pixmap: Option<(xproto::Pixmap, xproto::Gcontext)>,
-    map: NonNull<c_void>,
-    length: usize,
+    mapping: Mapping,
     _memory: OwnedFd,
 }
-
-// SAFETY: the mapping belongs to the capture's thread alone, which only reads it.
-unsafe impl Send for Copied {}
 
 impl Copied {
     fn new(screen: &Screen, monitor: Monitor) -> Result<Self, String> {
@@ -289,19 +356,7 @@ impl Copied {
             u64::try_from(length).map_err(|error| error.to_string())?,
         )
         .map_err(|error| error.to_string())?;
-        // SAFETY: a new shared mapping of a file that holds `length` bytes.
-        let map = unsafe {
-            rustix::mm::mmap(
-                std::ptr::null_mut(),
-                length,
-                ProtFlags::READ,
-                MapFlags::SHARED,
-                &memory,
-                0,
-            )
-        }
-        .map_err(|error| error.to_string())?;
-        let map = NonNull::new(map).ok_or("the memory did not map")?;
+        let mapping = Mapping::new(&memory, length)?;
         let x = &screen.x;
         let segment = x.generate_id().map_err(problem)?;
         let given = memory.try_clone().map_err(|error| error.to_string())?;
@@ -335,8 +390,7 @@ impl Copied {
             monitor,
             segment,
             pixmap,
-            map: map.cast(),
-            length,
+            mapping,
             _memory: memory,
         };
         copied.take(
@@ -414,25 +468,12 @@ impl Copied {
         Ok(())
     }
 
-    fn pixels(&self) -> &[u8] {
-        // SAFETY: the mapping holds `length` bytes for as long as `self` lives. The X server
-        // writes into it only while the capture's thread waits in `take`, never while it reads.
-        unsafe { std::slice::from_raw_parts(self.map.as_ptr().cast::<u8>(), self.length) }
-    }
-
     fn free(&self, x: &RustConnection) {
         if let Some((pixmap, drawing)) = self.pixmap {
             drop(x.free_gc(drawing));
             drop(x.free_pixmap(pixmap));
         }
         drop(x.shm_detach(self.segment));
-    }
-}
-
-impl Drop for Copied {
-    fn drop(&mut self) {
-        // SAFETY: the mapping of `length` bytes that `new` made, which nothing reads any more.
-        let _ = unsafe { rustix::mm::munmap(self.map.as_ptr(), self.length) };
     }
 }
 
@@ -506,14 +547,20 @@ impl Taking {
             {
                 break Some(problem);
             }
-            loop {
+            let refused = loop {
                 match self.screen.x.poll_for_event() {
                     Ok(Some(Happened::DamageNotify(_))) => self.damaged = true,
                     Ok(Some(Happened::XfixesCursorNotify(_))) => pointing.learn(&self.screen.x),
+                    // What the capture asked without waiting for an answer, as copying into the
+                    // shared pixmap, fails only here.
+                    Ok(Some(Happened::Error(error))) => break Some(format!("{error:?}")),
                     Ok(Some(_)) => {}
-                    Ok(None) => break,
+                    Ok(None) => break None,
                     Err(error) => return drop(events.send(Event::Failed(problem(error)))),
                 }
+            };
+            if let Some(error) = refused {
+                break Some(problem(error));
             }
             pointing.look(&self.screen.x, self.screen.root, self.wanted.monitor);
             let due = self.due();
@@ -612,7 +659,7 @@ impl Taking {
         let (width, height) = (u32::from(monitor.width), u32::from(monitor.height));
         let target = (self.wanted.width, self.wanted.height);
         let (crop, region) = frames::crop(self.wanted.region, monitor.size(), monitor.size());
-        let pixels = self.copied.pixels();
+        let pixels = self.copied.mapping.bytes();
         let picture = if region.is_none() && target == (width, height) {
             Some(pixels)
         } else {

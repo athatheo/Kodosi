@@ -105,7 +105,7 @@ pub(super) async fn serve(arguments: Arguments) {
         tokio::time::timeout(FIRST_LOOK, Watch::start(events.clone())),
     );
     let (portal, preauthorized) = reached.ok().flatten().unzip();
-    let tray = Tray::start(events.clone());
+    let tray = Tray::start(events.clone(), None);
     let mut session = Session {
         say,
         events,
@@ -270,7 +270,7 @@ impl Session {
         }
         self.stop().await;
         self.sharing = Sharing::Off;
-        self.tray.show(None);
+        self.tray.end().await;
     }
 
     /// Returns false when the host wants the helper to quit.

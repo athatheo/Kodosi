@@ -49,6 +49,8 @@ pub struct Settings {
     /// Called when the sharing ends at the computer: the person stopped it there, or the helper
     /// does not serve the host's account.
     pub stopped: Arc<dyn Fn() + Send + Sync>,
+    /// Tells the host's log what went wrong with the screen.
+    pub problem: Arc<dyn Fn(&str) + Send + Sync>,
     /// The key of the account that the host serves, `None` while nobody is signed in. A helper
     /// that guards the computer serves it only once the person at the computer allowed it.
     pub owner: watch::Receiver<Option<String>>,
@@ -88,8 +90,26 @@ pub struct Screens {
 
 struct Shared {
     settings: Settings,
-    live: Mutex<Option<Linked>>,
+    live: Mutex<Running>,
     wanted: std::sync::Mutex<Wanted>,
+}
+
+/// What a request starts where no helper runs. Only a viewer starts the desktop of a virtual
+/// screen, which costs a whole desktop.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Start {
+    /// The helper, and the desktop of a virtual screen where none runs.
+    Desktop,
+    /// The helper alone.
+    Helper,
+}
+
+#[derive(Default)]
+struct Running {
+    linked: Option<Linked>,
+    /// The virtual screen that helpers show, which stays between them, and the account that it
+    /// served.
+    kept: Option<(Kept, Option<String>)>,
 }
 
 /// A running screen and the account that it serves.
@@ -103,14 +123,14 @@ impl Screens {
         Self {
             shared: Arc::new(Shared {
                 settings,
-                live: Mutex::new(None),
+                live: Mutex::new(Running::default()),
                 wanted: std::sync::Mutex::new(Wanted::Screen),
             }),
         }
     }
 
     pub async fn watch(&self, viewer: Viewer) -> Result<Pipe, Error> {
-        let events = self.live().await?;
+        let events = self.live(Start::Desktop).await?;
         let (outgoing, incoming) = mpsc::channel(VIEWER_QUEUE);
         let mailbox = Arc::new(Mailbox::default());
         let seat = SEATS.fetch_add(1, Ordering::Relaxed);
@@ -146,6 +166,7 @@ impl Screens {
             .live
             .lock()
             .await
+            .linked
             .as_ref()
             .map(|linked| linked.events.clone());
         if let Some(live) = live {
@@ -155,7 +176,7 @@ impl Screens {
 
     /// What macOS lets the helper do, which starts it when it is not running.
     pub async fn access(&self) -> Result<Access, Error> {
-        let events = self.live().await?;
+        let events = self.live(Start::Helper).await?;
         let (reply, access) = oneshot::channel();
         events
             .send(Event::Access(reply))
@@ -166,7 +187,7 @@ impl Screens {
 
     /// Shows the person at the computer macOS's prompts for what the helper may not do yet.
     pub async fn ask(&self) -> Result<(), Error> {
-        let events = self.live().await?;
+        let events = self.live(Start::Helper).await?;
         events.send(Event::Ask).await.map_err(|_| Error::Stopped)
     }
 
@@ -175,7 +196,7 @@ impl Screens {
     /// the account before, only with the `vouch` of Kodosi's app for their click, and this waits
     /// for their answer as long as they take.
     pub async fn allow(&self, question: Question, vouch: Option<String>) -> Result<bool, Error> {
-        let events = self.live().await?;
+        let events = self.live(Start::Helper).await?;
         let (reply, answer) = oneshot::channel();
         events
             .send(Event::Allow {
@@ -195,33 +216,67 @@ impl Screens {
             self.stop().await;
             return Ok(());
         }
-        let events = self.live().await?;
-        self.shared.live.lock().await.take();
+        let events = self.live(Start::Helper).await?;
+        self.shared.live.lock().await.linked.take();
         events.send(Event::Forget).await.map_err(|_| Error::Stopped)
     }
 
-    /// Ends every view and quits the helper.
+    /// Ends every view, quits the helper and ends a virtual screen.
     pub async fn stop(&self) {
-        let live = self.shared.live.lock().await.take();
-        if let Some(live) = live {
-            drop(live.events.send(Event::Stop).await);
+        let (linked, kept) = {
+            let mut running = self.shared.live.lock().await;
+            (running.linked.take(), running.kept.take())
+        };
+        if let Some(linked) = linked {
+            drop(linked.events.send(Event::Stop).await);
         }
+        drop(kept);
+    }
+
+    /// Whether a desktop runs on a virtual screen, whose apps would close with the host.
+    pub fn keeps_a_desktop(&self) -> bool {
+        self.shared
+            .live
+            .try_lock()
+            .map_or(true, |running| running.keeps_a_desktop())
     }
 
     /// The screen of the account that the host serves now, which starts the helper for it.
-    async fn live(&self) -> Result<mpsc::Sender<Event>, Error> {
-        let mut live = self.shared.live.lock().await;
+    async fn live(&self, starting: Start) -> Result<mpsc::Sender<Event>, Error> {
+        let mut running = self.shared.live.lock().await;
         let owner = self.shared.settings.owner.borrow().clone();
-        if let Some(linked) = live
+        if let Some(linked) = running
+            .linked
             .as_ref()
             .filter(|linked| !linked.events.is_closed() && linked.owner == owner)
         {
             return Ok(linked.events.clone());
         }
-        if let Some(earlier) = live.take() {
+        if let Some(earlier) = running.linked.take() {
             drop(earlier.events.send(Event::Stop).await);
         }
-        let started = start(&self.shared.settings).await?;
+        // The apps on a virtual screen are the last account's.
+        if running
+            .kept
+            .as_ref()
+            .is_some_and(|(_, served)| *served != owner)
+        {
+            running.kept = None;
+        }
+        let started = match start(
+            &self.shared.settings,
+            &mut running,
+            owner.as_ref(),
+            starting,
+        )
+        .await
+        {
+            Ok(started) => started,
+            Err(error) => {
+                (self.shared.settings.problem)(&format!("the screen did not start: {error}"));
+                return Err(error);
+            }
+        };
         let (events, receiver) = mpsc::channel(EVENTS);
         let wanted = self
             .shared
@@ -232,42 +287,109 @@ impl Screens {
         let calls = Calls {
             notice: Arc::clone(&self.shared.settings.notice),
             stopped: Arc::clone(&self.shared.settings.stopped),
+            problem: Arc::clone(&self.shared.settings.problem),
         };
-        let (session, reader) = Live::new(
+        let (live, reader) = Live::new(
             started,
             wanted,
             calls,
             owner.clone(),
             self.shared.settings.owner.clone(),
         );
-        tokio::spawn(session.run(reader, receiver));
-        *live = Some(Linked {
+        tokio::spawn(live.run(reader, receiver));
+        running.linked = Some(Linked {
             events: events.clone(),
             owner,
         });
-        drop(live);
+        drop(running);
         Ok(events)
     }
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) use crate::desktop::VirtualScreen;
+use crate::desktop::Kept;
+#[cfg(target_os = "linux")]
+pub(crate) use crate::desktop::Showing;
 /// Only Linux starts a desktop on a virtual screen.
 #[cfg(not(target_os = "linux"))]
-pub(crate) type VirtualScreen = std::convert::Infallible;
+type Kept = std::convert::Infallible;
+#[cfg(not(target_os = "linux"))]
+pub(crate) type Showing = std::convert::Infallible;
 
-/// Waits until the desktop on `screen` ends, as when the person logs out of it.
+/// Waits until the desktop on the virtual screen that the helper shows ends, as when the person
+/// logs out of it.
 #[cfg(target_os = "linux")]
-pub(crate) async fn desktop_ended(screen: &mut Option<VirtualScreen>) {
-    match screen {
-        Some(screen) => screen.ended().await,
+pub(crate) async fn desktop_ended(showing: &mut Option<Showing>) {
+    match showing {
+        Some(showing) => showing.ended().await,
         None => std::future::pending().await,
     }
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) async fn desktop_ended(_: &mut Option<VirtualScreen>) {
+pub(crate) async fn desktop_ended(_: &mut Option<Showing>) {
     std::future::pending::<()>().await;
+}
+
+#[cfg(not(target_os = "linux"))]
+impl Running {
+    const fn keeps_a_desktop(&self) -> bool {
+        self.kept.is_some()
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Running {
+    fn keeps_a_desktop(&self) -> bool {
+        self.kept.as_ref().is_some_and(|(kept, _)| kept.runs())
+    }
+
+    /// Brings `helper` into the screen of the account: its display, else the virtual screen that
+    /// keeps its desktop, which starts when none runs. An account that gets a display ends its
+    /// virtual screen.
+    async fn enter(
+        &mut self,
+        settings: &Settings,
+        helper: &mut Command,
+        owner: Option<&String>,
+        starting: Start,
+    ) -> Result<Option<Showing>, Error> {
+        match tokio::task::spawn_blocking(crate::Screen::find)
+            .await
+            .ok()
+            .flatten()
+        {
+            Some(crate::Screen::Display(desktop)) => {
+                self.kept = None;
+                desktop.enter(helper);
+                if desktop.on_x11() {
+                    helper.arg("--x11");
+                }
+                Ok(None)
+            }
+            Some(crate::Screen::Virtual(installed)) => {
+                let kept = match self.kept.take() {
+                    Some((kept, _)) if kept.runs() => kept,
+                    _ if starting == Start::Desktop => {
+                        Kept::start(&installed, Arc::clone(&settings.problem)).await?
+                    }
+                    _ => {
+                        return Err(Error::Helper(
+                            "the desktop of a virtual screen starts only for a viewer".to_owned(),
+                        ));
+                    }
+                };
+                kept.desktop().enter(helper);
+                helper.args(["--x11", "--virtual"]);
+                let showing = kept.show();
+                self.kept = Some((kept, owner.cloned()));
+                Ok(Some(showing))
+            }
+            None => Err(Error::Helper(
+                "the account has no screen to share".to_owned(),
+            )),
+        }
+    }
 }
 
 /// The helper's end of the link: a socket on a Mac, the helper's own pipes elsewhere.
@@ -280,8 +402,8 @@ pub(crate) struct Started {
     pub(crate) writer: Writing,
     /// The helper where the host runs it as its child, which ends with the screen.
     pub(crate) child: Option<tokio::process::Child>,
-    /// The virtual screen that the helper shows, which ends with the screen.
-    pub(crate) screen: Option<VirtualScreen>,
+    /// The helper's hold on the virtual screen that it shows.
+    pub(crate) showing: Option<Showing>,
     pub(crate) encodable: Vec<stream::Codec>,
     pub(crate) largest: (u32, u32),
     pub(crate) access: Access,
@@ -291,7 +413,12 @@ pub(crate) struct Started {
 /// Opens the helper through Launch Services, so that macOS asks for its permissions in its own
 /// name rather than in the name of the app that started the host, and hands it the link.
 #[cfg(target_os = "macos")]
-async fn start(settings: &Settings) -> Result<Started, Error> {
+async fn start(
+    settings: &Settings,
+    _running: &mut Running,
+    _owner: Option<&String>,
+    _starting: Start,
+) -> Result<Started, Error> {
     let token = token()?;
     let signer = Signer::own()
         .ok_or_else(|| Error::Helper("the host cannot tell who signed it".to_owned()))?;
@@ -329,7 +456,12 @@ async fn start(settings: &Settings) -> Result<Started, Error> {
 
 /// Runs the helper as the host's child, linked through its standard input and output.
 #[cfg(not(target_os = "macos"))]
-async fn start(settings: &Settings) -> Result<Started, Error> {
+async fn start(
+    settings: &Settings,
+    running: &mut Running,
+    owner: Option<&String>,
+    starting: Start,
+) -> Result<Started, Error> {
     let token = token()?;
     let mut helper = Command::new(&settings.helper);
     helper
@@ -340,24 +472,14 @@ async fn start(settings: &Settings) -> Result<Started, Error> {
         .stdout(std::process::Stdio::piped())
         .kill_on_drop(true);
     #[cfg(target_os = "linux")]
-    let screen = match tokio::task::spawn_blocking(crate::Screen::find)
-        .await
-        .ok()
-        .flatten()
-    {
-        Some(crate::Screen::Display(desktop)) => {
-            desktop.enter(&mut helper);
-            None
-        }
-        Some(crate::Screen::Virtual(installed)) => {
-            let screen = VirtualScreen::start(&installed).await?;
-            screen.desktop().enter(&mut helper);
-            Some(screen)
-        }
-        None => None,
-    };
+    let showing = running
+        .enter(settings, &mut helper, owner, starting)
+        .await?;
     #[cfg(not(target_os = "linux"))]
-    let screen = None;
+    let showing = {
+        let _ = (running, owner, starting);
+        None
+    };
     let mut child = helper.spawn()?;
     let (Some(writer), Some(reader)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(Error::Helper("it has no pipes".to_owned()));
@@ -366,7 +488,7 @@ async fn start(settings: &Settings) -> Result<Started, Error> {
         Box::new(reader),
         Box::new(writer),
         Some(child),
-        screen,
+        showing,
         &token,
     )
     .await
@@ -376,7 +498,7 @@ async fn hello(
     mut reader: Reading,
     writer: Writing,
     child: Option<tokio::process::Child>,
-    screen: Option<VirtualScreen>,
+    showing: Option<Showing>,
     token: &str,
 ) -> Result<Started, Error> {
     let hello = tokio::time::timeout(HELLO_LIMIT, link::read::<FromHelper>(&mut reader))
@@ -394,12 +516,13 @@ async fn hello(
             reader,
             writer,
             child,
-            screen,
+            showing,
             encodable,
             largest,
             access,
             away,
         }),
+        Some(Message::Said(FromHelper::Failed { problem })) => Err(Error::Helper(problem)),
         _ => Err(Error::Helper("it is another version".to_owned())),
     }
 }
