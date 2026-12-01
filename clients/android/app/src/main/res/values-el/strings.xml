@@ -628,7 +628,10 @@
     <string name="chat_add_picture">Προσθήκη εικόνας</string>
     <string name="chat_picture">Εικόνα</string>
     <string name="chat_picture_unreadable">Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</string>
-    <string name="chat_pictures_too_many">Ένα μήνυμα παίρνει έως 8 εικόνες, συνολικά έως 32 MB.</string>
+    <plurals name="chat_pictures_too_many">
+        <item quantity="one">Ένα μήνυμα παίρνει έως %1$d εικόνα, συνολικά έως %2$d MB.</item>
+        <item quantity="other">Ένα μήνυμα παίρνει έως %1$d εικόνες, συνολικά έως %2$d MB.</item>
+    </plurals>
     <string name="chat_waiting_for">Περιμένει το %1$s</string>
     <string name="chat_needs_terminal_view">Η εντολή χρειάζεται την προβολή τερματικού</string>
     <string name="chat_find_setting">Εύρεση ρύθμισης</string>

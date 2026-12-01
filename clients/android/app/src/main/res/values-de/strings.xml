@@ -628,7 +628,10 @@
     <string name="chat_add_picture">Bild hinzufügen</string>
     <string name="chat_picture">Bild</string>
     <string name="chat_picture_unreadable">Kodosi kann dieses Bild nicht lesen.</string>
-    <string name="chat_pictures_too_many">Eine Nachricht nimmt bis zu 8 Bilder mit zusammen 32 MB.</string>
+    <plurals name="chat_pictures_too_many">
+        <item quantity="one">Eine Nachricht nimmt bis zu %1$d Bild mit zusammen %2$d MB.</item>
+        <item quantity="other">Eine Nachricht nimmt bis zu %1$d Bilder mit zusammen %2$d MB.</item>
+    </plurals>
     <string name="chat_waiting_for">Wartet auf %1$s</string>
     <string name="chat_needs_terminal_view">Befehl braucht die Terminalansicht</string>
     <string name="chat_find_setting">Einstellung suchen</string>

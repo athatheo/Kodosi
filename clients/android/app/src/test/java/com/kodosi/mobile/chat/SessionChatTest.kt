@@ -6,6 +6,7 @@ import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.SentCommands
 import com.kodosi.mobile.runtime.TestWords
+import com.kodosi.mobile.runtime.answer
 import com.kodosi.mobile.runtime.event
 import com.kodosi.mobile.runtime.string
 import java.util.Base64
@@ -22,10 +23,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionChatTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val sent = SentCommands()
     private val store = CanvasStore(sent.sink, TestWords)
     private val chat = store.chat("terminal")
@@ -134,22 +140,65 @@ class SessionChatTest {
             """{"snapshot":{"revision":1,"state":"asking","facts":{},"items":[],"asks":[{"id":"a1",
               "body":{"kind":"question","questions":[{"question":"Which database?","options":[{"label":"Local"}]}]}}]}}"""
         )
-        val picture = DraftPicture(byteArrayOf(1, 2, 3), ColorPainter(Color.Black))
-        assertTrue(chat.attach(picture))
+        val picture = picture()
+        assertTrue(chat.attach({ picture }) { _, _ -> true })
 
-        assertTrue(chat.submit("The staging one"))
+        var answered = false
+        assertTrue(chat.submit("The staging one", this) { answered = it })
+        assertTrue(answered)
         assertEquals("answer", request().string("do"))
         assertEquals(listOf(picture), chat.pictures.value)
 
         send(
             """{"update":{"revision":2,"changes":[{"change":"asks","asks":[]},{"change":"state","state":"working"}]}}"""
         )
-        assertTrue(chat.submit(""))
-        val message = request()
-        assertEquals("send", message.string("do"))
+        var taken: Boolean? = null
+        assertTrue(chat.submit("", this) { taken = it })
+        runCurrent()
+        val message = sent.last("chat.send")
+        assertEquals(pipe, message.string("pipe"))
         assertEquals("", message.string("text"))
-        assertEquals(listOf("AQID"), message.getValue("pictures").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(
+            listOf(picture.file.absolutePath),
+            message.getValue("pictures").jsonArray.map { it.jsonPrimitive.content }
+        )
+        assertEquals(listOf(picture), chat.pictures.value)
+        sent.reply("chat.send")
+        runCurrent()
+        assertEquals(true, taken)
         assertTrue(chat.pictures.value.isEmpty())
+    }
+
+    @Test
+    fun aMessageThatDidNotGoKeepsItsPicturesAndSaysWhy() = runTest {
+        watch()
+        send("""{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}""")
+        val picture = picture()
+        assertTrue(chat.attach({ picture }) { _, _ -> true })
+
+        var taken: Boolean? = null
+        assertTrue(chat.submit("What is on it?", this) { taken = it })
+        assertFalse("one message at a time", chat.submit("And this?", this) {})
+        runCurrent()
+        val message = sent.last("chat.send")
+        sent.sink.receive(
+            answer(
+                "chat.error",
+                message.string("requestId"),
+                "chat.send",
+                """"message":"The message did not go out.""""
+            )
+        )
+        runCurrent()
+
+        assertEquals(false, taken)
+        assertEquals(listOf(picture), chat.pictures.value)
+        assertEquals("The message did not go out.", chat.unsent.value)
+    }
+
+    private fun picture(): DraftPicture {
+        val file = folder.newFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        return DraftPicture(file, 3, ColorPainter(Color.Black))
     }
 
     private fun request(): JsonObject = RuntimeJson.parseToJsonElement(

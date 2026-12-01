@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.R
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.sessions.StatusForm
@@ -197,7 +198,10 @@ internal fun ChatDock(
             send()
         }
     }
-    val picturesSend = pictures.attached.isNotEmpty() && view.question == null
+    val picturesSend = (pictures.attached.isNotEmpty() || pictures.preparing > 0) && view.question == null
+    val sending by chat.sending.collectAsStateWithLifecycle()
+    val unsent by chat.unsent.collectAsStateWithLifecycle()
+    val ready = !sending && (pictures.preparing == 0 || view.question != null)
     val ask = view.asks.firstOrNull()
     val fading = fade<Float>()
     val rising = snappy<IntOffset>()
@@ -242,7 +246,7 @@ internal fun ChatDock(
             }
         },
         below = {
-            Unfolding(view.failure ?: pictures.refusal) { failure ->
+            Unfolding(view.failure ?: pictures.refusal ?: unsent) { failure ->
                 Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -313,7 +317,7 @@ internal fun ChatDock(
                                 keyboard?.hide()
                                 startTalk()
                             }.takeIf { talk.recognizes },
-                            pictures = pictures.composer(view.canWrite, picturesSend),
+                            pictures = pictures.composer(view.canWrite, picturesSend, ready),
                             facts = {
                                 ChatFactKeys(
                                     view.facts,

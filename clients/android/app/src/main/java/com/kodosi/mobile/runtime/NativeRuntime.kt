@@ -75,6 +75,21 @@ internal object NativeRuntime {
      */
     @JvmStatic external fun prose(text: ByteArray, folder: ByteArray, shown: ByteArray): ByteArray?
 
+    /**
+     * How a picture goes to an agent with a chat message, by the rule of every app: 0 when it goes as it is, else
+     * the longest side in pixels at which the app encodes it again. [head] holds its first bytes, [width] and
+     * [height] its pixels and [length] its bytes, or -1 when unknown.
+     */
+    @JvmStatic external fun pictureSide(head: ByteArray, width: Int, height: Int, length: Long): Int
+
+    /** The quality, out of 100, of a picture that [pictureSide] has the app encode as a JPEG. */
+    @JvmStatic external fun pictureQuality(): Int
+
+    /** The pictures of one chat message, and their bytes together. */
+    @JvmStatic external fun messagePictures(): Int
+
+    @JvmStatic external fun messagePictureBytes(): Long
+
     @JvmStatic
     external fun terminalConnect(handle: Long, sessionId: String, subscriptionId: String, generation: Long): Int
 

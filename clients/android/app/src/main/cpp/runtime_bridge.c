@@ -426,6 +426,38 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(
     return call_json(env, prose, arrays, 3);
 }
 
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureSide(JNIEnv *env, jclass type,
+                                                                                jbyteArray head, jint width,
+                                                                                jint height, jlong length) {
+    (void)type;
+    jsize count = (*env)->GetArrayLength(env, head);
+    jbyte *bytes = (*env)->GetByteArrayElements(env, head, NULL);
+    uint32_t side = kodosi_picture_side((const uint8_t *)bytes, bytes == NULL ? 0 : (uintptr_t)count,
+                                        (uint32_t)width, (uint32_t)height, (uint64_t)length);
+    if (bytes != NULL) {
+        (*env)->ReleaseByteArrayElements(env, head, bytes, JNI_ABORT);
+    }
+    return (jint)side;
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureQuality(JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return KODOSI_PICTURE_QUALITY;
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messagePictures(JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return KODOSI_MESSAGE_MAX_PICTURES;
+}
+
+JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messagePictureBytes(JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return KODOSI_MESSAGE_MAX_PICTURE_BYTES;
+}
+
 typedef int32_t (*terminal_call)(void *, const char *, const char *, uint64_t);
 
 static jint call_terminal(JNIEnv *env, terminal_call call, jlong handle, jstring session, jstring subscription,
