@@ -216,10 +216,24 @@ runs the person's own title command when they have one and tells the host which 
 app shows, which a restart resumes.
 
 When a project chat message mentions a session by name, the host types it into the agent running
-there; `kodosi` CLI commands can similarly message agents on any computer. Live changes to a
-running agent's model, effort, fast mode, or permissions are typed using the agent's own slash
-commands. The host only injects input when the agent can safely accept it, never while the agent
-is waiting on a human prompt or while a person is typing.
+there; `kodosi` CLI commands can similarly message agents on any computer. Live changes to a running
+agent's model, effort, context window, fast mode, or permissions are typed using the agent's own
+slash commands, except the effort and context window of Copilot CLI, which its terminal has no
+command for and its chat link changes. Kodosi knows a running agent's settings from the command that
+started it and the changes it typed, and an agent that reports to its chat also tells the model and
+context window that it runs, which take precedence. So an agent on its own default model, or one
+switched in its terminal, still offers the windows of its model. The host only injects input when
+the agent can safely accept it, never while the agent is waiting on a human prompt or while a person
+is typing. A name that a person gives a session also names its Claude Code or Copilot CLI
+conversation, at the agent's start and through the agent's rename command. A name that Kodosi made
+up does not, so it doesn't hide the titles that these agents give their conversations.
+
+The launcher learns each agent's models and efforts from the agent's own CLI, except Claude Code's
+model aliases, which Kodosi lists itself. For Copilot CLI it asks
+Copilot's own server, the one that also reports the account's plan usage, which lists the models of
+the signed-in account with the efforts and context windows that each one takes. That server signs
+in by itself and starts no conversation for the question; when it can't answer, Kodosi falls back
+to Copilot's help text.
 
 ## Chat
 
@@ -283,10 +297,11 @@ the person's words, the named agents and the pictures apart, also after a restar
 
 The host also reports which view an agent primarily runs in: the terminal, or the chat for an agent
 whose chat is a session of its own, which switches back to the terminal while it waits for sign-in.
-Clients open on that default view, and a user's manual toggle sticks unless the agent explicitly
-signals a view change (for example, switching back to the terminal for sign-in). Each device's
-runtime keeps its own toggles and tells its client which view to show, so the rule is the same in
-every client.
+An agent that the launcher started with its chat chosen reports the chat as soon as its chat
+connects, and the host keeps that choice with the session's restart record. Clients open on that
+default view, and a user's manual toggle sticks unless the agent explicitly signals a view change
+(for example, switching back to the terminal for sign-in). Each device's runtime keeps its own
+toggles and tells its client which view to show, so the rule is the same in every client.
 
 An agent writes its answers, and its helpers their words, in Markdown. Each device's runtime reads
 the words into the blocks that a client draws (paragraphs, headings, the items of lists, quotes,

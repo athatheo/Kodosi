@@ -24,7 +24,9 @@ sessions you can answer. Tapping the name of one of your computers opens its pag
 a session, or on a project in the Projects tab, marks it unread or read.
 
 Tapping `+` launches a shell or agent on any of your online computers running Kodosi, letting you
-pick account, model, effort, fast mode, permissions, verbosity, folder, and initial prompt. You can
+pick account, model, effort, context window, fast mode, whether it opens in its terminal or its
+chat, permissions, verbosity, folder, and initial prompt. The first time you start an agent that
+has a chat, the app asks where it opens and offers to keep the answer for every agent. You can
 also launch directly inside a project, and the new session opens once it starts.
 
 Inside a terminal, the phone only sets terminal dimensions while focused, clamping to at least 10
@@ -37,18 +39,18 @@ to send a paste plus Return on tap. While an agent is waiting, quick-answer butt
 of a task goes on with one tap. Hardware keyboards type directly into the
 terminal, and landscape mode hides the header while typing.
 
-Sessions with chat-capable agents support toggling between the terminal screen and chat view in
-the header, opening on whichever view the agent uses. Dragging scrolls the terminal (or sends
-scroll-wheel events when a program enables mouse reporting). Text selection, copy/paste (including
-images), shared link rules, header renaming, live agent setting changes (with a notice when
-queued for the next turn), and Android's predictive back gesture are all supported. In the chat
-view, a long press on a message, also one that still waits for the agent, or on a finished agent
-answer offers to copy it as written, to select part of it, or to read it aloud in the voice of
+Sessions with chat-capable agents support toggling between the terminal screen and chat view in the
+header, opening on the terminal, or on the chat when you chose that for the agent. Dragging scrolls
+the terminal (or sends scroll-wheel events when a program enables mouse reporting). Text selection,
+copy/paste (including images), shared link rules, header renaming, live agent setting changes (with
+a notice when queued for the next turn), and Android's predictive back gesture are all supported. In
+the chat view, a long press on a message, also one that still waits for the agent, or on a finished
+agent answer offers to copy it as written, to select part of it, or to read it aloud in the voice of
 its language. The answer that ends a turn also has the keys that copy it and read it aloud right
-under it. Typing `@` lists your other running agents to mention, and a long press on one
-hands its work over instead. The picture key in the composer adds pictures from the system photo
-picker, and a picture pasted into the field joins the message too; they wait above your words
-until Send takes them, with or without words.
+under it. Typing `@` lists your other running agents to mention, and a long press on one hands its
+work over instead. The picture key in the composer adds pictures from the system photo picker, and a
+picture pasted into the field joins the message too; they wait above your words until Send takes
+them, with or without words.
 
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your
 next message while you speak, after any words you typed, and the message sends after a long pause,

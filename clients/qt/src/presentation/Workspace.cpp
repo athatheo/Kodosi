@@ -102,8 +102,7 @@ bool Workspace::sendTracked(PendingDomain domain, QString type, QJsonObject valu
         return false;
     }
     m_pending.insert(id,
-        { domain, std::move(type), std::move(sessionId), std::move(projectId), m_projects.presentation(), quiet,
-            std::move(values) });
+        { domain, std::move(type), std::move(sessionId), std::move(projectId), m_projects.presentation(), quiet });
     notifyBusy();
     clearError();
     return true;
@@ -325,10 +324,8 @@ void Workspace::receiveResult(const QString& type, const QJsonObject& event)
     if (pending.operation == QStringLiteral("session.suggestBranch"))
         emit m_sessionActions.branchSuggested(event.value(QStringLiteral("branch")).toString());
     const auto created = event.value(QStringLiteral("sessionId")).toString();
-    if (pending.operation == QStringLiteral("session.create") && !created.isEmpty()) {
-        const auto chat = pending.request.value(QStringLiteral("agent")).toObject().value(QStringLiteral("chat")).toBool();
-        m_sessionActions.completeCreation(created, pending.projectId, chat);
-    }
+    if (pending.operation == QStringLiteral("session.create") && !created.isEmpty())
+        m_sessionActions.completeCreation(created, pending.projectId);
     if (pending.operation == QStringLiteral("session.attachProject") && !pending.projectId.isEmpty())
         m_sessionActions.showInProject(pending.sessionId, pending.projectId);
     if (pending.operation == QStringLiteral("project.open") && pending.projectId == m_projects.m_selectedId) {

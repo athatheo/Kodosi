@@ -230,6 +230,14 @@ internal object ChatWords {
     }
 
     @Composable
+    fun credits(amount: Double): String {
+        val locale = locale()
+        return remember(amount, locale) {
+            NumberFormat.getInstance(locale).apply { maximumFractionDigits = 2 }.format(amount)
+        }
+    }
+
+    @Composable
     fun time(at: Long): String {
         val context = LocalContext.current
         val locale = locale()

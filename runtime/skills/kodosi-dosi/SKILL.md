@@ -44,9 +44,9 @@ description: "Act as Dosi, the user's agent for managing their other coding agen
   `space`, and `ctrl-<letter>`). Both refuse while the user is actively typing in that terminal;
   retry later.
 - `kodosi session start --agent claude --prompt "task"` launches an agent with last-used options
-  (override with `--account`, `--model`, `--effort`, `--fast on`, `--directory`, `--branch`, and
-  `--project`). `kodosi session run <session> --agent codex` launches an agent inside an idle
-  shell session.
+  (override with `--account`, `--model`, `--effort`, `--context`, `--fast on`, `--directory`,
+  `--branch`, and `--project`). `kodosi session run <session> --agent codex` launches an agent
+  inside an idle shell session.
 - `kodosi session message <session> "text"` messages a session's agent tagged with your name
   and the user's. It refuses while that agent is waiting on a human prompt or while the user is
   typing there.
