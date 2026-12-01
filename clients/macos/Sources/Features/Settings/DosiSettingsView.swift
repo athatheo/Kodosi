@@ -189,7 +189,7 @@ struct DosiSettingsView: View {
             ListGroup(footer: editing ? "Dosi reads these at the start of each conversation, on all your computers." : nil) {
                 ListRow(String(localized: "Instructions"),
                         subtitle: instructions?.edited == true ? String(localized: "Yours") : String(localized: "Standard"),
-                        symbol: .docPlain, tint: TileTint.teal)
+                        symbol: .agent, tint: TileTint.teal)
                 {
                     HStack(spacing: 6) {
                         if editing, instructions?.edited == true {

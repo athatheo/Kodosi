@@ -40,14 +40,6 @@ public extension AgentOutput {
         }
     }
 
-    var symbol: KodosiIcon {
-        switch self {
-        case .quiet: .filter
-        case .standard: .lines
-        case .detailed: .align
-        }
-    }
-
     var detail: String {
         switch self {
         case .quiet: String(localized: "Shows less of its work.", bundle: .module)

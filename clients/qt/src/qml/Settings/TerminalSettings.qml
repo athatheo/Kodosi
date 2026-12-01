@@ -117,7 +117,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "align"
+            iconName: "title"
             tint: "#607fcc"
             title: qsTr("Title")
 

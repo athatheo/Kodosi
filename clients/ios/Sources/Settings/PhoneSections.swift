@@ -29,7 +29,7 @@ struct TerminalSection: View {
                         SegmentOption(value: $0.rawValue, title: $0.title)
                     }, compact: true, identifier: "settings.terminal.textSize")
                 }
-                ListRow(String(localized: "Title"), symbol: .align, tint: TileTint.blue) {
+                ListRow(String(localized: "Title"), symbol: .title, tint: TileTint.blue) {
                     SegmentedPill(selection: $summaryFirst, options: [
                         SegmentOption(value: false, title: String(localized: "Name")),
                         SegmentOption(value: true, title: String(localized: "Summary")),

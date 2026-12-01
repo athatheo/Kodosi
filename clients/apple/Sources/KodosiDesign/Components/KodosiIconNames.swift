@@ -160,6 +160,7 @@ public extension KodosiIcon {
     static let textAppend = KodosiIcon(key: "text-append")
     static let textFormat = KodosiIcon(key: "text-format")
     static let textSize = KodosiIcon(key: "text-size")
+    static let title = KodosiIcon(key: "title")
     static let toTop = KodosiIcon(key: "to-top")
     static let tools = KodosiIcon(key: "tools")
     static let trash = KodosiIcon(key: "trash")

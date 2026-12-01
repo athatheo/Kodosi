@@ -126,6 +126,7 @@ SYMBOLS = {
     "EMPTY": "empty",
     "PAIR": "pair",
     "ALIGN": "align",
+    "TITLE": "title",
     "LIVE_DOC": "live-doc",
     "PAGES": "pages",
     "ABOUT": "about",

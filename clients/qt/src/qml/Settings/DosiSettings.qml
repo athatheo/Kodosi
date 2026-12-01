@@ -243,7 +243,7 @@ ColumnLayout {
         ListRow {
             title: qsTr("Instructions")
             subtitle: root.instructions.edited === true ? qsTr("Yours") : qsTr("Standard")
-            iconName: "doc-plain"
+            iconName: "agent"
             tint: KodosiTheme.tileTeal
 
             RowLayout {

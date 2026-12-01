@@ -347,7 +347,7 @@ internal fun SettingsScreen(
                         }
                     }
                     ListLine(stringResource(R.string.title), leading = {
-                        IconTile(AppSymbol.ALIGN, TileTint.blue)
+                        IconTile(AppSymbol.TITLE, TileTint.blue)
                     }) {
                         SegmentedPill(
                             listOf(
