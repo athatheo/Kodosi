@@ -689,6 +689,11 @@ Item {
                         }
                     }
                     onClicked: root.newTerminalRequested()
+
+                    KFocusIndicator {
+                        active: newTerminal.visualFocus
+                        color: KodosiTheme.accentInk
+                    }
                 }
             }
             SegmentedPill {
@@ -1071,6 +1076,7 @@ Item {
                                     sessions: computerHeader.sessions
                                 }
                             }
+                            KFocusIndicator { active: computerHeader.visualFocus }
                         }
                         Item {
                             width: 1
@@ -1158,6 +1164,7 @@ Item {
                                 }
                             }
                             HoverHandler { id: folderHover }
+                            KFocusIndicator { active: folderHeader.visualFocus }
                             onClicked: root.collapsedFolders = root.toggled(root.collapsedFolders, folder.group.key)
                         }
                         Repeater {
