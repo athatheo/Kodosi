@@ -48,6 +48,14 @@ struct ChatSettings: View {
             .onAppear { chat.askSettings() }
             .onChange(of: finding) { choosing = nil }
             .animation(theme.motion.fade, value: chat.settings.isEmpty)
+        #if os(macOS)
+            .takesPopoverEscape(choosing != nil)
+            .onKeyPress(.escape) {
+                guard choosing != nil else { return .ignored }
+                choosing = nil
+                return .handled
+            }
+        #endif
     }
 
     private var content: some View {
@@ -179,21 +187,12 @@ private struct ChatSettingRow: View {
                 .accessibilityLabel(Text(verbatim: setting.label))
                 .accessibilityValue(Text(verbatim: setting.value))
                 .kodosiDropdown(isPresented: $choosing) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 1) {
-                            ForEach(setting.options, id: \.self) { option in
-                                Button {
-                                    set(option)
-                                    choosing = false
-                                } label: {
-                                    MenuRow(title: option, selected: option == setting.value)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(6)
+                    ChatSettingOptions(setting: setting) { option in
+                        set(option)
+                        choosing = false
+                    } close: {
+                        choosing = false
                     }
-                    .frame(minWidth: 180, maxHeight: 352)
                 }
         #else
             Menu {
@@ -223,3 +222,65 @@ private struct ChatSettingRow: View {
         }
     }
 }
+
+#if os(macOS)
+    /// The options of a choice, which the arrow keys go through and Return takes. Escape closes the
+    /// list alone and leaves the settings open.
+    private struct ChatSettingOptions: View {
+        let setting: ChatSetting
+        let pick: (String) -> Void
+        let close: () -> Void
+        @State private var highlighted = 0
+        @FocusState private var focused: Bool
+
+        var body: some View {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(setting.options.enumerated(), id: \.offset) { index, option in
+                            Button { pick(option) } label: {
+                                MenuRow(title: option, selected: option == setting.value, highlighted: index == highlighted)
+                            }
+                            .buttonStyle(.plain)
+                            .onHover { inside in
+                                if inside {
+                                    highlighted = index
+                                }
+                            }
+                            .id(index)
+                            .accessibilityIdentifier("chat.setting.\(setting.key).option.\(index)")
+                        }
+                    }
+                    .padding(6)
+                }
+                .frame(minWidth: 180, maxHeight: 352)
+                .onChange(of: highlighted) { _, index in proxy.scrollTo(index) }
+            }
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+            .onKeyPress(.upArrow) { move(-1) }
+            .onKeyPress(.downArrow) { move(1) }
+            .onKeyPress(.return) {
+                if setting.options.indices.contains(highlighted) {
+                    pick(setting.options[highlighted])
+                }
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                close()
+                return .handled
+            }
+            .onAppear {
+                highlighted = setting.options.firstIndex(of: setting.value) ?? 0
+                focused = true
+            }
+        }
+
+        private func move(_ step: Int) -> KeyPress.Result {
+            guard !setting.options.isEmpty else { return .ignored }
+            highlighted = (highlighted + step + setting.options.count) % setting.options.count
+            return .handled
+        }
+    }
+#endif
