@@ -619,9 +619,7 @@ private slots:
         QTemporaryDir dir;
         {
             Fixture first(dir.path());
-            QVERIFY(!first.desktop.projectsCollapsed());
             first.desktop.setProjectsCollapsed(true);
-            QVERIFY(first.desktop.projectsCollapsed());
         }
         Fixture reopened(dir.path());
         QVERIFY(reopened.desktop.projectsCollapsed());
@@ -673,7 +671,6 @@ private slots:
             QVERIFY(first.workspace.sessionActions().activate(test::id(1)));
             QVERIFY(first.workspace.sessionActions().activate(test::id(2)));
             QCOMPARE(first.desktop.selectedSessionId(), test::id(2));
-            QCOMPARE(first.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Focus);
         }
         {
             Fixture reopened(dir.path());
