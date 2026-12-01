@@ -21,7 +21,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <functional>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -73,12 +72,6 @@ QString terminalSymbolFamily()
     return family;
 }
 
-std::function<void(const QString&)>& fontLoader()
-{
-    static std::function<void(const QString&)> loader;
-    return loader;
-}
-
 QStringList terminalFamilies(const QString& requestedFamily)
 {
 #ifdef Q_OS_WIN
@@ -92,8 +85,6 @@ QStringList terminalFamilies(const QString& requestedFamily)
 
 void configureTerminalFont(QFont& font, const QString& requestedFamily)
 {
-    if (const auto& load = fontLoader())
-        load(requestedFamily);
     auto families = terminalFamilies(requestedFamily);
     const auto symbolFamily = terminalSymbolFamily();
     if (!symbolFamily.isEmpty() && !families.contains(symbolFamily)) {
@@ -303,11 +294,6 @@ qreal TerminalView::devicePixelRatio() const
 QSizeF TerminalView::terminalCellSize() const
 {
     return TerminalRasterizer::cellSize(m_font, m_lineHeight, devicePixelRatio());
-}
-
-void TerminalView::setFontLoader(std::function<void(const QString& family)> loader)
-{
-    fontLoader() = std::move(loader);
 }
 
 // Computes the initial PTY grid for a view size so the child process starts at its final size.

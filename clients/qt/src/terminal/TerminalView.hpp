@@ -20,7 +20,6 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -86,8 +85,6 @@ public:
     [[nodiscard]] double lineHeight() const noexcept;
     [[nodiscard]] QSizeF terminalCellSize() const;
     static void setAppKeys(const QList<QKeySequence>& keys);
-    // The app gives terminals a font of its own when a terminal first asks for its family.
-    static void setFontLoader(std::function<void(const QString& family)> loader);
     [[nodiscard]] static QJsonObject startSize(
         QSizeF view, const QString& fontFamily, int fontPixelSize, double lineHeight, qreal devicePixelRatio);
     [[nodiscard]] int cursorStyle() const noexcept;
