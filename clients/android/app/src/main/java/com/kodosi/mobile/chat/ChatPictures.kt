@@ -71,6 +71,7 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.bezel
 import com.kodosi.mobile.ui.snappy
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -91,9 +92,8 @@ internal object ChatPictures {
     /** The pictures of one message, and their bytes together. */
     val MOST: Int by lazy { NativeRuntime.messagePictures() }
     val MOST_BYTES: Long by lazy { NativeRuntime.messagePictureBytes() }
-
-    /** Enough of a picture's first bytes for the runtime to know its format. */
-    private const val HEAD = 16
+    private val HEAD: Int by lazy { NativeRuntime.pictureHeadBytes() }
+    private val MOST_PICTURE_BYTES: Long by lazy { NativeRuntime.pictureMaxBytes() }
 
     /**
      * The picture at [uri] as the runtime has it go to an agent: as it is, or encoded again upright, without the
@@ -134,20 +134,48 @@ internal object ChatPictures {
     fun fits(attached: List<DraftPicture>, picture: DraftPicture): Boolean =
         attached.size < MOST && attached.sumOf { it.bytes } + picture.bytes <= MOST_BYTES
 
-    /** As a PNG when it has transparent parts, else as a JPEG, upright and with its longest side [longest] pixels. */
+    /**
+     * Upright with its longest side [longest] pixels: as a JPEG, or as a PNG when pixels of it let something through,
+     * and smaller until it fits the bytes that the runtime keeps for one picture.
+     */
     private fun encode(source: ImageDecoder.Source, longest: Int, file: File) {
-        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        var bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.scale(info.size, longest.toFloat() / maxOf(info.size.width, info.size.height))
         }
-        file.outputStream().use { written ->
-            if (bitmap.hasAlpha()) {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, written)
-            } else {
-                bitmap.compress(Bitmap.CompressFormat.JPEG, NativeRuntime.pictureQuality(), written)
+        var png = bitmap.hasAlpha()
+        try {
+            while (true) {
+                val encoded = ByteArrayOutputStream()
+                if (png) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, encoded)
+                } else {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, NativeRuntime.pictureQuality(), encoded)
+                }
+                if (encoded.size() <= MOST_PICTURE_BYTES || minOf(bitmap.width, bitmap.height) < 4) {
+                    file.outputStream().use(encoded::writeTo)
+                    return
+                }
+                if (png && bitmap.covers()) {
+                    png = false
+                } else {
+                    val smaller = Bitmap.createScaledBitmap(bitmap, bitmap.width * 3 / 4, bitmap.height * 3 / 4, true)
+                    bitmap.recycle()
+                    bitmap = smaller
+                }
             }
+        } finally {
+            bitmap.recycle()
         }
-        bitmap.recycle()
+    }
+
+    /** Whether every pixel covers what is behind it. */
+    private fun Bitmap.covers(): Boolean {
+        val row = IntArray(width)
+        return (0 until height).all { y ->
+            getPixels(row, 0, width, 0, y, width, 1)
+            row.all { pixel -> pixel ushr 24 == 0xFF }
+        }
     }
 
     private fun thumbnail(file: File, side: Int): Bitmap =

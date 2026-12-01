@@ -446,6 +446,18 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureQuali
     return KODOSI_PICTURE_QUALITY;
 }
 
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureHeadBytes(JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return KODOSI_PICTURE_HEAD_BYTES;
+}
+
+JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureMaxBytes(JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return KODOSI_PICTURE_MAX_BYTES;
+}
+
 JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messagePictures(JNIEnv *env, jclass type) {
     (void)env;
     (void)type;
