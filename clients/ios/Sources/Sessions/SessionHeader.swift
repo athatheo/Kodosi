@@ -121,7 +121,12 @@ struct SessionTitle: View {
                 .foregroundStyle(theme.colors.inkMuted)
         case .place:
             if let place = session.place {
-                SessionLocation(host: session.kind == .remote ? session.hostLabel : nil, system: model.power.system(of: session.hostDeviceId), glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
+                SessionLocation(
+                    host: session.kind == .remote ? session.hostLabel : nil,
+                    system: model.power.system(of: session.hostDeviceId),
+                    glyph: PlaceGlyph.symbol(for: place.kind),
+                    name: place.name,
+                )
             } else {
                 SessionLocation(host: session.hostLabel, system: model.power.system(of: session.hostDeviceId), glyph: .folder, name: session.folderName)
             }
