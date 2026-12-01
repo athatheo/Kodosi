@@ -6,7 +6,7 @@
 //! responses. Field parsing is lenient so schema changes across agent updates degrade gracefully
 //! instead of breaking chat.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use base64::Engine as _;
 use serde_json::{Value, json};
@@ -22,6 +22,7 @@ use super::{
     },
     diff,
     mention::{picture, with_pictures},
+    pictures,
     state::{Chat, ends_of, start_of},
 };
 use crate::terminal::{Picture, TerminalFace};
@@ -34,6 +35,8 @@ const ASK_QUESTION: &str = "ask_question";
 /// Synthetic commands handled by `acp.rs` rather than forwarded to the ACP server.
 pub(super) const SIGN_IN: &str = "kodosi/signIn";
 pub(super) const ASKING: &str = "kodosi/asking";
+/// The pictures that the chat remembers having shown, as a tool call's updates repeat them.
+const MOST_SHOWN: usize = 1024;
 
 #[derive(Default)]
 pub(super) struct Antigravity {
@@ -59,6 +62,8 @@ pub(super) struct Antigravity {
     /// echoes in `agent_message_chunk`.
     questioned: Option<String>,
     now: Option<ChatNow>,
+    /// The names of the pictures that the chat showed for the person.
+    shown: HashSet<String>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -421,10 +426,7 @@ impl Antigravity {
         let content = update.get("content").unwrap_or(&Value::Null);
         let (more, image) = match text(content, "type") {
             "text" => (text(content, "text"), None),
-            "image" => (
-                "",
-                Some(ChatPicture::default()),
-            ),
+            "image" => ("", Some(pictures::of(content).unwrap_or_default())),
             _ => return,
         };
         self.finish_writing(chat);
@@ -440,6 +442,13 @@ impl Antigravity {
     }
 
     fn write(&mut self, chat: &mut Chat, update: &Value, at: u64) {
+        let content = update.get("content").unwrap_or(&Value::Null);
+        if text(content, "type") == "image" {
+            self.told = None;
+            self.finish_writing(chat);
+            self.show_pictures(chat, at, vec![pictures::of(content).unwrap_or_default()]);
+            return;
+        }
         let Some(more) = content_text(update) else {
             return;
         };
@@ -468,16 +477,41 @@ impl Antigravity {
         }
     }
 
+    /// Shows the pictures that the agent made or addresses to the person, each once.
+    fn show_pictures(&mut self, chat: &mut Chat, at: u64, pictures: Vec<ChatPicture>) {
+        if self.shown.len() >= MOST_SHOWN {
+            self.shown.clear();
+        }
+        let pictures = pictures
+            .into_iter()
+            .filter(|picture| picture.name.is_empty() || self.shown.insert(picture.name.clone()))
+            .collect::<Vec<_>>();
+        if !pictures.is_empty() {
+            chat.push(
+                at,
+                ChatBody::Pictures {
+                    pictures,
+                    text: String::new(),
+                },
+            );
+        }
+    }
+
     fn tool(&mut self, chat: &mut Chat, update: &Value, at: u64) -> Option<()> {
         let id = words(update, "toolCallId")?;
         self.told = None;
         self.finish_writing(chat);
         let item = self.item_of(chat, &id, update, at);
+        let (looked_at, for_person) = pictures_of(update);
+        self.show_pictures(chat, at, for_person);
         let stopped = self.turn.as_ref().is_some_and(|turn| turn.stopped);
         let asking = self.asked.contains_key(&question_of(&id));
         let places = Places::of(chat);
         chat.change_tool(&item, |tool| {
             news(tool, update, &places);
+            if let Some(looked_at) = looked_at {
+                tool.pictures = looked_at;
+            }
             if stopped && tool.state == ToolState::Failed {
                 tool.state = ToolState::Stopped;
             } else if asking && tool.state.is_open() {
@@ -1059,6 +1093,31 @@ fn described(update: &Value) -> ChatTool {
         ms: None,
         pictures: Vec::new(),
     }
+}
+
+/// The pictures of a tool call's content, when the update carries its content: those that it gave
+/// the agent, and those that it addresses to the person alone.
+fn pictures_of(update: &Value) -> (Option<Vec<ChatPicture>>, Vec<ChatPicture>) {
+    let Some(content) = update.get("content").and_then(Value::as_array) else {
+        return (None, Vec::new());
+    };
+    let (for_person, looked_at): (Vec<_>, Vec<_>) = content
+        .iter()
+        .filter(|part| text(part, "type") == "content")
+        .map(|part| &part["content"])
+        .filter(|block| text(block, "type") == "image")
+        .map(|block| {
+            let audience = list(&block["annotations"], "audience")
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>();
+            let alone = audience.contains(&"user") && !audience.contains(&"assistant");
+            (alone, pictures::of(block).unwrap_or_default())
+        })
+        .partition(|(alone, _)| *alone);
+    let pictures = |shown: Vec<(bool, ChatPicture)>| {
+        shown.into_iter().map(|(_, picture)| picture).collect::<Vec<_>>()
+    };
+    (Some(pictures(looked_at)), pictures(for_person))
 }
 
 /// Applies incremental `tool_call_update` fields (ACP only sends changed fields). Preserves

@@ -2,6 +2,7 @@
 // to the local Kodosi host without injecting keystrokes. No-ops outside Kodosi.
 
 import { joinSession } from '@microsoft/copilot-sdk/extension'
+import fs from 'node:fs'
 import http from 'node:http'
 
 const VERSION = 1
@@ -16,6 +17,15 @@ const HISTORY_PART = 40
 // Keep batches under the host's 8 MiB limit (each UTF-16 code unit in JS
 // string length can expand to up to 3 UTF-8 bytes).
 const MOST_BATCH = 2 * 1024 * 1024
+// The base64 of one picture that goes to Kodosi, and of the pictures of one event together,
+// which stays under the host's limit of a request; the history's pictures, newest first.
+const MOST_PICTURE = 4 * 1024 * 1024
+const MOST_EVENT_PICTURES = 6 * 1024 * 1024
+const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
+const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i
+// A picture that Kodosi keeps itself, which the host needs no bytes of while it has the file.
+const KEPT_PICTURE = /(^|[\\/])picture-[0-9a-f]{16}\.(png|jpg|gif|webp)$/
+const NO_ASSETS = new Map()
 // Allowlist of events and fields forwarded to Kodosi, skipping bulky unused
 // payloads like system prompts, partial tool args, and encrypted reasoning.
 const READ = {
@@ -147,19 +157,79 @@ function brief(value, depth) {
   return out
 }
 
-function shaped(event) {
+function shaped(event, assets = NO_ASSETS) {
   const fields = event && READ[event.type]
   if (!fields) return null
   const data = {}
-  for (const field of fields) if (event.data && event.data[field] !== undefined) data[field] = brief(event.data[field], 0)
-  // Only the kind and the file of each attachment: the chat shows the pictures among them.
+  for (const field of fields) {
+    if (event.data && event.data[field] !== undefined) {
+      data[field] = brief(field === 'result' ? withoutPictures(event.data[field]) : event.data[field], 0)
+    }
+  }
+  // The kind and the file of each attachment, and its bytes when it is a picture.
   if (event.type === 'user.message' && Array.isArray(event.data && event.data.attachments)) {
     data.attachments = event.data.attachments.slice(0, 16).map(attached => {
-      const { type, path } = attached || {}
-      return { type: String(type), path: typeof path === 'string' ? path : undefined }
+      const { type, path, mimeType } = attached || {}
+      const shown = { type: String(type), path: typeof path === 'string' ? path : undefined }
+      if (type === 'file' && !(KEPT_PICTURE.test(path) && fs.existsSync(path))) {
+        shown.picture = pictureFile(path) || bytesOf(attached, assets)
+      }
+      if (type === 'blob' && String(mimeType).startsWith('image/')) shown.picture = bytesOf(attached, assets)
+      return shown
     })
+    within(data.attachments, MOST_EVENT_PICTURES)
+  }
+  if (event.type === 'tool.execution_complete') {
+    data.pictures = picturesOf(event.data && event.data.result, assets)
+    within(data.pictures, MOST_EVENT_PICTURES)
   }
   return { type: event.type, data, id: event.id, agent: event.agentId, at: Date.parse(event.timestamp) || undefined }
+}
+
+function withoutPictures(result) {
+  if (!result || typeof result !== 'object') return result
+  const { contents, binaryResultsForLlm, ...rest } = result
+  return rest
+}
+
+function pictureFile(path) {
+  if (typeof path !== 'string' || !PICTURE_FILE.test(path)) return undefined
+  try {
+    if (Math.ceil(fs.statSync(path).size / 3) * 4 > MOST_PICTURE) return undefined
+    return fs.readFileSync(path).toString('base64')
+  } catch (error) {
+    return undefined
+  }
+}
+
+// The base64 of a picture that Copilot holds itself or names by the asset that keeps its bytes.
+function bytesOf(blob, assets) {
+  if (!blob || typeof blob !== 'object') return undefined
+  const data = typeof blob.data === 'string' ? blob.data : assets.get(blob.assetId)
+  return typeof data === 'string' && data.length <= MOST_PICTURE ? data : undefined
+}
+
+// The pictures of a tool's result. Those that none of the result gave the model, such as one that an
+// MCP tool addresses to the user, are for the person, who sees them without opening the call.
+function picturesOf(result, assets) {
+  const images = list => (Array.isArray(list) ? list : []).filter(item => item && item.type === 'image')
+  const contents = images(result && result.contents)
+  const forModel = images(result && result.binaryResultsForLlm)
+  const shown = contents.length > 0 && forModel.length === 0
+  return (contents.length > 0 ? contents : forModel)
+    .slice(0, 8)
+    .map(image => ({ picture: bytesOf(image, assets), shown }))
+}
+
+// Leaves out the bytes of the pictures past `most` base64 characters together.
+function within(items, most) {
+  let left = most
+  for (const item of items) {
+    if (typeof item.picture !== 'string') continue
+    if (item.picture.length > left) item.picture = undefined
+    else left -= item.picture.length
+  }
+  return left
 }
 
 // `session.todos_changed` carries no payload, so fetch the todo list from
@@ -220,19 +290,42 @@ async function hello(early) {
   } catch (error) {
     facts.context = undefined
   }
-  let saved = []
+  let events = []
   try {
-    saved = (await session.getEvents()).map(shaped).filter(Boolean)
+    events = (await session.getEvents()).filter(Boolean)
   } catch (error) {
-    saved = []
+    events = []
+  }
+  const assets = new Map()
+  for (const event of events) {
+    if (event.type === 'session.binary_asset' && event.data) assets.set(event.data.assetId, event.data.data)
   }
   // A finished message holds its whole text, so the history leaves out the pieces it came in.
-  const earlier = saved.filter(event => event.type !== 'assistant.message_delta').slice(-HISTORY)
-  tell('hello', facts)
-  for (let at = 0; at < earlier.length; at += HISTORY_PART) {
-    tell('history', { events: earlier.slice(at, at + HISTORY_PART), more: at + HISTORY_PART < earlier.length })
+  const earlier = events
+    .filter(event => READ[event.type] && event.type !== 'assistant.message_delta')
+    .slice(-HISTORY)
+    .map(event => shaped(event, assets))
+  let left = MOST_HISTORY_PICTURES
+  for (let at = earlier.length - 1; at >= 0; at -= 1) {
+    const { attachments, pictures } = earlier[at].data
+    left = within([...(attachments || []), ...(pictures || [])], left)
   }
-  const known = new Set(saved.map(event => event.id))
+  tell('hello', facts)
+  // Each part of the history stays within a batch, apart from one event that is larger alone.
+  let part = []
+  let size = 0
+  for (const event of earlier) {
+    const length = JSON.stringify(event).length
+    if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
+      tell('history', { events: part, more: true })
+      part = []
+      size = 0
+    }
+    part.push(event)
+    size += length
+  }
+  if (part.length > 0) tell('history', { events: part, more: false })
+  const known = new Set(events.map(event => event.id))
   for (const event of early.splice(0)) if (!known.has(event.id)) tell('event', event)
   await readTasks()
   await readQuota()

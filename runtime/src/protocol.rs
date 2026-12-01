@@ -1741,11 +1741,13 @@ pub enum EventBody {
     /// The session of the pipe is gone, so the pipe never opens again.
     #[serde(rename = "document.closed")]
     DocumentClosed { pipe: String },
-    /// The chat took the message.
+    /// The chat took the message, or the picture of `chat.picture` is in `file` on this device.
     #[serde(rename = "chat.result")]
     ChatResult {
         request_id: String,
         operation: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<String>,
     },
     #[serde(rename = "chat.error")]
     ChatError {

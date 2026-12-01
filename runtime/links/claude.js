@@ -24,6 +24,10 @@ const PICKERS = new Set(['rewind'])
 // Keep batches under the host's 8 MiB limit (each UTF-16 code unit in JS
 // string length can expand to up to 3 UTF-8 bytes).
 const MOST_BATCH = 2 * 1024 * 1024
+// The base64 of one picture that goes to Kodosi, and of the pictures of one row together, which
+// stays under the host's limit of a request.
+const MOST_PICTURE = 4 * 1024 * 1024
+const MOST_ROW_PICTURES = 6 * 1024 * 1024
 const pending = []
 const early = []
 const drained = []
@@ -178,7 +182,7 @@ function brief(value, depth) {
   return out
 }
 
-function blocks(content) {
+function blocks(content, left = { pictures: MOST_ROW_PICTURES }) {
   if (typeof content === 'string') return [{ type: 'text', text: brief(content, 0) }]
   if (!Array.isArray(content)) return []
   return content.slice(0, 100).map(block => {
@@ -186,10 +190,27 @@ function blocks(content) {
     if (block.type === 'text') return { type: 'text', text: brief(block.text, 0) }
     if (block.type === 'tool_use') return { type: 'tool_use', id: block.id, name: block.name, input: brief(block.input, 0) }
     if (block.type === 'tool_result') {
-      return { type: 'tool_result', tool_use_id: block.tool_use_id, is_error: block.is_error === true, content: blocks(block.content) }
+      return { type: 'tool_result', tool_use_id: block.tool_use_id, is_error: block.is_error === true, content: blocks(block.content, left) }
     }
+    if (block.type === 'image') return { type: 'image', picture: picture(block.source, left) }
     return { type: String(block.type) }
   })
+}
+
+// The base64 of a picture that a block holds, while the row has room for it.
+function picture(source, left) {
+  const data = source && source.type === 'base64' ? source.data : undefined
+  if (typeof data !== 'string' || data.length > MOST_PICTURE || data.length > left.pictures) return undefined
+  left.pictures -= data.length
+  return data
+}
+
+// A tool's response without the bytes of the picture that Read gives Claude, which the row of the
+// tool's result carries.
+function unpictured(response) {
+  if (!response || response.type !== 'image' || !response.file) return response
+  const { base64, ...file } = response.file
+  return { ...response, file }
 }
 
 function earlier(rows) {
@@ -529,7 +550,7 @@ export function register(on) {
   })
 
   on('classic.PostToolUse', async ($, e, next) => {
-    tell($, 'done', { id: e.tool_use_id, ms: e.duration_ms, result: brief(e.tool_response, 0) })
+    tell($, 'done', { id: e.tool_use_id, ms: e.duration_ms, result: brief(unpictured(e.tool_response), 0) })
     const record = e.tool_response
     if (stopping && record && record.backgroundedByTurnAbort && typeof record.backgroundTaskId === 'string') {
       moved.push({ call: e.tool_use_id, task: record.backgroundTaskId })

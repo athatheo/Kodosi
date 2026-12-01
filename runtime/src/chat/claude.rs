@@ -18,6 +18,7 @@ use super::{
     },
     diff,
     mention::with_pictures,
+    pictures,
     state::{Chat, ends_of, start_of},
 };
 
@@ -391,7 +392,7 @@ impl Claude {
         // words.
         let mut pictures = list(event, "content")
             .filter(|block| text(block, "type") == "image")
-            .map(|_| ChatPicture::default())
+            .map(|block| pictures::of(block).unwrap_or_default())
             .collect::<Vec<_>>();
         for block in list(event, "content") {
             match (door, text(block, "type")) {
@@ -755,9 +756,14 @@ impl Claude {
             .map(|part| text(part, "text"))
             .collect::<Vec<_>>()
             .join("\n");
+        let got = list(block, "content")
+            .filter(|part| text(part, "type") == "image")
+            .map(|part| pictures::of(part).unwrap_or_default())
+            .collect::<Vec<_>>();
         let stopped = self.turn.as_ref().is_some_and(|turn| turn.stopped);
         let works = self.works(id);
         chat.change_tool(&item, |tool| {
+            tool.pictures = got;
             if failed {
                 tool.state = match tool.state {
                     ToolState::Denied => ToolState::Denied,

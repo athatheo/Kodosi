@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -100,12 +100,14 @@ impl Links {
     }
 
     pub(crate) fn room(&self, session: Uuid) -> SessionChat {
+        let pictures = self
+            .pictures
+            .as_ref()
+            .map(|pictures| pictures.join(session.to_string()));
         let handle = ChatHandle::spawn(
             session.to_string(),
             Some(self.peers.subscribe()),
-            self.pictures
-                .as_ref()
-                .map(|pictures| pictures.join(session.to_string())),
+            pictures.clone(),
         );
         {
             let mut rooms = self.rooms.lock().unwrap_or_else(PoisonError::into_inner);
@@ -115,7 +117,7 @@ impl Links {
         let codex = self
             .codex
             .as_ref()
-            .and_then(|codex| codex.serve(session, &handle))
+            .and_then(|codex| codex.serve(session, &handle, pictures))
             .map(|address| (super::CODEX_VARIABLE, address));
         SessionChat {
             variables: self.addresses.iter().cloned().chain(codex).collect(),
@@ -153,7 +155,7 @@ impl CodexAddresses {
         })
     }
 
-    fn serve(&self, session: Uuid, chat: &ChatHandle) -> Option<String> {
+    fn serve(&self, session: Uuid, chat: &ChatHandle, pictures: Option<PathBuf>) -> Option<String> {
         let (endpoint, server) = Self::endpoints(&self.namespace, session)?;
         let address = super::codex_link::address(endpoint.address())?;
         tokio::spawn(super::codex_link::serve(
@@ -162,6 +164,7 @@ impl CodexAddresses {
             chat.jobs(),
             chat.linked(),
             self.stop.clone(),
+            pictures,
         ));
         Some(address)
     }

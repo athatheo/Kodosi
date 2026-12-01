@@ -255,10 +255,31 @@ message from its composer only once the chat took it, and otherwise says why. Th
 the answer as long as the pictures take to upload. The app keeps one id with a draft while it sends
 the draft again unchanged, and the chat remembers the ids of the messages that it took, so that a
 message that may have arrived and is sent again reaches the agent once. The session's computer saves
-the pictures once the chat takes the message and keeps them as files for as long as its host runs.
+the pictures once the chat takes the message and keeps them as files while the session runs.
 Codex and Copilot CLI get the files as their own picture input. Claude Code takes only text from a
 plugin, so the message names each file in a line from Kodosi, and Claude Code reads the picture
 with its Read tool.
+
+The chat shows the pictures themselves: those that people send or paste into an agent's terminal,
+those that a tool gives an agent, such as a screenshot that it looked at, and those that an agent
+draws or that an MCP tool addresses to the user alone. An agent's link reports each picture's bytes
+once, or the host reads the file that the agent names, without changing it. The host takes out the
+picture's metadata and keeps it in the session's folder under a name from its content, and the
+chat carries only that name and the picture's upright size, so that a view keeps its room before
+the picture comes. A picture that a tool gave the agent shows once a person opens that tool call;
+one that the agent drew or that is addressed to the user shows on its own. A session keeps its
+pictures within a room of their own and lets go of those used least lately, and the agents keep the
+conversations, so a chat that links again reads the pictures back out of the agent's record where
+the agent keeps them. The chat never loads a picture from a web address that an agent's words name,
+since a request to that address could carry what the agent read to someone else.
+
+A view shows a small copy of each picture until a person opens it. The session's computer makes a
+small copy only when a viewer first asks for one, one at a time, and keeps it beside the picture,
+so that a picture that nobody looks at costs nothing, and a small picture is its own copy. Each
+device's runtime fetches a picture through the chat's encrypted pipe when its app shows it, part
+by part, and keeps it in a cache of its own that stays within its room and empties when the runtime
+starts. It keeps a whole picture only when its bytes match its name, and the app gets the file to
+decode at the size that it shows.
 
 Each chat also lists the agents of the other sessions that its agent can reach, as its host's
 session list has them. A message that names one with `@` reaches the agent as the person wrote it,

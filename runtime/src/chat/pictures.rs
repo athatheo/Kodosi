@@ -96,6 +96,17 @@ pub(super) fn shown(picture: &ChatPicture) -> Value {
     json!({"name": picture.name, "width": picture.width, "height": picture.height})
 }
 
+/// The picture that Kodosi keeps in `file`, by its name, whose size the chat knows; nothing but a
+/// picture without bytes for any other file.
+pub(super) fn named(file: &str) -> ChatPicture {
+    let picture = super::mention::picture(file);
+    if crate::terminal::is_picture_name(&picture.name) {
+        picture
+    } else {
+        ChatPicture::default()
+    }
+}
+
 /// The picture that `value` carries under `KEY`, once the host kept it.
 pub(super) fn of(value: &Value) -> Option<ChatPicture> {
     let kept = value.get(KEY)?;
