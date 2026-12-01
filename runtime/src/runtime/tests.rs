@@ -922,8 +922,8 @@ struct OpenDocument {
     events: mpsc::Receiver<Event>,
 }
 
-/// A terminal that runs on this computer, as the runtime lists it, with the given fields over it.
-pub(super) fn listed_terminal(fields: Value) -> SessionEntry {
+/// A session that runs on this computer, as the runtime lists it, with the given fields over it.
+pub(super) fn listed_session(fields: Value) -> SessionEntry {
     let mut entry = json!({
         "id": Uuid::nil(), "incarnationId": Uuid::nil(), "kind": "local", "name": "Build",
         "isOwner": true, "status": "running", "connectionState": "local", "prompt": false,
@@ -2602,7 +2602,7 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
     )
     .await
     .unwrap();
-    let entry = listed_terminal(json!({"id": id, "incarnationId": terminal.incarnation_id}));
+    let entry = listed_session(json!({"id": id, "incarnationId": terminal.incarnation_id}));
     runtime.local.insert(
         id,
         Local {
@@ -3126,7 +3126,7 @@ fn folders_from(runtime: &Runtime, computer: &str, asked: &[Uuid], folders: Valu
     answer["folders"] = folders;
     Job {
         scope: runtime.scope.clone(),
-        completion: Completion::TerminalFolders {
+        completion: Completion::SessionFolders {
             device: computer.to_owned(),
             asked: asked.iter().copied().collect(),
             result: Ok(answer),
@@ -3169,7 +3169,7 @@ async fn a_device_asks_its_other_computers_that_are_online_for_the_folders_of_th
             .unwrap()
             .unwrap();
         assert!(matches!(&unanswered.completion,
-            Completion::TerminalFolders { device, asked, result: Err(_) }
+            Completion::SessionFolders { device, asked, result: Err(_) }
                 if device == "laptop" && *asked == BTreeSet::from([api.id, web.id])));
         runtime.complete(unanswered);
     }
@@ -6151,7 +6151,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
     .await
     .unwrap();
     let replaced = Uuid::now_v7();
-    let entry = listed_terminal(
+    let entry = listed_session(
         json!({"id": id, "incarnationId": terminal.incarnation_id, "restoredFrom": replaced}),
     );
     let chosen = Uuid::now_v7().to_string();
@@ -6378,7 +6378,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
     .await
     .unwrap();
     let project = Uuid::now_v7().to_string();
-    let mut entry = listed_terminal(
+    let mut entry = listed_session(
         json!({"id": id, "incarnationId": terminal.incarnation_id, "sharedWith": ["ana"], "projectId": project, "projectName": "Launch"}),
     );
     entry.program = Some("claude".to_owned());
@@ -6524,7 +6524,7 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
     )
     .await
     .unwrap();
-    let mut entry = listed_terminal(
+    let mut entry = listed_session(
         json!({"id": id, "incarnationId": terminal.incarnation_id, "name": "Fix login"}),
     );
     entry.program = Some("claude".to_owned());
@@ -6917,7 +6917,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
     )
     .await
     .unwrap();
-    let mut entry = listed_terminal(json!({"id": id, "incarnationId": terminal.incarnation_id}));
+    let mut entry = listed_session(json!({"id": id, "incarnationId": terminal.incarnation_id}));
     entry.program = Some("claude".to_owned());
     entry.program_settings = Some(crate::agents::AgentSettings {
         model: Some("opus".to_owned()),

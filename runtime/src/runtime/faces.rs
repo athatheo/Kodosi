@@ -14,8 +14,8 @@ use crate::{
 const MOST_BYTES: usize = 1024 * 1024;
 const MOST_PICKS: usize = 64;
 
-/// The face that a person picked for a terminal on this device. It holds until the terminal's agent
-/// reports another face than the one it had at the pick, so a terminal whose agent goes to the chat
+/// The face that a person picked for a session on this device. It holds until the session's agent
+/// reports another face than the one it had at the pick, so a session whose agent goes to the chat
 /// or waits for its sign-in shows its own face.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Pick {
@@ -34,8 +34,8 @@ impl Pick {
         entry.id == self.id
     }
 
-    /// This device knows the terminals that it restored itself. For another computer's terminal,
-    /// the owner and the computer must be those of the pick, so nobody else's terminal takes it.
+    /// This device knows the sessions that it restored itself. For another computer's session,
+    /// the owner and the computer must be those of the pick, so nobody else's session takes it.
     fn continued_by(&self, entry: &SessionEntry) -> bool {
         entry.restored_from.as_deref() == Some(&self.id)
             && (entry.kind == SessionKind::Local
@@ -59,11 +59,11 @@ impl Faces {
             .unwrap_or_default();
         Self {
             accounts,
-            saver: Saver::file(file, "the picked faces of terminals"),
+            saver: Saver::file(file, "the picked faces of sessions"),
         }
     }
 
-    /// `entry` is the terminal when the list has it. A terminal that just started is not there yet.
+    /// `entry` is the session when the list has it. A session that just started is not there yet.
     pub(super) fn pick(
         &mut self,
         user: Option<&str>,
@@ -85,8 +85,8 @@ impl Faces {
         self.save();
     }
 
-    /// Moves the pick of a terminal that restarted to the terminal that continues it, and drops a
-    /// pick that its terminal's agent replaced. The pick of a terminal that the list does not have
+    /// Moves the pick of a session that restarted to the session that continues it, and drops a
+    /// pick that its session's agent replaced. The pick of a session that the list does not have
     /// stays, because its computer can be away.
     pub(super) fn follow(&mut self, user: Option<&str>, entries: &[SessionEntry]) {
         let Some(picks) = self
@@ -114,7 +114,7 @@ impl Faces {
                 })
             })
             .collect::<Vec<_>>();
-        // A pick that moved to a terminal with a newer pick of its own gives way to that one.
+        // A pick that moved to a session with a newer pick of its own gives way to that one.
         let mut newest = BTreeSet::new();
         followed.reverse();
         followed.retain(|pick| newest.insert(pick.id.clone()));
@@ -125,7 +125,7 @@ impl Faces {
         }
     }
 
-    /// The person's pick while it holds, else where the terminal's agent works.
+    /// The person's pick while it holds, else where the session's agent works.
     pub(super) fn shown(&self, user: Option<&str>, entry: &SessionEntry) -> TerminalFace {
         self.accounts
             .get(account(user))
@@ -138,7 +138,7 @@ impl Faces {
     fn save(&self) {
         match serde_json::to_vec(&self.accounts) {
             Ok(bytes) => self.saver.save(bytes),
-            Err(error) => tracing::warn!(%error, "could not save the picked faces of terminals"),
+            Err(error) => tracing::warn!(%error, "could not save the picked faces of sessions"),
         }
     }
 
@@ -147,7 +147,7 @@ impl Faces {
     }
 }
 
-/// A computer keeps the picks of its terminals also while nobody is signed in.
+/// A computer keeps the picks of its sessions also while nobody is signed in.
 fn account(user: Option<&str>) -> &str {
     user.unwrap_or_default()
 }

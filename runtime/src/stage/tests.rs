@@ -42,7 +42,7 @@ impl App {
         self.act(json!({"type": "account", "terminals": saved.terminals, "selected": saved.selected, "pins": saved.pins}));
     }
 
-    /// Gives the list of terminals and returns the ones that came to the stage by themselves.
+    /// Gives the list of sessions and returns the ones that came to the stage by themselves.
     fn list(&mut self, sessions: &[Value]) -> Vec<String> {
         self.act(json!({"type": "sessions", "sessions": sessions}))
             .into_iter()
@@ -115,7 +115,7 @@ fn grid_of(ids: &[&str]) -> App {
 }
 
 #[test]
-fn the_saved_stage_of_an_account_comes_back_when_its_terminals_are_listed() {
+fn the_saved_stage_of_an_account_comes_back_when_its_sessions_are_listed() {
     let mut first = App::new();
     first.account(&Saved::default());
     first.show("a");
@@ -140,7 +140,7 @@ fn the_saved_stage_of_an_account_comes_back_when_its_terminals_are_listed() {
 }
 
 #[test]
-fn the_saved_stage_comes_back_in_its_order_up_to_six_without_hidden_terminals() {
+fn the_saved_stage_comes_back_in_its_order_up_to_six_without_hidden_sessions() {
     let ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
     let mut app = App::new();
     app.account(&Saved {
@@ -163,7 +163,7 @@ fn the_saved_stage_comes_back_in_its_order_up_to_six_without_hidden_terminals() 
 }
 
 #[test]
-fn a_terminal_that_this_computer_started_again_takes_the_place_of_the_one_before() {
+fn a_session_that_this_computer_started_again_takes_the_place_of_the_one_before() {
     let mut first = App::new();
     first.account(&Saved::default());
     first.list(&[here("before"), here("other")]);
@@ -183,7 +183,7 @@ fn a_terminal_that_this_computer_started_again_takes_the_place_of_the_one_before
 }
 
 #[test]
-fn a_terminal_that_another_computer_started_again_takes_the_place_and_the_focus_of_the_one_that_ended()
+fn a_session_that_another_computer_started_again_takes_the_place_and_the_focus_of_the_one_that_ended()
  {
     let mut app = App::new();
     app.account(&Saved::default());
@@ -212,7 +212,7 @@ fn a_terminal_that_another_computer_started_again_takes_the_place_and_the_focus_
 }
 
 #[test]
-fn the_single_view_gives_the_stage_back_to_the_terminal_that_the_person_chose_unless_they_used_its_stand_in()
+fn the_single_view_gives_the_stage_back_to_the_session_that_the_person_chose_unless_they_used_its_stand_in()
  {
     let mut app = App::new();
     app.account(&Saved::default());
@@ -239,7 +239,7 @@ fn the_single_view_gives_the_stage_back_to_the_terminal_that_the_person_chose_un
 }
 
 #[test]
-fn a_terminal_follows_no_restart_on_another_computer_of_another_person_or_after_a_close() {
+fn a_session_follows_no_restart_on_another_computer_of_another_person_or_after_a_close() {
     let mut app = App::new();
     app.account(&Saved::default());
     app.list(&[on_mini("ended"), on_mini("closed"), on_mini("kept")]);
@@ -272,7 +272,7 @@ fn a_terminal_follows_no_restart_on_another_computer_of_another_person_or_after_
 }
 
 #[test]
-fn the_layout_and_the_selected_terminal_survive_a_restart_of_the_app() {
+fn the_layout_and_the_selected_session_survive_a_restart_of_the_app() {
     let mut first = App::new();
     first.account(&Saved::default());
     first.list(&[here("first"), here("second")]);
@@ -299,7 +299,7 @@ fn the_layout_and_the_selected_terminal_survive_a_restart_of_the_app() {
 }
 
 #[test]
-fn a_full_grid_takes_no_more_terminal_and_a_terminal_that_stands_alone_lets_the_one_looked_at_least_make_room()
+fn a_full_grid_takes_no_more_session_and_a_session_that_stands_alone_lets_the_one_looked_at_least_make_room()
  {
     let mut app = grid_of(&["a", "b", "c", "d", "e", "f"]);
     app.does("select", "a");
@@ -320,12 +320,12 @@ fn a_full_grid_takes_no_more_terminal_and_a_terminal_that_stands_alone_lets_the_
     assert_eq!(
         restored.show("h"),
         [Effect::MadeRoom { id: "a".to_owned() }],
-        "a terminal that the person did not look at leaves before one that they looked at"
+        "a session that the person did not look at leaves before one that they looked at"
     );
 }
 
 #[test]
-fn minimizing_the_selected_terminal_selects_the_first_and_shows_it_when_one_stands_alone() {
+fn minimizing_the_selected_session_selects_the_first_and_shows_it_when_one_stands_alone() {
     let mut app = grid_of(&["a", "b", "c"]);
     app.does("dismiss", "a");
     assert_eq!((app.staged(), app.selected()), (vec!["b", "c"], Some("c")));
@@ -346,7 +346,7 @@ fn minimizing_the_selected_terminal_selects_the_first_and_shows_it_when_one_stan
 }
 
 #[test]
-fn the_next_and_the_previous_terminal_follow_the_order_of_the_tiles_and_wrap() {
+fn the_next_and_the_previous_session_follow_the_order_of_the_tiles_and_wrap() {
     let mut app = grid_of(&["a", "b", "c"]);
     let go = |app: &mut App, offset: i64| {
         assert_eq!(app.act(json!({"type": "step", "offset": offset})), []);
@@ -392,7 +392,7 @@ fn the_key_of_a_tile_lets_it_stand_alone_and_gives_the_grid_back() {
 }
 
 #[test]
-fn a_canvas_stands_beside_its_terminal_once_it_has_something_to_show_and_the_grid_closes_it() {
+fn a_canvas_stands_beside_its_session_once_it_has_something_to_show_and_the_grid_closes_it() {
     let mut app = grid_of(&["a", "b"]);
     assert_eq!(app.act(json!({"type": "canvas", "id": "a"})), []);
     assert_eq!(
@@ -424,7 +424,7 @@ fn a_canvas_stands_beside_its_terminal_once_it_has_something_to_show_and_the_gri
 }
 
 #[test]
-fn the_canvas_goes_with_the_person_only_while_one_is_open_or_to_a_terminal_where_they_left_it_open()
+fn the_canvas_goes_with_the_person_only_while_one_is_open_or_to_a_session_where_they_left_it_open()
 {
     let mut app = grid_of(&["a", "b", "c", "d"]);
     app.lay_out("single");
@@ -452,12 +452,12 @@ fn the_canvas_goes_with_the_person_only_while_one_is_open_or_to_a_terminal_where
     assert_eq!(
         (app.selected(), app.canvas()),
         (Some("a"), Some("a")),
-        "the terminal that takes the place of a minimized one shows the canvas that was left open on it"
+        "the session that takes the place of a minimized one shows the canvas that was left open on it"
     );
 }
 
 #[test]
-fn a_pin_follows_the_restart_of_its_terminal_and_the_last_32_pins_are_saved() {
+fn a_pin_follows_the_restart_of_its_session_and_the_last_32_pins_are_saved() {
     let mut app = App::new();
     app.account(&Saved::default());
     app.list(&[on_mini("a"), on_mini("b")]);

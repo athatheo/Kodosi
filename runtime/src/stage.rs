@@ -1,4 +1,4 @@
-//! The stage of a desktop app: which terminals show, in which layout, and which one the person
+//! The stage of a desktop app: which sessions show, in which layout, and which one the person
 //! works in.
 //!
 //! The Mac app and the Linux and Windows app follow this one set of rules. An app gives its stage
@@ -9,60 +9,60 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-/// The most terminals that show at one time.
+/// The most sessions that show at one time.
 pub const MOST: usize = 6;
 const MOST_DEPARTURES: usize = 64;
-const MOST_SAVED_TERMINALS: usize = 64;
+const MOST_SAVED_SESSIONS: usize = 64;
 const MOST_SAVED_PINS: usize = 32;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Layout {
-    /// One terminal fills the stage.
+    /// One session fills the stage.
     #[default]
     Single,
-    /// Each terminal on the stage has a tile.
+    /// Each session on the stage has a tile.
     Grid,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Stage {
-    /// The terminals on the stage, in the order of their tiles.
+    /// The sessions on the stage, in the order of their tiles.
     pub staged: Vec<String>,
-    /// The terminal that the person works in.
+    /// The session that the person works in.
     pub selected: Option<String>,
-    /// The terminal that stands alone: the one of the single view, or the one beside its canvas.
+    /// The session that stands alone: the one of the single view, or the one beside its canvas.
     pub focused: Option<String>,
     /// The layout that the person chose.
     pub layout: Layout,
-    /// The terminal whose canvas is open beside it.
+    /// The session whose canvas is open beside it.
     pub canvas: Option<String>,
     pub pins: Vec<String>,
-    /// The terminals that the person looked at, the last one at the end.
+    /// The sessions that the person looked at, the last one at the end.
     looks: Vec<String>,
-    /// The terminals of the saved stage that are not listed yet.
+    /// The sessions of the saved stage that are not listed yet.
     waiting: Vec<String>,
-    /// The terminal of the saved stage that was selected, until it shows or the person picks another.
+    /// The session of the saved stage that was selected, until it shows or the person picks another.
     waiting_selected: Option<String>,
     saved_order: Vec<String>,
-    /// The terminal that the single view shows in place of one that went away, until that one comes
+    /// The session that the single view shows in place of one that went away, until that one comes
     /// back or the person picks another.
     stand_in: Option<String>,
-    /// The terminal whose canvas a person opened before it had anything to show.
+    /// The session whose canvas a person opened before it had anything to show.
     awaited_canvas: Option<String>,
-    /// The terminals whose canvas was open when the person went to another terminal.
+    /// The sessions whose canvas was open when the person went to another session.
     canvases_left_open: BTreeSet<String>,
     departures: Vec<Departure>,
-    /// The terminals that the person closes, so that a restart of one does not come back.
+    /// The sessions that the person closes, so that a restart of one does not come back.
     closing: BTreeSet<String>,
     origins: BTreeMap<String, Origin>,
     pin_origins: BTreeMap<String, Origin>,
-    /// The terminals whose canvas has something to show.
+    /// The sessions whose canvas has something to show.
     showing: BTreeSet<String>,
 }
 
-/// The person and the computer of a terminal. A restart of the terminal has both.
+/// The person and the computer of a session. A restart of the session has both.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Origin {
@@ -79,14 +79,14 @@ struct Departure {
     selected: bool,
 }
 
-/// A terminal of the list, with what the stage needs of it.
+/// A session of the list, with what the stage needs of it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Listed {
     pub id: String,
     pub owner: Option<String>,
     pub host: Option<String>,
-    /// The terminal runs on this computer.
+    /// The session runs on this computer.
     pub local: bool,
     pub hidden: bool,
     pub restored_from: Option<String>,
@@ -106,7 +106,7 @@ impl Listed {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
-    /// Another account signed in, or none: its saved stage waits for its terminals.
+    /// Another account signed in, or none: its saved stage waits for its sessions.
     #[serde(rename_all = "camelCase")]
     Account {
         #[serde(default)]
@@ -116,11 +116,11 @@ pub enum Action {
         #[serde(default)]
         pins: Vec<String>,
     },
-    /// The list of terminals changed, or what a canvas has to show.
+    /// The list of sessions changed, or what a canvas has to show.
     Sessions {
         sessions: Vec<Listed>,
     },
-    /// The person opens a terminal.
+    /// The person opens a session.
     #[serde(rename_all = "camelCase")]
     Show {
         id: String,
@@ -132,11 +132,11 @@ pub enum Action {
     Select {
         id: String,
     },
-    /// The person minimizes a terminal.
+    /// The person minimizes a session.
     Dismiss {
         id: String,
     },
-    /// The person goes to the next terminal, or to the one before with a negative step.
+    /// The person goes to the next session, or to the one before with a negative step.
     Step {
         offset: i64,
     },
@@ -147,7 +147,7 @@ pub enum Action {
     Focus {
         id: String,
     },
-    /// The canvas of a terminal opens beside it.
+    /// The canvas of a session opens beside it.
     #[serde(rename_all = "camelCase")]
     Canvas {
         id: String,
@@ -160,7 +160,7 @@ pub enum Action {
         #[serde(default)]
         origin: Origin,
     },
-    /// The person drops the tile of a terminal on the tile of another.
+    /// The person drops the tile of a session on the tile of another.
     Move {
         id: String,
         target: String,
@@ -171,21 +171,21 @@ pub enum Action {
     NotClosing {
         id: String,
     },
-    /// The person uses the terminal that shows, so one that comes back later does not take its place.
+    /// The person uses the session that shows, so one that comes back later does not take its place.
     KeepShown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Effect {
-    /// The terminal left the stage to make room for the one that the person opened.
+    /// The session left the stage to make room for the one that the person opened.
     MadeRoom { id: String },
-    /// Terminals came to the stage with no act of the person: the restart of one that was there, or
-    /// terminals of the saved stage.
+    /// Sessions came to the stage with no act of the person: the restart of one that was there, or
+    /// sessions of the saved stage.
     Arrived { ids: Vec<String> },
-    /// The canvas of the terminal closes, because the grid shows no canvas.
+    /// The canvas of the session closes, because the grid shows no canvas.
     CanvasClosed { id: String },
-    /// Six terminals show, and none of them can make room.
+    /// Six sessions show, and none of them can make room.
     Full,
 }
 
@@ -210,15 +210,15 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
     let mut effects = Vec::new();
     match action {
         Action::Account {
-            terminals,
+            terminals: sessions,
             selected,
             pins,
         } => {
             stage = Stage {
                 layout: stage.layout,
-                waiting: terminals.clone(),
+                waiting: sessions.clone(),
                 waiting_selected: selected,
-                saved_order: terminals,
+                saved_order: sessions,
                 pins,
                 ..Stage::default()
             };
@@ -336,8 +336,8 @@ impl Stage {
         }
     }
 
-    /// The canvas goes with the person to a terminal only when a canvas is open now, or when they
-    /// left the canvas of that terminal open.
+    /// The canvas goes with the person to a session only when a canvas is open now, or when they
+    /// left the canvas of that session open.
     fn follow_canvas(&mut self, id: &str) {
         if self.canvas.as_deref() == Some(id) {
             return;
@@ -373,7 +373,7 @@ impl Stage {
         }
     }
 
-    /// While one terminal stands alone, the others are out of sight, so the one that the person
+    /// While one session stands alone, the others are out of sight, so the one that the person
     /// looked at least makes room. A grid shows them all, and none of them leaves by itself.
     fn making_room(&self) -> Option<String> {
         if !self.single() && self.focused.is_none() {
@@ -668,11 +668,11 @@ impl Stage {
     }
 
     fn saved(&self) -> Saved {
-        let mut terminals = self.staged.clone();
-        terminals.extend(self.waiting.iter().filter(|id| !self.on_stage(id)).cloned());
-        terminals.truncate(MOST_SAVED_TERMINALS);
+        let mut sessions = self.staged.clone();
+        sessions.extend(self.waiting.iter().filter(|id| !self.on_stage(id)).cloned());
+        sessions.truncate(MOST_SAVED_SESSIONS);
         Saved {
-            terminals,
+            terminals: sessions,
             selected: self
                 .waiting_selected
                 .clone()

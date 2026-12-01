@@ -164,7 +164,7 @@ impl Runtime {
             }
             Command::SuggestBranch { .. } => {
                 let mut value = super::answer(command, Ok(()));
-                value["branch"] = json!(crate::names::new_branch(&self.terminal_names()));
+                value["branch"] = json!(crate::names::new_branch(&self.session_names()));
                 self.emit(value);
             }
             #[cfg(not(feature = "host"))]
@@ -484,14 +484,14 @@ impl Runtime {
         running.into_iter().map(|(_, folder)| folder).collect()
     }
 
-    /// A terminal for another computer gets its name here too, so that the command between
+    /// A session for another computer gets its name here too, so that the command between
     /// computers always carries one.
     pub(super) fn named<'a>(&self, command: &'a Command) -> Cow<'a, Command> {
         match command {
             Command::CreateSession { name, .. } if name.is_empty() => {
                 let mut named = command.clone();
                 if let Command::CreateSession { name, .. } = &mut named {
-                    *name = crate::names::new_terminal(&self.terminal_names());
+                    *name = crate::names::new_session(&self.session_names());
                 }
                 Cow::Owned(named)
             }
@@ -499,7 +499,7 @@ impl Runtime {
         }
     }
 
-    fn terminal_names(&self) -> HashSet<&str> {
+    fn session_names(&self) -> HashSet<&str> {
         let names = self.remotes.values().map(|entry| entry.name.as_str());
         #[cfg(feature = "host")]
         let names = names
@@ -1933,12 +1933,12 @@ impl Runtime {
             Completion::WakeSignaled { command, signal } if current => {
                 self.wake_signaled(&command, signal);
             }
-            Completion::TerminalFolders {
+            Completion::SessionFolders {
                 device,
                 asked,
                 result,
             } if current => self.folders_answered(&device, asked, result),
-            Completion::TerminalFolders { .. } => {}
+            Completion::SessionFolders { .. } => {}
             Completion::Checkpoint { reply, result } => {
                 drop(reply.send(if current { result } else { Err(Error::Stale) }));
             }
