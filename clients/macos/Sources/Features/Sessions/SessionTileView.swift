@@ -70,7 +70,7 @@ struct SessionTileView: View {
                 }
             }
             .contentShape(Rectangle()).onTapGesture(perform: select)
-            .terminalDrag(session, when: !projectEmbedded)
+            .sessionDrag(session, when: !projectEmbedded)
             terminal.frame(maxWidth: .infinity, maxHeight: .infinity).padding(Self.terminalInsets)
         }
         .terminalTile(radius: radius, selected: lit && !projectEmbedded && !alone, shown: !joinsCanvas,

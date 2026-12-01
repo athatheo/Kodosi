@@ -322,7 +322,7 @@ struct SidebarSessionRow: View {
         .animation(theme.motion.snappy, value: session.workingHelpers > 0)
         .help(session.isConnected && !troubled ? (staged ? String(localized: "Open") : String(localized: "Minimized")) : deps.statusLabel(of: session))
         .contextMenu { menu }
-        .terminalDrag(session)
+        .sessionDrag(session)
         .confirmationDialog("Close \(session.name)?", isPresented: $confirmingClose, titleVisibility: .visible) {
             Button("Close", role: .destructive) { Task { await deps.close(session) } }
             Button("Cancel", role: .cancel) {}
