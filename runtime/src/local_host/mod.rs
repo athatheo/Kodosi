@@ -180,7 +180,7 @@ pub use framing::{
     write_input, write_refresh, write_resize, write_took,
 };
 pub use server::{LocalServer, serve};
-use server::{endpoint, local_error, lock_root, role_endpoint, root_identity};
+use server::{endpoint, local_error, lock_root, next_client, role_endpoint, root_identity};
 
 pub(crate) fn namespace(root: &Path) -> String {
     root_identity(root)[..24].to_owned()

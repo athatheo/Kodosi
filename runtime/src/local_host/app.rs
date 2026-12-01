@@ -1,7 +1,7 @@
 use super::{
     CancellationToken, Deserialize, Duration, Error, File, FrameReader, HELLO_TIMEOUT, JoinSet,
     LocalServer, Path, PathBuf, Result, Semaphore, Serialize, Value, io, json, local_error,
-    read_json, role_endpoint, write_json,
+    next_client, read_json, role_endpoint, write_json,
 };
 
 pub const MAX_ACTIVATION_BYTES: usize = 16 * 1024;
@@ -57,27 +57,22 @@ pub async fn serve_activations(
     let task = tokio::spawn(async move {
         let slots = std::sync::Arc::new(Semaphore::new(MAX_PENDING_ACTIVATIONS));
         let mut requests = JoinSet::new();
+        let mut failure = crate::diagnostics::Repeats::new();
         loop {
             tokio::select! {
                 biased;
                 () = stop.cancelled() => break,
-                accepted = listener.accept() => match accepted {
-                    Ok(stream) => {
-                        let Ok(permit) = std::sync::Arc::clone(&slots).try_acquire_owned() else {
-                            continue;
-                        };
-                        let deliver = std::sync::Arc::clone(&deliver);
-                        requests.spawn(async move {
-                            let _permit = permit;
-                            if let Err(error) = receive(stream, &*deliver).await {
-                                tracing::debug!(%error, "activation request failed");
-                            }
-                        });
-                    }
-                    Err(error) => {
-                        tracing::warn!(%error, "app endpoint accept failed");
-                        break;
-                    }
+                stream = next_client(&mut listener, &mut failure, "app") => {
+                    let Ok(permit) = std::sync::Arc::clone(&slots).try_acquire_owned() else {
+                        continue;
+                    };
+                    let deliver = std::sync::Arc::clone(&deliver);
+                    requests.spawn(async move {
+                        let _permit = permit;
+                        if let Err(error) = receive(stream, &*deliver).await {
+                            tracing::debug!(%error, "activation request failed");
+                        }
+                    });
                 },
                 _ = requests.join_next(), if !requests.is_empty() => {}
             }
