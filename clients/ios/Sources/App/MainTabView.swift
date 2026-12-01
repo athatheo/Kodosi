@@ -126,6 +126,7 @@ struct MainTabView: View {
                 mark(place.title, narrow ? place.barKey : place.symbol)
             }
             .badge(model.calls(place) + (narrow && key == last ? restCalls : 0))
+            .accessibilityLabel(Text(verbatim: place.title))
             .accessibilityIdentifier("tab.\(place)")
         case .notes:
             Tab(value: key) {
@@ -133,6 +134,7 @@ struct MainTabView: View {
             } label: {
                 mark(BarPlace.notes.title, narrow ? BarPlace.notes.barKey : BarPlace.notes.symbol)
             }
+            .accessibilityLabel(Text(verbatim: BarPlace.notes.title))
             .accessibilityIdentifier("tab.notes")
         case .more:
             Tab(value: key) {
@@ -141,15 +143,17 @@ struct MainTabView: View {
                 mark(String(localized: "More"), .placeMore)
             }
             .badge(model.calls(.settings) + restCalls)
+            .accessibilityLabel(Text("More"))
             .accessibilityIdentifier("tab.more")
         }
     }
 
-    /// A narrow bar shows the icon alone. A wide screen has room for the name.
+    /// A narrow bar shows the icon alone, and the tab says the name to VoiceOver. A wide screen has
+    /// room for the name.
     @ContentBuilder
     private func mark(_ title: String, _ symbol: KodosiIcon) -> some View {
         if narrow {
-            Image(icon: symbol).accessibilityLabel(Text(verbatim: title))
+            Image(icon: symbol)
         } else {
             Label(title, icon: symbol)
         }
