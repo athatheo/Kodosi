@@ -33,7 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -109,11 +109,9 @@ fun SharingQuestion(approval: SharingApproval, answer: (allow: Boolean) -> Unit)
     val readMillis = approval.readSeconds * 1000L
     // Saved under the approval's id, so a question never takes over the tick or the read time of
     // the one before it when the activity comes back.
-    val gate = rememberSaveable(
-        approval.approvalId,
-        saver = ConfirmGate.saver(readMillis),
-        key = approval.approvalId
-    ) { ConfirmGate(readMillis) }
+    val gate = key(approval.approvalId) {
+        rememberSaveable(saver = ConfirmGate.saver(readMillis)) { ConfirmGate(readMillis) }
+    }
     // A tap or a key meant for what was there a moment ago does not answer a new question.
     var settled by remember(approval.approvalId) { mutableStateOf(false) }
     LaunchedEffect(approval.approvalId) {
@@ -379,7 +377,7 @@ private fun ReadRing(counting: Boolean, left: () -> Float, seconds: Int) {
         label = "read ring"
     ) {
         val ring = with(LocalDensity.current) { 18.sp.toDp() }
-        val shown by remember(seconds) { derivedStateOf { ceil(left() * seconds).toInt() } }
+        val shown by remember(seconds) { computedStateOf { ceil(left() * seconds).toInt() } }
         Row {
             Spacer(Modifier.width(8.dp))
             Box(

@@ -27,7 +27,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,12 +83,12 @@ fun OnboardingScreen(account: AccountStore, openSignIn: (String) -> Unit) {
     val state by account.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     var lastStage by remember { mutableStateOf<SignInStage>(SignInStage.Idle) }
-    LaunchedEffect(state.stage) { if (state.stage != SignInStage.SignedIn) lastStage = state.stage }
+    SideEffect(state.stage) { if (state.stage != SignInStage.SignedIn) lastStage = state.stage }
     // Keep showing the previous stage while onboarding fades out after sign-in, instead of
     // flashing back to the initial Welcome card.
     val shownStage = if (state.stage == SignInStage.SignedIn) lastStage else state.stage
-    LaunchedEffect(state.signInPage) { state.signInPage?.let(openSignIn) }
-    LaunchedEffect(state.stage is SignInStage.Failed) {
+    SideEffect(state.signInPage) { state.signInPage?.let(openSignIn) }
+    SideEffect(state.stage is SignInStage.Failed) {
         if (state.stage is SignInStage.Failed) haptics.performHapticFeedback(HapticFeedbackType.Reject)
     }
     Box(

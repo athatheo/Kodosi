@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -184,11 +185,11 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
         opening = false
         if (initialKey == "browser" && canvas?.browser == null && session?.canControl == true) wakeBrowser()
     }
-    LaunchedEffect(part) {
+    SideEffect(part) {
         if (part == "files") model.video.forget(sessionId)
     }
     DisposableEffect(sessionId) { onDispose { model.video.forget(sessionId) } }
-    LaunchedEffect(canvas?.open, canvas?.change) {
+    SideEffect(canvas?.open, canvas?.change) {
         session?.let { terminal ->
             model.canvas.newShow(terminal)?.let { show ->
                 if (show.at > followedShow) {
@@ -203,7 +204,7 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
         }
     }
     // Pin the fallback file in selected so edits to other files do not switch the active view.
-    LaunchedEffect(item?.key) { item?.let { selected = it.key } }
+    SideEffect(item?.key) { item?.let { selected = it.key } }
     val parts = listOfNotNull(
         if (!canvas?.items.isNullOrEmpty() && "files" !in closed) {
             "files" to DockItem(stringResource(R.string.files), AppSymbol.STACK, canvas.items.size)

@@ -1,13 +1,14 @@
 package com.kodosi.mobile.settings
 
-import android.app.Activity
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,7 +100,7 @@ fun SettingsScreen(
     val notificationIssue by model.push.issue.collectAsStateWithLifecycle()
     val colors = KodosiTheme.colors
     val context = LocalContext.current
-    val activity = context as Activity
+    val activity = LocalActivity.current ?: return
     val scope = rememberCoroutineScope()
     val camera = remember(context) { canScanCodes(context) }
     var signOut by remember { mutableStateOf(false) }
@@ -114,7 +115,7 @@ fun SettingsScreen(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         model.updatePush(force = true)
     }
-    LaunchedEffect(account.deletionPage) {
+    SideEffect(account.deletionPage) {
         account.deletionPage?.let {
             links.open(it)
             model.account.openedDeletionPage()
@@ -716,7 +717,7 @@ fun SettingsScreen(
                 KodosiTextButton(onClick = {
                     val clip = ClipData.newPlainText(keyLabel, key)
                     clip.description.extras =
-                        PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                 }) { Text(stringResource(R.string.copy)) }
             },
