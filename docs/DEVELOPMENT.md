@@ -86,9 +86,12 @@ checks that run together slow each other and fail tests that have time limits.
 `just check` leaves two cases to you:
 
 - A change of what a release builds and packs (Xcode project settings, build phases and their
-  scripts, bundled tools, notices), or of Swift code that only a Release or a device build compiles
-  (`#if DEBUG`, `#if targetEnvironment(simulator)`): run `just mac-release-build` and
-  `just ios-device-build`.
+  scripts, bundled tools, notices, the Ghostty library), or of Swift code that only a Release or a
+  device build compiles (`#if DEBUG`, `#if targetEnvironment(simulator)`): run
+  `just mac-release-build` and `just ios-device-build`. For a change of the Android app's R8 keep
+  rules, of the code that they keep for the JNI bridge, or of its Gradle setup, run
+  `just android-release-build`, then install the app on a phone and use it, because what R8 removes
+  fails only when it runs. `just check` names these builds for the files that it knows.
 - Linux or Windows app code on a computer with another system. For Linux, name once a Linux
   computer that you reach over SSH and that can [build the app](../clients/qt/README.md):
 

@@ -2,7 +2,8 @@
 """Run the checks that cover the files that this branch changed.
 
 The pull request workflows name the files that each of their checks covers, so this takes them from
-there. The app checks run only on a developer's computer and are listed here."""
+there. The app checks run only on a developer's computer and are listed here, as are the release
+builds, which this names and leaves to the developer."""
 
 from __future__ import annotations
 
@@ -104,6 +105,52 @@ APP_CHECKS: list[tuple[str, list[str], str | None]] = [
             "scripts/tests/**",
         ],
         None,
+    ),
+]
+
+# The Apple apps' build phases take other paths in a release, which also packs the notices and checks
+# that the app links the one Ghostty image that its symbols and digest name.
+APPLE_RELEASE = (
+    "clients/apple/scripts/apple-platform.sh",
+    "clients/apple/scripts/build-runtime-library.sh",
+    "clients/apple/scripts/install-notices.py",
+    "clients/apple/scripts/verify-final-ghostty-image.sh",
+    "clients/apple/scripts/verify-ghostty-link-provenance.py",
+    "clients/apple/scripts/verify-kodosi-checkout.sh",
+    "clients/apple/Notices/**",
+    "terminal/ghostty/Vendor/GhosttyKit.xcframework/**",
+    "terminal/ghostty/Vendor/symbols/**",
+    RUNTIME_LIBRARY,
+)
+# Each release build and the files whose change can break it where no check looks. The checks build
+# for debugging, so this only names these builds.
+RELEASE_BUILDS: list[tuple[str, list[str]]] = [
+    (
+        "mac-release-build",
+        [
+            "clients/macos/project.yml",
+            "clients/macos/Config/**",
+            "clients/macos/scripts/build/**",
+            *APPLE_RELEASE,
+            *DESKTOP_PROGRAMS,
+        ],
+    ),
+    ("ios-device-build", ["clients/ios/project.yml", "clients/ios/Config/**", *APPLE_RELEASE]),
+    # R8 shrinks the release app and keeps only what its rules name, such as the Kotlin that the JNI
+    # bridge and the runtime find by name.
+    (
+        "android-release-build",
+        [
+            "clients/android/app/src/main/keepRules/**",
+            "clients/android/app/src/main/cpp/**",
+            "clients/android/app/src/main/java/com/kodosi/mobile/runtime/**",
+            "clients/android/app/src/main/java/com/kodosi/mobile/sessions/TerminalKernel.kt",
+            "runtime/crates/kodosi-os/src/secrets/android.rs",
+            "clients/android/*.gradle.kts",
+            "clients/android/app/build.gradle.kts",
+            "clients/android/gradle.properties",
+            "clients/android/gradle/**",
+        ],
     ),
 ]
 
@@ -339,6 +386,10 @@ def covers(pattern: str, name: str) -> bool:
     return re.fullmatch(expression, name) is not None
 
 
+def touches(patterns: Iterable[str], names: list[str]) -> bool:
+    return any(covers(pattern, name) for pattern in patterns for name in names)
+
+
 def workflow_checks() -> list[tuple[str, list[str], str | None]]:
     checks = []
     for workflow in sorted(WORKFLOWS.glob("*.yml")):
@@ -373,7 +424,7 @@ def chosen(names: list[str]) -> tuple[list[str], list[str]]:
             target.append(recipe)
 
     for recipe, patterns, system in workflow_checks() + APP_CHECKS:
-        if any(covers(pattern, name) for pattern in patterns for name in names):
+        if touches(patterns, names):
             add(recipe, system)
     here.sort(key=lambda recipe: recipe != "translations-check")
     for check, system in platform_checks(names):
@@ -383,24 +434,31 @@ def chosen(names: list[str]) -> tuple[list[str], list[str]]:
     return here, elsewhere
 
 
+def release_builds(names: list[str]) -> list[str]:
+    return [recipe for recipe, patterns in RELEASE_BUILDS if touches(patterns, names)]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="name the checks and run none")
     arguments = parser.parse_args()
     names = changed_files()
     here, elsewhere = chosen(names)
+    releases = release_builds(names)
     shared = [name for name in names if name.startswith(EVERY_CHECK)]
     if shared:
         print(f"Each check uses {', '.join(shared)}. Also run the checks that your change there can break.")
-    if not here and not elsewhere:
+    if here or elsewhere:
+        print("Checks for this change: " + (", ".join(here) or "none on this computer"))
+    else:
         print("No check covers the files that this branch changed.")
-        return
-    print("Checks for this change: " + (", ".join(here) or "none on this computer"))
     if elsewhere:
         print(
             f"Not on this computer: {', '.join(elsewhere)}. "
             "Run them where they work, or start the workflow of that app for the branch."
         )
+    if releases:
+        print(f"Release builds that this change can break, which no check runs: {', '.join(releases)}.")
     if arguments.list:
         return
     for recipe in here:
