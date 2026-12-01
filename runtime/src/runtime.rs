@@ -57,8 +57,8 @@ mod restart;
 #[cfg(feature = "host")]
 mod restore;
 pub(crate) mod saver;
+mod session_folders;
 mod sharing;
-mod terminal_folders;
 mod wake;
 
 #[cfg(test)]
@@ -861,7 +861,7 @@ enum Completion {
         command: Command,
         signal: Result<crate::protocol::WakeSignal>,
     },
-    TerminalFolders {
+    SessionFolders {
         device: String,
         asked: BTreeSet<Uuid>,
         result: Result<Value>,
@@ -1349,7 +1349,7 @@ struct Runtime {
     typing: HashMap<Uuid, usize>,
     inputs: u64,
     unsent: HashMap<Uuid, u64>,
-    folder_asks: HashMap<String, terminal_folders::FolderAsk>,
+    folder_asks: HashMap<String, session_folders::FolderAsk>,
     link_connects: u64,
     next_reconnects: tokio::time::Instant,
     pausing: Option<CancellationToken>,
@@ -2535,7 +2535,7 @@ impl Runtime {
                         .filter_map(|path| path.into_string().ok())
                         .collect(),
                     browser: local.terminal.canvas.address(),
-                    screen: local.terminal.canvas.state().borrow().screen.is_some(),
+                    screen: local.terminal.canvas.holds_screen(),
                     quiet_settings,
                     busy: local
                         .entry

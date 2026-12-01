@@ -52,7 +52,7 @@ struct ProjectTaskSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 ProjectTaskChips(
                     task: task, repositories: model.projects.snapshots[projectId]?.repositories ?? [],
-                    terminal: task.terminalId.flatMap { model.terminals.session($0) },
+                    terminal: task.terminalId.flatMap { model.sessions.session($0) },
                 )
                 if !task.description.isEmpty {
                     ProjectTaskDescription(text: task.description)

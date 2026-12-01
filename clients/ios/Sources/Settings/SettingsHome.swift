@@ -5,7 +5,7 @@ import SwiftUI
 struct SettingsHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.wideLayout) private var wide
     @AppStorage(BarLayout.storageKey) private var bar = BarLayout()
 
     private var account: AccountStore {
@@ -16,7 +16,7 @@ struct SettingsHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 AccountHeader()
-                if sizeClass == .regular {
+                if wide {
                     NotesSection()
                 } else if bar.endsWithSettings {
                     RestPlaces()
@@ -30,7 +30,7 @@ struct SettingsHome: View {
                 DocumentsSection()
                 NotificationsSection()
                 PrivacySection()
-                if sizeClass != .regular {
+                if !wide {
                     BarSection()
                 }
                 LanguageSection()

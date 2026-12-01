@@ -246,7 +246,7 @@ export function DeleteAccount({ kcContext, i18n }: Page<"delete-account-confirm.
     { icon: UserRoundX, text: msgStr("kdsDeleteGoes") },
     { icon: DoorClosed, text: msgStr("kdsDeleteProjects") },
     { icon: MessageSquareText, text: msgStr("kdsDeleteWords") },
-    { icon: SquareTerminal, text: msgStr("kdsDeleteTerminals") },
+    { icon: SquareTerminal, text: msgStr("kdsDeleteSessions") },
   ];
   return (
     <Stage

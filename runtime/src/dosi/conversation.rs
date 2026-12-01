@@ -33,6 +33,8 @@ pub(super) struct Conversation {
     pub confirmed: bool,
     entries: VecDeque<Entry>,
     withdrawn: HashSet<String>,
+    /// The computer of each recent turn that another device's Dosi took.
+    writers: VecDeque<(String, String)>,
     #[cfg(feature = "host")]
     turn: Option<String>,
     #[cfg(feature = "host")]
@@ -80,6 +82,7 @@ impl Conversation {
             confirmed: false,
             entries: VecDeque::new(),
             withdrawn: HashSet::new(),
+            writers: VecDeque::new(),
             #[cfg(feature = "host")]
             turn: None,
             #[cfg(feature = "host")]
@@ -180,6 +183,7 @@ impl Conversation {
                 .clone()
                 .unwrap_or_else(|| Uuid::now_v7().to_string()),
             at: now(),
+            computer: None,
             body,
         };
         self.place(item.clone());
@@ -195,13 +199,35 @@ impl Conversation {
         self.bound();
     }
 
+    /// Another device's Dosi took the turn on `computer`, which the turn's items name.
+    pub(super) fn taken_on(&mut self, turn: &str, computer: &str) {
+        if !self.writers.iter().any(|(known, _)| known == turn) {
+            self.writers
+                .push_back((turn.to_owned(), computer.to_owned()));
+            self.writers.retain_back(MAX_ITEMS);
+        }
+        for entry in self
+            .entries
+            .iter_mut()
+            .filter(|entry| entry.item.turn == turn)
+        {
+            entry.item.computer = Some(computer.to_owned());
+        }
+    }
+
     pub(super) fn upsert(
         &mut self,
-        item: DosiItem,
+        mut item: DosiItem,
         sequence: u64,
         mine: bool,
         restoring: bool,
     ) -> bool {
+        item.computer = self
+            .writers
+            .iter()
+            .rev()
+            .find(|(turn, _)| *turn == item.turn)
+            .map(|(_, computer)| computer.clone());
         if let Some(entry) = self
             .entries
             .iter_mut()

@@ -715,7 +715,7 @@ impl Drop for Finder {
     }
 }
 
-/// Offers this device's addresses to the host of a terminal of its own person, or none to the
+/// Offers this device's addresses to the host of a session of its own person, or none to the
 /// host of another person's, and connects to its answer, straight or through the relay, again
 /// after each loss of the connection.
 async fn look(

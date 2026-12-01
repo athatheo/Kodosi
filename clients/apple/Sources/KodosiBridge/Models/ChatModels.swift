@@ -478,8 +478,7 @@ public struct ChatFacts: Decodable, Equatable, Sendable {
 public struct ChatContext: Decodable, Equatable, Sendable {
     public let tokens: UInt64
     public let window: UInt64
-
-    public var used: Double {
-        window == 0 ? 0 : min(1, Double(tokens) / Double(window))
-    }
+    /// The share of the window that the tokens fill, in percent.
+    public let used: Int
+    public let level: UsageLevel
 }

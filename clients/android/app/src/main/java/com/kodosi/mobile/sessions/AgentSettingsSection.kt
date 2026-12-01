@@ -100,7 +100,7 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
         changing = true
         scope.launch {
             try {
-                model.terminals.act(
+                model.sessions.act(
                     "session.agent",
                     session,
                     fields("change" to RuntimeJson.encodeToJsonElement(AgentSettings.serializer(), choice))

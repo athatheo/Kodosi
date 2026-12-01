@@ -239,7 +239,6 @@ public struct Disclosure: View {
 
     public var body: some View {
         Image(icon: .chevronRight).font(scaled: 12, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
-            .accessibilityHidden(true)
     }
 }
 

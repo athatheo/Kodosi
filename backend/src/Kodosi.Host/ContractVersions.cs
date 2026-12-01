@@ -2,7 +2,7 @@ namespace Kodosi;
 
 internal static class ContractVersions
 {
-    public const int Api = 38;
+    public const int Api = 39;
     public const int OldestApi = 35;
     public const int Auth = 1;
     public const int TerminalConnection = 28;

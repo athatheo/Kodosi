@@ -27,7 +27,7 @@ struct ProjectMessageRow: View {
     }
 
     private var terminal: RuntimeSession? {
-        message.terminalId.flatMap { model.terminals.session($0) }
+        message.terminalId.flatMap { model.sessions.session($0) }
     }
 
     private var startsGroup: Bool {
@@ -123,7 +123,7 @@ struct ProjectMessageRow: View {
             }
             if let terminal {
                 NavigationLink(value: SessionRoute(sessionId: terminal.id)) {
-                    ProjectSessionChip(name: terminal.name, sign: model.terminals.sign(of: terminal))
+                    ProjectSessionChip(name: terminal.name, sign: model.sessions.sign(of: terminal))
                         .touchTarget(Capsule())
                 }
                 .buttonStyle(PressScaleStyle())

@@ -83,7 +83,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
     }
         .also { links.add(it) }
 
-    // Keep each terminal's chat (and draft input) alive in the store for the life of the session.
+    // Keep each session's chat (and draft input) alive in the store for the life of the session.
     fun chat(session: String): SessionChat =
         chats.getOrPut(session) { SessionChat(this, session) { unreadableChatFrame(it) } }
 

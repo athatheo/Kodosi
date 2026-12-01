@@ -389,12 +389,10 @@ private struct ChatHelpers: View {
             Button { open.toggle() } label: {
                 HStack(spacing: 7) {
                     Image(icon: .friends).font(mac: 10, ios: .caption, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
-                        .accessibilityHidden(true)
                     Text("\(helpers.count) helpers work", bundle: .module).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(icon: .chevronUp).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.colors.inkFaint)
-                        .accessibilityHidden(true)
                 }
                 .controlHeight(22).touchTarget(Rectangle())
             }
@@ -448,7 +446,7 @@ private struct ChatHelperLine: View {
                         }
                     }
                     if says, !helper.said.isEmpty {
-                        Text(ProjectMessageText.formatted(helper.said)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                        AgentLines(text: helper.said).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                             .lineLimit(6).padding(.top, 2)
                             .transition(.opacity)
                     }
@@ -614,7 +612,7 @@ private struct ChatUsageKey: View {
         Button { open.toggle() } label: {
             HStack(spacing: form == .least ? 5 : 8) {
                 if let context = facts.context {
-                    let percent = Int((context.used * 100).rounded())
+                    let percent = context.used
                     meter(used: percent, level: context.level) {
                         form == .whole ? Text("\(percent)% context", bundle: .module) : Text(verbatim: "\(percent)%")
                     }
@@ -663,12 +661,6 @@ private struct ChatUsageKey: View {
     }
 }
 
-extension ChatContext {
-    var level: UsageLevel {
-        used > 0.85 ? .reached : used >= 0.65 ? .near : .normal
-    }
-}
-
 public struct ChatModelFace: View {
     @Environment(\.theme) private var theme
     @Environment(\.chatMode) private var mode
@@ -711,7 +703,6 @@ public struct ChatModelFace: View {
                 Image(icon: .chevronDown).font(scaled: 8, weight: .bold)
                     .foregroundStyle(open ? theme.colors.accentStrong : theme.colors.inkFaint)
                     .rotationEffect(.degrees(open ? 180 : 0))
-                    .accessibilityHidden(true)
             }
         }
         .appTextStyle(.footnote)

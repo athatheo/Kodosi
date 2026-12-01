@@ -9,10 +9,9 @@ use super::{
     terminal_connections,
     wire::{Change, Elsewhere, Notice, TerminalNotice},
 };
+use crate::network::Backoff;
 
-const RETRY_LIMIT: Duration = Duration::from_mins(1);
-
-/// A waiting terminal can cut a reconnect backoff short once (`hurried`); if that early attempt
+/// A waiting session can cut a reconnect backoff short once (`hurried`); if that early attempt
 /// also fails, the next backoff runs in full to prevent a tight reconnect loop.
 #[derive(Debug, PartialEq, Eq)]
 struct Retry {
@@ -256,7 +255,7 @@ impl BackendClient {
         let refresh = async {
             let mut waiting = Waiting::default();
             let mut retry = None;
-            let mut delay = Duration::from_secs(1);
+            let mut backoff = Backoff::new();
             loop {
                 if waiting.is_empty() {
                     let Some(notice) = notices.recv().await else {
@@ -282,12 +281,11 @@ impl BackendClient {
                 match self.refresh_waiting(admitted, &mut waiting).await {
                     Ok(()) => {
                         retry = None;
-                        delay = Duration::from_secs(1);
+                        backoff.worked();
                     }
                     Err(error) if retried(&error) => {
                         tracing::debug!(%error, "the refresh will be tried again");
-                        retry = Some(tokio::time::Instant::now() + crate::network::stagger(delay));
-                        delay = (delay * 2).min(RETRY_LIMIT);
+                        retry = Some(tokio::time::Instant::now() + backoff.wait());
                     }
                     Err(error) => return Err(error),
                 }

@@ -100,7 +100,9 @@ struct SessionDetailsView: View {
     @ContentBuilder
     private func access(_ current: RuntimeSession) -> some View {
         if deps.account.userId == nil {
-            ListRow(String(localized: "Only on this Mac"), subtitle: String(localized: "Sign in to share it"), symbol: .lock.fill, tint: TileTint.graphite)
+            ListRow(String(localized: "Only on this Mac"),
+                    subtitle: deps.account.signingIn ? String(localized: "Signing in…") : String(localized: "Sign in to share it"),
+                    symbol: .lock.fill, tint: TileTint.graphite)
         } else if !deps.account.localDeviceEnrolled {
             ListRow(String(localized: "Only on this Mac"), subtitle: String(localized: "Trust this Mac to share it"),
                     symbol: .lock.fill, tint: TileTint.graphite)

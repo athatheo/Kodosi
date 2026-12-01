@@ -1,4 +1,4 @@
-//! A terminal's conversation as text for another agent, such as one that takes over its work: the
+//! A session's conversation as text for another agent, such as one that takes over its work: the
 //! messages, the agent's answers and one line for each step, oldest first.
 
 use std::{fmt::Write as _, path::Path};

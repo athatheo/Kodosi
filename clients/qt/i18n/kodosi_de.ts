@@ -3006,6 +3006,14 @@
         <source>Its sessions pause until it wakes.</source>
         <translation>Seine Sessions pausieren, bis er wieder aufwacht.</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>Fertig</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Fehlgeschlagen</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -3328,12 +3336,12 @@
         <translation>Freunde hinzufügen</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>Unterhaltung ausblenden</translation>
+        <source>Hide chat</source>
+        <translation>Chat ausblenden</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>Unterhaltung anzeigen</translation>
+        <source>Show chat</source>
+        <translation>Chat anzeigen</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3419,8 +3427,8 @@
         <translation>Erneut versuchen</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>Größe der Unterhaltung ändern</translation>
+        <source>Resize chat</source>
+        <translation>Größe des Chats ändern</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3459,19 +3467,19 @@
         <translation>Verlassen</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Kodosi löscht die Unterhaltung und die Aufgaben für alle. Die Sessions laufen weiter.</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi löscht den Chat und die Aufgaben für alle. Die Sessions laufen weiter.</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>Du verlierst seine Sessions, die Unterhaltung und die Aufgaben.</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>Du verlierst seine Sessions, den Chat und die Aufgaben.</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>Unterhaltung</translation>
+        <source>Chat</source>
+        <translation>Chat</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3498,8 +3506,8 @@
         <translation>Chat leeren…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>Die Unterhaltung wurde nicht geladen</translation>
+        <source>The chat did not load</source>
+        <translation>Der Chat wurde nicht geladen</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -4131,6 +4139,21 @@
     <message>
         <source>The session keeps running. The owner can share it with you again.</source>
         <translation>Die Session läuft weiter. Der Eigentümer kann sie erneut mit dir teilen.</translation>
+    </message>
+</context>
+<context>
+    <name>SessionDivider</name>
+    <message>
+        <source>Resize session rows</source>
+        <translation>Zeilenhöhe der Sessions ändern</translation>
+    </message>
+    <message>
+        <source>Resize session columns</source>
+        <translation>Spaltenbreite der Sessions ändern</translation>
+    </message>
+    <message>
+        <source>%1 percent</source>
+        <translation>%1 Prozent</translation>
     </message>
 </context>
 <context>
@@ -4774,21 +4797,6 @@
     <message>
         <source>Live terminal</source>
         <translation>Live-Terminal</translation>
-    </message>
-</context>
-<context>
-    <name>TerminalDivider</name>
-    <message>
-        <source>Resize terminal rows</source>
-        <translation>Zeilenhöhe der Terminals ändern</translation>
-    </message>
-    <message>
-        <source>Resize terminal columns</source>
-        <translation>Spaltenbreite der Terminals ändern</translation>
-    </message>
-    <message>
-        <source>%1 percent</source>
-        <translation>%1 Prozent</translation>
     </message>
 </context>
 <context>
@@ -5578,10 +5586,6 @@
     <message>
         <source>This session is no longer available.</source>
         <translation>Diese Session ist nicht mehr verfügbar.</translation>
-    </message>
-    <message>
-        <source>Six sessions are open. Minimize one to open another.</source>
-        <translation>Sechs Sessions sind offen. Minimiere eine, um eine weitere zu öffnen.</translation>
     </message>
     <message>
         <source>Use a name of 1 to 128 UTF-8 bytes.</source>

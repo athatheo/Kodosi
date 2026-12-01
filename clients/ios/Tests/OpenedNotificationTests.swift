@@ -6,7 +6,7 @@ import Testing
 
 struct OpenedNotificationTests {
     private let model = AppModel()
-    private let log = TerminalCommandLog()
+    private let log = SessionCommandLog()
 
     init() throws {
         let log = log
@@ -19,12 +19,12 @@ struct OpenedNotificationTests {
         log.clear()
     }
 
-    @Test func `after a cold start a notification waits for the terminal list and follows a restart of its terminal`() async throws {
-        let target = Task { await model.terminals.notificationTarget("s1") }
+    @Test func `after a cold start a notification waits for the session list and follows a restart of its session`() async throws {
+        let target = Task { await model.sessions.notificationTarget("s1") }
         let request = try await listRequest()
         try deliver("sessions.snapshot", ["sessions": [
-            terminalEntry("someone", state: "blocked", owner: false, restoredFrom: "s1"),
-            terminalEntry("s2", state: "blocked", restoredFrom: "s1"),
+            sessionEntry("someone", state: "blocked", owner: false, restoredFrom: "s1"),
+            sessionEntry("s2", state: "blocked", restoredFrom: "s1"),
         ]])
         try deliver("session.result", ["requestId": request, "operation": "session.list"])
         #expect(await target.value?.id == "s2")

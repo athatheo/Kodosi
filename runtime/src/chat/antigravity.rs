@@ -401,7 +401,9 @@ impl Antigravity {
                     update.get("used").and_then(Value::as_u64),
                     update.get("size").and_then(Value::as_u64),
                 ) {
-                    chat.change_facts(|facts| facts.context = Some(ChatContext { tokens, window }));
+                    chat.change_facts(|facts| {
+                        facts.context = Some(ChatContext::of(tokens, window));
+                    });
                 }
             }
             _ => {}

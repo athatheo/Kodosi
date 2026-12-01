@@ -55,14 +55,14 @@ pub(super) enum Job {
         /// Monotonic batch sequence number used to ignore retried batches.
         batch: u64,
         events: Vec<Value>,
-        /// The session of the process that sent them.
-        session: Option<u32>,
+        /// The process session of the program that sent them.
+        process_session: Option<u32>,
         reply: oneshot::Sender<bool>,
     },
-    /// The session of the terminal's own program.
+    /// The process session of the terminal's own program.
     #[cfg(unix)]
     Terminal {
-        session: u32,
+        process_session: u32,
     },
     Ask {
         link: String,
@@ -98,7 +98,7 @@ pub(crate) struct ChatHandle {
 }
 
 impl ChatHandle {
-    /// The chat of the terminal `id`, whose agent can reach the agents of `peers` but its own,
+    /// The chat of the session `id`, whose agent can reach the agents of `peers` but its own,
     /// and which keeps the pictures of its messages in `pictures`.
     pub(super) fn spawn(
         id: String,
@@ -121,7 +121,7 @@ impl ChatHandle {
             ),
             agent: None,
             link: None,
-            terminal: None,
+            process_session: None,
             heard: 0,
             seen: Instant::now(),
             gone: None,
@@ -158,10 +158,10 @@ impl ChatHandle {
         conversation.await.ok().flatten()
     }
 
-    /// The terminal's own program started with this session.
+    /// The terminal's own program started with this process session.
     #[cfg(unix)]
-    pub(crate) async fn runs_in(&self, session: u32) {
-        self.jobs.send(Job::Terminal { session }).await.ok();
+    pub(crate) async fn runs_in(&self, process_session: u32) {
+        self.jobs.send(Job::Terminal { process_session }).await.ok();
     }
 
     /// Gives the link of the agent a change of its model, effort or fast mode, as the line that a
@@ -194,7 +194,7 @@ struct Viewer {
 }
 
 struct Room {
-    /// The terminal's ID.
+    /// The session's ID.
     id: String,
     peers: Option<watch::Receiver<Peers>>,
     pictures: Option<PathBuf>,
@@ -204,8 +204,8 @@ struct Room {
     chat: Chat,
     agent: Option<Box<dyn Agent>>,
     link: Option<String>,
-    /// The session of the terminal's own program, where an agent of the terminal runs.
-    terminal: Option<u32>,
+    /// The process session of the terminal's own program, where the session's agent runs.
+    process_session: Option<u32>,
     /// Last processed batch sequence number for the active link.
     heard: u64,
     seen: Instant,
@@ -248,7 +248,7 @@ impl Room {
         }
     }
 
-    /// Shows the agents of other terminals that this terminal's agent can reach now.
+    /// Shows the agents of other sessions that this session's agent can reach now.
     fn know_peers(&mut self) {
         let Some(peers) = &mut self.peers else {
             return;
@@ -296,18 +296,19 @@ impl Room {
                 link,
                 batch,
                 events,
-                session,
+                process_session,
                 reply,
             } => {
                 let greeting = events
                     .iter()
                     .find(|event| event.get("k").and_then(Value::as_str) == Some("hello"));
-                // A program can move its session into a background job that a daemon runs. The
-                // job keeps the terminal's environment, but the terminal no longer shows it.
+                // A program can move its process session into a background job that a daemon
+                // runs. The job keeps the terminal's environment, but the terminal no longer shows
+                // it.
                 let in_terminal = self
-                    .terminal
-                    .zip(session)
-                    .is_none_or(|(terminal, session)| terminal == session);
+                    .process_session
+                    .zip(process_session)
+                    .is_none_or(|(own, sender)| own == sender);
                 if let Some(greeting) = greeting
                     && self.link.as_deref() != Some(&link)
                     && in_terminal
@@ -364,7 +365,7 @@ impl Room {
                 drop(reply.send(conversation));
             }
             #[cfg(unix)]
-            Job::Terminal { session } => self.terminal = Some(session),
+            Job::Terminal { process_session } => self.process_session = Some(process_session),
             Job::Change { line, reply } => {
                 let command = self
                     .agent

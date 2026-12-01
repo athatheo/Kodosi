@@ -202,7 +202,7 @@ async fn stderr_tail(stderr: Option<tokio::process::ChildStderr>) -> String {
     String::from_utf8_lossy_owned(tail.into())
 }
 
-pub(super) async fn read_lines<R, F, Fut>(mut reader: R, mut deliver: F)
+async fn read_lines<R, F, Fut>(mut reader: R, mut deliver: F)
 where
     R: AsyncBufRead + Unpin,
     F: FnMut(String) -> Fut,

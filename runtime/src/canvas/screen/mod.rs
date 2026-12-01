@@ -1,4 +1,4 @@
-//! This computer's screen on a terminal's canvas, which its owner's devices watch and control
+//! This computer's screen on a session's canvas, which its owner's devices watch and control
 //! once the person at the computer allowed it here, or at once on a virtual screen, which nobody
 //! sits at. Kodosi Screen, a helper program of Kodosi's, does the capture, so that macOS grants
 //! Screen Recording and Accessibility to it alone and the desktop's portal on Linux asks in

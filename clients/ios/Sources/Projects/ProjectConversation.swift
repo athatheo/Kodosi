@@ -16,7 +16,7 @@ struct ProjectConversation: View {
     private var targets: [ProjectMention] {
         ProjectMentions.targets(
             members: projects.details[projectId]?.members ?? [],
-            sessions: model.terminals.sessions.filter { $0.projectId == projectId },
+            sessions: model.sessions.entries.filter { $0.projectId == projectId },
             userId: projects.userId,
         )
     }
@@ -132,8 +132,8 @@ struct ProjectConversation: View {
         }
         steps.append(ProjectWelcome.Step(
             title: "Add a session", symbol: .terminal, tint: TileTint.graphite,
-            done: model.terminals.sessions.contains { $0.projectId == projectId },
-        ) { show(.terminals, in: screen) })
+            done: model.sessions.entries.contains { $0.projectId == projectId },
+        ) { show(.sessions, in: screen) })
         steps.append(ProjectWelcome.Step(
             title: "Put up a task", symbol: .tasks, tint: TileTint.orange,
             done: !(projects.snapshots[projectId]?.tasks.isEmpty ?? true),

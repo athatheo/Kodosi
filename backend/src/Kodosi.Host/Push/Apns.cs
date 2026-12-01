@@ -30,7 +30,7 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
         {
             request.Headers.Add("apns-push-type", "alert");
             request.Headers.Add("apns-priority", alert.Status.State == "blocked" ? "10" : "5");
-            request.Headers.Add("apns-collapse-id", alert.TerminalId.ToString());
+            request.Headers.Add("apns-collapse-id", alert.SessionId.ToString());
             request.Headers.Add("apns-expiration", (clock.GetUtcNow() + Expiry).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
         }
         else if (notice.Clears)
@@ -89,13 +89,13 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
         json.WriteStartObject("kodosi");
         if (notice.Alert is { } alert)
         {
-            json.WriteString("terminal", alert.TerminalId);
+            json.WriteString("terminal", alert.SessionId);
             json.WriteString("agent", alert.Status.Program);
             json.WriteString("state", alert.Status.State);
             json.WriteString("kind", alert.Status.Kind);
         }
         json.WriteStartArray("pushed");
-        foreach (var pushed in notice.Pushed) json.WriteStringValue(pushed.TerminalId);
+        foreach (var pushed in notice.Pushed) json.WriteStringValue(pushed.SessionId);
         json.WriteEndArray();
         json.WriteEndObject();
     }

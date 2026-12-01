@@ -26,6 +26,8 @@
     <string name="feature_answer_title">在它们提问时回答</string>
     <string name="feature_follow_detail">来自你使用的每台电脑的实时会话。</string>
     <string name="feature_follow_title">关注你的 Agent</string>
+    <string name="feature_projects_detail">与团队交流、共享会话并管理任务。</string>
+    <string name="feature_projects_title">在项目中工作</string>
     <string name="host_offline">%1$s 已离线</string>
     <string name="key_control">Control</string>
     <string name="key_down">下箭头</string>
@@ -99,6 +101,9 @@
     <string name="my_machines">我的电脑</string>
     <string name="next_to_sessions">会话旁边</string>
     <string name="bar_no_place">无</string>
+    <string name="bar_key">第 %1$d 个按钮</string>
+    <string name="bar_last_key">最后一个按钮</string>
+    <string name="show_places">显示栏目</string>
     <string name="new_session">新建会话</string>
     <string name="new_project">新建项目</string>
     <string name="new_task">新建任务</string>
@@ -117,7 +122,6 @@
     <string name="refresh">刷新</string>
     <string name="more">更多</string>
     <string name="create">创建</string>
-    <string name="conversation">对话</string>
     <string name="tasks">任务</string>
     <string name="repositories">仓库</string>
     <string name="project_info">项目信息</string>
@@ -133,7 +137,7 @@
     <string name="leave_project_message">你需要邀请才能重新加入此项目。</string>
     <string name="project_unavailable">此项目已不可用。</string>
     <string name="projects_empty_title">你的项目</string>
-    <string name="projects_empty_message">对话、任务和会话，尽在一处。</string>
+    <string name="projects_empty_message">聊天、任务和会话，尽在一处。</string>
     <string name="projects_truncated">还有更多项目。刷新以查看最新项目。</string>
     <string name="invitations">邀请</string>
     <string name="accept">接受…</string>
@@ -289,7 +293,7 @@
     <string name="effort">推理强度</string>
     <string name="first_prompt">首条提示词</string>
     <string name="type_task">输入任务</string>
-    <string name="open_session">打开终端</string>
+    <string name="open_terminal">打开终端</string>
     <string name="start_agent">启动%1$s</string>
     <string name="no_computer">在电脑上打开 Kodosi</string>
     <string name="no_computer_message">你的会话在那里运行。此设备用于查看和控制它们。</string>

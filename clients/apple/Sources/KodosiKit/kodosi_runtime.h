@@ -240,6 +240,19 @@ int64_t kodosi_link_decision(const uint8_t *link,
 ;
 
 
+int64_t kodosi_canvas_link(const uint8_t *link,
+                           uintptr_t link_length,
+                           const uint8_t *home,
+                           uintptr_t home_length,
+                           const uint8_t *files,
+                           uintptr_t files_length,
+                           const uint8_t *tabs,
+                           uintptr_t tabs_length,
+                           uint8_t *out,
+                           uintptr_t capacity)
+;
+
+
 uint32_t kodosi_picture_side(const uint8_t *head,
                              uintptr_t head_length,
                              uint32_t width,

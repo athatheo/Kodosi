@@ -47,7 +47,7 @@ const QUOTA = ['remainingPercentage', 'isUnlimitedEntitlement', 'usageAllowedWit
 // On Windows, Node's `http.request` connects to a named pipe (`KODOSI_AGENT_PIPE`)
 // rather than the Unix socket path in `KODOSI_AGENT_LINK`.
 let socket = process.env.KODOSI_AGENT_PIPE || process.env.KODOSI_AGENT_LINK || ''
-const terminal = process.env.KODOSI_SESSION_ID || ''
+const sessionId = process.env.KODOSI_SESSION_ID || ''
 const loaded = Date.now().toString(36)
 const pending = []
 const drained = []
@@ -63,7 +63,7 @@ const steered = new Map()
 
 function post(path, body) {
   return new Promise(resolve => {
-    const data = JSON.stringify({ v: VERSION, terminal, link: loaded, ...body })
+    const data = JSON.stringify({ v: VERSION, terminal: sessionId, link: loaded, ...body })
     const request = http.request(
       { socketPath: socket, path, method: 'POST', headers: { 'content-type': 'application/json' } },
       response => {
@@ -376,7 +376,7 @@ async function plan(request) {
   return answer && answer.closed ? { approved: false } : UNANSWERED
 }
 
-if (socket && terminal) {
+if (socket && sessionId) {
   session = await joinSession({
     events: { streaming: true },
     onPermissionRequest: decide,

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "presentation/ChatProse.hpp"
+
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -76,7 +78,7 @@ public:
     [[nodiscard]] QVariantMap facts() const { return m_facts; }
     [[nodiscard]] QVariantList commands() const { return m_commands; }
     [[nodiscard]] QVariantList settings() const { return m_settings; }
-    // The agents of other terminals that this terminal's agent can reach, in the order to show.
+    // The agents of other sessions that this session's agent can reach, in the order to show.
     [[nodiscard]] QVariantList peers() const { return m_peers; }
     [[nodiscard]] QString draft() const { return m_draft; }
     void setDraft(const QString& draft);
@@ -106,8 +108,8 @@ public:
     // lists), or "plan" (`choice`).
     Q_INVOKABLE void answer(const QString& ask, const QVariantMap& answer);
     Q_INVOKABLE void unqueue(const QString& id);
-    // Asks the agent to go on with the work of the agent of a peer's terminal, which gets no message.
-    Q_INVOKABLE void handOff(const QString& terminal);
+    // Asks the agent to go on with the work of the agent of a peer's session, which gets no message.
+    Q_INVOKABLE void handOff(const QString& sessionId);
     Q_INVOKABLE void stop();
     // Asks the agent for its own settings, which arrive in `settings`.
     Q_INVOKABLE void askSettings();
@@ -116,10 +118,10 @@ public:
     Q_INVOKABLE void toggle(const QString& id);
     // The control of the chat that a draft of only a command's name opens in place of sending it.
     Q_INVOKABLE [[nodiscard]] QString control(const QString& draft) const;
-    // A link in the chat opens by the rules of a link in the terminal. A file of a terminal on
+    // A link in the chat opens by the rules of a link in the terminal. A file of a session on
     // another computer is on that computer.
     Q_INVOKABLE void follow(const QString& link, const QString& otherComputer);
-    // The paths of the files that the terminal's canvas shows: their names in an agent's words
+    // The paths of the files that the session's canvas shows: their names in an agent's words
     // lead to them.
     Q_INVOKABLE void showFiles(const QStringList& paths);
 
@@ -169,6 +171,7 @@ private:
         QString folder;
         QStringList shown;
         QVariantList blocks;
+        ChatProse::Lines lines;
     };
     struct Picture {
         QString file;
@@ -196,6 +199,8 @@ private:
     void shape();
     void setLinked(bool linked);
     [[nodiscard]] QVariantList blocks(const QString& id, const QString& text);
+    // What an agent says in a few lines of small text, as the runtime reads its words.
+    [[nodiscard]] ChatProse::Lines said(const QString& id, const QString& text);
     [[nodiscard]] QVariantMap shapedAsk(const QJsonObject& ask);
     [[nodiscard]] QVariantMap shapedFacts() const;
     [[nodiscard]] QVariantMap step(const QJsonObject& item);
@@ -246,6 +251,7 @@ public:
 
     Q_INVOKABLE kodosi::SessionChat* chat(const QString& sessionId);
     Q_INVOKABLE [[nodiscard]] static QString modelName(const QString& model, const QVariantMap& models);
+    Q_INVOKABLE [[nodiscard]] static QString modeIcon(const QString& mode);
     // Gives the answer to a message to the chat that sent it.
     void apply(const QJsonObject& event);
     // The answers to the messages on their way are lost, for `reason`.

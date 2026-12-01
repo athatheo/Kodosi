@@ -10,7 +10,7 @@ namespace Kodosi.HostTests;
 
 public sealed class TerminalConnectionTests
 {
-    private static Session Terminal() => new() { Id = Guid.CreateVersion7(), IncarnationId = Guid.CreateVersion7(), AuthorizationRevision = 1 };
+    private static Session NewSession() => new() { Id = Guid.CreateVersion7(), IncarnationId = Guid.CreateVersion7(), AuthorizationRevision = 1 };
     private static DeviceConnection Connection(WebSocket socket, Guid user, string device, RelayBudget relays) =>
         new(socket, user, device, relays, TimeProvider.System);
 
@@ -21,32 +21,10 @@ public sealed class TerminalConnectionTests
         return (new DeviceConnection(socket, user ?? Guid.CreateVersion7(), device, directory.Relays, TimeProvider.System, hosts), socket);
     }
 
-    private static async Task<JsonElement> MessageAsync(CapturingSocket socket, string type)
-    {
-        while (true)
-        {
-            var frame = await socket.Frames.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            if (frame.Type != WebSocketMessageType.Text) continue;
-            var json = JsonElement.Parse(frame.Bytes);
-            if (json.GetProperty("type").GetString() == type) return json;
-        }
-    }
-
-    private static async Task<byte[]> BinaryAsync(CapturingSocket socket)
-    {
-        while (true)
-        {
-            var frame = await socket.Frames.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            if (frame.Type == WebSocketMessageType.Binary) return frame.Bytes;
-        }
-    }
-
     [Fact]
     public async Task TheHostIsToldWhoConnectsAndOnlyTheTwoEndsOfAPipeCanUseIt()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); var (viewer, viewerSocket) = Device(directory); var (other, otherSocket) = Device(directory, device: "other");
         await using var disposeHost = host; await using var disposeViewer = viewer; await using var disposeOther = other;
         directory.Register(host); directory.Register(viewer); directory.Register(other);
@@ -54,7 +32,7 @@ public sealed class TerminalConnectionTests
         Assert.True(IsOnline(directory, state.Id));
         var pipe = Guid.CreateVersion7();
         directory.Open(viewer, pipe, state);
-        var notice = await MessageAsync(hostSocket, "viewer");
+        var notice = await hostSocket.NextAsync("viewer");
         Assert.Equal(pipe, notice.GetProperty("pipe").GetGuid());
         Assert.Equal(state.Id, notice.GetProperty("sessionId").GetGuid());
         Assert.Equal(viewer.UserId, notice.GetProperty("userId").GetGuid());
@@ -63,24 +41,24 @@ public sealed class TerminalConnectionTests
 
         var up = BackendApplication.PipeFrame(pipe, [1, 2]); var down = BackendApplication.PipeFrame(pipe, [3]);
         Assert.Equal(up.Length, directory.Relay(viewer, pipe, up));
-        Assert.Equal(up, await BinaryAsync(hostSocket));
+        Assert.Equal(up, await hostSocket.BinaryAsync());
         Assert.Equal(down.Length, directory.Relay(host, pipe, down));
-        Assert.Equal(down, await BinaryAsync(viewerSocket));
+        Assert.Equal(down, await viewerSocket.BinaryAsync());
         Assert.Equal(0, directory.Relay(other, pipe, up));
         Assert.Equal(0, directory.Relay(viewer, Guid.CreateVersion7(), up));
         directory.Close(other, pipe);
         Assert.Equal(up.Length, directory.Relay(viewer, pipe, up));
 
         directory.Close(viewer, pipe);
-        Assert.Equal(pipe, (await MessageAsync(hostSocket, "closed")).GetProperty("pipe").GetGuid());
+        Assert.Equal(pipe, (await hostSocket.NextAsync("closed")).GetProperty("pipe").GetGuid());
         Assert.Equal(0, directory.Relay(host, pipe, down));
-        Assert.False(otherSocket.Frames.Reader.TryRead(out _));
+        Assert.True(otherSocket.Quiet);
     }
 
     [Fact]
     public async Task EachEndOfAPipeGetsItsOwnSlotOfOneRelayThatOutlastsTheLastPipeOfTheDevicesOnlyBriefly()
     {
-        var clock = new ManualClock(); var directory = new ConnectionDirectory(clock); var state = Terminal();
+        var clock = new ManualClock(); var directory = new ConnectionDirectory(clock); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); var (viewer, viewerSocket) = Device(directory); var (other, _) = Device(directory, device: "other");
         await using var disposeHost = host; await using var disposeViewer = viewer; await using var disposeOther = other;
         directory.Register(host); directory.Register(viewer); directory.Register(other);
@@ -90,7 +68,7 @@ public sealed class TerminalConnectionTests
         directory.RelayBetween(other, first);
         Assert.Equal(0, directory.Allocations.Count);
         directory.RelayBetween(viewer, first);
-        var (toViewer, toHost) = (await MessageAsync(viewerSocket, "relayed"), await MessageAsync(hostSocket, "relayed"));
+        var (toViewer, toHost) = (await viewerSocket.NextAsync("relayed"), await hostSocket.NextAsync("relayed"));
         Assert.Equal(toViewer.GetProperty("allocation").GetString(), toHost.GetProperty("allocation").GetString());
         var allocation = directory.Allocations.Find(BinaryPrimitives.ReadUInt64BigEndian([0, .. toViewer.GetProperty("allocation").GetBytesFromBase64()]))!;
         Assert.NotNull(allocation);
@@ -112,9 +90,9 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
-    public async Task AnOfflineOrFullTerminalRefusesViewers()
+    public async Task AnOfflineOrFullSessionRefusesViewers()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var (viewer, _) = Device(directory); await using var disposeViewer = viewer; directory.Register(viewer);
         Assert.Equal(409, Assert.Throws<ApiException>(() => directory.Open(viewer, Guid.CreateVersion7(), state)).Status);
         var (host, _) = Device(directory, device: "host"); await using var disposeHost = host; directory.Register(host);
@@ -133,7 +111,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task RevocationClosesOnlyThePipesOfRemovedPeopleAndTellsTheHost()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); var (kept, keptSocket) = Device(directory); var (removed, removedSocket) = Device(directory);
         await using var disposeHost = host; await using var disposeKept = kept; await using var disposeRemoved = removed;
         directory.Register(host); directory.Register(kept); directory.Register(removed); directory.Host(host, state);
@@ -141,20 +119,20 @@ public sealed class TerminalConnectionTests
         directory.Open(kept, keptPipe, state); directory.Open(removed, removedPipe, state);
 
         directory.Revoke(state.Id, (user, _) => user != removed.UserId);
-        Assert.Equal(403, (await MessageAsync(removedSocket, "closed")).GetProperty("status").GetInt32());
-        Assert.Equal(removedPipe, (await MessageAsync(hostSocket, "closed")).GetProperty("pipe").GetGuid());
-        Assert.Equal(state.Id, (await MessageAsync(hostSocket, "accessChanged")).GetProperty("sessionId").GetGuid());
+        Assert.Equal(403, (await removedSocket.NextAsync("closed")).GetProperty("status").GetInt32());
+        Assert.Equal(removedPipe, (await hostSocket.NextAsync("closed")).GetProperty("pipe").GetGuid());
+        Assert.Equal(state.Id, (await hostSocket.NextAsync("accessChanged")).GetProperty("sessionId").GetGuid());
         Assert.True(kept.IsOpen); Assert.True(removed.IsOpen); Assert.True(host.IsOpen);
         var frame = BackendApplication.PipeFrame(keptPipe, [7]);
         Assert.Equal(frame.Length, directory.Relay(host, keptPipe, frame));
-        Assert.Equal(frame, await BinaryAsync(keptSocket));
+        Assert.Equal(frame, await keptSocket.BinaryAsync());
         Assert.Equal(0, directory.Relay(removed, removedPipe, BackendApplication.PipeFrame(removedPipe, [7])));
     }
 
     [Fact]
-    public async Task ARemovedOrReplacedDeviceConnectionLosesItsPipesAndItsHostedTerminals()
+    public async Task ARemovedOrReplacedDeviceConnectionLosesItsPipesAndItsHostedSessions()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var hosted = Terminal(); var watched = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var hosted = NewSession(); var watched = NewSession();
         var user = Guid.CreateVersion7();
         var (lost, _) = Device(directory, user, "lost"); var (otherHost, otherSocket) = Device(directory, device: "other"); var (guest, guestSocket) = Device(directory); var (keptViewer, _) = Device(directory, user, "kept");
         await using var disposeLost = lost; await using var disposeOther = otherHost; await using var disposeGuest = guest; await using var disposeKept = keptViewer;
@@ -166,8 +144,8 @@ public sealed class TerminalConnectionTests
         directory.RemoveDevice(user, "lost");
         Assert.False(lost.IsOpen); Assert.True(otherHost.IsOpen); Assert.True(keptViewer.IsOpen); Assert.True(guest.IsOpen);
         Assert.False(IsOnline(directory, hosted.Id)); Assert.True(IsOnline(directory, watched.Id));
-        Assert.Equal(409, (await MessageAsync(guestSocket, "closed")).GetProperty("status").GetInt32());
-        Assert.Equal(lostPipe, (await MessageAsync(otherSocket, "closed")).GetProperty("pipe").GetGuid());
+        Assert.Equal(409, (await guestSocket.NextAsync("closed")).GetProperty("status").GetInt32());
+        Assert.Equal(lostPipe, (await otherSocket.NextAsync("closed")).GetProperty("pipe").GetGuid());
         Assert.Equal((3, 1, 1), directory.Counts());
 
         var (again, _) = Device(directory, otherHost.UserId, "other"); await using var disposeAgain = again;
@@ -184,7 +162,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task APipeThatIsTooSlowIsClosedAndTheDeviceConnectionStaysOpen()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); await using var disposeHost = host;
         await using var slow = Connection(new FakeSocket(blockWrites: true), Guid.CreateVersion7(), "slow", directory.Relays);
         directory.Register(host); directory.Register(slow); directory.Host(host, state);
@@ -194,7 +172,7 @@ public sealed class TerminalConnectionTests
         var relayed = 0;
         while (directory.Relay(host, pipe, frame) > 0) relayed++;
         Assert.InRange(relayed, 32, 80);
-        Assert.Equal(pipe, (await MessageAsync(hostSocket, "closed")).GetProperty("pipe").GetGuid());
+        Assert.Equal(pipe, (await hostSocket.NextAsync("closed")).GetProperty("pipe").GetGuid());
         Assert.True(slow.IsOpen); Assert.True(host.IsOpen);
     }
 
@@ -235,7 +213,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task APipeEndsWithABusyMessageWhenAllRelayQueuesAreFull()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System, 1024 * 1024); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System, 1024 * 1024); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); await using var disposeHost = host;
         await using var slow = Connection(new FakeSocket(blockWrites: true), Guid.CreateVersion7(), "slow", directory.Relays);
         directory.Register(host); directory.Register(slow); directory.Host(host, state);
@@ -243,7 +221,7 @@ public sealed class TerminalConnectionTests
         directory.Open(slow, pipe, state);
         var frame = BackendApplication.PipeFrame(pipe, new byte[64 * 1024]);
         while (directory.Relay(host, pipe, frame) > 0) { }
-        var closed = await MessageAsync(hostSocket, "closed");
+        var closed = await hostSocket.NextAsync("closed");
         Assert.Equal(pipe, closed.GetProperty("pipe").GetGuid());
         Assert.Equal("The Kodosi server is busy. Open the session again in a moment.", closed.GetProperty("message").GetString());
         Assert.True(slow.IsOpen); Assert.True(host.IsOpen);
@@ -252,7 +230,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task OnlyTheHostingConnectionSetsTheStatusAndTheStatusEndsWithIt()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var changed = new List<Guid>(); directory.HostChanged += changed.Add;
         var (host, _) = Device(directory, device: "host"); var (other, _) = Device(directory, device: "other");
         await using var disposeHost = host; await using var disposeOther = other;
@@ -271,7 +249,7 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
-    public void ATerminalStatusCarriesOnlyTheAgentAndTheState()
+    public void ASessionStatusCarriesOnlyTheAgentAndTheState()
     {
         static SessionStatus? Read(string status) => SessionStatus.Checked(((StatusMessage)Wire.Decode(Encoding.UTF8.GetBytes(
             $$"""{"incarnationId":"{{Guid.Empty}}","sessionId":"{{Guid.Empty}}","status":{{status}},"type":"status"}"""))).Status);
@@ -284,18 +262,18 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
-    public async Task OnlyTheDevicesOfItsOwnerHearThatATerminalNeedsAttention()
+    public async Task OnlyTheDevicesOfItsOwnerHearThatASessionNeedsAttention()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal(); var owner = Guid.CreateVersion7();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession(); var owner = Guid.CreateVersion7();
         var (computer, _) = Device(directory, owner, "computer", hosts: true); var (phone, phoneSocket) = Device(directory, owner, "phone");
         var (friend, friendSocket) = Device(directory, device: "friend");
         await using var disposeComputer = computer; await using var disposePhone = phone; await using var disposeFriend = friend;
         directory.Register(computer); directory.Register(phone); directory.Register(friend); directory.Host(computer, state);
         directory.Share(computer, state.Id, state.IncarnationId, new SessionStatus("claude", "done", Attention: true));
 
-        directory.NotifyTerminal(state.Id, state.IncarnationId, owner, "computer", [owner, friend.UserId]);
-        Assert.True((await MessageAsync(phoneSocket, "terminal")).GetProperty("status").GetProperty("attention").GetBoolean());
-        var shown = (await MessageAsync(friendSocket, "terminal")).GetProperty("status");
+        directory.NotifySession(state.Id, state.IncarnationId, owner, "computer", [owner, friend.UserId]);
+        Assert.True((await phoneSocket.NextAsync("terminal")).GetProperty("status").GetProperty("attention").GetBoolean());
+        var shown = (await friendSocket.NextAsync("terminal")).GetProperty("status");
         Assert.Equal("done", shown.GetProperty("state").GetString());
         Assert.False(shown.TryGetProperty("attention", out _));
     }
@@ -309,26 +287,26 @@ public sealed class TerminalConnectionTests
         var (phone, phoneSocket) = Device(directory, user, "phone");
         await using var disposeComputer = computer; await using var disposeLaptop = laptop; await using var disposePhone = phone;
         foreach (var device in new[] { computer, laptop, phone }) { directory.Register(device); directory.Ready(device); }
-        foreach (var socket in new[] { computerSocket, laptopSocket, phoneSocket }) Assert.Equal((false, false), Others(await MessageAsync(socket, "presence")));
+        foreach (var socket in new[] { computerSocket, laptopSocket, phoneSocket }) Assert.Equal((false, false), Others(await socket.NextAsync("presence")));
 
         directory.Present(computer, Presence.Kodosi);
-        Assert.Equal((true, false), Others(await MessageAsync(laptopSocket, "presence")));
-        Assert.Equal((true, false), Others(await MessageAsync(phoneSocket, "presence")));
+        Assert.Equal((true, false), Others(await laptopSocket.NextAsync("presence")));
+        Assert.Equal((true, false), Others(await phoneSocket.NextAsync("presence")));
         directory.Present(laptop, Presence.Here);
-        Assert.Equal((false, true), Others(await MessageAsync(computerSocket, "presence")));
-        Assert.Equal((true, true), Others(await MessageAsync(phoneSocket, "presence")));
+        Assert.Equal((false, true), Others(await computerSocket.NextAsync("presence")));
+        Assert.Equal((true, true), Others(await phoneSocket.NextAsync("presence")));
         directory.Remove(computer);
         var (again, againSocket) = Device(directory, user, "computer", hosts: true);
         await using var disposeAgain = again;
         directory.Register(again); directory.Ready(again);
-        Assert.Equal((false, true), Others(await MessageAsync(againSocket, "presence")));
+        Assert.Equal((false, true), Others(await againSocket.NextAsync("presence")));
         directory.Present(laptop, Presence.Away);
-        Assert.Equal((true, false), Others(await MessageAsync(phoneSocket, "presence")));
+        Assert.Equal((true, false), Others(await phoneSocket.NextAsync("presence")));
         directory.Remove(again);
         clock.Advance(ConnectionDirectory.PresenceGrace);
         directory.ExpirePresence();
-        Assert.Equal((false, false), Others(await MessageAsync(phoneSocket, "presence")));
-        Assert.Equal((false, false), Others(await MessageAsync(laptopSocket, "presence")));
+        Assert.Equal((false, false), Others(await phoneSocket.NextAsync("presence")));
+        Assert.Equal((false, false), Others(await laptopSocket.NextAsync("presence")));
     }
 
     private static (bool Kodosi, bool Here) Others(JsonElement notice) => (notice.GetProperty("kodosi").GetBoolean(), notice.GetProperty("here").GetBoolean());
@@ -387,7 +365,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task AStoppingServerClosesEachConnectionAsARestartKeepsNoRouteAndTakesNoConnectionAfterThat()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal(); var socket = new ClosingSocket();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession(); var socket = new ClosingSocket();
         await using var host = Connection(socket, Guid.CreateVersion7(), "host", directory.Relays);
         directory.Register(host); directory.Host(host, state);
         directory.StopAll();
@@ -412,21 +390,21 @@ public sealed class TerminalConnectionTests
         await using var disposeComputer = computer; await using var disposePhone = phone; await using var disposeStranger = stranger;
         directory.Register(computer); directory.Register(phone); directory.Register(stranger);
         directory.Ready(computer); directory.Ready(stranger);
-        Assert.False(phoneSocket.Frames.Reader.TryRead(out _));
+        Assert.True(phoneSocket.Quiet);
         directory.Ready(phone);
-        Assert.Equal(["computer"], Hosts(await MessageAsync(phoneSocket, "hosts")));
+        Assert.Equal(["computer"], Hosts(await phoneSocket.NextAsync("hosts")));
 
         var pipe = Guid.CreateVersion7();
         directory.Call(phone, pipe, "computer");
-        var caller = await MessageAsync(computerSocket, "caller");
+        var caller = await computerSocket.NextAsync("caller");
         Assert.Equal(pipe, caller.GetProperty("pipe").GetGuid());
         Assert.Equal(user, caller.GetProperty("userId").GetGuid());
         Assert.Equal("phone", caller.GetProperty("deviceId").GetString());
         var up = BackendApplication.PipeFrame(pipe, [1]); var down = BackendApplication.PipeFrame(pipe, [2]);
         Assert.Equal(up.Length, directory.Relay(phone, pipe, up));
-        Assert.Equal(up, await BinaryAsync(computerSocket));
+        Assert.Equal(up, await computerSocket.BinaryAsync());
         Assert.Equal(down.Length, directory.Relay(computer, pipe, down));
-        Assert.Equal(down, await BinaryAsync(phoneSocket));
+        Assert.Equal(down, await phoneSocket.BinaryAsync());
 
         foreach (var (from, to) in new[] { (phone, "stranger"), (phone, "phone"), (computer, "computer"), (computer, "phone"), (phone, "missing") })
             Assert.Equal(409, Assert.Throws<ApiException>(() => directory.Call(from, Guid.CreateVersion7(), to)).Status);
@@ -440,7 +418,7 @@ public sealed class TerminalConnectionTests
         var (laptop, laptopSocket) = Device(directory, user, "laptop", hosts: true);
         await using var disposeComputer = computer; await using var disposeLaptop = laptop;
         foreach (var device in new[] { computer, laptop }) { directory.Register(device); directory.Ready(device); }
-        Assert.Equal(["computer", "laptop"], Hosts(await MessageAsync(laptopSocket, "hosts")));
+        Assert.Equal(["computer", "laptop"], Hosts(await laptopSocket.NextAsync("hosts")));
         var calls = Enumerable.Range(0, ConnectionDirectory.MaximumCalls).Select(_ => Guid.CreateVersion7()).ToArray();
         foreach (var call in calls) directory.Call(laptop, call, "computer");
         Assert.Equal(503, Assert.Throws<ApiException>(() => directory.Call(laptop, Guid.CreateVersion7(), "computer")).Status);
@@ -448,8 +426,8 @@ public sealed class TerminalConnectionTests
         directory.Call(laptop, Guid.CreateVersion7(), "computer");
 
         directory.Remove(computer);
-        Assert.Equal(["laptop"], Hosts(await MessageAsync(laptopSocket, "hosts")));
-        var closed = await MessageAsync(laptopSocket, "closed");
+        Assert.Equal(["laptop"], Hosts(await laptopSocket.NextAsync("hosts")));
+        var closed = await laptopSocket.NextAsync("closed");
         Assert.Equal(409, closed.GetProperty("status").GetInt32());
         Assert.Equal("That computer is not online.", closed.GetProperty("message").GetString());
         Assert.Equal((1, 0, 0), directory.Counts());
@@ -465,12 +443,12 @@ public sealed class TerminalConnectionTests
         await using var disposeOld = old; await using var disposeComputer = computer; await using var disposeLaptop = laptop;
         directory.Register(old); directory.Ready(old);
         directory.Register(computer); directory.Ready(computer);
-        Assert.Equal(["computer"], Hosts(await MessageAsync(computerSocket, "hosts")));
+        Assert.Equal(["computer"], Hosts(await computerSocket.NextAsync("hosts")));
         directory.Register(laptop); directory.Ready(laptop);
-        Assert.Equal(["computer"], Hosts(await MessageAsync(laptopSocket, "hosts")));
+        Assert.Equal(["computer"], Hosts(await laptopSocket.NextAsync("hosts")));
         var pipe = Guid.CreateVersion7();
         directory.Call(laptop, pipe, "computer");
-        Assert.Equal(pipe, (await MessageAsync(computerSocket, "caller")).GetProperty("pipe").GetGuid());
+        Assert.Equal(pipe, (await computerSocket.NextAsync("caller")).GetProperty("pipe").GetGuid());
     }
 
     private static string[] Hosts(JsonElement notice) => notice.GetProperty("deviceIds").EnumerateArray().Select(x => x.GetString()!).ToArray();
@@ -514,28 +492,4 @@ public sealed class TerminalConnectionTests
         public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
         { Closed.TrySetResult((closeStatus, statusDescription)); return base.CloseOutputAsync(closeStatus, statusDescription, cancellationToken); }
     }
-
-    private sealed class CapturingSocket : FakeSocket
-    {
-        public System.Threading.Channels.Channel<(WebSocketMessageType Type, byte[] Bytes)> Frames { get; } =
-            System.Threading.Channels.Channel.CreateUnbounded<(WebSocketMessageType, byte[])>();
-        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType type, bool endOfMessage, CancellationToken ct)
-        { Frames.Writer.TryWrite((type, buffer.ToArray())); return Task.CompletedTask; }
-    }
-}
-
-internal class FakeSocket(bool blockWrites = false) : WebSocket
-{
-    private WebSocketState state = WebSocketState.Open;
-    public override WebSocketCloseStatus? CloseStatus => null;
-    public override string? CloseStatusDescription => null;
-    public override WebSocketState State => state;
-    public override string? SubProtocol => null;
-    public override void Abort() => state = WebSocketState.Aborted;
-    public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) { state = WebSocketState.Closed; return Task.CompletedTask; }
-    public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => CloseAsync(closeStatus, statusDescription, cancellationToken);
-    public override void Dispose() => state = WebSocketState.Closed;
-    public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken) => throw new NotSupportedException();
-    public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
-        => blockWrites ? Task.Delay(Timeout.Infinite, cancellationToken) : Task.CompletedTask;
 }

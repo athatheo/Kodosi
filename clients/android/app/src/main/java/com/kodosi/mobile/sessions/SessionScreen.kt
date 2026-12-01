@@ -135,14 +135,14 @@ fun SessionScreen(
     val scope = rememberCoroutineScope()
     val connection = remember(sessionId) { model.connection(sessionId, scope) } ?: return
     val state by connection.state.collectAsStateWithLifecycle()
-    val openResults by model.terminals.openResults.collectAsStateWithLifecycle()
+    val openResults by model.sessions.openResults.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
     val session = remember(sessionId) {
-        model.terminals.state.map { catalog -> catalog.sessions.firstOrNull { it.id == sessionId } }
-    }.collectAsStateWithLifecycle(model.terminals.session(sessionId)).value
+        model.sessions.state.map { catalog -> catalog.sessions.firstOrNull { it.id == sessionId } }
+    }.collectAsStateWithLifecycle(model.sessions.session(sessionId)).value
     val look by remember(sessionId) {
-        model.terminals.state.mapNotNull { catalog -> catalog.sessions.firstOrNull { it.id == sessionId }?.look }
-    }.collectAsStateWithLifecycle(model.terminals.session(sessionId)?.look ?: TerminalLook.DARK)
+        model.sessions.state.mapNotNull { catalog -> catalog.sessions.firstOrNull { it.id == sessionId }?.look }
+    }.collectAsStateWithLifecycle(model.sessions.session(sessionId)?.look ?: TerminalLook.DARK)
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var control by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(false) }
@@ -213,7 +213,7 @@ fun SessionScreen(
                         rename = { renaming = true },
                         showChanges = {
                             session?.let { shown ->
-                                scope.launch { model.runAction { model.terminals.act("session.changes", shown) } }
+                                scope.launch { model.runAction { model.sessions.act("session.changes", shown) } }
                             }
                         }
                     )
@@ -231,7 +231,7 @@ fun SessionScreen(
                         composing = false
                         focus.clearFocus()
                         keyboard?.hide()
-                        model.terminals.pick(if (shown) SessionFace.CHAT else SessionFace.TERMINAL, sessionId)
+                        model.sessions.pick(if (shown) SessionFace.CHAT else SessionFace.TERMINAL, sessionId)
                     }
                 }
                 if (session?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
@@ -286,7 +286,7 @@ fun SessionScreen(
                                         val file = AgentPictures.file(context)
                                         try {
                                             AgentPictures.ready(context, uri, file)
-                                            model.terminals.act(
+                                            model.sessions.act(
                                                 "session.picture",
                                                 target,
                                                 fields("path" to file.absolutePath)
@@ -379,7 +379,7 @@ fun SessionScreen(
                         KodosiButton(
                             stringResource(R.string.continue_task),
                             onClick = {
-                                scope.launch { model.runAction { model.terminals.act("session.continue", session) } }
+                                scope.launch { model.runAction { model.sessions.act("session.continue", session) } }
                             },
                             kind = ButtonKind.SECONDARY,
                             size = ButtonSize.SMALL
@@ -426,7 +426,7 @@ fun SessionScreen(
             stringResource(R.string.name),
             session.name,
             dismiss = { renaming = false }
-        ) { model.terminals.act("session.rename", session, fields("name" to it.trim())) }
+        ) { model.sessions.act("session.rename", session, fields("name" to it.trim())) }
     }
     if (closing && session != null) {
         ConfirmDialog(
@@ -437,7 +437,7 @@ fun SessionScreen(
             {
                 scope.launch {
                     model.runAction {
-                        model.terminals.act("session.close", session)
+                        model.sessions.act("session.close", session)
                         closing = false
                         back()
                     }
@@ -545,7 +545,7 @@ private fun SessionActions(
                     Text(stringResource(R.string.interrupt))
                 }, enabled = session.canControl, onClick = {
                     menu = false
-                    scope.launch { model.runAction { model.terminals.act("session.interrupt", session) } }
+                    scope.launch { model.runAction { model.sessions.act("session.interrupt", session) } }
                 })
                 KodosiMenuItem(text = { Text(stringResource(R.string.close_session)) }, onClick = {
                     menu = false
@@ -556,7 +556,7 @@ private fun SessionActions(
                         menu = false
                         scope.launch {
                             model.runAction {
-                                model.terminals.act("session.hide", session)
+                                model.sessions.act("session.hide", session)
                                 back()
                             }
                         }
@@ -567,7 +567,7 @@ private fun SessionActions(
                     menu = false
                     scope.launch {
                         model.runAction {
-                            model.terminals.act("session.leave", session)
+                            model.sessions.act("session.leave", session)
                             back()
                         }
                     }

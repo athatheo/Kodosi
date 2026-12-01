@@ -9,6 +9,8 @@ mod decode;
 #[cfg(feature = "host")]
 mod history;
 #[cfg(feature = "host")]
+mod page;
+#[cfg(feature = "host")]
 mod read;
 #[cfg(feature = "host")]
 mod resume;
@@ -61,7 +63,7 @@ pub struct ConversationRef {
     pub updated_at: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationListPage {
     pub items: Vec<ConversationRef>,
@@ -232,9 +234,9 @@ pub(crate) async fn shown_conversation(
     .flatten()
 }
 
-/// The session of Claude Code's background that holds a conversation now: the one that it went on
-/// in when a person moved it there, as Claude Code marks at the end of the conversation, or a job
-/// of the background that runs it.
+/// The conversation that Claude Code's background holds in place of `conversation` now: the one
+/// that it went on in when a person moved it there, as Claude Code marks at the end of
+/// `conversation`, or `conversation` itself while a job of the background runs it.
 #[cfg(feature = "host")]
 pub(crate) async fn claude_background(
     root: PathBuf,

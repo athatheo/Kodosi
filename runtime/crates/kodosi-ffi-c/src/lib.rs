@@ -223,7 +223,7 @@ fn start_error(error: &Error) -> Box<KodosiStartFailure> {
         Error::HostOutdated {
             kind,
             pid,
-            terminals,
+            sessions,
         } => {
             let mut failure = start_failure(KODOSI_START_HOST_OUTDATED, &words(error));
             failure.host_kind = match kind {
@@ -231,7 +231,7 @@ fn start_error(error: &Error) -> Box<KodosiStartFailure> {
                 HostKind::Background => KODOSI_HOST_KIND_BACKGROUND,
             };
             failure.host_pid = *pid;
-            failure.host_terminals = u32::try_from(*terminals).unwrap_or(u32::MAX);
+            failure.host_terminals = u32::try_from(*sessions).unwrap_or(u32::MAX);
             failure
         }
         Error::Invalid(_) | Error::Refused(_) => {

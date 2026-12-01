@@ -101,14 +101,14 @@ class SessionNotifications(private val application: Context, private val prefere
     fun receive(pushed: List<PushedSession>) {
         val current = cache
         val user = current.user ?: return
-        val listed = pushed.mapTo(HashSet()) { it.terminal }
+        val listed = pushed.mapTo(HashSet()) { it.session }
         val posts = if (foreground || !allowed) {
             emptyList()
         } else {
-            pushed.filter { posted[it.terminal] != it.status }.mapNotNull { entry ->
-                val terminal = current.terminals.firstOrNull { it.id == entry.terminal }
-                if (terminal?.hidden == true) return@mapNotNull null
-                Post(entry.terminal, entry.status, notification(entry, user, terminal))
+            pushed.filter { posted[it.session] != it.status }.mapNotNull { entry ->
+                val session = current.terminals.firstOrNull { it.id == entry.session }
+                if (session?.hidden == true) return@mapNotNull null
+                Post(entry.session, entry.status, notification(entry, user, session))
             }
         }
         if (posts.isNotEmpty()) channels()
@@ -136,7 +136,7 @@ class SessionNotifications(private val application: Context, private val prefere
         }
     }
 
-    private fun notification(entry: PushedSession, user: String, terminal: NotifiedSession?): Notification {
+    private fun notification(entry: PushedSession, user: String, session: NotifiedSession?): Notification {
         val context = application
         val waiting = entry.status.state == ProgramStatus.State.BLOCKED
         val label = when (entry.status.state) {
@@ -159,17 +159,17 @@ class SessionNotifications(private val application: Context, private val prefere
             AgentKind.ANTIGRAVITY -> R.string.agent_antigravity
             AgentKind.SHELL -> null
         }?.let(context::getString)
-        val computer = terminal?.computerName
-        val group = terminal?.computer?.takeIf { computer != null }?.let { COMPUTER + it }
+        val computer = session?.computerName
+        val group = session?.computer?.takeIf { computer != null }?.let { COMPUTER + it }
         val message = listOfNotNull(provider, context.getString(label), computer).joinToString(" \u00B7 ")
         val open = Intent(context, MainActivity::class.java)
-            .setData("kodosi://terminal/$user/${entry.terminal}".toUri())
-            .putExtra(TERMINAL, entry.terminal)
+            .setData("kodosi://session/$user/${entry.session}".toUri())
+            .putExtra(SESSION, entry.session)
             .putExtra(ACCOUNT, user)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return Notification.Builder(context, if (waiting) WAITING else ENDED)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(terminal?.name ?: context.getString(R.string.session_notification_title))
+            .setContentTitle(session?.name ?: context.getString(R.string.session_notification_title))
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setContentIntent(pending(open))
@@ -257,7 +257,7 @@ class SessionNotifications(private val application: Context, private val prefere
         private const val COMPUTER = "computer:"
         private const val QUIET = "quiet"
         private const val COMPUTER_NAME = "com.kodosi.mobile.COMPUTER_NAME"
-        const val TERMINAL = "com.kodosi.mobile.TERMINAL"
+        const val SESSION = "com.kodosi.mobile.SESSION"
         const val ACCOUNT = "com.kodosi.mobile.ACCOUNT"
     }
 }

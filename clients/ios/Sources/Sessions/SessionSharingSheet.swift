@@ -17,7 +17,7 @@ struct SessionSharingSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let session = model.terminals.session(sessionId) {
+                if let session = model.sessions.session(sessionId) {
                     content(session)
                 } else {
                     SessionStateCard(symbol: .asleep, title: String(localized: "This session has ended."), message: nil, working: false) {
@@ -39,7 +39,7 @@ struct SessionSharingSheet: View {
         .kodosiSheet()
         .sheet(isPresented: $addingFriend) { AddFriendSheet() }
         .onAppear {
-            let session = model.terminals.session(sessionId)
+            let session = model.sessions.session(sessionId)
             projectId = session?.projectId
             originalPeople = Set(session?.sharedWith ?? [])
             people = originalPeople
@@ -230,9 +230,9 @@ struct SessionSharingSheet: View {
         Task {
             do {
                 if projectId != session.projectId {
-                    try await model.terminals.share(session, inProject: projectId)
+                    try await model.sessions.share(session, inProject: projectId)
                 } else {
-                    try await model.terminals.share(session, with: people, expected: originalPeople)
+                    try await model.sessions.share(session, with: people, expected: originalPeople)
                 }
                 dismiss()
             } catch RuntimeError.refused {

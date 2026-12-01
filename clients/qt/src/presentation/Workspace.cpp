@@ -466,7 +466,7 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     }
     if (type == QStringLiteral("project.show")) {
         if (const auto id = event.value(QStringLiteral("projectId")).toString(); !id.isEmpty()) {
-            m_desktop.bringToFront();
+            m_desktop.answerShowRequest();
             m_desktop.setActiveView(DesktopStateModel::Projects);
             m_projects.open(id);
         }

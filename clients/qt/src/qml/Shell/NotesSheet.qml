@@ -9,6 +9,9 @@ KPopover {
     id: root
 
     readonly property bool offered: Models.Account.signedIn && Models.Devices.localDeviceEnrolled && Models.CanvasWeb.available
+    // The window's own title bar stays usable over the page, as a Mac's window buttons do, so the page
+    // leaves it uncovered and does not hold the window modal: the app under the page waits anyway.
+    property bool keepsTitleBar: false
     // What had the keyboard when the page rose, when that is a part of the app. A menu that had it is gone when the
     // page goes down, and then Qt gives the keyboard back as it does after every popover, once the page has fallen.
     property Item before: null
@@ -39,16 +42,24 @@ KPopover {
     }
 
     parent: Overlay.overlay
+    y: keepsTitleBar ? KodosiTheme.titleBarHeight : 0
     width: parent ? parent.width : 0
-    height: parent ? parent.height : 0
-    modal: true
+    height: parent ? parent.height - y : 0
+    modal: !keepsTitleBar
+    // Qt's dim would lie over the title bar too, so the page dims the part of the window that it covers.
+    dim: false
     focus: true
     // While the page falls, the app already takes what the person types or pastes next.
     covers: opened || (visible && !before)
     // Escape belongs to the page, which closes its own menu with it before it asks to be lowered.
     closePolicy: Popup.NoAutoClose
     objectName: "panel.notes"
-    background: null
+    background: Rectangle {
+        color: KodosiTheme.dim
+        opacity: root.opened ? 1 : 0
+
+        Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
+    }
     enter: null
     // The page falls for this long after it hears that it is lowered.
     exit: Transition {

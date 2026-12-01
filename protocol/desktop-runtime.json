@@ -646,8 +646,25 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "level": {
+                              "oneOf": [
+                                {
+                                  "const": "normal"
+                                },
+                                {
+                                  "const": "near"
+                                },
+                                {
+                                  "const": "reached"
+                                }
+                              ]
+                            },
                             "tokens": {
                               "format": "u64",
+                              "type": "integer"
+                            },
+                            "used": {
+                              "format": "u8",
                               "type": "integer"
                             },
                             "window": {
@@ -657,7 +674,9 @@
                           },
                           "required": [
                             "tokens",
-                            "window"
+                            "window",
+                            "used",
+                            "level"
                           ],
                           "type": "object"
                         },
@@ -3400,8 +3419,25 @@
                                   {
                                     "additionalProperties": false,
                                     "properties": {
+                                      "level": {
+                                        "oneOf": [
+                                          {
+                                            "const": "normal"
+                                          },
+                                          {
+                                            "const": "near"
+                                          },
+                                          {
+                                            "const": "reached"
+                                          }
+                                        ]
+                                      },
                                       "tokens": {
                                         "format": "u64",
+                                        "type": "integer"
+                                      },
+                                      "used": {
+                                        "format": "u8",
                                         "type": "integer"
                                       },
                                       "window": {
@@ -3411,7 +3447,9 @@
                                     },
                                     "required": [
                                       "tokens",
-                                      "window"
+                                      "window",
+                                      "used",
+                                      "level"
                                     ],
                                     "type": "object"
                                   },
@@ -13481,6 +13519,9 @@
                             }
                           ]
                         },
+                        "home": {
+                          "type": "string"
+                        },
                         "items": {
                           "items": {
                             "additionalProperties": false,
@@ -19293,6 +19334,16 @@
                         }
                       ]
                     },
+                    "computer": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -19936,6 +19987,16 @@
                   }
                 ]
               },
+              "computer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -20349,6 +20410,16 @@
                                 "text"
                               ],
                               "type": "object"
+                            }
+                          ]
+                        },
+                        "computer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
                             }
                           ]
                         },

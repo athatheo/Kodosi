@@ -7,7 +7,12 @@ nonisolated struct SessionNames: Codable, Equatable {
         let computerId: String?
     }
 
-    var terminals: [String: Entry] = [:]
+    var sessions: [String: Entry] = [:]
+
+    /// The saved file keeps its name and its key from when a session was called a terminal.
+    private enum CodingKeys: String, CodingKey {
+        case sessions = "terminals"
+    }
 
     static let group = "group.com.kodosi.mobile"
 

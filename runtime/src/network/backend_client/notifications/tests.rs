@@ -12,7 +12,6 @@ use crate::{
 };
 use serde_json::json;
 use std::sync::Arc;
-use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -95,56 +94,27 @@ async fn project_notifications_use_the_renewed_token_on_the_existing_connection(
     let project = Uuid::now_v7();
     let server = tokio::spawn(async move {
         let replies = [
-            crate::network::http::current_versions(),
-            json!({"challengeId": Uuid::now_v7(), "challengeBytes": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}),
-            json!({"session": "fixture-session"}),
-            json!({"projects": [{"id": project}], "invitations": []}),
-            json!({}),
-            json!({"error": "fixture project is no longer available"}),
+            (200, crate::network::http::current_versions()),
+            (
+                200,
+                json!({"challengeId": Uuid::now_v7(), "challengeBytes": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}),
+            ),
+            (200, json!({"session": "fixture-session"})),
+            (
+                200,
+                json!({"projects": [{"id": project}], "invitations": []}),
+            ),
+            (200, json!({})),
+            (
+                403,
+                json!({"error": "fixture project is no longer available"}),
+            ),
         ];
-        let mut project_request = String::new();
-        for (index, body) in replies.into_iter().enumerate() {
-            let (stream, _) = listener.accept().await.unwrap();
-            let mut reader = BufReader::new(stream);
-            let mut headers = String::new();
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).await.unwrap();
-                headers.push_str(&line);
-                if line == "\r\n" {
-                    break;
-                }
-            }
-            let length = headers
-                .lines()
-                .find_map(|line| {
-                    line.to_ascii_lowercase()
-                        .strip_prefix("content-length: ")
-                        .and_then(|value| value.parse::<usize>().ok())
-                })
-                .unwrap_or(0);
-            reader.read_exact(&mut vec![0; length]).await.unwrap();
-            if index == 5 {
-                project_request = headers;
-            }
-            let status = if index == 5 {
-                "403 Forbidden"
-            } else {
-                "200 OK"
-            };
-            let body = body.to_string();
-            let response = format!(
-                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            reader
-                .get_mut()
-                .write_all(response.as_bytes())
-                .await
-                .unwrap();
-            reader.get_mut().shutdown().await.unwrap();
+        let mut asked = None;
+        for reply in replies {
+            asked = Some(crate::network::fake_backend::answer_next(&listener, |_| reply).await);
         }
-        project_request
+        asked.unwrap().head
     });
     let storage = tempfile::tempdir().unwrap();
     let network = BackendClient::new(BackendConfig {
@@ -240,7 +210,7 @@ async fn a_friend_list_that_fails_its_check_waits_and_the_other_changes_still_ar
     .unwrap();
     assert!(waiting.is_empty());
     let requests = server.await.unwrap();
-    assert_eq!(requests.last().unwrap(), "GET /api/sessions HTTP/1.1");
+    assert_eq!(requests.last().unwrap(), "GET /api/sessions");
     let told = std::iter::from_fn(|| events.try_recv().ok())
         .map(|sent| sent.event)
         .collect::<Vec<_>>();

@@ -83,7 +83,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         guard ready else { return }
         var known = SessionNames()
         for session in sessions where session.isOwner {
-            known.terminals[session.id] = SessionNames.Entry(
+            known.sessions[session.id] = SessionNames.Entry(
                 name: session.name, computer: session.hostName, computerId: session.hostDeviceId,
             )
         }
@@ -123,8 +123,8 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let terminal = SessionAlert(response.notification.request.content.userInfo)?.terminal else { return }
-        opened = terminal
+        guard let session = SessionAlert(response.notification.request.content.userInfo)?.session else { return }
+        opened = session
     }
 
     /// Reads the APNs environment from `embedded.mobileprovision`, falling back to `"production"`
@@ -157,7 +157,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Self.push?.failed(error)
     }
 
-    /// Silent pushes (no alert payload) carry the set of terminals with active notifications so
+    /// Silent pushes (no alert payload) carry the set of sessions with active notifications so
     /// alerts seen on other devices can be withdrawn. Skip badge updates while active because the
     /// live session list owns the badge in the foreground.
     func application(

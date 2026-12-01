@@ -5,14 +5,14 @@
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
 use notes::{Notes, Push};
 use serde::{Deserialize, Serialize};
 use tokio::{
-    sync::{Notify, mpsc},
+    sync::{Notify, mpsc, oneshot},
     time::Instant,
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -35,6 +35,26 @@ struct Said {
     frames: Vec<String>,
 }
 
+/// Where the messages of one open notebook go.
+#[derive(Clone)]
+struct Voice {
+    saying: mpsc::Sender<Said>,
+    generation: u64,
+}
+
+impl Voice {
+    /// Runs on the notebook's thread.
+    fn say(&self, frames: Vec<String>) {
+        if !frames.is_empty() {
+            let said = Said {
+                generation: self.generation,
+                frames,
+            };
+            drop(self.saying.blocking_send(said));
+        }
+    }
+}
+
 /// What the runtime has requested of the [`Trade`] since the trade last checked.
 #[derive(Default)]
 struct Asked {
@@ -45,16 +65,76 @@ struct Asked {
     newest: u64,
 }
 
+/// Work on the notebook. Its files are written as part of the work, so the work runs on a thread
+/// of the notebook's own, off the runtime's task, which also carries what people type.
+type Job = Box<dyn FnOnce(&mut Notes) + Send>;
+
 /// The state of an open notebook that the runtime and its [`Trade`] share.
 struct Desk {
-    notes: Mutex<Notes>,
+    jobs: mpsc::UnboundedSender<Job>,
     asked: Mutex<Asked>,
     news: Notify,
+    voice: Voice,
+    quiet: Duration,
 }
 
 impl Desk {
-    fn notes(&self) -> MutexGuard<'_, Notes> {
-        self.notes.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Opens the notebook in `folder` on its thread, which does the work in the order asked.
+    fn open(
+        folder: PathBuf,
+        voice: Voice,
+        quiet: Duration,
+        unopened: Arc<Mutex<Repeats>>,
+    ) -> io::Result<Self> {
+        let (jobs, mut work) = mpsc::unbounded_channel::<Job>();
+        std::thread::Builder::new()
+            .name("notes".to_owned())
+            .spawn(move || {
+                let opened =
+                    kodosi_os::fs::create_private_dir(&folder).and_then(|()| Notes::open(&folder));
+                let mut failures = unopened.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut notes = match opened {
+                    Ok(notes) => notes,
+                    Err(error) => {
+                        if failures.new_failure(&error) {
+                            tracing::warn!(%error, "the notes of this account did not open");
+                        }
+                        return;
+                    }
+                };
+                failures.worked();
+                drop(failures);
+                while let Some(job) = work.blocking_recv() {
+                    job(&mut notes);
+                }
+            })?;
+        Ok(Self {
+            jobs,
+            asked: Mutex::default(),
+            news: Notify::new(),
+            voice,
+            quiet,
+        })
+    }
+
+    /// The notebook did not open, so it does no work.
+    fn closed(&self) -> bool {
+        self.jobs.is_closed()
+    }
+
+    fn give(&self, job: impl FnOnce(&mut Notes) + Send + 'static) {
+        drop(self.jobs.send(Box::new(job)));
+    }
+
+    async fn work<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&mut Notes) -> io::Result<T> + Send + 'static,
+    ) -> io::Result<T> {
+        let (done, result) = oneshot::channel();
+        self.give(move |notes| drop(done.send(job(notes))));
+        result
+            .await
+            .map_err(|_| io::Error::other("the notes closed"))?
     }
 
     fn ask(&self, change: impl FnOnce(&mut Asked)) {
@@ -70,20 +150,34 @@ impl Desk {
     /// the debounce.
     fn writing(&self) -> bool {
         let asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
-        !asked.hurry && asked.changed.is_some_and(|at| at.elapsed() < QUIET)
+        !asked.hurry && asked.changed.is_some_and(|at| at.elapsed() < self.quiet)
     }
 
-    fn take(&self, page: &NotesPage, start_over: bool) -> io::Result<Vec<String>> {
-        let mut notes = self.notes();
+    /// Takes the units of a page one at a time, so that a view's message waits for one unit at
+    /// most.
+    async fn take(&self, page: NotesPage, start_over: bool) -> io::Result<()> {
         if start_over {
-            notes.start_over()?;
+            self.work(Notes::start_over).await?;
         }
-        let mut frames = Vec::new();
-        for unit in &page.units {
-            frames.extend(notes.fetched(&unit.unit, unit.version, &unit.bytes)?);
+        for unit in page.units {
+            let voice = self.voice.clone();
+            self.work(move |notes| {
+                voice.say(notes.fetched(&unit.unit, unit.version, &unit.bytes)?);
+                Ok(())
+            })
+            .await?;
         }
-        drop(notes);
-        Ok(frames)
+        Ok(())
+    }
+
+    /// Tells the views whether the other devices have room for more of the notebook.
+    async fn full(&self, full: bool) -> io::Result<()> {
+        let voice = self.voice.clone();
+        self.work(move |notes| {
+            voice.say(notes.full(full));
+            Ok(())
+        })
+        .await
     }
 }
 
@@ -99,7 +193,8 @@ pub(crate) struct Notebook {
     sayings: mpsc::Receiver<Said>,
     generation: u64,
     open: Option<Open>,
-    unopened: Repeats,
+    unopened: Arc<Mutex<Repeats>>,
+    quiet: Duration,
 }
 
 impl Notebook {
@@ -111,13 +206,16 @@ impl Notebook {
             sayings,
             generation: 0,
             open: None,
-            unopened: Repeats::new(),
+            unopened: Arc::new(Mutex::new(Repeats::new())),
+            quiet: QUIET,
         }
     }
 
     /// Opens the account's notebook and closes the previous account's. Returns `true` if a
-    /// different notebook is open now.
+    /// different notebook opens now.
     pub(crate) fn account(&mut self, user: Option<Uuid>, network: &BackendClient) -> bool {
+        // A notebook that did not open tries again.
+        self.open.take_if(|open| open.desk.closed());
         if self.open.as_ref().map(|open| open.user) == user {
             return false;
         }
@@ -126,30 +224,22 @@ impl Notebook {
         let Some(user) = user else {
             return false;
         };
+        let voice = Voice {
+            saying: self.saying.clone(),
+            generation: self.generation,
+        };
         let folder = self.folder.join(user.to_string());
-        let opened = kodosi_os::fs::create_private_dir(&folder).and_then(|()| Notes::open(&folder));
-        let notes = match opened {
-            Ok(notes) => notes,
+        let desk = match Desk::open(folder, voice, self.quiet, Arc::clone(&self.unopened)) {
+            Ok(desk) => Arc::new(desk),
             Err(error) => {
-                if self.unopened.new_failure(&error) {
-                    tracing::warn!(%error, "the notes of this account did not open");
-                }
+                tracing::warn!(%error, "the notes of this account did not open");
                 return false;
             }
         };
-        self.unopened.worked();
-        let desk = Arc::new(Desk {
-            notes: Mutex::new(notes),
-            asked: Mutex::default(),
-            news: Notify::new(),
-        });
-        let heard_file = self.folder.join(format!("{user}.heard.json"));
         let trade = Trade {
             network: network.clone(),
-            saying: self.saying.clone(),
-            generation: self.generation,
-            heard: Heard::kept(&heard_file, &desk.notes()),
-            heard_file,
+            heard_file: self.folder.join(format!("{user}.heard.json")),
+            heard: None,
             desk: Arc::clone(&desk),
         };
         let closed = CancellationToken::new();
@@ -168,28 +258,24 @@ impl Notebook {
         true
     }
 
-    /// Passes a view's message to the notebook and returns the notebook's messages for the views.
-    pub(crate) fn frame(&self, frame: &str) -> Vec<String> {
+    /// Passes a view's message to the notebook. Its answers come from [`Self::said`].
+    pub(crate) fn frame(&self, frame: &str) {
         let Some(open) = &self.open else {
-            return Vec::new();
+            return;
         };
-        let answered = open.desk.notes().frame(frame);
-        match answered {
-            Ok(frames) => {
-                open.desk.ask(|asked| asked.changed = Some(Instant::now()));
-                frames
-            }
-            Err(error) => {
-                tracing::warn!(%error, "the notes did not keep what a view sent");
-                Vec::new()
-            }
-        }
+        let (frame, voice) = (frame.to_owned(), open.desk.voice.clone());
+        open.desk.give(move |notes| match notes.frame(&frame) {
+            Ok(frames) => voice.say(frames),
+            Err(error) => tracing::warn!(%error, "the notes did not keep what a view sent"),
+        });
+        open.desk.ask(|asked| asked.changed = Some(Instant::now()));
     }
 
-    pub(crate) fn suggest(&self, names: Vec<String>) -> Vec<String> {
-        self.open
-            .as_ref()
-            .map_or_default(|open| open.desk.notes().suggest(names))
+    pub(crate) fn suggest(&self, names: Vec<String>) {
+        if let Some(open) = &self.open {
+            let voice = open.desk.voice.clone();
+            open.desk.give(move |notes| voice.say(notes.suggest(names)));
+        }
     }
 
     /// The notes project changed on the server, up to `sequence` if the server gave one.
@@ -213,8 +299,8 @@ impl Notebook {
         }
     }
 
-    /// Waits for the next messages for the views that result from what the other devices wrote.
-    /// Messages from a notebook that has since closed are dropped.
+    /// Waits for the next messages for the views, from the notebook's answers to them and from
+    /// what the other devices wrote. Messages from a notebook that has since closed are dropped.
     pub(crate) async fn said(&mut self) -> Vec<String> {
         while let Some(said) = self.sayings.recv().await {
             if said.generation == self.generation {
@@ -263,14 +349,21 @@ enum Step {
 struct Trade {
     network: BackendClient,
     desk: Arc<Desk>,
-    saying: mpsc::Sender<Said>,
-    generation: u64,
     heard_file: PathBuf,
     heard: Option<Heard>,
 }
 
 impl Trade {
     async fn run(mut self) {
+        let file = self.heard_file.clone();
+        let Ok(heard) = self
+            .desk
+            .work(move |notes| Ok(Heard::kept(&file, notes)))
+            .await
+        else {
+            return;
+        };
+        self.heard = heard;
         let link = Arc::clone(&self.network.inner.link);
         let mut backoff = Backoff::new();
         let mut failure = Repeats::new();
@@ -286,7 +379,7 @@ impl Trade {
             let asked = self.desk.asked();
             if let Some(changed) = asked.changed {
                 unsent = true;
-                quiet_until = changed + QUIET;
+                quiet_until = changed + self.desk.quiet;
             }
             if asked.hurry {
                 quiet_until = Instant::now();
@@ -355,19 +448,18 @@ impl Trade {
                 .notes_read(heard.map(|heard| (heard.project, heard.sequence)))
                 .await?;
             let start_over = page.lost || heard.is_none_or(|heard| heard.project != page.project);
-            let frames = self.desk.take(&page, start_over)?;
-            let kept = self.hear(page.project, page.sequence);
-            self.say(frames).await;
-            kept?;
-            if !page.more {
+            let (project, sequence, more) = (page.project, page.sequence, page.more);
+            self.desk.take(page, start_over).await?;
+            self.hear(project, sequence).await?;
+            if !more {
                 return Ok(());
             }
         }
     }
 
     /// Pushes each unit that the other devices lack to the project, one at a time. It stops early
-    /// when the person starts writing again. When the project accepts no more, it stops until the
-    /// notebook or the project changes.
+    /// when the person starts writing again. When the project has no room for more, it tells the
+    /// views and stops until the notebook or the project changes.
     async fn write(&mut self) -> network::Result<()> {
         loop {
             let Some(heard) = self.heard else {
@@ -376,7 +468,8 @@ impl Trade {
             if self.desk.writing() {
                 return Ok(());
             }
-            let Some(push) = self.desk.notes().push()? else {
+            let Some(push) = self.desk.work(Notes::push).await? else {
+                self.desk.full(false).await?;
                 return Ok(());
             };
             let written = self
@@ -385,33 +478,39 @@ impl Trade {
                 .await;
             match written {
                 Ok(NoteWrite::Taken(sequence)) => {
-                    self.desk.notes().pushed(push.expected + 1)?;
+                    let version = push.expected + 1;
+                    self.desk.work(move |notes| notes.pushed(version)).await?;
                     if sequence == heard.sequence + 1 {
-                        self.hear(heard.project, sequence)?;
+                        self.hear(heard.project, sequence).await?;
                     }
                 }
                 Ok(NoteWrite::Changed) => {
                     let moved_on = self.read_past(&push).await;
-                    self.desk.notes().dropped(true)?;
+                    self.drop_push(true).await?;
                     if !moved_on? {
                         return Ok(());
                     }
                 }
                 Ok(NoteWrite::Full) => {
-                    self.desk.notes().dropped(true)?;
+                    self.drop_push(true).await?;
+                    self.desk.full(true).await?;
                     return Ok(());
                 }
-                Ok(NoteWrite::Refused) => self.desk.notes().dropped(false)?,
+                Ok(NoteWrite::Refused) => self.drop_push(false).await?,
                 Ok(NoteWrite::Moved) => {
-                    self.desk.notes().dropped(true)?;
+                    self.drop_push(true).await?;
                     self.read().await?;
                 }
                 Err(error) => {
-                    self.desk.notes().dropped(true)?;
+                    self.drop_push(true).await?;
                     return Err(error);
                 }
             }
         }
+    }
+
+    async fn drop_push(&self, again: bool) -> io::Result<()> {
+        self.desk.work(move |notes| notes.dropped(again)).await
     }
 
     /// After a conflict, fetches the version of the unit that the project holds in place of the
@@ -420,7 +519,7 @@ impl Trade {
     /// Returns `false` if the project gave no other version.
     async fn read_past(&mut self, push: &Push) -> network::Result<bool> {
         self.read().await?;
-        if self.moved_on(push) {
+        if self.moved_on(push).await? {
             return Ok(true);
         }
         self.heard = self.heard.map(|heard| Heard {
@@ -428,37 +527,38 @@ impl Trade {
             ..heard
         });
         self.read().await?;
-        Ok(self.moved_on(push))
+        Ok(self.moved_on(push).await?)
     }
 
-    fn moved_on(&self, push: &Push) -> bool {
+    async fn moved_on(&self, push: &Push) -> io::Result<bool> {
+        let (unit, expected) = (push.unit.clone(), push.expected);
         self.desk
-            .notes()
-            .versions()
-            .any(|(unit, version)| unit == push.unit && version != push.expected)
+            .work(move |notes| {
+                Ok(notes
+                    .versions()
+                    .any(|(name, version)| name == unit && version != expected))
+            })
+            .await
     }
 
-    fn hear(&mut self, project: Uuid, sequence: u64) -> io::Result<()> {
-        let heard = Heard {
-            project,
-            sequence,
-            units: traded(&self.desk.notes()),
-        };
-        if self.heard != Some(heard) {
-            kodosi_os::fs::write_private(&self.heard_file, &serde_json::to_vec(&heard)?)?;
-            self.heard = Some(heard);
-        }
+    async fn hear(&mut self, project: Uuid, sequence: u64) -> io::Result<()> {
+        let (file, known) = (self.heard_file.clone(), self.heard);
+        let heard = self
+            .desk
+            .work(move |notes| {
+                let heard = Heard {
+                    project,
+                    sequence,
+                    units: traded(notes),
+                };
+                if known != Some(heard) {
+                    kodosi_os::fs::write_private(&file, &serde_json::to_vec(&heard)?)?;
+                }
+                Ok(heard)
+            })
+            .await?;
+        self.heard = Some(heard);
         Ok(())
-    }
-
-    async fn say(&self, frames: Vec<String>) {
-        if !frames.is_empty() {
-            let said = Said {
-                generation: self.generation,
-                frames,
-            };
-            drop(self.saying.send(said).await);
-        }
     }
 }
 
