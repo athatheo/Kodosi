@@ -105,8 +105,14 @@ int main(int argc, char* argv[])
 #endif
     kodosi::CanvasWeb::registerScheme();
     QApplication app(argc, argv);
-    for (const auto* style : { "Regular", "Bold", "Italic", "BoldItalic" })
-        loadFont(QStringLiteral(":/kodosi/fonts/KodosiNFMono-%1.ttf").arg(QLatin1StringView(style)));
+    // Kodosi NF Mono holds about 9 MB, so only a person who chooses it for the terminal loads it.
+    kodosi::TerminalView::setFontLoader([loaded = false](const QString& family) mutable {
+        if (loaded || family.compare(QStringLiteral("Kodosi NF Mono"), Qt::CaseInsensitive) != 0)
+            return;
+        loaded = true;
+        for (const auto* style : { "Regular", "Bold", "Italic", "BoldItalic" })
+            loadFont(QStringLiteral(":/kodosi/fonts/KodosiNFMono-%1.ttf").arg(QLatin1StringView(style)));
+    });
 #ifdef Q_OS_WIN
     QFont::insertSubstitutions(
         QStringLiteral("monospace"),
