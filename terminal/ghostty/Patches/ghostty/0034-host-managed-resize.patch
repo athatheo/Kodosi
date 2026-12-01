@@ -38,7 +38,7 @@ index 3d6a11eec..681e49dd1 100644
  GHOSTTY_API void ghostty_surface_refresh(ghostty_surface_t);
  GHOSTTY_API void ghostty_surface_draw(ghostty_surface_t);
 diff --git a/src/Surface.zig b/src/Surface.zig
-index df8032268..7dc9d72cb 100644
+index df8032268..dc495fd1a 100644
 --- a/src/Surface.zig
 +++ b/src/Surface.zig
 @@ -2534,12 +2534,16 @@ fn setSelectionAndCopy(self: *Surface, sel: terminal.Selection) !void {
@@ -63,7 +63,19 @@ index df8032268..7dc9d72cb 100644
  
      // Update our terminal default size if necessary.
      self.recomputeInitialSize() catch |err| {
-@@ -2642,6 +2646,10 @@ pub fn sizeCallback(self: *Surface, size: apprt.SurfaceSize) !void {
+@@ -2635,13 +2639,20 @@ pub fn sizeCallback(self: *Surface, size: apprt.SurfaceSize) !void {
+ 
+     // Update our screen size, but only if it actually changed. And if
+     // the screen size didn't change, then our grid size could not have
+-    // changed, so we just return.
+-    if (self.size.screen.equals(new_screen_size)) return;
++    // changed, so we just return. A host-managed surface has the size of
++    // the host's grid, not of its view, so every view size goes on to the
++    // host.
++    if (std.meta.activeTag(self.io.backend) != .host_managed and
++        self.size.screen.equals(new_screen_size)) return;
+ 
+     try self.resize(new_screen_size);
  }
  
  fn resize(self: *Surface, size: rendererpkg.ScreenSize) !void {
@@ -74,7 +86,7 @@ index df8032268..7dc9d72cb 100644
      // Save our screen size
      self.size.screen = size;
      self.balancePaddingIfNeeded();
-@@ -2861,10 +2869,40 @@ test "checkpoint notifications coalesce without producers when the app mailbox i
+@@ -2861,10 +2872,40 @@ test "checkpoint notifications coalesce without producers when the app mailbox i
      while (app_mailbox.pop(testing.io)) |_| {}
  }
  
@@ -116,7 +128,7 @@ index df8032268..7dc9d72cb 100644
  /// Recalculate the balanced padding if needed.
  fn balancePaddingIfNeeded(self: *Surface) void {
      if (self.config.window_padding_balance == .false) return;
-@@ -4007,7 +4045,11 @@ pub fn contentScaleCallback(self: *Surface, content_scale: apprt.ContentScale) !
+@@ -4007,7 +4048,11 @@ pub fn contentScaleCallback(self: *Surface, content_scale: apprt.ContentScale) !
      // Update our padding which is dependent on DPI. We only do this for
      // unbalanced padding since balanced padding is not dependent on DPI.
      if (self.config.window_padding_balance == .false) {

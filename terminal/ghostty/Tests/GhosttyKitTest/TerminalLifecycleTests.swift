@@ -4,6 +4,15 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
+/// The grids that Ghostty gives the host for the views of these tests' surfaces.
+private let viewGrids = LockedValues<InMemoryTerminalViewport>()
+
+private func recordViewGrids(_ config: inout ghostty_surface_config_s) {
+    config.receive_resize = { _, columns, rows, _, _ in
+        viewGrids.append(InMemoryTerminalViewport(columns: columns, rows: rows))
+    }
+}
+
 @MainActor
 @Suite(.serialized)
 struct TerminalLifecycleTests {
@@ -129,6 +138,46 @@ struct TerminalLifecycleTests {
         #expect(visibleCrosses() == 15)
         #expect(session.receive("\r\nw"))
         #expect(visibleCrosses() == 5)
+    }
+
+    @Test
+    func `the host gets the size of a view that returns to the host's grid`() async throws {
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
+        view.wantsLayer = true
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let controller = TerminalController()
+        let bridge = TerminalCallbackBridge()
+        let earlierViewGrids = viewGrids.values.count
+        let surface = try #require(controller.createSurface(
+            bridge: bridge,
+            configuration: TerminalSurfaceOptions(session: session),
+            platformSetup: { config in
+                config.platform_tag = GHOSTTY_PLATFORM_MACOS
+                config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(
+                    nsview: Unmanaged.passUnretained(view).toOpaque()
+                ))
+                config.scale_factor = 1
+                recordViewGrids(&config)
+            }
+        ))
+        session.setSurface(surface)
+        defer {
+            session.clearSurface(ifMatches: surface)
+            ghostty_surface_free(surface)
+            controller.remove(bridge)
+        }
+        #expect(session.applyHostResize(InMemoryTerminalViewport(
+            columns: 10, rows: 4, cellWidthPixels: 7, cellHeightPixels: 15
+        )))
+        session.waitForPendingOutput()
+        let hostGrid = ghostty_surface_size(surface)
+        let wider = InMemoryTerminalViewport(columns: 11, rows: 4)
+        let fitting = InMemoryTerminalViewport(columns: 10, rows: 4)
+
+        ghostty_surface_set_size(surface, hostGrid.width_px + hostGrid.cell_width_px, hostGrid.height_px)
+        #expect(await viewGrids.last(after: earlierViewGrids, awaiting: wider) == wider)
+        ghostty_surface_set_size(surface, hostGrid.width_px, hostGrid.height_px)
+        #expect(await viewGrids.last(after: earlierViewGrids, awaiting: fitting) == fitting)
     }
 
     @Test

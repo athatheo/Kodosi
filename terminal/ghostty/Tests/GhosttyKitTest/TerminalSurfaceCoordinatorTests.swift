@@ -65,13 +65,10 @@ struct TerminalSurfaceCoordinatorTests {
         func expectGhosttyGrid(sourceLocation: SourceLocation = #_sourceLocation) async throws {
             let viewport = try #require(collector.values.last, sourceLocation: sourceLocation)
             let grid = InMemoryTerminalViewport(columns: viewport.columns, rows: viewport.rows)
-            var latest: InMemoryTerminalViewport?
-            for _ in 0 ..< 250 {
-                latest = viewGrids.values.dropFirst(earlierViewGrids).last
-                if latest == grid { break }
-                try? await Task.sleep(for: .milliseconds(20))
-            }
-            #expect(latest == grid, sourceLocation: sourceLocation)
+            #expect(
+                await viewGrids.last(after: earlierViewGrids, awaiting: grid) == grid,
+                sourceLocation: sourceLocation
+            )
         }
 
         func stop() {
