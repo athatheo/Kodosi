@@ -227,7 +227,7 @@ private struct MachinePage: View {
             }
             .accessibilityIdentifier("panel.machines.confirmTestWake")
         } message: {
-            Text("Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.")
+            Text("Kodosi puts it to sleep, then wakes it.")
         }
     }
 

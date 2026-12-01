@@ -14741,54 +14741,54 @@
         }
       }
     },
-    "Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand." : {
+    "Kodosi puts it to sleep, then wakes it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi versetzt ihn in den Ruhezustand und weckt ihn wieder auf. Wenn er nicht aufwacht, wecke ihn von Hand."
+            "value" : "Kodosi versetzt ihn in den Ruhezustand und weckt ihn dann auf."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi τον θέτει σε ύπνο και τον ξυπνά ξανά. Αν δεν ξυπνήσει, ξυπνήστε τον με το χέρι."
+            "value" : "Το Kodosi τον βάζει σε ύπνο και μετά τον ξυπνά."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi lo suspende y lo reactiva de nuevo. Si no se reactiva, reactívalo a mano."
+            "value" : "Kodosi lo suspende y luego lo reactiva."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi le met en veille puis le réveille. S'il ne se réveille pas, réveillez-le à la main."
+            "value" : "Kodosi le met en veille, puis le réveille."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi lo sospende e lo riattiva di nuovo. Se non si riattiva, riattivalo a mano."
+            "value" : "Kodosi lo sospende, poi lo riattiva."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi がスリープさせてから、もう一度復帰させます。復帰しない場合は、手動で復帰させてください。"
+            "value" : "Kodosi はこのコンピュータをスリープさせてから、復帰させます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi가 잠자기로 전환한 뒤 다시 깨워요. 깨어나지 않으면 직접 깨워 주세요."
+            "value" : "Kodosi가 잠자기로 전환한 다음 깨워요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 会让它进入睡眠，然后再唤醒它。如果它没有被唤醒，请手动唤醒它。"
+            "value" : "Kodosi 会让它进入睡眠，然后唤醒它。"
           }
         }
       }

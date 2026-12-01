@@ -234,8 +234,6 @@
     <string name="keep_awake_agents">While agents work</string>
     <string name="keep_awake_always">Always</string>
     <string name="keep_awake_never">Never</string>
-    <string name="always_awake">Always awake</string>
-    <string name="can_sleep_while_agents_work">Can sleep while agents work</string>
     <string name="stay_awake_battery">On battery, only while agents work.</string>
     <string name="wake_from_sleep">Wake from sleep</string>
     <string name="computer_asleep">Asleep</string>
@@ -247,7 +245,7 @@
     <string name="check_wake">Check</string>
     <string name="checking_wake">Checking…</string>
     <string name="check_wake_title">Check that %1$s wakes from sleep?</string>
-    <string name="check_wake_message">Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</string>
+    <string name="check_wake_message">Kodosi puts it to sleep, then wakes it.</string>
     <string name="create_recovery_key">Make a recovery key</string>
     <string name="recovery_message">Approves a new device when you have no other device</string>
     <string name="keep_recovery_key">Keep this key somewhere safe. It is shown only once.</string>

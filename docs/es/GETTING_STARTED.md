@@ -383,13 +383,8 @@ La señal de reactivación debe salir de la red del ordenador suspendido. Kodosi
 dispositivo que usas cuando está en la misma red y, si no, desde otro de tus ordenadores de esa red
 que esté despierto. Un iPhone o iPad siempre se lo pide a uno de tus ordenadores.
 
-Un ordenador se reactiva por cable de red, no por Wi-Fi, y solo cuando su sistema lo permite. Cuando
-un ordenador no puede reactivarse, **Mis equipos** indica el único ajuste que debes cambiar:
-
-- En un Mac, activa **Activar para acceso a la red** en Ajustes del Sistema.
-- En Windows, permite que el adaptador de red reactive el equipo, en el Administrador de
-  dispositivos.
-- En Linux, activa Wake-on-LAN en la conexión por cable.
+Un ordenador se reactiva por cable de red, no por Wi-Fi, y solo con Wake-on-LAN activado. **Mis
+equipos** muestra si Kodosi puede reactivar cada ordenador.
 
 Un Mac envía la señal de reactivación solo si Kodosi puede usar la red local. Permítelo en Ajustes
 del Sistema, en **Privacidad y seguridad**.
@@ -483,7 +478,7 @@ aparecen en la app al instante.
 | `kodosi skill` | Imprime la skill de agente para colaborar en Kodosi; `kodosi skill canvas` imprime la skill del lienzo. |
 | `kodosi dosi skill` | Imprime la skill que permite a otro agente actuar como Dosi. |
 | `kodosi devices sleep <computer>` | Suspende otro de tus ordenadores. Sus sesiones se pausan hasta que se reactive. `kodosi devices keep-awake` con `agents`, `always` o `never` elige cuándo este ordenador se mantiene despierto. |
-| `kodosi devices wake <computer>` | Reactiva un ordenador tuyo suspendido y espera hasta que esté en línea. `kodosi devices test-wake <computer>` suspende un ordenador, lo reactiva y guarda el resultado. `kodosi devices list` muestra lo que Kodosi espera de cada ordenador. |
+| `kodosi devices wake <computer>` | Reactiva un ordenador tuyo suspendido y espera hasta que esté en línea. `kodosi devices check-wake <computer>` comprueba que Kodosi puede reactivar un ordenador. `kodosi devices list` muestra si Kodosi puede reactivar cada ordenador. |
 | `kodosi host` | Ejecuta el host de forma independiente para que las sesiones sigan funcionando tras cerrar la app. Usa `kodosi host stop` para detener un host en segundo plano. |
 
 `message`, `input` y `keys` no se ejecutan mientras estés escribiendo activamente en ese terminal.

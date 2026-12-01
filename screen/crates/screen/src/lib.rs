@@ -1,6 +1,8 @@
 //! A computer's screens as video streams for its owner's other devices: the host side that the
 //! runtime uses, and the messages to the "Kodosi Screen" helper that captures them.
 
+#[cfg(all(target_os = "linux", feature = "host"))]
+mod desktop;
 #[cfg(target_os = "macos")]
 pub mod handover;
 pub mod link;
@@ -14,6 +16,8 @@ mod live;
 #[cfg(feature = "host")]
 mod wire;
 
+#[cfg(all(target_os = "linux", feature = "host"))]
+pub use desktop::Desktop;
 #[cfg(feature = "host")]
 pub use host::{Error, Pipe, Screens, Settings};
 pub use link::{Notice, Question};

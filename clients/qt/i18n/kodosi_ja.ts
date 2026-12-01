@@ -2945,8 +2945,8 @@
         <translation>確認</translation>
     </message>
     <message>
-        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi がスリープさせてから、もう一度復帰させます。復帰しない場合は、手動で復帰させてください。</translation>
+        <source>Kodosi puts it to sleep, then wakes it.</source>
+        <translation>Kodosi はこのコンピュータをスリープさせてから、復帰させます。</translation>
     </message>
     <message>
         <source>Stay awake</source>

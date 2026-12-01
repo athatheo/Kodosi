@@ -356,7 +356,7 @@ KPopover {
         PlainLabel {
             width: 340
             color: KodosiTheme.inkMuted
-            text: qsTr("Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.")
+            text: qsTr("Kodosi puts it to sleep, then wakes it.")
             wrapMode: Text.WordWrap
         }
     }

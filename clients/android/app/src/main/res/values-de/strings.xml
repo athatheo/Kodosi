@@ -226,8 +226,6 @@
     <string name="keep_awake_agents">Während Agenten arbeiten</string>
     <string name="keep_awake_always">Immer</string>
     <string name="keep_awake_never">Nie</string>
-    <string name="always_awake">Immer wach</string>
-    <string name="can_sleep_while_agents_work">Kann in den Ruhezustand gehen, während Agenten arbeiten</string>
     <string name="stay_awake_battery">Im Akkubetrieb nur, während Agenten arbeiten.</string>
     <string name="wake_from_sleep">Aufwecken aus dem Ruhezustand</string>
     <string name="computer_asleep">Im Ruhezustand</string>
@@ -239,7 +237,7 @@
     <string name="check_wake">Prüfen</string>
     <string name="checking_wake">Wird geprüft…</string>
     <string name="check_wake_title">Prüfen, ob %1$s aus dem Ruhezustand aufwacht?</string>
-    <string name="check_wake_message">Kodosi versetzt ihn in den Ruhezustand und weckt ihn wieder auf. Wenn er nicht aufwacht, wecke ihn von Hand.</string>
+    <string name="check_wake_message">Kodosi versetzt ihn in den Ruhezustand und weckt ihn dann auf.</string>
     <string name="create_recovery_key">Wiederherstellungsschlüssel erstellen</string>
     <string name="recovery_message">Gibt ein neues Gerät frei, wenn du kein anderes hast</string>
     <string name="keep_recovery_key">Bewahre diesen Schlüssel sicher auf. Er wird nur einmal angezeigt.</string>

@@ -323,11 +323,7 @@ Kodosi가 열려 있거나 터미널에서 `kodosi host`가 실행 중이어야 
 
 잠자기 중인 컴퓨터를 깨우려면 **내 컴퓨터**의 그 컴퓨터(휴대폰에서는 그 페이지), 그 컴퓨터의 세션, 또는 새 세션의 컴퓨터 목록에 있는 **깨우기**를 클릭하세요. 깨우기 신호는 잠자기 중인 컴퓨터와 같은 네트워크 안에서 보내야 해요. 사용 중인 기기가 같은 네트워크에 있으면 Kodosi가 그 기기에서 신호를 보내고, 그렇지 않으면 그 네트워크에서 깨어 있는 내 다른 컴퓨터에서 보내요. iPhone과 iPad는 항상 내 컴퓨터에 요청해요.
 
-컴퓨터는 네트워크 케이블로만 깨어나고 Wi-Fi로는 깨어나지 않으며, 시스템이 허용해야 해요. 컴퓨터가 깨어날 수 없으면 **내 컴퓨터**가 바꿔야 할 설정 하나를 알려 줘요.
-
-- Mac에서는 시스템 설정에서 **네트워크 접근 시 깨우기**를 켜세요.
-- Windows에서는 장치 관리자에서 네트워크 어댑터가 컴퓨터를 깨울 수 있게 허용하세요.
-- Linux에서는 유선 연결의 Wake-on-LAN을 켜세요.
+컴퓨터는 네트워크 케이블로만 깨어나고 Wi-Fi로는 깨어나지 않으며, Wake-on-LAN이 켜져 있어야 해요. **내 컴퓨터**는 Kodosi가 각 컴퓨터를 깨울 수 있는지 보여 줘요.
 
 Mac은 Kodosi가 로컬 네트워크를 사용할 수 있을 때만 깨우기 신호를 보내요. 시스템 설정의 **개인정보 보호 및 보안**에서
 허용하세요.
@@ -409,7 +405,7 @@ Mac은 Kodosi가 로컬 네트워크를 사용할 수 있을 때만 깨우기 �
 | `kodosi skill` | Kodosi에서 협업하기 위한 에이전트 skill을 출력해요. `kodosi skill canvas`는 캔버스용 skill을 출력해요. |
 | `kodosi dosi skill` | 다른 에이전트가 Dosi처럼 동작하도록 하는 skill을 출력해요. |
 | `kodosi devices sleep <computer>` | 내 다른 컴퓨터를 잠자기로 전환해요. 깨어날 때까지 그 컴퓨터의 세션이 일시 정지돼요. `kodosi devices keep-awake`에 `agents`, `always`, `never` 중 하나를 붙이면 이 컴퓨터가 깨어 있는 때를 고를 수 있어요. |
-| `kodosi devices wake <computer>` | 잠자기 중인 내 컴퓨터를 깨우고 온라인이 될 때까지 기다려요. `kodosi devices test-wake <computer>`는 컴퓨터를 잠자기로 전환했다가 깨우고 결과를 저장해요. `kodosi devices list`는 컴퓨터마다 Kodosi가 예상하는 결과를 보여 줘요. |
+| `kodosi devices wake <computer>` | 잠자기 중인 내 컴퓨터를 깨우고 온라인이 될 때까지 기다려요. `kodosi devices check-wake <computer>`는 Kodosi가 컴퓨터를 깨울 수 있는지 확인해요. `kodosi devices list`는 Kodosi가 각 컴퓨터를 깨울 수 있는지 보여 줘요. |
 | `kodosi host` | 앱을 종료한 뒤에도 세션이 유지되도록 호스트를 독립 실행해요. 백그라운드 호스트를 멈추려면 `kodosi host stop`을 실행하세요. |
 
 내가 해당 터미널에 직접 입력하고 있는 동안에는 `message`, `input`, `keys` 명령이 실행되지 않아요.

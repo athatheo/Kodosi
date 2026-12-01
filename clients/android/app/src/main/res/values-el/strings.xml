@@ -226,8 +226,6 @@
     <string name="keep_awake_agents">Όσο δουλεύουν οι agents</string>
     <string name="keep_awake_always">Πάντα</string>
     <string name="keep_awake_never">Ποτέ</string>
-    <string name="always_awake">Πάντα ξύπνιος</string>
-    <string name="can_sleep_while_agents_work">Μπορεί να μπει σε ύπνο όσο δουλεύουν οι agents</string>
     <string name="stay_awake_battery">Με μπαταρία, μόνο όσο δουλεύουν οι agents.</string>
     <string name="wake_from_sleep">Αφύπνιση από ύπνο</string>
     <string name="computer_asleep">Σε ύπνο</string>
@@ -239,7 +237,7 @@
     <string name="check_wake">Έλεγχος</string>
     <string name="checking_wake">Γίνεται έλεγχος…</string>
     <string name="check_wake_title">Έλεγχος αφύπνισης του υπολογιστή %1$s;</string>
-    <string name="check_wake_message">Το Kodosi τον θέτει σε ύπνο και τον ξυπνά ξανά. Αν δεν ξυπνήσει, ξυπνήστε τον με το χέρι.</string>
+    <string name="check_wake_message">Το Kodosi τον βάζει σε ύπνο και μετά τον ξυπνά.</string>
     <string name="create_recovery_key">Δημιουργία κλειδιού ανάκτησης</string>
     <string name="recovery_message">Εγκρίνει μια νέα συσκευή όταν δεν έχετε άλλη</string>
     <string name="keep_recovery_key">Φυλάξτε αυτό το κλειδί σε ασφαλές μέρος. Εμφανίζεται μόνο μία φορά.</string>

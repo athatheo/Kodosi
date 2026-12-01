@@ -2967,8 +2967,8 @@
         <translation>Comprobar</translation>
     </message>
     <message>
-        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi lo suspende y lo reactiva de nuevo. Si no se reactiva, reactívalo a mano.</translation>
+        <source>Kodosi puts it to sleep, then wakes it.</source>
+        <translation>Kodosi lo suspende y luego lo reactiva.</translation>
     </message>
     <message>
         <source>Stay awake</source>
