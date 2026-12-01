@@ -435,6 +435,17 @@ impl Phone {
     }
 }
 
+/// The items as the computer that took their turns shows them.
+fn unnamed(items: Vec<DosiItem>) -> Vec<DosiItem> {
+    items
+        .into_iter()
+        .map(|item| DosiItem {
+            computer: None,
+            ..item
+        })
+        .collect()
+}
+
 fn people(items: &[DosiItem]) -> Vec<String> {
     items
         .iter()
@@ -646,7 +657,14 @@ async fn two_computers_share_one_conversation_and_tell_each_other_what_they_miss
     studio.send("What needs me?");
     studio.idle().await;
     laptop.nudge();
-    assert_eq!(laptop.items(), studio.items());
+    let seen = laptop.items();
+    assert!(
+        !seen.is_empty()
+            && seen
+                .iter()
+                .all(|item| item.computer.as_deref() == Some("Studio"))
+    );
+    assert_eq!(unnamed(seen), studio.items());
     assert_eq!(laptop.snapshot()["state"], "idle");
 
     laptop.send("And now?");
@@ -655,7 +673,13 @@ async fn two_computers_share_one_conversation_and_tell_each_other_what_they_miss
     assert!(first.contains("The person: What needs me?") && first.contains("You: Two need you."));
 
     studio.nudge();
-    assert_eq!(studio.items(), laptop.items());
+    let (here, there) = (studio.items(), laptop.items());
+    assert!(
+        here.iter()
+            .any(|item| item.computer.as_deref() == Some("Laptop"))
+    );
+    assert!(there.iter().any(|item| item.computer.is_none()));
+    assert_eq!(unnamed(here), unnamed(there));
     studio.send("Third");
     studio.idle().await;
     let input = studio.file("input");
@@ -750,7 +774,13 @@ async fn a_phone_asks_a_computer_that_answers_in_the_turn_of_the_message() {
     );
 
     phone.nudge();
-    assert_eq!(phone.items(), studio.items());
+    let asked = phone.items();
+    assert!(
+        asked
+            .iter()
+            .all(|item| item.computer.as_deref() == Some("Studio"))
+    );
+    assert_eq!(unnamed(asked), studio.items());
     assert_eq!(phone.waiting(), Vec::<String>::new());
     assert_eq!(phone.snapshot()["last"]["name"], "Studio");
     assert_eq!(phone.snapshot()["state"], "idle");

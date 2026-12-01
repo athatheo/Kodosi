@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,8 @@ import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LinkOpener
+import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.MessageComposer
 import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.ProgressCaption
@@ -150,19 +153,21 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
                 }
             }
             items(rows, key = { it.key }) { row ->
-                Column(Modifier.animateItem(fade(), snappy(), fade())) {
-                    if (row.steps) DosiSteps(row, target) else DosiItemView(model, row.items.first(), target)
-                    row.items.forEach { item ->
-                        state.snapshot?.asks?.firstOrNull { it.string("item") == item.id }?.let {
-                            Row {
-                                Text(
-                                    stringResource(R.string.queued_message),
-                                    style = KodosiType.footnote,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                KodosiTextButton(onClick = {
-                                    model.dosi.takeBack(item.id)
-                                }) { Text(stringResource(R.string.take_back)) }
+                LinksOf(row.items.first().computer) {
+                    Column(Modifier.animateItem(fade(), snappy(), fade())) {
+                        if (row.steps) DosiSteps(row, target) else DosiItemView(model, row.items.first(), target)
+                        row.items.forEach { item ->
+                            state.snapshot?.asks?.firstOrNull { it.string("item") == item.id }?.let {
+                                Row {
+                                    Text(
+                                        stringResource(R.string.queued_message),
+                                        style = KodosiType.footnote,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    KodosiTextButton(onClick = {
+                                        model.dosi.takeBack(item.id)
+                                    }) { Text(stringResource(R.string.take_back)) }
+                                }
                             }
                         }
                     }
@@ -244,6 +249,14 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
             }
         )
     }
+}
+
+/** A link in an item leads to a file of the computer whose Dosi took the item's turn. */
+@Composable
+private fun LinksOf(computer: String?, content: @Composable () -> Unit) {
+    val links = LocalLinkOpener.current
+    val opener = remember(links, computer) { LinkOpener { address, _ -> links.open(address, computer) } }
+    CompositionLocalProvider(LocalLinkOpener provides opener, content = content)
 }
 
 @Composable

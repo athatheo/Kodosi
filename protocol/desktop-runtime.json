@@ -19163,6 +19163,16 @@
                         }
                       ]
                     },
+                    "computer": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -19806,6 +19816,16 @@
                   }
                 ]
               },
+              "computer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -20219,6 +20239,16 @@
                                 "text"
                               ],
                               "type": "object"
+                            }
+                          ]
+                        },
+                        "computer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
                             }
                           ]
                         },

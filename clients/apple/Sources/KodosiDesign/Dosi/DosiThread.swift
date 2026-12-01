@@ -13,6 +13,15 @@ public struct DosiRow: Identifiable, Equatable {
     public let kind: Kind
     public let startsTurn: Bool
 
+    /// The computer whose Dosi took the row's turn, when it is another computer than this one.
+    var computer: String? {
+        switch kind {
+        case .divider: nil
+        case let .item(item): item.computer
+        case let .tools(items): items.first?.computer
+        }
+    }
+
     public static func rows(_ items: [DosiItem], now: Date = .now, calendar: Calendar = .current) -> [DosiRow] {
         var rows: [DosiRow] = []
         var previous: DosiItem?
@@ -138,14 +147,6 @@ public struct DosiThread: View {
             .followsEnd($following, position: $position, viewport: $viewport)
             .scrollIndicators(.automatic)
             .scrollDismissesKeyboard(.interactively)
-            .environment(\.openURL, OpenURLAction { url in
-                let clicked = ClickedLink(url.written, otherComputer: place.dosi.snapshot?.remote?.computer)
-                if case let .open(target) = clicked.decision {
-                    return .systemAction(target)
-                }
-                clicked.reviewInKeyWindow(from: .terminal)
-                return .handled
-            })
             .task(id: place.dosi.pending) {
                 guard place.dosi.pending else {
                     thinking = false
@@ -192,6 +193,17 @@ struct DosiRowView: View {
     let live: String?
 
     var body: some View {
+        content.environment(\.openURL, OpenURLAction { url in
+            let clicked = ClickedLink(url.written, otherComputer: row.computer)
+            if case let .open(target) = clicked.decision {
+                return .systemAction(target)
+            }
+            clicked.reviewInKeyWindow(from: .terminal)
+            return .handled
+        })
+    }
+
+    @ContentBuilder private var content: some View {
         switch row.kind {
         case let .divider(label):
             LabeledDivider(label: label).padding(.top, 14).padding(.bottom, 2)

@@ -475,6 +475,7 @@ impl Chat {
             body: DosiBody::Person {
                 text: text.to_owned(),
             },
+            computer: None,
         };
         conversation.place(item.clone());
         let id = conversation.id.clone();
@@ -583,7 +584,10 @@ impl Chat {
         };
         let record = DosiRecord::Item {
             conversation: conversation.id.clone(),
-            item,
+            item: DosiItem {
+                computer: None,
+                ..item
+            },
         };
         self.append(record, out);
     }
@@ -974,6 +978,9 @@ impl Chat {
         }
         if seen.mine {
             return;
+        }
+        if let Some(conversation) = self.conversation.as_mut() {
+            conversation.taken_on(&turn, &writer.name);
         }
         if open {
             self.remote_turn(turn, writer.name, at, out);

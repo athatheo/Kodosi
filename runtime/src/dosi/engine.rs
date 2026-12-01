@@ -430,6 +430,7 @@ impl Engine {
                 tone: DosiTone::Failed,
                 text: Some(reason.to_string()),
             },
+            computer: None,
         };
         conversation.place(notice.clone());
         for open in [true, false] {
