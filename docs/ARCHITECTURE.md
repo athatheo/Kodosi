@@ -302,7 +302,10 @@ message to the sessions that it mentions: an `@` that starts a word, and the lon
 that ends a word. Of two names that are as long, a client shows the mention on the one that it lists
 first, and every client lists people before sessions; the host delivers to the later of two
 sessions, as it always has. The place that the words come from bounds their length, so they read
-whole, with every link and mention. A client draws these runs as it draws an agent's blocks.
+whole, with every link and mention, in time that grows only with their length, however hostile the
+words or the names. A client draws these runs as it draws an agent's blocks, and keeps the runs that
+it read within one bound on their size, the same in every client, which counts each run, so hostile
+words that read as many runs cannot grow its memory past that bound.
 
 Chat never reads the terminal screen or synthesizes keystrokes, so terminal UI changes in an agent
 don't break it. Every event field is optional, and agents without chat hooks still work normally in
