@@ -82,7 +82,7 @@ struct SidebarView: View {
         .animation(theme.motion.spring, value: deps.listedSessions.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.invitations.map(\.id))
         .animation(theme.motion.spring, value: deps.projects.entries.map(\.id))
-        .animation(theme.motion.spring, value: deps.listedSessions.map(\.attention))
+        .animation(theme.motion.spring, value: deps.listedSessions.map(\.unseen))
     }
 
     private var header: some View {

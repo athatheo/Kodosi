@@ -79,6 +79,9 @@ struct SidebarProjectRow: View {
             .overlay { DropSlot(radius: Radius.md, shown: dropping) }
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button(project.unread ? "Mark as read" : "Mark as unread") { deps.projects.markUnread(project.id, !project.unread) }
+        }
         .projectDrop(project.id, deps: deps, targeted: $dropping)
         .animation(theme.motion.snappy, value: dropping)
         .accessibilityIdentifier("projects.project.\(AccessibilityIdentifier.token(project.id))")
@@ -436,6 +439,7 @@ struct SidebarSessionRow: View {
         Button(deps.workbench.isPinned(session.id) ? "Unpin" : "Pin") {
             withAnimation(theme.motion.spring) { deps.workbench.togglePin(session.id) }
         }
+        Button(session.unseen ? "Mark as read" : "Mark as unread") { deps.markUnread(session, !session.unseen) }
         if session.isOwner {
             Button("Rename…") { draft = session.name; renaming = true; nameFocused = true }
             Button("Share…") {

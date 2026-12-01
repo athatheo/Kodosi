@@ -183,6 +183,12 @@ void SessionActionsModel::arrange(const QStringList& ids)
         m_sessions.arrange(ids, request);
 }
 
+void SessionActionsModel::markUnread(const QString& id, bool unread)
+{
+    m_workspace.sendUntracked(
+        QStringLiteral("session.unread"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("unread"), unread } });
+}
+
 void SessionActionsModel::completeCreation(const QString& id, const QString& projectId, bool chat)
 {
     if (chat)

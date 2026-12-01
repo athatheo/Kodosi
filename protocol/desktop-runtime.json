@@ -9203,6 +9203,9 @@
               }
             ]
           },
+          "looking": {
+            "type": "boolean"
+          },
           "position": {
             "format": "u64",
             "type": "integer"
@@ -9223,7 +9226,58 @@
           "type",
           "requestId",
           "projectId",
-          "position"
+          "position",
+          "looking"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "project.unread"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "projectId",
+          "unread"
         ],
         "type": "object"
       },
@@ -14213,6 +14267,9 @@
                     }
                   ]
                 },
+                "unread": {
+                  "type": "boolean"
+                },
                 "waiting": {
                   "anyOf": [
                     {
@@ -14249,6 +14306,7 @@
               },
               "required": [
                 "attention",
+                "unread",
                 "connectedUsers",
                 "prompt",
                 "repository",

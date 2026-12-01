@@ -4513,6 +4513,14 @@
         <translation>펼침</translation>
     </message>
     <message>
+        <source>Mark as read</source>
+        <translation>읽음으로 표시</translation>
+    </message>
+    <message>
+        <source>Mark as unread</source>
+        <translation>읽지 않음으로 표시</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%2의 %1</translation>
     </message>

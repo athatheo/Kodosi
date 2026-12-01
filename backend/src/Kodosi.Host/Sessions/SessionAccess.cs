@@ -63,5 +63,8 @@ internal static class SessionAccess
             var allowed = people[id].ToHashSet();
             connections.Revoke(id, (user, device) => allowed.Contains(user) && (keepDevice?.Invoke(user, device) ?? true));
         }
+        var usable = People(db);
+        await db.UnreadSessions.Where(x => live.Contains(x.SessionId) && !usable.Any(p => p.SessionId == x.SessionId && p.UserId == x.UserId))
+            .ExecuteDeleteAsync(ct);
     }
 }

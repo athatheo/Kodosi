@@ -59,7 +59,7 @@ public final class ProjectStore {
             return state
         }
         let state = ProjectViewState()
-        state.startedReading = { [weak self] in self?.markRead(projectId) }
+        state.startedReading = { [weak self] in self?.see(projectId, looking: true) }
         views[projectId] = state
         return state
     }
@@ -107,17 +107,20 @@ public final class ProjectStore {
         return friends.filter { !members.contains($0.userId) }
     }
 
-    public func markRead(_ projectId: String) {
+    /// A look that starts at the chat also takes back the person's unread mark. While the person
+    /// reads on, only new messages count, so that a chat marked unread while it shows stays unread.
+    private func see(_ projectId: String, looking: Bool) {
         view(projectId).unread = 0
-        guard isFront(), let position = snapshots[projectId]?.messages.map(\.position).max(),
-              project(projectId)?.unread == true || position > seen[projectId] ?? 0 else { return }
+        let position = snapshots[projectId]?.messages.map(\.position).max() ?? 0
+        let listedUnread = entries.first { $0.id == projectId }?.unread == true
+        guard isFront(), (looking && listedUnread) || position > seen[projectId] ?? 0 else { return }
         seen[projectId] = position
-        commands.perform("project.seen", ["projectId": .string(projectId), "position": .uint(position)])
+        commands.perform("project.seen", ["projectId": .string(projectId), "position": .uint(position), "looking": .bool(looking)])
     }
 
     public func markShownRead() {
         for (projectId, state) in views where state.reading {
-            markRead(projectId)
+            see(projectId, looking: true)
         }
     }
 
@@ -275,7 +278,7 @@ public final class ProjectStore {
         }
         snapshots[projectId] = next
         if state.reading {
-            markRead(projectId)
+            see(projectId, looking: false)
         }
     }
 

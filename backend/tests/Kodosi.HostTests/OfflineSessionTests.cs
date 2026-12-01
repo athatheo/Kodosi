@@ -47,6 +47,50 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task AnUnreadMarkStaysInTheListsOfItsPersonUntilADeviceOfTheirsTakesItBack()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var (owner, friend, id, _) = await SharedAsync(store, ct);
+        var stranger = await store.UserAsync("stranger");
+        async Task<bool> MarkedAsync(TestUser person) => (await store.Sessions.ListAsync(person.User.Id, person.Device.Id, ct)).Single().MarkedUnread;
+        var socket = new EventSocket();
+        await using var device = new DeviceConnection(socket, friend.User.Id, friend.Device.Id, store.Connections.Relays, TimeProvider.System);
+        store.Connections.Register(device);
+
+        await store.Sessions.MarkUnreadAsync(id, friend.User.Id, true, ct);
+        Assert.Equal("sessions", await socket.NextSurfaceAsync());
+        await store.Sessions.MarkUnreadAsync(id, friend.User.Id, true, ct);
+        Assert.True(await MarkedAsync(friend));
+        Assert.False(await MarkedAsync(owner));
+        Assert.Equal(404, (await Assert.ThrowsAsync<ApiException>(() => store.Sessions.MarkUnreadAsync(id, stranger.User.Id, true, ct))).Status);
+
+        await store.Sessions.MarkUnreadAsync(id, friend.User.Id, false, ct);
+        Assert.Equal("sessions", await socket.NextSurfaceAsync());
+        Assert.False(await MarkedAsync(friend));
+    }
+
+    [Fact]
+    public async Task AnUnreadMarkGoesOnWithItsSessionStartedAgainAndEndsWithThePersonsAccess()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var (owner, friend, id, incarnation) = await SharedAsync(store, ct);
+        await store.Sessions.MarkUnreadAsync(id, owner.User.Id, true, ct);
+        await store.Sessions.MarkUnreadAsync(id, friend.User.Id, true, ct);
+
+        var restarted = Guid.CreateVersion7();
+        await store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
+            new(restarted, Guid.CreateVersion7(), "Terminal", owner.Device.Id, "Host", null, id), ct);
+        Assert.True((await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, ct)).Single(x => x.Id == restarted).MarkedUnread);
+
+        var shared = (await store.Sessions.ListAsync(owner.User.Id, owner.Device.Id, ct)).Single(x => x.Id == id);
+        await store.Sessions.ShareAsync(id, owner.User.Id, owner.Device.Id, new(incarnation, shared.AuthorizationRevision, []), ct);
+        Assert.DoesNotContain(await store.Db.UnreadSessions.ToListAsync(ct), x => x.SessionId == id && x.UserId == friend.User.Id);
+        Assert.Contains(await store.Db.UnreadSessions.ToListAsync(ct), x => x.SessionId == id && x.UserId == owner.User.Id);
+    }
+
+    [Fact]
     public async Task SessionsThatWaitToCloseCountTowardTheLimitOfLiveSessions()
     {
         var ct = TestContext.Current.CancellationToken;

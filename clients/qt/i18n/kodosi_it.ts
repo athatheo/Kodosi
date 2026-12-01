@@ -4543,6 +4543,14 @@
         <translation>Espanso</translation>
     </message>
     <message>
+        <source>Mark as read</source>
+        <translation>Segna come letto</translation>
+    </message>
+    <message>
+        <source>Mark as unread</source>
+        <translation>Segna come non letto</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%1 su %2</translation>
     </message>

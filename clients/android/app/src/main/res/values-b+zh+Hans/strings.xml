@@ -391,6 +391,8 @@
     <string name="close_session_message">这将为所有人结束此会话及其程序。</string>
     <string name="hide_session">隐藏至上线</string>
     <string name="leave_session">离开会话</string>
+    <string name="mark_unread">标记为未读</string>
+    <string name="mark_read">标记为已读</string>
     <string name="paste">粘贴</string>
     <string name="select_text">选择文本</string>
     <string name="read_aloud">朗读</string>

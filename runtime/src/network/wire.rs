@@ -52,6 +52,7 @@ pub(crate) struct SessionDto {
     #[cfg(feature = "host")]
     pub close_request: Option<CloseRequest>,
     pub restored_from: Option<Uuid>,
+    pub marked_unread: bool,
 }
 
 #[cfg(feature = "host")]
@@ -89,6 +90,7 @@ impl From<SessionDto> for super::RemoteSession {
             status: dto.status.filter(TerminalStatus::is_valid),
             hidden: dto.hidden,
             restored_from: dto.restored_from.filter(|replaced| *replaced != dto.id),
+            marked_unread: dto.marked_unread,
         }
     }
 }

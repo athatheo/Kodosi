@@ -738,7 +738,7 @@ fn published(owner: &str, device: &str, project: Option<Uuid>, listed: &[&str]) 
         "id":Uuid::now_v7(),"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":owner,"ownerName":"Owner",
         "hostDeviceId":device,"hostName":"Laptop","projectId":project,"projectName":project.map(|_| "Team"),
         "sharedWith":listed,"authorizationRevision":1,"hostOnline":true,
-        "projectSequence":u64::from(project.is_some()),"hidden":false
+        "projectSequence":u64::from(project.is_some()),"hidden":false,"markedUnread":false
     })
 }
 

@@ -62,6 +62,7 @@ public:
     Q_INVOKABLE void giveTypedKeys(const QString& sessionId);
     Q_INVOKABLE void pickFace(const QString& sessionId, const QString& face);
     Q_INVOKABLE void arrange(const QStringList& sessionIds);
+    Q_INVOKABLE void markUnread(const QString& sessionId, bool unread);
     Q_INVOKABLE bool share(const QString& sessionId, const QStringList& userIds,
         const QStringList& expectedUserIds = {});
     Q_INVOKABLE bool leave(const QString& sessionId);

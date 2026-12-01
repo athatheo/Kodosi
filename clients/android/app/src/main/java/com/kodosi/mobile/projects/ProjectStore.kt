@@ -18,7 +18,7 @@ class ProjectStore(private val commands: CommandSink) {
     private val seen = mutableMapOf<String, Long>()
     private var userId: String? = null
     private var generation = 0
-    var reading: String? = null
+    private var reading: String? = null
 
     fun reset(userId: String?) {
         generation++
@@ -93,26 +93,35 @@ class ProjectStore(private val commands: CommandSink) {
         act(id, if (before == null) fields("type" to "read") else fields("type" to "read", "before" to before))
     }
 
-    fun markRead(id: String) {
-        val position = state.value.snapshots[id]?.messages?.maxOfOrNull { it.position } ?: return
-        if (position > (seen[id] ?: 0)) {
-            seen[id] = position
-            commands.perform("project.seen", fields("projectId" to id, "position" to position))
-        }
-        state.update {
-            it.copy(
-                unread = it.unread - id,
-                projects = it.projects.map { project ->
-                    if (project.id ==
-                        id
-                    ) {
-                        project.copy(unread = false)
-                    } else {
-                        project
-                    }
-                }
-            )
-        }
+    /** A look at the chat also takes back the person's unread mark, even with nothing new. */
+    fun startReading(id: String) {
+        reading = id
+        see(id, looking = true)
+    }
+
+    /** While the person reads on, only new messages count, so reading on alone never takes back a mark. */
+    fun keepReading(id: String) {
+        if (reading == id) see(id, looking = false)
+    }
+
+    fun stopReading(id: String) {
+        if (reading == id) reading = null
+    }
+
+    private fun see(id: String, looking: Boolean) {
+        state.update { it.copy(unread = it.unread - id) }
+        val position = state.value.snapshots[id]?.messages?.maxOfOrNull { it.position } ?: 0
+        val sent = seen[id] ?: 0
+        val unreadLook = looking && state.value.projects.any { it.id == id && it.unread }
+        if (position <= sent && !unreadLook) return
+        val read = maxOf(position, sent)
+        seen[id] = read
+        commands.perform("project.seen", fields("projectId" to id, "position" to read, "looking" to looking))
+    }
+
+    fun markUnread(id: String, unread: Boolean) {
+        if (!unread) state.update { it.copy(unread = it.unread - id) }
+        commands.perform("project.unread", fields("projectId" to id, "unread" to unread))
     }
 
     suspend fun act(id: String, action: JsonObject): RuntimeEvent =

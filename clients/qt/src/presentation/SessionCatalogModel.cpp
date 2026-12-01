@@ -416,6 +416,7 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
     if (o.value(QStringLiteral("sharedWith")).toArray().size()>256) return std::nullopt;
     s.isOwner = o.value(QStringLiteral("isOwner")).toBool();
     s.attention = o.value(QStringLiteral("attention")).toBool();
+    s.unread = o.value(QStringLiteral("unread")).toBool();
     const auto hidden = o.value(QStringLiteral("hidden"));
     if (!hidden.isUndefined() && !hidden.isBool())
         return std::nullopt;
@@ -720,14 +721,17 @@ void SessionCatalogModel::apply(const QJsonObject& event)
     if (!m_arrangement.isEmpty())
         result = arranged(std::move(result), m_arrangement);
     QStringList attention;
+    QStringList unseen;
     QStringList hidden;
     for (const auto& next : result) {
         if (next.attention)
             attention.append(next.id);
+        if (next.attention || next.unread)
+            unseen.append(next.id);
         if (const auto before = session(next.id); next.hidden && before && !before->hidden)
             hidden.append(next.id);
     }
-    const bool attentionMoved = attention != m_attention;
+    const bool attentionMoved = attention != m_attention || unseen != m_unseen;
     // A program that animates its title sends a snapshot for each frame. When nothing
     // that Kodosi shows changed, keep the views as they are.
     if (m_state == Loaded && !attentionMoved && samePresentation(m_sessions, result)) {
@@ -739,6 +743,7 @@ void SessionCatalogModel::apply(const QJsonObject& event)
     beginResetModel();
     m_sessions = std::move(result);
     m_attention = std::move(attention);
+    m_unseen = std::move(unseen);
     m_state = Loaded;
     m_error.clear();
     endResetModel();
@@ -798,6 +803,7 @@ void SessionCatalogModel::resetRuntimeAuthority()
     m_sessions.clear();
     forgetArrangement();
     m_attention.clear();
+    m_unseen.clear();
     endResetModel();
     emit attentionChanged();
     m_state = Loading;

@@ -4513,6 +4513,14 @@
         <translation>已展开</translation>
     </message>
     <message>
+        <source>Mark as read</source>
+        <translation>标记为已读</translation>
+    </message>
+    <message>
+        <source>Mark as unread</source>
+        <translation>标记为未读</translation>
+    </message>
+    <message>
         <source>%1 on %2</source>
         <translation>%2 上的 %1</translation>
     </message>

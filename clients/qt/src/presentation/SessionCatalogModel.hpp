@@ -18,6 +18,7 @@ class SessionCatalogModel final : public QAbstractListModel {
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY folderGroupsChanged FINAL)
     Q_PROPERTY(QVariantList listedSessions READ listedSessions NOTIFY folderGroupsChanged FINAL)
     Q_PROPERTY(QStringList attention READ attention NOTIFY attentionChanged FINAL)
+    Q_PROPERTY(QStringList unseen READ unseen NOTIFY attentionChanged FINAL)
     Q_PROPERTY(QVariantMap pictures READ pictures NOTIFY picturesChanged FINAL)
     Q_PROPERTY(AuthorityState authorityState READ authorityState NOTIFY authorityStateChanged FINAL)
     Q_PROPERTY(QString authorityError READ authorityError NOTIFY authorityStateChanged FINAL)
@@ -79,6 +80,7 @@ public:
         QVariantMap canvas;
         bool isOwner = false;
         bool attention = false;
+        bool unread = false;
         bool hidden = false;
     };
     struct PresentationSession {
@@ -99,6 +101,9 @@ public:
     [[nodiscard]] QVariantList sessions() const;
     [[nodiscard]] QVariantList listedSessions() const;
     [[nodiscard]] QStringList attention() const { return m_attention; }
+    // The sessions whose state waits for the person or that they marked unread. Only attention
+    // notifies.
+    [[nodiscard]] QStringList unseen() const { return m_unseen; }
     [[nodiscard]] QVariantMap pictures() const { return m_pictures; }
     void receivePicture(const QJsonObject& event);
     [[nodiscard]] QStringList visible() const;
@@ -154,6 +159,7 @@ private:
     mutable std::optional<QVariantList> m_listedCache;
     mutable std::optional<QVariantList> m_groupsCache;
     QStringList m_attention;
+    QStringList m_unseen;
     QVariantMap m_pictures;
     QHash<QString, int> m_views;
     AuthorityState m_state = Loading;
