@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -34,7 +35,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHost
@@ -573,7 +573,8 @@ private fun Home(model: AppModel) {
         }
     }
     val resizing = fade<IntSize>()
-    // The keyboard rises over the bar, so a page keeps clear of the keyboard from the top of the bar.
+    // The keyboard rises over the bar, so a page keeps clear of the keyboard from the top of the bar: the system's bar
+    // and the phone's bar on top of it, which is no height while it is shrunk.
     var barHeight by remember { mutableIntStateOf(0) }
     SharedTransitionLayout {
         Box(Modifier.fillMaxSize()) {
@@ -611,7 +612,7 @@ private fun Home(model: AppModel) {
                         if (layoutType == NavigationSuiteType.NavigationBar) {
                             Modifier.consumeWindowInsets(
                                 WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
-                                    .union(WindowInsets(bottom = barHeight))
+                                    .add(WindowInsets(bottom = barHeight))
                             ).nestedScroll(shrinking)
                         } else if (fullScreen && destination == "notes") {
                             // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of
