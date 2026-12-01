@@ -41,6 +41,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -82,11 +83,11 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import com.kodosi.mobile.R
+import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.KodosiQuietKey
-import com.kodosi.mobile.ui.KodosiSpinner
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.Radius
@@ -94,11 +95,14 @@ import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import java.io.File
+import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -121,7 +125,7 @@ private val CAPTION_ROOM = 76.dp
 private val SIDE_ROOM = 8.dp
 private val BOTTOM_ROOM = 16.dp
 
-/** The folder of the app's cache that the app's file provider serves the pictures that a person shares from. */
+/** The folder of the app's cache that the app's file provider serves the picture that a person shares from. */
 private const val SHARED_PICTURES = "shared-pictures"
 
 /**
@@ -168,10 +172,11 @@ private fun Viewer(chat: SessionChat, pictures: List<ViewedPicture>, first: Int,
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState(first) { pictures.size }
     var arrived by remember { mutableStateOf(emptySet<String>()) }
+    var sharing by remember { mutableStateOf<Job?>(null) }
     val flingCloses = with(LocalDensity.current) { FLING_CLOSES.toPx() }
+    DisposableEffect(Unit) { onDispose { File(context.cacheDir, SHARED_PICTURES).deleteRecursively() } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = constraints.maxHeight.toFloat()
-        val fullSide = 2 * max(constraints.maxWidth, constraints.maxHeight)
         SideEffect {
             motion.height = height
             motion.flingCloses = flingCloses
@@ -191,10 +196,11 @@ private fun Viewer(chat: SessionChat, pictures: List<ViewedPicture>, first: Int,
                 translationY = motion.fall
             },
             pageSpacing = 16.dp,
+            beyondViewportPageCount = 1,
             key = { pictures[it].picture.name }
         ) { index ->
             val viewed = pictures[index]
-            PicturePage(chat, viewed, index == pager.currentPage, fullSide, motion) {
+            PicturePage(chat, viewed, index == pager.settledPage, motion) {
                 arrived = arrived + viewed.picture.name
             }
         }
@@ -221,10 +227,9 @@ private fun Viewer(chat: SessionChat, pictures: List<ViewedPicture>, first: Int,
                     AppSymbol.SHARE,
                     stringResource(R.string.share),
                     {
-                        current?.picture?.name?.let { name ->
-                            scope.launch {
-                                quietly { sharePicture(context, chat.pictureFile(name, small = false), name) }
-                            }
+                        val name = current?.picture?.name
+                        if (name != null && sharing?.isActive != true) {
+                            sharing = scope.launch { sharePicture(context, chat, name) }
                         }
                     },
                     enabled = current != null && current.picture.name in arrived
@@ -254,35 +259,20 @@ private fun Viewer(chat: SessionChat, pictures: List<ViewedPicture>, first: Int,
 }
 
 /**
- * One picture of the viewer, on a raised card between the keys and its words: its small copy, then the picture itself
- * at about [fullSide] pixels on its longer side once it comes, which [arrived] hears. Only the [current] page keeps
- * its zoom.
+ * One picture of the viewer, on a raised card between the keys and its words: its small copy, then, while it is the
+ * [current] page, the picture itself once it comes, which [arrived] hears. Only the current page keeps its zoom.
  */
 @Composable
 private fun PicturePage(
     chat: SessionChat,
     viewed: ViewedPicture,
     current: Boolean,
-    fullSide: Int,
     motion: ViewerMotion,
     arrived: () -> Unit
 ) {
     val colors = KodosiTheme.colors
     val name = viewed.picture.name
     val words = viewed.words.ifEmpty { stringResource(R.string.chat_picture) }
-    var small by remember(name) { mutableStateOf(chat.shownPicture(name, true, fullSide)) }
-    var full by remember(name, fullSide) { mutableStateOf(chat.shownPicture(name, false, fullSide)) }
-    var failed by remember(name, fullSide) { mutableStateOf(false) }
-    val arriving by rememberUpdatedState(arrived)
-    LaunchedEffect(name, fullSide) {
-        if (full == null) {
-            if (small == null) small = quietly { chat.picture(name, small = true, fullSide) }
-            full = quietly { chat.picture(name, small = false, fullSide) }
-            failed = full == null && small == null
-        }
-        if (full != null) arriving()
-    }
-    val shown = full ?: small
     val zoom = remember(name) { PageZoom() }
     val scope = rememberCoroutineScope()
     val zooming = snappy<Float>()
@@ -303,6 +293,19 @@ private fun PicturePage(
                 constraints.maxHeight - room.calculateBottomPadding().toPx()
             )
         }
+        val small = shownPicture(chat, PictureKey(name, small = true, Int.MAX_VALUE, Int.MAX_VALUE, fills = false))
+        // Sharp up to a double tap's zoom of the whole page, whose size, unlike the room between the keys and the
+        // system bars, holds while the viewer opens.
+        val full = if (current) {
+            val box = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()) * TAP_ZOOM
+            val key = PictureKey(name, small = false, box.width.roundToInt(), box.height.roundToInt(), fills = false)
+            shownPicture(chat, key)
+        } else {
+            PictureShown()
+        }
+        val arriving by rememberUpdatedState(arrived)
+        LaunchedEffect(full.image != null) { if (full.image != null) arriving() }
+        val shown = full.image ?: small.image
         val fit = fitted(viewed.picture, shown, area.size)
         SideEffect {
             zoom.area = area
@@ -323,14 +326,15 @@ private fun PicturePage(
                     .clip(shape),
                 contentAlignment = Alignment.Center
             ) {
-                when {
-                    shown != null -> Crossfade(shown, animationSpec = fading, label = "picture") {
-                        Image(it, words, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                Crossfade(shown, animationSpec = fading, label = "picture") { image ->
+                    when {
+                        image != null -> Image(image, words, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+
+                        small.lost && full.lost ->
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                AppIcon(AppSymbol.PICTURE, Modifier.size(28.dp), tint = colors.inkMuted)
+                            }
                     }
-
-                    failed -> AppIcon(AppSymbol.PICTURE, Modifier.size(28.dp), tint = colors.inkMuted)
-
-                    else -> KodosiSpinner()
                 }
             }
         }
@@ -505,12 +509,13 @@ private class ViewerMotion(private val scope: CoroutineScope, private val close:
         fall = if (pulled >= 0f) pulled else pulled * RESISTED
     }
 
-    /** Closes the viewer when the picture went down far or fast enough, and else puts it back. */
+    /** Closes the viewer when the picture went down far or fast enough, and else puts it back from its [velocity]. */
     fun release(velocity: Float) {
         if (fall > height * FALL_CLOSES || (fall > 0f && velocity > flingCloses)) {
             leave(height)
         } else {
-            settle = scope.launch { animate(fall, 0f, animationSpec = settling) { value, _ -> fall = value } }
+            val moving = if (fall < 0f) velocity * RESISTED else velocity
+            settle = scope.launch { animate(fall, 0f, moving, settling) { value, _ -> fall = value } }
         }
     }
 
@@ -541,17 +546,27 @@ private fun BarIcons(dark: Boolean) {
 }
 
 /**
- * Offers [file], the chat's picture [name], to the system's share sheet, which also saves it. It goes as a copy that
- * the app's file provider serves, which stays while another app reads it after the runtime let its own file go.
+ * Offers the chat's picture [name] to the system's share sheet, which also saves it. It goes as a copy that the app's
+ * file provider serves, since the runtime may let its own file go while another app reads it. The copy replaces the
+ * one before it, and goes as the viewer closes.
  */
-private suspend fun sharePicture(context: Context, file: File, name: String) {
-    val copy = withContext(Dispatchers.IO) {
-        val folder = File(context.cacheDir, SHARED_PICTURES).apply { mkdirs() }
-        folder.listFiles()?.filter { it.name != name }?.forEach(File::delete)
-        file.copyTo(File(folder, name), overwrite = true)
+private suspend fun sharePicture(context: Context, chat: SessionChat, name: String) {
+    val copy = try {
+        val file = chat.pictureFile(name, small = false)
+        withContext(Dispatchers.IO) {
+            val folder = File(context.cacheDir, SHARED_PICTURES)
+            folder.deleteRecursively()
+            folder.mkdirs()
+            // A viewer that closed meanwhile has emptied the folder already.
+            file.copyTo(File(folder, file.name)).also { if (!isActive) it.delete() }
+        }
+    } catch (_: RuntimeFailure) {
+        return
+    } catch (_: IOException) {
+        return
     }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", copy)
-    val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.')) ?: "image/*"
+    val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(copy.extension.lowercase()) ?: "image/*"
     val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = ClipData.newRawUri(null, uri)

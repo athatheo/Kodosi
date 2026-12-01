@@ -1,20 +1,17 @@
 package com.kodosi.mobile.chat
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.ColorPainter
 import com.kodosi.mobile.canvas.CanvasStore
-import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.SentCommands
 import com.kodosi.mobile.runtime.TestWords
 import com.kodosi.mobile.runtime.answer
 import com.kodosi.mobile.runtime.event
 import com.kodosi.mobile.runtime.string
-import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -241,8 +238,10 @@ class SessionChatTest {
     }
 
     @Test
-    fun theViewsThatAskForAPictureAtOnceShareOneAnswerFromTheRuntimeOnceTheChatIsOpen() = runTest {
-        val asked = List(2) { async { chat.pictureFile(SHOT, small = true) } }
+    fun theViewsOfAPictureShareOneRequestWhichGoesOnceTheChatOpensAndAgainOnceItOpensAnewAfterItFailed() = runTest {
+        val key = PictureKey(SHOT, small = true, 240, 180, fills = true)
+        val shown = List(2) { mutableListOf<ImageBitmap?>() }
+        val views = shown.map { into -> backgroundScope.launch { chat.picture(key).collect { into += it } } }
         runCurrent()
         assertFalse("chat.picture" in sent.types)
 
@@ -250,30 +249,34 @@ class SessionChatTest {
         send("""{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}""")
         runCurrent()
         val request = sent.last("chat.picture")
-        assertEquals(1, sent.types.count { it == "chat.picture" })
-        assertEquals(pipe, request.string("pipe"))
-        assertEquals(SHOT, request.string("name"))
-        assertEquals("true", request.string("small"))
-        sent.reply("chat.picture", """"file":"/data/pictures/$SHOT"""")
-        assertEquals(List(2) { File("/data/pictures/$SHOT") }, asked.awaitAll())
-
-        val gone = List(2) { async { runCatching { chat.pictureFile(SHOT, small = false) } } }
+        assertEquals(listOf(pipe, SHOT, "true"), listOf("pipe", "name", "small").map(request::string))
+        views[0].cancel()
         runCurrent()
-        val full = sent.last("chat.picture")
         assertEquals(2, sent.types.count { it == "chat.picture" })
-        assertEquals("false", full.string("small"))
+        lost(sent.last("chat.picture"))
+        assertEquals(listOf<ImageBitmap?>(null), shown[1])
+
+        store.receive(event("document.lost", """"pipe":"$pipe""""))
+        opened()
+        runCurrent()
+        assertEquals(2, sent.types.count { it == "chat.picture" })
+        send("""{"snapshot":{"revision":2,"state":"idle","facts":{},"items":[]}}""")
+        runCurrent()
+        assertEquals(3, sent.types.count { it == "chat.picture" })
+        lost(sent.last("chat.picture"))
+        assertEquals(listOf<ImageBitmap?>(null, null), shown[1])
+    }
+
+    private fun TestScope.lost(request: JsonObject) {
         sent.sink.receive(
             answer(
                 "chat.error",
-                full.string("requestId"),
+                request.string("requestId"),
                 "chat.picture",
                 """"message":"This picture is no longer available.""""
             )
         )
-        assertEquals(
-            List(2) { "This picture is no longer available." },
-            gone.awaitAll().map { (it.exceptionOrNull() as RuntimeFailure).message }
-        )
+        runCurrent()
     }
 
     /** The id of the message that went last, which did not go out. */

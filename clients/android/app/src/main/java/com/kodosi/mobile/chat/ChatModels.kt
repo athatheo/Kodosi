@@ -364,10 +364,7 @@ enum class ChatGiven {
  * picture whose bytes the chat never got, and [width] and [height] are its upright size in pixels, 0 when unknown.
  */
 @Serializable
-data class ChatPicture(val name: String = "", val width: Int = 0, val height: Int = 0) {
-    /** Its width over its height, that of a square when its size is unknown. */
-    val ratio: Float get() = if (width > 0 && height > 0) width.toFloat() / height else 1f
-}
+data class ChatPicture(val name: String = "", val width: Int = 0, val height: Int = 0)
 
 /** A slash command of the agent, as its own menu lists it. */
 @Serializable
