@@ -1,7 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 main_checkout := `python3 scripts/worktree.py root`
-cargo_deny_version := "0.22.0"
+cargo_deny_version := "0.22.1"
 cargo_machete_version := "0.10.1"
 cargo_deny := main_checkout + "/.tools/rust/cargo-deny-" + cargo_deny_version
 cargo_machete := main_checkout + "/.tools/rust/cargo-machete-" + cargo_machete_version
