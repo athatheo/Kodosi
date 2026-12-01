@@ -1,3 +1,4 @@
 --swift-version 6.4
 --language-mode 6
 --prefer-content-builder true
+--enable preferCountWhere

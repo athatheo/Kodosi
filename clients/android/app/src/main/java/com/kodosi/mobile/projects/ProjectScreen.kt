@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -301,7 +302,7 @@ private fun ProjectChat(
         if (following) model.projects.startReading(projectId)
         onPauseOrDispose { model.projects.stopReading(projectId) }
     }
-    LaunchedEffect(messages.lastOrNull()?.id, following) {
+    SideEffect(messages.lastOrNull()?.id, following) {
         if (following) model.projects.keepReading(projectId)
     }
     Column(Modifier.fillMaxSize().background(colors.sheet)) {

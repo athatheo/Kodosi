@@ -56,7 +56,7 @@ Item {
     Connections {
         target: Models.Canvas
 
-        function onFilesGiven(sessionId, paths) {
+        function onFilesGiven(sessionId: string, paths: list<string>) {
             if (sessionId === root.sessionId)
                 video.step({ kind: "files", paths: paths });
         }

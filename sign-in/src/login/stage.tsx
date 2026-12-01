@@ -1,8 +1,8 @@
 import { useInsertScriptTags } from "keycloakify/tools/useInsertScriptTags";
 import { TriangleExclamationPoint } from "lucide-react";
 import {
-  type FormEvent,
   type ReactNode,
+  type SubmitEvent,
   type SyntheticEvent,
   useEffect,
   useLayoutEffect,
@@ -107,10 +107,6 @@ export function Stage({
     setRoll((now) => ({ out, turn: now.turn + 1 }));
   }, [name]);
 
-  useEffect(() => {
-    document.title = `${name} · Kodosi`;
-  }, [name]);
-
   const [bannerAtStart] = useState(banner);
   useLayoutEffect(() => (bannerAtStart ? undefined : dropDrawn()), [bannerAtStart]);
 
@@ -210,10 +206,10 @@ export function Stage({
       {
         type: "module",
         textContent: [
-          `import { startSessionPolling, checkAuthSession } from "${url.resourcesPath}/js/authChecker.js";`,
-          `startSessionPolling("${url.ssoLoginInOtherTabsUrl}");`,
+          `import { startSessionPolling, checkAuthSession } from ${JSON.stringify(`${url.resourcesPath}/js/authChecker.js`)};`,
+          `startSessionPolling(${JSON.stringify(url.ssoLoginInOtherTabsUrl)});`,
           kcContext.authenticationSession
-            ? `checkAuthSession("${kcContext.authenticationSession.authSessionIdHash}");`
+            ? `checkAuthSession(${JSON.stringify(kcContext.authenticationSession.authSessionIdHash)});`
             : "",
         ].join("\n"),
       },
@@ -226,7 +222,7 @@ export function Stage({
   const typed = (event: SyntheticEvent) => {
     if (event.target instanceof HTMLInputElement && refusal) setAnswered(refusal);
   };
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     if (busy) event.preventDefault();
     else if (!event.defaultPrevented) setBusy(true);
   };
@@ -259,6 +255,7 @@ export function Stage({
         )
       }
     >
+      <title>{`${name} · Kodosi`}</title>
       <div className={cn("w-full text-center", banner ? "mt-9" : "mt-8")}>
         <h1 className="roll font-mono text-title font-medium text-ink">
           {roll.out && (

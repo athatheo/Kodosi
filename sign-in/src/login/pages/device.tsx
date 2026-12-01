@@ -33,7 +33,10 @@ export function DeviceCode({ kcContext, i18n }: Page<"login-oauth2-device-verify
         action={url.oauth2DeviceVerificationAction}
         method="post"
         noValidate
-        onSubmit={(event) => keepCode(`${new FormData(event.currentTarget).get(FIELD) ?? ""}`)}
+        onSubmit={(event) => {
+          const typed = new FormData(event.currentTarget).get(FIELD);
+          keepCode(typeof typed === "string" ? typed : "");
+        }}
       >
         <CodeCells
           id="device-user-code"

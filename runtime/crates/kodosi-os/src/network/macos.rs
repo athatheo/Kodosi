@@ -89,7 +89,7 @@ fn output(program: &str, arguments: &[&str]) -> Option<String> {
     output
         .status
         .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+        .then(|| String::from_utf8_lossy_owned(output.stdout))
 }
 
 /// The card that has the route to the internet, and the hardware address of its router.

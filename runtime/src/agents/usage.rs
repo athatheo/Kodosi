@@ -29,7 +29,17 @@ const SESSION_HOURS: u32 = 5;
 const WEEK_HOURS: u32 = 7 * 24;
 
 pub(super) const fn reports(agent: Agent) -> bool {
-    matches!(agent, Agent::Claude | Agent::Codex | Agent::Copilot)
+    matches!(
+        agent,
+        Agent::Claude | Agent::Codex | Agent::Copilot | Agent::Antigravity
+    )
+}
+
+/// The limits that a group of models shares, with the names of its models.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UsageGroup {
+    pub(crate) models: Vec<String>,
+    pub(crate) limits: Vec<UsageLimit>,
 }
 
 #[derive(Default)]
@@ -53,9 +63,10 @@ impl Readings {
             .iter()
             .filter(|info| info.installed && info.reports_usage)
             .flat_map(|info| {
+                // Antigravity CLI keeps one sign-in and reports its own state of it.
                 info.accounts
                     .iter()
-                    .filter(|account| account.identity.is_some())
+                    .filter(|account| account.identity.is_some() || info.agent.home().is_none())
                     .map(|account| (info.agent, account.clone()))
             })
             .collect::<Vec<_>>();
@@ -151,7 +162,8 @@ impl Process {
             ],
             Agent::Codex => &["app-server"],
             Agent::Copilot => &["--server", "--stdio", "--no-auto-update"],
-            Agent::Cursor | Agent::Opencode | Agent::Antigravity => {
+            Agent::Antigravity => &["-p", "/usage", "--output-format", "json"],
+            Agent::Cursor | Agent::Opencode => {
                 return Err(format!("{} reports no plan usage.", agent.label()));
             }
         };
@@ -162,7 +174,7 @@ impl Process {
             .env("NO_COLOR", "1")
             .env("TERM", "dumb")
             .env("COPILOT_AUTO_UPDATE", "false")
-            .stdin(if agent == Agent::Claude {
+            .stdin(if matches!(agent, Agent::Claude | Agent::Antigravity) {
                 Stdio::null()
             } else {
                 Stdio::piped()
@@ -205,7 +217,8 @@ impl Process {
             Agent::Claude => self.claude().await,
             Agent::Codex => self.codex().await,
             Agent::Copilot => self.copilot().await,
-            Agent::Cursor | Agent::Opencode | Agent::Antigravity => Ok(Vec::new()),
+            Agent::Antigravity => self.antigravity().await,
+            Agent::Cursor | Agent::Opencode => Ok(Vec::new()),
         }
     }
 
@@ -246,6 +259,17 @@ impl Process {
                 return Ok(copilot(&result));
             }
         }
+    }
+
+    async fn antigravity(&mut self) -> Result<Vec<UsageLimit>, String> {
+        let result = self
+            .line()
+            .await?
+            .ok_or_else(|| ended(Agent::Antigravity))?;
+        Ok(antigravity_plan(&result, crate::identity::now_ms())
+            .into_iter()
+            .flat_map(|group| group.limits)
+            .collect())
     }
 
     async fn line_answer(&mut self, id: u64) -> Result<Value, String> {
@@ -503,6 +527,62 @@ fn copilot_plan(quota: &Value, resets_at_ms: Option<u64>) -> Vec<UsageLimit> {
             ..limit
         })
         .into_iter()
+        .collect()
+}
+
+/// Parses the plan of `agy -p /usage --output-format json`: a weekly and a five-hour limit for
+/// each group of models, which names its models in its description.
+pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
+    result
+        .pointer("/command/data/groups")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|group| {
+            let scope = group
+                .get("name")
+                .and_then(Value::as_str)
+                .and_then(scope_name);
+            let limits = group
+                .get("buckets")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|bucket| bucket.get("disabled").and_then(Value::as_bool) != Some(true))
+                .filter_map(|bucket| {
+                    let hours = match bucket.get("window")?.as_str()? {
+                        "5h" => SESSION_HOURS,
+                        "weekly" => WEEK_HOURS,
+                        _ => return None,
+                    };
+                    let left = bucket.get("remaining_fraction")?.as_f64()?;
+                    Some(UsageLimit {
+                        scope: scope.clone(),
+                        resets_at_ms: bucket
+                            .get("reset_time")
+                            .and_then(Value::as_str)
+                            .and_then(rfc3339_ms),
+                        ..limit(Some(hours), (1.0 - left) * 100.0, false, false)?
+                    })
+                })
+                .collect::<Vec<_>>();
+            let models = group
+                .get("description")
+                .and_then(Value::as_str)
+                .and_then(|description| description.split_once(':'))
+                .map_or_default(|(_, models)| {
+                    models
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|model| !model.is_empty())
+                        .map(str::to_owned)
+                        .collect()
+                });
+            (!limits.is_empty()).then(|| UsageGroup {
+                models,
+                limits: upcoming(limits, now_ms),
+            })
+        })
         .collect()
 }
 

@@ -108,7 +108,7 @@ extension ProseBlock: Decodable {
         case kind, lists, quote, mark, number, level, runs, language, text, sides, header, rows
     }
 
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
         lists = try values.decode([Int].self, forKey: .lists)
         quote = try values.decode(Int.self, forKey: .quote)
@@ -143,7 +143,7 @@ extension ProseRun: Decodable {
         case text, strong, emphasis, code, struck, link, file, mention
     }
 
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
         text = try values.decode(String.self, forKey: .text)
         strong = try values.decodeIfPresent(Bool.self, forKey: .strong) ?? false

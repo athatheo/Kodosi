@@ -1,7 +1,7 @@
 import {
   Check,
   ChevronRight,
-  Fingerprint,
+  FingerprintPattern,
   KeyRound,
   LifeBuoy,
   Monitor,
@@ -145,7 +145,7 @@ const LOOKS: Record<
     many: false,
   },
   "webauthn-passwordless": {
-    icon: <Fingerprint />,
+    icon: <FingerprintPattern />,
     tint: "copper",
     name: "passkey",
     add: "passkeyAdd",
@@ -606,7 +606,7 @@ function DetailRow({
             if (document.hasFocus()) onLeave();
           }}
           onKeyDown={(event) => {
-            // Safari reports keyCode 229 instead of isComposing when confirming an IME entry.
+            // oxlint-disable-next-line typescript/no-deprecated -- Safari reports keyCode 229 instead of isComposing when confirming an IME entry
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === "Enter") event.currentTarget.blur();
             if (event.key === "Escape") onCancel();
