@@ -183,7 +183,8 @@ struct PersonBubble: View {
             Spacer(minLength: 56)
             let bubble = VStack(alignment: .trailing, spacing: 6) {
                 if !pictures.isEmpty {
-                    MessagePictures(pictures: pictures)
+                    // As far from the bubble's sides as from its top, with corners that follow the bubble's.
+                    MessagePictures(pictures: pictures).padding(.horizontal, -4)
                 }
                 if !text.isEmpty {
                     ProjectMessageText(text: text, targets: targets)

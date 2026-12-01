@@ -279,7 +279,7 @@ struct ChatRowView: View {
         case let .work(items):
             ChatWork(items: items, hold: hold).padding(.top, 4)
         case let .pictures(pictures, text):
-            ChatShownPictures(pictures: pictures, text: text).padding(.top, 8)
+            ChatShownPictures(pictures: pictures, text: text).padding(.top, 8).padding(.bottom, 4)
         case let .end(end):
             ChatTurnFoot(end: end, row: row.id).padding(.top, 8)
         case let .note(note):

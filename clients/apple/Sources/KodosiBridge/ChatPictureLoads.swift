@@ -2,9 +2,10 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// Fetches the pictures of a chat for its views: one request for a picture however many views wait
-/// for it, a few requests at once, and none for a picture that no view waits for anymore. Pictures
-/// stay decoded in memory a while for all chats, since a picture's name never names another one.
+/// Fetches the files of a chat's pictures for its views: one request for a file however many views
+/// wait for it, a few requests at once, and none for a picture that no view waits for anymore.
+/// Decoded pictures stay in memory a while for all chats, since a picture's name never names another
+/// one.
 @MainActor
 final class ChatPictureLoads {
     struct Key: Hashable {
@@ -12,41 +13,66 @@ final class ChatPictureLoads {
         let small: Bool
     }
 
-    private final class Load {
-        let fetch: @MainActor () async -> CGImage?
-        var waiters: [Int: CheckedContinuation<CGImage?, Never>] = [:]
+    /// A picture decoded from its file, and whether its file holds no more of it for this device.
+    final class Decoded: Sendable {
+        let image: CGImage
+        let full: Bool
+
+        init(image: CGImage, full: Bool) {
+            self.image = image
+            self.full = full
+        }
+
+        /// Whether the picture fills `pixels` without growing, or is all that this device decodes of
+        /// it for `nil`.
+        func fills(_ pixels: CGSize?) -> Bool {
+            if full {
+                return true
+            }
+            guard let pixels else { return false }
+            return CGFloat(image.width) + 1 >= pixels.width && CGFloat(image.height) + 1 >= pixels.height
+        }
+    }
+
+    private final class Request {
+        let fetch: @MainActor () async -> URL?
+        var waiters: [Int: CheckedContinuation<URL?, Never>] = [:]
         var task: Task<Void, Never>?
 
-        init(fetch: @escaping @MainActor () async -> CGImage?) {
+        init(fetch: @escaping @MainActor () async -> URL?) {
             self.fetch = fetch
         }
     }
 
-    /// The longer side of a small copy, which the runtime makes no larger, and of a whole picture as
-    /// this device shows it.
-    static let smallSide = 640
-    static let wholeSide = 4096
+    /// The longest side of a picture as this device decodes it, so that a huge one never takes much
+    /// memory.
+    private nonisolated static let mostSide = 4096
     /// So that pictures never crowd out the other requests of the app to the runtime.
     private static let mostAtOnce = 4
     private static let smallMemory = memory(megabytes: 48)
     private static let wholeMemory = memory(megabytes: 128, count: 3)
 
-    private var loads: [Key: Load] = [:]
+    private var requests: [Key: Request] = [:]
     private var queue: [Key] = []
     private var running = 0
     private var lastWaiter = 0
 
-    /// The picture when this device has it decoded already.
-    static func kept(_ key: Key) -> CGImage? {
+    /// The picture as this device keeps it decoded, at the largest size that a view wanted.
+    static func kept(_ key: Key) -> Decoded? {
         (key.small ? smallMemory : wholeMemory).object(forKey: key.name as NSString)
     }
 
-    /// The picture, which `fetch` gets unless another view already waits for it. `nil` when it does
-    /// not come, or once the caller stops waiting.
-    func image(_ key: Key, fetch: @escaping @MainActor () async -> CGImage?) async -> CGImage? {
-        if let image = Self.kept(key) {
-            return image
+    static func keep(_ decoded: Decoded, as key: Key) {
+        let memory = key.small ? smallMemory : wholeMemory
+        if let kept = memory.object(forKey: key.name as NSString), kept.image.width * kept.image.height >= decoded.image.width * decoded.image.height {
+            return
         }
+        memory.setObject(decoded, forKey: key.name as NSString, cost: decoded.image.bytesPerRow * decoded.image.height)
+    }
+
+    /// The file of the picture on this device, which `fetch` asks the runtime for unless another
+    /// view waits for it already. `nil` when it does not come, or once the caller stops waiting.
+    func file(_ key: Key, fetch: @escaping @MainActor () async -> URL?) async -> URL? {
         lastWaiter += 1
         let waiter = lastWaiter
         return await withTaskCancellationHandler {
@@ -58,80 +84,84 @@ final class ChatPictureLoads {
         }
     }
 
-    /// The picture in `file` upright, with at most `side` pixels on its longer side, decoded off the
-    /// main thread so that it draws at once.
+    /// The picture in `file` upright and decoded off the main thread, just large enough to fill
+    /// `pixels` without growing, or all of it for `nil`, so that it draws at once.
     @concurrent
-    nonisolated static func decode(_ file: URL, side: Int) async -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
+    nonisolated static func decode(_ file: URL, filling pixels: CGSize?) async -> Decoded? {
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0
         else { return nil }
-        return AgentPicture.upright(source, side: side)
+        let longest = max(width, height)
+        let most = min(longest, mostSide)
+        var side = most
+        if let pixels {
+            // Orientations 5 to 8 turn a picture on its side.
+            let turned = (properties[kCGImagePropertyOrientation] as? Int ?? 1) > 4
+            let upright = turned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+            let fill = max(pixels.width / upright.width, pixels.height / upright.height)
+            side = min(most, max(1, Int((fill * CGFloat(longest)).rounded(.up))))
+        }
+        guard let image = AgentPicture.upright(source, side: side) else { return nil }
+        return Decoded(image: image, full: side == most)
     }
 
-    private func wait(_ waiter: Int, for key: Key, _ continuation: CheckedContinuation<CGImage?, Never>,
-                      fetch: @escaping @MainActor () async -> CGImage?)
+    private func wait(_ waiter: Int, for key: Key, _ continuation: CheckedContinuation<URL?, Never>,
+                      fetch: @escaping @MainActor () async -> URL?)
     {
         guard !Task.isCancelled else {
             continuation.resume(returning: nil)
             return
         }
-        let load = loads[key] ?? queued(key, fetch: fetch)
-        load.waiters[waiter] = continuation
+        let request = requests[key] ?? queued(key, fetch: fetch)
+        request.waiters[waiter] = continuation
         start()
     }
 
-    private func queued(_ key: Key, fetch: @escaping @MainActor () async -> CGImage?) -> Load {
-        let load = Load(fetch: fetch)
-        loads[key] = load
-        queue.append(key)
-        return load
+    /// A whole picture, which a person opened, goes before the small copies that wait.
+    private func queued(_ key: Key, fetch: @escaping @MainActor () async -> URL?) -> Request {
+        let request = Request(fetch: fetch)
+        requests[key] = request
+        queue.insert(key, at: key.small ? queue.endIndex : queue.startIndex)
+        return request
     }
 
     private func leave(_ waiter: Int, from key: Key) {
-        guard let load = loads[key], let continuation = load.waiters.removeValue(forKey: waiter) else { return }
+        guard let request = requests[key], let continuation = request.waiters.removeValue(forKey: waiter) else { return }
         continuation.resume(returning: nil)
-        guard load.waiters.isEmpty else { return }
-        loads[key] = nil
+        guard request.waiters.isEmpty else { return }
+        requests[key] = nil
         queue.removeAll { $0 == key }
-        load.task?.cancel()
+        request.task?.cancel()
     }
 
     private func start() {
         while running < Self.mostAtOnce, !queue.isEmpty {
             let key = queue.removeFirst()
-            guard let load = loads[key], load.task == nil else { continue }
-            if let image = Self.kept(key) {
-                finish(load, of: key, with: image)
-                continue
-            }
+            guard let request = requests[key], request.task == nil else { continue }
             running += 1
-            load.task = Task {
-                let image = await load.fetch()
+            request.task = Task {
+                let file = await request.fetch()
                 running -= 1
-                if let image {
-                    Self.keep(image, as: key)
-                }
-                finish(load, of: key, with: image)
+                finish(request, of: key, with: file)
                 start()
             }
         }
     }
 
-    private func finish(_ load: Load, of key: Key, with image: CGImage?) {
-        guard loads[key] === load else { return }
-        loads[key] = nil
-        let waiters = load.waiters.values
-        load.waiters = [:]
+    private func finish(_ request: Request, of key: Key, with file: URL?) {
+        guard requests[key] === request else { return }
+        requests[key] = nil
+        let waiters = request.waiters.values
+        request.waiters = [:]
         for continuation in waiters {
-            continuation.resume(returning: image)
+            continuation.resume(returning: file)
         }
     }
 
-    private static func keep(_ image: CGImage, as key: Key) {
-        (key.small ? smallMemory : wholeMemory).setObject(image, forKey: key.name as NSString, cost: image.bytesPerRow * image.height)
-    }
-
-    private static func memory(megabytes: Int, count: Int = 0) -> NSCache<NSString, CGImage> {
-        let memory = NSCache<NSString, CGImage>()
+    private static func memory(megabytes: Int, count: Int = 0) -> NSCache<NSString, Decoded> {
+        let memory = NSCache<NSString, Decoded>()
         memory.totalCostLimit = megabytes << 20
         memory.countLimit = count
         return memory

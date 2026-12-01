@@ -242,19 +242,29 @@ public final class SessionChat {
         refusal = nil
     }
 
-    /// The picture upright as a view of the chat shows it: its small copy in the conversation, or
-    /// the whole picture large. `nil` while the chat cannot give it.
-    public func picture(_ picture: ChatPicture, small: Bool) async -> CGImage? {
+    /// The picture upright as a view of the chat shows it, decoded just large enough to fill `pixels`,
+    /// or all of it: the small copy in the conversation, or the whole picture large. `nil` while the
+    /// chat cannot give it.
+    public func picture(_ picture: ChatPicture, small: Bool, filling pixels: CGSize? = nil) async -> CGImage? {
         guard !picture.name.isEmpty else { return nil }
         let key = ChatPictureLoads.Key(name: picture.name, small: small)
-        return await pictureLoads.image(key) { [weak self] in
-            await self?.fetchPicture(key)
+        if let kept = ChatPictureLoads.kept(key), kept.fills(pixels) {
+            return kept.image
         }
+        // The runtime may let go of a file that it gave, and fetches it again when asked again.
+        for _ in 0 ..< 2 {
+            guard let file = await pictureLoads.file(key, fetch: { [weak self] in await self?.fetchFile(key) }) else { return nil }
+            if let decoded = await ChatPictureLoads.decode(file, filling: pixels) {
+                ChatPictureLoads.keep(decoded, as: key)
+                return decoded.image
+            }
+        }
+        return nil
     }
 
-    /// The picture when this device has it decoded already.
+    /// The picture as this device keeps it decoded already, at whatever size.
     public func keptPicture(_ picture: ChatPicture, small: Bool) -> CGImage? {
-        ChatPictureLoads.kept(ChatPictureLoads.Key(name: picture.name, small: small))
+        ChatPictureLoads.kept(ChatPictureLoads.Key(name: picture.name, small: small))?.image
     }
 
     /// The file of the whole picture on this device, which the runtime keeps a while.
@@ -263,11 +273,10 @@ public final class SessionChat {
         return try await link.picture(picture.name, small: false)
     }
 
-    private func fetchPicture(_ key: ChatPictureLoads.Key) async -> CGImage? {
+    private func fetchFile(_ key: ChatPictureLoads.Key) async -> URL? {
         guard let link else { return nil }
         do {
-            let file = try await link.picture(key.name, small: key.small)
-            return await ChatPictureLoads.decode(file, side: key.small ? ChatPictureLoads.smallSide : ChatPictureLoads.wholeSide)
+            return try await link.picture(key.name, small: key.small)
         } catch is CancellationError {
             return nil
         } catch {

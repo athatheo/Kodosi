@@ -58,8 +58,9 @@ extension ChatPicture {
     /// No side of a picture's room is thinner, so that a long picture stays a mark that opens it.
     private static let thinnest: CGFloat = 24
 
-    /// The room that shows the picture whole within `box`, at most at its own size, and square while
-    /// the chat does not know its size. A picture whose bytes the chat never got keeps a `tile`.
+    /// The room that shows the picture whole within `box`, at most at its own size on a screen of
+    /// `scale`, and square while the chat does not know its size. A picture whose bytes the chat never
+    /// got keeps a `tile`.
     func room(within box: CGSize, tile: CGFloat, scale: CGFloat) -> CGSize {
         guard !name.isEmpty else { return CGSize(width: tile, height: tile) }
         guard width > 0, height > 0 else {
@@ -70,60 +71,79 @@ extension ChatPicture {
         let fit = min(1, box.width / own.width, box.height / own.height)
         return CGSize(width: max((own.width * fit).rounded(), Self.thinnest), height: max((own.height * fit).rounded(), Self.thinnest))
     }
+
+    /// The room of the picture in a row of pictures `tall`: as wide as its shape, but at most a few
+    /// times as wide as tall, and square while the chat does not know its shape.
+    func room(tall side: CGFloat) -> CGSize {
+        guard !name.isEmpty, width > 0, height > 0 else { return CGSize(width: side, height: side) }
+        let wide = (side * CGFloat(width) / CGFloat(height)).rounded()
+        return CGSize(width: min(max(wide, Self.thinnest), side * 4), height: side)
+    }
 }
 
 /// A picture of the chat in the room that its place keeps for it: the picture once it came, a quiet
 /// well until then, and the sign of a picture when the chat cannot show it. It comes only when it is
-/// in sight, or nearly, and a click opens it large.
+/// in sight, or nearly, decoded for its room on this screen, and a click opens it large.
 struct ChatPictureThumb: View {
     private struct Wanted: Equatable {
         let name: String
-        let linked: Bool
+        let scale: CGFloat
+    }
+
+    /// The picture that came for a name, or `nil` when it did not come.
+    private struct Came {
+        let name: String
+        let image: CGImage?
     }
 
     @Environment(\.theme) private var theme
+    @Environment(\.displayScale) private var scale
     @Environment(\.chatPictures) private var pictures
     let picture: ChatPicture
     let size: CGSize
     var radius = Radius.sm
     /// What the picture shows, which accessibility says in place of "Picture".
     var label = ""
-    @State private var image: CGImage?
-    @State private var failed = false
+    @State private var came: Came?
     @State private var seen = false
 
     /// How far beyond the part of the conversation in sight a picture already comes.
     private nonisolated static let ahead: CGFloat = 240
 
     var body: some View {
-        let opens = pictures != nil && !picture.name.isEmpty
-        let shown = image ?? pictures?.chat.keptPicture(picture, small: true)
+        let chat = pictures?.chat
+        let opens = chat != nil && !picture.name.isEmpty
+        // A view in a list may get another picture in its place, and never shows the one before.
+        let came = came?.name == picture.name ? came : nil
+        let image = came?.image ?? chat?.keptPicture(picture, small: true)
         Group {
             if opens {
-                Button { pictures?.open(picture) } label: { tile(shown) }
+                Button { pictures?.open(picture) } label: { tile(image, sign: came != nil && image == nil) }
                     .buttonStyle(PressScaleStyle(scale: 0.97))
                     .accessibilityLabel(words)
             } else {
-                tile(shown).accessibilityElement().accessibilityLabel(words)
+                tile(nil, sign: true).accessibilityElement().accessibilityLabel(words)
             }
         }
         .accessibilityAddTraits(.isImage)
         .accessibilityIdentifier(picture.name.isEmpty ? "chat.picture" : "chat.picture.\(picture.name)")
+        .animation(theme.motion.fade, value: came != nil)
         .onGeometryChange(for: Bool.self) { proxy in
             guard let sight = proxy.bounds(of: .scrollView) else { return true }
             return sight.insetBy(dx: 0, dy: -Self.ahead).intersects(proxy.frame(in: .local))
         } action: { seen = $0 }
         .onChange(of: seen) { _, seen in
             if !seen {
-                image = nil
+                self.came = nil
             }
         }
-        .task(id: seen && opens ? Wanted(name: picture.name, linked: pictures?.chat.linked == true) : nil) {
-            guard seen, let chat = pictures?.chat else { return }
-            let loaded = await chat.picture(picture, small: true)
+        // A picture waits for the chat's pipe, rather than failing while the pipe comes back.
+        .task(id: opens && seen && chat?.linked == true ? Wanted(name: picture.name, scale: scale) : nil) {
+            guard let chat, opens, seen else { return }
+            let pixels = CGSize(width: size.width * scale, height: size.height * scale)
+            let image = await chat.picture(picture, small: true, filling: pixels)
             guard !Task.isCancelled else { return }
-            image = loaded
-            failed = loaded == nil
+            self.came = Came(name: picture.name, image: image)
         }
     }
 
@@ -131,22 +151,27 @@ struct ChatPictureThumb: View {
         label.isEmpty ? Text("Picture", bundle: .module) : Text(verbatim: label)
     }
 
-    private func tile(_ shown: CGImage?) -> some View {
+    /// The picture fills its room, which keeps the room's shape and gives way to a narrower place.
+    private func tile(_ image: CGImage?, sign: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return ZStack {
-            if let shown {
-                Image(decorative: shown, scale: 1).resizable().scaledToFill()
-                    .frame(width: size.width, height: size.height)
-                    .transition(.opacity)
-            } else if failed || picture.name.isEmpty || pictures == nil {
-                ChatPictureSign(side: min(size.width, size.height))
+        return WellBackground(shape: shape)
+            .aspectRatio(size.width / size.height, contentMode: .fit)
+            .frame(idealWidth: size.width, maxWidth: size.width)
+            .overlay {
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
+                        .transition(.opacity)
+                } else if sign {
+                    ChatPictureSign(side: min(size.width, size.height)).transition(.opacity)
+                }
             }
-        }
-        .frame(width: size.width, height: size.height)
-        .clipShape(shape)
-        .background(WellBackground(shape: shape))
-        .touchTarget(shape)
-        .animation(theme.motion.fade, value: shown != nil)
+            .clipShape(shape)
+            .overlay {
+                if image != nil {
+                    shape.strokeBorder(theme.colors.hairline, lineWidth: 0.5).transition(.opacity)
+                }
+            }
+            .touchTarget(shape)
     }
 }
 
@@ -171,7 +196,7 @@ struct MessagePictures: View {
 
     var body: some View {
         if pictures.count == 1, let picture = pictures.first {
-            ChatPictureThumb(picture: picture, size: picture.room(within: Self.whole, tile: Self.tile, scale: scale), radius: Radius.md)
+            ChatPictureThumb(picture: picture, size: picture.room(within: Self.whole, tile: Self.tile, scale: scale))
         } else {
             FlowLayout(spacing: 4) {
                 ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
@@ -184,15 +209,14 @@ struct MessagePictures: View {
 
 /// The pictures that a step gave the agent, small, once a person opened the step.
 struct ChatStepPictures: View {
-    @Environment(\.displayScale) private var scale
     let pictures: [ChatPicture]
 
-    private static let box = CGSize(width: 180, height: 60)
+    private static let tall: CGFloat = 60
 
     var body: some View {
         FlowLayout(spacing: 6) {
             ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
-                ChatPictureThumb(picture: picture, size: picture.room(within: Self.box, tile: Self.box.height, scale: scale), radius: Radius.xs)
+                ChatPictureThumb(picture: picture, size: picture.room(tall: Self.tall), radius: Radius.xs)
             }
         }
     }
@@ -205,27 +229,25 @@ struct ChatShownPictures: View {
     @Environment(\.displayScale) private var scale
     let pictures: [ChatPicture]
     let text: String
-    @State private var width: CGFloat = 0
 
     private static let box = CGSize(width: 320, height: 240)
     private static let tile: CGFloat = 88
 
     var body: some View {
-        let box = CGSize(width: width > 0 ? min(Self.box.width, width) : Self.box.width, height: Self.box.height)
         VStack(alignment: .leading, spacing: 6) {
-            FlowLayout(spacing: 8) {
+            FlowLayout(spacing: 8, alignsTops: true) {
                 ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
-                    ChatPictureThumb(picture: picture, size: picture.room(within: box, tile: Self.tile, scale: scale),
+                    ChatPictureThumb(picture: picture, size: picture.room(within: Self.box, tile: Self.tile, scale: scale),
                                      radius: Radius.md, label: text)
                 }
             }
             if !text.isEmpty {
+                // Each picture says these words to accessibility already.
                 Text(verbatim: text).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                    .lineLimit(4).textSelection(.enabled)
+                    .lineLimit(4).textSelection(.enabled).accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 
