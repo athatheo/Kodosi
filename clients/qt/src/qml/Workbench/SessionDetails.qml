@@ -119,8 +119,7 @@ KPopover {
             }
             ListRow {
                 visible: !!root.session.placeKind || root.session.root === true
-                iconName: root.session.placeKind === "container" ? "container"
-                    : root.session.placeKind === "vm" ? "cube"
+                iconName: root.session.placeKind === "container" || root.session.placeKind === "vm" ? "repository"
                     : root.session.placeKind ? "server" : "hash"
                 tint: root.session.placeKind ? "#7d8a96" : "#d9a441"
                 title: root.session.placeLabel || qsTr("Runs as root")
@@ -144,7 +143,7 @@ KPopover {
                 }
             }
             ListRow {
-                iconName: "people"
+                iconName: "friends"
                 tint: "#607fcc"
                 title: root.sharing
                 subtitle: qsTr("Encrypted end to end")

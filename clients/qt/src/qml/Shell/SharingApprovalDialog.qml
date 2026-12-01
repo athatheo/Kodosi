@@ -188,33 +188,15 @@ KDialog {
                         shadowX: 1
                         shadowY: 2
                     }
-                    Shape {
+                    KIcon {
                         id: shield
 
                         anchors.centerIn: parent
-                        width: 24
-                        height: 24
-                        // The shield fills 19 of the grid's 24 units, and shows about 24 high.
-                        scale: 24 / 19
-                        preferredRendererType: Shape.CurveRenderer
-
-                        ShapePath {
-                            strokeColor: "transparent"
-                            fillColor: KodosiTheme.dangerInk
-                            PathSvg { path: "M12 2.5 L19.5 5.5 V11 Q19.5 17.5 12 21.5 Q4.5 17.5 4.5 11 V5.5 Z" }
-                        }
-                        ShapePath {
-                            strokeColor: KodosiTheme.caution
-                            strokeWidth: 2.2
-                            fillColor: "transparent"
-                            capStyle: ShapePath.RoundCap
-                            PathSvg { path: "M12 7.5 V12.5" }
-                        }
-                        ShapePath {
-                            strokeColor: "transparent"
-                            fillColor: KodosiTheme.caution
-                            PathAngleArc { centerX: 12; centerY: 16; radiusX: 1.2; radiusY: 1.2; sweepAngle: 360 }
-                        }
+                        width: 28
+                        height: 28
+                        name: "shield-warning"
+                        solid: true
+                        color: KodosiTheme.dangerInk
                     }
                 }
                 PlainLabel {
@@ -338,7 +320,6 @@ KDialog {
                                         height: tick.height
                                         name: "check"
                                         color: KodosiTheme.accentInk
-                                        strokeWidth: 2.4
                                     }
                                 }
                             }

@@ -29,7 +29,7 @@ struct SessionTileHeader: View {
     var body: some View {
         HStack(spacing: 9) {
             if projectEmbedded {
-                SessionLocation(host: session.hostLabel, glyph: "folder", name: session.folderName)
+                SessionLocation(host: session.hostLabel, glyph: .folder, name: session.folderName)
                     .help(session.workingDir ?? session.hostLabel)
                     .layoutPriority(1)
                 if session.activity != nil || session.progress != nil {
@@ -55,7 +55,7 @@ struct SessionTileHeader: View {
                         .help(session.placeLabel ?? session.hostLabel)
                         .layoutPriority(1)
                 } else if session.kind == .remote {
-                    SessionLocation(host: session.hostLabel, glyph: "folder", name: nil).layoutPriority(1)
+                    SessionLocation(host: session.hostLabel, glyph: .folder, name: nil).layoutPriority(1)
                 }
             }
             if let changes = session.changes {
@@ -132,19 +132,19 @@ struct SessionTileHeader: View {
         HStack(spacing: 0) {
             SessionActions(session: session, stageId: stageId)
             if !canvasOpen {
-                IconButton(title: "Minimize", symbol: "minus", identifier: "\(stageId).minimize", size: 26) {
+                IconButton(title: "Minimize", symbol: .remove, identifier: "\(stageId).minimize", size: 26) {
                     deps.dismissSession(session.id)
                 }
             }
             if !projectEmbedded, !canvasOpen {
                 IconButton(title: isFocused ? "Show all" : "Zoom",
-                           symbol: isFocused ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                           symbol: isFocused ? .shrink : .expand,
                            identifier: "\(stageId).focus", size: 26)
                 {
                     deps.workbench.toggleFocus(session.id)
                 }
             }
-            IconButton(title: "Close session", symbol: "xmark", identifier: "\(stageId).close", size: 26, destructive: true, action: close)
+            IconButton(title: "Close session", symbol: .close, identifier: "\(stageId).close", size: 26, destructive: true, action: close)
                 .disabled(!session.canClose || isClosing)
         }
         .opacity(showsActions ? 1 : 0.28)
@@ -247,7 +247,7 @@ private struct SessionActions: View {
             }
             if session.canControl {
                 PanelMenuHeader(title: "Canvas")
-                PanelMenuRow(Text("Open Browser"), icon: .symbol("globe"), identifier: "\(stageId).browser") {
+                PanelMenuRow(Text("Open Browser"), icon: .symbol(.browserA), identifier: "\(stageId).browser") {
                     deps.openBrowser(of: session)
                     canvasPlace.show(session, .browser)
                 }
@@ -269,17 +269,17 @@ private struct SessionActions: View {
             }
             PanelMenuHeader(title: "Session")
             if session.isOwner {
-                PanelMenuRow(Text("Share…"), icon: .symbol("person.badge.plus"), identifier: "\(stageId).share") {
+                PanelMenuRow(Text("Share…"), icon: .symbol(.personAdd), identifier: "\(stageId).share") {
                     deps.workbench.sharingSessionId = session.id
                 }
                 .closesFlyout($flyout)
             }
-            PanelMenuRow(Text("Details"), icon: .symbol("info.circle"), identifier: "\(stageId).details") {
+            PanelMenuRow(Text("Details"), icon: .symbol(.info), identifier: "\(stageId).details") {
                 deps.workbench.detailsSessionId = session.id
             }
             .closesFlyout($flyout)
             if session.isOwner, session.projectId != nil {
-                PanelMenuRow(Text("Remove from project"), icon: .symbol("rectangle.portrait.and.arrow.right"),
+                PanelMenuRow(Text("Remove from project"), icon: .symbol(.leave),
                              identifier: "\(stageId).removeFromProject", destructive: true)
                 {
                     Task {

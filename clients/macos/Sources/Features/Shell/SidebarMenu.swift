@@ -65,7 +65,7 @@ private struct SidebarMenuList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if deps.account.isReady {
-                PanelMenuRow(Text("My notes"), icon: .symbol("note.text"), identifier: "sidebar.notes") {
+                PanelMenuRow(Text("My notes"), icon: .symbol(.notes), identifier: "sidebar.notes") {
                     deps.notes.raise(.desk)
                 } trailing: {
                     Text(verbatim: deps.settings.shortcuts.keys(for: .notes).first?.label ?? "")
@@ -73,18 +73,18 @@ private struct SidebarMenuList: View {
                 }
                 .closesFlyout($usage)
             }
-            PanelMenuRow(Text("My machines"), icon: .symbol("desktopcomputer"), identifier: "sidebar.machines") {
+            PanelMenuRow(Text("My machines"), icon: .symbol(.machines), identifier: "sidebar.machines") {
                 deps.workbench.showMachines()
             }
             .closesFlyout($usage)
-            PanelMenuRow(Text("Settings"), icon: .symbol("gearshape"), identifier: "header.settings") {
+            PanelMenuRow(Text("Settings"), icon: .symbol(.settings), identifier: "header.settings") {
                 deps.workbench.section = .settings
             } trailing: {
                 Text(verbatim: deps.settings.shortcuts.keys(for: .settings).first?.label ?? "")
                     .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)
             }
             .closesFlyout($usage)
-            PanelMenuRow(Text("Friends"), icon: .symbol("person.2"), identifier: "header.people") {
+            PanelMenuRow(Text("Friends"), icon: .symbol(.friends), identifier: "header.people") {
                 deps.workbench.section = .people
             } trailing: {
                 if !deps.people.incoming.isEmpty {
@@ -99,23 +99,23 @@ private struct SidebarMenuList: View {
                     }
                     .transition(.opacity)
             }
-            PanelMenuRow(Text("Resume a conversation"), icon: .symbol("clock.arrow.circlepath"), identifier: "sidebar.resume") {
+            PanelMenuRow(Text("Resume a conversation"), icon: .symbol(.history), identifier: "sidebar.resume") {
                 deps.workbench.showsHistory = true
             }
             .closesFlyout($usage)
             PanelMenuDivider()
-            PanelMenuRow(Text("About Kodosi"), icon: .symbol("info.circle"), identifier: "sidebar.about") {
+            PanelMenuRow(Text("About Kodosi"), icon: .symbol(.about), identifier: "sidebar.about") {
                 NSApp.orderFrontStandardAboutPanel(nil)
             }
             .closesFlyout($usage)
-            PanelMenuRow(Text("Check for Updates…"), icon: .symbol("arrow.down.circle"), identifier: "sidebar.updates") {
+            PanelMenuRow(Text("Check for Updates…"), icon: .symbol(.download), identifier: "sidebar.updates") {
                 deps.updater.check()
             }
             .disabled(!deps.updater.started)
             .closesFlyout($usage)
             if deps.account.userId != nil {
                 PanelMenuDivider()
-                PanelMenuRow(Text("Sign out…"), icon: .symbol("rectangle.portrait.and.arrow.right"), identifier: "sidebar.signOut",
+                PanelMenuRow(Text("Sign out…"), icon: .symbol(.leave), identifier: "sidebar.signOut",
                              action: signOut)
                     .closesFlyout($usage)
             }

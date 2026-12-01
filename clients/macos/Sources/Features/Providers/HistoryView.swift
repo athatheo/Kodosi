@@ -51,16 +51,16 @@ struct HistoryView: View {
                     }
                 } label: {
                     Label(browser.directory.isEmpty ? String(localized: "All folders") : HostPath.folderName(browser.directory),
-                          systemImage: "folder")
+                          icon: .folder)
                 }
                 .buttonStyle(.kodosi(.secondary, size: .small)).help("Choose a folder")
                 .accessibilityIdentifier("panel.resume.folder")
                 if !browser.directory.isEmpty {
-                    IconButton(title: "All folders", symbol: "xmark.circle", identifier: "panel.resume.allProjects", size: 24) {
+                    IconButton(title: "All folders", symbol: .error, identifier: "panel.resume.allProjects", size: 24) {
                         browser.directory = ""; browser.load()
                     }
                 }
-                IconButton(title: "Close", symbol: "xmark", identifier: "panel.resume.done") { dismiss() }
+                IconButton(title: "Close", symbol: .close, identifier: "panel.resume.done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.leading, 22).padding(.trailing, 14).frame(height: 60)
@@ -75,9 +75,9 @@ struct HistoryView: View {
             }
             HStack(spacing: 8) {
                 if browser.selected != nil {
-                    IconButton(title: "Earlier", symbol: "chevron.up", identifier: "panel.resume.earlier", size: 26) { browser.read(older: true) }
+                    IconButton(title: "Earlier", symbol: .chevronUp, identifier: "panel.resume.earlier", size: 26) { browser.read(older: true) }
                         .disabled(browser.nextBeforeByte == nil || browser.reading)
-                    IconButton(title: "Later", symbol: "chevron.down", identifier: "panel.resume.later", size: 26) { browser.newer() }
+                    IconButton(title: "Later", symbol: .chevronDown, identifier: "panel.resume.later", size: 26) { browser.newer() }
                         .disabled(!browser.canReadNewer || browser.reading)
                     if browser.canReadNewer {
                         Button("Latest") { browser.latest() }.buttonStyle(.kodosi(.ghost, size: .small)).disabled(browser.reading)
@@ -87,7 +87,7 @@ struct HistoryView: View {
                 }
                 Spacer()
                 Button { resume(browser) } label: {
-                    Label(resuming ? String(localized: "Starting…") : String(localized: "Resume in a new session"), systemImage: "play.fill")
+                    Label(resuming ? String(localized: "Starting…") : String(localized: "Resume in a new session"), icon: .play.fill)
                         .shimmer(resuming)
                 }
                 .buttonStyle(.kodosi(.primary, size: .large)).disabled(browser.selected == nil || resuming)
@@ -117,7 +117,7 @@ struct HistoryView: View {
                                 .appTextStyle(.body).fontWeight(.medium).foregroundStyle(theme.colors.ink).lineLimit(2)
                                 .multilineTextAlignment(.leading)
                             HStack(spacing: 6) {
-                                Image(systemName: "folder").font(scaled: 9)
+                                Image(icon: .folder).font(scaled: 9)
                                 Text(HostPath.folderName(conversation.workingDirectory)).lineLimit(1)
                                 if let updated = conversation.updatedAt {
                                     Text(verbatim: "·")

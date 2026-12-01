@@ -8,7 +8,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,10 +54,8 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -277,19 +274,12 @@ private fun CautionMark(pop: () -> Float, wiggle: () -> Float) {
             .background(colors.caution, RoundedCornerShape(MarkSize * 0.3f)),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.size(24.dp).graphicsLayer { rotationZ = wiggle() }) {
-            scale(size.width / 24f, pivot = Offset.Zero) {
-                drawPath(Shield, colors.onDanger)
-                drawLine(
-                    colors.caution,
-                    Offset(12f, 7.5f),
-                    Offset(12f, 12.5f),
-                    strokeWidth = 2.2f,
-                    cap = StrokeCap.Round
-                )
-                drawCircle(colors.caution, radius = 1.2f, center = Offset(12f, 16f))
-            }
-        }
+        AppIcon(
+            AppSymbol.CAUTION,
+            Modifier.size(24.dp).graphicsLayer { rotationZ = wiggle() },
+            tint = colors.onDanger,
+            solid = true
+        )
     }
 }
 
@@ -413,10 +403,6 @@ private fun ReadRing(counting: Boolean, left: () -> Float, seconds: Int) {
         }
     }
 }
-
-private val Shield = PathParser()
-    .parsePathString("M12 2.5 L19.5 5.5 V11 Q19.5 17.5 12 21.5 Q4.5 17.5 4.5 11 V5.5 Z")
-    .toPath()
 
 private val MarkSize = 44.dp
 private val RiseDistance = 18.dp

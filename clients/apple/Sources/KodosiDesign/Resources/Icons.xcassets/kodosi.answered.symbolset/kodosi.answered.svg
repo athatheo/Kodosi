@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.2.0</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="625.54" y2="625.54"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1535.1" x2="1535.1" y1="1030.79" y2="1150.12"/>
+  <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1664.9" x2="1664.9" y1="1030.79" y2="1150.12"/>
+ </g>
+ <g id="Symbols">
+  <g id="Regular-M" transform="matrix(1 0 0 1 1535.1 1126)">
+   <path d="M44.55 -84.73C22.18 -84.73 11 -73.55 11 -51.18L11 -19.83C11 -10.3 15.77 -5.53 25.3 -5.53L26.97 -5.53L26.03 -1.98C24.45 4.04 25.26 8.05 28.48 10.06C31.69 12.07 35.66 11.04 40.38 6.97L54.85 -5.53L85.25 -5.53C107.62 -5.53 118.8 -16.71 118.8 -39.08L118.8 -51.18C118.8 -73.55 107.62 -84.73 85.25 -84.73ZM44.55 -73.73L85.25 -73.73C100.28 -73.73 107.8 -66.21 107.8 -51.18L107.8 -39.08C107.8 -24.05 100.28 -16.53 85.25 -16.53L54.03 -16.53C51.84 -16.53 49.93 -15.82 48.27 -14.39L38.43 -5.89L38.6 -6.52C39.33 -9.28 38.93 -11.64 37.43 -13.59C35.92 -15.55 33.74 -16.53 30.89 -16.53L25.3 -16.53C23.1 -16.53 22 -17.63 22 -19.83L22 -51.18C22 -66.21 29.52 -73.73 44.55 -73.73ZM48.99 -47.92L41.21 -40.14L54.96 -26.39C57.55 -23.8 60.15 -23.8 62.74 -26.39L88.59 -52.24L80.81 -60.02L58.85 -38.06Z"/>
+  </g>
+ </g>
+</svg>

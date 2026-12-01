@@ -20,7 +20,6 @@ AbstractButton {
 
     contentItem: KIcon {
         name: "close"
-        strokeWidth: 3
         color: root.hovered ? KodosiTheme.ink : KodosiTheme.inkMuted
     }
     background: Rectangle {

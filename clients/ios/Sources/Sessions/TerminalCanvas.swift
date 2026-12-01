@@ -12,7 +12,7 @@ struct CanvasKey: View {
     var body: some View {
         let news = canvas.hasNews(session)
         Button(action: open) {
-            Image(systemName: CanvasSymbol.canvas)
+            Image(icon: .canvas)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(theme.colors.inkMuted)
                 .hop(when: news)
@@ -44,7 +44,7 @@ struct CanvasBanner: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: news.shown.symbol)
+            Image(icon: news.shown.symbol)
                 .font(.system(size: glyph, weight: .semibold))
                 .foregroundStyle(theme.colors.accentStrong)
                 .accessibilityHidden(true)
@@ -56,7 +56,7 @@ struct CanvasBanner: View {
             Button("Open", action: open)
                 .buttonStyle(.kodosi(.tinted, size: .small))
                 .accessibilityIdentifier("terminal.canvasBanner.open")
-            IconButton(title: "Close", symbol: "xmark", identifier: "terminal.canvasBanner.close", size: 28, action: dismiss)
+            IconButton(title: "Close", symbol: .close, identifier: "terminal.canvasBanner.close", size: 28, action: dismiss)
         }
         .padding(.leading, 14)
         .padding(.trailing, 6)
@@ -141,7 +141,7 @@ struct CanvasScreen: View {
                         Spinner(size: 22)
                     } else if session?.canvas == nil {
                         EmptyState(title: "The canvas shows nothing.") {
-                            IconTile(symbol: CanvasSymbol.canvas, tint: TileTint.graphite, size: 52)
+                            IconTile(symbol: .canvas, tint: TileTint.graphite, size: 52)
                         } actions: {
                             EmptyView()
                         }
@@ -155,7 +155,7 @@ struct CanvasScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    IconButton(title: "Done", symbol: "xmark", identifier: "canvas.done", size: 32) {
+                    IconButton(title: "Done", symbol: .close, identifier: "canvas.done", size: 32) {
                         store.closeCanvas(sessionId)
                         dismiss()
                     }
@@ -184,7 +184,7 @@ struct CanvasScreen: View {
                 }
                 if let session, let current, session.canControl, current.section != .files {
                     ToolbarItem(placement: .primaryAction) {
-                        IconButton(title: "Keyboard", symbol: typing ? "keyboard.chevron.compact.down" : "keyboard",
+                        IconButton(title: "Keyboard", symbol: typing ? .hideKeyboard : .keyboard,
                                    identifier: "canvas.keyboard", size: 32, active: typing) { typing.toggle() }
                             .disabled(current.section == .screen && store.screenFeed(session.id).access?.input == false)
                     }
@@ -210,21 +210,21 @@ struct CanvasScreen: View {
     @ContentBuilder
     private func actions(_ item: CanvasItem, in session: RuntimeSession) -> some View {
         if !item.missing {
-            Button("Save a Copy…", systemImage: "square.and.arrow.down") { save(item, from: session) }
+            Button("Save a Copy…", icon: .save) { save(item, from: session) }
         }
         if session.canControl, session.agent.isAgent {
-            Button(session.askTitle, systemImage: "text.bubble") { ask(about: .item(item), words: nil, in: session) }
+            Button(session.askTitle, icon: .message) { ask(about: .item(item), words: nil, in: session) }
         }
         Divider()
-        Button("Remove from Canvas", systemImage: "xmark", role: .destructive) { remove([item.key], from: session) }
+        Button("Remove from Canvas", icon: .close, role: .destructive) { remove([item.key], from: session) }
         if (session.canvas?.files.count ?? 0) > 1 {
-            Button("Remove All from Canvas", systemImage: "xmark", role: .destructive) {
+            Button("Remove All from Canvas", icon: .close, role: .destructive) {
                 perform { try await store.removeAll(in: session.id) }
             }
         }
         if !item.missing {
             Divider()
-            Button("Move to Trash", systemImage: "trash", role: .destructive) {
+            Button("Move to Trash", icon: .trash, role: .destructive) {
                 perform { try await store.trash(item, in: session.id) }
             }
         }

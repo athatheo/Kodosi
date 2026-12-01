@@ -56,7 +56,7 @@ struct ChatPictureTiles: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(0 ..< count, id: \.self) { _ in
-                Image(systemName: "photo").font(.system(size: (size * 0.48).rounded(), weight: .medium))
+                Image(icon: .picture).font(.system(size: (size * 0.48).rounded(), weight: .medium))
                     .foregroundStyle(theme.colors.inkMuted)
                     .frame(width: size, height: size)
                     .well(Radius.xs)
@@ -78,7 +78,7 @@ struct ChatDraftPictures: View {
                     ChatDraftPictureView(picture: picture)
                         .accessibilityIdentifier("chat.draft.picture.\(index)")
                         .overlay(alignment: .topTrailing) {
-                            IconButton(title: "Remove", bundle: .module, symbol: "xmark",
+                            IconButton(title: "Remove", bundle: .module, symbol: .close,
                                        identifier: "chat.draft.picture.remove.\(index)", size: 20)
                             {
                                 chat.remove(picture)
@@ -105,7 +105,7 @@ private struct ChatDraftPictureView: View {
             if let thumbnail {
                 thumbnail.resizable().scaledToFill()
             } else {
-                Image(systemName: "photo").foregroundStyle(theme.colors.inkFaint)
+                Image(icon: .picture).foregroundStyle(theme.colors.inkFaint)
             }
         }
         .frame(width: 48, height: 48)
@@ -137,7 +137,7 @@ private struct ChatDraftPictureView: View {
 
         var body: some View {
             Button { picking = true } label: {
-                Image(systemName: "photo").font(.system(size: 13, weight: .semibold))
+                Image(icon: .picture).font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(chat.canWrite ? theme.colors.ink : theme.colors.inkFaint)
                     .frame(width: 30, height: 30)
                     .background { BezelBackground(shape: Circle(), fill: theme.buttonFace(), bezel: .quiet) }

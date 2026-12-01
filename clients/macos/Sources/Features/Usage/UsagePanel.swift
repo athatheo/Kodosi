@@ -21,7 +21,7 @@ struct UsageMenuRow: View {
                     .frame(width: 18)
                 Text("Provider Usage").font(scaled: 13, weight: .medium).foregroundStyle(theme.colors.ink)
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
+                Image(icon: .chevronRight)
                     .font(scaled: 9, weight: .bold)
                     .foregroundStyle(lit ? theme.colors.inkMuted : theme.colors.inkFaint)
             }

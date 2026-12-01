@@ -54,11 +54,12 @@ import com.kodosi.mobile.account.SignInStage
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.sessions.StatusForm
 import com.kodosi.mobile.ui.AgentMark
+import com.kodosi.mobile.ui.AppIcon
+import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.CodeScanDialog
 import com.kodosi.mobile.ui.CodeScanWords
 import com.kodosi.mobile.ui.ErrorNote
-import com.kodosi.mobile.ui.Glyph
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiDialog
 import com.kodosi.mobile.ui.KodosiField
@@ -189,7 +190,7 @@ private fun Welcome(account: AccountStore, failure: String?, starting: Boolean) 
                 modifier = Modifier.fillMaxWidth()
             )
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(R.drawable.ic_lock, colors.inkFaint, 12.dp)
+                AppIcon(AppSymbol.LOCK, Modifier.size(12.dp), tint = colors.inkFaint, solid = true)
                 Spacer(Modifier.width(5.dp))
                 Text(stringResource(R.string.encrypted_end_to_end), style = KodosiType.caption, color = colors.inkFaint)
             }

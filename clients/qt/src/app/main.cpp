@@ -33,6 +33,7 @@
 #include <kodosi_runtime.h>
 #include <QApplication>
 #include <QDateTime>
+#include <QFontDatabase>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QRegularExpression>
@@ -95,6 +96,7 @@ int main(int argc, char* argv[])
 #endif
     kodosi::CanvasWeb::registerScheme();
     QApplication app(argc, argv);
+    QFontDatabase::addApplicationFont(QStringLiteral(":/kodosi/fonts/KodosiNF-Heavy.otf"));
 #ifdef Q_OS_WIN
     QFont::insertSubstitutions(
         QStringLiteral("monospace"),

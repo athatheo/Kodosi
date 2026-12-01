@@ -21,7 +21,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         ListRow {
-            iconName: "globe"
+            iconName: "browser-a"
             tint: "#5b82c9"
             title: qsTr("Kodosi Browser")
             subtitle: !Models.Canvas.browserKnown ? qsTr("Looking on this computer")
@@ -57,7 +57,7 @@ ColumnLayout {
         ListRow {
             id: formPredictions
 
-            iconName: "text"
+            iconName: "note"
             tint: "#5fa57e"
             title: qsTr("Form predictions from Google")
             subtitle: qsTr("Sends Google a code of each form to learn what its fields are for")
@@ -107,7 +107,7 @@ ColumnLayout {
 
         ListRow {
             visible: Models.Canvas.browserKnown && Models.Canvas.browserSources.length === 0
-            iconName: "globe"
+            iconName: "web"
             tint: "#6b6560"
             title: qsTr("No other browser on this computer")
         }
@@ -119,7 +119,7 @@ ColumnLayout {
 
                 required property string modelData
 
-                iconName: "globe"
+                iconName: "web"
                 tint: "#4f9bb0"
                 title: modelData
                 subtitle: Models.Canvas.browserDone[modelData] ?? ""

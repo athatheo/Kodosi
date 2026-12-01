@@ -28,7 +28,7 @@ struct ProjectConversationView: View {
                 Spacer()
                 Button(action: copyInvite) {
                     Label(copied ? String(localized: "Copied. Paste it to your agent") : String(localized: "Bring an agent"),
-                          systemImage: copied ? "checkmark" : "sparkles")
+                          icon: copied ? .check : .agents)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.kodosi(copied ? .tinted : .ghost, size: .small))
@@ -43,7 +43,7 @@ struct ProjectConversationView: View {
                     Button("Clear chat…", role: .destructive) { confirmingClear = true }
                         .disabled(messages.isEmpty)
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.colors.inkMuted)
+                    Image(icon: .more).font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.colors.inkMuted)
                         .frame(width: 26, height: 26).contentShape(Circle())
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
@@ -114,11 +114,11 @@ struct ProjectConversationView: View {
             .overlay {
                 if messages.isEmpty {
                     ProjectWelcome(name: detail.project.name, key: projectId, steps: [
-                        ProjectWelcome.Step(title: "Invite people", symbol: "person.badge.plus", tint: TileTint.blue,
+                        ProjectWelcome.Step(title: "Invite people", symbol: .personAdd, tint: TileTint.blue,
                                             done: detail.members.count > 1) { workspace.peopleVisible = true },
-                        ProjectWelcome.Step(title: "Add a session", symbol: "apple.terminal", tint: TileTint.graphite,
+                        ProjectWelcome.Step(title: "Add a session", symbol: .terminal, tint: TileTint.graphite,
                                             done: !deps.projectSessions(projectId).isEmpty) { deps.openLauncher(projectId: projectId) },
-                        ProjectWelcome.Step(title: copied ? "Copied. Paste it to your agent" : "Bring an agent in", symbol: "sparkles",
+                        ProjectWelcome.Step(title: copied ? "Copied. Paste it to your agent" : "Bring an agent in", symbol: .agents,
                                             tint: TileTint.orange, done: copied, action: copyInvite),
                     ])
                 }

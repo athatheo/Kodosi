@@ -117,7 +117,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "text"
+            iconName: "align"
             tint: "#607fcc"
             title: qsTr("Title")
 
@@ -153,7 +153,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "document"
+            iconName: "text-format"
             tint: "#607fcc"
             title: qsTr("Font")
 
@@ -225,7 +225,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "agent"
+            iconName: "ibeam"
             tint: "#d9a441"
             title: qsTr("Blink the cursor")
 

@@ -1,3 +1,4 @@
+import KodosiDesign
 import SwiftUI
 import UIKit
 
@@ -57,12 +58,12 @@ enum TerminalKey: String, Identifiable {
         }
     }
 
-    var symbol: String? {
+    var symbol: KodosiIcon? {
         switch self {
-        case .left: "arrow.left"
-        case .up: "arrow.up"
-        case .down: "arrow.down"
-        case .right: "arrow.right"
+        case .left: .arrowLeft
+        case .up: .arrowUp
+        case .down: .arrowDown
+        case .right: .arrowRight
         default: nil
         }
     }

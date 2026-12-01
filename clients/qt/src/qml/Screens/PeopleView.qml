@@ -320,7 +320,7 @@ Item {
                                             Accessible.id: objectName
                                             objectName: "panel.people.block." + friend.modelData.userId
                                             text: qsTr("Block…")
-                                            iconName: "hand"
+                                            iconName: "block"
                                             destructive: true
                                             onTriggered: blockPerson.ask(friend.modelData.handle, friend.fullName)
                                         }

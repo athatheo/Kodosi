@@ -96,13 +96,13 @@ public struct KodosiStepper: View {
 
     public var body: some View {
         HStack(spacing: 2) {
-            IconButton(title: "Decrease", bundle: .module, symbol: "minus", identifier: "stepper.decrease", size: 26) {
+            IconButton(title: "Decrease", bundle: .module, symbol: .remove, identifier: "stepper.decrease", size: 26) {
                 value = max(range.lowerBound, value - step)
             }.disabled(value <= range.lowerBound)
             Text(value.formatted()).appTextStyle(.subhead).monospacedDigit()
                 .foregroundStyle(theme.colors.ink)
                 .frame(minWidth: 52)
-            IconButton(title: "Increase", bundle: .module, symbol: "plus", identifier: "stepper.increase", size: 26) {
+            IconButton(title: "Increase", bundle: .module, symbol: .add, identifier: "stepper.increase", size: 26) {
                 value = min(range.upperBound, value + step)
             }.disabled(value >= range.upperBound)
         }
@@ -118,12 +118,12 @@ public struct MenuRow: View {
     @Environment(\.theme) private var theme
     @State private var hovered = false
     public let title: String
-    public var symbol: String?
+    public var symbol: KodosiIcon?
     public var detail: String?
     public var selected = false
     public var destructive = false
 
-    public init(title: String, symbol: String? = nil, detail: String? = nil, selected: Bool = false, destructive: Bool = false) {
+    public init(title: String, symbol: KodosiIcon? = nil, detail: String? = nil, selected: Bool = false, destructive: Bool = false) {
         self.title = title
         self.symbol = symbol
         self.detail = detail
@@ -134,7 +134,7 @@ public struct MenuRow: View {
     public var body: some View {
         HStack(spacing: 10) {
             if let symbol {
-                Image(systemName: symbol).font(scaled: 12, weight: .semibold)
+                Image(icon: symbol).font(scaled: 12, weight: .semibold)
                     .foregroundStyle(destructive ? theme.colors.danger : theme.colors.inkMuted).frame(width: 18)
             }
             Text(title).appTextStyle(.body).foregroundStyle(destructive ? theme.colors.danger : theme.colors.ink).lineLimit(1)
@@ -143,7 +143,7 @@ public struct MenuRow: View {
                 Text(detail).appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint).lineLimit(1)
             }
             if selected {
-                Image(systemName: "checkmark").font(scaled: 11, weight: .bold).foregroundStyle(theme.colors.accentStrong)
+                Image(icon: .check).font(scaled: 11, weight: .bold).foregroundStyle(theme.colors.accentStrong)
                     .transition(AnyTransition.pop)
             }
         }
@@ -217,7 +217,7 @@ public struct MenuPicker<Value: Hashable>: View {
     private var face: some View {
         HStack(spacing: 8) {
             Text(label(selection)).lineLimit(1)
-            Image(systemName: "chevron.up.chevron.down").font(scaled: 9, weight: .bold).foregroundStyle(theme.colors.inkFaint)
+            Image(icon: .chevrons).font(scaled: 9, weight: .bold).foregroundStyle(theme.colors.inkFaint)
         }
     }
 }

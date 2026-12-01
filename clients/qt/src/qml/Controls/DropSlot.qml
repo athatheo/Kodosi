@@ -54,7 +54,6 @@ Item {
                 width: 18
                 height: 18
                 name: "chevron-down"
-                strokeWidth: 2.6
                 color: KodosiTheme.accentInk
             }
         }

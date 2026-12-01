@@ -43,9 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppLanguage
 import com.kodosi.mobile.AppModel
+import com.kodosi.mobile.BarLayout
 import com.kodosi.mobile.BuildConfig
 import com.kodosi.mobile.Place
 import com.kodosi.mobile.R
+import com.kodosi.mobile.RestPlaces
 import com.kodosi.mobile.account.AppLock
 import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.account.DeviceCode
@@ -83,11 +85,14 @@ import com.kodosi.mobile.ui.raised
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     model: AppModel,
     back: (() -> Unit)?,
     // A narrow window opens My notes from its bar, and has the setting of that bar here.
     narrow: Boolean,
+    rest: List<Place>,
+    count: (Place) -> Int,
+    open: (Place) -> Unit,
     notes: () -> Unit,
     friends: () -> Unit,
     licenses: () -> Unit,
@@ -162,6 +167,9 @@ fun SettingsScreen(
                         size = ButtonSize.SMALL
                     )
                 }
+            }
+            if (rest.isNotEmpty()) {
+                item { RestPlaces(rest, count, open) }
             }
             item {
                 ListGroup {
@@ -419,14 +427,9 @@ fun SettingsScreen(
             }
             if (narrow) {
                 item {
-                    ListGroup {
-                        MenuPicker(
-                            stringResource(R.string.next_to_sessions),
-                            stringResource(Place.companion(preferences.barCompanion).title),
-                            Place.companions.map { it.kind to stringResource(it.title) },
-                            leading = { IconTile(AppSymbol.DOCK, TileTint.graphite) }
-                        ) { kind ->
-                            model.preferences.update { it.copy(barCompanion = kind) }
+                    ListGroup(title = stringResource(R.string.next_to_sessions)) {
+                        BarKeys(BarLayout.of(preferences.barLayout)) { next ->
+                            model.preferences.update { it.copy(barLayout = next.saved) }
                         }
                     }
                 }

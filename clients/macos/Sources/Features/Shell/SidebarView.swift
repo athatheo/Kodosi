@@ -39,10 +39,10 @@ struct SidebarView: View {
                 VStack(spacing: 0) {
                     HStack(spacing: 2) {
                         Color.clear.frame(maxWidth: .infinity).titleBarGap()
-                        IconButton(title: "Go to…", symbol: "magnifyingglass", identifier: "sidebar.palette") {
+                        IconButton(title: "Go to…", symbol: .search, identifier: "sidebar.palette") {
                             workbench.showsPalette = true
                         }
-                        IconButton(title: "Hide sidebar", symbol: "sidebar.left", identifier: "sidebar.toggle") {
+                        IconButton(title: "Hide sidebar", symbol: .sidebar, identifier: "sidebar.toggle") {
                             workbench.sidebarCollapsed.toggle()
                         }
                     }
@@ -153,7 +153,7 @@ struct SidebarView: View {
                     FoldMarks(items: deps.projects.entries, unread: unread, sign: waitingSign) { ProjectSigil(key: $0.id, size: 13) }
                 }
             } accessory: {
-                IconButton(title: "New project", symbol: "plus", identifier: "projects.create", size: 22) {
+                IconButton(title: "New project", symbol: .add, identifier: "projects.create", size: 22) {
                     if deps.account.isReady {
                         deps.workbench.showsNewProject = true
                     } else {
@@ -172,7 +172,7 @@ struct SidebarView: View {
                 if !deps.account.isReady {
                     Button { deps.beginSignIn() } label: {
                         HStack(spacing: 9) {
-                            Image(systemName: "person.2.wave.2").font(scaled: 12, weight: .semibold).frame(width: 22)
+                            Image(icon: .invitations).font(scaled: 12, weight: .semibold).frame(width: 22)
                             Text(deps.account.userId == nil
                                 ? String(localized: "Sign in to work together") : String(localized: "Trust this Mac to work together"))
                                 .appTextStyle(.footnote)
@@ -292,7 +292,7 @@ struct SidebarView: View {
     private var footer: some View {
         VStack(spacing: 2) {
             if deps.updater.waiting {
-                SidebarNavRow(title: "Restart to Update", symbol: "arrow.down.circle", identifier: "sidebar.update",
+                SidebarNavRow(title: "Restart to Update", symbol: .download, identifier: "sidebar.update",
                               badge: 0, selected: false, pill: pill,
                               tint: deps.updater.critical ? theme.colors.caution : theme.colors.accentStrong)
                 {
@@ -365,7 +365,7 @@ struct NewSessionButton: View {
     var body: some View {
         Button { deps.openLauncher() } label: {
             HStack(spacing: 7) {
-                Image(systemName: "plus").font(scaled: 12, weight: .bold)
+                Image(icon: .add).font(scaled: 12, weight: .bold)
                 Text("New")
                 Spacer(minLength: 0)
                 Text(verbatim: deps.settings.shortcuts.keys(for: .newTerminal).first?.label ?? "")
@@ -393,8 +393,8 @@ struct StageLayoutSwitch: View {
 
     var body: some View {
         SegmentedPill(selection: layout, options: [
-            SegmentOption(value: .single, title: String(localized: "Single view"), symbol: "square"),
-            SegmentOption(value: .grid, title: String(localized: "Grid view"), symbol: "square.grid.2x2"),
+            SegmentOption(value: .single, title: String(localized: "Single view"), symbol: .single),
+            SegmentOption(value: .grid, title: String(localized: "Grid view"), symbol: .grid),
         ], symbolic: true, radius: Radius.md, segmentPadding: 10, identifier: "sidebar.layout")
     }
 }
@@ -408,7 +408,7 @@ struct AccountCapsule: View {
             let approving = deps.account.userId != nil
             Button { deps.beginSignIn() } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: approving ? "checkmark.shield" : "person.fill")
+                    Image(icon: approving ? .shieldCheck : .person.fill)
                         .font(.system(size: 9, weight: .bold))
                         .frame(width: 20, height: 20)
                         .overlay {

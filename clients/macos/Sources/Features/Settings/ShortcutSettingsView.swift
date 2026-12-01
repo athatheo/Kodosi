@@ -64,7 +64,7 @@ struct ShortcutSettingsView: View {
                 } remove: {}
             } else {
                 Button { startRecording(Recording(action: action, old: nil)) } label: {
-                    Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).frame(width: 26, height: 26)
+                    Image(icon: .add).font(.system(size: 11, weight: .semibold)).frame(width: 26, height: 26)
                 }
                 .buttonStyle(.kodosi(.ghost, size: .small))
                 .tip("Add a key")
@@ -131,7 +131,7 @@ private struct KeyCap: View {
         .overlay(alignment: .topTrailing) {
             if hovered, !recording {
                 Button(action: remove) {
-                    Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
+                    Image(icon: .close).font(.system(size: 7, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
                         .frame(width: 14, height: 14)
                         .background { BezelBackground(shape: Circle(), fill: theme.buttonFace(), bezel: .quiet) }
                 }

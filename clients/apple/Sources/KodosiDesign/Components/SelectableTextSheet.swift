@@ -26,7 +26,7 @@
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        IconButton(title: "Done", bundle: .module, symbol: "xmark", identifier: "text.select.done", size: 32) {
+                        IconButton(title: "Done", bundle: .module, symbol: .close, identifier: "text.select.done", size: 32) {
                             dismiss()
                         }
                     }

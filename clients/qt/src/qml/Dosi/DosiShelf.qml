@@ -232,8 +232,7 @@ Item {
                     anchors.centerIn: parent
                     width: 12
                     height: 12
-                    name: "plus"
-                    strokeWidth: 2.6
+                    name: "add"
                     color: plus.hovered ? KodosiTheme.accentStrong : KodosiTheme.inkFaint
                 }
             }
@@ -343,10 +342,9 @@ Item {
                 }
                 KIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: KodosiTheme.scaled(8)
-                    height: KodosiTheme.scaled(8)
+                    width: KodosiTheme.scaled(10)
+                    height: KodosiTheme.scaled(10)
                     name: "chevron-down"
-                    strokeWidth: 2.6
                     color: moreButton.ink
                     rotation: moreButton.open ? 180 : 0
 

@@ -380,11 +380,11 @@ private struct ChatHelpers: View {
         VStack(alignment: .leading, spacing: 4) {
             Button { open.toggle() } label: {
                 HStack(spacing: 7) {
-                    Image(systemName: "person.2").font(mac: 10, ios: .caption, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
+                    Image(icon: .friends).font(mac: 10, ios: .caption, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
                         .accessibilityHidden(true)
                     Text("\(helpers.count) helpers work", bundle: .module).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.up").font(mac: 8, ios: .caption2, weight: .bold)
+                    Image(icon: .chevronUp).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.colors.inkFaint)
                         .accessibilityHidden(true)
                 }
@@ -539,7 +539,7 @@ private struct ChatFactKeys<ModelKey: View>: View {
     }
 
     private var background: some View {
-        Label { Text(verbatim: "\(facts.background)") } icon: { Image(systemName: "arrow.triangle.2.circlepath") }
+        Label { Text(verbatim: "\(facts.background)") } icon: { Image(icon: .sync) }
             .labelStyle(.titleAndIcon)
             .appTextStyle(.footnote).fontWeight(.medium)
             .foregroundStyle(theme.colors.inkMuted)
@@ -557,7 +557,7 @@ struct ChatModeLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: Self.symbol(mode)).font(mac: 11, ios: .footnote, weight: .semibold)
+            Image(icon: Self.symbol(mode)).font(mac: 11, ios: .footnote, weight: .semibold)
             if named {
                 Text(verbatim: ChatWords.mode(mode))
             }
@@ -567,14 +567,14 @@ struct ChatModeLabel: View {
         .accessibilityLabel(Text(verbatim: ChatWords.mode(mode)))
     }
 
-    static func symbol(_ mode: ChatMode) -> String {
+    static func symbol(_ mode: ChatMode) -> KodosiIcon {
         switch mode {
         case .ask: AgentPermissions.ask.symbol
         case .auto: AgentPermissions.auto.symbol
         case .unrestricted: AgentPermissions.unrestricted.symbol
-        case .edits: "pencil"
+        case .edits: .edit
         case .plan: ChatWords.symbol(.plan)
-        case .rules: "checklist"
+        case .rules: .tasks
         }
     }
 }
@@ -700,7 +700,7 @@ public struct ChatModelFace: View {
                 ChatModeLabel(mode: mode, named: form == .whole)
             }
             if opens {
-                Image(systemName: "chevron.down").font(scaled: 8, weight: .bold)
+                Image(icon: .chevronDown).font(scaled: 8, weight: .bold)
                     .foregroundStyle(open ? theme.colors.accentStrong : theme.colors.inkFaint)
                     .rotationEffect(.degrees(open ? 180 : 0))
                     .accessibilityHidden(true)

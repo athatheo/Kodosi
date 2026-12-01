@@ -45,7 +45,7 @@ public struct RecoveryKeySheet: View {
     private var content: some View {
         VStack(spacing: 24) {
             VStack(spacing: 12) {
-                IconTile(symbol: "key.fill", tint: TileTint.amber, size: 60)
+                IconTile(symbol: .key.fill, tint: TileTint.amber, size: 60)
                     .arrive()
                 Text("Your recovery key", bundle: .module)
                     .appTextStyle(.title)
@@ -64,7 +64,7 @@ public struct RecoveryKeySheet: View {
                 Button(action: copy) {
                     Label(
                         copied ? String(localized: "Copied", bundle: .module) : String(localized: "Copy", bundle: .module),
-                        systemImage: copied ? "checkmark" : "doc.on.doc",
+                        icon: copied ? .check : .copy,
                     )
                     .contentTransition(.symbolEffect(.replace))
                     .frame(maxWidth: .infinity)
@@ -106,7 +106,7 @@ public struct RecoveryKeySheet: View {
         .accessibilityIdentifier("recoveryKey.text")
         .contextMenu {
             Button(action: copy) {
-                Label { Text("Copy", bundle: .module) } icon: { Image(systemName: "doc.on.doc") }
+                Label { Text("Copy", bundle: .module) } icon: { Image(icon: .copy) }
             }
         }
     }

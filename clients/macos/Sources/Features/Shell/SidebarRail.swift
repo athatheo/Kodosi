@@ -12,11 +12,11 @@ struct SidebarRail: View {
     var body: some View {
         VStack(spacing: 10) {
             Color.clear.frame(height: Metrics.titleBarHeight - 10).titleBarGap()
-            IconButton(title: "Show sidebar", symbol: "sidebar.left", identifier: "sidebar.toggle") {
+            IconButton(title: "Show sidebar", symbol: .sidebar, identifier: "sidebar.toggle") {
                 deps.workbench.sidebarCollapsed.toggle()
             }
             Button { deps.openLauncher() } label: {
-                Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(theme.colors.onAccent)
+                Image(icon: .add).font(.system(size: 14, weight: .bold)).foregroundStyle(theme.colors.onAccent)
                     .frame(width: 34, height: 34)
                     .background { BezelBackground(shape: RoundedRectangle(cornerRadius: Radius.md, style: .continuous), fill: theme.colors.accent) }
             }
@@ -108,7 +108,7 @@ private struct RailAccount: View {
         if let prompt = deps.signInPrompt {
             let approving = deps.account.userId != nil
             Button { deps.beginSignIn() } label: {
-                Image(systemName: approving ? "checkmark.shield" : "person.fill")
+                Image(icon: approving ? .shieldCheck : .person.fill)
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(theme.colors.inkMuted)
                     .frame(width: 26, height: 26)

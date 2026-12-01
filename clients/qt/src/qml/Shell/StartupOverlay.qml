@@ -84,7 +84,6 @@ KPopover {
                     height: 28
                     name: "warning"
                     objectName: "startup.failure.icon"
-                    strokeWidth: 1.9
                     visible: root.failed
                     width: 28
                 }

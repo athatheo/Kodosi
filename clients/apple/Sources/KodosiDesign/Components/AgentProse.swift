@@ -214,11 +214,11 @@ private struct ProseMark: View {
         case let .number(number):
             Text(verbatim: "\(number).").appTextStyle(.body).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
         case .done:
-            Image(systemName: "checkmark.square.fill").font(mac: 12, ios: .subheadline, weight: .medium)
+            Image(icon: .checked.fill).font(mac: 12, ios: .subheadline, weight: .medium)
                 .foregroundStyle(theme.colors.inkMuted)
                 .accessibilityLabel(Text("Completed", bundle: .module))
         case .todo:
-            Image(systemName: "square").font(mac: 12, ios: .subheadline, weight: .medium)
+            Image(icon: .checkbox).font(mac: 12, ios: .subheadline, weight: .medium)
                 .foregroundStyle(theme.colors.inkFaint)
                 .accessibilityLabel(Text("Not completed", bundle: .module))
         case nil:

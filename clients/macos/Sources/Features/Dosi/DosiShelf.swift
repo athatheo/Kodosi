@@ -287,7 +287,7 @@ private struct DosiAddMark: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "plus").font(.system(size: 11, weight: .bold))
+            Image(icon: .add).font(.system(size: 11, weight: .bold))
                 .foregroundStyle(hovered ? theme.colors.accentStrong : theme.colors.inkFaint)
                 .frame(width: 26, height: 26)
                 .background {

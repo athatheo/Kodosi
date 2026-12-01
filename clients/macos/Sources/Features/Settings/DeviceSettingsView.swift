@@ -22,7 +22,7 @@ struct DeviceSettingsView: View {
                         PersonAvatar(name: deps.account.selfName, size: 52, isSelf: true)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(deps.account.selfName).appTextStyle(.title).foregroundStyle(theme.colors.ink)
-                            Label("Encrypted end to end", systemImage: "lock.fill").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                            Label("Encrypted end to end", icon: .lock.fill).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         }
                         Spacer()
                         Button("Sign out…") { signingOut = true }.accessibilityIdentifier("settings.account.signOut")
@@ -53,11 +53,11 @@ struct DeviceSettingsView: View {
                         ForEach(deps.account.orderedDevices) { device in
                             ListRow(device.title,
                                     subtitle: subtitle(device),
-                                    symbol: device.recoveryKey ? "key.fill" : DeviceGlyph.symbol(for: device.label),
+                                    symbol: device.recoveryKey ? .key.fill : DeviceGlyph.symbol(for: device.label),
                                     tint: device.deviceId == deps.account.selfDeviceId ? TileTint.orange : TileTint.graphite)
                             {
                                 if deps.account.canRemove(device) {
-                                    IconButton(title: "Remove…", symbol: "minus.circle", identifier: "settings.devices.remove.\(device.deviceId)",
+                                    IconButton(title: "Remove…", symbol: .minusCircle, identifier: "settings.devices.remove.\(device.deviceId)",
                                                destructive: true)
                                     {
                                         revoke = device
@@ -83,7 +83,7 @@ struct DeviceSettingsView: View {
                             .transition(AnyTransition.rise)
                         }
                         HStack(spacing: 8) {
-                            Image(systemName: "qrcode").font(scaled: 13, weight: .semibold)
+                            Image(icon: .qr).font(scaled: 13, weight: .semibold)
                                 .foregroundStyle(theme.colors.inkFaint)
                             Text("A new phone scans a code").appTextStyle(.callout).foregroundStyle(theme.colors.ink)
                             Spacer()
@@ -94,7 +94,7 @@ struct DeviceSettingsView: View {
                         .padding(.leading, 16).padding(.trailing, 6).frame(height: 46)
                         .raisedCapsule()
                         HStack(spacing: 8) {
-                            Image(systemName: "laptopcomputer.and.arrow.down").font(scaled: 13, weight: .semibold)
+                            Image(icon: .install).font(scaled: 13, weight: .semibold)
                                 .foregroundStyle(theme.colors.inkFaint)
                             TextField(
                                 "Code shown on the other device",

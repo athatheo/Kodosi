@@ -25,7 +25,7 @@ struct InviteCodeSheet: View {
                         .arrive(delay: 0.04)
                     if let invite = people.ownInvite {
                         ShareLink(item: invite, preview: SharePreview(Text("My Kodosi invite"))) {
-                            Label("Share my invite", systemImage: "square.and.arrow.up")
+                            Label("Share my invite", icon: .share)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.kodosi(.secondary, size: .large))
@@ -44,7 +44,7 @@ struct InviteCodeSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    IconButton(title: "Close", symbol: "xmark", identifier: "people.invite.close", size: 32) { dismiss() }
+                    IconButton(title: "Close", symbol: .close, identifier: "people.invite.close", size: 32) { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }

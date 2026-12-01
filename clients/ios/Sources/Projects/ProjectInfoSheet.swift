@@ -40,7 +40,7 @@ struct ProjectInfoSheet: View {
                             .appTextStyle(.title)
                             .foregroundStyle(theme.colors.ink)
                             .multilineTextAlignment(.center)
-                        Label("Encrypted end to end", systemImage: "lock.fill")
+                        Label("Encrypted end to end", icon: .lock.fill)
                             .appTextStyle(.caption)
                             .foregroundStyle(theme.colors.inkMuted)
                     }
@@ -63,20 +63,20 @@ struct ProjectInfoSheet: View {
                     ListGroup {
                         if owner {
                             Button { renaming = true } label: {
-                                ListRow(String(localized: "Rename"), symbol: "pencil", tint: TileTint.graphite)
+                                ListRow(String(localized: "Rename"), symbol: .edit, tint: TileTint.graphite)
                             }
                             .buttonStyle(ListRowButtonStyle())
                             .accessibilityIdentifier("projects.rename")
                         }
                         Button { confirmingClear = true } label: {
-                            ListRow(String(localized: "Clear chat…"), symbol: "eraser", tint: TileTint.graphite)
+                            ListRow(String(localized: "Clear chat…"), symbol: .erase, tint: TileTint.graphite)
                         }
                         .buttonStyle(ListRowButtonStyle())
                         .disabled(projects.snapshots[projectId]?.messages.isEmpty ?? true)
                         .accessibilityIdentifier("projects.clear")
                         Button { confirmingEnd = true } label: {
                             ListRow(owner ? String(localized: "Delete project…") : String(localized: "Leave project…"),
-                                    symbol: owner ? "trash.fill" : "rectangle.portrait.and.arrow.right", tint: TileTint.red,
+                                    symbol: owner ? .trash.fill : .leave, tint: TileTint.red,
                                     titleColor: theme.colors.danger)
                         }
                         .buttonStyle(ListRowButtonStyle())
@@ -93,7 +93,7 @@ struct ProjectInfoSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    IconButton(title: "Done", symbol: "xmark", identifier: "projects.info.done", size: 32) { dismiss() }
+                    IconButton(title: "Done", symbol: .close, identifier: "projects.info.done", size: 32) { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -163,7 +163,7 @@ struct ProjectInfoSheet: View {
             Button {
                 invite(friend)
             } label: {
-                Label(sent ? "Invited" : "Invite", systemImage: sent ? "checkmark" : "paperplane")
+                Label(sent ? "Invited" : "Invite", icon: sent ? .check : .personAdd)
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.kodosi(sent ? .ghost : .tinted, size: .small))

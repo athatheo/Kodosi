@@ -51,16 +51,16 @@ Mac is on your clipboard too, and pasting there brings your clipboard along.
 While the iPhone or iPad runs hot, the shared browser and the screen show a softer picture, and a
 sharp one again once it cools down.
 
-### Three keys on a narrow screen
-A narrow bar has room for three keys without crowding: Sessions, one place that you choose, and
-More. Dosi stands beside Sessions at first, and a setting puts Projects, My notes or My machines
-there instead. The page of More lists the places with no key, with Settings after them. A wide iPad
-screen shows each place as a tab and has no More.
+### The bar of a narrow screen
+A narrow bar shows icons without names. Sessions always has the first key. A setting chooses up to
+three places after it, in your order (My notes, Dosi and Projects at first), and whether More or
+Settings has the last key. The page of the last key lists the places with no key. A wide iPad screen
+shows each place as a tab with its name and has no More.
 
 ### My notes
-On a narrow screen, My notes is a place of the bar when you choose it there, and else a sheet that
-opens from More. On a wide iPad screen it opens from Settings as a page over the dimmed app, where
-an Apple Pencil draws wherever the page is empty.
+On a narrow screen, My notes is a place of the bar when it has a key there, and else a sheet that
+opens from the page of the bar's last key. On a wide iPad screen it opens from Settings as a page
+over the dimmed app, where an Apple Pencil draws wherever the page is empty.
 
 ### Remote Dosi
 Dosi runs on your computers. You pick which of your computers to message, and that machine's Dosi

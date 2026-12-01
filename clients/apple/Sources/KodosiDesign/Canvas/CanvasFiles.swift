@@ -45,7 +45,7 @@ public struct CanvasFilesBar<Actions: View>: View {
                 withAnimation(theme.motion.snappy) { store.showShelf(!shelf, in: session.id) }
             } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "rectangle.stack").font(scaled: 11, weight: .semibold)
+                    Image(icon: .stack).font(scaled: 11, weight: .semibold)
                     Text(files.count, format: .number).monospacedDigit()
                 }
                 .appTextStyle(.footnote).fontWeight(.medium)
@@ -137,7 +137,7 @@ struct RemoveKey: View {
 
     var body: some View {
         Button(action: action) {
-            let face = Image(systemName: "xmark").font(.system(size: size * 0.5, weight: .bold))
+            let face = Image(icon: .close).font(.system(size: size * 0.5, weight: .bold))
                 .foregroundStyle(hovered ? theme.colors.ink : theme.colors.inkMuted)
                 .frame(width: size, height: size)
                 .background(theme.colors.ink.opacity(hovered ? 0.14 : 0.08), in: Circle())

@@ -39,7 +39,6 @@ Rectangle {
             Layout.preferredHeight: KodosiTheme.scaled(10)
             name: root.iconName
             color: root.ink
-            strokeWidth: 2.2
         }
         Text {
             text: root.text

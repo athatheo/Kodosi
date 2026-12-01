@@ -34,7 +34,7 @@ struct DosiComposer: View {
                     DosiComputerMenu(computer: computer)
                         .transition(.opacity)
                 } else {
-                    Label("Open Kodosi on one of your computers to talk with Dosi.", systemImage: "laptopcomputer")
+                    Label("Open Kodosi on one of your computers to talk with Dosi.", icon: .laptop)
                         .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .padding(.horizontal, 12).padding(.vertical, 9)
                         .raised(Radius.md, fill: theme.colors.raised)
@@ -110,7 +110,7 @@ private struct DosiComputerMenu: View {
                     Label {
                         name(choice, away: away)
                     } icon: {
-                        Image(systemName: away ? "wifi.slash" : DeviceGlyph.symbol(for: choice.name))
+                        Image(icon: away ? .offline : DeviceGlyph.symbol(for: choice.name))
                     }
                     .tag(choice.device)
                 }
@@ -122,9 +122,9 @@ private struct DosiComputerMenu: View {
                 DeviceGlyph(label: computer.name).imageScale(.small)
                 Text(verbatim: computer.name).lineLimit(1)
                 if away {
-                    Image(systemName: "wifi.slash").imageScale(.small).foregroundStyle(theme.colors.inkFaint)
+                    Image(icon: .offline).imageScale(.small).foregroundStyle(theme.colors.inkFaint)
                 }
-                Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(theme.colors.inkFaint)
+                Image(icon: .chevrons).imageScale(.small).foregroundStyle(theme.colors.inkFaint)
             }
             .appTextStyle(.footnote).fontWeight(.medium)
             .foregroundStyle(theme.colors.ink)

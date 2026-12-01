@@ -18,6 +18,5 @@ Well {
         height: 20
         name: root.iconName
         color: root.look.inkMuted
-        strokeWidth: 1.7
     }
 }

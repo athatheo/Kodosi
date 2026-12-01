@@ -10,11 +10,11 @@ public extension AgentPermissions {
         }
     }
 
-    var symbol: String {
+    var symbol: KodosiIcon {
         switch self {
-        case .ask: "hand.raised"
-        case .auto: "wand.and.stars"
-        case .unrestricted: "bolt.shield"
+        case .ask: .ask
+        case .auto: .wand
+        case .unrestricted: .unrestricted
         }
     }
 
@@ -41,11 +41,11 @@ public extension AgentOutput {
         }
     }
 
-    var symbol: String {
+    var symbol: KodosiIcon {
         switch self {
-        case .quiet: "line.3.horizontal.decrease"
-        case .standard: "line.3.horizontal"
-        case .detailed: "text.alignleft"
+        case .quiet: .filter
+        case .standard: .lines
+        case .detailed: .align
         }
     }
 

@@ -1,30 +1,22 @@
 import KodosiDesign
 import SwiftUI
 
-/// The page of a narrow bar's last key: what the bar has no key for, and Settings after it.
+/// The page of More, the last key of a narrow bar: what the bar has no key for, and Settings after it.
 struct MoreHome: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    let rest: [BarCompanion]
-    let calls: (MainTab) -> Int
-    let open: (MainTab) -> Void
-    let notes: () -> Void
+    @Environment(\.openRoute) private var openRoute
 
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
+                RestPlaces()
                 ListGroup {
-                    ForEach(rest, id: \.self) { item in
-                        if let place = item.place {
-                            row(place)
-                        } else {
-                            row(item.title, identifier: "more.notes", action: notes, mark: {
-                                IconTile(symbol: item.symbol, tint: TileTint.amber, size: 28)
-                            })
-                        }
-                    }
-                }
-                ListGroup {
-                    row(.settings)
+                    PlaceRow(title: MainTab.settings.title, count: model.calls(.settings), identifier: "more.settings", open: {
+                        openRoute(MainTab.settings)
+                    }, mark: {
+                        IconTile(symbol: MainTab.settings.symbol, tint: TileTint.graphite, size: 28)
+                    })
                 }
             }
             .settingsPage()
@@ -32,28 +24,53 @@ struct MoreHome: View {
         .background(theme.colors.surface)
         .tabPage("More")
     }
+}
 
-    private func row(_ place: MainTab) -> some View {
-        row(place.title, identifier: "more.\(place)", count: calls(place), action: { open(place) }, mark: {
-            switch place {
-            case .dosi: DosiFace(mood: .resting, size: 28, still: true)
-            case .projects: IconTile(symbol: place.symbol, tint: TileTint.blue, size: 28)
-            case .machines: IconTile(symbol: place.symbol, tint: TileTint.teal, size: 28)
-            case .terminals, .settings: IconTile(symbol: place.symbol, tint: TileTint.graphite, size: 28)
+/// The places with no key in a narrow bar, as the rows that open them on the page of the bar's last key.
+struct RestPlaces: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openRoute) private var openRoute
+    @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
+
+    var body: some View {
+        if !layout.rest.isEmpty {
+            ListGroup {
+                ForEach(layout.rest, id: \.self) { item in
+                    PlaceRow(title: item.title, count: item.place.map(model.calls) ?? 0, identifier: "more.\(item.rawValue)", open: {
+                        if let place = item.place {
+                            openRoute(place)
+                        } else {
+                            model.notes.raise(.fill)
+                        }
+                    }, mark: {
+                        switch item {
+                        case .dosi: DosiFace(mood: .resting, size: 28, still: true)
+                        case .projects: IconTile(symbol: item.symbol, tint: TileTint.blue, size: 28)
+                        case .machines: IconTile(symbol: item.symbol, tint: TileTint.teal, size: 28)
+                        case .notes: IconTile(symbol: item.symbol, tint: TileTint.amber, size: 28)
+                        }
+                    })
+                }
             }
-        })
+        }
     }
+}
 
-    private func row(
-        _ title: String, identifier: String, count: Int = 0, action: @escaping () -> Void, @ContentBuilder mark: @escaping () -> some View,
-    ) -> some View {
-        Button(action: action) {
-            ListRow(title: title, leading: mark) {
+private struct PlaceRow<Mark: View>: View {
+    let title: String
+    let count: Int
+    let identifier: String
+    let open: () -> Void
+    @ContentBuilder let mark: () -> Mark
+
+    var body: some View {
+        Button(action: open) {
+            ListRow(title: title, leading: mark, trailing: {
                 if count > 0 {
                     CountBadge(count: count)
                 }
                 Disclosure()
-            }
+            })
         }
         .buttonStyle(ListRowButtonStyle())
         .accessibilityIdentifier(identifier)
