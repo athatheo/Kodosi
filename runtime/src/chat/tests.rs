@@ -993,13 +993,7 @@ fn codex_shows_its_first_turn_from_the_moment_its_server_lets_the_chat_follow() 
     assert_eq!(facts.effort.as_deref(), Some("low"));
     assert_eq!(facts.mode, Some(ChatMode::Ask));
     assert_eq!(facts.folder.as_deref(), Some("/home/sam/shop"));
-    assert_eq!(
-        facts.context,
-        Some(ChatContext {
-            tokens: 17172,
-            window: 760_000
-        })
-    );
+    assert_eq!(facts.context, Some(ChatContext::of(17172, 760_000)));
     assert_eq!(
         facts
             .limits
@@ -1324,6 +1318,22 @@ fn always_allows_the_commands_of_copilot_for_the_session_and_the_next_one_asks_n
 }
 
 #[test]
+fn the_context_of_a_conversation_nears_its_end_from_65_percent_and_reaches_it_past_85() {
+    use crate::agents::UsageLevel;
+
+    let level = |tokens| {
+        let context = ChatContext::of(tokens, 1000);
+        (context.used, context.level)
+    };
+    assert_eq!(level(649), (65, UsageLevel::Normal));
+    assert_eq!(level(650), (65, UsageLevel::Near));
+    assert_eq!(level(850), (85, UsageLevel::Near));
+    assert_eq!(level(851), (85, UsageLevel::Reached));
+    assert_eq!(level(4000), (100, UsageLevel::Reached));
+    assert_eq!(ChatContext::of(10, 0).level, UsageLevel::Normal);
+}
+
+#[test]
 fn copilot_shows_its_effort_mode_context_and_plan_from_its_link_and_follows_their_changes() {
     let mut play = Play::new(Box::new(Copilot::default()));
     play.take(&json!({
@@ -1351,13 +1361,7 @@ fn copilot_shows_its_effort_mode_context_and_plan_from_its_link_and_follows_thei
         ),
         "the history's older changes leave the facts of the hello"
     );
-    assert_eq!(
-        facts.context,
-        Some(ChatContext {
-            tokens: 52_000,
-            window: 100_000
-        })
-    );
+    assert_eq!(facts.context, Some(ChatContext::of(52_000, 100_000)));
     assert_eq!(
         facts
             .limits
@@ -1381,13 +1385,7 @@ fn copilot_shows_its_effort_mode_context_and_plan_from_its_link_and_follows_thei
         (Some("gpt-4.1"), None),
         "a model without an effort shows none"
     );
-    assert_eq!(
-        facts.context,
-        Some(ChatContext {
-            tokens: 61_000,
-            window: 128_000
-        })
-    );
+    assert_eq!(facts.context, Some(ChatContext::of(61_000, 128_000)));
 
     let modes = [
         ("session.mode_changed", json!({"newMode": "plan"})),

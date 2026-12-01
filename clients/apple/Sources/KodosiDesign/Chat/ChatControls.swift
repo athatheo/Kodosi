@@ -96,7 +96,7 @@ struct ChatUsage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let context = facts.context {
-                let percent = Int((context.used * 100).rounded())
+                let percent = context.used
                 line {
                     UsageRing(used: percent, level: context.level, lineWidth: 2.5).frame(width: 20, height: 20)
                 } title: {

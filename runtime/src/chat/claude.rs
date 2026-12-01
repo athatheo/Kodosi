@@ -1629,13 +1629,13 @@ fn refusal(words: &str) -> Value {
 fn measure(chat: &mut Chat, usage: &Value) {
     chat.change_facts(|facts| {
         if let Some(window) = usage.pointer("/context/window").and_then(Value::as_u64) {
-            facts.context = Some(ChatContext {
-                tokens: usage
+            facts.context = Some(ChatContext::of(
+                usage
                     .pointer("/context/tokens")
                     .and_then(Value::as_u64)
                     .unwrap_or_default(),
                 window,
-            });
+            ));
         }
         let limits = usage.get("limits").or_else(|| usage.get("rateLimits"));
         if let Some(limits) =

@@ -24,7 +24,6 @@
 #include <QSet>
 
 #include <algorithm>
-#include <cmath>
 #include <numeric>
 
 namespace kodosi {
@@ -1016,12 +1015,8 @@ QVariantMap SessionChat::shapedFacts() const
         { QStringLiteral("modeIcon"), ChatWords::modeIcon(mode) } });
     const auto context = facts.value(QStringLiteral("context")).toObject();
     if (!context.isEmpty()) {
-        const auto window = context.value(QStringLiteral("window")).toDouble();
-        const auto used = window <= 0 ? 0 : std::min(1.0, context.value(QStringLiteral("tokens")).toDouble() / window);
-        shaped.insert({ { QStringLiteral("context"), static_cast<int>(std::lround(used * 100)) },
-            { QStringLiteral("contextLevel"), used > 0.85 ? QStringLiteral("reached") : used >= 0.65 ? QStringLiteral("near") : QStringLiteral("normal") } });
-    }
-    if (!context.isEmpty()) {
+        shaped.insert({ { QStringLiteral("context"), context.value(QStringLiteral("used")).toInt() },
+            { QStringLiteral("contextLevel"), context.value(QStringLiteral("level")).toString() } });
         const QLocale locale;
         shaped.insert(QStringLiteral("tokens"), tr("%1 of %2 tokens")
                 .arg(locale.toString(static_cast<qint64>(context.value(QStringLiteral("tokens")).toDouble())),

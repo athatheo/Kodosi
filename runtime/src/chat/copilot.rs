@@ -1114,10 +1114,10 @@ fn permissions(mode: &str) -> Option<ChatMode> {
 }
 
 fn context(usage: &Value) -> Option<ChatContext> {
-    Some(ChatContext {
-        tokens: usage.get("currentTokens")?.as_u64()?,
-        window: usage.get("tokenLimit")?.as_u64()?,
-    })
+    Some(ChatContext::of(
+        usage.get("currentTokens")?.as_u64()?,
+        usage.get("tokenLimit")?.as_u64()?,
+    ))
 }
 
 fn described(data: &Value, places: &Places) -> ChatTool {

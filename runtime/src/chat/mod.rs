@@ -686,6 +686,36 @@ const fn is_zero(count: &u32) -> bool {
 pub struct ChatContext {
     pub tokens: u64,
     pub window: u64,
+    /// The share of the window that the tokens fill, in percent.
+    pub used: u8,
+    pub level: crate::agents::UsageLevel,
+}
+
+#[cfg(feature = "host")]
+impl ChatContext {
+    /// A conversation nears the end of its window from 65% and reaches it past 85%, where agents
+    /// start to compact it.
+    pub(super) fn of(tokens: u64, window: u64) -> Self {
+        use crate::agents::UsageLevel;
+
+        let filled = u128::from(tokens.min(window)) * 100;
+        let whole = u128::from(window);
+        let level = if whole > 0 && filled > whole * 85 {
+            UsageLevel::Reached
+        } else if whole > 0 && filled >= whole * 65 {
+            UsageLevel::Near
+        } else {
+            UsageLevel::Normal
+        };
+        Self {
+            tokens,
+            window,
+            used: (filled + whole / 2)
+                .checked_div(whole)
+                .map_or(0, |used| u8::try_from(used).unwrap_or(u8::MAX)),
+            level,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
