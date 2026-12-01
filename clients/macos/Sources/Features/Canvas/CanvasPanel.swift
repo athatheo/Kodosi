@@ -179,7 +179,8 @@ struct CanvasPanel: View {
                 .transaction(value: shelf) { $0.animation = nil }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .top) { progress(current) }
-                .dropDestination(for: URL.self) { files, _ in
+                .dropDestination(for: URL.self) { urls, _ in
+                    let files = urls.filter(\.isFileURL)
                     guard !files.isEmpty else { return false }
                     deps.add(files, to: session)
                     place.show(session, .files)

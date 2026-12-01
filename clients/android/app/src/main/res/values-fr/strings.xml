@@ -323,6 +323,7 @@
     <string name="file_too_large">Kodosi envoie des fichiers jusqu\'à %1$d Mo.</string>
     <string name="file_unavailable">Ce fichier n\'est pas disponible.</string>
     <string name="file_unreadable">Kodosi ne peut pas lire ce fichier.</string>
+    <string name="paste_too_many_files">Kodosi envoie jusqu’à %1$d fichiers à la fois à une session d’un autre ordinateur.</string>
     <string name="uploading">Envoi du fichier</string>
     <string name="loading">Chargement</string>
     <string name="reading_usage">Lecture de l\'utilisation du forfait</string>

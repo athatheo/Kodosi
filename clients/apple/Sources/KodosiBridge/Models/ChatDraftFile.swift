@@ -17,10 +17,10 @@ public struct ChatDraftFile: Identifiable, Equatable, Sendable {
         left.id == right.id
     }
 
-    /// The file at `url`, or `nil` when this device cannot read it.
+    /// The file at `url`, or the file that it links to, or `nil` when this device cannot read it.
     @concurrent
     static func read(_ url: URL, copied: Bool) async -> ChatDraftFile? {
-        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isReadableKey, .fileSizeKey])
+        let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .isReadableKey, .fileSizeKey])
         guard values?.isRegularFile == true, values?.isReadable == true, let bytes = values?.fileSize else { return nil }
         return ChatDraftFile(url: url, bytes: bytes, copied: copied)
     }

@@ -84,6 +84,7 @@ import com.kodosi.mobile.R
 import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.account.ComputerPower
 import com.kodosi.mobile.chat.SessionChatView
+import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
@@ -454,9 +455,12 @@ private suspend fun pasteFiles(model: AppModel, context: Context, session: Runti
         }
         return
     }
+    if (items.size > SentFiles.MOST_PASTED) {
+        throw RuntimeFailure(context.getString(R.string.paste_too_many_files, SentFiles.MOST_PASTED))
+    }
     val files = mutableListOf<File>()
     try {
-        for (item in items.take(SentFiles.MOST_PASTED)) files += SentFiles.copy(context, item)
+        for (item in items) files += SentFiles.copy(context, item)
         model.sessions.act("session.files", session, fields("paths" to files.map(File::getAbsolutePath)))
     } finally {
         files.forEach { SentFiles.discard(it) }

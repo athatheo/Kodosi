@@ -106,6 +106,7 @@
 "Kodosi pastes PNG, JPEG, GIF and WebP pictures.": "Kodosi で貼り付けられる画像は PNG、JPEG、GIF、WebP です。",
 "Kodosi runs only the server of Antigravity CLI this way: kodosi acp -- agy acp.": "この方法で Kodosi が実行するのは Antigravity CLI のサーバーだけです: kodosi acp -- agy acp",
 "Kodosi sends files up to {megabytes} MB.": "Kodosi で送れるファイルは {megabytes} MB までです。",
+"Kodosi sends up to {most} files at a time to a session of another computer.": "Kodosi が別のコンピュータのセッションに一度に送れるファイルは {most} 個までです。",
 "Kodosi still sends earlier files to this session. Send this in a moment.": "Kodosi はこのセッションに前のファイルをまだ送っています。少ししてから送ってください。",
 "Kodosi stopped waiting for the confirmation.": "確定の待機がタイムアウトしました。",
 "Kodosi stopped.": "Kodosi は停止しました。",

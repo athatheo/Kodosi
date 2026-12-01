@@ -364,6 +364,9 @@ class AppModel(
             "power" -> account.receivePower(event)
 
             "sessions", "session" -> {
+                if (event.type == "session.file" && event.string("state") == "failed") {
+                    notify(event.string("message") ?: words.didNotWork)
+                }
                 sessions.receive(event)
                 canvas.observe(sessions.state.value.sessions)
                 video.keep(sessions.state.value.sessions)

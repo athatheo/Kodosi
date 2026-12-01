@@ -383,22 +383,30 @@ public final class TerminalSessionManager {
     }
 
     #if os(macOS)
-        /// Sends the files of this computer that a person pastes or drops into the terminal, as many
-        /// as a paste takes: the runtime types their paths, or sends them to the session's computer.
+        /// Sends the files of this computer that a person pastes or drops into the terminal: the
+        /// runtime types their paths, or sends them to the session's computer.
         public func pasteFiles(_ files: [URL], sessionId: String) {
-            Task { await paste(files.prefix(Int(KODOSI_PASTE_MAX_FILES)).map(\.path), sessionId: sessionId) }
+            Task { await paste(files.map(\.path), sessionId: sessionId) }
         }
     #else
-        /// Sends what other apps give the terminal, as many as a paste takes: pictures as pasted
-        /// pictures, and copies of the other files, which keep their names.
+        /// Sends what other apps give the terminal, as many as a paste takes to the session's
+        /// computer: pictures as pasted pictures, and copies of the other files, which keep their
+        /// names.
         public func pasteFiles(_ files: [NSItemProvider], sessionId: String) {
-            let given = files.prefix(Int(KODOSI_PASTE_MAX_FILES))
+            let most = Int(KODOSI_PASTE_MAX_FILES)
+            guard files.count <= most else {
+                inputErrorsBySession[sessionId] = String(
+                    localized: "Kodosi sends up to \(most) files at a time to a session of another computer.",
+                    bundle: .module
+                )
+                return
+            }
             Task {
                 var pictures: [Data] = []
                 var copies: [URL] = []
                 defer { FileCopy.remove(copies) }
                 do {
-                    for item in given {
+                    for item in files {
                         if item.pictureType != nil {
                             try await pictures.append(FileCopy.picture(of: item))
                         } else if item.fileType != nil {

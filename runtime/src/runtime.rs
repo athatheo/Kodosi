@@ -1035,6 +1035,12 @@ impl TerminalTarget {
                             terminal.paste_picture(picture).await
                         }
                         crate::terminal::Paste::Files(paths) => {
+                            if paths.len() > crate::terminal::MOST_PASTED_FILES {
+                                return Err(Error::Refused(text!(
+                                    "Kodosi sends up to {most} files at a time to a session of another computer.",
+                                    most = crate::terminal::MOST_PASTED_FILES
+                                )));
+                            }
                             let mut files = Vec::with_capacity(paths.len());
                             for path in paths {
                                 files.push(crate::terminal::SentFile::read(path, true).await?);

@@ -157,6 +157,58 @@
         }
       }
     },
+    "Kodosi sends up to %lld files at a time to a session of another computer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi sendet höchstens %lld Dateien auf einmal an eine Session eines anderen Computers."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Kodosi στέλνει έως %lld αρχεία τη φορά σε μια συνεδρία άλλου υπολογιστή."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi envía hasta %lld archivos a la vez a una sesión de otro ordenador."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi envoie jusqu’à %lld fichiers à la fois à une session d’un autre ordinateur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi invia fino a %lld file alla volta a una sessione di un altro computer."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi が別のコンピュータのセッションに一度に送れるファイルは %lld 個までです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi는 다른 컴퓨터의 세션에 한 번에 파일을 %lld개까지 보낼 수 있어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodosi 每次最多向另一台电脑上的会话发送 %lld 个文件。"
+          }
+        }
+      }
+    },
     "Kodosi stopped before it sent your typing." : {
       "localizations" : {
         "de" : {

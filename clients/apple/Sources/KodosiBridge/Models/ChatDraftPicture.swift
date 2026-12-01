@@ -27,10 +27,12 @@ public struct ChatDraftPicture: Identifiable, Equatable, Sendable {
         return ChatDraftPicture(data: ready, thumbnail: AgentPicture.upright(shown, side: thumbnailPixels))
     }
 
-    /// The picture in the file at `file`, or `nil` when the file holds no picture that this device reads.
+    /// The picture in the file at `file`, or in the file that it links to, or `nil` when the file holds
+    /// no picture that this device reads.
     @concurrent
     static func ready(file: URL) async -> ChatDraftPicture? {
-        guard (try? file.resourceValues(forKeys: [.contentTypeKey]))?.contentType?.conforms(to: .image) == true else { return nil }
+        let type = (try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.contentTypeKey]))?.contentType
+        guard type?.conforms(to: .image) == true else { return nil }
         return await ready(try? Data(contentsOf: file))
     }
 }

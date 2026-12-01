@@ -11,8 +11,10 @@ use super::picture::{Picture, message_picture, unreadable_picture};
 use crate::{Error, Result, hex::hex, text::Text};
 
 pub const MOST_FILE_BYTES: usize = 32 * 1024 * 1024;
-/// The files that one paste into a terminal takes.
+/// The files that one paste sends to a session of another computer.
 pub const MOST_PASTED_FILES: usize = 8;
+/// The paths that one paste types into a session of this computer.
+pub const MOST_PASTED_PATHS: usize = 1024;
 /// The files of one chat message, pictures among them, and their bytes together.
 pub const MOST_MESSAGE_FILES: usize = 8;
 pub const MOST_MESSAGE_BYTES: usize = 32 * 1024 * 1024;

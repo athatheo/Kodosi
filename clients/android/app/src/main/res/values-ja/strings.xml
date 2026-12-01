@@ -323,6 +323,7 @@
     <string name="file_too_large">Kodosi で送れるファイルは %1$d MB までです。</string>
     <string name="file_unavailable">このファイルは利用できません。</string>
     <string name="file_unreadable">Kodosi はこのファイルを読み込めません。</string>
+    <string name="paste_too_many_files">Kodosi が別のコンピュータのセッションに一度に送れるファイルは %1$d 個までです。</string>
     <string name="uploading">ファイルを送信中</string>
     <string name="loading">読み込み中</string>
     <string name="reading_usage">プランの使用量を読み込み中</string>

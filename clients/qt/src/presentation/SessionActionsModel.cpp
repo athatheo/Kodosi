@@ -427,7 +427,7 @@ bool SessionActionsModel::pasteFiles(const QString& id, const QStringList& paths
 {
     return !paths.isEmpty()
         && command(QStringLiteral("session.files"), id,
-            { { QStringLiteral("paths"), QJsonArray::fromStringList(paths.mid(0, KODOSI_PASTE_MAX_FILES)) } });
+            { { QStringLiteral("paths"), QJsonArray::fromStringList(paths) } });
 }
 
 bool SessionActionsModel::share(

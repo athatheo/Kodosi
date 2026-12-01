@@ -45,6 +45,16 @@ public enum FileCopy {
         }
     }
 
+    /// Removes the copies that an earlier run of the app left, such as those of a draft whose session
+    /// closed. Runs before the app makes a copy of its own.
+    public static func removeLeft() {
+        let temporary = FileManager.default.temporaryDirectory
+        let folders = (try? FileManager.default.contentsOfDirectory(at: temporary, includingPropertiesForKeys: nil)) ?? []
+        for folder in folders where folder.lastPathComponent.hasPrefix(folderName) {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
     /// Removes copies with their folders. Anything that is no copy stays, as it may be a person's file.
     public static func remove(_ copies: [URL]) {
         let temporary = FileManager.default.temporaryDirectory.standardizedFileURL.path
@@ -55,8 +65,10 @@ public enum FileCopy {
         }
     }
 
+    /// Copies the file at `file`, or the file that it links to, under the name of `file`.
     private static func copy(_ file: URL) throws -> URL {
-        let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        let source = file.resolvingSymlinksInPath()
+        let values = try? source.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard values?.isRegularFile == true, let bytes = values?.fileSize else { throw unreadable }
         guard bytes <= Int(KODOSI_FILE_MAX_BYTES) else {
             throw RuntimeError.operation(String(localized: "Kodosi sends files up to \(Int(KODOSI_FILE_MAX_BYTES) >> 20) MB.", bundle: .module))
@@ -65,7 +77,7 @@ public enum FileCopy {
         let copy = folder.appending(path: file.lastPathComponent)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: file, to: copy)
+            try FileManager.default.copyItem(at: source, to: copy)
             return copy
         } catch {
             try? FileManager.default.removeItem(at: folder)

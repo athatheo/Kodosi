@@ -420,8 +420,9 @@ pub enum Command {
         path: String,
     },
     /// Pastes files of this computer into the session's terminal, as a person does: their paths
-    /// when the session runs on this computer, and else the paths of the files that its computer
-    /// keeps once they arrived, each as it is. A paste takes up to `MOST_PASTED_FILES` files.
+    /// when the session runs on this computer, up to `MOST_PASTED_PATHS`, and else the paths of
+    /// the files that its computer keeps once they arrived, each as it is, up to
+    /// `MOST_PASTED_FILES`.
     #[serde(rename = "session.files")]
     Files {
         #[serde(rename = "requestId")]
@@ -3400,14 +3401,14 @@ impl Command {
             }
             Self::Files { paths, .. }
                 if paths.is_empty()
-                    || paths.len() > crate::terminal::MOST_PASTED_FILES
+                    || paths.len() > crate::terminal::MOST_PASTED_PATHS
                     || paths
                         .iter()
                         .any(|path| !std::path::Path::new(path).is_absolute()) =>
             {
                 return Err(Error::Invalid(format!(
                     "A paste takes 1 to {} files, each named by its absolute path.",
-                    crate::terminal::MOST_PASTED_FILES
+                    crate::terminal::MOST_PASTED_PATHS
                 )));
             }
             Self::Message { text, .. }
