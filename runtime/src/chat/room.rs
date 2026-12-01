@@ -22,15 +22,15 @@ use super::{
 use crate::{
     canvas::{PART_BYTES, PIPE_QUEUE, PipeEnds},
     terminal::{
-        ChatAgent, Picture, message_pictures, picture_part as picture_part_of, save_pictures,
-        unreadable_picture,
+        ChatAgent, Picture, message_pictures, picture_part, save_pictures, unreadable_picture,
     },
     text::Text,
 };
 
 const JOBS: usize = 256;
-/// The parts of pictures that one viewer waits for at once, well within its queue of frames.
-const MOST_PICTURES_AT_ONCE: usize = 4;
+/// The parts of pictures that one viewer waits for at once: more than a device asks for, so that
+/// its other requests never wait behind its pictures, and well within its queue of frames.
+const MOST_PICTURES_AT_ONCE: usize = 8;
 /// Disconnect timeout: an active link immediately re-issues long-poll requests (which return
 /// within `link::HOLD`), so 45 seconds of silence means the link is gone.
 const SILENCE: Duration = Duration::from_secs(45);
@@ -658,8 +658,8 @@ impl Room {
                     };
                     let (folder, replies) = (pictures.clone(), replies.clone());
                     tokio::spawn(async move {
-                        let part = picture_part(folder, name, small, offset).await;
-                        drop(replies.send(encoded(&part)).await);
+                        let frame = picture_frame(folder, name, small, offset).await;
+                        drop(replies.send(encoded(&frame)).await);
                         drop(showing);
                     });
                     continue;
@@ -732,7 +732,7 @@ fn encoded(frame: &ChatFrame) -> Vec<u8> {
 
 /// The part of the picture `name` from `offset` that a viewer asked for, from the session's
 /// `folder`; a part of no bytes in all when the chat no longer keeps it.
-async fn picture_part(
+async fn picture_frame(
     folder: Option<PathBuf>,
     name: String,
     small: bool,
@@ -742,7 +742,7 @@ async fn picture_part(
     let asked = name.clone();
     let part = match folder {
         Some(folder) => tokio::task::spawn_blocking(move || {
-            picture_part_of(&folder, &asked, side, offset, PART_BYTES)
+            picture_part(&folder, &asked, side, offset, PART_BYTES)
         })
         .await
         .ok()

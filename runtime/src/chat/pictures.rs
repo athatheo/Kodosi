@@ -74,7 +74,14 @@ pub(super) fn keep_file(file: &Path, folder: &Path) -> ChatPicture {
     )
 }
 
+/// Keeps the picture in `bytes`; a picture whose bytes break a parser shows as one without bytes,
+/// and the event that carries it still reaches the chat.
 fn keep(bytes: Bytes, folder: &Path) -> ChatPicture {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kept(bytes, folder)))
+        .unwrap_or_default()
+}
+
+fn kept(bytes: Bytes, folder: &Path) -> ChatPicture {
     let Ok(picture) = Picture::reported(bytes) else {
         return ChatPicture::default();
     };

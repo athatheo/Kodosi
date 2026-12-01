@@ -25,7 +25,8 @@ const FOLDER: &str = "chat-pictures";
 /// The bytes of the pictures that this device keeps for its chats, before it lets go of those that
 /// it showed least lately.
 const MOST_KEPT_BYTES: u64 = 256 * 1024 * 1024;
-/// The pictures that come at once; others wait for their turn.
+/// The pictures that come at once, fewer than a chat serves one viewer at once; others wait for
+/// their turn.
 const MOST_COMING: usize = 6;
 /// How long a picture may wait for its next part before it fails.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -226,6 +227,9 @@ impl Runtime {
     /// Fails the pictures whose pipe broke or that waited too long for their next part, and asks
     /// for those whose turn came.
     pub(super) fn expire_pictures(&mut self) {
+        if self.coming.pictures.is_empty() {
+            return;
+        }
         let now = Instant::now();
         let lost = self
             .coming
