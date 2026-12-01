@@ -1467,18 +1467,19 @@ impl<'a, T: Transport> Stream<'a, T> {
                     .and_then(|size| FILE_MEMORY.try_acquire_many(size).ok());
                 match memory {
                     Some(memory) => {
-                        let receiving = Receiving {
+                        self.file = Some(Receiving {
                             bytes: Vec::with_capacity(
                                 usize::try_from(offer.size).unwrap_or_default(),
                             ),
                             offer,
                             asked: tokio::time::Instant::now(),
                             _memory: memory,
-                        };
-                        if receiving.offer.size == 0 {
+                        });
+                        if size == 0
+                            && let Some(receiving) = self.file.take()
+                        {
                             return self.arrived(receiving).await;
                         }
-                        self.file = Some(receiving);
                         arrival(FileStep::Receiving, None, None)
                     }
                     None => arrival(

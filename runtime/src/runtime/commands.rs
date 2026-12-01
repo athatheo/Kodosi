@@ -916,18 +916,18 @@ impl Runtime {
     }
 
     fn paste(&mut self, command: &Command) -> Result<()> {
-        let (session_id, expected_runtime_incarnation_id) = match command {
-            Command::Picture {
-                session_id,
-                expected_runtime_incarnation_id,
-                ..
-            }
-            | Command::Files {
-                session_id,
-                expected_runtime_incarnation_id,
-                ..
-            } => (session_id, expected_runtime_incarnation_id),
-            _ => return Err(Error::Invalid("expected a paste".to_owned())),
+        let (Command::Picture {
+            session_id,
+            expected_runtime_incarnation_id,
+            ..
+        }
+        | Command::Files {
+            session_id,
+            expected_runtime_incarnation_id,
+            ..
+        }) = command
+        else {
+            return Err(Error::Invalid("expected a paste".to_owned()));
         };
         let id = parse_id(session_id)?;
         self.check_incarnation(id, parse_id(expected_runtime_incarnation_id)?)?;

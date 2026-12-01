@@ -154,6 +154,19 @@ impl Picture {
     }
 }
 
+impl SentFile {
+    /// The file as it leaves this computer for a terminal or an agent of another: a picture
+    /// without its metadata, as a picture that a person pastes, under the file's own name.
+    pub(crate) fn bare(self) -> Result<Self> {
+        if PictureFormat::of(&self.bytes).is_none() {
+            return Ok(self);
+        }
+        let picture = Picture::bare(self.bytes, unreadable_picture)
+            .map_err(|_| Error::Text(super::files::unreadable(&self.name)))?;
+        Self::new(picture.bytes, self.name)
+    }
+}
+
 /// Pictures with what cameras and apps keep beside their pixels, such as where a photo was taken.
 #[cfg(test)]
 pub(crate) mod fixtures {

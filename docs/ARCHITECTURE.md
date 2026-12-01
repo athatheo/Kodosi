@@ -241,37 +241,40 @@ CLI take it into the running turn and read it before their next step. Claude Cod
 prompt into its own queue while it works, which its terminal shows, and gives the queued prompts to
 the model when the turn ends, while a prompt typed in its terminal joins the turn at the next step.
 
-The pictures and other files of a message come with it from the app, and a picture or a file
-pasted into a terminal reaches the session's computer the same way. Only the apps have the codecs
-of the pictures that people take, such as HEIC, so each app makes a picture ready for an agent by
-one rule of the runtime, which it reads through the runtime's library: a picture in a format and a
-size that every agent reads, and that its EXIF does not turn, goes as it is, and any other is
-encoded again, upright, as small as the agents' vision reads it and within the bytes that the
-runtime keeps for one. The app reads and encodes pictures off its main thread and hands the runtime
-their files. The runtime takes the metadata out of every picture, such as where a photo was taken,
-before it leaves the computer, and keeps only the EXIF orientation of a picture that reaches it on
-its side without an app. Any other file goes as it is, under its own name. The chat answers each
+The pictures and other files of a message come with it from the app, and a picture or a file pasted
+into a terminal reaches the session's computer the same way. Only the apps have the codecs of the
+pictures that people take, such as HEIC, so each app makes a picture ready for an agent by one rule
+of the runtime, which it reads through the runtime's library: a picture in a format and a size that
+every agent reads, and that its EXIF does not turn, goes as it is, and any other is encoded again,
+upright, as small as the agents' vision reads it and within the bytes that the runtime keeps for
+one. The app reads and encodes pictures off its main thread and hands the runtime their files. The
+runtime takes the metadata out of every picture, such as where a photo was taken, before it leaves
+the computer for an agent or a terminal of another, also out of a picture that goes as a file, and
+keeps only the EXIF orientation of a picture that reaches it on its side without an app. Any other
+file goes as it is, under its own name, as does a file for the canvas. The chat answers each
 message: the app clears a message from its composer only once the chat took it, and otherwise says
-why. The runtime waits for the answer as long as the files take to upload. The app keeps one id
-with a draft while it sends the draft again unchanged, and the chat remembers the ids of the
-messages that it took, so that a message that may have arrived and is sent again reaches the agent
-once. Codex and Copilot CLI get the pictures as their own picture input. Claude Code takes only text
-from a plugin, so the message names each picture in a line from Kodosi, and Claude Code reads the
-picture with its Read tool. Every agent gets each other file as a line from Kodosi that names its
-path, and reads it with its own tools.
+why. The runtime waits for the answer as long as the files take to upload. The app keeps one id with
+a draft while it sends the draft again unchanged, and the chat remembers the ids of the messages
+that it took, so that a message that may have arrived and is sent again reaches the agent once.
+Codex and Copilot CLI get the pictures as their own picture input. Claude Code takes only text from
+a plugin, so the message names each picture in a line from Kodosi, and Claude Code reads the picture
+with its Read tool. Every agent gets each other file as a line from Kodosi that names its path, and
+reads it with its own tools.
 
-A file dropped or pasted onto a terminal of the same computer goes in as its path, quoted for the
-shell when it needs quotes. For a session of another computer, the runtime sends the file over the
+A file dropped or pasted onto a terminal of the same computer goes in as its path, escaped for the
+shell. For a session of another computer, the runtime sends the file over the
 session's encrypted channel instead, one file at a time at the measured speed of the link, and the
 host pastes the path of its copy; `kodosi session file <session> <file>...` does the same for
 agents and scripts. A file that a person adds to the canvas of a session of another computer goes
 the same way, so one transport carries every file that goes to another computer.
 
 The session's computer keeps the pictures and files of pastes and messages in a private folder of
-the session, where each keeps its name and a file of the same name with other bytes gets a number.
-Agents keep only the path of a file in their conversation and read it again when they need it, also
-after they compacted the conversation or resumed it, so the session keeps the folder until it
-closes, also across restarts of the host after which it comes back under another id.
+the session in the host's data folder, where each keeps its name and a file of the same name with
+other bytes gets a number. Agents keep only the path of a file in their conversation and read it
+again when they need it, also after they compacted the conversation or resumed it, so the session
+keeps the folder until it closes, also across restarts of the host or of the computer after which
+it comes back under another id. The runtime types each path as Ghostty types the path of a file
+dropped on it, so that agents take a picture's path as the picture.
 
 Each chat also lists the agents of the other sessions that its agent can reach, as its host's
 session list has them. A message that names one with `@` reaches the agent as the person wrote it,

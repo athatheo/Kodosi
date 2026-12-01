@@ -40,7 +40,7 @@ async fn shell_with(
         CanvasHandle::spawn(Uuid::now_v7(), &std::env::temp_dir(), services),
         SessionChat::alone(),
         watch::channel(TerminalLook::Dark).1,
-        directory.join("pictures"),
+        directory.join("files"),
         changes,
     )
     .await
@@ -1423,8 +1423,12 @@ exec /bin/cat",
         .expect("pasted files");
     wait_text(
         &mut subscription,
-        b"\x1b[200~'/work/A plan.md' /work/notes.txt\x1b[201~",
+        b"\x1b[200~/work/A\\ plan.md /work/notes.txt\x1b[201~",
     )
     .await;
     session.close().await.expect("close");
+    assert!(
+        path.exists(),
+        "the files outlive the terminal: a session that comes back after a restart of the host keeps them"
+    );
 }

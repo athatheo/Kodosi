@@ -1,7 +1,8 @@
 #[cfg(feature = "host")]
 use std::collections::HashSet;
 #[cfg(feature = "host")]
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     pin::Pin,
@@ -978,7 +979,7 @@ impl TerminalTarget {
                         crate::terminal::Paste::Files(paths) => {
                             let mut files = Vec::with_capacity(paths.len());
                             for path in paths {
-                                files.push(crate::terminal::SentFile::read(path).await?);
+                                files.push(crate::terminal::SentFile::read(path, true).await?);
                             }
                             terminal.paste_files(files).await
                         }
@@ -997,7 +998,7 @@ impl TerminalTarget {
     ) -> Pin<Box<dyn Future<Output = std::result::Result<String, crate::text::Text>> + Send>> {
         let target = self.clone();
         Box::pin(async move {
-            let file = crate::terminal::SentFile::read(path)
+            let file = crate::terminal::SentFile::read(path, false)
                 .await
                 .map_err(|error| error.text())?;
             match target {

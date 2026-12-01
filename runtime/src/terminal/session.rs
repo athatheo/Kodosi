@@ -2449,8 +2449,6 @@ impl LocalActor {
         drop(self.emulator.shutdown().await);
         drop(self.pty);
         self.saving.abort_all();
-        let files = self.files.clone();
-        drop(tokio::task::spawn_blocking(move || std::fs::remove_dir_all(files)).await);
         self.completed.send_replace(Some(completion));
         drop(
             self.changes

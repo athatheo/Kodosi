@@ -1345,7 +1345,8 @@ async fn a_pasted_picture_leaves_without_where_it_was_taken_and_with_its_pixels(
 }
 
 #[tokio::test]
-async fn pasted_files_go_as_they_are_to_a_session_of_another_computer_one_after_the_other() {
+async fn pasted_files_go_to_a_session_of_another_computer_one_after_the_other_a_photo_without_where_it_was_taken()
+ {
     let (mut runtime, root) = registry_fixture();
     let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
     let (_view, mut requests, _updates) = open_view(&mut runtime, &remote).await;
@@ -1386,9 +1387,17 @@ async fn pasted_files_go_as_they_are_to_a_session_of_another_computer_one_after_
             }
         };
         assert_eq!(
-            (file.name.as_str(), &file.bytes[..], to, following),
-            (name, bytes, crate::network::FileUse::Paste, index > 0)
+            (file.name.as_str(), to, following),
+            (name, crate::network::FileUse::Paste, index > 0)
         );
+        if name == "photo.jpg" {
+            crate::terminal::picture_fixtures::assert_bare(
+                bytes,
+                &crate::terminal::Picture::new(file.bytes).expect("a picture"),
+            );
+        } else {
+            assert_eq!(&file.bytes[..], bytes);
+        }
         reply.send(Ok(None)).unwrap();
     }
 }

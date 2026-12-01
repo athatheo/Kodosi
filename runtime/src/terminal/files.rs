@@ -19,6 +19,7 @@ pub const MOST_MESSAGE_BYTES: usize = 32 * 1024 * 1024;
 /// The bytes of a name that most file systems take.
 const MOST_NAME_BYTES: usize = 255;
 /// Where more files of one name are kept, as `notes 2.txt` after `notes.txt`.
+#[cfg(feature = "host")]
 const MOST_NUMBER: u32 = 999;
 /// Characters that a name of a file cannot hold on at least one system that Kodosi runs on.
 const NOT_IN_NAMES: [char; 9] = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
@@ -46,7 +47,7 @@ pub(crate) fn too_many_files() -> Text {
     )
 }
 
-fn unreadable(name: &str) -> Text {
+pub(super) fn unreadable(name: &str) -> Text {
     text!("Kodosi cannot read {name}.", name = name)
 }
 
@@ -67,8 +68,10 @@ impl SentFile {
         })
     }
 
-    /// Reads a file of this computer as it is, under its own name.
-    pub(crate) async fn read(path: PathBuf) -> Result<Self> {
+    /// Reads a file of this computer under its own name: as it is when `bare` is false, and else
+    /// as it leaves the computer for a terminal or an agent of another, a picture without its
+    /// metadata such as where a photo was taken.
+    pub(crate) async fn read(path: PathBuf, bare: bool) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
             use std::io::Read as _;
             let name = name_of(&path);
@@ -85,7 +88,8 @@ impl SentFile {
                         .read_to_end(&mut bytes)
                 })
                 .map_err(|_| Error::Text(unreadable(&name)))?;
-            Self::new(Bytes::from(bytes), name)
+            let file = Self::new(Bytes::from(bytes), name)?;
+            if bare { file.bare() } else { Ok(file) }
         })
         .await
         .map_err(|error| Error::Other(format!("The file could not be read: {error}")))?
@@ -130,7 +134,7 @@ impl Attached {
                 .collect::<Result<_>>()?,
             files: files
                 .into_iter()
-                .map(|(name, bytes)| SentFile::new(bytes, name))
+                .map(|(name, bytes)| SentFile::new(bytes, name).and_then(SentFile::bare))
                 .collect::<Result<_>>()?,
         })
     }
@@ -177,10 +181,7 @@ pub(crate) fn is_file_name(name: &str) -> bool {
 /// The name that the file at `path` keeps on the session's computer: its own, with each character
 /// that a system does not take in a name as `_`.
 pub(crate) fn name_of(path: &Path) -> String {
-    let own = path
-        .file_name()
-        .map(|name| name.to_string_lossy())
-        .unwrap_or_default();
+    let own = path.file_name().unwrap_or_default().to_string_lossy();
     let mut name: String = own
         .chars()
         .map(|character| {
@@ -203,6 +204,7 @@ pub(crate) fn name_of(path: &Path) -> String {
 }
 
 /// `name`, or the name of its `number`th file, as `notes 2.txt`.
+#[cfg(feature = "host")]
 pub(crate) fn numbered(name: &str, number: u32) -> String {
     match name.rsplit_once('.') {
         _ if number == 1 => name.to_owned(),
@@ -211,18 +213,15 @@ pub(crate) fn numbered(name: &str, number: u32) -> String {
     }
 }
 
+#[cfg(feature = "host")]
 pub(crate) fn numbers() -> std::ops::RangeInclusive<u32> {
     1..=MOST_NUMBER
 }
 
-/// The folder of the files that people sent to the sessions of this computer. On Unix it is in the
-/// short IPC directory, whose paths rarely need quotes when a terminal gets them.
+/// The folder of the files that people sent to the sessions of this computer, which outlives
+/// restarts of the computer as the sessions do.
 #[cfg(feature = "host")]
 pub(crate) fn files_root(data_root: &Path) -> PathBuf {
-    #[cfg(unix)]
-    if let Ok(folder) = kodosi_os::ipc::private_dir(&crate::local_host::namespace(data_root)) {
-        return folder.join("files");
-    }
     data_root.join("files")
 }
 
@@ -263,30 +262,41 @@ fn holds(path: &Path, size: u64, sha256: &[u8; 32]) -> bool {
         && std::fs::read(path).is_ok_and(|bytes| digest(&SHA256, &bytes).as_ref() == sha256)
 }
 
-/// The words that a shell of this computer reads as each of `paths`, one after the other.
+/// The words that a shell of this computer reads as each of `paths`, one after the other, escaped
+/// as Ghostty escapes the path of a file that a person drops on it, which agents know.
 #[cfg(feature = "host")]
 pub(crate) fn paste_text<'a>(paths: impl IntoIterator<Item = &'a Path>) -> String {
     paths
         .into_iter()
-        .map(|path| quoted(&path.to_string_lossy()))
+        .map(|path| escaped(&path.to_string_lossy()))
         .collect::<Vec<_>>()
         .join(" ")
 }
 
 #[cfg(feature = "host")]
-fn quoted(path: &str) -> String {
-    let plain = |character: char| {
-        character.is_ascii_alphanumeric()
-            || "/._-+,@%=".contains(character)
-            || (cfg!(windows) && ":\\".contains(character))
-    };
-    if !path.is_empty() && path.chars().all(plain) {
-        path.to_owned()
-    } else if cfg!(windows) {
-        format!("\"{path}\"")
-    } else {
-        format!("'{}'", path.replace('\'', r"'\''"))
+fn escaped(path: &str) -> String {
+    if cfg!(windows) {
+        let quotes = path.contains(|character: char| {
+            character.is_whitespace() || "&()[]{}^=;!'+,`~".contains(character)
+        });
+        return if quotes {
+            format!("\"{path}\"")
+        } else {
+            path.to_owned()
+        };
     }
+    // A backslash before a line break joins the lines, so only quotes keep it.
+    if path.contains(char::is_control) {
+        return format!("'{}'", path.replace('\'', r"'\''"));
+    }
+    let mut escaped = String::with_capacity(path.len());
+    for character in path.chars() {
+        if "\\ ()[]{}<>\"'`!#$&;|*?".contains(character) {
+            escaped.push('\\');
+        }
+        escaped.push(character);
+    }
+    escaped
 }
 
 #[cfg(test)]
@@ -336,15 +346,22 @@ mod tests {
 
     #[cfg(all(feature = "host", unix))]
     #[test]
-    fn a_path_goes_to_a_shell_in_quotes_only_when_it_needs_them() {
+    fn a_path_goes_to_a_shell_as_ghostty_escapes_a_dropped_file() {
         let paths = [
-            Path::new("/tmp/kodosi-501-a/files/1/report.pdf"),
-            Path::new("/tmp/My Report.pdf"),
-            Path::new("/tmp/it's $HOME.txt"),
+            Path::new("/Users/me/Library/Application Support/kodosi/files/1/report.pdf"),
+            Path::new("/tmp/it's $HOME (1).txt"),
+            Path::new("/tmp/two\nlines.txt"),
+            Path::new("/tmp/plain-name_2.md"),
         ];
         assert_eq!(
             paste_text(paths),
-            r#"/tmp/kodosi-501-a/files/1/report.pdf '/tmp/My Report.pdf' '/tmp/it'\''s $HOME.txt'"#
+            [
+                r"/Users/me/Library/Application\ Support/kodosi/files/1/report.pdf",
+                r"/tmp/it\'s\ \$HOME\ \(1\).txt",
+                "'/tmp/two\nlines.txt'",
+                "/tmp/plain-name_2.md",
+            ]
+            .join(" ")
         );
     }
 }
