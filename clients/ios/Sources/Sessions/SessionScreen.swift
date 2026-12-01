@@ -427,18 +427,11 @@ private struct ChatModelMenu: View {
             Button { open = true } label: { face }
                 .buttonStyle(.factKey(open: open))
                 .loadsAgentModels(of: session)
-                .sheet(isPresented: $open) {
-                    NavigationStack {
-                        Form {
-                            AgentMenuSection(session: session, live: live)
-                        }
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { open = false }
-                            }
-                        }
+                .factSheet(Text("Model"), isPresented: $open, detents: [.medium, .large], identifier: "chat.model") {
+                    Form {
+                        AgentMenuSection(session: session, live: live)
                     }
-                    .presentationDetents([.medium, .large])
+                    .scrollContentBackground(.hidden)
                 }
                 .accessibilityLabel(Text("Model"))
                 .accessibilityValue(Text(verbatim: face.title))
