@@ -1175,7 +1175,7 @@
   "components": [
     {
       "id": "ghostty",
-      "identity": "ghostty:573c4a21e02311ae87844af26b6a7a179f82858e;patch_set:3f561dd8b2bd834a2664d2c865b655bd1692946869f32b2287fddaca4d9b706d;patch_application:071091f8f69213a88a95191984ba7577a12855bb4db064e3b12d0c87a4aa31d3",
+      "identity": "ghostty:860e1f4cc4dc6d08d8f96ae8eef86345c23dac0b;patch_set:3f561dd8b2bd834a2664d2c865b655bd1692946869f32b2287fddaca4d9b706d;patch_application:61a3a42d5886cf1a5b84899b1d5a26feb7aa9c7a0d627b32f7c17b3179d86d86",
       "name": "Ghostty",
       "notices": [
         "LICENSE-GHOSTTY"
@@ -1188,7 +1188,7 @@
         "pinned-source:pkg/wuffs/src/"
       ],
       "spdx": "MIT",
-      "version": "commit 573c4a21e02311ae87844af26b6a7a179f82858e"
+      "version": "commit 860e1f4cc4dc6d08d8f96ae8eef86345c23dac0b"
     },
     {
       "id": "freetype",
@@ -1613,7 +1613,7 @@
     },
     {
       "id": "freetype-gl-atlas",
-      "identity": "ghostty:573c4a21e02311ae87844af26b6a7a179f82858e:Atlas.zig:ae86d92e2af4b5ce7360855737833b80442d715dd0bdc1ad4c6a3eba6f8071e3;freetype-gl:85d7850744465ac1dcd00b202787d72a4a3a1f5d;rectangle-bin-pack:a40fcaf3871da57b0f6a080655b3387374840877",
+      "identity": "ghostty:860e1f4cc4dc6d08d8f96ae8eef86345c23dac0b:Atlas.zig:ae86d92e2af4b5ce7360855737833b80442d715dd0bdc1ad4c6a3eba6f8071e3;freetype-gl:85d7850744465ac1dcd00b202787d72a4a3a1f5d;rectangle-bin-pack:a40fcaf3871da57b0f6a080655b3387374840877",
       "name": "Ghostty texture atlas derived from freetype-gl with RectangleBinPack lineage",
       "notices": [
         "freetype-gl-BSD-2-Clause.txt",
@@ -1663,7 +1663,7 @@
       "version": "Unicode 6.0.0 / Kitty d63eeada73bacce2374c6b1f1523e0551dbbd5b6 / Ghostty d29073d999e88f8a35cd3c368f97f6a3bfa8a0fc"
     }
   ],
-  "ghosttyCommit": "573c4a21e02311ae87844af26b6a7a179f82858e",
+  "ghosttyCommit": "860e1f4cc4dc6d08d8f96ae8eef86345c23dac0b",
   "notices": {
     "RectangleBinPack-Public-Domain.txt": {
       "path": "ThirdPartyNotices/licenses/RectangleBinPack-Public-Domain.txt",
