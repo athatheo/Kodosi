@@ -118,12 +118,13 @@ struct MainTabView: View {
 
     @TabContentBuilder<BarKey>
     private func tab(_ key: BarKey) -> some TabContent<BarKey> {
+        let selected = key == self.key
         switch key {
         case let .place(place):
             Tab(value: key) {
                 stack(key, path(place)) { home(place) }
             } label: {
-                mark(place.title, narrow ? place.barKey : place.symbol)
+                mark(place.title, narrow ? place.barKey : selected ? place.symbol.fill : place.symbol)
             }
             .badge(model.calls(place) + (narrow && key == last ? restCalls : 0))
             .accessibilityLabel(Text(verbatim: place.title))
@@ -132,7 +133,7 @@ struct MainTabView: View {
             Tab(value: key) {
                 NotesPlace()
             } label: {
-                mark(BarPlace.notes.title, narrow ? BarPlace.notes.barKey : BarPlace.notes.symbol)
+                mark(BarPlace.notes.title, narrow ? BarPlace.notes.barKey : selected ? BarPlace.notes.symbol.fill : BarPlace.notes.symbol)
             }
             .accessibilityLabel(Text(verbatim: BarPlace.notes.title))
             .accessibilityIdentifier("tab.notes")
