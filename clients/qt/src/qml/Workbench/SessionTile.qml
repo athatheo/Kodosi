@@ -285,8 +285,8 @@ Item {
 
                     readonly property string host: root.projectEmbedded || root.session.kind === "remote" ? root.session.hostLabel || "" : ""
                     readonly property string place: root.projectEmbedded ? root.session.folderName || "" : root.session.placeName || ""
-                    readonly property string placeGlyph: root.projectEmbedded ? "folder" : root.session.placeKind === "container" ? "container"
-                        : root.session.placeKind === "vm" ? "cube" : "server"
+                    readonly property string placeGlyph: root.projectEmbedded ? "folder"
+                        : root.session.placeKind === "container" || root.session.placeKind === "vm" ? "repository" : "server"
 
                     Layout.maximumWidth: Math.max(80, root.width * 0.45)
                     visible: host.length > 0 || place.length > 0
@@ -303,7 +303,6 @@ Item {
                         Layout.preferredHeight: KodosiTheme.scaled(11)
                         visible: location.host.length > 0
                         name: "laptop"
-                        strokeWidth: 2.2
                         color: root.look.inkMuted
                     }
                     PlainLabel {
@@ -319,8 +318,7 @@ Item {
                         Layout.leftMargin: -2
                         Layout.rightMargin: -2
                         visible: location.host.length > 0 && location.place.length > 0
-                        name: "chevron-compact-right"
-                        strokeWidth: 2.2
+                        name: "chevron-right"
                         color: root.look.inkFaint
                     }
                     KIcon {
@@ -328,7 +326,6 @@ Item {
                         Layout.preferredHeight: KodosiTheme.scaled(11)
                         visible: location.place.length > 0
                         name: location.placeGlyph
-                        strokeWidth: 2.2
                         color: KodosiTheme.mix(root.look.ink, root.look.inkMuted, 0.35)
                     }
                     PlainLabel {
@@ -478,8 +475,7 @@ Item {
                                 anchors.centerIn: parent
                                 width: 14
                                 height: 14
-                                name: "sliders"
-                                strokeWidth: 1.9
+                                name: "menu"
                                 color: root.look.accentStrong
                             }
                         }
@@ -516,7 +512,7 @@ Item {
                     KIconButton {
                         Accessible.id: objectName
                         Accessible.name: qsTr("Minimize")
-                        glyph: "minus"
+                        glyph: "remove"
                         size: 26
                         terminalLook: root.look
                         visible: !root.canvasOpen
@@ -1046,7 +1042,7 @@ Item {
         KMenuItem {
             Accessible.id: objectName
             enabled: terminal.terminalReady
-            iconName: "document"
+            iconName: "doc"
             objectName: "panel.terminalTile.paste"
             text: qsTr("Paste")
 

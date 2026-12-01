@@ -104,12 +104,12 @@ terminaux sombres** dans **Réglages › Terminal**.
 ### Mes notes
 
 Une fois connecté, appuyez sur ⌘P ou choisissez **Mes notes** dans le menu à côté de votre compte
-pour ouvrir votre propre carnet par-dessus la fenêtre. Sur un téléphone, il se trouve dans **Plus**
-; pour le garder dans la barre à côté de **Sessions**, choisissez-le dans **Réglages › À côté de
-Sessions**. Sur un iPad ou une tablette Android, c'est la première ligne des **Réglages**. Vos
-notes n'appartiennent qu'à vous : elles sont chiffrées de bout en bout, restent synchronisées sur
-vos appareils, et aucune des personnes avec qui vous partagez une session ou un projet ne peut les
-voir.
+pour ouvrir votre propre carnet par-dessus la fenêtre. Sur un téléphone, il a sa propre icône dans
+la barre ; dans **Réglages › À côté de Sessions**, vous choisissez les emplacements qui y ont une
+icône, et leur ordre. Sur un iPad ou une tablette Android, c'est la première ligne des **Réglages**.
+Vos notes n'appartiennent qu'à vous : elles sont chiffrées de bout en bout, restent synchronisées
+sur vos appareils, et aucune des personnes avec qui vous partagez une session ou un projet ne peut
+les voir.
 
 - **Jours** contient une page par jour. Écrivez sur la première ligne à quoi sert la journée et vos
   tâches en dessous, et passez d'un jour à l'autre avec la rangée de la semaine, en bas. Les tâches
@@ -297,7 +297,10 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
     bureau sous X11, comme Xfce, y compris un bureau auquel vous accédez par RDP ou VNC. Sous KDE et
     sous X11, il suffit d'activer le partage ; GNOME demande une seule fois si Kodosi peut partager
     l'écran et retient votre réponse. Un serveur sans bureau n'a pas d'écran à partager, donc vos
-    autres appareils ne le proposent pas.
+    autres appareils ne le proposent pas. Si vous n'êtes connecté à aucun bureau sur un ordinateur
+    doté d'un bureau, Kodosi démarre votre bureau sur un écran virtuel quand vous ouvrez l'écran,
+    sans question sur cet ordinateur. L'écran virtuel s'arrête quand vous vous déconnectez de ce
+    bureau ou quand aucun appareil ne le regarde pendant quelques minutes.
   - Windows n'a besoin d'aucune autorisation. Kodosi ne peut pas contrôler les programmes exécutés
     en tant qu'administrateur, et l'écran apparaît comme verrouillé pendant que Windows demande
     l'approbation d'un administrateur. L'icône indiquant qui regarde peut se cacher derrière le ^ de
@@ -372,14 +375,14 @@ passe par le serveur relais.
 
 Un ordinateur ne se met pas en veille de lui-même pendant qu'un agent travaille dans l'une de ses
 sessions, et il peut de nouveau se mettre en veille quelques minutes après l'arrêt de ses agents.
-Un agent qui attend votre réponse ne le garde pas éveillé. Pour changer cela, choisissez **Mes
-machines** dans le menu à côté de votre compte, sélectionnez l'ordinateur et réglez **Rester
-éveillé** : **Pendant le travail des agents**, **Toujours** ou **Jamais**. Un clic droit sur un
-ordinateur dans la barre latérale propose **Réglages de la machine**, qui ouvre **Mes machines** sur
-cet ordinateur. Sur un téléphone, **Mes machines** se trouve dans **Plus** : touchez un ordinateur
-pour ouvrir sa page. **Toujours** ne garde un ordinateur éveillé que lorsqu'il est branché ; sur
-batterie, il reste éveillé pendant le travail des agents. Vous pouvez toujours mettre un ordinateur
-en veille vous-même.
+Un agent qui attend votre réponse ne le garde pas éveillé. Pour changer cela, choisissez
+**Mes machines** dans le menu à côté de votre compte, sélectionnez l'ordinateur et réglez
+**Rester éveillé** : **Pendant le travail des agents**, **Toujours** ou **Jamais**. Un clic droit
+sur un ordinateur dans la barre latérale propose **Réglages de la machine**, qui ouvre
+**Mes machines** sur cet ordinateur. Sur un téléphone, ouvrez **Mes machines** depuis **Plus** ou
+depuis son icône dans la barre, puis touchez un ordinateur pour ouvrir sa page. **Toujours** ne
+garde un ordinateur éveillé que lorsqu'il est branché ; sur batterie, il reste éveillé pendant le
+travail des agents. Vous pouvez toujours mettre un ordinateur en veille vous-même.
 
 Pour mettre en veille un autre de vos ordinateurs, cliquez sur **Mettre en veille…** sur celui-ci,
 dans **Mes machines** (sur un téléphone, sur sa page). Ses sessions sont en pause jusqu'à son

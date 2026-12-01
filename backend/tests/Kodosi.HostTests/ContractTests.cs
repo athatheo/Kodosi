@@ -74,11 +74,11 @@ public sealed partial class ContractTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public void TheTerminalProjectProofHasTheBytesOfTheSharedVector()
+    public void TheSessionProjectProofHasTheBytesOfTheSharedVector()
     {
         var vector = Contract("crypto-domains.json").GetProperty("deviceProofPreimageVectors").GetProperty("terminalProjectV2");
         Guid Id(string name) => Guid.Parse(vector.GetProperty(name).GetString()!);
-        var bytes = Proofs.TerminalProject(Id("ownerId"), Id("terminalId"), Id("incarnationId"), Id("projectId"),
+        var bytes = Proofs.SessionProject(Id("ownerId"), Id("terminalId"), Id("incarnationId"), Id("projectId"),
             vector.GetProperty("history").GetString()!, vector.GetProperty("sequence").GetInt64(), vector.GetProperty("deviceId").GetString()!);
         Assert.Equal(vector.GetProperty("preimageHex").GetString(), Convert.ToHexStringLower(bytes));
     }
@@ -97,11 +97,11 @@ public sealed partial class ContractTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public void TheTerminalCloseProofHasTheBytesOfTheSharedVector()
+    public void TheSessionCloseProofHasTheBytesOfTheSharedVector()
     {
         var vector = Contract("crypto-domains.json").GetProperty("deviceProofPreimageVectors").GetProperty("terminalCloseV1");
         Guid Id(string name) => Guid.Parse(vector.GetProperty(name).GetString()!);
-        var bytes = Proofs.TerminalClose(Id("ownerId"), Id("terminalId"), Id("incarnationId"), Id("userId"), vector.GetProperty("deviceId").GetString()!);
+        var bytes = Proofs.SessionClose(Id("ownerId"), Id("terminalId"), Id("incarnationId"), Id("userId"), vector.GetProperty("deviceId").GetString()!);
         Assert.Equal(vector.GetProperty("preimageHex").GetString(), Convert.ToHexStringLower(bytes));
     }
 

@@ -16,7 +16,7 @@ public struct ProjectEarlierKey: View {
             Label {
                 loading ? Text("Loading…", bundle: .module) : Text("Earlier messages", bundle: .module)
             } icon: {
-                Image(systemName: "arrow.up")
+                Image(icon: .arrowUp)
             }
         }
         .buttonStyle(.kodosi(.ghost, size: .small))
@@ -73,7 +73,7 @@ public struct ProjectLatestKey: View {
             Label {
                 unread > 0 ? Text("\(unread) new", bundle: .module) : Text("Latest", bundle: .module)
             } icon: {
-                Image(systemName: "arrow.down")
+                Image(icon: .arrowDown)
             }
         }
         .buttonStyle(.kodosi(unread > 0 ? .primary : .secondary, size: .small))

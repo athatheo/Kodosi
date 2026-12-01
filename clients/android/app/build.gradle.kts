@@ -215,6 +215,24 @@ abstract class CollectNotices @Inject constructor(private val files: FileSystemO
     }
 }
 
+/** Gives the build the fonts of clients/fonts under the names that Android resources take. */
+abstract class CollectFonts @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val letters: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun collect() {
+        files.sync {
+            into(output.dir("font"))
+            from(letters) { rename { "kodosi_nf_heavy.otf" } }
+        }
+    }
+}
+
 abstract class CollectJvmNotices @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
@@ -400,9 +418,15 @@ val collectNotices = tasks.register<CollectNotices>("collectNotices") {
     output = layout.buildDirectory.dir("generated/notices")
 }
 
+val collectFonts = tasks.register<CollectFonts>("collectFonts") {
+    letters = rootDir.resolve("../fonts/KodosiNF-Heavy.otf")
+    output = layout.buildDirectory.dir("generated/fonts")
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(collectNotices, CollectNotices::output)
+        variant.sources.res?.addGeneratedSourceDirectory(collectFonts, CollectFonts::output)
         val jvmNotices = tasks.register<CollectJvmNotices>(
             "collect${variant.name.replaceFirstChar(Char::titlecase)}JvmNotices"
         ) {

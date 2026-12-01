@@ -8,7 +8,7 @@ struct ChatSettingsKey: View {
 
     var body: some View {
         Button { open.toggle() } label: {
-            Image(systemName: "gearshape").font(mac: 11.5, ios: .footnote, weight: .semibold)
+            Image(icon: .settings).font(mac: 11.5, ios: .footnote, weight: .semibold)
         }
         .buttonStyle(.factKey(open: open))
         #if os(iOS)
@@ -163,7 +163,7 @@ private struct ChatSettingRow: View {
             Text(verbatim: setting.label).appTextStyle(.body).foregroundStyle(theme.colors.ink)
                 .multilineTextAlignment(.leading)
             if setting.locked {
-                Image(systemName: "lock.fill")
+                Image(icon: .lock.fill)
                     .font(scaled: 9, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
                     .accessibilityLabel(Text("Locked", bundle: .module))
             }
@@ -218,7 +218,7 @@ private struct ChatSettingRow: View {
         HStack(spacing: 8) {
             Text(verbatim: setting.value).lineLimit(1).truncationMode(.middle).frame(maxWidth: 170)
                 .fixedSize(horizontal: true, vertical: false)
-            Image(systemName: "chevron.up.chevron.down").font(scaled: 9, weight: .bold).foregroundStyle(theme.colors.inkFaint)
+            Image(icon: .chevrons).font(scaled: 9, weight: .bold).foregroundStyle(theme.colors.inkFaint)
                 .accessibilityHidden(true)
         }
     }

@@ -120,7 +120,7 @@ public struct CanvasDock: View {
         let doing = section == .browser && canvas?.browser?.doing != nil
         return Button { press(section) } label: {
             HStack(spacing: 5) {
-                Image(systemName: section.symbol)
+                Image(icon: section.symbol)
                     .font(scaled: 11.5, weight: .semibold)
                     .foregroundStyle(selected ? theme.colors.accentStrong : theme.colors.inkMuted)
                 if let words {
@@ -195,7 +195,7 @@ public struct CanvasDock: View {
 
     @ContentBuilder
     private func adder(_ closed: [CanvasSection], open: @escaping (CanvasSection) -> Void) -> some View {
-        let plus = Image(systemName: "plus").font(.system(size: 10.5, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
+        let plus = Image(icon: .add).font(.system(size: 10.5, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
             .frame(width: 24, height: 24).touchTarget(Circle())
         #if os(macOS)
             Button { adding.toggle() } label: { plus }
@@ -231,10 +231,10 @@ public struct CanvasDock: View {
         #else
             Menu {
                 ForEach(closed) { section in
-                    Button(section.title, systemImage: section.symbol) { open(section) }
+                    Button(section.title, icon: section.symbol) { open(section) }
                 }
                 if let add {
-                    Button(String(localized: "Add a File…", bundle: .module), systemImage: CanvasSymbol.addFile, action: add)
+                    Button(String(localized: "Add a File…", bundle: .module), icon: CanvasSymbol.addFile, action: add)
                         .accessibilityIdentifier("\(identifier).add")
                 }
             } label: { plus }
@@ -252,7 +252,7 @@ private struct CloseMenu: ViewModifier {
         if let close {
             content.contextMenu {
                 Button(action: close) {
-                    Label { Text("Close", bundle: .module) } icon: { Image(systemName: "xmark") }
+                    Label { Text("Close", bundle: .module) } icon: { Image(icon: .close) }
                 }
             }
         } else {

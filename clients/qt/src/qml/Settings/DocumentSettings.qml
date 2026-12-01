@@ -35,7 +35,7 @@ ColumnLayout {
 
         Choice {
             name: "documents"
-            iconName: "document"
+            iconName: "live-doc"
             tint: "#5b82c9"
             title: qsTr("Document viewer")
             subtitle: ".docx"
@@ -43,7 +43,7 @@ ColumnLayout {
         Choice {
             visible: root.viewers.documents === true
             name: "documentPages"
-            iconName: "files"
+            iconName: "copy"
             tint: "#4f9bb0"
             title: qsTr("Pages")
             subtitle: qsTr("When off, the text fits the canvas")
@@ -92,7 +92,7 @@ ColumnLayout {
 
         Choice {
             name: "texts"
-            iconName: "pencil"
+            iconName: "edit"
             tint: "#6b6560"
             title: qsTr("Text viewer")
             subtitle: ".txt, .json, .yaml, .toml, .xml"
@@ -104,7 +104,7 @@ ColumnLayout {
 
         Choice {
             name: "pdfs"
-            iconName: "page"
+            iconName: "doc-rich"
             tint: "#cf6a62"
             title: qsTr("PDF viewer")
             subtitle: ".pdf"

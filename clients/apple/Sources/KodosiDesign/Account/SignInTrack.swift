@@ -5,9 +5,9 @@ public struct SignInTrack: View {
     let completed: Int
     let working: Bool
     let device: String
-    let symbol: String
+    let symbol: KodosiIcon
 
-    public init(completed: Int, working: Bool, device: String, symbol: String) {
+    public init(completed: Int, working: Bool, device: String, symbol: KodosiIcon) {
         self.completed = completed
         self.working = working
         self.device = device
@@ -16,11 +16,11 @@ public struct SignInTrack: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            node(symbol: "person.fill", label: Text("You", bundle: .module), index: 0)
+            node(symbol: .person.fill, label: Text("You", bundle: .module), index: 0)
             line(0)
-            node(symbol: "lock.shield.fill", label: Text(verbatim: "Kodosi"), index: 1)
+            node(symbol: .shieldLock.fill, label: Text(verbatim: "Kodosi"), index: 1)
             line(1)
-            node(symbol: completed >= 3 ? "checkmark" : symbol, label: Text(verbatim: device), index: 2)
+            node(symbol: completed >= 3 ? .check : symbol, label: Text(verbatim: device), index: 2)
         }
         .frame(maxWidth: 360)
         .animation(theme.motion.spring, value: completed)
@@ -33,11 +33,11 @@ public struct SignInTrack: View {
         }
     }
 
-    private func node(symbol: String, label: Text, index: Int) -> some View {
+    private func node(symbol: KodosiIcon, label: Text, index: Int) -> some View {
         let reached = completed > index
         let active = working && completed == index
         return VStack(spacing: 8) {
-            Image(systemName: symbol)
+            Image(icon: symbol)
                 .font(.system(size: 18, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(reached ? theme.colors.onAccent : active ? theme.colors.ink : theme.colors.inkFaint)

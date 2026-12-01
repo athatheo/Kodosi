@@ -16,7 +16,7 @@ public struct WakeRow: View {
 
     public var body: some View {
         ListRow(String(localized: "Wake from sleep", bundle: .module), subtitle: wakes == .blocked ? note : nil,
-                symbol: "alarm", tint: TileTint.teal)
+                symbol: .alarm, tint: TileTint.teal)
         {
             switch wakes {
             case .tested: StatusSign(form: .done)

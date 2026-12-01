@@ -16,15 +16,15 @@ public struct ProjectTaskChips: View {
         let note = task.closed ? task.note.flatMap { $0.isEmpty ? nil : $0 } : nil
         if !repositories.isEmpty || task.issue != nil || terminal != nil || note != nil {
             FlowLayout(spacing: 5) {
-                ForEach(repositories) { Tag(text: $0.name, symbol: "shippingbox") }
+                ForEach(repositories) { Tag(text: $0.name, symbol: .repository) }
                 if let issue = task.issue {
-                    Tag(text: "#\(issue.number)", symbol: "smallcircle.filled.circle")
+                    Tag(text: "#\(issue.number)", symbol: .issue)
                 }
                 if let terminal {
-                    Tag(text: terminal.name, symbol: "apple.terminal", tone: terminal.working ? .accent : .neutral)
+                    Tag(text: terminal.name, symbol: .terminal, tone: terminal.working ? .accent : .neutral)
                 }
                 if let note {
-                    Tag(text: note, symbol: "text.quote", tone: .ready)
+                    Tag(text: note, symbol: .quote, tone: .ready)
                 }
             }
         }
@@ -136,7 +136,7 @@ public struct ProjectDoneTasksKey: View {
             withAnimation(theme.motion.spring) { state.showsDone.toggle() }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "chevron.right")
+                Image(icon: .chevronRight)
                     .font(scaled: chevron, weight: .bold)
                     .rotationEffect(.degrees(state.showsDone ? 90 : 0))
                 Text("Done", bundle: .module).appTextStyle(.subhead)

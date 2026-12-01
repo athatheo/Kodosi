@@ -138,7 +138,7 @@ public extension ListRow {
 
 public extension ListRow where Leading == IconTile {
     init(
-        _ title: String, subtitle: String? = nil, monoSubtitle: Bool = false, symbol: String, tint: Color? = nil, titleColor: Color? = nil,
+        _ title: String, subtitle: String? = nil, monoSubtitle: Bool = false, symbol: KodosiIcon, tint: Color? = nil, titleColor: Color? = nil,
         @ContentBuilder trailing: @escaping () -> Trailing,
     ) {
         self.init(title: title, subtitle: subtitle, monoSubtitle: monoSubtitle, titleColor: titleColor,
@@ -147,7 +147,7 @@ public extension ListRow where Leading == IconTile {
 }
 
 public extension ListRow where Leading == IconTile, Trailing == EmptyView {
-    init(_ title: String, subtitle: String? = nil, monoSubtitle: Bool = false, symbol: String, tint: Color? = nil, titleColor: Color? = nil) {
+    init(_ title: String, subtitle: String? = nil, monoSubtitle: Bool = false, symbol: KodosiIcon, tint: Color? = nil, titleColor: Color? = nil) {
         self.init(title: title, subtitle: subtitle, monoSubtitle: monoSubtitle, titleColor: titleColor,
                   leading: { IconTile(symbol: symbol, tint: tint, size: 28) }, trailing: { EmptyView() })
     }
@@ -157,11 +157,11 @@ public struct SwitchRow: View {
     @Environment(\.theme) private var theme
     public let title: String
     public var subtitle: String?
-    public let symbol: String
+    public let symbol: KodosiIcon
     public var tint: Color?
     @Binding public var isOn: Bool
 
-    public init(_ title: String, subtitle: String? = nil, symbol: String, tint: Color? = nil, isOn: Binding<Bool>) {
+    public init(_ title: String, subtitle: String? = nil, symbol: KodosiIcon, tint: Color? = nil, isOn: Binding<Bool>) {
         self.title = title
         self.subtitle = subtitle
         self.symbol = symbol
@@ -238,7 +238,7 @@ public struct Disclosure: View {
     public init() {}
 
     public var body: some View {
-        Image(systemName: "chevron.right").font(scaled: 12, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
+        Image(icon: .chevronRight).font(scaled: 12, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
             .accessibilityHidden(true)
     }
 }

@@ -52,7 +52,7 @@ struct SessionsHome: View {
         .tabPage("Sessions")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                IconButton(title: "New session", symbol: "plus", identifier: "terminals.new", size: 32) {
+                IconButton(title: "New session", symbol: .add, identifier: "terminals.new", size: 32) {
                     newTerminal = NewSessionRequest()
                 }
             }
@@ -102,19 +102,19 @@ struct SessionsHome: View {
         .cardRow(indent: indent)
         .swipeActions(edge: .leading) {
             if session.isOwner {
-                Button("Rename", systemImage: "pencil") { prompt = .rename(session) }
+                Button("Rename", icon: .edit) { prompt = .rename(session) }
                     .tint(TileTint.graphite)
                     .accessibilityIdentifier("\(identifier).rename")
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if session.isOwner {
-                Button("Close", systemImage: "xmark", role: .destructive) { prompt = .closing(session) }
+                Button("Close", icon: .close, role: .destructive) { prompt = .closing(session) }
                     .tint(theme.colors.danger)
                     .disabled(!session.canClose)
                     .accessibilityIdentifier("\(identifier).close")
             } else if session.canLeave {
-                Button("Leave", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { prompt = .leave(session) }
+                Button("Leave", icon: .leave, role: .destructive) { prompt = .leave(session) }
                     .tint(theme.colors.danger)
                     .accessibilityIdentifier("\(identifier).leave")
             }
@@ -126,16 +126,16 @@ struct SessionsHome: View {
     @ContentBuilder
     private func actions(for session: RuntimeSession) -> some View {
         if session.isOwner {
-            Button("Rename", systemImage: "pencil") { prompt = .rename(session) }
+            Button("Rename", icon: .edit) { prompt = .rename(session) }
         }
         if session.canControl {
-            Button("Interrupt", systemImage: "stop.circle") { store.interrupt(session) }
+            Button("Interrupt", icon: .stopCircle) { store.interrupt(session) }
         }
         if session.canLeave {
-            Button("Leave", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { prompt = .leave(session) }
+            Button("Leave", icon: .leave, role: .destructive) { prompt = .leave(session) }
         }
         if session.canClose {
-            Button("Close session", systemImage: "xmark.circle", role: .destructive) { prompt = .closing(session) }
+            Button("Close session", icon: .error, role: .destructive) { prompt = .closing(session) }
         }
     }
 
@@ -200,7 +200,7 @@ private struct ComputerHeader: View {
             }
             if let newTerminal {
                 IconButton(
-                    title: "New session", symbol: "plus", identifier: "terminals.group.new.\(AccessibilityIdentifier.token(group.id))", size: 28,
+                    title: "New session", symbol: .add, identifier: "terminals.group.new.\(AccessibilityIdentifier.token(group.id))", size: 28,
                     action: newTerminal,
                 )
                 .accessibilityValue(Text(verbatim: group.title))
@@ -220,7 +220,7 @@ private struct ComputerHeader: View {
                 .foregroundStyle(theme.colors.inkFaint)
                 .fixedSize()
             if open != nil {
-                Image(systemName: "chevron.right")
+                Image(icon: .chevronRight)
                     .font(scaled: 10, weight: .semibold)
                     .foregroundStyle(theme.colors.inkFaint)
             }
@@ -235,7 +235,7 @@ private struct FolderHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "folder.fill")
+            Image(icon: .folder.fill)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(theme.colors.inkFaint)
             Text(folder.name)
@@ -249,7 +249,7 @@ private struct FolderHeader: View {
         .contentShape(Rectangle())
         .contextMenu {
             if let newTerminal {
-                Button("New session here", systemImage: "plus", action: newTerminal)
+                Button("New session here", icon: .add, action: newTerminal)
             }
         }
         .accessibilityElement(children: .combine)

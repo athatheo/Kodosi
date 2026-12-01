@@ -81,7 +81,8 @@ fun SectionDock(items: List<DockItem>, selection: Int, select: (Int) -> Unit) {
                         AppIcon(
                             item.symbol,
                             Modifier.size(12.dp),
-                            tint = if (selected) colors.accentStrong else colors.inkMuted
+                            tint = if (selected) colors.accentStrong else colors.inkMuted,
+                            solid = selected
                         )
                         if (selected) {
                             Text(
@@ -140,7 +141,8 @@ fun SegmentedPill(options: List<SegmentOption>, selection: Int, symbolic: Boolea
                         AppIcon(
                             it,
                             Modifier.size(if (symbolic) 13.dp else 11.dp),
-                            tint = if (selected) colors.ink else colors.inkMuted
+                            tint = if (selected) colors.ink else colors.inkMuted,
+                            solid = selected
                         )
                     }
                     if (!symbolic) {

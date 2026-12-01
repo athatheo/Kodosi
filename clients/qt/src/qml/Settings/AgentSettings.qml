@@ -88,7 +88,7 @@ ColumnLayout {
 
                 required property var modelData
 
-                iconName: "document"
+                iconName: "doc"
                 tint: fileRow.modelData.exists ? "#607fcc" : "#54433a"
                 title: fileRow.modelData.label
                 subtitle: fileRow.modelData.path

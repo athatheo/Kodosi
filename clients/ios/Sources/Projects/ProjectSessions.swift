@@ -72,7 +72,7 @@ struct ProjectSessions: View {
             addKey(mine)
         }
         Button { newTerminal = NewSessionRequest(projectId: projectId) } label: {
-            Label("New session", systemImage: "apple.terminal")
+            Label("New session", icon: .terminal)
         }
         .buttonStyle(.kodosi(mine.isEmpty ? .primary : .secondary))
         .accessibilityIdentifier("projects.terminals.new")
@@ -85,7 +85,7 @@ struct ProjectSessions: View {
     private func addKey(_ mine: [RuntimeSession]) -> some View {
         if !mine.isEmpty {
             addMenu(mine) {
-                Label("Add one of my sessions", systemImage: "plus")
+                Label("Add one of my sessions", icon: .add)
             }
             .buttonStyle(.kodosi(.primary))
         }
@@ -94,22 +94,22 @@ struct ProjectSessions: View {
     @ContentBuilder
     private func slots(_ mine: [RuntimeSession]) -> some View {
         Button { newTerminal = NewSessionRequest(projectId: projectId) } label: {
-            slot("New session", symbol: "apple.terminal")
+            slot("New session", symbol: .terminal)
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
         .accessibilityIdentifier("projects.terminals.new")
         if !mine.isEmpty {
             addMenu(mine) {
-                slot("Add one of my sessions", symbol: "plus")
+                slot("Add one of my sessions", symbol: .add)
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
         }
     }
 
-    private func slot(_ title: LocalizedStringKey, symbol: String) -> some View {
+    private func slot(_ title: LocalizedStringKey, symbol: KodosiIcon) -> some View {
         DashedSlot(radius: Radius.lg) {
             HStack(spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+                Image(icon: symbol).font(.system(size: 14, weight: .semibold))
                 Text(title).appTextStyle(.subhead)
             }
             .foregroundStyle(theme.colors.inkMuted)
@@ -128,7 +128,7 @@ struct ProjectSessions: View {
         .contextMenu {
             if session.isOwner {
                 Button(role: .destructive) { move(session, to: nil) } label: {
-                    Label("Remove from project", systemImage: "minus.circle")
+                    Label("Remove from project", icon: .minusCircle)
                 }
             }
         }

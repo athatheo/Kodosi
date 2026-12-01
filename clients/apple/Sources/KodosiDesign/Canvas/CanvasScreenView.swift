@@ -37,7 +37,7 @@ private struct ThisScreen: View {
     @State private var turning = false
 
     var body: some View {
-        SessionStateCard(symbol: "display", title: String(localized: "This Mac's screen", bundle: .module),
+        SessionStateCard(symbol: .display, title: String(localized: "This Mac's screen", bundle: .module),
                          message: shared ? String(localized: "Your other devices show it on this canvas.", bundle: .module)
                              : String(localized: "Sharing is off", bundle: .module), working: false)
         {
@@ -178,7 +178,7 @@ private struct ScreenBar: View {
         HStack(spacing: 4) {
             sources
             if feed.zoom > 1 {
-                IconButton(title: "Show the whole screen", bundle: .module, symbol: "arrow.down.right.and.arrow.up.left",
+                IconButton(title: "Show the whole screen", bundle: .module, symbol: .shrink,
                            identifier: "canvas.screen.whole", size: control)
                 {
                     feed.showWhole()
@@ -193,9 +193,9 @@ private struct ScreenBar: View {
 
     private var sourceFace: some View {
         HStack(spacing: 6) {
-            Image(systemName: Self.symbol(of: feed.source)).font(scaled: 11, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
+            Image(icon: Self.symbol(of: feed.source)).font(scaled: 11, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
             Text(name(of: feed.source)).lineLimit(1).truncationMode(.middle).foregroundStyle(theme.colors.ink)
-            Image(systemName: "chevron.down").font(scaled: 8.5, weight: .bold).foregroundStyle(theme.colors.inkFaint)
+            Image(icon: .chevronDown).font(scaled: 8.5, weight: .bold).foregroundStyle(theme.colors.inkFaint)
         }
         .appTextStyle(.footnote).fontWeight(.medium)
         .padding(.horizontal, 10).frame(height: control - 2).frame(maxWidth: 280)
@@ -235,7 +235,7 @@ private struct ScreenBar: View {
                 ForEach(choices, id: \.source) { choice in
                     Button { feed.show(choice.source) } label: {
                         Label { Text(choice.detail.map { "\(choice.title) – \($0)" } ?? choice.title) } icon: {
-                            Image(systemName: choice.source == feed.source ? "checkmark" : Self.symbol(of: choice.source))
+                            Image(icon: choice.source == feed.source ? .check : Self.symbol(of: choice.source))
                         }
                     }
                 }
@@ -284,10 +284,10 @@ private struct ScreenBar: View {
         return number == 1 ? String(localized: "Main display", bundle: .module) : String(localized: "Display \(number)", bundle: .module)
     }
 
-    private static func symbol(of source: ScreenSource?) -> String {
+    private static func symbol(of source: ScreenSource?) -> KodosiIcon {
         if case .window = source {
-            return "macwindow"
+            return .window
         }
-        return "display"
+        return .display
     }
 }

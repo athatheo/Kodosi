@@ -12,7 +12,7 @@ struct DosiThought: View {
         VStack(alignment: .leading, spacing: 5) {
             Button { open.toggle() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "chevron.right").font(mac: 8, ios: .caption2, weight: .bold)
+                    Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 90 : 0))
                     Text(live ? String(localized: "thinking", bundle: .module)
                         : seconds.map { String(localized: "thought for \($0)s", bundle: .module) } ?? String(localized: "thought", bundle: .module))
@@ -54,9 +54,9 @@ struct DosiToolStatus: View {
             case .running:
                 Spinner(size: 10)
             case .done:
-                Image(systemName: "checkmark").font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.ready)
+                Image(icon: .check).font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.ready)
             case .failed:
-                Image(systemName: "exclamationmark.triangle.fill").font(mac: 9, ios: .caption2, weight: .semibold)
+                Image(icon: .warning.fill).font(mac: 9, ios: .caption2, weight: .semibold)
                     .foregroundStyle(theme.colors.caution)
             }
         }
@@ -76,7 +76,7 @@ struct DosiMini: View {
             if let target, let session = place.terminal(target.value) {
                 AgentMark(session: session, size: 14)
             } else {
-                glyph("apple.terminal")
+                glyph(.terminal)
             }
         case .project:
             ProjectSigil(key: target.map { place.project($0.value)?.id ?? $0.value } ?? "", size: 14)
@@ -97,29 +97,29 @@ struct DosiMini: View {
         case .agent:
             AgentMark(kind: AgentKind(program: target?.value ?? ""), size: 14)
         case .url:
-            glyph("globe")
+            glyph(.web)
         case .file:
-            glyph("doc.text")
+            glyph(.doc)
         case .query:
-            glyph("magnifyingglass")
+            glyph(.search)
         case .command:
-            glyph("chevron.right")
+            glyph(.chevronRight)
         default:
             glyph(DosiWords.deed(action).symbol)
         }
     }
 
-    private func glyph(_ symbol: String) -> some View {
+    private func glyph(_ symbol: KodosiIcon) -> some View {
         StepGlyph(symbol: symbol)
     }
 }
 
 struct StepGlyph: View {
     @Environment(\.theme) private var theme
-    let symbol: String
+    let symbol: KodosiIcon
 
     var body: some View {
-        Image(systemName: symbol).font(.system(size: 7.5, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
+        Image(icon: symbol).font(.system(size: 7.5, weight: .bold)).foregroundStyle(theme.colors.inkMuted)
             .frame(width: 14, height: 14)
             .background(theme.colors.lifted, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             .accessibilityHidden(true)
@@ -171,7 +171,7 @@ struct DosiReceipt: View {
                 .help(tool.target?.value ?? "")
                 if tool.output != nil {
                     Button { open.toggle() } label: {
-                        Image(systemName: "chevron.right").font(mac: 8, ios: .caption2, weight: .bold)
+                        Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
                             .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                             .frame(width: 18).controlHeight(22).touchTarget(Rectangle())
                     }
@@ -222,7 +222,7 @@ struct DosiToolGroup: View {
                     Text(DosiWords.summary(tools)).font(mac: 11, ios: .caption, design: .monospaced)
                         .foregroundStyle(running ? theme.colors.ink : theme.colors.inkMuted).lineLimit(1)
                     DosiToolStatus(status: running ? .running : failed ? .failed : .done)
-                    Image(systemName: "chevron.right").font(mac: 8, ios: .caption2, weight: .bold)
+                    Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(shown ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                 }
                 .controlHeight(22).touchTarget(Rectangle())

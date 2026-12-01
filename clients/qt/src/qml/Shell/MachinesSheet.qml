@@ -301,7 +301,7 @@ KPopover {
                     }
                     ListRow {
                         visible: root.agents.length > 0
-                        iconName: "sparkle"
+                        iconName: "agents"
                         tint: "#5b82c9"
                         title: qsTr("Agents")
 

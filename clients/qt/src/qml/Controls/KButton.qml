@@ -55,7 +55,6 @@ Button {
             Layout.preferredHeight: KodosiTheme.scaled(root.compact ? 13 : 15)
             name: root.iconName
             color: root.foreground
-            strokeWidth: 2
         }
         ShimmerText {
             text: root.text
@@ -71,7 +70,6 @@ Button {
             Layout.preferredHeight: KodosiTheme.scaled(13)
             name: root.iconName
             color: root.foreground
-            strokeWidth: 2
         }
         Item { Layout.fillWidth: true }
     }

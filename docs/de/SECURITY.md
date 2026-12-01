@@ -107,6 +107,11 @@ sehen und bedienen; dort genügt es, das Teilen in Kodosi einzuschalten. Solange
 zeigt die Menüleiste oder der Infobereich des Computers, welche Geräte zusehen. Wenn du das Teilen
 ausschaltest oder dort auf **Teilen beenden** klickst, endet jede Ansicht.
 
+Unter Linux braucht ein Konto, das an keinem Desktop angemeldet ist, diese Einstellung nicht. Wenn
+eines deiner freigegebenen Geräte den Bildschirm öffnet, startet Kodosi den Desktop dieses Kontos
+auf einem virtuellen Bildschirm, an dem niemand sitzt. Deine Geräte können diesen Desktop sehen und
+steuern. Das gibt ihnen nicht mehr, als die Terminals dieses Kontos ihnen schon geben.
+
 Auf einem Mac fragt dieser Teil von Kodosi außerdem die Person am Mac in einer eigenen Meldung,
 bevor er ein Konto bedient: einmal für jedes Konto, wenn das Teilen eingeschaltet wird. Kein
 Programm kann diese Meldung erscheinen lassen; das kann nur dein eigener Klick auf den Schalter in

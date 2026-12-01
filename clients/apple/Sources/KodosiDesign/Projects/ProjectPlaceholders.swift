@@ -36,7 +36,7 @@ public struct ProjectRecovery: View {
 
     public var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: "wifi.exclamationmark")
+            Image(icon: .noConnection)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(theme.colors.caution)
                 .frame(width: 56, height: 56)
@@ -71,7 +71,7 @@ public struct SessionGhost: View {
 
     public var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "chevron.right").font(.system(size: 16, weight: .heavy)).foregroundStyle(theme.colors.inkFaint)
+            Image(icon: .chevronRight).font(.system(size: 16, weight: .heavy)).foregroundStyle(theme.colors.inkFaint)
             CursorBlock(width: 11, height: 20)
             Spacer()
         }

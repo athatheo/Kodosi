@@ -139,7 +139,8 @@ Column {
                             width: KodosiTheme.scaled(12)
                             height: width
                             visible: listColumn.marked && (block.mark === "done" || block.mark === "todo")
-                            name: block.mark === "done" ? "box-check" : "box"
+                            name: block.mark === "done" ? "checked" : "checkbox"
+                            solid: block.mark === "done"
                             color: block.mark === "done" ? root.look.inkMuted : root.look.inkFaint
                             Accessible.role: Accessible.Graphic
                             Accessible.name: block.mark === "done" ? qsTr("Completed") : qsTr("Not completed")

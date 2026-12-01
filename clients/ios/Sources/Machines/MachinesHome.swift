@@ -35,7 +35,7 @@ struct MachinesHome: View {
         .overlay {
             if computers.isEmpty {
                 EmptyState(title: "No computer is online") {
-                    IconTile(symbol: "laptopcomputer", tint: TileTint.graphite, size: 56)
+                    IconTile(symbol: .laptop, tint: TileTint.graphite, size: 56)
                 } actions: {
                     EmptyView()
                 }

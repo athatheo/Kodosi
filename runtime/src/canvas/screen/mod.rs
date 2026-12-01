@@ -1,14 +1,19 @@
 //! This computer's screen on a terminal's canvas, which its owner's devices watch and control
-//! once the person at the computer allowed it here. Kodosi Screen, a helper program of
-//! Kodosi's, does the capture, so that macOS grants Screen Recording and Accessibility to it
-//! alone and the desktop's portal on Linux asks in Kodosi's name. On Linux, only an X11 desktop
-//! or a desktop whose portal shares the screen and takes input offers the sharing.
+//! once the person at the computer allowed it here, or at once on a virtual screen, which nobody
+//! sits at. Kodosi Screen, a helper program of Kodosi's, does the capture, so that macOS grants
+//! Screen Recording and Accessibility to it alone and the desktop's portal on Linux asks in
+//! Kodosi's name. On Linux, an X11 desktop, a desktop whose portal shares the screen and takes
+//! input, or an installed desktop on a virtual screen while the account has no display offers the
+//! sharing.
 
 mod helper;
 
 use std::{
     path::Path,
-    sync::{Arc, Weak},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use serde::{Deserialize, Serialize};
@@ -32,6 +37,12 @@ struct Shared {
     allowed: watch::Sender<bool>,
     /// Whether this computer can share its screen, as the last check found.
     available: watch::Sender<bool>,
+    /// The last check found no display of the account, but a desktop that Kodosi starts on a
+    /// virtual screen, which nobody sits at.
+    virtual_screen: AtomicBool,
+    /// Whether the owner's devices may watch the screen now: the person at the computer turned the
+    /// sharing on, or the screen is a virtual one.
+    watchable: watch::Sender<bool>,
     saver: Saver,
     /// `None` where Kodosi Screen did not come with the app.
     screens: Option<Screens>,
@@ -54,9 +65,12 @@ impl ScreenHost {
                     host.stop();
                 }
             });
+            let allowed = setting.allowed && screens.is_some();
             Shared {
-                allowed: watch::channel(setting.allowed && screens.is_some()).0,
+                allowed: watch::channel(allowed).0,
                 available: watch::channel(false).0,
+                virtual_screen: AtomicBool::new(false),
+                watchable: watch::channel(allowed).0,
                 saver,
                 screens,
             }
@@ -67,13 +81,14 @@ impl ScreenHost {
         host
     }
 
-    /// Whether Kodosi Screen came with the app and the desktop lets it share the screen.
+    /// Whether Kodosi Screen came with the app and the computer has a screen for it to share.
     pub(crate) async fn available(&self) -> bool {
-        let available = self.0.screens.is_some() && desktop_shares().await;
-        self.0
-            .available
-            .send_if_modified(|now| std::mem::replace(now, available) != available);
-        available
+        let sharing = if self.0.screens.is_some() {
+            desktop_shares().await
+        } else {
+            None
+        };
+        self.0.found(sharing)
     }
 
     /// Whether this computer can share its screen, as the last check found. Its owner's other
@@ -84,6 +99,11 @@ impl ScreenHost {
 
     pub(crate) fn allowed(&self) -> watch::Receiver<bool> {
         self.0.allowed.subscribe()
+    }
+
+    /// Whether the owner's devices may watch the screen now.
+    pub(crate) fn watchable(&self) -> watch::Receiver<bool> {
+        self.0.watchable.subscribe()
     }
 
     /// The person at the computer turns the sharing on there. Kodosi Screen asks them first
@@ -123,10 +143,11 @@ impl ScreenHost {
             .ok_or_else(|| text!("This computer cannot share its screen."))
     }
 
-    /// Refuses unless the person at the computer allowed the sharing.
+    /// Refuses unless the person at the computer allowed the sharing, which a virtual screen does
+    /// not need.
     async fn check(&self) -> Result<(), Text> {
         self.offered().await?;
-        self.0.allowed.borrow().ok_or_else(off)
+        self.0.watchable.borrow().ok_or_else(off)
     }
 
     pub(crate) async fn watch(&self, viewer: Viewer) -> Result<PipeEnds, Text> {
@@ -154,18 +175,31 @@ impl ScreenHost {
 
 #[cfg(all(test, unix))]
 impl ScreenHost {
-    /// As if the check of the desktop found whether this computer can share its screen.
+    /// As if the check of the desktop found whether this computer can share its display.
     pub(crate) fn found(&self, available: bool) {
-        self.0.available.send_replace(available);
+        self.0.found(available.then_some(Sharing::Display));
     }
 }
 
 impl Shared {
+    /// Keeps what the check of the desktop found, and returns whether this computer can share a
+    /// screen.
+    fn found(&self, sharing: Option<Sharing>) -> bool {
+        self.virtual_screen
+            .store(sharing == Some(Sharing::Virtual), Ordering::Relaxed);
+        let available = sharing.is_some();
+        self.available
+            .send_if_modified(|now| std::mem::replace(now, available) != available);
+        self.follow();
+        available
+    }
+
     /// Returns whether the setting changed.
     fn set(&self, allowed: bool) -> bool {
         let changed = self
             .allowed
             .send_if_modified(|now| std::mem::replace(now, allowed) != allowed);
+        self.follow();
         if changed {
             match serde_json::to_vec(&Setting { allowed }) {
                 Ok(bytes) => self.saver.save(bytes),
@@ -173,6 +207,12 @@ impl Shared {
             }
         }
         changed
+    }
+
+    fn follow(&self) {
+        let watchable = *self.allowed.borrow() || self.virtual_screen.load(Ordering::Relaxed);
+        self.watchable
+            .send_if_modified(|now| std::mem::replace(now, watchable) != watchable);
     }
 
     /// The sharing ended at the computer: the person stopped it in Kodosi Screen, or Kodosi
@@ -224,31 +264,44 @@ pub(crate) fn question(account: &str, server: Option<&str>) -> screen::Question 
     }
 }
 
-/// Whether a desktop of the person runs on this computer and lets Kodosi Screen share it: the X
-/// server shares an X11 desktop, and the desktop's portal one on Wayland, where the portal may lack
-/// what Kodosi Screen needs. A server has no desktop. A portal that shared it once keeps doing so.
-#[cfg(target_os = "linux")]
-async fn desktop_shares() -> bool {
-    use std::sync::atomic::{AtomicBool, Ordering};
+/// What Kodosi Screen shares on this computer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sharing {
+    /// The account's own display, which someone can sit at.
+    Display,
+    /// The account's desktop on a virtual screen that Kodosi starts, while it has no display.
+    Virtual,
+}
 
+/// What Kodosi Screen can share on this Linux computer: the account's display, where the X server
+/// shares an X11 desktop and the desktop's portal one on Wayland, which may lack what Kodosi Screen
+/// needs, else a desktop on a virtual screen. A server has neither. A portal that shared it once
+/// keeps doing so.
+#[cfg(target_os = "linux")]
+async fn desktop_shares() -> Option<Sharing> {
     static PORTAL_SHARES: AtomicBool = AtomicBool::new(false);
-    let Ok(Some(desktop)) = tokio::task::spawn_blocking(::screen::Desktop::find).await else {
-        return false;
+    let desktop = match tokio::task::spawn_blocking(::screen::Screen::find)
+        .await
+        .ok()
+        .flatten()?
+    {
+        ::screen::Screen::Virtual(_) => return Some(Sharing::Virtual),
+        ::screen::Screen::Display(desktop) => desktop,
     };
     if desktop.on_x11() || PORTAL_SHARES.load(Ordering::Relaxed) {
-        return true;
+        return Some(Sharing::Display);
     }
     let shares = tokio::task::spawn_blocking(kodosi_os::screen::portal_shares)
         .await
         .unwrap_or(false);
     PORTAL_SHARES.store(shares, Ordering::Relaxed);
-    shares
+    shares.then_some(Sharing::Display)
 }
 
-/// A Mac and Windows let Kodosi Screen share the screen, with what they grant it.
+/// A Mac and Windows let Kodosi Screen share the display, with what they grant it.
 #[cfg(not(target_os = "linux"))]
-fn desktop_shares() -> std::future::Ready<bool> {
-    std::future::ready(true)
+fn desktop_shares() -> std::future::Ready<Option<Sharing>> {
+    std::future::ready(Some(Sharing::Display))
 }
 
 /// How often Kodosi checks again whether the desktop lets Kodosi Screen share it.
@@ -277,4 +330,45 @@ fn off() -> Text {
     text!(
         "Screen sharing is off on this computer. The person at it can turn it on in Kodosi's settings there."
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicBool;
+
+    use tokio::sync::watch;
+
+    use super::{Shared, Sharing};
+    use crate::runtime::saver::Saver;
+
+    #[tokio::test]
+    async fn devices_watch_a_virtual_screen_at_once_and_a_display_only_once_it_is_shared() {
+        let folder = tempfile::tempdir().unwrap();
+        let shared = Shared {
+            allowed: watch::channel(false).0,
+            available: watch::channel(false).0,
+            virtual_screen: AtomicBool::new(false),
+            watchable: watch::channel(false).0,
+            saver: Saver::file(
+                folder.path().join("screen.json"),
+                "whether the screen is shared",
+            ),
+            screens: None,
+        };
+        let watchable = shared.watchable.subscribe();
+        assert!(shared.found(Some(Sharing::Display)));
+        assert!(!*watchable.borrow());
+        shared.found(Some(Sharing::Virtual));
+        assert!(
+            *watchable.borrow(),
+            "nobody sits at a virtual screen to share it"
+        );
+        shared.found(Some(Sharing::Display));
+        assert!(
+            !*watchable.borrow(),
+            "the display that the account got since needs the person at the computer"
+        );
+        shared.set(true);
+        assert!(*watchable.borrow());
+    }
 }

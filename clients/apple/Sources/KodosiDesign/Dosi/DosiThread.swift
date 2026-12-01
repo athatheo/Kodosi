@@ -111,7 +111,7 @@ public struct DosiThread: View {
                                     try? await place.dosi.loadEarlier()
                                     proxy.scrollTo(first.id, anchor: .top)
                                 }
-                            } label: { Label { Text("Earlier", bundle: .module) } icon: { Image(systemName: "arrow.up") } }
+                            } label: { Label { Text("Earlier", bundle: .module) } icon: { Image(icon: .arrowUp) } }
                                 .buttonStyle(.kodosi(.ghost, size: .small)).frame(maxWidth: .infinity)
                                 .disabled(place.dosi.loadingEarlier).padding(.bottom, 4)
                                 .accessibilityIdentifier("dosi.earlier")

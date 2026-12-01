@@ -96,7 +96,7 @@ KPopover {
                 }
                 RowLayout {
                     spacing: 5
-                    KIcon { Layout.preferredWidth: KodosiTheme.scaled(11); Layout.preferredHeight: KodosiTheme.scaled(11); name: "lock"; strokeWidth: 2.2 }
+                    KIcon { Layout.preferredWidth: KodosiTheme.scaled(11); Layout.preferredHeight: KodosiTheme.scaled(11); name: "lock" }
                     PlainLabel { text: qsTr("Encrypted end to end"); color: KodosiTheme.inkMuted; font.pixelSize: KodosiTheme.fontCaption; font.weight: Font.Medium }
                 }
             }
@@ -162,7 +162,7 @@ KPopover {
                                 spacing: 7
                                 ProjectSigil { key: chip.modelData.id; size: 18 }
                                 PlainLabel { text: chip.modelData.name; color: chip.selected ? KodosiTheme.ink : KodosiTheme.inkMuted; font.pixelSize: KodosiTheme.fontFootnote; font.weight: Font.Medium }
-                                KIcon { visible: chip.selected; Layout.preferredWidth: KodosiTheme.scaled(10); Layout.preferredHeight: KodosiTheme.scaled(10); name: "check"; strokeWidth: 2.8; color: KodosiTheme.accentStrong }
+                                KIcon { visible: chip.selected; Layout.preferredWidth: KodosiTheme.scaled(12); Layout.preferredHeight: KodosiTheme.scaled(12); name: "check"; color: KodosiTheme.accentStrong }
                             }
                         }
                         background: Item {
@@ -254,7 +254,7 @@ KPopover {
                                 color: KodosiTheme.accent
                                 border.width: 2
                                 border.color: KodosiTheme.lifted
-                                KIcon { anchors.centerIn: parent; width: 8; height: 8; name: "check"; strokeWidth: 3.4; color: KodosiTheme.accentInk }
+                                KIcon { anchors.centerIn: parent; width: 10; height: 10; name: "check"; color: KodosiTheme.accentInk }
                             }
                             PlainLabel {
                                 anchors.horizontalCenter: parent.horizontalCenter

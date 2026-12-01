@@ -25,7 +25,7 @@ struct VideoCover: View {
             }
             .accessibilityIdentifier("\(identifier).away")
         case .failed:
-            SessionStateCard(symbol: "exclamationmark.triangle", title: failed, message: nil, working: false) {
+            SessionStateCard(symbol: .warning, title: failed, message: nil, working: false) {
                 Button(action: retry) { Text("Try again", bundle: .module) }
                     .buttonStyle(.kodosi(.secondary))
                     .accessibilityHint(Text(verbatim: failure ?? ""))
@@ -100,14 +100,14 @@ extension VideoShowing {
 }
 
 extension VideoAway {
-    var symbol: String {
+    var symbol: KodosiIcon {
         switch self {
-        case .sharingOff: "eye.slash"
-        case .offline: "wifi.slash"
-        case .locked: "lock"
-        case .anotherAccount: "person.2"
-        case .asleep: "moon"
-        case .unrecorded: "record.circle"
+        case .sharingOff: .eyeOff
+        case .offline: .offline
+        case .locked: .lock
+        case .anotherAccount: .friends
+        case .asleep: .moon
+        case .unrecorded: .recording
         }
     }
 
@@ -135,7 +135,7 @@ struct CopiedNotice: View {
         ZStack {
             if shown {
                 HStack(spacing: 6) {
-                    Image(systemName: "checkmark").font(scaled: 10, weight: .bold).foregroundStyle(theme.colors.ready)
+                    Image(icon: .check).font(scaled: 10, weight: .bold).foregroundStyle(theme.colors.ready)
                     Text("Copied", bundle: .module).appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
                 }
                 .padding(.leading, 11).padding(.trailing, 14).controlHeight(34)

@@ -29,36 +29,36 @@ struct IncomingRequestRow: View {
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button(action: accept) {
-                Label("Accept", systemImage: "checkmark")
+                Label("Accept", icon: .check)
             }
             .tint(theme.colors.accent)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button { people.decline(request) } label: {
-                Label("Not now", systemImage: "xmark")
+                Label("Not now", icon: .close)
             }
             .tint(TileTint.graphite)
             Button { blocking = true } label: {
-                Label("Block", systemImage: "hand.raised")
+                Label("Block", icon: .block)
             }
             .tint(theme.colors.danger)
             Button { reporting = true } label: {
-                Label("Report", systemImage: "flag")
+                Label("Report", icon: .flag)
             }
             .tint(theme.colors.danger)
         }
         .contextMenu {
             Button(action: accept) {
-                Label("Accept", systemImage: "checkmark")
+                Label("Accept", icon: .check)
             }
             Button { people.decline(request) } label: {
-                Label("Not now", systemImage: "xmark")
+                Label("Not now", icon: .close)
             }
             Button(role: .destructive) { blocking = true } label: {
-                Label("Block…", systemImage: "hand.raised")
+                Label("Block…", icon: .block)
             }
             Button(role: .destructive) { reporting = true } label: {
-                Label("Report…", systemImage: "flag")
+                Label("Report…", icon: .flag)
             }
         }
         .blockConfirmation(isPresented: $blocking, name: request.personName) { people.block(handle: request.handle) }
@@ -80,16 +80,16 @@ struct OutgoingRequestRow: View {
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button { people.cancel(request) } label: {
-                Label("Cancel request", systemImage: "xmark")
+                Label("Cancel request", icon: .close)
             }
             .tint(TileTint.graphite)
         }
         .contextMenu {
             Button { people.cancel(request) } label: {
-                Label("Cancel request", systemImage: "xmark")
+                Label("Cancel request", icon: .close)
             }
             Button { UIPasteboard.general.string = request.handle } label: {
-                Label("Copy username", systemImage: "doc.on.doc")
+                Label("Copy username", icon: .copy)
             }
         }
     }

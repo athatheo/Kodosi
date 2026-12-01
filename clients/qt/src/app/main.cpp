@@ -33,6 +33,7 @@
 #include <kodosi_runtime.h>
 #include <QApplication>
 #include <QDateTime>
+#include <QFontDatabase>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QRegularExpression>
@@ -95,6 +96,9 @@ int main(int argc, char* argv[])
 #endif
     kodosi::CanvasWeb::registerScheme();
     QApplication app(argc, argv);
+    QFontDatabase::addApplicationFont(QStringLiteral(":/kodosi/fonts/KodosiNF-Heavy.otf"));
+    for (const char *style : {"Regular", "Bold", "Italic", "BoldItalic"})
+        QFontDatabase::addApplicationFont(QStringLiteral(":/kodosi/fonts/KodosiNFMono-%1.ttf").arg(QLatin1String(style)));
 #ifdef Q_OS_WIN
     QFont::insertSubstitutions(
         QStringLiteral("monospace"),

@@ -105,11 +105,12 @@ unter **Einstellungen › Terminal**.
 ### Meine Notizen
 
 Wenn du angemeldet bist, öffnest du mit ⌘P oder über **Meine Notizen** im Menü neben deinem Konto
-dein eigenes Notizbuch über dem Fenster. Auf einem Smartphone findest du es unter **Mehr**; damit es
-in der Leiste neben **Sessions** steht, wähle es unter **Einstellungen › Neben Sessions**. Auf
-einem iPad oder Android-Tablet ist es die erste Zeile in den **Einstellungen**. Deine Notizen
-gehören nur dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf deinen Geräten synchron, und
-niemand, mit dem du eine Session oder ein Projekt teilst, kann sie sehen.
+dein eigenes Notizbuch über dem Fenster. Auf einem Smartphone hat es ein eigenes Symbol in der
+Leiste; unter **Einstellungen › Neben Sessions** wählst du, welche Orte dort ein Symbol haben und
+in welcher Reihenfolge. Auf einem iPad oder Android-Tablet ist es die erste Zeile in den
+**Einstellungen**. Deine Notizen gehören nur dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf
+deinen Geräten synchron, und niemand, mit dem du eine Session oder ein Projekt teilst, kann sie
+sehen.
 
 - **Tage** hat für jeden Tag eine Seite. Schreib in die erste Zeile, wofür der Tag da ist, und
   darunter deine Aufgaben; mit der Wochenleiste unten wechselst du zwischen den Tagen. Offene
@@ -296,7 +297,11 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
     Desktop unter X11, etwa Xfce, auch einem, den du über RDP oder VNC erreichst. Unter KDE und
     unter X11 genügt es, das Teilen einzuschalten; GNOME fragt einmal, ob Kodosi den Bildschirm
     teilen darf, und merkt sich deine Antwort. Ein Server ohne Desktop hat keinen Bildschirm zum
-    Teilen, deshalb bieten deine anderen Geräte ihn nicht an.
+    Teilen, deshalb bieten deine anderen Geräte ihn nicht an. Bist du auf einem Computer mit
+    installiertem Desktop an keinem Desktop angemeldet, startet Kodosi deinen Desktop auf einem
+    virtuellen Bildschirm, wenn du den Bildschirm öffnest, ohne Rückfrage an diesem Computer. Der
+    virtuelle Bildschirm endet, wenn du dich von ihm abmeldest oder einige Minuten lang kein Gerät
+    zusieht.
   - Windows braucht keine Berechtigung. Programme, die als Administrator laufen, kann Kodosi nicht
     steuern, und solange Windows um die Zustimmung eines Administrators bittet, erscheint der
     Bildschirm als gesperrt. Das Symbol, das zeigt, wer zusieht, kann sich hinter dem ^ in der
@@ -372,13 +377,13 @@ du sie ab, läuft der Verkehr ersatzweise über den Relay-Server.
 Ein Computer geht nicht von selbst in den Ruhezustand, während ein Agent in einer seiner Sessions
 arbeitet, und er kann einige Minuten nach dem Ende seiner Agenten wieder in den Ruhezustand gehen.
 Ein Agent, der auf deine Antwort wartet, hält ihn nicht wach. Um das zu ändern, wähle im Menü neben
-deinem Konto **Meine Rechner**, wähle den Computer und stelle **Wach bleiben** ein: **Während
-Agenten arbeiten**, **Immer** oder **Nie**. Ein Rechtsklick auf einen Computer in der Seitenleiste
-bietet **Rechner-Einstellungen** an, was **Meine Rechner** bei diesem Computer öffnet. Auf einem
-Smartphone steht **Meine Rechner** unter **Mehr**: Tippe auf einen Computer, um seine Seite zu
-öffnen. **Immer** hält einen Computer nur wach, solange er am Strom hängt; im Akkubetrieb bleibt er
-wach, während Agenten arbeiten. Du kannst einen Computer weiterhin selbst in den Ruhezustand
-versetzen.
+deinem Konto **Meine Rechner**, wähle den Computer und stelle **Wach bleiben** ein:
+**Während Agenten arbeiten**, **Immer** oder **Nie**. Ein Rechtsklick auf einen Computer in der
+Seitenleiste bietet **Rechner-Einstellungen** an, was **Meine Rechner** bei diesem Computer öffnet.
+Auf einem Smartphone öffnest du **Meine Rechner** unter **Mehr** oder über sein Symbol in der
+Leiste; tippe dann auf einen Computer, um seine Seite zu öffnen. **Immer** hält einen Computer nur
+wach, solange er am Strom hängt; im Akkubetrieb bleibt er wach, während Agenten arbeiten. Du kannst
+einen Computer weiterhin selbst in den Ruhezustand versetzen.
 
 Um einen anderen deiner Computer in den Ruhezustand zu versetzen, klicke in **Meine Rechner** bei
 ihm auf **Ruhezustand…** (auf einem Smartphone auf seiner Seite). Seine Sessions pausieren, bis er

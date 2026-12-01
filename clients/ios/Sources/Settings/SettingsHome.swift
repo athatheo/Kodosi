@@ -6,6 +6,7 @@ struct SettingsHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @AppStorage(BarLayout.storageKey) private var bar = BarLayout()
 
     private var account: AccountStore {
         model.account
@@ -17,6 +18,8 @@ struct SettingsHome: View {
                 AccountHeader()
                 if sizeClass == .regular {
                     NotesSection()
+                } else if bar.endsWithSettings {
+                    RestPlaces()
                 }
                 FriendsSection()
                 DevicesSection()

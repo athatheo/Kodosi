@@ -8,7 +8,7 @@ struct NotesSection: View {
     var body: some View {
         ListGroup {
             Button { model.notes.raise(.desk) } label: {
-                ListRow(String(localized: "My notes"), symbol: "note.text", tint: TileTint.amber) {
+                ListRow(String(localized: "My notes"), symbol: .notes, tint: TileTint.amber) {
                     Disclosure()
                 }
             }

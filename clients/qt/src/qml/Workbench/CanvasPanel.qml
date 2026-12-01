@@ -54,7 +54,7 @@ Item {
             : kind === "presentation" ? qsTr("Presentation") : qsTr("Page");
     }
     function glyph(kind: string): string {
-        return kind === "picture" || root.documentKind(kind) ? kind : "page";
+        return kind === "document" ? "live-doc" : kind === "picture" || root.documentKind(kind) ? kind : "doc";
     }
     function load(): void {
         failure = "";
@@ -289,7 +289,6 @@ Item {
                                     width: KodosiTheme.scaled(12)
                                     height: KodosiTheme.scaled(12)
                                     name: "grid"
-                                    strokeWidth: 2.1
                                     color: root.shelf ? KodosiTheme.ink : KodosiTheme.inkMuted
                                 }
                                 PlainLabel {
@@ -371,7 +370,7 @@ Item {
                                                 Layout.preferredHeight: KodosiTheme.scaled(12)
                                                 opacity: tab.closing ? 0 : 1
                                                 name: root.glyph(tab.modelData.kind)
-                                                strokeWidth: 2.2
+                                                solid: tab.selected
                                                 color: tab.selected ? KodosiTheme.accentStrong : KodosiTheme.inkFaint
                                             }
                                             PlainLabel {

@@ -39,7 +39,7 @@ struct ChatWork: View {
                             StatusSign(form: .done, size: 11).transition(AnyTransition.pop)
                         }
                     }
-                    Image(systemName: "chevron.right").font(mac: 8, ios: .caption2, weight: .bold)
+                    Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                         .accessibilityHidden(true)
                 }
@@ -77,7 +77,7 @@ struct StepSymbol: View {
     let kind: ChatToolKind
 
     var body: some View {
-        Image(systemName: ChatWords.symbol(kind)).font(mac: 10, ios: .caption, weight: .semibold)
+        Image(icon: ChatWords.symbol(kind)).font(mac: 10, ios: .caption, weight: .semibold)
             .foregroundStyle(theme.colors.inkFaint)
             .frame(width: 15)
             .accessibilityHidden(true)
@@ -125,7 +125,7 @@ struct ChatStepLine: View {
                 .lineLimit(1).truncationMode(.middle)
             ChatStepState(state: tool.state)
             if opens {
-                Image(systemName: "chevron.right").font(mac: 8, ios: .caption2, weight: .bold)
+                Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
                     .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                     .accessibilityHidden(true)
             }
@@ -193,7 +193,7 @@ struct ChatStepDetail: View {
                     CodeTile(text: command, output: output)
                 }
                 if background {
-                    Label { Text("in the background", bundle: .module) } icon: { Image(systemName: "arrow.triangle.2.circlepath") }
+                    Label { Text("in the background", bundle: .module) } icon: { Image(icon: .sync) }
                         .appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint)
                 }
             }

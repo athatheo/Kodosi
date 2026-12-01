@@ -75,7 +75,6 @@ import com.kodosi.mobile.ui.ConfirmDialog
 import com.kodosi.mobile.ui.DockItem
 import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.ErrorNote
-import com.kodosi.mobile.ui.Glyph
 import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -660,7 +659,7 @@ private fun FriendOnlyNote(name: String, asked: Boolean, add: () -> Unit, modifi
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Glyph(R.drawable.ic_person, colors.inkMuted, 16.dp)
+        AppIcon(AppSymbol.PERSON, tint = colors.inkMuted, solid = true)
         Text(
             stringResource(R.string.friend_only_sessions, name),
             Modifier.weight(1f).padding(vertical = 12.dp),

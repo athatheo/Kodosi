@@ -18,7 +18,7 @@ struct NewBranchPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("New branch", systemImage: "arrow.triangle.branch").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
+            Label("New branch", icon: .branch).appTextStyle(.headline).foregroundStyle(theme.colors.ink)
             TextField("Branch name", text: $branch)
                 .textFieldStyle(WellTextFieldStyle()).focused($focused)
                 .onSubmit(start).accessibilityIdentifier("branch.name")

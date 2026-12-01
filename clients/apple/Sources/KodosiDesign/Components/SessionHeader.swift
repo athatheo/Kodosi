@@ -30,7 +30,7 @@ public struct ComputerCaption: View {
         }
         Text(title).appTextStyle(style).lineLimit(1).layoutPriority(1)
         if away {
-            Image(systemName: "wifi.slash").font(.system(size: size * 8 / 13, weight: .bold))
+            Image(icon: .offline).font(.system(size: size * 8 / 13, weight: .bold))
         }
     }
 }
@@ -38,10 +38,10 @@ public struct ComputerCaption: View {
 public struct SessionLocation: View {
     @Environment(\.theme) private var theme
     let host: String?
-    let glyph: String
+    let glyph: KodosiIcon
     let name: String?
 
-    public init(host: String?, glyph: String, name: String?) {
+    public init(host: String?, glyph: KodosiIcon, name: String?) {
         self.host = host
         self.glyph = glyph
         self.name = name
@@ -54,12 +54,12 @@ public struct SessionLocation: View {
                 Text(host).lineLimit(1)
             }
             if host != nil, name != nil {
-                Image(systemName: "chevron.compact.right").font(scaled: 11, weight: .medium)
+                Image(icon: .chevronRight).font(scaled: 11, weight: .medium)
                     .foregroundStyle(theme.colors.inkFaint).padding(.horizontal, 1)
             }
             if let name {
                 HStack(spacing: 4) {
-                    Image(systemName: glyph).font(scaled: 9.5, weight: .semibold)
+                    Image(icon: glyph).font(scaled: 9.5, weight: .semibold)
                     Text(name).lineLimit(1).truncationMode(.middle)
                 }
                 .foregroundStyle(theme.colors.ink.mix(with: theme.colors.inkMuted, by: 0.35))
@@ -116,7 +116,7 @@ public struct ActionsKey: View {
     }
 
     public var body: some View {
-        Image(systemName: "slider.horizontal.3")
+        Image(icon: .menu)
             .font(.system(size: 11.5, weight: .semibold))
             .foregroundStyle(theme.colors.accentStrong)
             .frame(width: 26, height: 26)

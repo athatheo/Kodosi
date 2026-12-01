@@ -49,7 +49,7 @@ struct ApproveDeviceSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    IconButton(title: "Close", symbol: "xmark", identifier: "settings.approve.close", size: 32) { dismiss() }
+                    IconButton(title: "Close", symbol: .close, identifier: "settings.approve.close", size: 32) { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -81,7 +81,7 @@ struct ApproveDeviceSheet: View {
     private var form: some View {
         VStack(spacing: 24) {
             VStack(spacing: 12) {
-                IconTile(symbol: "laptopcomputer.and.arrow.down", size: 58)
+                IconTile(symbol: .install, size: 58)
                     .arrive()
                 Text("On the new device, choose Approve from another device. Then scan the code that it shows, or enter it.")
                     .appTextStyle(.callout)
@@ -103,7 +103,7 @@ struct ApproveDeviceSheet: View {
                 .transition(AnyTransition.rise)
             }
             Button { scanning = true } label: {
-                Label("Scan the code", systemImage: "qrcode.viewfinder")
+                Label("Scan the code", icon: .scan)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.kodosi(.primary, size: .large))

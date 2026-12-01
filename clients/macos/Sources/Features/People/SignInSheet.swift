@@ -15,11 +15,11 @@ struct SignInSheet: View {
             HStack {
                 KodosiWordmark(size: 15, blinks: deps.account.stage.isPending)
                 Spacer()
-                IconButton(title: "Close", symbol: "xmark", identifier: "signIn.close") { deps.dismissSignIn() }
+                IconButton(title: "Close", symbol: .close, identifier: "signIn.close") { deps.dismissSignIn() }
             }
             SignInTrack(
                 completed: steps, working: deps.account.stage.isPending,
-                device: String(localized: "This Mac"), symbol: "laptopcomputer",
+                device: String(localized: "This Mac"), symbol: .laptop,
             )
             Group {
                 switch deps.account.stage {
@@ -27,7 +27,7 @@ struct SignInSheet: View {
                     VStack(spacing: 16) {
                         ProgressCaption(text: String(localized: "Continue in your browser"))
                         if url != nil {
-                            Button { deps.openSignInPage() } label: { Label("Open the browser again", systemImage: "arrow.up.right") }
+                            Button { deps.openSignInPage() } label: { Label("Open the browser again", icon: .open) }
                                 .buttonStyle(.kodosi(.ghost, size: .small)).accessibilityIdentifier("signIn.open")
                         }
                     }

@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     ) { [dependencies] shown in dependencies.workbench.questionShown = shown }
 
     override init() {
+        TerminalFonts.load()
         do {
             #if DEBUG
                 try DebugBackendConfiguration.resolve(

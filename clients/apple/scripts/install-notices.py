@@ -55,6 +55,8 @@ def notice_files(platform: str, ghostty: Path) -> dict[str, Path]:
     if platform == "macosx":
         mac = sorted((repository_root() / "clients/macos/Notices").glob("*.txt"))
         files = {source.name: source for source in [*artwork, *mac]}
+        fonts = sorted((repository_root() / "clients/fonts").glob("*.txt"))
+        files.update({f"Fonts/{source.name}": source for source in fonts})
         files.update({f"GhosttyNativeNotices/{name}": ghostty / name for name in MAC_GHOSTTY_FILES})
         for source in sorted((ghostty / "ThirdPartyNotices").rglob("*")):
             if source.is_file():

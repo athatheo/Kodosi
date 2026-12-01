@@ -39,12 +39,12 @@ internal object ChatWords {
     }
 
     fun modeSymbol(mode: ChatMode): AppSymbol = when (mode) {
-        ChatMode.ASK -> AppSymbol.LOCK
+        ChatMode.ASK -> AppSymbol.ASK
         ChatMode.EDITS -> AppSymbol.PENCIL
         ChatMode.PLAN -> AppSymbol.TASKS
-        ChatMode.AUTO -> AppSymbol.SPARKLE
+        ChatMode.AUTO -> AppSymbol.WAND
         ChatMode.RULES -> AppSymbol.LIST
-        ChatMode.UNRESTRICTED -> AppSymbol.BOLT
+        ChatMode.UNRESTRICTED -> AppSymbol.UNRESTRICTED
     }
 
     fun subject(tool: ChatTool): String? = tool.target.lineSequence().first().ifEmpty {

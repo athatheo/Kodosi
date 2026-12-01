@@ -67,7 +67,7 @@ public struct CanvasItemView: View {
         } else if item.missing {
             CanvasMissing(item: item)
         } else if let failure {
-            SessionStateCard(symbol: "exclamationmark.triangle", title: String(localized: "This did not load", bundle: .module),
+            SessionStateCard(symbol: .warning, title: String(localized: "This did not load", bundle: .module),
                              message: failure, working: false)
             {
                 Button { Task { await load(item) } } label: { Text("Try again", bundle: .module) }.buttonStyle(.kodosi(.secondary))
@@ -119,7 +119,7 @@ struct CanvasLoading: View {
                 RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(theme.colors.well)
                     .aspectRatio(kind == .picture ? 4 / 3 : 3 / 4, contentMode: .fit)
                     .overlay {
-                        Image(systemName: kind.symbol)
+                        Image(icon: kind.symbol)
                             .font(.system(size: 26, weight: .medium)).foregroundStyle(theme.colors.inkFaint.opacity(0.6))
                     }
                     .padding(36)

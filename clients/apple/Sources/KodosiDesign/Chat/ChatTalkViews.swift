@@ -84,7 +84,7 @@ struct TalkKey: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "mic.fill").font(.system(size: 13, weight: .semibold))
+            Image(icon: .mic).font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(enabled ? theme.colors.ink : theme.colors.inkFaint)
                 .frame(width: 30, height: 30)
                 .background { BezelBackground(shape: Circle(), fill: theme.buttonFace(), bezel: .quiet) }

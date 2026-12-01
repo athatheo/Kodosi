@@ -129,7 +129,7 @@ public struct FriendOnlyNote: View {
 
     public var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "person.2").font(scaled: 12, weight: .medium).foregroundStyle(theme.colors.inkMuted)
+            Image(icon: .friends).font(scaled: 12, weight: .medium).foregroundStyle(theme.colors.inkMuted)
                 .accessibilityHidden(true)
             Text("\(name) shares sessions here with friends only.", bundle: .module)
                 .appTextStyle(.footnote).foregroundStyle(theme.colors.ink).fixedSize(horizontal: false, vertical: true)
@@ -195,7 +195,7 @@ public struct NoticePill: View {
                 Button(action: action) { actionTitle }.buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("\(identifier).action")
             }
-            IconButton(title: "Dismiss", bundle: .module, symbol: "xmark", identifier: "\(identifier).dismiss", size: 22, action: dismiss)
+            IconButton(title: "Dismiss", bundle: .module, symbol: .close, identifier: "\(identifier).dismiss", size: 22, action: dismiss)
         }
         .foregroundStyle(theme.colors.ink)
         .padding(.leading, sign == .caution ? 14 : 10).padding(.trailing, 6).controlHeight(36)
@@ -331,13 +331,13 @@ public struct DashedSlot<Content: View>: View {
 
 public struct SessionStateCard<Actions: View>: View {
     @Environment(\.theme) private var theme
-    let symbol: String?
+    let symbol: KodosiIcon?
     let title: String
     let message: String?
     let working: Bool
     @ContentBuilder let actions: () -> Actions
 
-    public init(symbol: String?, title: String, message: String?, working: Bool, @ContentBuilder actions: @escaping () -> Actions) {
+    public init(symbol: KodosiIcon?, title: String, message: String?, working: Bool, @ContentBuilder actions: @escaping () -> Actions) {
         self.symbol = symbol
         self.title = title
         self.message = message
@@ -348,7 +348,7 @@ public struct SessionStateCard<Actions: View>: View {
     public var body: some View {
         VStack(spacing: 14) {
             if let symbol {
-                Image(systemName: symbol)
+                Image(icon: symbol)
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(theme.colors.inkMuted)
                     .frame(width: 48, height: 48)

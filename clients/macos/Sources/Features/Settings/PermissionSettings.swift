@@ -12,19 +12,19 @@ struct PermissionsGroup: View {
         ListGroup(title: "Permissions", footer: "Programs in your terminals have the permissions that you give Kodosi.") {
             FullDiskAccessRow()
             GrantRow(pane: .accessibility, title: Self.deviceControl,
-                     use: String(localized: "For programs in your terminals that control apps"), symbol: "accessibility",
+                     use: String(localized: "For programs in your terminals that control apps"), symbol: .accessibility,
                      tint: TileTint.teal, identifier: "settings.permissions.accessibility") { Privacy.accessibility }
             GrantRow(pane: .screenRecording, title: String(localized: "Screen & System Audio Recording"),
-                     use: String(localized: "For programs in your terminals that see the screen"), symbol: "record.circle",
+                     use: String(localized: "For programs in your terminals that see the screen"), symbol: .recording,
                      tint: TileTint.purple, identifier: "settings.permissions.screenRecording") { Privacy.screenRecording }
             ListRow(String(localized: "App Management"), subtitle: String(localized: "For programs in your terminals that change other apps"),
-                    symbol: "app.badge.checkmark.fill", tint: TileTint.blue)
+                    symbol: .notifyOk.fill, tint: TileTint.blue)
             {
                 Button("Open Settings…") { PrivacyGuide.shared.show(.appManagement, theme: theme) }
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("settings.permissions.appManagement")
             }
-            ListRow(String(localized: "Notifications"), subtitle: notificationsLine, symbol: "bell.badge.fill", tint: TileTint.red) {
+            ListRow(String(localized: "Notifications"), subtitle: notificationsLine, symbol: .bellBadge.fill, tint: TileTint.red) {
                 switch notifications {
                 case nil:
                     EmptyView()
@@ -80,7 +80,7 @@ struct FullDiskAccessRow: View {
     var body: some View {
         ListRow(String(localized: "Full Disk Access"),
                 subtitle: granted ? String(localized: "On") : String(localized: "For the sign-ins of Safari and other browsers"),
-                symbol: "externaldrive.fill", tint: TileTint.graphite)
+                symbol: .drive.fill, tint: TileTint.graphite)
         {
             if !granted {
                 Button("Allow…") { PrivacyGuide.shared.show(.fullDiskAccess, theme: theme) }
@@ -99,7 +99,7 @@ private struct GrantRow: View {
     let pane: Privacy.Pane
     let title: String
     let use: String
-    let symbol: String
+    let symbol: KodosiIcon
     let tint: Color
     let identifier: String
     let granted: () -> Bool

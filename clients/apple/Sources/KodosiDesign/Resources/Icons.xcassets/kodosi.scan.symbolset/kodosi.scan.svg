@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.2.0</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="625.54" y2="625.54"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1539.5" x2="1539.5" y1="1030.79" y2="1150.12"/>
+  <line id="right-margin-Regular-M" style="fill:none;stroke:#00AEEF;stroke-width:0.5;" x1="1660.5" x2="1660.5" y1="1030.79" y2="1150.12"/>
+ </g>
+ <g id="Symbols">
+  <g id="Regular-M" transform="matrix(1 0 0 1 1539.5 1126)">
+   <path d="M57.64 -59.43C43.41 -59.43 36.3 -52.32 36.3 -38.09L36.3 -32.37C36.3 -18.14 43.41 -11.03 57.64 -11.03L63.36 -11.03C77.59 -11.03 84.7 -18.14 84.7 -32.37L84.7 -38.09C84.7 -52.32 77.59 -59.43 63.36 -59.43ZM57.64 -48.43L63.36 -48.43C70.25 -48.43 73.7 -44.98 73.7 -38.09L73.7 -32.37C73.7 -25.48 70.25 -22.03 63.36 -22.03L57.64 -22.03C50.75 -22.03 47.3 -25.48 47.3 -32.37L47.3 -38.09C47.3 -44.98 50.75 -48.43 57.64 -48.43ZM110 -18.73L99 -18.73L99 -5.53C99 0.34 96.07 3.27 90.2 3.27L77 3.27L77 14.27L90.2 14.27C103.4 14.27 110 7.67 110 -5.53ZM44 14.27L44 3.27L30.8 3.27C24.93 3.27 22 0.34 22 -5.53L22 -18.73L11 -18.73L11 -5.53C11 7.67 17.6 14.27 30.8 14.27ZM77 -84.73L77 -73.73L90.2 -73.73C96.07 -73.73 99 -70.8 99 -64.93L99 -51.73L110 -51.73L110 -64.93C110 -78.13 103.4 -84.73 90.2 -84.73ZM11 -51.73L22 -51.73L22 -64.93C22 -70.8 24.93 -73.73 30.8 -73.73L44 -73.73L44 -84.73L30.8 -84.73C17.6 -84.73 11 -78.13 11 -64.93ZM58.85 -41.28C55.89 -41.28 54.45 -39.84 54.45 -36.88L54.45 -33.58C54.45 -30.62 55.89 -29.18 58.85 -29.18L62.15 -29.18C65.11 -29.18 66.55 -30.62 66.55 -33.58L66.55 -36.88C66.55 -39.84 65.11 -41.28 62.15 -41.28Z"/>
+  </g>
+ </g>
+</svg>

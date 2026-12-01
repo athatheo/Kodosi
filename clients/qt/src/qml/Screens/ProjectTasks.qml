@@ -69,10 +69,9 @@ Item {
                 spacing: 6
                 KIcon {
                     visible: lane.folds
-                    Layout.preferredWidth: KodosiTheme.scaled(9)
-                    Layout.preferredHeight: KodosiTheme.scaled(9)
+                    Layout.preferredWidth: KodosiTheme.scaled(11)
+                    Layout.preferredHeight: KodosiTheme.scaled(11)
                     name: "chevron-down"
-                    strokeWidth: 2.6
                     color: KodosiTheme.inkFaint
                     rotation: lane.open ? 0 : -90
 
@@ -178,7 +177,7 @@ Item {
                             color: card.modelData.closed ? KodosiTheme.ready : "transparent"
                             border.width: 1.5
                             border.color: card.modelData.closed ? KodosiTheme.ready : check.hovered ? KodosiTheme.accent : KodosiTheme.inkFaint
-                            KIcon { anchors.centerIn: parent; width: 10; height: 10; name: "check"; strokeWidth: 3; visible: card.modelData.closed || check.hovered; color: card.modelData.closed ? KodosiTheme.surface : KodosiTheme.accent }
+                            KIcon { anchors.centerIn: parent; width: 12; height: 12; name: "check"; visible: card.modelData.closed || check.hovered; color: card.modelData.closed ? KodosiTheme.surface : KodosiTheme.accent }
                         }
                     }
                     onClicked: root.change(card.modelData, card.modelData.closed ? "reopen" : "close", "")
@@ -360,7 +359,7 @@ Item {
                         Layout.rightMargin: 8
                         spacing: 10
 
-                        KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "plus"; strokeWidth: 2.2; color: root.adding ? KodosiTheme.accentStrong : KodosiTheme.inkFaint }
+                        KIcon { Layout.preferredWidth: KodosiTheme.scaled(14); Layout.preferredHeight: KodosiTheme.scaled(14); name: "add"; color: root.adding ? KodosiTheme.accentStrong : KodosiTheme.inkFaint }
                         TextInput {
                             id: quick
                             Layout.fillWidth: true

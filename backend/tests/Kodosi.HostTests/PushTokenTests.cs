@@ -145,11 +145,11 @@ public sealed class PushTokenTests(PostgresFixture postgres)
             var sent = apple.Sent[^1];
             return $"{sent.Headers["apns-push-type"]} {sent.Headers["apns-priority"]} {sent.Body}";
         }
-        PushedSession[] Listed(Guid[] terminals) => [.. terminals.Select(terminal => new PushedSession(terminal, status))];
-        PushNotice Alert(params Guid[] terminals) => new(owner, Listed(terminals), new PushAlert(terminals[0], status, true, terminals.Length));
-        PushNotice Left(params Guid[] terminals) => new(owner, Listed(terminals));
+        PushedSession[] Listed(Guid[] sessions) => [.. sessions.Select(session => new PushedSession(session, status))];
+        PushNotice Alert(params Guid[] sessions) => new(owner, Listed(sessions), new PushAlert(sessions[0], status, true, sessions.Length));
+        PushNotice Left(params Guid[] sessions) => new(owner, Listed(sessions));
         const string Cleared = """alert 10 {"aps":{"badge":0}}""";
-        string Background(Guid terminal) => $$$"""background 5 {"aps":{"content-available":1},"kodosi":{"pushed":["{{{terminal}}}"]}}""";
+        string Background(Guid session) => $$$"""background 5 {"aps":{"content-available":1},"kodosi":{"pushed":["{{{session}}}"]}}""";
 
         Assert.StartsWith("alert ", await SentAsync(Alert(first, second)), StringComparison.Ordinal);
         Assert.Equal(Background(second), await SentAsync(Left(second)));

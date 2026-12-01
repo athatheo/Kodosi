@@ -111,6 +111,11 @@ quelqu'un regarde, la barre des menus ou la zone de notification de l'ordinateur
 appareils regardent ; désactiver le partage, ou cliquer sur **Arrêter le partage** à cet endroit,
 met fin à chaque affichage.
 
+Sous Linux, un compte qui n'est connecté à aucun bureau n'a pas besoin de ce réglage. Quand l'un de
+vos appareils approuvés ouvre l'écran, Kodosi démarre le bureau de ce compte sur un écran virtuel,
+devant lequel personne n'est assis. Vos appareils peuvent voir et contrôler ce bureau. Cela ne leur
+donne rien de plus que ce que les terminaux de ce compte leur donnent déjà.
+
 Sur un Mac, cette partie de Kodosi demande en outre à la personne devant le Mac, dans sa propre
 alerte, avant de servir un compte : une fois pour chaque compte, quand le partage est activé. Aucun
 programme ne peut faire apparaître cette alerte : seul votre propre clic sur l'interrupteur de

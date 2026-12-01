@@ -44,10 +44,11 @@ friendship.
 Every session has a canvas beside it where the agent can display files and use a shared browser.
 Documents on the canvas are live, so people and agents can edit the same file simultaneously.
 A computer can also show its screen on the canvas of its sessions, where its owner watches and
-controls it from their other devices. Only the person at the computer turns this on, and only the
-owner's devices ever see the screen, even in a session shared with friends. A computer that does
-not let Kodosi control it never passes for a plain video: every device says so beside the picture,
-with where the person at the computer allows control.
+controls it from their other devices. Only the person at the computer turns this on, except on a
+Linux account with no display, where the owner's devices start the account's desktop on a virtual
+screen that nobody sits at. Only the owner's devices ever see the screen, even in a session shared
+with friends. A computer that does not let Kodosi control it never passes for a plain video: every
+device says so beside the picture, with where the person at the computer allows control.
 
 ### My notes
 Everyone has a notebook of their own: a page for each day with what the day is for and its tasks,

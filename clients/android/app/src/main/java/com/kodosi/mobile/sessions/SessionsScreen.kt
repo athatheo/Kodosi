@@ -54,7 +54,6 @@ import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.DarkColors
-import com.kodosi.mobile.ui.Glyph
 import com.kodosi.mobile.ui.HelperMarks
 import com.kodosi.mobile.ui.KodosiCard
 import com.kodosi.mobile.ui.KodosiField
@@ -218,7 +217,7 @@ private fun SearchField(query: TextFieldState) {
         lineLimits = TextFieldLineLimits.SingleLine,
         modifier = Modifier.fillMaxWidth(),
         leading = {
-            Glyph(R.drawable.ic_search, KodosiTheme.colors.inkMuted, 18.dp)
+            AppIcon(AppSymbol.SEARCH, Modifier.size(18.dp))
         }
     )
 }
@@ -243,8 +242,13 @@ private fun GroupHeader(
                 .then(if (open != null) Modifier.clickable(onClick = open) else Modifier)
                 .semantics(mergeDescendants = true) { heading() }
         ) {
-            val glyph = if (group.place is SessionGroup.Place.Friend) R.drawable.ic_person else R.drawable.ic_laptop
-            Glyph(glyph, if (group.away) colors.inkFaint else colors.inkMuted, 18.dp)
+            val friend = group.place is SessionGroup.Place.Friend
+            AppIcon(
+                if (friend) AppSymbol.PERSON else AppSymbol.LAPTOP,
+                Modifier.size(18.dp),
+                tint = if (group.away) colors.inkFaint else colors.inkMuted,
+                solid = friend
+            )
             Spacer(Modifier.width(7.dp))
             Text(
                 group.place.name,

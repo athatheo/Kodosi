@@ -223,8 +223,7 @@ Item {
                                             width: 12
                                             height: 12
                                             visible: !tab.modelData.loading && tab.favicon.length === 0
-                                            name: "globe"
-                                            strokeWidth: 2.2
+                                            name: "web"
                                             color: tab.selected ? KodosiTheme.accentStrong : KodosiTheme.inkFaint
                                         }
                                     }
@@ -292,7 +291,7 @@ Item {
 
                 x: tabsArea.x + tabsArea.width + 4
                 anchors.verticalCenter: parent.verticalCenter
-                glyph: "plus"
+                glyph: "add"
                 size: 26
                 Accessible.name: qsTr("New tab")
                 objectName: "canvas.browser.newTab"
@@ -362,7 +361,7 @@ Item {
 
                 visible: root.browser.ownSignIns === true
                 text: qsTr("Shared")
-                iconName: "people"
+                iconName: "friends"
                 objectName: "canvas.browser.shared"
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
@@ -653,7 +652,7 @@ Item {
                 }
                 KMenuItem {
                     text: qsTr("Paste")
-                    iconName: "document"
+                    iconName: "doc"
                     visible: !!pageMenu.context
                     onTriggered: {
                         pageMenu.choose();
@@ -734,7 +733,7 @@ Item {
                 art: KIcon {
                     width: 28
                     height: 28
-                    name: "globe"
+                    name: "browser-a"
                     color: KodosiTheme.inkMuted
                 }
             }

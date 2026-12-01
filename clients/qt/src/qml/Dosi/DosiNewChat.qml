@@ -9,7 +9,7 @@ import Kodosi.Models 1.0 as Models
 KIconButton {
     id: root
 
-    glyph: "pencil"
+    glyph: "compose"
     open: confirm.visible
     enabled: Models.Dosi.state !== "unavailable"
     objectName: "dosi.new"

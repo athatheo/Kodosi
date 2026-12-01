@@ -66,7 +66,7 @@ public struct FriendCard<Trailing: View, Footer: View>: View {
     private var status: some View {
         if friend.identityChanged {
             HStack(spacing: 8) {
-                Tag(text: String(localized: "New identity", bundle: .module), symbol: "exclamationmark", tone: .caution)
+                Tag(text: String(localized: "New identity", bundle: .module), symbol: .exclaim, tone: .caution)
                 Spacer()
                 if friend.inviteNeeded {
                     if let verify {

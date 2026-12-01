@@ -98,6 +98,7 @@
     <string name="my_notes">Le mie note</string>
     <string name="my_machines">I miei computer</string>
     <string name="next_to_sessions">Accanto a Sessioni</string>
+    <string name="bar_no_place">Nessuno</string>
     <string name="new_session">Nuova sessione</string>
     <string name="new_project">Nuovo progetto</string>
     <string name="new_task">Nuova attività</string>

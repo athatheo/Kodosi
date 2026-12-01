@@ -21,10 +21,10 @@ struct DosiComposer: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(dosi.queued) { queued in
                 HStack(spacing: 6) {
-                    Image(systemName: "clock").font(scaled: 9, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
+                    Image(icon: .clock).font(scaled: 9, weight: .semibold).foregroundStyle(theme.colors.inkFaint)
                     Text(queued.text).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).lineLimit(1)
                     Spacer(minLength: 2)
-                    IconButton(title: "Do not send", symbol: "xmark", identifier: "dosi.queued.remove.\(AccessibilityIdentifier.token(queued.id))", size: 20) {
+                    IconButton(title: "Do not send", symbol: .close, identifier: "dosi.queued.remove.\(AccessibilityIdentifier.token(queued.id))", size: 20) {
                         dosi.unqueue(queued)
                     }
                 }
@@ -81,7 +81,7 @@ struct DosiComposer: View {
                 .transition(AnyTransition.pop)
         } else {
             Button { deps.sendToDosi() } label: {
-                Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold))
+                Image(icon: .send).font(.system(size: 13, weight: .bold))
                     .foregroundStyle(typed ? theme.colors.onAccent : theme.colors.inkFaint)
                     .frame(width: 30, height: 30)
                     .background {

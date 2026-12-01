@@ -62,7 +62,7 @@ struct OnboardingView: View {
                     if showsTrack {
                         SignInTrack(
                             completed: stage.completedSteps, working: stage.isPending,
-                            device: ThisDevice.title, symbol: ThisDevice.symbol,
+                            device: ThisDevice.title, symbol: .phone,
                         )
                         .transition(.opacity.combined(with: .offset(y: -10)))
                     }
@@ -212,7 +212,7 @@ private struct WelcomeCard: View {
             .disabled(starting)
             .accessibilityIdentifier("signIn.start")
             HStack(spacing: 5) {
-                Image(systemName: "lock.fill")
+                Image(icon: .lock.fill)
                     .imageScale(.small)
                 Text("Encrypted end to end")
             }

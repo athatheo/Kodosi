@@ -25,7 +25,7 @@ struct PeopleView: View {
                     PageHeader(title: "Friends", facts: facts) {
                         Button { deps.copyInvite() } label: {
                             Label(copied ? String(localized: "Invite copied") : String(localized: "Copy my invite"),
-                                  systemImage: copied ? "checkmark" : "link")
+                                  icon: copied ? .check : .link)
                                 .contentTransition(.symbolEffect(.replace))
                         }
                         .buttonStyle(.kodosi(copied ? .tinted : .secondary))
@@ -107,7 +107,7 @@ struct PeopleView: View {
         @Bindable var workbench = deps.workbench
         let trimmed = workbench.friendDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         return HStack(spacing: 10) {
-            Image(systemName: "person.badge.plus").font(scaled: 14, weight: .semibold)
+            Image(icon: .personAdd).font(scaled: 14, weight: .semibold)
                 .foregroundStyle(adding ? theme.colors.accentStrong : theme.colors.inkFaint)
             TextField("Paste a friend's invite, or type a username", text: $workbench.friendDraft)
                 .textFieldStyle(.plain).appTextStyle(.callout).focused($adding)
@@ -165,7 +165,7 @@ private struct FriendItem: View {
                 Button("Block…", role: .destructive, action: block)
                 Button("Report…", role: .destructive, action: report)
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.colors.inkFaint)
+                Image(icon: .more).font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.colors.inkFaint)
                     .frame(width: 26, height: 26).contentShape(Circle())
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()

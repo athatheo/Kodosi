@@ -19,7 +19,7 @@ struct SessionCover: Equatable {
         case connect, reconnect, retry, wake, waking
     }
 
-    let symbol: String?
+    let symbol: KodosiIcon?
     let title: String
     let message: String?
     let working: Bool
@@ -35,19 +35,19 @@ struct SessionCover: Equatable {
     ) -> SessionCover? {
         switch session.connectionState {
         case .blocked:
-            SessionCover(symbol: "lock", title: session.statusLabel, message: session.message, working: false, action: nil,
+            SessionCover(symbol: .lock, title: session.statusLabel, message: session.message, working: false, action: nil,
                          identifier: "terminal.state.blocked")
         case .connecting where unreachable, .offline where unreachable:
-            SessionCover(symbol: "wifi.slash", title: String(localized: "Offline"),
+            SessionCover(symbol: .offline, title: String(localized: "Offline"),
                          message: String(localized: "The session opens when the connection is back."), working: false, action: .reconnect,
                          identifier: "terminal.state.unreachable")
         case .offline where session.status == .offline:
-            SessionCover(symbol: "wifi.slash", title: session.statusLabel,
+            SessionCover(symbol: .offline, title: session.statusLabel,
                          message: power?.problem ?? String(localized: "The session opens when its computer is back."),
                          working: power?.busy == .waking, action: power?.busy == .waking ? .waking : power?.canWake == true ? .wake : nil,
                          identifier: "terminal.state.away")
         case .offline where !opening:
-            SessionCover(symbol: "wifi.slash", title: session.statusLabel, message: failure ?? session.message, working: false,
+            SessionCover(symbol: .offline, title: session.statusLabel, message: failure ?? session.message, working: false,
                          action: session.canOpen ? .connect : nil, identifier: "terminal.state.offline")
         case .local, .connected:
             switch render {
@@ -62,7 +62,7 @@ struct SessionCover: Equatable {
     }
 
     private static func unavailable(_ message: String) -> SessionCover {
-        SessionCover(symbol: "bolt.slash", title: String(localized: "This session is not available"), message: message, working: false,
+        SessionCover(symbol: .boltOff, title: String(localized: "This session is not available"), message: message, working: false,
                      action: .retry, identifier: "terminal.state.failed")
     }
 }
@@ -108,7 +108,7 @@ struct SessionEnded: View {
     let back: () -> Void
 
     var body: some View {
-        SessionStateCard(symbol: "moon.zzz", title: String(localized: "This session has ended."), message: nil, working: false) {
+        SessionStateCard(symbol: .asleep, title: String(localized: "This session has ended."), message: nil, working: false) {
             Button("Back to sessions", action: back)
                 .buttonStyle(.kodosi(.secondary))
                 .accessibilityIdentifier("terminal.ended.back")
@@ -129,7 +129,7 @@ struct TerminalSizeNote: View {
         let layout = wraps ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             HStack(spacing: 10) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                Image(icon: .expand)
                     .font(.system(size: glyph, weight: .semibold))
                     .foregroundStyle(theme.colors.caution)
                 Text(note)

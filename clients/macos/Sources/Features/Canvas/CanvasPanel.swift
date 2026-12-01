@@ -228,12 +228,12 @@ struct CanvasPanel: View {
             Color.clear.frame(minWidth: 6, maxWidth: .infinity).titleBarGap()
             HStack(spacing: 0) {
                 IconButton(title: wide ? "Side by side" : "More room",
-                           symbol: wide ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                           symbol: wide ? .shrink : .expand,
                            identifier: "canvas.wide", size: 26)
                 {
                     widen(!wide)
                 }
-                IconButton(title: "Hide canvas", symbol: "sidebar.trailing", identifier: "canvas.hide", size: 26, action: hide)
+                IconButton(title: "Hide canvas", symbol: .canvas, identifier: "canvas.hide", size: 26, action: hide)
             }
             .opacity(hovered ? 1 : 0.28)
         }
@@ -243,27 +243,27 @@ struct CanvasPanel: View {
     @ContentBuilder
     private func actions(_ item: CanvasItem) -> some View {
         if !item.missing {
-            Button("Save a Copy…", systemImage: "square.and.arrow.down") { save(item) }
+            Button("Save a Copy…", icon: .save) { save(item) }
             // For canvas files, `item.key` is the path on the host machine, so it is local here.
             if session.kind == .local {
-                Button("Show in Finder", systemImage: "folder") {
+                Button("Show in Finder", icon: .folder) {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: item.key)])
                 }
             }
         }
         if session.canControl, AgentKind(program: session.program).isAgent {
-            Button(session.askTitle, systemImage: "text.bubble") { ask(about: .item(item), words: nil) }
+            Button(session.askTitle, icon: .message) { ask(about: .item(item), words: nil) }
         }
         Divider()
-        Button("Remove from Canvas", systemImage: "xmark") { remove([item.key]) }
+        Button("Remove from Canvas", icon: .close) { remove([item.key]) }
         if (session.canvas?.files.count ?? 0) > 1 {
-            Button("Remove All from Canvas", systemImage: "xmark") {
+            Button("Remove All from Canvas", icon: .close) {
                 perform { try await deps.canvas.removeAll(in: session.id) }
             }
         }
         if !item.missing {
             Divider()
-            Button("Move to Trash", systemImage: "trash") {
+            Button("Move to Trash", icon: .trash) {
                 perform { try await deps.canvas.trash(item, in: session.id) }
             }
         }

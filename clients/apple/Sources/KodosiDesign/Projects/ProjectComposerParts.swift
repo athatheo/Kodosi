@@ -150,7 +150,7 @@ public struct ProjectMentionSuggestions: View {
             }
             Spacer(minLength: 4)
             if highlighted {
-                Image(systemName: "return").font(scaled: Self.returnGlyph, weight: .bold).foregroundStyle(theme.colors.inkFaint)
+                Image(icon: .return).font(scaled: Self.returnGlyph, weight: .bold).foregroundStyle(theme.colors.inkFaint)
             }
         }
         .padding(.horizontal, Self.inset)
@@ -176,10 +176,10 @@ private struct HandOffChoice: ViewModifier {
             #if os(iOS)
                 .contextMenu {
                     Button { pick(target) } label: {
-                        Label { Text("Mention", bundle: .module) } icon: { Image(systemName: ChatSymbol.mention) }
+                        Label { Text("Mention", bundle: .module) } icon: { Image(icon: ChatSymbol.mention) }
                     }
                     Button { handOff(target) } label: {
-                        Label { Text("Hand off", bundle: .module) } icon: { Image(systemName: ChatSymbol.handOff) }
+                        Label { Text("Hand off", bundle: .module) } icon: { Image(icon: ChatSymbol.handOff) }
                     }
                 }
             #endif

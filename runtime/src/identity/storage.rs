@@ -26,7 +26,7 @@ enum Place {
 }
 
 #[derive(Clone)]
-pub struct Secrets {
+pub(crate) struct Secrets {
     gate: Arc<std::sync::Mutex<()>>,
     slots: Arc<tokio::sync::Semaphore>,
     root: PathBuf,
@@ -35,13 +35,13 @@ pub struct Secrets {
 }
 
 #[derive(Clone)]
-pub struct CredentialLocation {
+pub(crate) struct CredentialLocation {
     place: Arc<std::sync::Mutex<Option<Place>>>,
     folder: PathBuf,
 }
 
 impl CredentialLocation {
-    pub fn get(&self) -> Option<(CredentialStore, Option<PathBuf>)> {
+    pub(crate) fn get(&self) -> Option<(CredentialStore, Option<PathBuf>)> {
         Some(match self.place.lock().ok()?.as_ref()? {
             Place::Files => (CredentialStore::PrivateFile, Some(self.folder.clone())),
             Place::System(_) if cfg!(windows) => {
@@ -53,7 +53,7 @@ impl CredentialLocation {
 }
 
 impl Secrets {
-    pub fn new(root: PathBuf, service: &str, isolated: bool) -> Self {
+    pub(crate) fn new(root: PathBuf, service: &str, isolated: bool) -> Self {
         let place = if isolated {
             Some(Place::Files)
         } else if cfg!(any(target_os = "linux", target_os = "android")) {
@@ -70,14 +70,14 @@ impl Secrets {
         }
     }
 
-    pub fn location(&self) -> CredentialLocation {
+    pub(crate) fn location(&self) -> CredentialLocation {
         CredentialLocation {
             place: Arc::clone(&self.place),
             folder: self.root.clone(),
         }
     }
 
-    pub async fn run<T: Send + 'static>(
+    pub(crate) async fn run<T: Send + 'static>(
         &self,
         cancel: tokio_util::sync::CancellationToken,
         work: impl FnOnce(&Self) -> Result<T> + Send + 'static,
@@ -168,7 +168,7 @@ impl Secrets {
         Arc::new(SecretStore::new(&self.service, &self.root))
     }
 
-    pub fn load(&self, key: &str) -> Result<Option<Zeroizing<String>>> {
+    pub(crate) fn load(&self, key: &str) -> Result<Option<Zeroizing<String>>> {
         self.load_from(&Self::label(key)?, system_store_available)
     }
 
@@ -215,7 +215,7 @@ impl Secrets {
         Ok(())
     }
 
-    pub fn store(&self, key: &str, value: &str) -> Result<()> {
+    pub(crate) fn store(&self, key: &str, value: &str) -> Result<()> {
         self.keep(&Self::label(key)?, value, system_store_available)
     }
 
@@ -237,7 +237,7 @@ impl Secrets {
         Ok(())
     }
 
-    pub fn delete(&self, key: &str) -> Result<()> {
+    pub(crate) fn delete(&self, key: &str) -> Result<()> {
         let label = Self::label(key)?;
         match self.place()? {
             None => Ok(()),

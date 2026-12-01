@@ -61,7 +61,7 @@ struct ProjectTasksView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "plus").font(scaled: 12, weight: .bold)
+                Image(icon: .add).font(scaled: 12, weight: .bold)
                     .foregroundStyle(adding ? theme.colors.accentStrong : theme.colors.inkFaint)
                 TextField("Add a task", text: $workspace.taskTitle)
                     .textFieldStyle(.plain).appTextStyle(.callout).focused($adding)
@@ -72,7 +72,7 @@ struct ProjectTasksView: View {
                         ForEach(repositories) { repository in Button(repository.name) { state.repositoryFilter = repository.id } }
                     } label: {
                         Label(repositories.first { $0.id == state.repositoryFilter }?.name ?? String(localized: "All"),
-                              systemImage: "line.3.horizontal.decrease")
+                              icon: .filter)
                     }
                     .menuStyle(.button).buttonStyle(.kodosi(.ghost, size: .small)).fixedSize().help("Show tasks for one repository")
                 }
@@ -80,7 +80,7 @@ struct ProjectTasksView: View {
                     Button("Add", action: create).buttonStyle(.kodosi(.primary, size: .small)).disabled(workspace.busy)
                         .accessibilityIdentifier("project.task.create").transition(AnyTransition.pop)
                 } else {
-                    IconButton(title: "Add issues", symbol: "smallcircle.filled.circle", identifier: "project.task.issues", size: 28,
+                    IconButton(title: "Add issues", symbol: .issue, identifier: "project.task.issues", size: 28,
                                open: workspace.showsIssuePicker)
                     {
                         workspace.showsIssuePicker = true
@@ -107,7 +107,7 @@ struct ProjectTasksView: View {
                                     } else {
                                         workspace.taskRepositories.insert(repository.id)
                                     }
-                                } label: { Tag(text: repository.name, symbol: on ? "checkmark" : "shippingbox", tone: on ? .accent : .neutral) }
+                                } label: { Tag(text: repository.name, symbol: on ? .check : .repository, tone: on ? .accent : .neutral) }
                                     .buttonStyle(PressScaleStyle())
                             }
                             issueChoice
@@ -138,7 +138,7 @@ struct ProjectTasksView: View {
             }
         } label: {
             Tag(text: chosen.map { String(localized: "Issue in \($0.name)") } ?? String(localized: "Open as an issue"),
-                symbol: "smallcircle.filled.circle", tone: chosen == nil ? .neutral : .accent)
+                symbol: .issue, tone: chosen == nil ? .neutral : .accent)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .accessibilityIdentifier("project.task.issue")
@@ -186,7 +186,7 @@ private struct ProjectTaskCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 Button { update(task.closed ? .reopen : .close) } label: {
-                    Image(systemName: task.closed ? "checkmark.circle.fill" : "circle")
+                    Image(icon: task.closed ? .done.fill : .circle)
                         .font(scaled: 19, weight: .regular)
                         .foregroundStyle(task.closed ? theme.colors.ready : hovered ? theme.colors.accent : theme.colors.inkFaint)
                         .contentTransition(.symbolEffect(.replace))
@@ -242,7 +242,7 @@ private struct ProjectTaskCard: View {
                 ProjectTaskDescription(text: task.description)
             }
             if let issue = task.issue, let url = issue.address {
-                Link(destination: url) { Label("Open issue #\(issue.number)", systemImage: "arrow.up.right") }
+                Link(destination: url) { Label("Open issue #\(issue.number)", icon: .open) }
                     .appTextStyle(.footnote).foregroundStyle(theme.colors.accentStrong)
             }
             TextField("Result or pull request link", text: Binding(
