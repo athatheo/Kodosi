@@ -9,11 +9,11 @@ use std::{
     fs::DirBuilder,
     io::{self, Write as _},
     os::{
-        linux::net::SocketAddrExt,
+        fd::OwnedFd,
         unix::{
             ffi::OsStringExt,
             fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
-            net::{SocketAddr, UnixStream},
+            net::UnixStream,
         },
     },
     path::{Path, PathBuf},
@@ -23,7 +23,8 @@ use std::{
 };
 
 use rustix::{
-    net::UCred,
+    io::Errno,
+    net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType, UCred},
     process::{Pid, Uid},
 };
 use tokio::{
@@ -51,6 +52,9 @@ const X11_SOCKETS: &str = "/tmp/.X11-unix";
 
 /// Where logind keeps the login sessions of the computer.
 const LOGIN_SESSIONS: &str = "/run/systemd/sessions";
+
+/// Where Linux tells about each process.
+const PROCESSES: &str = "/proc";
 
 /// Marks the X server of a virtual screen that Kodosi started, which is never a display of the
 /// account. The desktop on it does not get the mark: desktops hand their environment on to the
@@ -159,10 +163,11 @@ impl Screen {
     }
 }
 
-/// Where the computer keeps the sockets of its X servers and its login sessions.
+/// Where the computer keeps the sockets of its X servers, its login sessions and its processes.
 struct Places {
     sockets: PathBuf,
     sessions: PathBuf,
+    processes: PathBuf,
 }
 
 impl Places {
@@ -170,6 +175,7 @@ impl Places {
         Self {
             sockets: PathBuf::from(X11_SOCKETS),
             sessions: PathBuf::from(LOGIN_SESSIONS),
+            processes: PathBuf::from(PROCESSES),
         }
     }
 }
@@ -177,7 +183,8 @@ impl Places {
 /// A desktop of the person that runs on this computer now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Desktop {
-    x11: bool,
+    /// The X server of a desktop on X11, which alone the helper connects to.
+    x11: Option<UCred>,
     variables: Vec<(&'static str, OsString)>,
 }
 
@@ -196,15 +203,28 @@ impl Desktop {
     /// Whether the desktop runs on X11, where Kodosi Screen captures it through the X server, not
     /// on Wayland, where the desktop's portal shares it.
     pub const fn on_x11(&self) -> bool {
-        self.x11
+        self.x11.is_some()
     }
 
     /// Brings the program that `command` starts into the desktop.
-    pub(crate) fn enter(&self, command: &mut Command) {
+    fn enter(&self, command: &mut Command) {
         for name in VARIABLES {
             command.env_remove(name);
         }
         command.envs(self.variables.iter().map(|(name, value)| (name, value)));
+    }
+
+    /// Brings the helper into the desktop, on X11 with the X server that the host found: once it
+    /// went, another server that answers on the display may be another account's.
+    pub(crate) fn enter_helper(&self, helper: &mut Command) {
+        self.enter(helper);
+        if let Some(server) = self.x11 {
+            helper.arg("--x11").arg(format!(
+                "{}:{}",
+                server.pid.as_raw_pid(),
+                server.uid.as_raw()
+            ));
+        }
     }
 
     /// The desktop that `variables` reach. Another program counts only when it names its desktop,
@@ -236,7 +256,7 @@ impl Desktop {
                     .join(display)
             };
             return UnixStream::connect(compositor).is_ok().then(|| Self {
-                x11: false,
+                x11: None,
                 variables: variables.into_iter().collect(),
             });
         }
@@ -248,16 +268,16 @@ impl Desktop {
         }
         let number = local_display(variables.get("DISPLAY")?.to_str()?)?;
         let server = x_server(&places.sockets, number)?;
-        of_account(&server, rustix::process::getuid(), number, &places.sessions).then(|| Self {
-            x11: true,
+        of_account(&server, rustix::process::getuid(), number, places).then(|| Self {
+            x11: Some(server),
             variables: variables.into_iter().collect(),
         })
     }
 
     fn of_another_program(places: &Places) -> Option<Self> {
-        let person = std::fs::metadata("/proc/self").ok()?.uid();
+        let person = std::fs::metadata(places.processes.join("self")).ok()?.uid();
         let mut tried = HashSet::new();
-        std::fs::read_dir("/proc")
+        std::fs::read_dir(&places.processes)
             .ok()?
             .flatten()
             .find_map(|program| {
@@ -274,6 +294,8 @@ impl Desktop {
             })
     }
 
+    /// The desktop on the virtual screen of display `number`, whose X server is known once it
+    /// answers.
     fn of_virtual_screen(number: u32, authority: &Path, names: Option<&str>) -> Self {
         let mut variables = vec![
             ("DISPLAY", OsString::from(format!(":{number}"))),
@@ -284,7 +306,7 @@ impl Desktop {
         variables
             .extend(std::env::var_os("XDG_RUNTIME_DIR").map(|folder| ("XDG_RUNTIME_DIR", folder)));
         Self {
-            x11: true,
+            x11: None,
             variables,
         }
     }
@@ -299,33 +321,75 @@ fn local_display(display: &str) -> Option<u32> {
     rest.split('.').next()?.parse().ok()
 }
 
-/// The account and the process of the X server of display `number`, where Kodosi Screen's X
-/// library reaches it: its socket in the file system.
+/// The account and the process of the X server of display `number`, where Kodosi Screen reaches
+/// it: its socket in the file system.
 fn x_server(sockets: &Path, number: u32) -> Option<UCred> {
-    let server = UnixStream::connect(sockets.join(format!("X{number}"))).ok()?;
-    rustix::net::sockopt::socket_peercred(&server).ok()
+    let address = SocketAddrUnix::new(sockets.join(format!("X{number}"))).ok()?;
+    rustix::net::sockopt::socket_peercred(reach(&address).ok()?).ok()
+}
+
+/// A connection to a socket that does not wait: one that a listener never takes would wait
+/// forever.
+fn reach(address: &SocketAddrUnix) -> rustix::io::Result<OwnedFd> {
+    let socket = rustix::net::socket_with(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        SocketFlags::CLOEXEC | SocketFlags::NONBLOCK,
+        None,
+    )?;
+    rustix::net::connect(&socket, address)?;
+    Ok(socket)
 }
 
 /// Whether the X server that runs as `server` shows a display of the account `own`. Another
 /// account's server would show the account's devices someone else's desktop, and take their keys
-/// and clipboard. The account's own server counts unless it is a virtual screen of Kodosi's; a
-/// server of root, as display managers run it, counts for a login session of the account on its
-/// display, or on a computer without logind, which cannot tell.
-fn of_account(server: &UCred, own: Uid, number: u32, sessions: &Path) -> bool {
+/// and clipboard. The account's own server counts unless it is a virtual screen of Kodosi's. A
+/// server of root counts for a login session of the account on its display, as display managers
+/// run it, inside a login session of the account, as `startx` runs it through the root wrapper of
+/// Xorg, or on a computer without logind, which cannot tell.
+fn of_account(server: &UCred, own: Uid, number: u32, places: &Places) -> bool {
     if server.uid == own {
-        return !marked(server.pid);
+        return !marked(&places.processes, server.pid);
     }
-    server.uid.is_root() && (!sessions.is_dir() || logged_in(sessions, own, number))
+    server.uid.is_root()
+        && (!places.sessions.is_dir()
+            || logged_in(&places.sessions, own, number)
+            || std::fs::read_to_string(
+                places
+                    .processes
+                    .join(server.pid.as_raw_pid().to_string())
+                    .join("cgroup"),
+            )
+            .is_ok_and(|cgroup| in_login_session(&cgroup, own)))
 }
 
 /// Whether Kodosi started process `server` as the X server of a virtual screen.
-fn marked(server: Pid) -> bool {
-    std::fs::read(format!("/proc/{}/environ", server.as_raw_pid())).is_ok_and(|environment| {
+fn marked(processes: &Path, server: Pid) -> bool {
+    std::fs::read(
+        processes
+            .join(server.as_raw_pid().to_string())
+            .join("environ"),
+    )
+    .is_ok_and(|environment| {
         environment.split(|byte| *byte == 0).any(|entry| {
             entry
                 .strip_prefix(VIRTUAL_SCREEN.as_bytes())
                 .is_some_and(|value| value.starts_with(b"="))
         })
+    })
+}
+
+/// Whether a process whose control groups `cgroup` lists, as `/proc` gives them, runs in a login
+/// session of the account `own`: systemd keeps each session in a scope in the slice of its account.
+fn in_login_session(cgroup: &str, own: Uid) -> bool {
+    let slice = format!("user-{}.slice", own.as_raw());
+    cgroup.lines().any(|group| {
+        let path = group.splitn(3, ':').nth(2).unwrap_or_default();
+        let mut parts = path.split('/').skip_while(|part| *part != slice).skip(1);
+        parts
+            .next()
+            .and_then(|part| part.strip_prefix("session-")?.strip_suffix(".scope"))
+            .is_some()
     })
 }
 
@@ -565,7 +629,7 @@ impl VirtualScreen {
                 drop(std::fs::remove_dir_all(&runtime));
                 return Err(error);
             }
-            let desktop = Desktop::of_virtual_screen(number, &authority, installed.names());
+            let mut desktop = Desktop::of_virtual_screen(number, &authority, installed.names());
             let mut script = Command::new("/bin/sh");
             script
                 .args(["-c", VIRTUAL_SCREEN_SCRIPT, "sh"])
@@ -599,6 +663,17 @@ impl VirtualScreen {
                     io::Error::other("the X server of the virtual screen did not answer")
                 })??;
             if line == "ready\n" {
+                let places = Places::computer();
+                desktop.x11 = Some(
+                    x_server(&places.sockets, number)
+                        .filter(|server| {
+                            server.uid == rustix::process::getuid()
+                                && marked(&places.processes, server.pid)
+                        })
+                        .ok_or_else(|| {
+                            io::Error::other("another X server took the virtual screen's display")
+                        })?,
+                );
                 return Ok(Self {
                     desktop,
                     unit,
@@ -728,9 +803,8 @@ fn free(number: u32) -> bool {
     let socket = format!("{X11_SOCKETS}/X{number}");
     !Path::new(&format!("/tmp/.X{number}-lock")).exists()
         && !Path::new(&socket).exists()
-        && SocketAddr::from_abstract_name(socket.as_bytes())
-            .and_then(|name| UnixStream::connect_addr(&name))
-            .is_err()
+        && SocketAddrUnix::new_abstract_name(socket.as_bytes())
+            .is_ok_and(|name| reach(&name).is_err_and(|error| error != Errno::AGAIN))
 }
 
 /// Writes the cookie that lets the account's programs, and no one else, use display `number`.
@@ -846,10 +920,20 @@ mod tests {
         let places = Places {
             sockets: folder.join("sockets"),
             sessions: folder.join("sessions"),
+            processes: folder.join("processes"),
         };
-        std::fs::create_dir(&places.sockets).unwrap();
-        std::fs::create_dir(&places.sessions).unwrap();
+        for made in [&places.sockets, &places.sessions, &places.processes] {
+            std::fs::create_dir(made).unwrap();
+        }
         places
+    }
+
+    /// Process `pid` in `places` with `file`, such as its `environ`, holding `contents`.
+    fn process(places: &Places, pid: i32, file: &str, contents: &str) -> Pid {
+        let folder = places.processes.join(pid.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(file), contents).unwrap();
+        Pid::from_raw(pid).unwrap()
     }
 
     #[test]
@@ -886,57 +970,75 @@ mod tests {
     #[test]
     fn only_an_x_server_of_the_account_shows_its_display() {
         let folder = tempfile::tempdir().unwrap();
-        let sessions = places(folder.path()).sessions;
+        let places = places(folder.path());
         let (own, stranger) = (Uid::from_raw(4242), Uid::from_raw(4343));
-        let us = Pid::from_raw(i32::try_from(std::process::id()).unwrap()).unwrap();
         let server = |uid, pid| UCred {
             pid,
             uid,
             gid: Gid::ROOT,
         };
-        assert!(of_account(&server(own, us), own, 0, &sessions));
+        let plain = process(&places, 10, "environ", "HOME=/home/someone\0");
+        assert!(of_account(&server(own, plain), own, 0, &places));
         assert!(
-            !of_account(&server(stranger, us), own, 0, &sessions),
+            !of_account(&server(stranger, plain), own, 0, &places),
             "another account's server, which may let anyone in"
         );
-        let root = server(Uid::ROOT, us);
+        let marked = process(&places, 11, "environ", &format!("{VIRTUAL_SCREEN}=1\0"));
+        assert!(
+            !of_account(&server(own, marked), own, 100, &places),
+            "a virtual screen of Kodosi's, whose display its desktop hands on to the account's services"
+        );
+
+        let manager = process(
+            &places,
+            12,
+            "cgroup",
+            "0::/system.slice/display-manager.service\n",
+        );
+        let root = server(Uid::ROOT, manager);
         std::fs::write(
-            sessions.join("3"),
+            places.sessions.join("3"),
             "UID=4343\nUSER=stranger\nSTATE=active\nDISPLAY=:0\n",
         )
         .unwrap();
         assert!(
-            !of_account(&root, own, 0, &sessions),
+            !of_account(&root, own, 0, &places),
             "root's server for another account's sign-in"
         );
         std::fs::write(
-            sessions.join("4"),
+            places.sessions.join("4"),
             "UID=4242\nUSER=someone\nSTATE=active\nDISPLAY=:0\n",
         )
         .unwrap();
         assert!(
-            of_account(&root, own, 0, &sessions),
+            of_account(&root, own, 0, &places),
             "root's server for the account, as display managers run it"
         );
-        assert!(!of_account(&root, own, 1, &sessions));
+        assert!(!of_account(&root, own, 1, &places));
 
-        let mut marked = std::process::Command::new("sh")
-            .args(["-c", "echo; read -r _"])
-            .env(VIRTUAL_SCREEN, "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        BufReader::new(marked.stdout.take().unwrap())
-            .read_line(&mut String::new())
-            .unwrap();
-        let virtual_screen = Pid::from_raw(i32::try_from(marked.id()).unwrap()).unwrap();
-        let found = of_account(&server(own, virtual_screen), own, 100, &sessions);
-        drop(marked.stdin.take());
-        drop(marked.wait());
+        let started = process(
+            &places,
+            13,
+            "cgroup",
+            "1:name=systemd:/user.slice/user-4242.slice/session-2.scope\n0::/user.slice/user-4242.slice/session-2.scope\n",
+        );
         assert!(
-            !found,
-            "a virtual screen of Kodosi's, whose display its desktop hands on to the account's services"
+            of_account(&server(Uid::ROOT, started), own, 1, &places),
+            "root's server that startx started in a login session of the account"
+        );
+        assert!(
+            !of_account(&server(Uid::ROOT, started), stranger, 1, &places),
+            "root's server that another account's startx started"
+        );
+        let service = process(
+            &places,
+            14,
+            "cgroup",
+            "0::/user.slice/user-4242.slice/user@4242.service/app.slice/x.service\n",
+        );
+        assert!(
+            !of_account(&server(Uid::ROOT, service), own, 1, &places),
+            "root's server outside a login session"
         );
     }
 

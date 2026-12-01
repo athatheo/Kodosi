@@ -28,8 +28,12 @@ pub(crate) fn run() {
     else {
         return;
     };
-    if arguments.x11 {
-        runtime.block_on(x11::serve(arguments.token, arguments.virtual_screen));
+    if let Some(server) = arguments.x11 {
+        runtime.block_on(x11::serve(
+            arguments.token,
+            server,
+            arguments.virtual_screen,
+        ));
     } else {
         // libei's connection stays on the helper's thread.
         tokio::task::LocalSet::new().block_on(&runtime, session::serve(arguments));
@@ -38,27 +42,29 @@ pub(crate) fn run() {
     runtime.shutdown_timeout(Duration::ZERO);
 }
 
-/// `--token <token> --grant <file>`, with `--x11` where the host found an X11 desktop and
-/// `--virtual` where it is on a virtual screen.
+/// `--token <token> --grant <file>`, with `--x11 <pid>:<uid>` of the X server where the host found
+/// an X11 desktop, and `--virtual` where it is on a virtual screen.
 struct Arguments {
     token: String,
     /// Where the helper keeps what the desktop granted it, to share the screen again without
     /// asking the person at the computer.
     grant: PathBuf,
-    x11: bool,
+    x11: Option<x11::Server>,
     virtual_screen: bool,
 }
 
 impl Arguments {
     fn read(mut arguments: impl Iterator<Item = OsString>) -> Option<Self> {
-        let (mut token, mut grant, mut x11, mut virtual_screen) = (None, None, false, false);
+        let (mut token, mut grant, mut x11, mut virtual_screen) = (None, None, None, false);
         while let Some(argument) = arguments.next() {
             if argument == "--token" {
                 token = arguments.next().and_then(|token| token.into_string().ok());
             } else if argument == "--grant" {
                 grant = arguments.next().map(PathBuf::from);
             } else if argument == "--x11" {
-                x11 = true;
+                x11 = arguments
+                    .next()
+                    .and_then(|server| x11::Server::parse(server.to_str()?));
             } else if argument == "--virtual" {
                 virtual_screen = true;
             }

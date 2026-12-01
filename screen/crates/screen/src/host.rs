@@ -361,10 +361,7 @@ impl Running {
         {
             Some(crate::Screen::Display(desktop)) => {
                 self.kept = None;
-                desktop.enter(helper);
-                if desktop.on_x11() {
-                    helper.arg("--x11");
-                }
+                desktop.enter_helper(helper);
                 Ok(None)
             }
             Some(crate::Screen::Virtual(installed)) => {
@@ -379,8 +376,8 @@ impl Running {
                         ));
                     }
                 };
-                kept.desktop().enter(helper);
-                helper.args(["--x11", "--virtual"]);
+                kept.desktop().enter_helper(helper);
+                helper.arg("--virtual");
                 let showing = kept.show();
                 self.kept = Some((kept, owner.cloned()));
                 Ok(Some(showing))

@@ -31,7 +31,7 @@ use x11rb::{
 };
 use xkeysym::Keysym;
 
-use super::{Monitor, keys, problem, session::Event};
+use super::{Monitor, Server, keys, problem, session::Event};
 use crate::{
     common::{is_modifier, single, typed},
     linux::{clipboard::PRIVATE, hand::Hand},
@@ -105,6 +105,7 @@ pub(super) struct Desk {
 
 impl Desk {
     pub(super) async fn open(
+        server: Server,
         events: mpsc::UnboundedSender<Event>,
         hand: Arc<Hand>,
     ) -> Result<Self, String> {
@@ -116,7 +117,7 @@ impl Desk {
         let woken = Arc::clone(&wake);
         let thread = std::thread::Builder::new()
             .name("kodosi-screen-desk".to_owned())
-            .spawn(move || match Desked::open(events.clone(), hand) {
+            .spawn(move || match Desked::open(server, events.clone(), hand) {
                 Ok(mut desked) => {
                     drop(ready.send(Ok(desked.takes_input)));
                     desked.run(&taken, &woken);
@@ -378,8 +379,14 @@ struct Desked {
 }
 
 impl Desked {
-    fn open(events: mpsc::UnboundedSender<Event>, hand: Arc<Hand>) -> Result<Self, String> {
-        let (x, screen) = RustConnection::connect(None).map_err(problem)?;
+    fn open(
+        server: Server,
+        events: mpsc::UnboundedSender<Event>,
+        hand: Arc<Hand>,
+    ) -> Result<Self, String> {
+        let (x, screen) = server
+            .connect()
+            .map_err(|unreached| unreached.report(&events))?;
         let root = x
             .setup()
             .roots

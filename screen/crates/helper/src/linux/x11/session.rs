@@ -12,7 +12,7 @@ use stream_encode::{Encoder, Settings};
 use tokio::sync::mpsc;
 
 use super::{
-    Monitor,
+    Monitor, Server, Unreached,
     capture::{self, Capture, Wanted},
     desk::Desk,
 };
@@ -39,10 +39,12 @@ pub(super) enum Event {
     Redraw,
     /// Text copied on the computer.
     Copied(String),
-    /// The desk opened again after the X server went away, or did not.
+    /// The desk opened again after its connection broke, or did not.
     Desk(Result<Desk, String>),
     /// Nothing on the computer says who watches.
     Unnoticed,
+    /// The X server of the desktop left its display.
+    Gone,
 }
 
 impl Told for Event {
@@ -63,17 +65,18 @@ impl Told for Event {
     }
 }
 
-/// Serves the host on standard input and output until it quits or goes away. A screen that the
-/// capture does not take gets no hello, only the reason. On a virtual screen nobody sits at the
-/// computer, so the helper watches no lock there and shows nobody who watches.
-pub(in crate::linux) async fn serve(token: String, virtual_screen: bool) {
+/// Serves the host on standard input and output until it quits or goes away, or `server`, which
+/// the host found the desktop on, leaves the display. A screen that the capture does not take gets
+/// no hello, only the reason. On a virtual screen nobody sits at the computer, so the helper
+/// watches no lock there and shows nobody who watches.
+pub(in crate::linux) async fn serve(token: String, server: Server, virtual_screen: bool) {
     let (say, saying) = mpsc::channel(MESSAGES);
     let writing = tokio::spawn(write(saying));
     let (events, hearing) = mpsc::unbounded_channel();
     let hand = Arc::<Hand>::default();
     let opening = async {
-        capture::check()?;
-        Desk::open(events.clone(), Arc::clone(&hand)).await
+        capture::check(server)?;
+        Desk::open(server, events.clone(), Arc::clone(&hand)).await
     };
     let watching = async {
         if virtual_screen {
@@ -101,6 +104,7 @@ pub(in crate::linux) async fn serve(token: String, virtual_screen: bool) {
         )
     });
     let mut session = Session {
+        server,
         say,
         events,
         desk: Some(desk),
@@ -122,6 +126,7 @@ pub(in crate::linux) async fn serve(token: String, virtual_screen: bool) {
 }
 
 struct Session {
+    server: Server,
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<Event>,
     /// Viewers' hands at the X server, while its connection holds.
@@ -186,7 +191,11 @@ impl Session {
                         break;
                     }
                 }
-                Some(event) = events.recv() => self.event(event).await,
+                Some(event) = events.recv() => {
+                    if !self.event(event).await {
+                        break;
+                    }
+                }
                 _ = looking.tick() => self.look().await,
             }
         }
@@ -292,6 +301,7 @@ impl Session {
             desk.copies(true);
         }
         let started = Capture::start(
+            self.server,
             id,
             wanted,
             frames,
@@ -359,7 +369,8 @@ impl Session {
         }
     }
 
-    async fn event(&mut self, event: Event) {
+    /// Returns false when the helper quits.
+    async fn event(&mut self, event: Event) -> bool {
         match event {
             Event::Stopped => {
                 self.stop().await;
@@ -391,21 +402,29 @@ impl Session {
                 }
             }
             Event::Unnoticed => self.tell(FromHelper::Unnoticed).await,
+            Event::Gone => {
+                self.tell(FromHelper::Failed {
+                    problem: Unreached::Gone.to_string(),
+                })
+                .await;
+                return false;
+            }
         }
+        true
     }
 
     /// Tells the host what changed, the sources before the screen comes back, so that it
-    /// captures what is there now. A desk whose X server went away opens again, so that it comes
-    /// back with the server, and until then viewers' input goes nowhere.
+    /// captures what is there now. A desk whose connection broke opens again, and until then
+    /// viewers' input goes nowhere.
     async fn look(&mut self) {
         if self.desk.as_ref().is_some_and(|desk| !desk.serves()) {
             self.desk = None;
         }
         if self.desk.is_none() && !self.opening {
             self.opening = true;
-            let (events, hand) = (self.events.clone(), Arc::clone(&self.hand));
+            let (server, events, hand) = (self.server, self.events.clone(), Arc::clone(&self.hand));
             tokio::spawn(async move {
-                let opened = Desk::open(events.clone(), hand).await;
+                let opened = Desk::open(server, events.clone(), hand).await;
                 drop(events.send(Event::Desk(opened)));
             });
         }

@@ -47,7 +47,7 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
-use super::{Monitor, problem, session::Event};
+use super::{Monitor, Server, problem, session::Event};
 use crate::{
     common::png,
     linux::{
@@ -99,6 +99,7 @@ pub(super) struct Capture {
 
 impl Capture {
     pub(super) async fn start(
+        server: Server,
         display: u32,
         wanted: Wanted,
         frames: Arc<Frames>,
@@ -116,7 +117,9 @@ impl Capture {
         let thread = std::thread::Builder::new()
             .name("kodosi-screen-capture".to_owned())
             .spawn(move || {
-                match Screen::open().and_then(|screen| Taking::new(screen, wanted, taking)) {
+                match Screen::open(server, &events)
+                    .and_then(|screen| Taking::new(screen, wanted, taking))
+                {
                     Ok(taking) => {
                         drop(ready.send(Ok(())));
                         taking.run(&frames, &events, Pointing::new(say, hand));
@@ -165,9 +168,11 @@ impl Drop for Capture {
     }
 }
 
-/// Whether the capture takes the X server's screen, and why not.
-pub(super) fn check() -> Result<(), String> {
-    let (x, screen) = RustConnection::connect(None).map_err(problem)?;
+/// Whether the capture takes the screen of `server`, and why not.
+pub(super) fn check(server: Server) -> Result<(), String> {
+    let (x, screen) = server
+        .connect()
+        .map_err(|unreached| unreached.to_string())?;
     Capturable::of(&x, screen).map(drop)
 }
 
@@ -246,8 +251,10 @@ struct Screen {
 }
 
 impl Screen {
-    fn open() -> Result<Self, String> {
-        let (x, screen) = RustConnection::connect(None).map_err(problem)?;
+    fn open(server: Server, events: &mpsc::UnboundedSender<Event>) -> Result<Self, String> {
+        let (x, screen) = server
+            .connect()
+            .map_err(|unreached| unreached.report(events))?;
         let Capturable {
             root,
             depth,

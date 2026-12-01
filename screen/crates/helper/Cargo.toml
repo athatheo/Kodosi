@@ -38,7 +38,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 pipewire = { version = "0.10.1", features = ["v0_3_33"] }
 png = { workspace = true }
 reis = { version = "0.7.1", features = ["tokio"] }
-rustix = { version = "1.1.2", features = ["event", "fs", "mm", "time"] }
+rustix = { version = "1.1.2", features = ["event", "fs", "mm", "net", "system", "time"] }
 screen = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
