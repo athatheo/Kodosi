@@ -33,13 +33,13 @@ pub use picture::{
     PICTURE_HEAD_BYTES, PICTURE_QUALITY, Picture, PictureFormat, TERMINAL_PICTURE_MAX_BYTES,
     picture_side,
 };
+pub(crate) use picture::{
+    is_picture_name, keep_within, mark_used, read_message_pictures, too_many_pictures,
+};
 #[cfg(feature = "host")]
 pub(crate) use picture::{
     message_pictures, picture_part, pictures_root, read_picture, save as save_picture,
     save_all as save_pictures, unreadable_picture,
-};
-pub(crate) use picture::{
-    is_picture_name, keep_within, mark_used, read_message_pictures, too_many_pictures,
 };
 pub(crate) use remote::RemoteTerminal;
 #[cfg(feature = "host")]

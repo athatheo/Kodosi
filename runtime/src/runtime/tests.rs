@@ -1305,7 +1305,11 @@ async fn a_picture_of_a_chat_comes_part_by_part_and_waits_on_the_device_for_its_
     let request = ask_for_picture(&mut runtime, &chat, other);
     assert_eq!(part_asked(&mut requests).await, 0);
     frames
-        .send(picture_part(other, 0, b"\x89PNG\r\n\x1a\nnot what its name tells"))
+        .send(picture_part(
+            other,
+            0,
+            b"\x89PNG\r\n\x1a\nnot what its name tells",
+        ))
         .await
         .unwrap();
     runtime.change(changes.recv().await.unwrap());

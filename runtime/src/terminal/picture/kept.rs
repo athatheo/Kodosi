@@ -56,7 +56,7 @@ pub(crate) fn small_copy(bytes: &[u8], side: u32) -> Result<Vec<u8>> {
     let mut limits = Limits::default();
     limits.max_alloc = Some(MOST_DECODED_BYTES);
     reader.limits(limits);
-    let mut decoder = reader.into_decoder().map_err(unreadable)?;
+    let mut decoder = reader.into_decoder().map_err(|error| unreadable(&error))?;
     let (width, height) = decoder.dimensions();
     if u64::from(width) * u64::from(height) * 4 > MOST_DECODED_BYTES {
         return Err(Error::Other(format!(
@@ -64,25 +64,22 @@ pub(crate) fn small_copy(bytes: &[u8], side: u32) -> Result<Vec<u8>> {
         )));
     }
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut picture = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
+    let mut picture = DynamicImage::from_decoder(decoder).map_err(|error| unreadable(&error))?;
     picture.apply_orientation(orientation);
     let small = picture.resize(side, side, FilterType::Triangle);
     let mut copy = Cursor::new(Vec::new());
-    let see_through = small.color().has_alpha()
-        && small
-            .to_rgba8()
-            .pixels()
-            .any(|pixel| pixel.0[3] < u8::MAX);
+    let see_through =
+        small.color().has_alpha() && small.to_rgba8().pixels().any(|pixel| pixel.0[3] < u8::MAX);
     if see_through {
         small.to_rgba8().write_to(&mut copy, ImageFormat::Png)
     } else {
         JpegEncoder::new_with_quality(&mut copy, PICTURE_QUALITY).encode_image(&small.to_rgb8())
     }
-    .map_err(unreadable)?;
+    .map_err(|error| unreadable(&error))?;
     Ok(copy.into_inner())
 }
 
-fn unreadable(error: image::ImageError) -> Error {
+fn unreadable(error: &image::ImageError) -> Error {
     Error::Other(format!("The picture could not be decoded: {error}"))
 }
 
@@ -164,7 +161,11 @@ fn used(file: &Path) -> bool {
 /// Lets go of the pictures and copies in `folder` that were used least lately until they take at
 /// most `MOST_SESSION_BYTES`, but never of `kept`.
 pub(crate) fn keep_within(folder: &Path, kept: &Path) {
-    super::keep_within(&[folder.to_path_buf(), folder.join(SMALL)], MOST_SESSION_BYTES, kept);
+    super::keep_within(
+        &[folder.to_path_buf(), folder.join(SMALL)],
+        MOST_SESSION_BYTES,
+        kept,
+    );
 }
 
 #[cfg(test)]
@@ -173,7 +174,8 @@ mod tests {
     use crate::terminal::picture::fixtures::PHOTO;
 
     fn png(width: u32, height: u32, see_through: bool) -> Vec<u8> {
-        let mut picture = image::RgbaImage::from_pixel(width, height, image::Rgba([40, 90, 200, 255]));
+        let mut picture =
+            image::RgbaImage::from_pixel(width, height, image::Rgba([40, 90, 200, 255]));
         if see_through {
             picture.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
         }
@@ -189,7 +191,10 @@ mod tests {
         let (width, height) = size_of(PHOTO).expect("its size");
         let whole = small_copy(PHOTO, width.max(height)).expect("an upright copy");
         assert_eq!(size_of(&whole), Some((width, height)));
-        assert!(whole.starts_with(&[0xff, 0xd8, 0xff]), "an opaque copy is a JPEG");
+        assert!(
+            whole.starts_with(&[0xff, 0xd8, 0xff]),
+            "an opaque copy is a JPEG"
+        );
         let small = small_copy(PHOTO, 8).expect("a small copy");
         let (small_width, small_height) = size_of(&small).expect("the copy's size");
         assert_eq!(small_width.max(small_height), 8);
@@ -208,8 +213,14 @@ mod tests {
         assert_eq!(size_of(&bytes), Some((512, 256)));
         let (first, total) =
             part(&folder, "picture-0a1b2c3d4e5f6a7b.png", Some(512), 0, 10).expect("a part");
-        let (rest, _) =
-            part(&folder, "picture-0a1b2c3d4e5f6a7b.png", Some(512), 10, usize::MAX).expect("rest");
+        let (rest, _) = part(
+            &folder,
+            "picture-0a1b2c3d4e5f6a7b.png",
+            Some(512),
+            10,
+            usize::MAX,
+        )
+        .expect("rest");
         assert_eq!([first, rest].concat(), bytes);
         assert_eq!(total, bytes.len() as u64);
 

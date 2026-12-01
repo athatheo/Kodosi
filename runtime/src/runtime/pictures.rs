@@ -82,7 +82,7 @@ impl Runtime {
             return Err(Error::NotFound);
         }
         if let Some(file) = kept(&self.coming.folder, name, *small) {
-            self.picture_answered(vec![command.clone()], Ok(file));
+            self.picture_answered(vec![command.clone()], &Ok(file));
             return Ok(());
         }
         let wanted = Wanted {
@@ -204,15 +204,15 @@ impl Runtime {
 
     fn picture_failed(&mut self, wanted: &Wanted) {
         if let Some(fetch) = self.coming.pictures.remove(wanted) {
-            self.picture_answered(fetch.waiting, Err(gone()));
+            self.picture_answered(fetch.waiting, &Err(gone()));
         }
         self.ask_for_pictures();
     }
 
     /// Answers each of `commands` with the file of their picture, or with why there is none.
-    pub(super) fn picture_answered(&mut self, commands: Vec<Command>, file: Result<PathBuf>) {
+    pub(super) fn picture_answered(&self, commands: Vec<Command>, file: &Result<PathBuf>) {
         for command in commands {
-            match &file {
+            match file {
                 Ok(file) => {
                     let mut value = super::answer(&command, Ok(()));
                     value["file"] = json!(file);
@@ -320,7 +320,11 @@ mod tests {
         let name = format!("picture-{}.png", &crate::hex::sha256_hex(PIXEL)[..16]);
         let file = keep(&folder, &name, false, PIXEL).expect("kept");
         assert_eq!(kept(&folder, &name, false), Some(file));
-        assert_eq!(kept(&folder, &name, true), None, "the small copy is its own file");
+        assert_eq!(
+            kept(&folder, &name, true),
+            None,
+            "the small copy is its own file"
+        );
         assert!(keep(&folder, "picture-0a1b2c3d4e5f6a7b.png", false, PIXEL).is_err());
         assert!(keep(&folder, &name, true, b"not a picture").is_err());
     }

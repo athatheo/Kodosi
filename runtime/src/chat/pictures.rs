@@ -61,15 +61,17 @@ pub(super) fn keep_bytes(data: &str, folder: &Path) -> ChatPicture {
     base64::engine::general_purpose::STANDARD
         .decode(data.trim())
         .ok()
-        .map(|bytes| keep(Bytes::from(bytes), folder))
-        .unwrap_or_default()
+        .map_or_else(ChatPicture::default, |bytes| {
+            keep(Bytes::from(bytes), folder)
+        })
 }
 
 /// Keeps the picture in `file` on this computer in `folder`, without changing `file`.
 pub(super) fn keep_file(file: &Path, folder: &Path) -> ChatPicture {
-    read_picture(file)
-        .map(|bytes| keep(Bytes::from(bytes), folder))
-        .unwrap_or_default()
+    read_picture(file).map_or_else(
+        |_| ChatPicture::default(),
+        |bytes| keep(Bytes::from(bytes), folder),
+    )
 }
 
 fn keep(bytes: Bytes, folder: &Path) -> ChatPicture {
@@ -158,7 +160,10 @@ mod tests {
             .iter()
             .map(|block| of(block).expect("a picture"))
             .collect::<Vec<_>>();
-        assert_eq!(pictures[0], pictures[1], "the same bytes are the same picture");
+        assert_eq!(
+            pictures[0], pictures[1],
+            "the same bytes are the same picture"
+        );
         assert_eq!((pictures[0].width, pictures[0].height), (1, 1));
         assert!(folder.join(&pictures[0].name).is_file());
         assert_eq!(pictures[2], ChatPicture::default());

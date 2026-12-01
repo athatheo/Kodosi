@@ -1115,7 +1115,10 @@ fn pictures_of(update: &Value) -> (Option<Vec<ChatPicture>>, Vec<ChatPicture>) {
         })
         .partition(|(alone, _)| *alone);
     let pictures = |shown: Vec<(bool, ChatPicture)>| {
-        shown.into_iter().map(|(_, picture)| picture).collect::<Vec<_>>()
+        shown
+            .into_iter()
+            .map(|(_, picture)| picture)
+            .collect::<Vec<_>>()
     };
     (Some(pictures(looked_at)), pictures(for_person))
 }

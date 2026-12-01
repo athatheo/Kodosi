@@ -904,8 +904,20 @@ fn copilot_shows_what_a_tool_gave_it_in_the_call_and_what_it_made_for_the_person
     let (addressed, addressed_picture) = kept(3);
     let mut play = Play::copilot(copilot!("always"), &[ChatAnswer::Always]);
     for (call, name, arguments, picture, shown) in [
-        ("c1", "view", json!({"path": "/home/sam/shop/shot.png"}), viewed, false),
-        ("c2", "image_generation", json!({"prompt": "a red fox in the snow"}), drawn, false),
+        (
+            "c1",
+            "view",
+            json!({"path": "/home/sam/shop/shot.png"}),
+            viewed,
+            false,
+        ),
+        (
+            "c2",
+            "image_generation",
+            json!({"prompt": "a red fox in the snow"}),
+            drawn,
+            false,
+        ),
         ("c3", "browser_screenshot", json!({}), addressed, true),
     ] {
         play.take(&json!({
@@ -926,8 +938,8 @@ fn copilot_shows_what_a_tool_gave_it_in_the_call_and_what_it_made_for_the_person
     }
 
     assert_eq!(pictures_of_call(&play.view, "view"), [viewed_picture]);
-    assert!(pictures_of_call(&play.view, "image_generation").is_empty());
-    assert!(pictures_of_call(&play.view, "browser_screenshot").is_empty());
+    assert_eq!(pictures_of_call(&play.view, "image_generation"), []);
+    assert_eq!(pictures_of_call(&play.view, "browser_screenshot"), []);
     assert_eq!(
         shown_pictures(&play.view),
         [
@@ -972,10 +984,15 @@ fn claude_code_shows_a_picture_of_a_prompt_and_those_that_a_tool_gave_it() {
         }],
     }));
 
-    let person = play.view.items.iter().rev().find_map(|item| match &item.body {
-        ChatBody::Person { text, pictures, .. } => Some((text.clone(), pictures.clone())),
-        _ => None,
-    });
+    let person = play
+        .view
+        .items
+        .iter()
+        .rev()
+        .find_map(|item| match &item.body {
+            ChatBody::Person { text, pictures, .. } => Some((text.clone(), pictures.clone())),
+            _ => None,
+        });
     assert_eq!(
         person,
         Some(("What is this?".to_owned(), vec![pasted_picture]))
@@ -1023,7 +1040,10 @@ fn codex_shows_a_picture_that_it_viewed_in_its_step_and_one_that_it_drew_on_its_
     })));
 
     assert_eq!(pictures_of_call(&play.view, "imageView"), [viewed_picture]);
-    assert_eq!(pictures_of_call(&play.view, "mcpToolCall"), [returned_picture]);
+    assert_eq!(
+        pictures_of_call(&play.view, "mcpToolCall"),
+        [returned_picture]
+    );
     assert_eq!(
         shown_pictures(&play.view),
         [
@@ -1040,7 +1060,9 @@ fn codex_items_keep_their_pictures_on_the_computer_and_leave_the_files_of_codex_
     let folder = kodosi_os::fs::canonicalize(folder.path()).expect("its path");
     let (shot, store) = (folder.join("shot.png"), folder.join("kept"));
     std::fs::write(&shot, PICTURE).expect("Codex's file");
-    let modified = std::fs::metadata(&shot).and_then(|file| file.modified()).ok();
+    let modified = std::fs::metadata(&shot)
+        .and_then(|file| file.modified())
+        .ok();
     let data = base64::engine::general_purpose::STANDARD.encode(PICTURE);
     let mut event = json!({"k": "note", "m": "item/completed", "p": {"item": {
         "type": "userMessage",
@@ -1059,12 +1081,25 @@ fn codex_items_keep_their_pictures_on_the_computer_and_leave_the_files_of_codex_
     let local = pictures::of(&content[0]).expect("the picture of the file");
     assert_eq!((local.width, local.height), (1, 1));
     assert!(store.join(&local.name).is_file());
-    assert_eq!(pictures::of(&content[1]), Some(local.clone()), "the same bytes");
-    assert_eq!(pictures::of(&content[2]), None, "nothing comes from elsewhere");
-    assert_eq!(pictures::of(&content[3]), Some(local));
-    assert!(content[3].get("result").is_none(), "the bytes stay out of the chat");
     assert_eq!(
-        std::fs::metadata(&shot).and_then(|file| file.modified()).ok(),
+        pictures::of(&content[1]),
+        Some(local.clone()),
+        "the same bytes"
+    );
+    assert_eq!(
+        pictures::of(&content[2]),
+        None,
+        "nothing comes from elsewhere"
+    );
+    assert_eq!(pictures::of(&content[3]), Some(local));
+    assert!(
+        content[3].get("result").is_none(),
+        "the bytes stay out of the chat"
+    );
+    assert_eq!(
+        std::fs::metadata(&shot)
+            .and_then(|file| file.modified())
+            .ok(),
         modified,
         "Codex's file stays as it was"
     );
@@ -1165,7 +1200,12 @@ async fn a_viewer_gets_a_picture_of_the_chat_part_by_part_and_a_small_copy_of_a_
             panic!("a part of the picture");
         };
         assert_eq!(from, offset);
-        (total, base64::engine::general_purpose::STANDARD.decode(data).expect("bytes"))
+        (
+            total,
+            base64::engine::general_purpose::STANDARD
+                .decode(data)
+                .expect("bytes"),
+        )
     };
 
     let mut whole = Vec::new();
@@ -1186,7 +1226,11 @@ async fn a_viewer_gets_a_picture_of_the_chat_part_by_part_and_a_small_copy_of_a_
     assert_eq!((small.width(), small.height()), (512, 256));
 
     let (total, nothing) = part("picture-0000000000000000.png", false, 0).await;
-    assert_eq!((total, nothing.len()), (0, 0), "a picture that the chat does not keep");
+    assert_eq!(
+        (total, nothing.len()),
+        (0, 0),
+        "a picture that the chat does not keep"
+    );
 }
 
 async fn report(chat: &ChatHandle, link: &str, batch: u64, events: Vec<Value>) -> bool {

@@ -68,14 +68,20 @@ impl Links {
         let rooms = Rooms::default();
         let stop = CancellationToken::new();
         let pictures: Arc<Path> = crate::terminal::pictures_root(root).into();
-        let (addresses, codex) =
-            match listen(root, Arc::clone(&rooms), Arc::clone(&pictures), stop.clone()).await {
-                Ok((addresses, namespace)) => (addresses, CodexAddresses::new(namespace, &stop)),
-                Err(error) => {
-                    tracing::warn!(%error, "agents cannot report to the chats of their sessions");
-                    (Vec::new(), None)
-                }
-            };
+        let (addresses, codex) = match listen(
+            root,
+            Arc::clone(&rooms),
+            Arc::clone(&pictures),
+            stop.clone(),
+        )
+        .await
+        {
+            Ok((addresses, namespace)) => (addresses, CodexAddresses::new(namespace, &stop)),
+            Err(error) => {
+                tracing::warn!(%error, "agents cannot report to the chats of their sessions");
+                (Vec::new(), None)
+            }
+        };
         Self {
             rooms,
             peers: Arc::new(watch::Sender::new(Peers::default())),

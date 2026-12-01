@@ -495,27 +495,25 @@ impl Room {
             return Err(full());
         }
         let files = match self.pictures.clone() {
-            Some(folder) if !pictures.is_empty() => {
-                tokio::task::spawn_blocking(move || {
-                    let sizes = pictures
-                        .iter()
-                        .map(|picture| (picture.name(), picture.size()))
-                        .collect::<Vec<_>>();
-                    save_pictures(&folder, &pictures).map(|files| (files, sizes))
-                })
-                .await
-                .ok()
-                .flatten()
-                .map(|(files, sizes)| {
-                    for (name, size) in sizes {
-                        self.chat.know_size(name, size);
-                    }
-                    files
-                })
-                .ok_or_else(|| {
-                    text!("Kodosi could not keep the pictures of this message. Send it again.")
-                })?
-            }
+            Some(folder) if !pictures.is_empty() => tokio::task::spawn_blocking(move || {
+                let sizes = pictures
+                    .iter()
+                    .map(|picture| (picture.name(), picture.size()))
+                    .collect::<Vec<_>>();
+                save_pictures(&folder, &pictures).map(|files| (files, sizes))
+            })
+            .await
+            .ok()
+            .flatten()
+            .map(|(files, sizes)| {
+                for (name, size) in sizes {
+                    self.chat.know_size(name, size);
+                }
+                files
+            })
+            .ok_or_else(|| {
+                text!("Kodosi could not keep the pictures of this message. Send it again.")
+            })?,
             _ => Vec::new(),
         };
         let text = text.trim();
@@ -734,7 +732,12 @@ fn encoded(frame: &ChatFrame) -> Vec<u8> {
 
 /// The part of the picture `name` from `offset` that a viewer asked for, from the session's
 /// `folder`; a part of no bytes in all when the chat no longer keeps it.
-async fn picture_part(folder: Option<PathBuf>, name: String, small: bool, offset: u64) -> ChatFrame {
+async fn picture_part(
+    folder: Option<PathBuf>,
+    name: String,
+    small: bool,
+    offset: u64,
+) -> ChatFrame {
     let side = small.then_some(super::SMALL_PICTURE_SIDE);
     let asked = name.clone();
     let part = match folder {

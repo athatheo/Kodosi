@@ -217,7 +217,9 @@ pub(crate) fn is_picture_name(name: &str) -> bool {
         return false;
     };
     hash.len() == 16
-        && hash.bytes().all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
+        && hash
+            .bytes()
+            .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
         && matches!(extension, "png" | "jpg" | "gif" | "webp")
 }
 

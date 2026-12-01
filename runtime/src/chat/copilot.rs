@@ -466,14 +466,16 @@ impl Copilot {
         let (for_person, looked_at): (Vec<_>, Vec<_>) = list(data, "pictures")
             .map(|got| {
                 let picture = pictures::of(got).unwrap_or_default();
-                (drew || got.get("shown").and_then(Value::as_bool) == Some(true), picture)
+                (
+                    drew || got.get("shown").and_then(Value::as_bool) == Some(true),
+                    picture,
+                )
             })
             .partition(|(for_person, _)| *for_person);
         let prompt = chat
             .tool(&item)
             .filter(|_| drew)
-            .map(|tool| tool.target.clone())
-            .unwrap_or_default();
+            .map_or_else(String::new, |tool| tool.target.clone());
         chat.change_tool(&item, |tool| {
             tool.ms = began.map(|began| at.saturating_sub(began)).or(tool.ms);
             if tool.state != ToolState::Denied {

@@ -1622,10 +1622,15 @@ fn for_person(block: &Value) -> bool {
 pub(super) fn take_pictures(event: &mut Value, folder: &Path) {
     match event {
         Value::Object(fields) => {
-            let kind = fields.get("type").and_then(Value::as_str).unwrap_or_default();
+            let kind = fields
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let file = |key: &str| fields.get(key).and_then(Value::as_str).map(Path::new);
             let kept = match kind {
-                "localImage" | "imageView" => file("path").map(|path| pictures::keep_file(path, folder)),
+                "localImage" | "imageView" => {
+                    file("path").map(|path| pictures::keep_file(path, folder))
+                }
                 "imageGeneration" => file("savedPath")
                     .map(|path| pictures::keep_file(path, folder))
                     .filter(|kept| !kept.name.is_empty())
@@ -1635,9 +1640,11 @@ pub(super) fn take_pictures(event: &mut Value, folder: &Path) {
                     }),
                 "image" => fields
                     .get("data")
-                    .or_else(|| fields.get("url").filter(|url| {
-                        url.as_str().is_some_and(|url| url.starts_with("data:"))
-                    }))
+                    .or_else(|| {
+                        fields
+                            .get("url")
+                            .filter(|url| url.as_str().is_some_and(|url| url.starts_with("data:")))
+                    })
                     .and_then(Value::as_str)
                     .map(|data| pictures::keep_bytes(data, folder)),
                 _ => None,
