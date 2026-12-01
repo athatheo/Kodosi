@@ -674,8 +674,12 @@ struct ChatPictureViewer: View {
                 case 123 where modifiers.isEmpty: go(-1)
                 case 124 where modifiers.isEmpty: go(1)
                 default:
-                    guard modifiers == .command, key == "c" || event.keyCode == Self.keyOfC && !key.allSatisfy(\.isASCII) else { return false }
-                    copy()
+                    if modifiers == .command, key == "c" || event.keyCode == Self.keyOfC && !key.allSatisfy(\.isASCII) {
+                        copy()
+                    } else if modifiers.contains(.command) {
+                        // The app's menus keep their keys; any other key would act on the window under the viewer.
+                        return false
+                    }
                 }
                 return true
             case .scrollWheel:
