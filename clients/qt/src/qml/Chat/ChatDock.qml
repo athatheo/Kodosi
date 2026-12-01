@@ -47,6 +47,7 @@ Item {
     signal sent()
     signal terminalRequested()
     signal linkActivated(string link)
+    signal pictureOpened(string key)
 
     function focusComposer(): void {
         field.forceActiveFocus()
@@ -498,11 +499,11 @@ Item {
                 readonly property bool terminal: modelData.terminal === true
                 readonly property string given: modelData.given || ""
                 readonly property string words: modelData.text || ""
-                readonly property int pictures: modelData.pictures || 0
+                readonly property var pictures: modelData.pictures || []
                 readonly property real widest: width - (given.length > 0 ? 40 : 68)
-                readonly property real gap: words.length > 0 && pictures > 0 ? 6 : 0
+                readonly property real gap: words.length > 0 && pictures.length > 0 ? 6 : 0
                 readonly property real wordsWidth: handed.active ? handed.implicitWidth
-                    : (words.length > 0 ? queuedText.implicitWidth : 0) + gap + (pictures > 0 ? tiles.implicitWidth : 0)
+                    : (words.length > 0 ? queuedText.implicitWidth : 0) + gap + (pictures.length > 0 ? tiles.width : 0)
 
                 Layout.fillWidth: true
                 implicitHeight: queuedColumn.implicitHeight
@@ -603,10 +604,13 @@ Item {
 
                             x: queuedWords.visible ? queuedWords.x + queuedWords.width + waiting.gap : 28
                             y: 8 + Math.max(0, (bubble.lineHeight - height) / 2)
-                            visible: !handed.active && waiting.pictures > 0
-                            count: waiting.pictures
-                            size: 16
+                            visible: !handed.active && waiting.pictures.length > 0
+                            pictures: waiting.pictures
+                            sessionId: root.sessionId
+                            kind: "queue"
+                            room: waiting.widest - 40
                             look: root.look
+                            onOpened: key => root.pictureOpened(key)
                         }
                     }
                     AbstractButton {

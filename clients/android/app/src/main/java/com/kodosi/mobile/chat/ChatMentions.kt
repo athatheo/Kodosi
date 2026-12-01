@@ -319,6 +319,6 @@ internal fun PersonSaid(person: ChatRow.Kind.Person, fill: Color, terminals: Men
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (handoff != null) HandOffLine(handoff)
         if (person.text.isNotEmpty()) MentionedWords(person.text, person.mentions, fill, terminals)
-        if (person.pictures.isNotEmpty()) PictureTiles(person.pictures, fill)
+        if (person.pictures.isNotEmpty()) MessagePictures(person.pictures, fill)
     }
 }

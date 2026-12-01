@@ -90,6 +90,8 @@ qt_add_library(kodosi-application STATIC
     presentation/AppearanceModel.hpp
     presentation/CanvasDocuments.cpp
     presentation/CanvasDocuments.hpp
+    presentation/ChatImages.cpp
+    presentation/ChatImages.hpp
     presentation/ChatProse.cpp
     presentation/ChatProse.hpp
     presentation/ChatWords.cpp
@@ -125,6 +127,7 @@ target_link_libraries(kodosi-application
         Kodosi::RustRuntime
         Qt6::Gui
         Qt6::GuiPrivate
+        Qt6::Quick
 )
 
 qt_add_library(kodosi-desktop-integration STATIC
@@ -343,6 +346,7 @@ qt_add_qml_module(kodosi-ui
         qml/Chat/ChatHandOff.qml
         qml/Chat/ChatPeerMenu.qml
         qml/Chat/ChatPictures.qml
+        qml/Chat/ChatPictureViewer.qml
         qml/Chat/ChatSettings.qml
         qml/Chat/ChatStep.qml
         qml/Chat/ChatThread.qml

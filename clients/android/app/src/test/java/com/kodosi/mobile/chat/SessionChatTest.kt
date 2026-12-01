@@ -3,14 +3,18 @@ package com.kodosi.mobile.chat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import com.kodosi.mobile.canvas.CanvasStore
+import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.SentCommands
 import com.kodosi.mobile.runtime.TestWords
 import com.kodosi.mobile.runtime.answer
 import com.kodosi.mobile.runtime.event
 import com.kodosi.mobile.runtime.string
+import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -190,6 +194,88 @@ class SessionChatTest {
         assertEquals(lost, failed())
     }
 
+    @Test
+    fun theChatShowsThePicturesOfMessagesInTheirStepsAndThoseThatTheAgentShowsInTheirOwnRow() = runTest {
+        watch()
+        send(
+            """{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[
+              {"id":"i1","at":1,"body":{"kind":"person","text":"Like this?",
+                "pictures":[{"name":"$SHOT","width":1920,"height":1080},{}]}},
+              {"id":"i2","at":2,"body":{"kind":"tool","tool":{"name":"Read","kind":"read","state":"done",
+                "target":"shot.png","pictures":[{"name":"$SCREEN","width":800,"height":600},{"name":"$SHOT"}]}}},
+              {"id":"i3","at":3,"body":{"kind":"pictures","pictures":[{"name":"$FOX"}],"text":"A red fox in the snow"}},
+              {"id":"i4","at":4,"body":{"kind":"text","text":"Here it is."}},
+              {"id":"i5","at":5,"body":{"kind":"turn","end":"done","ms":1200}}],
+              "queued":[{"id":"q1","text":"","pictures":[{"name":"$SKETCH","width":3,"height":4}]}]}}"""
+        )
+
+        val view = chat.view.value
+        assertEquals(
+            listOf(ChatPicture(SHOT, 1920, 1080), ChatPicture()),
+            (view.items[0].body as ChatBody.Person).pictures
+        )
+        assertEquals(
+            listOf(ChatPicture(SCREEN, 800, 600), ChatPicture(SHOT)),
+            (view.items[1].body as ChatBody.Tool).tool.pictures
+        )
+        val rows = ChatRow.rows(view.items, live = false).map { it.kind }
+        assertEquals(
+            listOf(
+                ChatRow.Kind.Person::class,
+                ChatRow.Kind.Work::class,
+                ChatRow.Kind.Pictures::class,
+                ChatRow.Kind.Answer::class
+            ),
+            rows.map { it::class }
+        )
+        assertEquals(ChatRow.Kind.Pictures(listOf(ChatPicture(FOX)), "A red fox in the snow"), rows[2])
+        assertEquals(
+            listOf(
+                ViewedPicture(ChatPicture(SHOT, 1920, 1080)),
+                ViewedPicture(ChatPicture(SCREEN, 800, 600)),
+                ViewedPicture(ChatPicture(FOX), "A red fox in the snow"),
+                ViewedPicture(ChatPicture(SKETCH, 3, 4))
+            ),
+            viewedPictures(view.items, view.queued)
+        )
+    }
+
+    @Test
+    fun theViewsThatAskForAPictureAtOnceShareOneAnswerFromTheRuntimeOnceTheChatIsOpen() = runTest {
+        val asked = List(2) { async { chat.pictureFile(SHOT, small = true) } }
+        runCurrent()
+        assertFalse("chat.picture" in sent.types)
+
+        watch()
+        send("""{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}""")
+        runCurrent()
+        val request = sent.last("chat.picture")
+        assertEquals(1, sent.types.count { it == "chat.picture" })
+        assertEquals(pipe, request.string("pipe"))
+        assertEquals(SHOT, request.string("name"))
+        assertEquals("true", request.string("small"))
+        sent.reply("chat.picture", """"file":"/data/pictures/$SHOT"""")
+        assertEquals(List(2) { File("/data/pictures/$SHOT") }, asked.awaitAll())
+
+        val gone = List(2) { async { runCatching { chat.pictureFile(SHOT, small = false) } } }
+        runCurrent()
+        val full = sent.last("chat.picture")
+        assertEquals(2, sent.types.count { it == "chat.picture" })
+        assertEquals("false", full.string("small"))
+        sent.sink.receive(
+            answer(
+                "chat.error",
+                full.string("requestId"),
+                "chat.picture",
+                """"message":"This picture is no longer available.""""
+            )
+        )
+        assertEquals(
+            List(2) { "This picture is no longer available." },
+            gone.awaitAll().map { (it.exceptionOrNull() as RuntimeFailure).message }
+        )
+    }
+
     /** The id of the message that went last, which did not go out. */
     private fun TestScope.failed(): String {
         runCurrent()
@@ -236,5 +322,12 @@ class SessionChatTest {
             event("document.frame", """"pipe":"$pipe","sequence":$sequence,"more":false,"data":"$data"""")
         )
         sequence++
+    }
+
+    private companion object {
+        const val SHOT = "picture-0a1b2c3d4e5f6a7b.png"
+        const val SCREEN = "picture-1111111111111111.png"
+        const val FOX = "picture-2222222222222222.webp"
+        const val SKETCH = "picture-3333333333333333.jpg"
     }
 }

@@ -1,16 +1,21 @@
 package com.kodosi.mobile.chat
 
+import androidx.compose.ui.graphics.ImageBitmap
 import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.canvas.DocumentLink
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.fields
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -240,6 +245,24 @@ class SessionChat internal constructor(
         attempt.value = null
         picture.discard()
     }
+
+    private val pictureFiles = HashMap<Pair<String, Boolean>, CompletableDeferred<File>>()
+
+    /**
+     * The file on this device of the chat's picture [name], or of its small copy, once the chat is open. The views that
+     * ask for the same one at once share the runtime's answer.
+     */
+    suspend fun pictureFile(name: String, small: Boolean): File = pictureFiles.shared(name to small) {
+        val pipe = view.mapNotNull { if (it.linked) link?.pipe else null }.first()
+        store.picture(pipe, name, small)
+    }
+
+    /** The chat's picture [name], or its small copy, at about [side] pixels on its longer side. */
+    suspend fun picture(name: String, small: Boolean, side: Int): ImageBitmap =
+        store.pictures.image(name, small, side) { pictureFile(name, small) }
+
+    /** The chat's picture [name] as [picture] gives it, when this device has it at hand. */
+    fun shownPicture(name: String, small: Boolean, side: Int): ImageBitmap? = store.pictures.shown(name, small, side)
 
     fun answer(ask: ChatAsk, answer: ChatAnswer) {
         val current = view.value

@@ -10,13 +10,15 @@ Item {
     property string text: ""
     property var parts: []
     property var handoff: null
-    property int pictures: 0
+    property var pictures: []
+    property string sessionId: ""
     property Look look: KodosiTheme.look
     readonly property real widest: Math.max(0, width - 56 - 24)
     // Where the bubble starts, for a key that stands in the free room before it.
     readonly property real bubbleStart: bubble.x
 
     signal linkActivated(string link)
+    signal pictureOpened(string key)
 
     implicitHeight: bubble.height
     Accessible.role: Accessible.StaticText
@@ -62,8 +64,11 @@ Item {
                 }
             }
             ChatPictures {
-                count: root.pictures
+                pictures: root.pictures
+                sessionId: root.sessionId
+                room: root.widest
                 look: root.look
+                onOpened: key => root.pictureOpened(key)
             }
         }
     }

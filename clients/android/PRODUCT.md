@@ -48,7 +48,10 @@ its language. The answer that ends a turn also has the keys that copy it and rea
 under it. Typing `@` lists your other running agents to mention, and a long press on one
 hands its work over instead. The picture key in the composer adds pictures from the system photo
 picker, and a picture pasted into the field joins the message too; they wait above your words
-until Send takes them, with or without words.
+until Send takes them, with or without words. The chat shows the pictures of messages, those that
+a tool gave the agent once you open its step, and those that the agent shows. A tap opens a picture
+large over the chat: pinching or a double tap zooms, a swipe goes to the chat's other pictures,
+Share sends or saves it, and Back, the close key, or a swipe down closes it.
 
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your
 next message while you speak, after any words you typed, and the message sends after a long pause,

@@ -98,6 +98,7 @@ FocusScope {
 
             onTapped: root.focused()
             onLinkActivated: link => root.open(link)
+            onPictureOpened: key => viewer.show(key)
         }
         ChatDock {
             id: dock
@@ -113,6 +114,7 @@ FocusScope {
             onSent: thread.toEnd(true)
             onTerminalRequested: root.terminalRequested()
             onLinkActivated: link => root.open(link)
+            onPictureOpened: key => viewer.show(key)
         }
     }
     DropArea {
@@ -151,6 +153,12 @@ FocusScope {
             if (dropMenu.target)
                 Qt.callLater(() => dropMenu.popup(chatDrop, at.x, at.y))
         }
+    }
+    ChatPictureViewer {
+        id: viewer
+
+        chat: root.chat
+        look: root.look
     }
     ChatPeerMenu {
         id: dropMenu

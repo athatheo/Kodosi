@@ -640,6 +640,7 @@
     <string name="chat_reads_after_turn">%1$s reads this after its turn.</string>
     <string name="chat_add_picture">Add picture</string>
     <string name="chat_picture">Picture</string>
+    <string name="chat_picture_of">%1$d of %2$d</string>
     <string name="picture_unreadable">Kodosi cannot read this picture.</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="one">A message takes up to %1$d picture, %2$d MB in all.</item>

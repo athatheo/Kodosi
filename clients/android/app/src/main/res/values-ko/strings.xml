@@ -610,6 +610,7 @@
     <string name="chat_reads_after_turn">%1$s이(가) 지금 차례가 끝나면 이 메시지를 읽어요.</string>
     <string name="chat_add_picture">이미지 추가</string>
     <string name="chat_picture">이미지</string>
+    <string name="chat_picture_of">%2$d장 중 %1$d번째</string>
     <string name="picture_unreadable">Kodosi가 이 이미지를 읽을 수 없어요.</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="other">한 메시지에는 이미지를 %1$d개까지, 모두 합쳐 %2$dMB까지 넣을 수 있어요.</item>

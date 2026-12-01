@@ -12,6 +12,7 @@ Item {
 
     signal tapped
     signal linkActivated(string link)
+    signal pictureOpened(string key)
 
     required property Models.SessionChat chat
     required property var session
@@ -176,8 +177,8 @@ Item {
             readonly property string kind: line.kind || ""
             readonly property bool mine: kind === "person"
                 && (!line.byId || !Models.Account.signedIn || line.byId === Models.Account.userId)
-            readonly property bool agents: kind === "answer" || kind === "plan" || kind === "work" || kind === "end"
-                || kind === "now" || (kind === "note" && line.note !== "compacted")
+            readonly property bool agents: kind === "answer" || kind === "plan" || kind === "work" || kind === "pictures"
+                || kind === "end" || kind === "now" || (kind === "note" && line.note !== "compacted")
             readonly property bool lead: agents && line.lead === true
 
             width: ListView.view.width
@@ -227,9 +228,11 @@ Item {
                     text: entry.line.text || ""
                     parts: Mentions.segments(mine.text, Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
                     handoff: entry.line.handoff || null
-                    pictures: entry.line.pictures || 0
+                    pictures: entry.line.pictures || []
+                    sessionId: root.chat.sessionId
                     look: root.look
                     onLinkActivated: link => root.linkActivated(link)
+                    onPictureOpened: key => root.pictureOpened(key)
 
                     // The key stands in the free room before the bubble, so it never covers a word.
                     CopyKey {
@@ -316,8 +319,11 @@ Item {
 
                         x: 38
                         y: other.wordsEnd + 8
-                        count: entry.line.pictures || 0
+                        pictures: entry.line.pictures || []
+                        sessionId: root.chat.sessionId
+                        room: other.width - 38
                         look: root.look
+                        onOpened: key => root.pictureOpened(key)
                     }
                 }
             }
@@ -395,6 +401,7 @@ Item {
                             sourceComponent: entry.kind === "answer" ? answerView
                                 : entry.kind === "plan" ? planView
                                 : entry.kind === "work" ? workView
+                                : entry.kind === "pictures" ? picturesView
                                 : entry.kind === "end" ? endView
                                 : entry.kind === "now" ? nowView : noteView
                         }
@@ -485,6 +492,37 @@ Item {
                     look: root.look
                     onHeld: root.hold()
                     onLinkActivated: link => root.linkActivated(link)
+                    onPictureOpened: key => root.pictureOpened(key)
+                }
+            }
+            Component {
+                id: picturesView
+
+                Column {
+                    id: shown
+
+                    topPadding: 6
+                    spacing: 6
+
+                    ChatPictures {
+                        pictures: entry.line.pictures || []
+                        sessionId: root.chat.sessionId
+                        kind: "shown"
+                        room: shown.width
+                        look: root.look
+                        fill: KodosiTheme.mix(root.look.raised, root.look.ink, 0.06)
+                        onOpened: key => root.pictureOpened(key)
+                    }
+                    KReadOnlyText {
+                        width: shown.width
+                        visible: text.length > 0
+                        text: entry.line.text || ""
+                        color: root.look.inkMuted
+                        font.pixelSize: KodosiTheme.fontFootnote
+                        selectionColor: root.look.accent
+                        selectedTextColor: root.look.accentInk
+                        Accessible.ignored: true
+                    }
                 }
             }
             Component {

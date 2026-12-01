@@ -35,8 +35,12 @@ and ergonomics:
   raised thumb showing only the active label. Message composers lift on focus and keep their send
   button inside the field. The chat composer shows the pictures of the next message as thumbnails
   above the words, each with a small raised remove key, and a spinner in the place of a picture
-  that still gets ready, which Send waits for; a message shows a small tile with a picture glyph for
-  each of its pictures.
+  that still gets ready, which Send waits for. The chat's pictures show as thumbnails that keep
+  their room in a quiet fill while they come: in their message, as small squares in the queue, in a
+  row of an opened tool step, and larger in a row of their own for those that the agent shows, with
+  its words under them. A picture that does not come keeps a tile with a picture glyph. A picture
+  opens large on a raised card over the app's ground, which covers the chat and fades as a drag
+  down takes the picture away.
 - My notes is paper in the lifted color. On phones the paper fills the screen behind the system
   bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
   sheet, shadow, and index tabs instead of a native card.

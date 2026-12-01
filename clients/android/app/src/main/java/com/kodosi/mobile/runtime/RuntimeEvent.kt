@@ -22,21 +22,23 @@ class RuntimeEvent(val type: String, val accountUserId: String?, val accountEpoc
 
     operator fun get(key: String): JsonElement? = payload[key]
 
-    // Suppress user-facing errors for background refreshes; the runtime retries on reconnect.
-    val failedRefresh: Boolean
-        get() = type.endsWith(".error") && string("operation") in REFRESHES
+    // Suppress user-facing errors for background refreshes, which the runtime retries on reconnect, and for a chat's
+    // pictures, which show a placeholder where they did not come, also after their view stopped waiting.
+    val failedQuietly: Boolean
+        get() = type.endsWith(".error") && string("operation") in QUIET
 
     val refused: Boolean
         get() = type.endsWith(".error") && bool("refused") == true
 
     companion object {
-        private val REFRESHES =
+        private val QUIET =
             setOf(
                 "session.list",
                 "auth.refresh",
                 "friends.refresh",
                 "devices.refresh",
-                "project.list"
+                "project.list",
+                "chat.picture"
             )
         fun parse(bytes: ByteArray): RuntimeEvent {
             val fields = RuntimeJson.parseToJsonElement(bytes.decodeToString()) as? JsonObject

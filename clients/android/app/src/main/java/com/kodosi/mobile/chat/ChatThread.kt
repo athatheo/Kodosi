@@ -394,6 +394,8 @@ private fun AgentRow(row: ChatRow, hold: () -> Unit) {
 
         is ChatRow.Kind.Ended -> TurnFoot(kind.end, null)
 
+        is ChatRow.Kind.Pictures -> ShownPictures(kind.pictures, kind.text)
+
         is ChatRow.Kind.Note -> when (val note = kind.note) {
             is ChatNote.Failed -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
