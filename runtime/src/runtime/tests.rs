@@ -7062,8 +7062,10 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
         Some(fast(change(Some("sonnet"), Some("high"))))
     );
     assert_eq!(runtime.local[&id].entry.program_pending, None);
-    runtime.local.get_mut(&id).unwrap().entry.name = "Login fix".to_owned();
-    runtime.name_agent(id);
+    runtime.replace_remotes(vec![RemoteSession {
+        name: "Login fix".to_owned(),
+        ..remote_session(id, terminal.incarnation_id)
+    }]);
     assert!(
         types_until(&mut runtime, Duration::from_secs(20), |_| {
             std::fs::read_to_string(&typed)
@@ -7071,7 +7073,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
                 .ends_with("/fast on\n/rename Login fix\n")
         })
         .await,
-        "the session's new name names the agent's conversation"
+        "a new name of the session from any device names the agent's conversation"
     );
     terminal.close().await.unwrap();
     drop(terminal);

@@ -54,10 +54,6 @@
         <translation>안전 검사가 안전한 작업은 승인하고 나머지는 물어봐요. 검사에 토큰이 들어요.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>이 폴더 안에서는 스스로 작업하고 나머지는 물어봐요.</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>파일 편집과 안전한 명령 실행은 스스로 하고, 되돌릴 수 없는 작업 전에는 물어봐요.</translation>
     </message>
@@ -363,10 +359,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>안전 검사가 안전한 작업은 승인하고 나머지는 물어봐요. 검사에 토큰이 들어요.</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>이 폴더 안에서는 스스로 작업하고 나머지는 물어봐요.</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -1396,16 +1388,8 @@
         <translation>컨텍스트 창</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
-    <message>
         <source>Model&apos;s own window</source>
         <translation>모델 기본 창</translation>
-    </message>
-    <message>
-        <source>Costs more with this model.</source>
-        <translation>이 모델에서는 비용이 더 들어요.</translation>
     </message>
 </context>
 <context>
@@ -2515,10 +2499,6 @@
         <source>Effort</source>
         <translation>추론 수준</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -3116,6 +3096,17 @@
     <message>
         <source>Open Settings</source>
         <translation>설정 열기</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>이 모델에서는 비용이 더 들어요.</translation>
     </message>
 </context>
 <context>
@@ -4046,6 +4037,10 @@
     <message>
         <source>Remove from project</source>
         <translation>프로젝트에서 제거</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>이 모델에서는 비용이 더 들어요.</translation>
     </message>
     <message>
         <source>Only at start</source>

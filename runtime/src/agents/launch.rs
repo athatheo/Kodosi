@@ -323,7 +323,7 @@ impl Launcher {
             models.as_ref(),
             &saved,
             start,
-            Some(name),
+            name,
             &self.shell,
             antigravity_title,
         )?;
@@ -341,10 +341,15 @@ impl Launcher {
         let chat = (info.chat && start.chat.unwrap_or(saved.chat)).then_some(start.agent);
         {
             let mut state = self.state();
+            // The view that the person chose while the line was planned stays their choice.
+            let opens_in_chat = state.saved.choice.pick(start.agent).chat;
             state.saved.apply(&AgentChoiceChange::Tab {
                 agent: Some(start.agent),
             });
-            state.saved.apply(&AgentChoiceChange::Pick(pick));
+            state.saved.apply(&AgentChoiceChange::Pick(AgentPick {
+                chat: opens_in_chat,
+                ..pick
+            }));
         }
         Arc::clone(self).save().await;
         Ok(Launch {
@@ -561,17 +566,16 @@ fn agent_info(catalog: &AgentCatalog, agent: Agent) -> Option<&AgentInfo> {
     catalog.agents.iter().find(|info| info.agent == agent)
 }
 
+/// The efforts that `model` takes, or every effort of the agent when the start leaves the model
+/// to the agent.
 fn efforts<'a>(
     models: &'a AgentModels,
     model: Option<&'a AgentModel>,
 ) -> impl Iterator<Item = &'a AgentOption> {
-    let allowed = model
-        .map(|model| &model.efforts)
-        .filter(|ids| !ids.is_empty());
     models
         .efforts
         .iter()
-        .filter(move |effort| allowed.is_none_or(|ids| ids.contains(&effort.id)))
+        .filter(move |effort| model.is_none_or(|model| model.efforts.contains(&effort.id)))
 }
 
 fn contexts(model: Option<&AgentModel>) -> impl Iterator<Item = &ModelContext> {
@@ -592,7 +596,7 @@ pub(super) fn plan(
     models: Option<&AgentModels>,
     saved: &AgentPick,
     start: &AgentStart,
-    name: Option<&str>,
+    name: &str,
     shell: &Path,
     antigravity_title: bool,
 ) -> Result<(String, AgentPick), String> {
@@ -695,8 +699,10 @@ pub(super) fn plan(
         context
             .zip(info.agent.context_flag())
             .and_then(|(context, flag)| Some(format!("{flag} {}", shell_word(&context.id)?))),
-        name.filter(|name| !crate::names::is_generated(name))
-            .and_then(|name| Some((info.agent.name_flag()?, info.agent.conversation_name(name)?)))
+        info.agent
+            .name_flag()
+            .zip(info.agent.conversation_name(name))
+            .filter(|_| !crate::names::is_generated(name))
             .map(|(flag, name)| format!("{flag} {}", as_shell_word(shell, name))),
     ]
     .into_iter()

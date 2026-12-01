@@ -1012,13 +1012,7 @@ impl Runtime {
             && !self.publishing.contains(&id)
         {
             if let Command::RenameSession { name, .. } = command {
-                self.local
-                    .get_mut(&id)
-                    .ok_or(Error::NotFound)?
-                    .entry
-                    .name
-                    .clone_from(name);
-                self.name_agent(id);
+                self.rename_here(id, name);
             }
             self.publish_catalog();
             self.result(command);
@@ -1061,8 +1055,8 @@ impl Runtime {
         let command = command.clone();
         self.spawn(async move {
             let result = async {
-                let (line, quiet_settings) = match (line, agent) {
-                    (Some(line), None) => (line, None),
+                let (line, quiet_settings, opens) = match (line, agent) {
+                    (Some(line), None) => (line, None, None),
                     (None, Some(agent)) => {
                         if agent.agent == crate::agents::Agent::Antigravity
                             && let Some((home, notes)) = antigravity_mount
@@ -1073,11 +1067,8 @@ impl Runtime {
                         if let (Some(home), Some(folder)) = (launch.copilot_home, folder) {
                             allow_copilot_link(home, folder).await;
                         }
-                        terminal
-                            .chat
-                            .opens_in(launch.chat.map(crate::agents::Agent::name))
-                            .await;
-                        (launch.line, launch.quiet_settings)
+                        let opens = launch.chat.map(crate::agents::Agent::name);
+                        (launch.line, launch.quiet_settings, Some(opens))
                     }
                     _ => {
                         return Err(Error::Invalid(
@@ -1090,10 +1081,12 @@ impl Runtime {
                     None => false,
                 };
                 let ran = terminal.run(line).await;
-                if ran.is_err()
-                    && held
-                    && let Some(settings) = quiet_settings
-                {
+                // A session that refuses the start keeps the view of the agent that runs in it.
+                if ran.is_ok() {
+                    if let Some(opens) = opens {
+                        terminal.chat.opens_in(opens).await;
+                    }
+                } else if held && let Some(settings) = quiet_settings {
                     launcher.release_quiet_hold(id, settings).await;
                 }
                 ran
@@ -2412,13 +2405,7 @@ impl Runtime {
         #[cfg(feature = "host")]
         if let Some(local) = self.local.get_mut(&id) {
             match command {
-                Command::RenameSession { name, .. } => {
-                    let renamed = local.entry.name != *name;
-                    local.entry.name.clone_from(name);
-                    if renamed {
-                        self.name_agent(id);
-                    }
-                }
+                Command::RenameSession { name, .. } => self.rename_here(id, name),
                 Command::ShareSession { user_ids, .. } => {
                     local.entry.shared_with.clone_from(user_ids);
                     local.wanted = None;

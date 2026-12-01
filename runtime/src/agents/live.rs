@@ -178,7 +178,9 @@ impl Agent {
             return Err("Choose what to change.".to_owned());
         }
         if !change.is_valid() {
-            return Err(format!("{label} has no such model or effort."));
+            return Err(format!(
+                "{label} has no such model, effort or context window."
+            ));
         }
         let unchanged = |what: &str| {
             format!(
@@ -263,14 +265,16 @@ impl Agent {
                 ));
             }
             (Self::Claude, model, effort) if change.context.is_some() => {
+                let context = change
+                    .context
+                    .as_deref()
+                    .filter(|context| matches!(*context, "default" | super::CLAUDE_LONG_CONTEXT))
+                    .ok_or_else(|| format!("{label} has no such context window."))?;
                 let value = model.as_ref().or(current.model.as_ref()).ok_or_else(|| {
                     format!("{label} changes its context window with its model. Choose a model.")
                 })?;
                 lines.push((
-                    format!(
-                        "/model {}",
-                        self.model_value(value, change.context.as_deref())
-                    ),
+                    format!("/model {}", self.model_value(value, Some(context))),
                     AgentSettings {
                         context: change.context.clone(),
                         ..part(model.as_ref(), None)

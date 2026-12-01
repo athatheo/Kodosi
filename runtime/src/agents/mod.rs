@@ -158,14 +158,15 @@ impl Agent {
     }
 
     /// The name of the agent's conversation for a session named `name`. Copilot CLI takes a name of
-    /// at most 100 characters.
+    /// at most 100 characters, and refuses one with a double quote.
     #[cfg(feature = "host")]
     pub(crate) fn conversation_name(self, name: &str) -> Option<&str> {
         let name = name.trim();
         (self.name_flag().is_some()
             && !name.is_empty()
             && name.chars().count() <= 100
-            && !name.contains(char::is_control))
+            && !name.contains(char::is_control)
+            && !(self == Self::Copilot && name.contains('"')))
         .then_some(name)
     }
 
@@ -1349,6 +1350,8 @@ pub struct AgentModel {
     pub id: String,
     pub label: String,
     pub argument: String,
+    /// The efforts that the model takes, by the IDs of the agent's efforts. A model without any
+    /// takes none.
     pub efforts: Vec<String>,
     /// The context windows that the model can start with, when it has more than one.
     pub contexts: Vec<ModelContext>,

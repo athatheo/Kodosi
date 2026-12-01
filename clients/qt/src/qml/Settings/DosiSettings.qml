@@ -25,8 +25,8 @@ ColumnLayout {
     function effortsFor(id: var): var {
         if (!modelSet)
             return []
-        const allowed = ((modelSet.models || []).find(entry => entry.id === id) || {}).efforts || []
-        return (modelSet.efforts || []).filter(entry => allowed.length === 0 || allowed.indexOf(entry.id) >= 0)
+        const allowed = ((modelSet.models || []).find(entry => entry.id === id) || {}).efforts
+        return (modelSet.efforts || []).filter(entry => !allowed || allowed.indexOf(entry.id) >= 0)
     }
     function chooseModel(id: string): void {
         const kept = effortsFor(id).some(entry => entry.id === setup.effort)

@@ -54,10 +54,6 @@
         <translation>安全检查会批准安全的操作，其余的会询问你。检查会消耗 token。</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>在此文件夹中自行工作，其余的会询问你。</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>自行编辑文件并运行安全的命令，执行无法撤销的操作前会询问。</translation>
     </message>
@@ -363,10 +359,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>安全检查会批准安全的操作，其余的会询问你。检查会消耗 token。</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>在此文件夹中自行工作，其余的会询问你。</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -1396,16 +1388,8 @@
         <translation>上下文窗口</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
-    <message>
         <source>Model&apos;s own window</source>
         <translation>模型默认窗口</translation>
-    </message>
-    <message>
-        <source>Costs more with this model.</source>
-        <translation>此模型下费用更高。</translation>
     </message>
 </context>
 <context>
@@ -2515,10 +2499,6 @@
         <source>Effort</source>
         <translation>推理强度</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -3116,6 +3096,17 @@
     <message>
         <source>Open Settings</source>
         <translation>打开设置</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>此模型下费用更高。</translation>
     </message>
 </context>
 <context>
@@ -4046,6 +4037,10 @@
     <message>
         <source>Remove from project</source>
         <translation>从项目移除</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>此模型下费用更高。</translation>
     </message>
     <message>
         <source>Only at start</source>

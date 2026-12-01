@@ -1071,6 +1071,13 @@ fn claude_and_copilot_change_their_context_window_while_they_run() {
             .unwrap_err(),
         "Claude Code changes its context window with its model. Choose a model."
     );
+    assert_eq!(
+        Agent::Claude
+            .live_lines(&change(None, None, Some("2m")), &opus, false)
+            .unwrap_err(),
+        "Claude Code has no such context window.",
+        "Claude Code would take an unknown window as its usual one"
+    );
 
     let wanted = change(Some("gpt-6"), Some("high"), Some("long_context"));
     assert_eq!(
@@ -1184,10 +1191,6 @@ fn a_restart_keeps_what_kodosi_changed_while_the_agent_ran() {
 
 #[test]
 fn codex_auto_lets_codex_review_what_it_asks_for() {
-    assert_eq!(
-        Agent::Codex.permission_words(Permissions::Auto),
-        Some(&["--approve-for-me"][..])
-    );
     let auto = ["codex", "--approve-for-me", "-m", "gpt-6"].map(str::to_owned);
     assert_eq!(
         Agent::Codex.started_with(&auto).permissions,
@@ -1283,29 +1286,36 @@ fn copilot_starts_with_the_context_window_of_its_model() {
         fast: None,
         chat,
     };
-    let plan = |start: &AgentStart| {
+    let plan = |start: &AgentStart, name| {
         launch::plan(
             &info,
             Some(&models),
             &saved,
             start,
-            None,
+            name,
             Path::new("/bin/sh"),
             false,
         )
     };
-    let (line, pick) = plan(&start(None, None, Some(true))).unwrap();
+    let (line, pick) = plan(&start(None, None, Some(true)), "").unwrap();
     assert_eq!(line, "copilot --model gpt-6-sol --context long_context");
     assert_eq!(pick.context.as_deref(), Some("long_context"));
     assert!(
         !pick.chat,
         "a session that opens in the chat leaves the view that the person chose"
     );
-    let (line, pick) = plan(&start(Some("claude-haiku-4.5"), None, None)).unwrap();
-    assert_eq!(line, "copilot --model claude-haiku-4.5");
+    let (line, pick) = plan(&start(Some("claude-haiku-4.5"), None, None), "Login fix").unwrap();
+    assert_eq!(line, "copilot --model claude-haiku-4.5 --name 'Login fix'");
     assert_eq!(pick.context, None);
+    assert!(
+        !plan(&start(None, None, None), "Fix \"login\"")
+            .unwrap()
+            .0
+            .contains("--name"),
+        "Copilot CLI refuses a name with a double quote"
+    );
     assert_eq!(
-        plan(&start(None, Some("huge"), None)).unwrap_err(),
+        plan(&start(None, Some("huge"), None), "").unwrap_err(),
         "Copilot CLI has no context window huge here. Context windows: default, long_context."
     );
 }
@@ -1376,7 +1386,7 @@ fn claude_starts_with_its_long_window_and_the_name_that_a_person_chose() {
             Some(&models),
             &saved,
             &start,
-            Some(name),
+            name,
             Path::new("/bin/sh"),
             false,
         )

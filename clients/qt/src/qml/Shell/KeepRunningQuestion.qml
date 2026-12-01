@@ -12,7 +12,7 @@ KDialog {
     standardButtons: Dialog.Ok | Dialog.Discard
     title: qsTr("Keep Kodosi running when you close the window?")
 
-    onOpened: {
+    onAboutToShow: {
         standardButton(Dialog.Ok).text = qsTr("Keep running");
         standardButton(Dialog.Discard).text = qsTr("Quit Kodosi");
     }

@@ -1150,8 +1150,9 @@ pub struct SessionEntry {
     pub context: Option<crate::terminal::TerminalContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<crate::canvas::Canvas>,
-    /// Where the agent that reports to the terminal's chat works, while one does: the apps show
-    /// that face of the terminal first, and the pipe `chat` carries the chat.
+    /// The face that the terminal opens in while an agent reports to its chat: the chat when the
+    /// person chose it for the agent or the agent works there, else the terminal. The apps show
+    /// that face first, and the pipe `chat` carries the chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<crate::terminal::TerminalFace>,
     /// The face that this device shows: the one that its person picked, until the agent reports
@@ -3209,7 +3210,7 @@ impl Command {
                 parse_id(expected_runtime_incarnation_id)?;
                 if change.is_empty() || !change.is_valid() {
                     return Err(Error::Invalid(
-                        "Change the model, effort, fast mode, permissions or output of the agent."
+                        "Change the model, effort, context window, fast mode, permissions or output of the agent."
                             .to_owned(),
                     ));
                 }
@@ -3223,7 +3224,7 @@ impl Command {
                 change: AgentChoiceChange::Pick(pick),
                 ..
             } => {
-                for value in [&pick.account, &pick.model, &pick.effort]
+                for value in [&pick.account, &pick.model, &pick.effort, &pick.context]
                     .into_iter()
                     .flatten()
                 {
@@ -3502,7 +3503,10 @@ fn agent_start(start: &AgentStart) -> Result<()> {
     if let Some(account) = &start.account {
         text(account, "account", 128)?;
     }
-    for value in [&start.model, &start.effort].into_iter().flatten() {
+    for value in [&start.model, &start.effort, &start.context]
+        .into_iter()
+        .flatten()
+    {
         if !value.is_empty() {
             text(value, "choice", 128)?;
         }

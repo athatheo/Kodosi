@@ -159,6 +159,38 @@ private slots:
         QCOMPARE(started(), QJsonValue(QStringLiteral("")));
     }
 
+    void aModelThatListsNoEffortsTakesNoneWhileNoModelTakesEveryEffort()
+    {
+        ProviderCommands commands;
+        kodosi::AgentLauncherModel launcher(commands);
+        const QJsonObject copilot { { QStringLiteral("agent"), QStringLiteral("copilot") },
+            { QStringLiteral("program"), QStringLiteral("copilot") }, { QStringLiteral("installed"), true },
+            { QStringLiteral("accounts"),
+                QJsonArray { QJsonObject { { QStringLiteral("name"), QStringLiteral("default") },
+                    { QStringLiteral("command"), QStringLiteral("copilot") } } } } };
+        const QJsonObject choice { { QStringLiteral("agent"), QStringLiteral("copilot") }, { QStringLiteral("viewChosen"), true },
+            { QStringLiteral("picks"),
+                QJsonArray { QJsonObject { { QStringLiteral("agent"), QStringLiteral("copilot") },
+                    { QStringLiteral("model"), QStringLiteral("gpt-6-luna") }, { QStringLiteral("effort"), QStringLiteral("high") } } } } };
+        launcher.refresh(true);
+        launcher.apply(commands.reply({ { QStringLiteral("agents"), QJsonArray { copilot } }, { QStringLiteral("choice"), choice } }));
+        launcher.loadModels(QStringLiteral("copilot"));
+        launcher.apply(commands.reply({ { QStringLiteral("models"),
+                                            QJsonArray { QJsonObject { { QStringLiteral("id"), QStringLiteral("gpt-6-luna") },
+                                                { QStringLiteral("label"), QStringLiteral("GPT-6 Luna") }, { QStringLiteral("efforts"), QJsonArray {} },
+                                                { QStringLiteral("contexts"), QJsonArray {} } } } },
+            { QStringLiteral("efforts"),
+                QJsonArray { QJsonObject { { QStringLiteral("id"), QStringLiteral("low") } },
+                    QJsonObject { { QStringLiteral("id"), QStringLiteral("high") } } } },
+            { QStringLiteral("choice"), choice } }));
+        const auto plan = [&] { return launcher.plans().value(QStringLiteral("copilot")).toMap(); };
+        QVERIFY(plan().value(QStringLiteral("efforts")).toList().isEmpty());
+        QCOMPARE(plan().value(QStringLiteral("start")).toMap().value(QStringLiteral("effort")).toString(), QString());
+
+        launcher.choose(QStringLiteral("model"), QStringLiteral("copilot"), QString());
+        QCOMPARE(plan().value(QStringLiteral("efforts")).toList().size(), 2);
+    }
+
     void theFirstStartAsksWhereTheAgentsWithAChatOpen()
     {
         ProviderCommands commands;

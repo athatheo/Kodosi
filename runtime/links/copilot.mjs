@@ -278,10 +278,11 @@ async function readCredits() {
 // Kodosi's words for a change: `/model [<model>] [--effort=<effort>] [--context=<window>]`, or
 // `/rename <name>`. A new model without an effort or a window takes its own.
 async function change(command) {
-  const [name, ...words] = String(command.text).trim().split(/\s+/)
+  const text = String(command.text).trim()
+  const [name, ...words] = text.split(/\s+/)
   try {
     if (name === '/rename') {
-      await session.rpc.name.set({ name: words.join(' ') })
+      await session.rpc.name.set({ name: text.slice(name.length).trim() })
     } else if (name === '/model') {
       const given = key => {
         const word = words.find(each => each.startsWith(`--${key}=`))

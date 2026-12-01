@@ -15062,58 +15062,6 @@
         }
       }
     },
-    "Works in this folder on its own and asks you for the rest." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arbeitet in diesem Ordner selbstständig und fragt dich beim Rest."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Δουλεύει μόνος του σε αυτόν τον φάκελο και σας ρωτά για τα υπόλοιπα."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trabaja por su cuenta en esta carpeta y te pregunta por el resto."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Travaille seul dans ce dossier et vous demande pour le reste."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lavora da solo in questa cartella e ti chiede il resto."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このフォルダー内では自分で作業し、それ以外は確認します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 폴더 안에서는 스스로 작업하고 나머지는 물어봐요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在此文件夹中自行工作，其余的会询问你。"
-          }
-        }
-      }
-    },
     "Writing" : {
       "localizations" : {
         "de" : {

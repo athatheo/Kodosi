@@ -166,9 +166,8 @@ impl ChatHandle {
         self.jobs.send(Job::Opens { agent }).await.ok();
     }
 
-    /// Gives the link of the agent a change of its model, effort or fast mode, as the line that a
-    /// person would type. False when no link that takes it reports, and the line goes to the
-    /// terminal.
+    /// Gives the link of the agent a change of its settings or of the name of its conversation,
+    /// as the agent's command line. False when no link that takes the change reports.
     pub(crate) async fn change(&self, line: String) -> bool {
         let (reply, taken) = oneshot::channel();
         if self.jobs.send(Job::Change { line, reply }).await.is_err() {

@@ -54,38 +54,15 @@ KMenu {
         note: agentChanges.keepingNote
         onPicked: id => Models.SessionActions.changeAgent(root.sessionId, { effort: id })
     }
-    KMenu {
-        id: contextMenu
-
+    AgentChoiceMenu {
         title: qsTr("Context window")
-        available: agentChanges.shown && agentChanges.live.context === true && agentChanges.contexts.length > 1
+        objectName: root.identifier + ".agent.context"
+        available: agentChanges.shown && agentChanges.live.context === true && agentChanges.contextOptions.length > 1
         hint: agentChanges.contextHint
-
-        ContextMeter {
-            width: contextMenu.availableWidth
-            auto: false
-            contexts: agentChanges.contexts
-            current: agentChanges.context
-            objectName: root.identifier + ".agent.context"
-            Accessible.id: objectName
-            onPicked: context => {
-                if (context !== agentChanges.context)
-                    Models.SessionActions.changeAgent(root.sessionId, { context: context })
-                contextMenu.dismiss()
-            }
-        }
-        PlainLabel {
-            visible: agentChanges.keepingNote.length > 0
-            width: contextMenu.availableWidth
-            height: visible ? implicitHeight : 0
-            leftPadding: 14
-            rightPadding: 14
-            bottomPadding: 10
-            text: agentChanges.keepingNote
-            wrapMode: Text.WordWrap
-            color: KodosiTheme.inkMuted
-            font.pixelSize: KodosiTheme.fontFootnote
-        }
+        options: agentChanges.contextOptions
+        current: agentChanges.context
+        note: agentChanges.keepingNote
+        onPicked: id => Models.SessionActions.changeAgent(root.sessionId, { context: id })
     }
     KMenuItem {
         text: agentChanges.fastTitle
@@ -229,16 +206,17 @@ KMenu {
         readonly property var modelEntry: (models ? models.models || [] : []).find(option => option.id === model) || ({})
         readonly property string effort: pending.model !== undefined ? pending.effort ?? "" : pending.effort ?? settings.effort ?? ""
         readonly property string context: pending.model !== undefined ? pending.context ?? "" : pending.context ?? settings.context ?? ""
-        readonly property var contexts: modelEntry.contexts || []
-        readonly property string contextLabel: (contexts.find(option => option.id === context) || {}).label || ""
+        readonly property string contextLabel: (contextOptions.find(option => option.id === context) || {}).label || ""
         readonly property bool fast: pending.fast ?? settings.fast ?? false
         readonly property string permissions: pending.permissions ?? settings.permissions ?? ""
         readonly property var modelOptions: (models ? models.models || [] : []).map(option => ({ id: option.id, label: option.label }))
         readonly property var effortOptions: {
-            const allowed = modelEntry.efforts || []
-            return (models ? models.efforts || [] : []).filter(option => allowed.length === 0 || allowed.includes(option.id))
+            const allowed = modelEntry.efforts
+            return (models ? models.efforts || [] : []).filter(option => !allowed || allowed.includes(option.id))
                 .map(option => ({ id: option.id, label: Models.DesktopSettings.effortLabel(option.id) }))
         }
+        readonly property var contextOptions: (modelEntry.contexts || []).map(option => ({ id: option.id, label: option.label,
+            detail: option.costsMore === true ? qsTr("Costs more with this model.") : "" }))
         readonly property var knownPermissions: changesModes ? info.permissions || [] : []
         readonly property var permissionOptions: ["ask", "auto", "unrestricted"]
             .filter(id => knownPermissions.includes(id) || (live.permissions || []).includes(id) || id === permissions)

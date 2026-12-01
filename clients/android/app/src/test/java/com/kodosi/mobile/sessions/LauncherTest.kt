@@ -56,11 +56,27 @@ class LauncherTest {
         assertTrue(launcher.state.value.asksForView)
     }
 
+    @Test
+    fun aModelTakesOnlyTheEffortsThatItListsAndNoModelTakesEveryEffort() = runTest {
+        load("""{"agent":"copilot","model":"gpt-6","effort":"high"}""")
+        assertEquals(emptyList<String>(), launcher.state.value.levels)
+        assertEquals(JsonPrimitive(""), start()["effort"])
+
+        load("""{"agent":"copilot","model":"claude-opus-5.5","effort":"high"}""")
+        assertEquals(listOf("high"), launcher.state.value.levels)
+        assertEquals(JsonPrimitive("high"), start()["effort"])
+
+        load("""{"agent":"copilot","effort":"low"}""")
+        assertEquals(listOf("low", "high"), launcher.state.value.levels)
+        assertEquals(JsonPrimitive("low"), start()["effort"])
+    }
+
     private suspend fun TestScope.load(pick: String) {
         val loading = async(start = CoroutineStart.UNDISPATCHED) { launcher.refresh() }
         sent.reply("provider.agents", """"result":{"agents":[$COPILOT,$ANTIGRAVITY],"choice":${choice(pick)}}""")
         runCurrent()
-        sent.reply("provider.agentModels", """"result":{"models":$MODELS,"efforts":[],"choice":${choice(pick)}}""")
+        val models = """"result":{"models":$MODELS,"efforts":$EFFORTS,"choice":${choice(pick)}}"""
+        sent.reply("provider.agentModels", models)
         loading.await()
     }
 
@@ -84,5 +100,6 @@ class LauncherTest {
              "contexts":[{"id":"default","label":"200K","costsMore":false},
                          {"id":"long_context","label":"1M","costsMore":true}]},
             {"id":"gpt-6","label":"GPT-6","argument":"gpt-6","efforts":[],"contexts":[]}]"""
+        const val EFFORTS = """[{"id":"low","argument":"--effort low"},{"id":"high","argument":"--effort high"}]"""
     }
 }

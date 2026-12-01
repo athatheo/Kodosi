@@ -162,10 +162,8 @@ ColumnLayout {
             return qsTr("Never asks, and runs every command as you.")
         if (id !== "auto")
             return qsTr("Asks before it changes files or runs commands.")
-        if (agentId === "claude" || agentId === "copilot")
+        if (agentId === "claude" || agentId === "copilot" || agentId === "codex")
             return qsTr("A safety check approves what is safe and asks you for the rest. The check uses tokens.")
-        if (agentId === "codex")
-            return qsTr("Works in this folder on its own and asks you for the rest.")
         if (agentId === "antigravity")
             return qsTr("Edits files and runs safe commands on its own, and asks before what it cannot undo.")
         return qsTr("Accepts its own actions, except what you denied.")
@@ -1196,7 +1194,7 @@ ColumnLayout {
             EffortMeter {
                 visible: root.efforts.length > 0
                 width: parent.width
-                levels: root.effortLevels()
+                options: root.effortLevels()
                 current: root.effortId
                 objectName: "launcher.effort"
                 Accessible.id: objectName
@@ -1211,7 +1209,7 @@ ColumnLayout {
             ContextMeter {
                 visible: root.contexts.length > 0
                 width: parent.width
-                contexts: root.contexts
+                options: root.contexts
                 current: root.contextId
                 objectName: "launcher.context"
                 Accessible.id: objectName

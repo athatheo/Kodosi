@@ -50,10 +50,8 @@ ListGroup {
             return qsTr("Never asks, and runs every command as you.")
         if (id !== "auto")
             return qsTr("Asks before it changes files or runs commands.")
-        if (agent === "claude" || agent === "copilot")
+        if (agent === "claude" || agent === "copilot" || agent === "codex")
             return qsTr("A safety check approves what is safe and asks you for the rest. The check uses tokens.")
-        if (agent === "codex")
-            return qsTr("Works in this folder on its own and asks you for the rest.")
         if (agent === "antigravity")
             return qsTr("Edits files and runs safe commands on its own, and asks before what it cannot undo.")
         return qsTr("Accepts its own actions, except what you denied.")
@@ -235,7 +233,7 @@ ListGroup {
                     EffortMeter {
                         visible: root.efforts.length > 0
                         width: parent.width
-                        levels: root.efforts.map(entry => ({ id: entry.id, label: Models.DesktopSettings.effortLabel(entry.id) }))
+                        options: root.efforts.map(entry => ({ id: entry.id, label: Models.DesktopSettings.effortLabel(entry.id) }))
                         current: root.effortId
                         objectName: "settings.agents.effort"
                         Accessible.id: objectName
@@ -253,7 +251,7 @@ ListGroup {
                     ContextMeter {
                         visible: root.contexts.length > 0
                         width: parent.width
-                        contexts: root.contexts
+                        options: root.contexts
                         current: root.contextId
                         objectName: "settings.agents.context"
                         Accessible.id: objectName

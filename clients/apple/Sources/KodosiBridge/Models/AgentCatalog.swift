@@ -90,8 +90,10 @@ public struct AgentModels: Decodable, Equatable, Sendable {
         self.efforts = efforts
     }
 
+    /// The efforts that a listed model takes, none when it lists none, and every effort of the agent
+    /// for a model that the catalog does not list or for the agent's own choice of model.
     public func efforts(for model: String?) -> [AgentOption] {
-        guard let allowed = models.first(where: { $0.id == model })?.efforts, !allowed.isEmpty else { return efforts }
+        guard let allowed = models.first(where: { $0.id == model })?.efforts else { return efforts }
         return efforts.filter { allowed.contains($0.id) }
     }
 
@@ -120,12 +122,6 @@ public struct ModelContext: Decodable, Equatable, Identifiable, Sendable {
     /// The window's size in every language, such as 200K or 1M.
     public var label: String
     public var costsMore: Bool
-
-    public init(id: String, label: String, costsMore: Bool = false) {
-        self.id = id
-        self.label = label
-        self.costsMore = costsMore
-    }
 }
 
 public struct AgentOption: Decodable, Equatable, Identifiable, Sendable {

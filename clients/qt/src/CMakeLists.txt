@@ -479,6 +479,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/LauncherPrompt.qml
         qml/Workbench/LauncherSheet.qml
         qml/Workbench/LinkDialog.qml
+        qml/Workbench/Meter.qml
         qml/Workbench/ModeRow.qml
         qml/Workbench/OfflineSessionDialog.qml
         qml/Workbench/PickerKey.qml

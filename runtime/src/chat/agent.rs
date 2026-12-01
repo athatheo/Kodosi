@@ -66,8 +66,8 @@ pub(super) trait Agent: Send {
 
     fn stop(&mut self, chat: &Chat) -> Stop;
 
-    /// The command for the link that changes the agent's model, effort or fast mode by the line
-    /// that a person would type, when the link runs it as the agent's own command.
+    /// The command for the link that runs `line`, a change of the agent's settings or of the name
+    /// of its conversation, when the link takes that change.
     fn change(&mut self, _line: &str) -> Option<Value> {
         None
     }

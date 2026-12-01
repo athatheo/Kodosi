@@ -29,10 +29,10 @@ pub(super) async fn models(facts: &Facts, home: &Path, agent: Agent) -> AgentMod
     let program = facts.executable(agent.program());
     let program = program.as_deref();
     let (models, efforts) = match agent {
-        Agent::Claude => (
-            claude(),
-            efforts(run(facts, program, &["--help"]).await.as_deref(), agent),
-        ),
+        Agent::Claude => {
+            let efforts = efforts(run(facts, program, &["--help"]).await.as_deref(), agent);
+            (with_every_effort(claude(), &efforts), efforts)
+        }
         Agent::Codex => codex(run(facts, program, &["debug", "models"]).await.as_deref()),
         Agent::Copilot => {
             match copilot_catalog(copilot_server(facts, program, home).await.as_ref()) {
@@ -42,7 +42,11 @@ pub(super) async fn models(facts: &Facts, home: &Path, agent: Agent) -> AgentMod
                         run(facts, program, &["help", "config"]),
                         run(facts, program, &["--help"])
                     );
-                    (copilot(config.as_deref()), efforts(help.as_deref(), agent))
+                    let efforts = efforts(help.as_deref(), agent);
+                    (
+                        with_every_effort(copilot(config.as_deref()), &efforts),
+                        efforts,
+                    )
                 }
             }
         }
@@ -97,13 +101,17 @@ pub(super) async fn run(
     success.then(|| without_escapes(&String::from_utf8_lossy(&output)))
 }
 
-/// Asks Copilot's own server for the models of its signed-in account. Copilot signs in by itself,
-/// and its server starts no conversation for this question.
+/// Asks Copilot's own server for the models of its signed-in account, the one that `copilot`
+/// uses in the person's shell. Copilot signs in by itself, and its server starts no conversation
+/// for this question.
 async fn copilot_server(facts: &Facts, program: Option<&Path>, home: &Path) -> Option<Value> {
+    let (_, variable) = Agent::Copilot.home()?;
     let runner = Runner {
         program: program?.to_owned(),
         path: facts.path.clone(),
-        variables: Vec::new(),
+        variables: facts
+            .variable(variable)
+            .map_or_default(|folder| vec![(variable.to_owned(), folder.to_owned())]),
     };
     let mut process = Process::start(Agent::Copilot, &runner, home, COPILOT_SERVER).ok()?;
     let models = tokio::time::timeout(RUN_TIME, process.request(Agent::Copilot, 1, "models.list"))
@@ -133,6 +141,14 @@ fn fixed(models: &[(&str, &str)], agent: Agent) -> Vec<AgentModel> {
         .iter()
         .filter_map(|(id, label)| model(id, label, agent, Vec::new()))
         .collect()
+}
+
+/// An agent that lists its efforts only for all its models offers each of them with every model.
+fn with_every_effort(mut models: Vec<AgentModel>, efforts: &[AgentOption]) -> Vec<AgentModel> {
+    for model in &mut models {
+        model.efforts = efforts.iter().map(|effort| effort.id.clone()).collect();
+    }
+    models
 }
 
 fn claude() -> Vec<AgentModel> {
@@ -274,7 +290,7 @@ pub(super) fn codex(catalog: Option<&str>) -> (Vec<AgentModel>, Vec<AgentOption>
 }
 
 /// The models of Copilot's server, with the efforts and the context windows that each one takes.
-pub(super) fn copilot_catalog(catalog: Option<&Value>) -> (Vec<AgentModel>, Vec<AgentOption>) {
+fn copilot_catalog(catalog: Option<&Value>) -> (Vec<AgentModel>, Vec<AgentOption>) {
     let mut levels: Vec<String> = Vec::new();
     let models = catalog
         .and_then(|catalog| catalog.get("models"))
@@ -364,7 +380,7 @@ fn copilot_contexts(prices: Option<&Value>) -> Vec<ModelContext> {
 }
 
 /// A number of tokens as people read a context window: 200K, 1M or 1.05M.
-pub(super) fn window_label(tokens: u64) -> String {
+fn window_label(tokens: u64) -> String {
     let thousands = (tokens + 500) / 1000;
     if thousands < 1000 {
         return format!("{thousands}K");

@@ -21,8 +21,8 @@ Item {
     readonly property string modelName: Models.Chats.modelName(model, models || ({}))
     readonly property var levels: {
         const offer = models ? models.models || [] : []
-        const allowed = (offer.find(option => option.id === model) || {}).efforts || []
-        return (models ? models.efforts || [] : []).filter(option => allowed.length === 0 || allowed.includes(option.id))
+        const allowed = (offer.find(option => option.id === model) || {}).efforts
+        return (models ? models.efforts || [] : []).filter(option => !allowed || allowed.includes(option.id))
     }
     readonly property int level: levels.findIndex(option => option.id === facts.effort)
     readonly property string effortWords: level >= 0 ? Models.DesktopSettings.effortLabel(facts.effort) : facts.effort || ""

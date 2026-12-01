@@ -54,10 +54,6 @@
         <translation>Ένας έλεγχος ασφαλείας εγκρίνει ό,τι είναι ασφαλές και σας ρωτά για τα υπόλοιπα. Ο έλεγχος καταναλώνει tokens.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Δουλεύει μόνος του σε αυτόν τον φάκελο και σας ρωτά για τα υπόλοιπα.</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>Επεξεργάζεται αρχεία και εκτελεί ασφαλείς εντολές μόνος του, και ρωτά πριν από ό,τι δεν αναιρείται.</translation>
     </message>
@@ -363,10 +359,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>Ένας έλεγχος ασφαλείας εγκρίνει ό,τι είναι ασφαλές και σας ρωτά για τα υπόλοιπα. Ο έλεγχος καταναλώνει tokens.</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Δουλεύει μόνος του σε αυτόν τον φάκελο και σας ρωτά για τα υπόλοιπα.</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -1415,16 +1407,8 @@
         <translation>Παράθυρο συμφραζομένων</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>Αυτόματο</translation>
-    </message>
-    <message>
         <source>Model&apos;s own window</source>
         <translation>Παράθυρο του μοντέλου</translation>
-    </message>
-    <message>
-        <source>Costs more with this model.</source>
-        <translation>Κοστίζει περισσότερο με αυτό το μοντέλο.</translation>
     </message>
 </context>
 <context>
@@ -2536,10 +2520,6 @@
         <source>Effort</source>
         <translation>Ένταση σκέψης</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>Αυτόματο</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -3138,6 +3118,17 @@
     <message>
         <source>Open Settings</source>
         <translation>Άνοιγμα Ρυθμίσεων</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>Αυτόματο</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Κοστίζει περισσότερο με αυτό το μοντέλο.</translation>
     </message>
 </context>
 <context>
@@ -4075,6 +4066,10 @@
     <message>
         <source>Remove from project</source>
         <translation>Αφαίρεση από το έργο</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Κοστίζει περισσότερο με αυτό το μοντέλο.</translation>
     </message>
     <message>
         <source>Only at start</source>

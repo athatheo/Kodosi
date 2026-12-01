@@ -49,17 +49,19 @@ Dialog {
         elevation: 3
     }
     header: Item {
-        implicitHeight: visible ? 52 : 0
+        implicitHeight: visible ? 52 + heading.implicitHeight * (heading.lineCount - 1) / Math.max(heading.lineCount, 1) : 0
         visible: root.title.length > 0
 
         PlainLabel {
+            id: heading
+
             anchors.left: parent.left
             anchors.leftMargin: 22
             anchors.right: parent.right
             anchors.rightMargin: 22
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 6
-            elide: Text.ElideRight
+            wrapMode: Text.Wrap
             font.pixelSize: KodosiTheme.fontHeadline + 2
             font.weight: Font.DemiBold
             text: root.title

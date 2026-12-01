@@ -54,10 +54,6 @@
         <translation>Eine Sicherheitsprüfung erlaubt, was sicher ist, und fragt dich beim Rest. Die Prüfung verbraucht Tokens.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Arbeitet in diesem Ordner selbstständig und fragt dich beim Rest.</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>Bearbeitet Dateien und führt sichere Befehle selbstständig aus und fragt, bevor er etwas tut, das sich nicht rückgängig machen lässt.</translation>
     </message>
@@ -363,10 +359,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>Eine Sicherheitsprüfung erlaubt, was sicher ist, und fragt dich beim Rest. Die Prüfung verbraucht Tokens.</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Arbeitet in diesem Ordner selbstständig und fragt dich beim Rest.</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -1415,16 +1407,8 @@
         <translation>Kontextfenster</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
         <source>Model&apos;s own window</source>
         <translation>Standardfenster des Modells</translation>
-    </message>
-    <message>
-        <source>Costs more with this model.</source>
-        <translation>Kostet mit diesem Modell mehr.</translation>
     </message>
 </context>
 <context>
@@ -2536,10 +2520,6 @@
         <source>Effort</source>
         <translation>Denkaufwand</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -3138,6 +3118,17 @@
     <message>
         <source>Open Settings</source>
         <translation>Einstellungen öffnen</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Kostet mit diesem Modell mehr.</translation>
     </message>
 </context>
 <context>
@@ -4075,6 +4066,10 @@
     <message>
         <source>Remove from project</source>
         <translation>Aus dem Projekt entfernen</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Kostet mit diesem Modell mehr.</translation>
     </message>
     <message>
         <source>Only at start</source>

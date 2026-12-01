@@ -575,7 +575,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             scope.launch { model.runAction { launcher.choose(change) } }
         }
     }
-    val efforts = state.models.firstOrNull { it.id == pick.model }?.efforts?.takeIf { it.isNotEmpty() } ?: state.efforts
+    val efforts = state.levels
     if (efforts.isNotEmpty()) {
         MenuPicker(
             stringResource(R.string.effort),

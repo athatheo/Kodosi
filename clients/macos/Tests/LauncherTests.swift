@@ -60,14 +60,14 @@ private let catalog: JSONValue = .object([
 private let models: JSONValue = .object([
     "models": .array([
         .object([
-            "id": .string("opus"), "label": .string("Claude Opus 5.5"), "argument": .string("--model opus"), "efforts": .array([]),
+            "id": .string("opus"), "label": .string("Claude Opus 5.5"), "argument": .string("--model opus"), "efforts": .array([.string("high")]),
             "contexts": .array([
                 .object(["id": .string("default"), "label": .string("200K"), "costsMore": .bool(false)]),
                 .object(["id": .string("long_context"), "label": .string("1M"), "costsMore": .bool(true)]),
             ]),
         ]),
         .object([
-            "id": .string("haiku"), "label": .string("Claude Haiku 5.5"), "argument": .string("--model haiku"), "efforts": .array([]),
+            "id": .string("haiku"), "label": .string("Claude Haiku 5.5"), "argument": .string("--model haiku"), "efforts": .array([.string("high")]),
             "contexts": .array([]),
         ]),
     ]),

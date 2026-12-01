@@ -54,10 +54,6 @@
         <translation>安全チェックが安全な操作を承認し、それ以外は確認します。チェックにはトークンを使います。</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>このフォルダー内では自分で作業し、それ以外は確認します。</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>ファイルの編集と安全なコマンドの実行は自分で行い、元に戻せない操作の前に確認します。</translation>
     </message>
@@ -363,10 +359,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>安全チェックが安全な操作を承認し、それ以外は確認します。チェックにはトークンを使います。</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>このフォルダー内では自分で作業し、それ以外は確認します。</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -1396,16 +1388,8 @@
         <translation>コンテキストウィンドウ</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
-    <message>
         <source>Model&apos;s own window</source>
         <translation>モデル既定のウィンドウ</translation>
-    </message>
-    <message>
-        <source>Costs more with this model.</source>
-        <translation>このモデルでは料金が高くなります。</translation>
     </message>
 </context>
 <context>
@@ -2515,10 +2499,6 @@
         <source>Effort</source>
         <translation>推論レベル</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -3116,6 +3096,17 @@
     <message>
         <source>Open Settings</source>
         <translation>設定を開く</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>このモデルでは料金が高くなります。</translation>
     </message>
 </context>
 <context>
@@ -4046,6 +4037,10 @@
     <message>
         <source>Remove from project</source>
         <translation>プロジェクトから削除</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>このモデルでは料金が高くなります。</translation>
     </message>
     <message>
         <source>Only at start</source>

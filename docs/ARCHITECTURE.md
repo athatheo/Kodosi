@@ -199,11 +199,12 @@ typing. A name that a person gives a session also names its Claude Code or Copil
 conversation, at the agent's start and through the agent's rename command. A name that Kodosi made
 up does not, so it doesn't hide the titles that these agents give their conversations.
 
-The launcher learns each agent's models and efforts from the agent's own CLI. For Copilot CLI it
-asks Copilot's own server, the one that also reports the account's plan usage, which lists the
-models of the signed-in account with the efforts and context windows that each one takes. That
-server signs in by itself and starts no conversation for the question; when it can't answer,
-Kodosi falls back to Copilot's help text.
+The launcher learns each agent's models and efforts from the agent's own CLI, except Claude Code's
+model aliases, which Kodosi lists itself with their context windows. For Copilot CLI it asks
+Copilot's own server, the one that also reports the account's plan usage, which lists the models of
+the signed-in account with the efforts and context windows that each one takes. That server signs
+in by itself and starts no conversation for the question; when it can't answer, Kodosi falls back
+to Copilot's help text.
 
 ## Chat
 

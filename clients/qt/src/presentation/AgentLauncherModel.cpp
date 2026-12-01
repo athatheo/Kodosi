@@ -170,7 +170,7 @@ QVariantMap AgentLauncherModel::plan(const QVariantMap& info) const
     const auto allowed = model == models.end() ? QStringList() : model->toMap().value(QStringLiteral("efforts")).toStringList();
     QVariantList efforts;
     for (const auto& entry : offer.value(QStringLiteral("efforts")).toList()) {
-        if (allowed.isEmpty() || allowed.contains(id(entry)))
+        if (model == models.end() || allowed.contains(id(entry)))
             efforts.append(entry);
     }
     auto effortId = saved.value(QStringLiteral("effort")).toString();

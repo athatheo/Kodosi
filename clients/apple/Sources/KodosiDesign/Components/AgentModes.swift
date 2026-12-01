@@ -21,9 +21,8 @@ public extension AgentPermissions {
     func detail(for kind: AgentKind) -> String {
         switch (self, kind) {
         case (.ask, _): String(localized: "Asks before it changes files or runs commands.", bundle: .module)
-        case (.auto, .claude), (.auto, .copilot):
+        case (.auto, .claude), (.auto, .codex), (.auto, .copilot):
             String(localized: "A safety check approves what is safe and asks you for the rest. The check uses tokens.", bundle: .module)
-        case (.auto, .codex): String(localized: "Works in this folder on its own and asks you for the rest.", bundle: .module)
         case (.auto, .antigravity):
             String(localized: "Edits files and runs safe commands on its own, and asks before what it cannot undo.", bundle: .module)
         case (.auto, _): String(localized: "Accepts its own actions, except what you denied.", bundle: .module)

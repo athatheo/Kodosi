@@ -41,6 +41,12 @@ data class AgentModel(
     val contexts: List<ModelContext> = emptyList()
 )
 
+/** The efforts of the agent that [model] takes, or all of them when no model of the list is chosen. */
+fun List<AgentModel>.levels(model: String?, efforts: List<String>): List<String> {
+    val chosen = firstOrNull { it.id == model } ?: return efforts
+    return efforts.filter(chosen.efforts::contains)
+}
+
 @Serializable
 data class AgentPick(
     val agent: String,
@@ -106,6 +112,8 @@ data class LauncherState(
     val readingUsage: Boolean = false
 ) {
     val loadingUsage: Boolean get() = readingUsage && !usageRead
+
+    val levels: List<String> get() = models.levels(pick?.model, efforts)
 
     val contexts: List<ModelContext> get() = models.firstOrNull { it.id == pick?.model }?.contexts.orEmpty()
 
@@ -241,9 +249,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
         val pick = current.pick
         val account = agent?.accounts?.firstOrNull { it.name == pick?.account } ?: agent?.accounts?.firstOrNull()
         val model = pick?.model?.takeIf { value -> current.models.any { it.id == value } }
-        val allowed =
-            current.models.firstOrNull { it.id == model }?.efforts?.takeIf { it.isNotEmpty() } ?: current.efforts
-        val effort = pick?.effort?.takeIf(allowed::contains)
+        val effort = pick?.effort?.takeIf(current.levels::contains)
         val plan = agent?.let {
             AgentPick(
                 it.agent,

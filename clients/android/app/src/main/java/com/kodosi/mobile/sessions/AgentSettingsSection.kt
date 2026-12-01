@@ -42,8 +42,7 @@ internal class AgentModels(
     val failure: String?,
     val retry: () -> Unit
 ) {
-    fun levels(model: String?): List<String> =
-        models?.firstOrNull { it.id == model }?.efforts?.takeIf { it.isNotEmpty() } ?: efforts
+    fun levels(model: String?): List<String> = models.orEmpty().levels(model, efforts)
 
     fun contexts(model: String?): List<ModelContext> = models?.firstOrNull { it.id == model }?.contexts.orEmpty()
 }
@@ -222,8 +221,7 @@ internal fun AgentPermissions.detail(agent: AgentKind): String = stringResource(
         AgentPermissions.UNRESTRICTED -> R.string.agent_unrestricted_detail
 
         AgentPermissions.AUTO -> when (agent) {
-            AgentKind.CLAUDE, AgentKind.COPILOT -> R.string.agent_auto_check_detail
-            AgentKind.CODEX -> R.string.agent_auto_folder_detail
+            AgentKind.CLAUDE, AgentKind.CODEX, AgentKind.COPILOT -> R.string.agent_auto_check_detail
             AgentKind.ANTIGRAVITY -> R.string.agent_auto_safe_detail
             else -> R.string.agent_auto_detail
         }

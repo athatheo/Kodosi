@@ -2888,13 +2888,25 @@ impl Runtime {
         Ok(())
     }
 
-    /// A person named the session, so the conversation of its agent takes the name too.
+    /// Renames the session here. A person chose the new name, so it names the conversation of the
+    /// session's agent too.
     #[cfg(feature = "host")]
-    fn name_agent(&mut self, id: Uuid) {
-        let Some(line) = self.local.get(&id).and_then(|local| {
-            crate::agents::Agent::named(local.entry.program.as_deref()?)?
-                .rename_line(&local.entry.name)
-        }) else {
+    fn rename_here(&mut self, id: Uuid, name: &str) {
+        let Some(local) = self
+            .local
+            .get_mut(&id)
+            .filter(|local| local.entry.name != name)
+        else {
+            return;
+        };
+        name.clone_into(&mut local.entry.name);
+        let Some(line) = local
+            .entry
+            .program
+            .as_deref()
+            .and_then(crate::agents::Agent::named)
+            .and_then(|agent| agent.rename_line(name))
+        else {
             return;
         };
         self.agent_changes
@@ -3654,7 +3666,6 @@ impl Runtime {
                 && !self.administering.contains(&remote.id)
                 && !self.publishing.contains(&remote.id)
             {
-                local.entry.name.clone_from(&remote.name);
                 local.entry.project_name = remote.project_name.clone().filter(|_| {
                     local.entry.project_id == remote.project_id.map(|id| id.to_string())
                 });
@@ -3662,6 +3673,7 @@ impl Runtime {
                     .entry
                     .shared_with
                     .retain(|user| remote.shared_with.contains(user));
+                self.rename_here(remote.id, &remote.name);
             }
         }
         let desired = remotes
