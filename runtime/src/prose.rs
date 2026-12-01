@@ -73,6 +73,11 @@ const LINE_STARTS: [char; 16] = [
 const STAND_INS: [RangeInclusive<char>; 2] =
     ['\u{f0000}'..='\u{ffffd}', '\u{100000}'..='\u{10fffd}'];
 
+/// The signs that Markdown reads within a line of a person's words, which strike words with `~`,
+/// and NUL, which it reads as U+FFFD. A line without them is the same words after Markdown, so it
+/// reads without a parser.
+const MARKS: [char; 12] = ['\\', '`', '*', '_', '~', '[', ']', '!', '<', '&', '|', '\0'];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Block {
@@ -281,14 +286,17 @@ pub fn inline(text: &str, names: &[&str]) -> Vec<Run> {
         room: MOST_TARGETS.max(PERSON_TARGETS * text.len()),
         ..Reader::default()
     };
+    let mut markdown = String::new();
     for (at, line) in said.split('\n').enumerate() {
         if at > 0 {
             reader.say("\n", false);
         }
         let words = line.trim_end_matches([' ', '\t']);
         match (line_start, ampersand) {
-            (Some(line_start), Some(_)) => {
-                let markdown = format!("{line_start}{words}");
+            (Some(line_start), Some(_)) if words.contains(MARKS) => {
+                markdown.clear();
+                markdown.push(line_start);
+                markdown.push_str(words);
                 for event in Parser::new_ext(&markdown, Options::ENABLE_STRIKETHROUGH) {
                     if !matches!(
                         event,
@@ -298,8 +306,8 @@ pub fn inline(text: &str, names: &[&str]) -> Vec<Run> {
                     }
                 }
             }
-            // Words that hold every sign that could start their lines, or that could stand in for
-            // `&`, are hostile, and read as words.
+            // A line without the signs of Markdown is words. So are words that hold every sign that
+            // could start their lines, or that could stand in for `&`, which are hostile.
             _ => reader.say(words, false),
         }
         // Markdown drops the spaces at the end of a line.
