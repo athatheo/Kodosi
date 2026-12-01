@@ -262,7 +262,9 @@ terminal's encrypted channel, syncing an initial snapshot followed by incrementa
 
 The host manages each session's canvas: files shown by the agent, its shared browser, and, on a
 computer that shares it, its screen. The canvas manifest syncs with session state to local clients and over the encrypted terminal channel
-to remote devices. Reading and adding files travel over the same encrypted channel.
+to remote devices. It also names the host's home folder, so that a path from the home in the
+session's chat opens its file on the canvas from every device. Reading and adding files travel over
+the same encrypted channel.
 
 A session on a Git branch of its own counts the lines its branch changed since the branch started,
 including new files that Git does not track yet, and shows the diff on its canvas when someone asks

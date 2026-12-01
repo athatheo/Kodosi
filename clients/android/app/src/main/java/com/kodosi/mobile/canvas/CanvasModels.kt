@@ -11,7 +11,9 @@ data class Canvas(
     // The screen of the terminal's computer, which only its owner's devices see.
     val screen: CanvasScreen? = null,
     val open: CanvasOpen? = null,
-    val change: CanvasOpen? = null
+    val change: CanvasOpen? = null,
+    // The home folder of the canvas's computer, from which a path that starts with ~ in the chat leads.
+    val home: String = ""
 ) {
     val latestNotice: CanvasOpen? get() = listOfNotNull(open, change).maxByOrNull { it.at }
 
@@ -23,10 +25,10 @@ data class Canvas(
         if (screen != null) put("screen", 0L)
     }
 
-    /** The key of what the canvas shows of a link in the chat of its session on [computer], by the runtime's rule. */
-    fun shownAt(link: String, computer: String?): String? = NativeRuntime.canvasLink(
+    /** The key of what the canvas shows of a link as the words of the chat wrote it, by the runtime's rule. */
+    fun shownAt(link: String): String? = NativeRuntime.canvasLink(
         link.encodeToByteArray(),
-        (computer ?: "").encodeToByteArray(),
+        home.encodeToByteArray(),
         items.joinToString("\n") { it.key }.encodeToByteArray(),
         browser?.tabs.orEmpty().joinToString("\n") { it.url }.encodeToByteArray()
     )?.decodeToString()?.ifEmpty { null }

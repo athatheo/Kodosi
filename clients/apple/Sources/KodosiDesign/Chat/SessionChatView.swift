@@ -71,15 +71,16 @@ public struct SessionChatView<ModelKey: View>: View {
                 openTerminal?(terminal)
                 return .handled
             }
-            if let openCanvas, let shown = canvas?.shown(at: url, computer: otherComputer) {
+            let link = url.written
+            if let openCanvas, let shown = canvas?.opened(by: link) {
                 openCanvas(shown)
                 return .handled
             }
-            let link = ClickedLink(url.absoluteString, otherComputer: otherComputer)
-            if case let .open(target) = link.decision {
+            let clicked = ClickedLink(link, otherComputer: otherComputer)
+            if case let .open(target) = clicked.decision {
                 return .systemAction(target)
             }
-            link.reviewInKeyWindow(from: .terminal)
+            clicked.reviewInKeyWindow(from: .terminal)
             return .handled
         })
         .task { await chat.watch() }

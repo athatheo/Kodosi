@@ -100,7 +100,7 @@ fun SessionChatView(
     val showing by rememberUpdatedState(openCanvas)
     val opener = remember(links, session.hostName) {
         LinkOpener { address, _ ->
-            val shown = canvas?.shownAt(address, session.hostName)
+            val shown = canvas?.shownAt(address)
             if (shown != null) showing(shown) else links.open(address, session.hostName)
         }
     }

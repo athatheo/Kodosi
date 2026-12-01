@@ -1,4 +1,5 @@
 import KodosiBridge
+import KodosiLinks
 import SwiftUI
 
 struct AgentProse: View {
@@ -132,12 +133,13 @@ extension [ProseBlock] {
 }
 
 extension ProseRun {
-    /// A path names a file of the terminal's computer, where `~` is the person's home.
+    /// A path names a file of the session's computer. A path from its home stays as written, as only
+    /// the runtime knows the home of the session's computer.
     var target: URL? {
         if let link {
             return URL(string: link)
         }
-        return file.map { URL(filePath: NSString(string: $0).expandingTildeInPath) }
+        return file.map { URL(fromHome: $0) ?? URL(filePath: $0) }
     }
 }
 

@@ -436,11 +436,10 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_linkDe
 }
 
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_canvasLink(JNIEnv *env, jclass type,
-                                                                                     jbyteArray link,
-                                                                                     jbyteArray computer,
+                                                                                     jbyteArray link, jbyteArray home,
                                                                                      jbyteArray files, jbyteArray tabs) {
     (void)type;
-    const jbyteArray arrays[] = {link, computer, files, tabs};
+    const jbyteArray arrays[] = {link, home, files, tabs};
     return call_written(env, canvas_link, arrays, 4, 0);
 }
 

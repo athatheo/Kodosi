@@ -35,8 +35,8 @@ pub unsafe extern "C" fn kodosi_link_decision(
 }
 
 /// Decides which item of a session's canvas a link in the session's chat opens, by the rule of
-/// every app. `computer` names the other computer of the session, and is empty for a session of
-/// this device. `files` holds the keys of the files on the canvas and `tabs` the addresses of its
+/// every app. `link` is the link as the words wrote it, and `home` the home folder that the canvas
+/// names. `files` holds the keys of the files on the canvas and `tabs` the addresses of its
 /// browser's tabs, one in each line. Writes the key of the item to `out` and returns its length in
 /// bytes, which is 0 when the canvas shows nothing of the link and larger than `capacity` when
 /// `out` is too small, or a negative error code.
@@ -44,8 +44,8 @@ pub unsafe extern "C" fn kodosi_link_decision(
 pub unsafe extern "C" fn kodosi_canvas_link(
     link: *const u8,
     link_length: usize,
-    computer: *const u8,
-    computer_length: usize,
+    home: *const u8,
+    home_length: usize,
     files: *const u8,
     files_length: usize,
     tabs: *const u8,
@@ -55,17 +55,16 @@ pub unsafe extern "C" fn kodosi_canvas_link(
 ) -> i64 {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
         let link = unsafe { payload(link, link_length) }.map(std::str::from_utf8);
-        let computer = unsafe { payload(computer, computer_length) }.map(std::str::from_utf8);
+        let home = unsafe { payload(home, home_length) }.map(std::str::from_utf8);
         let files = unsafe { payload(files, files_length) }.map(std::str::from_utf8);
         let tabs = unsafe { payload(tabs, tabs_length) }.map(std::str::from_utf8);
-        let (Ok(Ok(link)), Ok(Ok(computer)), Ok(Ok(files)), Ok(Ok(tabs))) =
-            (link, computer, files, tabs)
+        let (Ok(Ok(link)), Ok(Ok(home)), Ok(Ok(files)), Ok(Ok(tabs))) = (link, home, files, tabs)
         else {
             return -i64::from(KODOSI_FFI_DESER_FAILED);
         };
         let key = kodosi_runtime::links::on_canvas(
             link,
-            Some(computer),
+            home,
             &files.lines().collect::<Vec<_>>(),
             &tabs.lines().collect::<Vec<_>>(),
         )

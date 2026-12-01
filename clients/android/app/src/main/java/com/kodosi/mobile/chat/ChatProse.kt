@@ -422,9 +422,12 @@ private fun AnnotatedString.Builder.appendRuns(runs: List<ProseRun>, colors: Kod
     }
 }
 
-/** The link opener takes a file of the terminal's computer as a `file:` link, with `~` for the person's home. */
+/**
+ * The link opener takes a file of the session's computer as a `file:` link, and a path from its home as written, as
+ * only the runtime knows the home of the session's computer.
+ */
 private fun fileLink(path: String): String? = when {
-    path.startsWith("~/") -> "file:$path"
+    path.startsWith("~/") -> path
     path.startsWith("/") -> URI("file", null, path, null).toString()
     else -> null
 }

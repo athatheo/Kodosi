@@ -435,13 +435,13 @@ QString CanvasModel::shownAt(const QString& sessionId, const QString& link) cons
     for (const auto& tab : session->canvas.value(browserItem).toMap().value(QStringLiteral("tabs")).toList())
         tabs.append(tab.toMap().value(QStringLiteral("url")).toString());
     const auto address = link.toUtf8();
-    const auto computer = (session->kind != QStringLiteral("local") ? SessionCatalogModel::computerOf(*session) : QString()).toUtf8();
+    const auto home = session->canvas.value(QStringLiteral("home")).toString().toUtf8();
     const auto keys = files.join(u'\n').toUtf8();
     const auto pages = tabs.join(u'\n').toUtf8();
     QByteArray key(4096, Qt::Uninitialized);
     const auto find = [&] {
         return kodosi_canvas_link(reinterpret_cast<const uint8_t*>(address.constData()), static_cast<uintptr_t>(address.size()),
-            reinterpret_cast<const uint8_t*>(computer.constData()), static_cast<uintptr_t>(computer.size()),
+            reinterpret_cast<const uint8_t*>(home.constData()), static_cast<uintptr_t>(home.size()),
             reinterpret_cast<const uint8_t*>(keys.constData()), static_cast<uintptr_t>(keys.size()),
             reinterpret_cast<const uint8_t*>(pages.constData()), static_cast<uintptr_t>(pages.size()),
             reinterpret_cast<uint8_t*>(key.data()), static_cast<uintptr_t>(key.size()));

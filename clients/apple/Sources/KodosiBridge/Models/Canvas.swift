@@ -17,6 +17,9 @@ public struct Canvas: Decodable, Equatable, Sendable {
     public let open: CanvasOpen?
     /// Most recent file or agent-driven browser change; each device handles it once.
     public let change: CanvasOpen?
+    /// The home folder of the canvas's computer, from which a path that starts with `~` in the chat
+    /// leads.
+    public let home: String
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -25,9 +28,10 @@ public struct Canvas: Decodable, Equatable, Sendable {
         screen = try container.decodeIfPresent(CanvasScreen.self, forKey: .screen)
         open = try container.decodeIfPresent(CanvasOpen.self, forKey: .open)
         change = try container.decodeIfPresent(CanvasOpen.self, forKey: .change)
+        home = try container.decodeIfPresent(String.self, forKey: .home) ?? ""
     }
 
-    private enum CodingKeys: String, CodingKey { case items, browser, screen, open, change }
+    private enum CodingKeys: String, CodingKey { case items, browser, screen, open, change, home }
 
     public var shown: [CanvasShown] {
         items.map(CanvasShown.item) + (browser.map { [CanvasShown.browser($0)] } ?? []) + (screen == nil ? [] : [.screen])
@@ -57,18 +61,18 @@ public struct Canvas: Decodable, Equatable, Sendable {
         shown.first { $0.key == key }
     }
 
-    /// What the canvas shows of a link in the chat of its session, by the runtime's rule: the file
-    /// at the link's path, or the browser while one of its tabs is at the link's address.
-    /// `computer` names the other computer of the session, and is nil for a session of this device.
-    public func shown(at link: URL, computer: String?) -> CanvasShown? {
-        let link = Array(link.absoluteString.utf8)
-        let computer = Array((computer ?? "").utf8)
+    /// What a link in the chat of the canvas's session, as the words wrote it, opens on the canvas,
+    /// by the runtime's rule: the file at the link's path, or the browser while one of its tabs is at
+    /// the link's address.
+    public func opened(by link: String) -> CanvasShown? {
+        let link = Array(link.utf8)
+        let home = Array(home.utf8)
         let files = Array(items.map(\.key).joined(separator: "\n").utf8)
         let tabs = Array((browser?.tabs.map(\.url) ?? []).joined(separator: "\n").utf8)
         var key = [UInt8](repeating: 0, count: 4096)
         func find() -> Int {
             Int(kodosi_canvas_link(
-                link, UInt(link.count), computer, UInt(computer.count), files, UInt(files.count), tabs, UInt(tabs.count),
+                link, UInt(link.count), home, UInt(home.count), files, UInt(files.count), tabs, UInt(tabs.count),
                 &key, UInt(key.count),
             ))
         }

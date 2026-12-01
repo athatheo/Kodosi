@@ -163,6 +163,10 @@ impl CanvasHandle {
             screen_back: false,
             open: None,
             change: None,
+            home: kodosi_os::fs::home_dir()
+                .ok()
+                .and_then(|home| home.into_os_string().into_string().ok())
+                .unwrap_or_default(),
         };
         tokio::spawn(actor.run());
         Self {
@@ -428,6 +432,7 @@ struct Actor {
     screen_back: bool,
     open: Option<CanvasOpen>,
     change: Option<CanvasOpen>,
+    home: String,
 }
 
 impl Actor {
@@ -513,6 +518,7 @@ impl Actor {
             }),
             open: self.open.as_ref().filter(shows).cloned(),
             change: self.change.as_ref().filter(shows).cloned(),
+            home: self.home.clone(),
         };
         self.published.send_if_modified(|current| {
             if *current == canvas {

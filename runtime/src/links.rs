@@ -118,16 +118,10 @@ pub fn decide(value: &str, other_computer: Option<&str>) -> LinkDecision {
 ///
 /// It is the key of the file that the canvas shows at the link's path, or the key of the browser
 /// while one of its tabs is at the link's address. `files` are the keys of the canvas's files,
-/// which are their paths on the session's computer, and `tabs` the addresses of the browser's
-/// tabs. `other_computer` names the computer of a session that is not on this device, whose home
-/// this device does not know.
-pub fn on_canvas(
-    link: &str,
-    other_computer: Option<&str>,
-    files: &[&str],
-    tabs: &[&str],
-) -> Option<String> {
-    let other = other_computer.filter(|name| !name.is_empty());
+/// which are their paths on the session's computer, `tabs` the addresses of the browser's tabs,
+/// and `home` the home folder of the session's computer, from which a path that starts with `~`
+/// leads.
+pub fn on_canvas(link: &str, home: &str, files: &[&str], tabs: &[&str]) -> Option<String> {
     if let Ok(address) = Url::parse(link)
         && matches!(address.scheme(), "http" | "https")
     {
@@ -139,10 +133,14 @@ pub fn on_canvas(
         return shown.then(|| crate::canvas::BROWSER_PIPE.to_owned());
     }
     let path = if link == "~" || link.starts_with("~/") {
-        let home = kodosi_os::fs::home_dir().ok().filter(|_| other.is_none())?;
-        home.join(link[1..].trim_start_matches('/'))
-            .to_string_lossy()
-            .into_owned()
+        if home.is_empty() {
+            return None;
+        }
+        format!(
+            "{}/{}",
+            home.trim_end_matches(['/', '\\']),
+            link[1..].trim_start_matches('/')
+        )
     } else if let Ok(address) = Url::parse(link)
         && address.scheme() == "file"
     {
@@ -449,7 +447,7 @@ mod tests {
     fn a_link_of_the_chat_opens_the_file_or_the_browser_that_the_canvas_shows_of_it() {
         let files = [r"C:\Users\ana\plan.md", "/home/sam/shop/report.html"];
         let tabs = ["http://localhost:3000/", "https://kodosi.com/docs/"];
-        let opens = |link: &str| on_canvas(link, Some("studio"), &files, &tabs);
+        let opens = |link: &str| on_canvas(link, "", &files, &tabs);
         for link in [
             "file:///C:/Users/ana/plan.md",
             r"c:\users\ana\docs\..\plan.md",
@@ -468,16 +466,17 @@ mod tests {
     }
 
     #[test]
-    fn a_path_from_the_home_opens_the_canvas_only_for_a_session_of_this_device() {
-        let home = kodosi_os::fs::home_dir().unwrap();
-        let file = home.join("notes").join("plan.md");
-        let files = [file.to_str().unwrap()];
+    fn a_path_from_the_home_opens_the_canvas_file_in_the_home_of_the_session_s_computer() {
+        for (home, file) in [
+            ("/Users/ana", "/Users/ana/notes/plan.md"),
+            (r"C:\Users\sam", r"C:\Users\sam\notes\plan.md"),
+        ] {
+            let opens = |link: &str| on_canvas(link, home, &[file], &[]);
+            assert_eq!(opens("~/notes/plan.md").as_deref(), Some(file), "{home}");
+            assert_eq!(opens("~/plan.md"), None, "{home}");
+        }
         assert_eq!(
-            on_canvas("~/notes/plan.md", None, &files, &[]).as_deref(),
-            Some(files[0])
-        );
-        assert_eq!(
-            on_canvas("~/notes/plan.md", Some("studio"), &files, &[]),
+            on_canvas("~/notes/plan.md", "", &["/Users/ana/notes/plan.md"], &[]),
             None
         );
     }

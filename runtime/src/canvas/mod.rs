@@ -66,6 +66,10 @@ pub struct Canvas {
     /// Most recent item updated in place (any file edit or an agent browser command).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change: Option<CanvasOpen>,
+    /// The home folder of the canvas's computer, from which a path that starts with `~` in the chat
+    /// of its session leads, on every device.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub home: String,
 }
 
 /// `at` is a strictly increasing host Unix timestamp (ms) across shows and changes. Clients
@@ -331,6 +335,7 @@ impl Canvas {
 
     pub(crate) fn is_valid(&self) -> bool {
         self.items.len() <= MOST_ITEMS
+            && bounded(&self.home, MOST_KEY)
             && self.items.iter().all(CanvasItem::is_valid)
             && self.browser.as_ref().is_none_or(CanvasBrowser::is_valid)
             && [&self.open, &self.change]
