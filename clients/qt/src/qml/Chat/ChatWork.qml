@@ -91,7 +91,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     width: KodosiTheme.scaled(11)
                     height: KodosiTheme.scaled(11)
-                    name: "chevron-right"
+                    name: "disclosure"
                     rotation: root.open ? 90 : 0
                     color: root.look.inkFaint
 

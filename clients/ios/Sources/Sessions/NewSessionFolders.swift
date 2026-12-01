@@ -37,7 +37,7 @@ struct FolderPage: View {
                         ForEach(places.recent, id: \.self) { folder in
                             Button { pick(folder, browser.launcher) } label: {
                                 SheetRow(title: places.name(of: folder), subtitle: places.shown(folder), monoSubtitle: true) {
-                                    IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 28)
+                                    IconTile(symbol: .folder, tint: TileTint.teal, size: 28)
                                 } trailing: {
                                     if folder == current {
                                         Image(icon: .check).font(.system(size: 12, weight: .bold))
@@ -73,7 +73,7 @@ struct FolderPage: View {
                             ForEach(listing.folders, id: \.self) { name in
                                 Button { open(listing.child(name)) } label: {
                                     SheetRow(title: name) {
-                                        IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 28)
+                                        IconTile(symbol: .folder, tint: TileTint.teal, size: 28)
                                     } trailing: {
                                         Disclosure()
                                     }

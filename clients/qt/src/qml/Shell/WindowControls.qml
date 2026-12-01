@@ -23,13 +23,13 @@ Row {
     spacing: 4
 
     Control {
-        glyph: "remove"
+        glyph: "minimize"
         label: qsTr("Minimize")
         objectName: "window.minimize"
         onClicked: root.host.showMinimized()
     }
     Control {
-        glyph: root.maximized ? "windows" : "checkbox"
+        glyph: root.maximized ? "restore" : "maximize"
         label: root.maximized ? qsTr("Restore") : qsTr("Maximize")
         objectName: "window.maximize"
         onClicked: root.maximized ? root.host.showNormal() : root.host.showMaximized()

@@ -57,7 +57,7 @@ ColumnLayout {
             KButton {
                 Accessible.id: objectName
                 variant: KButton.Primary
-                iconName: "arrow-right"
+                iconName: "open"
                 iconTrailing: true
                 objectName: "panel.settingsView.open-sign-in-page"
                 text: qsTr("Open the browser again")
@@ -117,7 +117,7 @@ ColumnLayout {
                 implicitWidth: 32
                 implicitHeight: 32
                 PersonAvatar { visible: Models.Account.signedIn; name: Identity.selfName; isSelf: true; size: 32 }
-                IconTile { visible: !Models.Account.signedIn; iconName: "person"; tint: "#54433a"; size: 32 }
+                IconTile { visible: !Models.Account.signedIn; iconName: "person.fill"; tint: "#54433a"; size: 32 }
             }
 
             KButton {
@@ -215,7 +215,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "refresh"
+            iconName: "download"
             tint: KodosiTheme.tileGreen
             title: qsTr("Update automatically")
             subtitle: Models.DesktopSettings.updatesAutomatically
@@ -327,7 +327,7 @@ ColumnLayout {
         ListRow {
             visible: screenGroup.sharing.allowed === true && !!screenGroup.access
                 && (screenGroup.access.screen === false || screenGroup.access.input === false)
-            iconName: "lock"
+            iconName: "shield-check"
             tint: "#8a6cc9"
             title: qsTr("Allow on this computer")
 
@@ -360,9 +360,9 @@ ColumnLayout {
 
         Repeater {
             model: [
-                { page: "privacy", title: qsTr("Privacy policy"), iconName: "lock", tint: KodosiTheme.tileBlue },
+                { page: "privacy", title: qsTr("Privacy policy"), iconName: "shield-lock", tint: KodosiTheme.tileBlue },
                 { page: "terms", title: qsTr("Terms of use"), iconName: "doc-plain", tint: KodosiTheme.tileGraphite },
-                { page: "support", title: qsTr("Support"), iconName: "question", tint: KodosiTheme.tileGreen }
+                { page: "support", title: qsTr("Support"), iconName: "support", tint: KodosiTheme.tileGreen }
             ]
 
             delegate: ListRow {
@@ -377,7 +377,7 @@ ColumnLayout {
                 KIconButton {
                     Accessible.id: objectName
                     Accessible.name: link.modelData.title
-                    glyph: "arrow-right"
+                    glyph: "open"
                     objectName: "panel.settingsView." + link.modelData.page
 
                     onClicked: Qt.openUrlExternally("https://kodosi.com/" + link.modelData.page)

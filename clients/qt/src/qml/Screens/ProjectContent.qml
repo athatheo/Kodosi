@@ -125,7 +125,7 @@ Item {
                     RowLayout {
                         spacing: 5
                         visible: !root.renaming
-                        KIcon { Layout.preferredWidth: KodosiTheme.scaled(10); Layout.preferredHeight: KodosiTheme.scaled(10); name: "lock"; color: KodosiTheme.inkFaint }
+                        KIcon { Layout.preferredWidth: KodosiTheme.scaled(10); Layout.preferredHeight: KodosiTheme.scaled(10); name: "lock"; solid: true; color: KodosiTheme.inkFaint }
                         RollingText {
                             Layout.fillWidth: true
                             text: qsTr("%n people", "", root.members.length) + " · " + qsTr("%n sessions", "", root.sessionIds.length)
@@ -234,7 +234,7 @@ Item {
                                             KMenuItem {
                                                 visible: root.owner
                                                 text: qsTr("Remove from project")
-                                                iconName: "close"
+                                                iconName: "person-remove"
                                                 destructive: true
                                                 onTriggered: Models.Projects.removeMember(member.modelData.userId)
                                             }
@@ -246,7 +246,7 @@ Item {
                                             }
                                             KMenuItem {
                                                 text: qsTr("Report…")
-                                                iconName: "warning"
+                                                iconName: "flag"
                                                 destructive: true
                                                 onTriggered: { people.close(); reportPerson.ask(member.modelData.handle, member.fullName); }
                                             }
@@ -281,7 +281,7 @@ Item {
                                 Layout.fillWidth: true
                                 visible: root.owner
                                 variant: KButton.Ghost
-                                iconName: "share"
+                                iconName: "person-add"
                                 text: qsTr("Add friends")
                                 onClicked: { people.close(); Models.DesktopState.activeView = Models.DesktopState.People; }
                             }
@@ -290,7 +290,7 @@ Item {
                 }
                 KIconButton {
                     visible: root.conversation
-                    glyph: "chat"
+                    glyph: "chats"
                     size: 30
                     active: true
                     Accessible.name: qsTr("Hide chat")
@@ -342,7 +342,7 @@ Item {
                                 visible: !conversationKey.last
                                 Layout.preferredWidth: 20
                                 Layout.preferredHeight: 14
-                                name: "chat"
+                                name: "chats"
                                 color: KodosiTheme.inkMuted
                             }
                             RollingText {
@@ -689,7 +689,15 @@ Item {
                                         y: 16
                                         spacing: 8
 
-                                        KIcon { width: 18; height: 20; name: "prompt"; color: KodosiTheme.inkFaint }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: ">"
+                                            textFormat: Text.PlainText
+                                            color: KodosiTheme.inkFaint
+                                            font.family: "monospace"
+                                            font.pixelSize: 16
+                                            font.weight: Font.Black
+                                        }
                                         CursorBlock { width: 11; height: 20; blinks: true }
                                     }
                                 }
@@ -766,7 +774,7 @@ Item {
                                                         PlainLabel { Layout.fillWidth: true; text: card.summary || card.session.name || ""; font.weight: Font.DemiBold; elide: Text.ElideRight }
                                                         RowLayout {
                                                             spacing: 5
-                                                            KIcon { Layout.preferredWidth: KodosiTheme.scaled(11); Layout.preferredHeight: KodosiTheme.scaled(11); name: "laptop"; color: KodosiTheme.inkFaint }
+                                                            KIcon { Layout.preferredWidth: KodosiTheme.scaled(11); Layout.preferredHeight: KodosiTheme.scaled(11); name: Models.Devices.computerIcons[card.session.hostDeviceId || ""] || "machines"; color: KodosiTheme.inkFaint }
                                                             ActivityLine {
                                                                 Layout.fillWidth: true
                                                                 session: card.session

@@ -21,7 +21,7 @@ struct SharedBrowserKey: View {
     var body: some View {
         ExplainedKey(words: explanation) {
             HStack(spacing: 4) {
-                Image(icon: .friends.fill).font(scaled: 9, weight: .semibold)
+                Image(icon: .shared.fill).font(scaled: 9, weight: .semibold)
                 Text("Shared", bundle: .module)
             }
             .appTextStyle(.footnote).fontWeight(.medium).foregroundStyle(theme.colors.inkMuted)

@@ -72,7 +72,7 @@ public extension SessionFace {
     var symbol: KodosiIcon {
         switch self {
         case .terminal: .terminal
-        case .chat: .message
+        case .chat: .chat
         }
     }
 

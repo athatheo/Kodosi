@@ -28,7 +28,7 @@ struct ProjectConversationView: View {
                 Spacer()
                 Button(action: copyInvite) {
                     Label(copied ? String(localized: "Copied. Paste it to your agent") : String(localized: "Bring an agent"),
-                          icon: copied ? .check : .agents)
+                          icon: copied ? .check : .agent)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.kodosi(copied ? .tinted : .ghost, size: .small))
@@ -118,7 +118,7 @@ struct ProjectConversationView: View {
                                             done: detail.members.count > 1) { workspace.peopleVisible = true },
                         ProjectWelcome.Step(title: "Add a session", symbol: .terminal, tint: TileTint.graphite,
                                             done: !deps.projectSessions(projectId).isEmpty) { deps.openLauncher(projectId: projectId) },
-                        ProjectWelcome.Step(title: copied ? "Copied. Paste it to your agent" : "Bring an agent in", symbol: .agents,
+                        ProjectWelcome.Step(title: copied ? "Copied. Paste it to your agent" : "Bring an agent in", symbol: .agent,
                                             tint: TileTint.orange, done: copied, action: copyInvite),
                     ])
                 }

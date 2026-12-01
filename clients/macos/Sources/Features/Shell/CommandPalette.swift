@@ -179,7 +179,7 @@ struct CommandPalette: View {
             Item(id: "action.terminal", group: group, title: String(localized: "New session"), icon: .symbol(.add, TileTint.orange)) {
                 deps.openLauncher()
             },
-            Item(id: "action.quickTerminal", group: group, title: String(localized: "Quick terminal"), icon: .symbol(.terminal.fill, TileTint.orange)) {
+            Item(id: "action.quickTerminal", group: group, title: String(localized: "Quick terminal"), icon: .symbol(.terminal, TileTint.orange)) {
                 deps.openQuickTerminal()
             },
             Item(
@@ -190,20 +190,20 @@ struct CommandPalette: View {
             },
         ]
         if deps.account.isReady {
-            actions.append(Item(id: "action.project", group: group, title: String(localized: "New project"), icon: .symbol(.projects.fill, TileTint.purple)) {
+            actions.append(Item(id: "action.project", group: group, title: String(localized: "New project"), icon: .symbol(.add, TileTint.purple)) {
                 deps.workbench.showsNewProject = true
             })
-            actions.append(Item(id: "action.notes", group: group, title: String(localized: "My notes"), icon: .symbol(.notes.fill, TileTint.amber)) {
+            actions.append(Item(id: "action.notes", group: group, title: String(localized: "My notes"), icon: .symbol(.notes, TileTint.amber)) {
                 deps.notes.raise(.desk)
             })
         }
-        actions.append(Item(id: "action.machines", group: group, title: String(localized: "My machines"), icon: .symbol(.machines.fill, TileTint.teal)) {
+        actions.append(Item(id: "action.machines", group: group, title: String(localized: "My machines"), icon: .symbol(.machines, TileTint.teal)) {
             deps.workbench.showMachines()
         })
-        actions.append(Item(id: "action.people", group: group, title: String(localized: "Friends"), icon: .symbol(.friends.fill, TileTint.blue)) {
+        actions.append(Item(id: "action.people", group: group, title: String(localized: "Friends"), icon: .symbol(.friends, TileTint.blue)) {
             deps.workbench.section = .people
         })
-        actions.append(Item(id: "action.settings", group: group, title: String(localized: "Settings"), icon: .symbol(.settings.fill, TileTint.graphite)) {
+        actions.append(Item(id: "action.settings", group: group, title: String(localized: "Settings"), icon: .symbol(.settings, TileTint.graphite)) {
             deps.workbench.section = .settings
         })
         return actions

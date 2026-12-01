@@ -29,7 +29,7 @@ struct SessionTileHeader: View {
     var body: some View {
         HStack(spacing: 9) {
             if projectEmbedded {
-                SessionLocation(host: session.hostLabel, glyph: .folder, name: session.folderName)
+                SessionLocation(host: session.hostLabel, system: deps.hostSystem(session.hostDeviceId), glyph: .folder, name: session.folderName)
                     .help(session.workingDir ?? session.hostLabel)
                     .layoutPriority(1)
                 if session.activity != nil || session.progress != nil {
@@ -51,11 +51,11 @@ struct SessionTileHeader: View {
                     StatusSign(form: sign).transition(AnyTransition.pop)
                 }
                 if let place = session.place {
-                    SessionLocation(host: session.kind == .remote ? session.hostLabel : nil, glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
+                    SessionLocation(host: session.kind == .remote ? session.hostLabel : nil, system: deps.hostSystem(session.hostDeviceId), glyph: PlaceGlyph.symbol(for: place.kind), name: place.name)
                         .help(session.placeLabel ?? session.hostLabel)
                         .layoutPriority(1)
                 } else if session.kind == .remote {
-                    SessionLocation(host: session.hostLabel, glyph: .folder, name: nil).layoutPriority(1)
+                    SessionLocation(host: session.hostLabel, system: deps.hostSystem(session.hostDeviceId), glyph: .folder, name: nil).layoutPriority(1)
                 }
             }
             if let changes = session.changes {
@@ -132,7 +132,7 @@ struct SessionTileHeader: View {
         HStack(spacing: 0) {
             SessionActions(session: session, stageId: stageId)
             if !canvasOpen {
-                IconButton(title: "Minimize", symbol: .remove, identifier: "\(stageId).minimize", size: 26) {
+                IconButton(title: "Minimize", symbol: .minimize, identifier: "\(stageId).minimize", size: 26) {
                     deps.dismissSession(session.id)
                 }
             }
@@ -269,7 +269,7 @@ private struct SessionActions: View {
             }
             PanelMenuHeader(title: "Session")
             if session.isOwner {
-                PanelMenuRow(Text("Share…"), icon: .symbol(.personAdd), identifier: "\(stageId).share") {
+                PanelMenuRow(Text("Share…"), icon: .symbol(.share), identifier: "\(stageId).share") {
                     deps.workbench.sharingSessionId = session.id
                 }
                 .closesFlyout($flyout)

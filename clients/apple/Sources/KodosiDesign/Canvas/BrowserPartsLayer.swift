@@ -87,7 +87,7 @@ struct BrowserPartsLayer: View {
             .frame(minHeight: 32)
             .accessibilityIdentifier("canvas.browser.paste")
             if let ask {
-                row(MenuRow(title: ask.title, symbol: .message)) {
+                row(MenuRow(title: ask.title, symbol: .messageAgent)) {
                     feed.send(.choose(menu: menu.id, choice: nil))
                     ask.send(context.words)
                 }

@@ -44,7 +44,7 @@ struct TerminalSettingsView: View {
                 }
                 Toggle(isOn: $settings.keepsTerminalsDark) {
                     HStack(spacing: 12) {
-                        IconTile(symbol: .terminal, tint: TileTint.graphite, size: 28)
+                        IconTile(symbol: .moon, tint: TileTint.graphite, size: 28)
                         Text("Keep terminals dark")
                     }
                 }
@@ -91,7 +91,7 @@ struct TerminalSettingsView: View {
                 }
                 Toggle(isOn: $draft.cursorBlink) {
                     HStack(spacing: 12) {
-                        IconTile(symbol: .agent, tint: TileTint.amber, size: 28)
+                        IconTile(symbol: .ibeam, tint: TileTint.amber, size: 28)
                         Text("Blink the cursor")
                     }
                 }

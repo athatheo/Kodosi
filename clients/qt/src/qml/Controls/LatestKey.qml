@@ -10,7 +10,7 @@ KButton {
     anchors.bottom: parent.bottom
     anchors.bottomMargin: shown ? 8 : -height
     compact: true
-    iconName: "chevron-down"
+    iconName: "arrow-down"
     text: qsTr("Latest")
     opacity: shown ? 1 : 0
     visible: opacity > 0

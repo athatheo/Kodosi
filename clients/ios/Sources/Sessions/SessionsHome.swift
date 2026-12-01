@@ -134,13 +134,13 @@ struct SessionsHome: View {
             Button("Rename", icon: .edit) { prompt = .rename(session) }
         }
         if session.canControl {
-            Button("Interrupt", icon: .stopCircle) { store.interrupt(session) }
+            Button("Interrupt", icon: .stop.fill) { store.interrupt(session) }
         }
         if session.canLeave {
             Button("Leave", icon: .leave, role: .destructive) { prompt = .leave(session) }
         }
         if session.canClose {
-            Button("Close session", icon: .error, role: .destructive) { prompt = .closing(session) }
+            Button("Close session", icon: .close, role: .destructive) { prompt = .closing(session) }
         }
     }
 
@@ -217,7 +217,7 @@ private struct ComputerHeader: View {
 
     private var caption: some View {
         HStack(spacing: 7) {
-            ComputerCaption(title: group.title, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away, size: 18,
+            ComputerCaption(title: group.title, system: model.power.system(of: group.computerId), ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away, size: 18,
                             style: .subhead)
             Text(group.sessions.count, format: .number)
                 .appTextStyle(.caption)

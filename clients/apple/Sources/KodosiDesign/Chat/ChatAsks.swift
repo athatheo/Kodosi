@@ -105,7 +105,7 @@ private struct ChatPermission: View {
                 }
             }
             if !helper.isEmpty {
-                Label { Text(verbatim: helper) } icon: { Image(icon: .friends) }
+                Label { Text(verbatim: helper) } icon: { Image(icon: .agents) }
                     .appTextStyle(.caption).fontWeight(.regular).foregroundStyle(theme.colors.inkFaint).lineLimit(1)
             }
             if let whole, command > 0 {

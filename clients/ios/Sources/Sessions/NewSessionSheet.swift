@@ -74,7 +74,7 @@ struct NewSessionSheet: View {
                     .accessibilityIdentifier("terminals.new.unreachable")
                 } else {
                     EmptyState(title: "No computer is online", message: "Open Kodosi on one of your computers to start a session on it.") {
-                        IconTile(symbol: .laptop, tint: TileTint.graphite, size: 56)
+                        IconTile(symbol: .machines, tint: TileTint.graphite, size: 56)
                     } actions: {
                         EmptyView()
                     }
@@ -248,7 +248,7 @@ struct NewSessionSheet: View {
                     disabled: waking,
                 ) { model.power.wake(device.deviceId) }
             },
-            leading: { IconTile(symbol: DeviceGlyph.symbol(for: name), tint: TileTint.graphite, size: 28) },
+            leading: { IconTile(symbol: .computer(model.power.system(of: launcher.computer)), tint: TileTint.graphite, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.computer")
     }
@@ -258,7 +258,7 @@ struct NewSessionSheet: View {
         let places = launcher.places
         return NavigationLink(value: FolderRoute(computer: launcher.computer ?? "", path: nil)) {
             SheetRow(title: String(localized: "Folder"), subtitle: folder.map { places?.shown($0) ?? $0 } ?? "~", monoSubtitle: true) {
-                IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 28)
+                IconTile(symbol: .folder, tint: TileTint.teal, size: 28)
             } trailing: {
                 Disclosure()
             }
@@ -363,7 +363,7 @@ struct NewSessionSheet: View {
             title: String(localized: "Verbosity"), subtitle: plan.output.detail, value: plan.output.label,
             values: plan.outputs, selection: plan.output, label: \.label,
             choose: { output in choosePick(plan, launcher) { $0.output = output } },
-            leading: { IconTile(symbol: .align, tint: TileTint.graphite, size: 28) },
+            leading: { IconTile(symbol: .lines, tint: TileTint.graphite, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.output")
     }

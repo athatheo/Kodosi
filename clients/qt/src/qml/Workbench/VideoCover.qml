@@ -36,7 +36,7 @@ Item {
         case "offline": return "offline";
         case "locked": return "lock";
         case "anotherAccount": return "person";
-        case "asleep": return "moon";
+        case "asleep": return "asleep";
         case "recording": return "recording";
         default: return "warning";
         }

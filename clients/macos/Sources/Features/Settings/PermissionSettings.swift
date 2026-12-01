@@ -18,13 +18,13 @@ struct PermissionsGroup: View {
                      use: String(localized: "For programs in your terminals that see the screen"), symbol: .recording,
                      tint: TileTint.purple, identifier: "settings.permissions.screenRecording") { Privacy.screenRecording }
             ListRow(String(localized: "App Management"), subtitle: String(localized: "For programs in your terminals that change other apps"),
-                    symbol: .notifyOk.fill, tint: TileTint.blue)
+                    symbol: .notifyOk, tint: TileTint.blue)
             {
                 Button("Open Settings…") { PrivacyGuide.shared.show(.appManagement, theme: theme) }
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("settings.permissions.appManagement")
             }
-            ListRow(String(localized: "Notifications"), subtitle: notificationsLine, symbol: .bellBadge.fill, tint: TileTint.red) {
+            ListRow(String(localized: "Notifications"), subtitle: notificationsLine, symbol: .bell, tint: TileTint.red) {
                 switch notifications {
                 case nil:
                     EmptyView()
@@ -80,7 +80,7 @@ struct FullDiskAccessRow: View {
     var body: some View {
         ListRow(String(localized: "Full Disk Access"),
                 subtitle: granted ? String(localized: "On") : String(localized: "For the sign-ins of Safari and other browsers"),
-                symbol: .drive.fill, tint: TileTint.graphite)
+                symbol: .drive, tint: TileTint.graphite)
         {
             if !granted {
                 Button("Allow…") { PrivacyGuide.shared.show(.fullDiskAccess, theme: theme) }

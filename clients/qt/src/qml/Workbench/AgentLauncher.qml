@@ -208,7 +208,7 @@ ColumnLayout {
             if (launcher.folderError.length > 0)
                 rows.push({ id: "menu.failure", kind: "note", title: launcher.folderError })
             if (listing.parent)
-                rows.push({ id: "menu.up", kind: "choice", title: folderName(listing.parent), icon: "slot", glyph: "chevron-up" })
+                rows.push({ id: "menu.up", kind: "choice", title: folderName(listing.parent), icon: "slot", glyph: "arrow-up" })
             return rows.concat(listing.folders.map(name => ({ id: "folder:" + name, kind: "choice", title: name, icon: "folder" })))
         }
         const rows = (places.recent || []).map(path => ({ id: path, kind: "choice", icon: "folder", subtitle: shown(path),
@@ -219,12 +219,14 @@ ColumnLayout {
         return rows.concat([{ id: "menu.choose", kind: "action", title: qsTr("Choose a folder…"), icon: "slot", glyph: "folder" }])
     }
     function computerRows(): var {
-        return [{ id: "menu.here", kind: "choice", icon: "device", title: qsTr("This computer"), current: computer.length === 0 }]
-            .concat(computers.map(entry => ({ id: entry.deviceId, kind: "choice", icon: "device", title: entry.label,
-                current: entry.deviceId === computer })))
+        return [{ id: "menu.here", kind: "choice", icon: "device", glyph: Models.Devices.computerIcons[""], title: qsTr("This computer"),
+            current: computer.length === 0 }]
+            .concat(computers.map(entry => ({ id: entry.deviceId, kind: "choice", icon: "device", glyph: Models.Devices.computerIcons[entry.deviceId],
+                title: entry.label, current: entry.deviceId === computer })))
             .concat(asleep.map(entry => {
                 const waking = (Models.Devices.power[entry.deviceId] || {}).busy === "waking"
-                return { id: "menu.wake." + entry.deviceId, kind: waking ? "note" : "action", icon: "device", working: waking,
+                return { id: "menu.wake." + entry.deviceId, kind: waking ? "note" : "action", icon: "device",
+                    glyph: Models.Devices.computerIcons[entry.deviceId], working: waking,
                     title: waking ? qsTr("Waking %1…").arg(entry.label) : qsTr("Wake %1").arg(entry.label) }
             }))
     }
@@ -611,7 +613,7 @@ ColumnLayout {
                     contentItem: Row {
                         spacing: 5
 
-                        KIcon { anchors.verticalCenter: parent.verticalCenter; width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "laptop"; color: root.look.inkMuted }
+                        KIcon { anchors.verticalCenter: parent.verticalCenter; width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: Models.Devices.computerIcons[root.computer] || "machines"; color: root.look.inkMuted }
                         PlainLabel {
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, 150)
@@ -645,7 +647,7 @@ ColumnLayout {
                     visible: !root.picksComputer
                     width: KodosiTheme.scaled(13)
                     height: KodosiTheme.scaled(13)
-                    name: "laptop"
+                    name: Models.Devices.computerIcons[""]
                     color: root.look.inkMuted
                 }
                 PlainLabel {

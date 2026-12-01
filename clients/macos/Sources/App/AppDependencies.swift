@@ -481,6 +481,13 @@ final class AppDependencies {
 }
 
 extension AppDependencies {
+    /// The system of the computer that a session or a group of sessions runs on: this Mac, another computer of the person
+    /// as it said, or `nil` for a computer of a friend.
+    func hostSystem(_ deviceId: String?) -> ComputerPower.System? {
+        guard let deviceId, deviceId != account.selfDeviceId else { return .mac }
+        return power.system(of: deviceId)
+    }
+
     func openStaged(_ id: String) {
         guard let current = session(id) else { return }
         if let replaced = current.restoredFrom {

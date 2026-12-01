@@ -36,7 +36,7 @@ struct TerminalSection: View {
                     ], compact: true, identifier: "settings.terminal.title")
                 }
                 SwitchRow(String(localized: "Keep the screen on"), subtitle: String(localized: "While a session is open"),
-                          symbol: .sun, tint: TileTint.amber, isOn: $keepScreenOn)
+                          symbol: .awake, tint: TileTint.amber, isOn: $keepScreenOn)
                     .accessibilityIdentifier("settings.terminal.keepScreenOn")
             }
         }
@@ -74,7 +74,7 @@ struct BarSection: View {
                     let place = layout.slots[slot]
                     Menu {
                         Picker(selection: Binding(get: { place }, set: { put($0, in: slot) })) {
-                            Label("None", icon: .remove).tag(BarPlace?.none)
+                            Label("None", icon: .empty).tag(BarPlace?.none)
                             ForEach(BarPlace.allCases, id: \.self) { choice in
                                 Label(choice.title, icon: choice.symbol).tag(BarPlace?.some(choice))
                             }
@@ -82,7 +82,7 @@ struct BarSection: View {
                             Text("Next to Sessions")
                         }
                     } label: {
-                        face(place?.barKey ?? .add)
+                        face(place?.barKey ?? .empty)
                     }
                     .buttonStyle(.kodosi(place == nil ? .ghost : .secondary))
                     .accessibilityLabel(Text("Key \(slot + 2)"))
@@ -131,7 +131,7 @@ struct NotificationsSection: View {
             SwitchRow(String(localized: "Your sessions"),
                       subtitle: denied ? String(localized: "Turn on notifications for Kodosi in Settings")
                           : String(localized: "When one waits for you, finishes or fails"),
-                      symbol: .bellBadge, tint: TileTint.orange,
+                      symbol: .bell, tint: TileTint.orange,
                       isOn: Binding(get: { model.push.enabled && !denied }, set: { on in
                           if on, denied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                               openURL(url)

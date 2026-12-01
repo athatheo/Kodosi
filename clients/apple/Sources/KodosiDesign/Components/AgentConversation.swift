@@ -90,7 +90,7 @@ private struct MessageCopy: ViewModifier {
                         }
                         if MessageReader.shared.reading == text {
                             Button { MessageReader.shared.stop() } label: {
-                                Label { Text("Stop reading", bundle: .module) } icon: { Image(icon: .stopCircle) }
+                                Label { Text("Stop reading", bundle: .module) } icon: { Image(icon: .stop.fill) }
                             }
                         } else {
                             Button { MessageReader.shared.read(text) } label: {

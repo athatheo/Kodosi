@@ -68,7 +68,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: KodosiTheme.scaled(12)
                 height: KodosiTheme.scaled(12)
-                name: root.row.skipped ? "remove" : "check"
+                name: root.row.skipped ? "empty" : "check"
                 color: root.row.skipped ? KodosiTheme.inkFaint : KodosiTheme.ready
             }
             PlainLabel {

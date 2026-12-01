@@ -39,7 +39,7 @@ struct ChatWork: View {
                             StatusSign(form: .done, size: 11).transition(AnyTransition.pop)
                         }
                     }
-                    Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
+                    Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                 }
                 .controlHeight(26).touchTarget(Rectangle())
@@ -123,7 +123,7 @@ struct ChatStepLine: View {
                 .lineLimit(1).truncationMode(.middle)
             ChatStepState(state: tool.state)
             if opens {
-                Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
+                Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
                     .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
             }
             Spacer(minLength: 0)

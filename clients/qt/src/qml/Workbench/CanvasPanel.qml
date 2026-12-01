@@ -214,7 +214,7 @@ Item {
 
                 KIconButton {
                     visible: !!root.current && root.session.canControl === true && root.agent
-                    glyph: "chat"
+                    glyph: "message-agent"
                     size: 26
                     terminalLook: root.look
                     Accessible.name: qsTr("Ask %1 about this").arg(Models.DesktopSettings.agentLabel(root.session.program))
@@ -222,7 +222,7 @@ Item {
                     onClicked: root.ask(root.currentKey)
                 }
                 KIconButton {
-                    glyph: "focus"
+                    glyph: root.wide ? "shrink" : "expand"
                     size: 26
                     terminalLook: root.look
                     active: root.wide
@@ -231,7 +231,7 @@ Item {
                     onClicked: root.widen(!root.wide)
                 }
                 KIconButton {
-                    glyph: "sidebar"
+                    glyph: "canvas"
                     size: 26
                     terminalLook: root.look
                     Accessible.name: qsTr("Hide canvas")
@@ -288,7 +288,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: KodosiTheme.scaled(12)
                                     height: KodosiTheme.scaled(12)
-                                    name: "grid"
+                                    name: "stack"
                                     color: root.shelf ? KodosiTheme.ink : KodosiTheme.inkMuted
                                 }
                                 PlainLabel {
@@ -586,7 +586,7 @@ Item {
         }
         KMenuItem {
             text: qsTr("Ask %1 about this").arg(Models.DesktopSettings.agentLabel(root.session.program))
-            iconName: "chat"
+            iconName: "message-agent"
             visible: root.agent && root.session.canControl === true
             onTriggered: root.ask(fileMenu.item.key)
         }
