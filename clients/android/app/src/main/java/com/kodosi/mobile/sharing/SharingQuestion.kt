@@ -33,7 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -377,7 +377,7 @@ private fun ReadRing(counting: Boolean, left: () -> Float, seconds: Int) {
         label = "read ring"
     ) {
         val ring = with(LocalDensity.current) { 18.sp.toDp() }
-        val shown by remember(seconds) { derivedStateOf { ceil(left() * seconds).toInt() } }
+        val shown by remember(seconds) { computedStateOf { ceil(left() * seconds).toInt() } }
         Row {
             Spacer(Modifier.width(8.dp))
             Box(
