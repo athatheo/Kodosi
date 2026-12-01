@@ -1,34 +1,32 @@
-import Foundation
 import Network
 
 /// Monitors iOS network path changes via `NWPathMonitor` and notifies the runtime, which cannot
 /// observe interface transitions directly on iOS.
 @MainActor
 final class NetworkWatch {
-    private let monitor = NWPathMonitor()
-    private var route: String?
-    private var settling: Task<Void, Never>?
-    private var onChange: (@MainActor () -> Void)?
+    private var paths: Task<Void, Never>?
 
     func start(onChange: @escaping @MainActor () -> Void) {
-        self.onChange = onChange
-        monitor.pathUpdateHandler = { [weak self] path in
-            let route = Self.route(of: path)
-            Task { @MainActor in self?.update(route) }
+        paths = Task(name: "Network paths") {
+            var known: String?
+            var settling: Task<Void, Never>?
+            for await path in NWPathMonitor() {
+                let route = Self.route(of: path)
+                let changed = known.map { $0 != route } ?? false
+                known = route
+                guard changed else { continue }
+                settling?.cancel()
+                settling = Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled else { return }
+                    onChange()
+                }
+            }
         }
-        monitor.start(queue: DispatchQueue(label: "Kodosi network"))
     }
 
-    private func update(_ route: String) {
-        let known = self.route
-        self.route = route
-        guard let known, known != route else { return }
-        settling?.cancel()
-        settling = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            self?.onChange?()
-        }
+    isolated deinit {
+        paths?.cancel()
     }
 
     private nonisolated static func route(of path: NWPath) -> String {
