@@ -31,7 +31,7 @@ ColumnLayout {
         Layout.topMargin: 30
         visible: !Models.Account.signedIn
         title: qsTr("Sign in to see your devices")
-        art: IconTile { iconName: "laptop"; tint: "#4f9bb0"; size: 48 }
+        art: IconTile { iconName: "laptop"; tint: KodosiTheme.tileTeal; size: 48 }
 
         KButton {
             variant: KButton.Primary
@@ -221,7 +221,7 @@ ColumnLayout {
                 readonly property bool recoveryKey: modelData.recoveryKey === true
 
                 iconName: recoveryKey ? "lock" : "laptop"
-                tint: self ? KodosiTheme.accent : "#4f9bb0"
+                tint: self ? KodosiTheme.accent : KodosiTheme.tileTeal
                 title: recoveryKey ? qsTr("Recovery key") : deviceRow.modelData.label
                 subtitle: recoveryKey ? qsTr("Approves a new device when you have no other device") : ""
 
@@ -257,7 +257,7 @@ ColumnLayout {
                 required property var modelData
 
                 iconName: "laptop"
-                tint: "#4f9bb0"
+                tint: KodosiTheme.tileTeal
                 title: modelData.deviceLabel
                 subtitle: qsTr("Waiting for approval")
 
@@ -322,7 +322,7 @@ ColumnLayout {
 
         ListRow {
             iconName: "lock"
-            tint: "#d9a441"
+            tint: KodosiTheme.tileAmber
             title: qsTr("Recovery key")
 
             KButton {

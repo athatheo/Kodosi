@@ -150,7 +150,7 @@ KPopover {
                                 IconTile {
                                     Layout.leftMargin: 10
                                     iconName: "laptop"
-                                    tint: row.modelData.own === true ? KodosiTheme.accent : "#4f9bb0"
+                                    tint: row.modelData.own === true ? KodosiTheme.accent : KodosiTheme.tileTeal
                                     size: 26
                                 }
                                 PlainLabel {
@@ -199,7 +199,7 @@ KPopover {
 
                     IconTile {
                         iconName: "laptop"
-                        tint: root.own ? KodosiTheme.accent : "#4f9bb0"
+                        tint: root.own ? KodosiTheme.accent : KodosiTheme.tileTeal
                         size: 44
                     }
                     ColumnLayout {
@@ -269,7 +269,7 @@ KPopover {
                     ListRow {
                         visible: root.keepAwake.length > 0
                         iconName: "sun"
-                        tint: "#d98a5f"
+                        tint: KodosiTheme.tileOrange
                         title: qsTr("Stay awake")
                         subtitle: root.keepAwake === "always" ? qsTr("On battery, only while agents work.") : ""
                         wholeSubtitle: true
@@ -295,7 +295,7 @@ KPopover {
                     ListRow {
                         visible: root.wake.length > 0
                         iconName: "alarm"
-                        tint: "#4f9bb0"
+                        tint: KodosiTheme.tileTeal
                         title: qsTr("Wake from sleep")
                         subtitle: root.wake === "blocked" ? root.power.note || "" : ""
                         wholeSubtitle: true
@@ -318,7 +318,7 @@ KPopover {
                     ListRow {
                         visible: root.agents.length > 0
                         iconName: "agents"
-                        tint: "#5b82c9"
+                        tint: KodosiTheme.tileBlue
                         title: qsTr("Agents")
 
                         Repeater {

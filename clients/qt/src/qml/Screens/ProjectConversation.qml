@@ -139,7 +139,7 @@ Item {
                     model: [
                         { icon: "terminal", tint: "#d97757", text: qsTr("Add a session. Everyone here can use it.") },
                         { icon: "agent", tint: "#8660d9", text: qsTr("Bring an agent. It reads and writes here.") },
-                        { icon: "at", tint: "#4f9bb0", text: qsTr("Type @ to mention a person or a session.") }
+                        { icon: "at", tint: KodosiTheme.tileTeal, text: qsTr("Type @ to mention a person or a session.") }
                     ]
                     delegate: RowLayout {
                         id: step
