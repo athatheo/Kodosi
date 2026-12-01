@@ -1252,6 +1252,9 @@ pub struct AgentInfo {
     pub fast: bool,
     /// A session of the agent can open in its chat.
     pub chat: bool,
+    /// The agent works in its chat in a conversation of its own, instead of its app in the
+    /// terminal, so the app's verbosity has no effect there.
+    pub own_chat: bool,
     /// Dosi can run on the agent.
     pub dosi: bool,
 }

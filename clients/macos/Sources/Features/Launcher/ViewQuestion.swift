@@ -8,7 +8,7 @@ struct ViewQuestion: View {
     @Environment(\.theme) private var theme
     @Environment(\.closePanel) private var closePanel
     @Namespace private var thumb
-    let agent: AgentKind
+    let agent: AgentInfo
     let answer: (_ chat: Bool, _ always: Bool) -> Void
     @State private var face: SessionFace
     @State private var always = true
@@ -17,7 +17,7 @@ struct ViewQuestion: View {
     @State private var settled = false
     @FocusState private var focused: Bool
 
-    init(agent: AgentKind, chat: Bool, answer: @escaping (_ chat: Bool, _ always: Bool) -> Void) {
+    init(agent: AgentInfo, chat: Bool, answer: @escaping (_ chat: Bool, _ always: Bool) -> Void) {
         self.agent = agent
         self.answer = answer
         _face = State(initialValue: SessionFace(chat: chat))
@@ -28,7 +28,7 @@ struct ViewQuestion: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Terminal or chat?").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text("Choose how \(agent.label) opens.").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                Text("Choose how \(agent.kind.label) opens.").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 3) {
@@ -105,14 +105,14 @@ struct ViewQuestion: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 7) {
                     Image(icon: face.symbol).font(scaled: 12, weight: .semibold)
-                        .foregroundStyle(lit ? agent.tint : theme.colors.inkFaint)
+                        .foregroundStyle(lit ? agent.kind.tint : theme.colors.inkFaint)
                     Text(verbatim: face.label).appTextStyle(.subhead)
                         .foregroundStyle(lit ? theme.colors.ink : theme.colors.inkMuted)
                     Spacer(minLength: 4)
                     Image(icon: .return).font(scaled: 10, weight: .bold).foregroundStyle(theme.colors.inkFaint)
                         .opacity(lit && !onTick ? 1 : 0)
                 }
-                Text(verbatim: face.opening(for: agent)).appTextStyle(.footnote)
+                Text(verbatim: face.opening(ownChat: agent.ownChat)).appTextStyle(.footnote)
                     .foregroundStyle(lit ? theme.colors.inkMuted : theme.colors.inkFaint)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -135,7 +135,7 @@ struct ViewQuestion: View {
             }
         }
         .accessibilityLabel(Text(verbatim: face.label))
-        .accessibilityHint(Text(verbatim: face.opening(for: agent)))
+        .accessibilityHint(Text(verbatim: face.opening(ownChat: agent.ownChat)))
         .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("launcher.question.\(face.rawValue)")
     }

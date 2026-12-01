@@ -39,7 +39,7 @@ private let catalog: JSONValue = .object([
             "permissions": .array(["ask", "auto", "unrestricted"].map(JSONValue.string)),
             "outputs": .array(["quiet", "standard", "detailed"].map(JSONValue.string)),
             "defaultPermissions": .string("unrestricted"), "defaultOutput": .string("quiet"), "fast": .bool(true), "chat": .bool(true),
-            "dosi": .bool(true), "accounts": .array([
+            "ownChat": .bool(false), "dosi": .bool(true), "accounts": .array([
                 .object(["name": .string("default"), "command": .string("claude"), "identity": .string("ada@example.com"),
                          "folder": .string("~/.claude")]),
                 .object(["name": .string("work"), "command": .string("env CLAUDE_CONFIG_DIR=/Users/ada/.claude-work claude"),
@@ -52,7 +52,15 @@ private let catalog: JSONValue = .object([
             "reportsUsage": .bool(true), "permissions": .array(["ask", "auto", "unrestricted"].map(JSONValue.string)),
             "outputs": .array(["quiet", "standard", "detailed"].map(JSONValue.string)),
             "defaultPermissions": .string("unrestricted"), "defaultOutput": .string("quiet"), "fast": .bool(true), "chat": .bool(true),
-            "dosi": .bool(true), "accounts": .array([]),
+            "ownChat": .bool(false), "dosi": .bool(true), "accounts": .array([]),
+        ]),
+        .object([
+            "agent": .string("antigravity"), "program": .string("agy"), "installed": .bool(false), "install": .string(""),
+            "addsAccounts": .bool(false), "reportsUsage": .bool(true),
+            "permissions": .array(["ask", "auto", "unrestricted"].map(JSONValue.string)),
+            "outputs": .array(["quiet", "standard", "detailed"].map(JSONValue.string)),
+            "defaultPermissions": .string("auto"), "defaultOutput": .string("quiet"), "fast": .bool(false), "chat": .bool(true),
+            "ownChat": .bool(true), "dosi": .bool(false), "accounts": .array([]),
         ]),
     ]),
 ])
@@ -160,6 +168,19 @@ private func answer(
     app.launcher.choose(.pick(AgentPick(agent: "claude", account: "work", model: "haiku", context: "long_context")))
     plan = LaunchPlan(launcher: app.launcher)
     #expect(plan.contexts.isEmpty && plan.contextId == nil && plan.start?.context == "")
+}
+
+@Test func `verbosity is a choice only while the agent's own app runs`() async throws {
+    let (app, sent) = try launcherApp("LauncherOutputs")
+    defer { app.shutdownProcess() }
+    try await answerAgentRequests(app, sent: sent)
+    let outputs: [AgentOutput] = [.quiet, .standard, .detailed]
+    app.launcher.choose(.pick(AgentPick(agent: "claude", account: "work", chat: true)))
+    #expect(LaunchPlan(launcher: app.launcher).outputs == outputs)
+    app.launcher.choose(.pick(AgentPick(agent: "antigravity", chat: true)))
+    #expect(LaunchPlan(launcher: app.launcher, agent: "antigravity").outputs.isEmpty)
+    app.launcher.choose(.pick(AgentPick(agent: "antigravity", chat: false)))
+    #expect(LaunchPlan(launcher: app.launcher, agent: "antigravity").outputs == outputs)
 }
 
 @Test func `a start asks where an agent opens until the person keeps an answer for every agent`() async throws {

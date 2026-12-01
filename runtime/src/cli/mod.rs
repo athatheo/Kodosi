@@ -182,7 +182,7 @@ const OUTPUT: &str = "How much of its work the agent shows: quiet, standard or d
 const FAST: &str = "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off. Each start is off unless you turn it on";
 const CONTEXT: &str = "The model's context window, for Copilot CLI: default, or long_context for a longer one, which costs more with most models. `kodosi agent models copilot` shows each model's windows. An empty value starts with Copilot's own choice";
 const LIVE_CONTEXT: &str = "The model's context window, as `kodosi agent models copilot` shows it, for Copilot CLI through its chat";
-const CHAT: &str = "Open the session in the agent's chat, for Claude Code, Codex and Copilot CLI: on, or off for its terminal. It starts with the view that you chose for the agent, and does not change it";
+const CHAT: &str = "Open the session in the agent's chat: on, or off for its terminal. The chat of Claude Code, Codex and Copilot CLI shows the agent that runs in the terminal, and Antigravity CLI works in the chat in a conversation of its own, on macOS and Linux. It starts with the view that you chose for the agent, and does not change it";
 const LIVE_FAST: &str =
     "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off";
 

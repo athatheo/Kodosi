@@ -190,6 +190,7 @@ QVariantMap AgentLauncherModel::plan(const QVariantMap& info) const
         output = info.value(QStringLiteral("defaultOutput")).toString();
     const bool fast = info.value(QStringLiteral("fast")).toBool() && saved.value(QStringLiteral("fast")).toBool();
     const bool chat = info.value(QStringLiteral("chat")).toBool() && saved.value(QStringLiteral("chat")).toBool();
+    const bool ownChat = chat && info.value(QStringLiteral("ownChat")).toBool();
     QVariant start;
     if (info.value(QStringLiteral("installed")).toBool() && account.isValid()) {
         QVariantMap starting { { QStringLiteral("agent"), agent }, { QStringLiteral("account"), field(account, "name") },
@@ -206,6 +207,7 @@ QVariantMap AgentLauncherModel::plan(const QVariantMap& info) const
         { QStringLiteral("efforts"), efforts }, { QStringLiteral("effortId"), effortId },
         { QStringLiteral("contexts"), contexts }, { QStringLiteral("contextId"), contextId },
         { QStringLiteral("permissions"), permissions }, { QStringLiteral("output"), output },
+        { QStringLiteral("outputs"), ownChat ? QStringList() : outputs },
         { QStringLiteral("fast"), fast }, { QStringLiteral("chat"), chat },
         { QStringLiteral("asksView"), start.isValid() && info.value(QStringLiteral("chat")).toBool()
                 && !m_choice.value(QStringLiteral("viewChosen")).toBool() },

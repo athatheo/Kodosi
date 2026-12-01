@@ -169,7 +169,7 @@ struct NewSessionSheet: View {
             }
         }
         .sheet(item: $asking) { agent in
-            ViewQuestionSheet(agent: agent.kind, chat: LaunchPlan(launcher: launcher, agent: agent.agent).chat) { chat, always in
+            ViewQuestionSheet(agent: agent, chat: LaunchPlan(launcher: launcher, agent: agent.agent).chat) { chat, always in
                 asking = nil
                 launch(launcher, chat: chat, always: always)
             }
@@ -230,8 +230,8 @@ struct NewSessionSheet: View {
         if agent.permissions.count > 1 {
             permissionsRow(agent, plan: plan, launcher: launcher)
         }
-        if !agent.outputs.isEmpty {
-            outputRow(agent, plan: plan, launcher: launcher)
+        if !plan.outputs.isEmpty {
+            outputRow(plan, launcher: launcher)
         }
     }
 
@@ -350,7 +350,7 @@ struct NewSessionSheet: View {
     private func viewRow(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
         let face = SessionFace(chat: plan.chat)
         return ChoiceRow(
-            title: String(localized: "Opens in"), subtitle: face.opening(for: agent.kind), value: face.label, values: [false, true],
+            title: String(localized: "Opens in"), subtitle: face.opening(ownChat: agent.ownChat), value: face.label, values: [false, true],
             selection: plan.chat, label: { SessionFace(chat: $0).label },
             choose: { chat in choosePick(plan, launcher) { $0.chat = chat } },
             leading: { IconTile(symbol: face.symbol, tint: agent.kind.tint, size: 28) },
@@ -358,10 +358,10 @@ struct NewSessionSheet: View {
         .accessibilityIdentifier("terminals.new.view")
     }
 
-    private func outputRow(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
+    private func outputRow(_ plan: LaunchPlan, launcher: LauncherState) -> some View {
         ChoiceRow(
             title: String(localized: "Verbosity"), subtitle: plan.output.detail, value: plan.output.label,
-            values: agent.outputs, selection: plan.output, label: \.label,
+            values: plan.outputs, selection: plan.output, label: \.label,
             choose: { output in choosePick(plan, launcher) { $0.output = output } },
             leading: { IconTile(symbol: .align, tint: TileTint.graphite, size: 28) },
         )

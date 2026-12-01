@@ -7,7 +7,7 @@ import SwiftUI
 struct ViewQuestionSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    let agent: AgentKind
+    let agent: AgentInfo
     let chat: Bool
     let answer: (_ chat: Bool, _ always: Bool) -> Void
     @State private var always = true
@@ -16,7 +16,7 @@ struct ViewQuestionSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Choose how \(agent.label) opens.").appTextStyle(.body).foregroundStyle(theme.colors.inkMuted)
+                    Text("Choose how \(agent.kind.label) opens.").appTextStyle(.body).foregroundStyle(theme.colors.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
                     ListGroup {
@@ -58,10 +58,10 @@ struct ViewQuestionSheet: View {
         let current = face == SessionFace(chat: chat)
         return Button { answer(face == .chat, always) } label: {
             HStack(spacing: 12) {
-                IconTile(symbol: face.symbol, tint: agent.tint, size: 28)
+                IconTile(symbol: face.symbol, tint: agent.kind.tint, size: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: face.label).appTextStyle(.body).foregroundStyle(theme.colors.ink)
-                    Text(verbatim: face.opening(for: agent)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    Text(verbatim: face.opening(ownChat: agent.ownChat)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,7 +75,7 @@ struct ViewQuestionSheet: View {
         }
         .buttonStyle(ListRowButtonStyle())
         .accessibilityLabel(Text(verbatim: face.label))
-        .accessibilityHint(Text(verbatim: face.opening(for: agent)))
+        .accessibilityHint(Text(verbatim: face.opening(ownChat: agent.ownChat)))
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier("terminals.new.question.\(face.rawValue)")
     }

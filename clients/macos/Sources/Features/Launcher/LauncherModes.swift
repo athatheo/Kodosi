@@ -7,6 +7,7 @@ struct LauncherModes: View {
     let info: AgentInfo
     let permissions: AgentPermissions
     let output: AgentOutput
+    let outputs: [AgentOutput]
     let chat: Bool
     let pick: (String) -> Void
 
@@ -17,7 +18,7 @@ struct LauncherModes: View {
                     title: String(localized: "Opens in"), identifier: "launcher.view",
                     options: [SessionFace.terminal, .chat].map { face in
                         ModeRow.Option(
-                            id: face == .chat ? LauncherMenu.chat : LauncherMenu.terminal, label: face.label, detail: face.opening(for: info.kind),
+                            id: face == .chat ? LauncherMenu.chat : LauncherMenu.terminal, label: face.label, detail: face.opening(ownChat: info.ownChat),
                             caution: false,
                         )
                     },
@@ -32,11 +33,11 @@ struct LauncherModes: View {
                 },
                 current: permissions.rawValue, pick: pick,
             )
-            if !info.outputs.isEmpty {
+            if !outputs.isEmpty {
                 Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
                 ModeRow(
                     title: String(localized: "Verbosity"), identifier: "launcher.output",
-                    options: info.outputs.map { ModeRow.Option(id: $0.rawValue, label: $0.label, detail: $0.detail, caution: false) },
+                    options: outputs.map { ModeRow.Option(id: $0.rawValue, label: $0.label, detail: $0.detail, caution: false) },
                     current: output.rawValue, pick: pick,
                 )
             }

@@ -17641,6 +17641,9 @@
                           },
                           "type": "array"
                         },
+                        "ownChat": {
+                          "type": "boolean"
+                        },
                         "permissions": {
                           "items": {
                             "oneOf": [
@@ -17678,6 +17681,7 @@
                         "defaultOutput",
                         "fast",
                         "chat",
+                        "ownChat",
                         "dosi"
                       ],
                       "type": "object"

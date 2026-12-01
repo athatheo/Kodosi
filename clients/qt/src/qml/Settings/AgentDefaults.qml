@@ -287,7 +287,7 @@ ListGroup {
     ModeSetting {
         visible: root.info !== null && root.info.chat === true
         title: qsTr("Opens in")
-        detail: Models.DesktopSettings.opening(root.agent, root.chat)
+        detail: Models.DesktopSettings.opening(root.info !== null && root.info.ownChat === true, root.chat)
         iconName: root.chat ? "chat" : "terminal"
         tint: Identity.kindTint(root.agent)
         options: [{ value: "terminal", label: qsTr("Terminal") }, { value: "chat", label: qsTr("Chat") }]
@@ -307,12 +307,12 @@ ListGroup {
         onPicked: value => Models.Launcher.choose("permissions", root.agent, value)
     }
     ModeSetting {
-        visible: root.info !== null && (root.info.outputs || []).length > 0
+        visible: root.plan !== null && (root.plan.outputs || []).length > 0
         title: qsTr("Verbosity")
         detail: root.outputDetail(root.output)
         iconName: "menu"
         tint: KodosiTheme.tileGraphite
-        options: (root.info ? root.info.outputs || [] : []).map(id => ({ value: id, label: root.outputLabel(id) }))
+        options: (root.plan ? root.plan.outputs || [] : []).map(id => ({ value: id, label: root.outputLabel(id) }))
         current: root.output
         identifier: "settings.agents.output"
         onPicked: value => Models.Launcher.choose("output", root.agent, value)

@@ -35,7 +35,7 @@ struct AgentDefaults: View {
             if info.chat {
                 let face = SessionFace(chat: plan.chat)
                 ModeSetting(
-                    title: String(localized: "Opens in"), detail: face.opening(for: info.kind), symbol: face.symbol, tint: info.kind.tint,
+                    title: String(localized: "Opens in"), detail: face.opening(ownChat: info.ownChat), symbol: face.symbol, tint: info.kind.tint,
                     options: [SessionFace.terminal, .chat].map { SegmentOption(value: $0 == .chat, title: $0.label) },
                     current: plan.chat, identifier: "settings.agents.view",
                 ) { chat in
@@ -53,11 +53,11 @@ struct AgentDefaults: View {
                     choosePick { $0.permissions = permissions }
                 }
             }
-            if !info.outputs.isEmpty {
+            if !plan.outputs.isEmpty {
                 let output = plan.output
                 ModeSetting(
                     title: String(localized: "Verbosity"), detail: output.detail, symbol: output.symbol, tint: TileTint.graphite,
-                    options: info.outputs.map { SegmentOption(value: $0, title: $0.label) }, current: output,
+                    options: plan.outputs.map { SegmentOption(value: $0, title: $0.label) }, current: output,
                     identifier: "settings.agents.output",
                 ) { output in
                     choosePick { $0.output = output }

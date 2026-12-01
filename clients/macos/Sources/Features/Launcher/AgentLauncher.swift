@@ -364,7 +364,7 @@ struct AgentLauncher: View {
             .accessibilityIdentifier("launcher.start")
             .kodosiPopover(isPresented: $asking, alignment: centered ? .center : .leading) {
                 if let info {
-                    ViewQuestion(agent: info.kind, chat: plan.chat, answer: answer)
+                    ViewQuestion(agent: info, chat: plan.chat, answer: answer)
                 }
             }
             .onChange(of: asking) { _, asking in
@@ -483,7 +483,7 @@ private extension AgentLauncher {
         let permissions = plan.permissions
         let output = info.outputs.isEmpty ? info.defaultOutput : plan.output
         let chat = plan.chat
-        let shown = (info.outputs.isEmpty ? [] : [output.label]) + (chat ? [SessionFace.chat.label] : [])
+        let shown = (plan.outputs.isEmpty ? [] : [output.label]) + (chat ? [SessionFace.chat.label] : [])
         let chosen = ([permissions.label] + shown).joined(separator: " · ")
         return PickerKey(
             title: String(localized: "More"),
@@ -496,7 +496,7 @@ private extension AgentLauncher {
             toggle(.modes)
         }
         .kodosiPopover(isPresented: presented(.modes), alignment: .leading) {
-            LauncherModes(info: info, permissions: permissions, output: output, chat: chat, pick: pick)
+            LauncherModes(info: info, permissions: permissions, output: output, outputs: plan.outputs, chat: chat, pick: pick)
         }
     }
 

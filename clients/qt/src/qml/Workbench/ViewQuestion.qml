@@ -10,6 +10,7 @@ KDialog {
     id: root
 
     property string agent: ""
+    property bool ownChat: false
     property bool chat: false
     property bool litChat: false
     readonly property bool keysOnChoices: terminalChoice.activeFocus || chatChoice.activeFocus
@@ -166,7 +167,7 @@ KDialog {
                     width: (choices.width - choices.spacing) / 2
                     height: choices.tallest
                     text: qsTr("Terminal")
-                    detail: Models.DesktopSettings.opening(root.agent, false)
+                    detail: Models.DesktopSettings.opening(root.ownChat, false)
                     iconName: "terminal"
                     tint: Identity.kindTint(root.agent)
                     lit: !root.litChat
@@ -189,7 +190,7 @@ KDialog {
                     width: (choices.width - choices.spacing) / 2
                     height: choices.tallest
                     text: qsTr("Chat")
-                    detail: Models.DesktopSettings.opening(root.agent, true)
+                    detail: Models.DesktopSettings.opening(root.ownChat, true)
                     iconName: "chat"
                     tint: Identity.kindTint(root.agent)
                     lit: root.litChat

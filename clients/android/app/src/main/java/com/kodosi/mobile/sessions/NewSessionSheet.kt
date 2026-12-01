@@ -440,13 +440,13 @@ private fun ViewQuestion(
                 ViewChoice(
                     AppSymbol.TERMINAL,
                     stringResource(R.string.terminal),
-                    stringResource(openingDetail(AgentKind.of(agent.agent), chat = false)),
+                    stringResource(openingDetail(agent.ownChat, chat = false)),
                     suggested = !chat
                 ) { pick(false, everyAgent) }
                 ViewChoice(
                     AppSymbol.CHAT,
                     stringResource(R.string.chat),
-                    stringResource(openingDetail(AgentKind.of(agent.agent), chat = true)),
+                    stringResource(openingDetail(agent.ownChat, chat = true)),
                     suggested = chat
                 ) { pick(true, everyAgent) }
                 CheckRow(stringResource(R.string.view_every_agent), everyAgent, { everyAgent = it })
@@ -623,8 +623,8 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             leading = { IconTile(if (chat) AppSymbol.CHAT else AppSymbol.TERMINAL, AgentKind.of(agent.agent).tint()) },
             enabled = enabled,
             details = mapOf(
-                "terminal" to stringResource(openingDetail(AgentKind.of(agent.agent), chat = false)),
-                "chat" to stringResource(openingDetail(AgentKind.of(agent.agent), chat = true))
+                "terminal" to stringResource(openingDetail(agent.ownChat, chat = false)),
+                "chat" to stringResource(openingDetail(agent.ownChat, chat = true))
             )
         ) {
             scope.launch { model.runAction { launcher.choose(pick.copy(chat = it == "chat")) } }
@@ -644,14 +644,15 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
         }
     }
     val output = pick.output?.takeIf(agent.outputs::contains) ?: agent.defaultOutput
-    if (agent.outputs.isNotEmpty()) {
+    val outputs = if (chat && agent.ownChat) emptyList() else agent.outputs
+    if (outputs.isNotEmpty()) {
         MenuPicker(
             stringResource(R.string.agent_output),
             output.label(),
-            agent.outputs.map { it.name to it.label() },
+            outputs.map { it.name to it.label() },
             leading = { IconTile(AppSymbol.LIST, TileTint.blue) },
             enabled = enabled,
-            details = agent.outputs.associate { it.name to it.detail() }
+            details = outputs.associate { it.name to it.detail() }
         ) {
             scope.launch { model.runAction { launcher.choose(pick.copy(output = AgentOutput.valueOf(it))) } }
         }
@@ -801,11 +802,10 @@ private fun FolderChoices(
     }
 }
 
-/** Antigravity CLI's chat is a conversation of its own, which its server runs in place of its terminal app. */
 @StringRes
-private fun openingDetail(kind: AgentKind, chat: Boolean): Int = when {
-    kind == AgentKind.ANTIGRAVITY && chat -> R.string.opens_in_own_chat_detail
-    kind == AgentKind.ANTIGRAVITY -> R.string.opens_in_own_terminal_detail
+private fun openingDetail(ownChat: Boolean, chat: Boolean): Int = when {
+    ownChat && chat -> R.string.opens_in_own_chat_detail
+    ownChat -> R.string.opens_in_own_terminal_detail
     chat -> R.string.opens_in_chat_detail
     else -> R.string.opens_in_terminal_detail
 }

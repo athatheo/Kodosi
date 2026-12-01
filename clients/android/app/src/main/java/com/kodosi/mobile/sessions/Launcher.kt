@@ -30,7 +30,8 @@ data class AgentInfo(
     val accounts: List<AgentAccount> = emptyList(),
     val reportsUsage: Boolean = false,
     val fast: Boolean = false,
-    val chat: Boolean = false
+    val chat: Boolean = false,
+    val ownChat: Boolean = false
 )
 
 @Serializable

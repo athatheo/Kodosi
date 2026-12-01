@@ -1208,6 +1208,7 @@ fn copilot_starts_with_the_context_window_of_its_model() {
         default_output: Output::Standard,
         fast: false,
         chat: true,
+        own_chat: false,
         dosi: false,
     };
     let window = |id: &str, label: &str| ModelContext {
@@ -1308,6 +1309,7 @@ fn claude_starts_with_the_name_that_a_person_chose() {
         default_output: Output::Standard,
         fast: true,
         chat: true,
+        own_chat: false,
         dosi: false,
     };
     let models = AgentModels {

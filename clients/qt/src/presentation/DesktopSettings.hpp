@@ -85,8 +85,7 @@ public:
     Q_INVOKABLE [[nodiscard]] static QString agentNamed(const QString& name);
     Q_INVOKABLE [[nodiscard]] static QString agentLabel(const QString& agent);
     Q_INVOKABLE [[nodiscard]] static QString effortLabel(const QString& effort);
-    // Antigravity CLI's chat is a conversation of its own, which its server runs in place of its terminal app.
-    Q_INVOKABLE [[nodiscard]] static QString opening(const QString& agent, bool chat);
+    Q_INVOKABLE [[nodiscard]] static QString opening(bool ownChat, bool chat);
 signals:
     void settingsChanged();
     void settingsErrorChanged();

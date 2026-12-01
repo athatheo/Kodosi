@@ -20,6 +20,8 @@ public struct AgentInfo: Decodable, Equatable, Identifiable, Sendable {
     public var fast: Bool
     /// A session of the agent can open in its chat.
     public var chat: Bool
+    /// The agent works in its chat in a conversation of its own, instead of its app in the terminal.
+    public var ownChat: Bool
     /// Dosi can run on the agent.
     public var dosi: Bool
 
@@ -27,7 +29,7 @@ public struct AgentInfo: Decodable, Equatable, Identifiable, Sendable {
         agent: String, program: String, installed: Bool, accounts: [AgentAccount], install: String, addsAccounts: Bool,
         reportsUsage: Bool, permissions: [AgentPermissions] = [.ask], outputs: [AgentOutput] = [],
         defaultPermissions: AgentPermissions = .ask, defaultOutput: AgentOutput = .standard, fast: Bool = false,
-        chat: Bool = false, dosi: Bool = false,
+        chat: Bool = false, ownChat: Bool = false, dosi: Bool = false,
     ) {
         self.agent = agent
         self.program = program
@@ -42,6 +44,7 @@ public struct AgentInfo: Decodable, Equatable, Identifiable, Sendable {
         self.defaultOutput = defaultOutput
         self.fast = fast
         self.chat = chat
+        self.ownChat = ownChat
         self.dosi = dosi
     }
 
@@ -355,6 +358,12 @@ public struct LaunchPlan {
         guard let info else { return .standard }
         guard let saved = pick?.output, info.outputs.contains(saved) else { return info.defaultOutput }
         return saved
+    }
+
+    /// The verbosities to choose from, none while the agent works in its own chat without its app.
+    public var outputs: [AgentOutput] {
+        guard let info, !(chat && info.ownChat) else { return [] }
+        return info.outputs
     }
 
     public var fast: Bool {

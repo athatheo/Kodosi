@@ -48,12 +48,13 @@ ColumnLayout {
     readonly property string contextId: plan ? plan.contextId : ""
     readonly property bool hasFast: info !== null && info.fast === true
     readonly property bool fast: plan ? plan.fast : false
-    readonly property var outputs: info ? info.outputs || [] : []
+    readonly property var outputs: plan ? plan.outputs || [] : []
     readonly property string defaultPermissions: info ? info.defaultPermissions : "ask"
     readonly property string defaultOutput: info ? info.defaultOutput : "standard"
     readonly property string permissions: plan ? plan.permissions || defaultPermissions : defaultPermissions
     readonly property string output: plan ? plan.output || defaultOutput : defaultOutput
     readonly property bool chat: plan ? plan.chat === true : false
+    readonly property bool ownChat: info !== null && info.ownChat === true
     readonly property string directory: computer.length > 0 ? Models.DesktopState.launcherRemoteFolders[computer] || (places.recent || [])[0] || ""
         : folder || Models.DesktopSettings.effectiveWorkingDirectory
     readonly property string agentLabel: info ? Models.DesktopSettings.agentLabel(info.agent) : ""
@@ -1117,8 +1118,8 @@ ColumnLayout {
                 visible: root.info !== null && root.info.chat === true
                 width: parent.width
                 title: qsTr("Opens in")
-                options: [{ id: "terminal", label: qsTr("Terminal"), detail: Models.DesktopSettings.opening(root.agentId, false), caution: false },
-                    { id: "chat", label: qsTr("Chat"), detail: Models.DesktopSettings.opening(root.agentId, true), caution: false }]
+                options: [{ id: "terminal", label: qsTr("Terminal"), detail: Models.DesktopSettings.opening(root.ownChat, false), caution: false },
+                    { id: "chat", label: qsTr("Chat"), detail: Models.DesktopSettings.opening(root.ownChat, true), caution: false }]
                 current: root.chat ? "chat" : "terminal"
                 objectName: "launcher.view"
                 Accessible.id: objectName
@@ -1272,6 +1273,7 @@ ColumnLayout {
         id: viewQuestion
 
         agent: root.agentId
+        ownChat: root.ownChat
         chat: root.chat
         onChosen: (chat, always) => {
             if (root.ready)
