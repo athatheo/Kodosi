@@ -5659,8 +5659,8 @@
         <translation>Kodosi no puede leer esta imagen.</translation>
     </message>
     <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>Un mensaje admite hasta 8 imágenes, 32 MB en total.</translation>
+        <source>A message takes up to %1 pictures, %2 MB in all.</source>
+        <translation>Un mensaje admite hasta %1 imágenes, %2 MB en total.</translation>
     </message>
     <message>
         <source>Approve</source>

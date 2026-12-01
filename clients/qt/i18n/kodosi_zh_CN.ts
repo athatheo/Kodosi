@@ -5620,8 +5620,8 @@
         <translation>Kodosi 无法读取此图片。</translation>
     </message>
     <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>一条消息最多可包含 8 张图片，合计不超过 32 MB。</translation>
+        <source>A message takes up to %1 pictures, %2 MB in all.</source>
+        <translation>一条消息最多可包含 %1 张图片，合计不超过 %2 MB。</translation>
     </message>
     <message>
         <source>Approve</source>

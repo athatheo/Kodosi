@@ -5659,8 +5659,8 @@
         <translation>Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</translation>
     </message>
     <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>Ένα μήνυμα παίρνει έως 8 εικόνες, συνολικά έως 32 MB.</translation>
+        <source>A message takes up to %1 pictures, %2 MB in all.</source>
+        <translation>Ένα μήνυμα παίρνει έως %1 εικόνες, συνολικά έως %2 MB.</translation>
     </message>
     <message>
         <source>Approve</source>

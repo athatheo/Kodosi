@@ -10,8 +10,11 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <functional>
+#include <memory>
 #include <optional>
 
+class QIODevice;
 class QMimeData;
 
 namespace kodosi {
@@ -42,6 +45,8 @@ class SessionChat final : public QObject {
     Q_PROPERTY(QVariantList peers READ peers NOTIFY peersChanged FINAL)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged FINAL)
     Q_PROPERTY(QVariantList pictures READ pictures NOTIFY picturesChanged FINAL)
+    Q_PROPERTY(int preparing READ preparing NOTIFY picturesChanged FINAL)
+    Q_PROPERTY(bool sending READ sending NOTIFY sendingChanged FINAL)
     Q_PROPERTY(QString pictureRefusal READ pictureRefusal NOTIFY picturesChanged FINAL)
     Q_PROPERTY(QStringList opened READ opened NOTIFY openedChanged FINAL)
 
@@ -77,15 +82,20 @@ public:
     void setDraft(const QString& draft);
     // The pictures that go with the draft, each with a small picture of it to show.
     [[nodiscard]] QVariantList pictures() const;
-    // Why a picture that the person added last did not join the draft.
+    // The pictures that get ready for the draft, which a message waits for.
+    [[nodiscard]] int preparing() const { return static_cast<int>(m_waiting.size()); }
+    // The runtime does not have the message that the person sent yet.
+    [[nodiscard]] bool sending() const { return !m_sent.request.isEmpty(); }
+    // Why a picture that the person added last did not join the draft, or the message did not go.
     [[nodiscard]] QString pictureRefusal() const { return m_pictureRefusal; }
     [[nodiscard]] QStringList opened() const { return m_opened; }
 
     // Reference-counted subscription; multiple views share a single pipe.
     Q_INVOKABLE void watch();
     Q_INVOKABLE void unwatch();
-    // Sends the draft with its pictures; if an ask is pending, submits the draft's words as a text
-    // denial instead and keeps the pictures. Returns true if sent.
+    // Sends the draft with its pictures once they are ready; if an ask is pending, submits the
+    // draft's words as a text denial instead and keeps the pictures. The words and the pictures stay
+    // in the draft until the runtime has the message. Returns true if it goes.
     Q_INVOKABLE bool submit();
     // Adds the pictures of the clipboard to the draft. False when it holds none, so that the text
     // field pastes its text.
@@ -117,6 +127,10 @@ public:
     void receive(const QByteArray& frame);
     void lose(const QString& reason);
     void pipeClosed();
+    // Takes the runtime's answer to a message that this chat sent; false for another's answer.
+    bool answered(const QJsonObject& event);
+    // The answer to the message on its way is lost, for `reason`.
+    void abandonSend(const QString& reason);
 
 signals:
     void threadChanged();
@@ -131,6 +145,7 @@ signals:
     void peersChanged();
     void draftChanged();
     void picturesChanged();
+    void sendingChanged();
     void openedChanged();
     void linkQuestionRequested(const QUrl& link, const QString& target);
     void linkRefused(const QString& target, const QString& reason);
@@ -156,14 +171,26 @@ private:
         QVariantList blocks;
     };
     struct Picture {
-        QByteArray bytes;
+        QString file;
+        qint64 bytes = 0;
         QString thumbnail;
+    };
+    // A message on its way: its request, the draft that it came from, and the files of its pictures.
+    struct Sent {
+        QString request;
+        QString draft;
+        QStringList files;
     };
 
     [[nodiscard]] static std::optional<Snapshot> snapshotFrom(const QJsonObject& value);
     [[nodiscard]] static bool apply(Snapshot& chat, const QJsonObject& change);
     [[nodiscard]] bool addPicturesOf(const QMimeData& mime);
-    void addPicture(QByteArray bytes);
+    // Makes the picture that `open` gives ready off the GUI thread after the pictures given before
+    // it, then adds it to the draft.
+    void prepare(std::function<std::unique_ptr<QIODevice>()> open);
+    void prepareNext();
+    void take(const std::optional<Picture>& picture, const QString& file);
+    [[nodiscard]] static std::optional<Picture> ready(QIODevice& source, const QString& file);
     void request(const QJsonObject& request);
     void renew();
     void shape();
@@ -188,6 +215,10 @@ private:
     QHash<QString, QJsonObject> m_answers;
     QString m_draft;
     QList<Picture> m_pictures;
+    // One picture gets ready at a time, in the order that the person gave them, so that a few large
+    // photos never take much memory at once.
+    QList<std::function<std::unique_ptr<QIODevice>()>> m_waiting;
+    Sent m_sent;
     QString m_pictureRefusal;
     QStringList m_opened;
     QHash<QString, Prose> m_prose;
@@ -212,6 +243,10 @@ public:
 
     Q_INVOKABLE kodosi::SessionChat* chat(const QString& sessionId);
     Q_INVOKABLE [[nodiscard]] static QString modelName(const QString& model, const QVariantMap& models);
+    // Gives the answer to a message to the chat that sent it.
+    void apply(const QJsonObject& event);
+    // The answers to the messages on their way are lost, for `reason`.
+    void abandonPending(const QString& reason);
 
 private:
     [[nodiscard]] SessionChat* byPipe(const QString& pipe) const;

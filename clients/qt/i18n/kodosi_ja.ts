@@ -5620,8 +5620,8 @@
         <translation>Kodosi はこの画像を読み込めません。</translation>
     </message>
     <message>
-        <source>A message takes up to 8 pictures, 32 MB in all.</source>
-        <translation>1 つのメッセージに添付できる画像は 8 枚、合計 32 MB までです。</translation>
+        <source>A message takes up to %1 pictures, %2 MB in all.</source>
+        <translation>1 つのメッセージに添付できる画像は %1 枚、合計 %2 MB までです。</translation>
     </message>
     <message>
         <source>Approve</source>
