@@ -33,7 +33,7 @@ struct AppShell: View {
             }
             .accessibilityHidden(covered)
             .overlay(alignment: .top) { notice }
-            .disabled(blocked)
+            .disabled(covered)
             .onChatPictureViewing { picture = $0 }
             ChatPictureLayer(viewing: picture)
             if workbench.showsPalette {
@@ -89,14 +89,7 @@ struct AppShell: View {
     }
 
     private var covered: Bool {
-        blocked || picture != nil
-    }
-
-    /// A sheet or My notes takes the controls of the window under it. The viewer of a chat's pictures
-    /// takes the pointer and the keys itself, as a disabled scroll view drops its scroller and moves
-    /// the chat's words under the viewer.
-    private var blocked: Bool {
-        sheet != nil || deps.notes.raised
+        sheet != nil || deps.notes.raised || picture != nil
     }
 
     private enum Sheet: Equatable {

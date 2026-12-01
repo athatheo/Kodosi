@@ -42,7 +42,7 @@ struct BrowserPartsLayer: View {
         }
 
         private func list(_ menu: BrowserWindow.Menu) -> some View {
-            ScrollView {
+            SteadyScrollView {
                 VStack(alignment: .leading, spacing: 1) {
                     if let context = menu.context {
                         contextRows(menu, context)

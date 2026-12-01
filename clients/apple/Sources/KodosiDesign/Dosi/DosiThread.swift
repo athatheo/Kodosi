@@ -112,7 +112,7 @@ public struct DosiThread: View {
             return false
         } ?? true
         ScrollViewReader { proxy in
-            ScrollView {
+            SteadyScrollView {
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         if place.dosi.earlier, let first = items.first {

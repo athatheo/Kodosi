@@ -91,7 +91,7 @@ struct ChatThread: View {
         let newest = start < lines.endIndex ? lines[start].id : nil
         let working = chat.state == .working ? lines.last(where: \.lead)?.id : nil
         ScrollViewReader { proxy in
-            ScrollView {
+            SteadyScrollView {
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(lines[..<start]) { line in

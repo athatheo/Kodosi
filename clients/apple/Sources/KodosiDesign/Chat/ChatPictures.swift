@@ -258,7 +258,7 @@ struct ChatDraftPictures: View {
     let chat: SessionChat
 
     var body: some View {
-        ScrollView(.horizontal) {
+        SteadyScrollView(.horizontal) {
             HStack(spacing: 10) {
                 ForEach(Array(chat.pictures.enumerated()), id: \.element.id) { index, picture in
                     ChatDraftPictureView(picture: picture)

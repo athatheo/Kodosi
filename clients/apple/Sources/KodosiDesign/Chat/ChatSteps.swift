@@ -265,7 +265,7 @@ struct CodeTile: View {
     var most: CGFloat = 180
 
     var body: some View {
-        ScrollView {
+        SteadyScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 if !text.isEmpty {
                     Text(verbatim: text).foregroundStyle(theme.colors.ink)
