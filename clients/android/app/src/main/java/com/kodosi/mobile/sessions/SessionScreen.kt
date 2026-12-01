@@ -283,8 +283,9 @@ fun SessionScreen(
                             if (target?.canControl == true) {
                                 scope.launch {
                                     model.runAction {
-                                        val file = AgentPictures.ready(context, uri)
+                                        val file = AgentPictures.file(context)
                                         try {
+                                            AgentPictures.ready(context, uri, file)
                                             model.terminals.act(
                                                 "session.picture",
                                                 target,

@@ -22,39 +22,39 @@ internal object AgentPictures {
     private val HEAD: Int by lazy { NativeRuntime.pictureHeadBytes() }
     private val MOST_PICTURE_BYTES: Long by lazy { NativeRuntime.pictureMaxBytes() }
 
+    /** A new file for a picture on its way to an agent, which [ready] writes and its caller deletes. */
+    fun file(context: Context): File = File(folder(context), "picture-${UuidV7.generate()}")
+
     /**
-     * A new file with the picture at [uri] as the runtime's rule for every app has it go to an agent: as it is, or
+     * Writes to [file] the picture at [uri] as the runtime's rule for every app has it go to an agent: as it is, or
      * encoded again upright, without the metadata of the original such as where a photo was taken.
      */
-    suspend fun ready(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val file = File(folder(context), "picture-${UuidV7.generate()}")
-        var made = false
-        try {
-            val head = resolver.openInputStream(uri)?.use { it.readNBytes(HEAD) } ?: unreadable(context)
-            val length = try {
-                resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+    suspend fun ready(context: Context, uri: Uri, file: File) {
+        withContext(Dispatchers.IO) {
+            keep(folder(context))
+            val resolver = context.contentResolver
+            try {
+                val head = resolver.openInputStream(uri)?.use { it.readNBytes(HEAD) } ?: unreadable(context)
+                val length = try {
+                    resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                } catch (_: IOException) {
+                    null
+                } ?: AssetFileDescriptor.UNKNOWN_LENGTH
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) unreadable(context)
+                val longest = NativeRuntime.pictureSide(head, bounds.outWidth, bounds.outHeight, length)
+                if (longest == 0) {
+                    resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+                        ?: unreadable(context)
+                } else {
+                    encode(ImageDecoder.createSource(resolver, uri), longest, file)
+                }
             } catch (_: IOException) {
-                null
-            } ?: AssetFileDescriptor.UNKNOWN_LENGTH
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) unreadable(context)
-            val longest = NativeRuntime.pictureSide(head, bounds.outWidth, bounds.outHeight, length)
-            if (longest == 0) {
-                resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
-                    ?: unreadable(context)
-            } else {
-                encode(ImageDecoder.createSource(resolver, uri), longest, file)
+                unreadable(context)
+            } catch (_: SecurityException) {
+                unreadable(context)
             }
-            made = true
-            file
-        } catch (_: IOException) {
-            unreadable(context)
-        } catch (_: SecurityException) {
-            unreadable(context)
-        } finally {
-            if (!made) file.delete()
         }
     }
 
@@ -104,15 +104,15 @@ internal object AgentPictures {
 
     fun unreadable(context: Context): Nothing = throw RuntimeFailure(context.getString(R.string.picture_unreadable))
 
-    /** Starts empty in each run of the app, as no picture waits for an agent from one run to the next. */
-    private fun folder(context: Context): File = synchronized(this) {
-        File(context.cacheDir, "agent-pictures").also { folder ->
-            if (!cleared) {
-                folder.deleteRecursively()
-                cleared = true
-            }
-            folder.mkdirs()
+    private fun folder(context: Context) = File(context.cacheDir, "agent-pictures")
+
+    /** Starts [folder] empty in each run of the app, as no picture waits for an agent from one run to the next. */
+    private fun keep(folder: File) = synchronized(this) {
+        if (!cleared) {
+            folder.deleteRecursively()
+            cleared = true
         }
+        folder.mkdirs()
     }
 
     private var cleared = false

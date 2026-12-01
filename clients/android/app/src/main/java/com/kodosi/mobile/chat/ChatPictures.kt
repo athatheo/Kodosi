@@ -91,9 +91,10 @@ internal object ChatPictures {
 
     /** The picture at [uri] as it goes to an agent, with a thumbnail of [side] pixels on its shorter side. */
     suspend fun ready(context: Context, uri: Uri, side: Int): DraftPicture {
-        val file = AgentPictures.ready(context, uri)
+        val file = AgentPictures.file(context)
         var made = false
         try {
+            AgentPictures.ready(context, uri, file)
             return withContext(Dispatchers.IO) {
                 try {
                     DraftPicture(file, file.length(), BitmapPainter(thumbnail(file, side).asImageBitmap()))
