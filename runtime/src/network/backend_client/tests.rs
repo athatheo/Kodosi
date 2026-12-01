@@ -1185,6 +1185,37 @@ async fn a_sign_in_that_the_owner_did_not_allow_ends_without_an_error_to_show() 
     assert_eq!(server.await.unwrap().len(), 2);
 }
 
+#[tokio::test]
+async fn a_friend_list_that_cannot_be_read_lets_no_friend_request_out() {
+    let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = Arc::clone(&sent);
+    let address = crate::network::fake_backend::serve(move |request| {
+        if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
+            return answer;
+        }
+        match request.line.as_str() {
+            "GET /api/me/friend-list" => (503, Value::Null),
+            "GET /api/friends" => (200, json!([])),
+            "GET /api/friends/requests" => (200, json!({"incoming":[],"outgoing":[]})),
+            line => {
+                kept.lock().unwrap().push(line.to_owned());
+                (204, Value::Null)
+            }
+        }
+    })
+    .await;
+    let (_root, network, _user) = signed_in_at(&address).await;
+    let carl = Uuid::now_v7().to_string();
+    for username in [
+        "carl".to_owned(),
+        format!("kodosi:carl:{}", "ab".repeat(32)),
+    ] {
+        let args = json!({"requestId":REQUEST,"username":username,"userId":carl});
+        assert!(network.execute("friends.befriend", args).await.is_err());
+    }
+    assert_eq!(*sent.lock().unwrap(), Vec::<String>::new());
+}
+
 #[cfg(feature = "host")]
 #[tokio::test]
 async fn a_stranger_who_tries_again_and_again_makes_this_device_fetch_the_friend_list_once() {

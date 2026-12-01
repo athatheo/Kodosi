@@ -139,6 +139,14 @@ pub(super) fn result(event: &Value, context: &Context) -> String {
         ("power.result", "power.sleep") => "The computer goes to sleep.".to_owned(),
         ("friends.result" | "project.result", _) if unapproved(context) => account(context),
         ("friends.result", "friends.invite") => text(event, "text"),
+        ("friends.result", "friends.befriend") => {
+            let done = if event["befriended"] == "accepted" {
+                "You accepted their friend request."
+            } else {
+                "Your friend request is sent."
+            };
+            format!("{done}\n{}", friends(&latest("friends.snapshot")))
+        }
         ("friends.result", _) => friends(&latest("friends.snapshot")),
         ("project.result", "project.show") => {
             "The Kodosi app shows the project when it is open.".to_owned()
@@ -473,13 +481,7 @@ fn devices(event: &Value, hosts: &Value, power: &Value) -> String {
             .is_some_and(|online| online.contains(&device["deviceId"]))
     };
     let away = |device: &Value| {
-        computer(device).map_or_else(String::new, |computer| {
-            if computer["canWake"] == true || computer["busy"] == "waking" {
-                "asleep".to_owned()
-            } else {
-                "offline".to_owned()
-            }
-        })
+        computer(device).map_or_else(String::new, |computer| text(computer, "away"))
     };
     let mut lines = Vec::new();
     if event["localDeviceEnrolled"] == true {

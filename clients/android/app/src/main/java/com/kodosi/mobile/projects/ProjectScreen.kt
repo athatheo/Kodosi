@@ -558,8 +558,7 @@ private fun ProjectSessions(model: AppModel, projectId: String, terminal: (Strin
         failure = null
         scope.launch {
             try {
-                val asks = people.incoming.any { it.userId == member.userId }
-                model.people.act(if (asks) "friends.request.accept" else "friends.request.send", member.handle)
+                model.people.act("friends.befriend", member.handle)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Refused) {

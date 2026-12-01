@@ -156,7 +156,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                     }
                 }
             }
-            power?.shownWake?.let { wakes ->
+            power?.wakes?.let { wakes ->
                 item {
                     ListGroup {
                         ListLine(

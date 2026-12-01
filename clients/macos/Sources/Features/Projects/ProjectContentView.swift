@@ -279,13 +279,9 @@ private struct ProjectSessions: View {
     }
 
     private func befriend(_ member: ProjectMemberEntry) {
-        if let request = deps.people.incoming.first(where: { $0.userId == member.userId }) {
-            deps.people.accept(request)
-            return
-        }
         Task {
             do {
-                try await deps.people.add(member.handle)
+                try await deps.people.befriend(member.handle)
             } catch RuntimeError.refused {
             } catch {
                 state.failure = error.localizedDescription
