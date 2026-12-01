@@ -81,6 +81,34 @@ async fn a_view_that_falls_behind_stays_open_and_gets_a_snapshot_after_it_reads_
 }
 
 #[tokio::test]
+async fn a_view_falls_behind_only_while_more_output_than_its_size_bound_waits_for_it() {
+    let mut subscribers = Subscribers::default();
+    let mut view = subscribers
+        .subscribe(Uuid::now_v7(), checkpoint(), 0)
+        .expect("view");
+    let whole_write = Bytes::from(vec![b'x'; MAX_RAW_BYTES]);
+    let write = |subscribers: &mut Subscribers, sequences: std::ops::Range<u64>| {
+        for sequence in sequences {
+            subscribers.data(&DataFrame {
+                sequence,
+                bytes: whole_write.clone(),
+            });
+        }
+    };
+    let fits = (DATA_BYTES / MAX_RAW_BYTES) as u64;
+    write(&mut subscribers, 0..fits);
+    for sequence in 0..fits {
+        assert_eq!(view.data.recv().await.expect("read").sequence, sequence);
+    }
+    write(&mut subscribers, fits..fits * 2 + 1);
+    assert!(subscribers.reading_behind());
+    for sequence in fits..fits * 2 {
+        assert_eq!(view.data.recv().await.expect("waiting").sequence, sequence);
+    }
+    assert!(subscribers.caught_up());
+}
+
+#[tokio::test]
 async fn replay_preflights_capacity_without_partially_enqueuing() {
     let mut subscribers = Subscribers::default();
     let mut subscriber = subscribers

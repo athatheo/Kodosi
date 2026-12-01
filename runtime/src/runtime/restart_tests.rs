@@ -1,4 +1,4 @@
-use super::super::tests::listed_terminal as kept;
+use super::super::tests::listed_session as kept;
 use super::*;
 
 #[test]
