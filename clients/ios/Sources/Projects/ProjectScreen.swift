@@ -145,12 +145,12 @@ struct ProjectScreen: View {
         let items = sections.map { section in
             switch section {
             case .conversation:
-                DockItem(id: section.rawValue, title: String(localized: "Conversation"), symbol: "bubble.left.and.bubble.right",
+                DockItem(id: section.rawValue, title: String(localized: "Conversation"), symbol: .chats,
                          count: state.unread)
             case .tasks:
                 DockItem.projectTasks(id: section.rawValue, tasks: projects.snapshots[projectId]?.tasks ?? [], fresh: state.fresh.contains(.tasks))
             case .terminals:
-                DockItem(id: section.rawValue, title: String(localized: "Sessions"), symbol: "apple.terminal", count: terminals)
+                DockItem(id: section.rawValue, title: String(localized: "Sessions"), symbol: .terminal, count: terminals)
             }
         }
         return SectionDock(items: items, selection: selection.rawValue, identifier: "projects.section") { id in

@@ -40,7 +40,7 @@ struct DevicesSection: View {
                 }
                 Button { approving = true } label: {
                     ListRow(String(localized: "Add a device"), subtitle: String(localized: "Scan or enter the code that the new device shows"),
-                            symbol: "laptopcomputer.and.arrow.down", tint: theme.colors.accent)
+                            symbol: .install, tint: theme.colors.accent)
                     {
                         Disclosure()
                     }
@@ -112,7 +112,7 @@ struct DeviceRow: View {
             .buttonStyle(ListRowButtonStyle())
             .accessibilityIdentifier("settings.devices.open.\(device.deviceId)")
         } else {
-            ListRow(device.title, subtitle: subtitle, symbol: device.recoveryKey ? "key.fill" : DeviceGlyph.symbol(for: device.label),
+            ListRow(device.title, subtitle: subtitle, symbol: device.recoveryKey ? .key.fill : DeviceGlyph.symbol(for: device.label),
                     tint: isThisDevice ? TileTint.orange : TileTint.graphite)
             {
                 if removable {
@@ -126,7 +126,7 @@ struct DeviceRow: View {
             .contextMenu {
                 if removable {
                     Button(role: .destructive) { confirmingRemoval = true } label: {
-                        Label("Remove…", systemImage: "minus.circle")
+                        Label("Remove…", icon: .minusCircle)
                     }
                 }
             }

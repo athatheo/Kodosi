@@ -63,7 +63,7 @@ struct ProjectTasks: View {
         HStack(spacing: 10) {
             Button { composing = true } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "plus").font(.system(size: plus, weight: .bold)).foregroundStyle(theme.colors.inkFaint)
+                    Image(icon: .add).font(.system(size: plus, weight: .bold)).foregroundStyle(theme.colors.inkFaint)
                     Text("Add a task").appTextStyle(.callout).foregroundStyle(theme.colors.inkFaint)
                     Spacer(minLength: 0)
                 }
@@ -83,7 +83,7 @@ struct ProjectTasks: View {
                 } label: {
                     Label(
                         repositories.first { $0.id == state.repositoryFilter }?.name ?? String(localized: "All"),
-                        systemImage: "line.3.horizontal.decrease",
+                        icon: .filter,
                     )
                     .lineLimit(1)
                 }
@@ -170,7 +170,7 @@ struct ProjectTaskRow: View {
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !linked {
                 Button { change(task.closed ? .reopen : .close) } label: {
-                    Label(task.closed ? "Reopen" : "Complete", systemImage: task.closed ? "arrow.uturn.backward" : "checkmark")
+                    Label(task.closed ? "Reopen" : "Complete", icon: task.closed ? .undo : .check)
                 }
                 .tint(task.closed ? TileTint.graphite : theme.colors.ready)
             }
@@ -178,10 +178,10 @@ struct ProjectTaskRow: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if !linked, !task.closed {
                 if task.assignedTo == nil {
-                    Button { change(.claim) } label: { Label("Pick up", systemImage: "hand.raised") }
+                    Button { change(.claim) } label: { Label("Pick up", icon: .hand) }
                         .tint(theme.colors.accent)
                 } else {
-                    Button { change(.release) } label: { Label("Release", systemImage: "arrow.uturn.left") }
+                    Button { change(.release) } label: { Label("Release", icon: .undo) }
                         .tint(TileTint.graphite)
                 }
             }
@@ -193,13 +193,13 @@ struct ProjectTaskRow: View {
     private var check: some View {
         let closed = pending.map { $0 == .close } ?? task.closed
         if linked {
-            Image(systemName: task.closed ? "checkmark.circle.fill" : "smallcircle.filled.circle")
+            Image(icon: task.closed ? .done.fill : .issue)
                 .font(.system(size: checkSize, weight: .regular))
                 .foregroundStyle(task.closed ? theme.colors.ready : theme.colors.inkFaint)
                 .accessibilityLabel(task.closed ? Text("Done") : Text("Open"))
         } else {
             Button { change(task.closed ? .reopen : .close) } label: {
-                Image(systemName: closed ? "checkmark.circle.fill" : "circle")
+                Image(icon: closed ? .done.fill : .circle)
                     .font(.system(size: checkSize, weight: .regular))
                     .foregroundStyle(closed && pending == nil ? theme.colors.ready : theme.colors.inkFaint)
                     .contentTransition(.symbolEffect(.replace))
@@ -232,20 +232,20 @@ struct ProjectTaskRow: View {
     private var menu: some View {
         if !linked {
             if task.closed {
-                Button { change(.reopen) } label: { Label("Reopen", systemImage: "arrow.uturn.backward.circle") }
+                Button { change(.reopen) } label: { Label("Reopen", icon: .reopen) }
             } else {
                 if task.assignedTo == nil {
-                    Button { change(.claim) } label: { Label("Pick up", systemImage: "hand.raised") }
+                    Button { change(.claim) } label: { Label("Pick up", icon: .hand) }
                 } else {
-                    Button { change(.release) } label: { Label("Release", systemImage: "arrow.uturn.left") }
+                    Button { change(.release) } label: { Label("Release", icon: .undo) }
                 }
-                Button { change(.close) } label: { Label("Complete", systemImage: "checkmark.circle") }
+                Button { change(.close) } label: { Label("Complete", icon: .done) }
             }
         }
         if let issue = task.issue, let url = issue.address {
-            Link(destination: url) { Label("Open issue #\(issue.number)", systemImage: "arrow.up.right") }
+            Link(destination: url) { Label("Open issue #\(issue.number)", icon: .open) }
         }
-        Button { UIPasteboard.general.string = task.title } label: { Label("Copy title", systemImage: "doc.on.doc") }
+        Button { UIPasteboard.general.string = task.title } label: { Label("Copy title", icon: .copy) }
     }
 
     private func change(_ change: ProjectTaskChange) {

@@ -1,3 +1,4 @@
+import KodosiDesign
 import SwiftUI
 
 /// A place that the bar of a narrow screen can show between Terminals and its last key.
@@ -18,8 +19,12 @@ enum BarPlace: String, CaseIterable {
         place?.title ?? String(localized: "My notes")
     }
 
-    var symbol: String {
-        place?.symbol ?? "note.text"
+    var symbol: KodosiIcon {
+        place?.symbol ?? .notes
+    }
+
+    var barKey: KodosiIcon {
+        place?.barKey ?? .placeNotes
     }
 }
 

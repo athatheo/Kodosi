@@ -16,7 +16,7 @@ public struct StartFreshRequest: View {
             Label {
                 Text("\(reset.deviceLabel) asked to start fresh", bundle: .module)
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(theme.colors.danger)
+                Image(icon: .warning.fill).foregroundStyle(theme.colors.danger)
             }
             .appTextStyle(.headline)
             .foregroundStyle(theme.colors.ink)

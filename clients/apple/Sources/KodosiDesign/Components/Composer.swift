@@ -34,7 +34,7 @@ public struct SendKey: View {
 
     public var body: some View {
         Button(action: action) {
-            Image(systemName: "arrow.up").font(.system(size: (size * 0.43).rounded(), weight: .bold))
+            Image(icon: .send).font(.system(size: (size * 0.43).rounded(), weight: .bold))
                 .foregroundStyle(enabled ? theme.colors.onAccent : theme.colors.inkFaint)
                 .frame(width: size, height: size)
                 .background {
@@ -107,7 +107,7 @@ public struct CautionNote<Actions: View>: View {
             Text(message).appTextStyle(.footnote).foregroundStyle(theme.colors.ink).lineLimit(lines)
             Spacer(minLength: 4)
             actions
-            IconButton(title: "Dismiss", bundle: .module, symbol: "xmark", identifier: "\(identifier).dismiss", size: 22, action: dismiss)
+            IconButton(title: "Dismiss", bundle: .module, symbol: .close, identifier: "\(identifier).dismiss", size: 22, action: dismiss)
         }
         .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 6)
         .background(theme.colors.cautionSoft, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))

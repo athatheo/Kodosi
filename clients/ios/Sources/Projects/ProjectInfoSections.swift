@@ -44,15 +44,15 @@ struct ProjectMembersSection: View {
         .contextMenu {
             if removable {
                 Button(role: .destructive) { remove(member) } label: {
-                    Label("Remove from project", systemImage: "person.badge.minus")
+                    Label("Remove from project", icon: .personRemove)
                 }
             }
             if !me {
                 Button(role: .destructive) { block(member) } label: {
-                    Label("Block…", systemImage: "hand.raised")
+                    Label("Block…", icon: .block)
                 }
                 Button(role: .destructive) { report(member) } label: {
-                    Label("Report…", systemImage: "flag")
+                    Label("Report…", icon: .flag)
                 }
             }
         }
@@ -115,8 +115,8 @@ struct ProjectRepositoriesSection: View {
     }
 
     private func row(_ repository: ProjectRepository) -> some View {
-        ListRow(repository.name, subtitle: repository.host, symbol: "shippingbox.fill", tint: TileTint.purple) {
-            Image(systemName: "arrow.up.right")
+        ListRow(repository.name, subtitle: repository.host, symbol: .repository.fill, tint: TileTint.purple) {
+            Image(icon: .open)
                 .font(.system(size: arrow, weight: .semibold))
                 .foregroundStyle(theme.colors.inkFaint)
         }

@@ -47,7 +47,7 @@ public struct FileIcon: View {
                 .font(.system(size: size * (letters.count > 1 ? 0.27 : 0.42), weight: .heavy, design: .rounded))
                 .minimumScaleFactor(0.5).lineLimit(1)
         case let .symbol(symbol):
-            Image(systemName: symbol).font(.system(size: size * 0.34, weight: .bold))
+            Image(icon: symbol).font(.system(size: size * 0.34, weight: .bold))
         }
     }
 }
@@ -55,7 +55,7 @@ public struct FileIcon: View {
 struct FileLook: Equatable {
     enum Mark: Equatable {
         case letters(String)
-        case symbol(String)
+        case symbol(KodosiIcon)
     }
 
     let color: Color
@@ -65,23 +65,23 @@ struct FileLook: Equatable {
     private static let sheet = FileLook(0x1F8A52, .letters("X"))
     private static let presentation = FileLook(0xD2552F, .letters("P"))
     private static let pdf = FileLook(0xD8463E, .letters("PDF"))
-    private static let markup = FileLook(0xE06A3B, .symbol("chevron.left.forwardslash.chevron.right"))
-    private static let text = FileLook(0x7A6F68, .symbol("text.alignleft"))
-    private static let table = FileLook(0x3F9E6B, .symbol("tablecells"))
+    private static let markup = FileLook(0xE06A3B, .symbol(.code))
+    private static let text = FileLook(0x7A6F68, .symbol(.align))
+    private static let table = FileLook(0x3F9E6B, .symbol(.sheet))
 
     private static let byEnding: [String: FileLook] = [
         "docx": document, "docm": document, "doc": document, "dotx": document,
         "xlsx": sheet, "xlsm": sheet, "xls": sheet, "xltx": sheet,
         "pptx": presentation, "pptm": presentation, "ppt": presentation, "potx": presentation,
         "pdf": pdf,
-        "md": FileLook(0x5E6B85, .symbol("number")), "markdown": FileLook(0x5E6B85, .symbol("number")),
-        "json": FileLook(0xD9A441, .symbol("curlybraces")),
-        "yaml": FileLook(0xC2566E, .symbol("list.bullet.indent")), "yml": FileLook(0xC2566E, .symbol("list.bullet.indent")),
-        "toml": FileLook(0x8C7BD1, .symbol("slider.horizontal.3")),
+        "md": FileLook(0x5E6B85, .symbol(.hash)), "markdown": FileLook(0x5E6B85, .symbol(.hash)),
+        "json": FileLook(0xD9A441, .symbol(.braces)),
+        "yaml": FileLook(0xC2566E, .symbol(.outline)), "yml": FileLook(0xC2566E, .symbol(.outline)),
+        "toml": FileLook(0x8C7BD1, .symbol(.menu)),
         "html": markup, "htm": markup,
-        "xml": FileLook(0x4F9BB0, .symbol("chevron.left.forwardslash.chevron.right")),
+        "xml": FileLook(0x4F9BB0, .symbol(.code)),
         "csv": table, "tsv": table,
-        "diff": FileLook(0x5B82C9, .symbol("plus.forwardslash.minus")), "patch": FileLook(0x5B82C9, .symbol("plus.forwardslash.minus")),
+        "diff": FileLook(0x5B82C9, .symbol(.diff)), "patch": FileLook(0x5B82C9, .symbol(.diff)),
         "txt": text, "log": text,
     ]
 
@@ -91,12 +91,12 @@ struct FileLook: Equatable {
             return
         }
         self = switch kind {
-        case .page: FileLook(0x7A6F68, .symbol("doc.richtext"))
-        case .picture: FileLook(0x4F9BB0, .symbol("photo"))
+        case .page: FileLook(0x7A6F68, .symbol(.docRich))
+        case .picture: FileLook(0x4F9BB0, .symbol(.picture))
         case .pdf: Self.pdf
-        case .document: FileLook(0x2F64C0, .symbol("doc.text"))
+        case .document: FileLook(0x2F64C0, .symbol(.liveDoc))
         case .sheet: Self.table
-        case .presentation: FileLook(0xD2552F, .symbol("play.rectangle"))
+        case .presentation: FileLook(0xD2552F, .symbol(.presentation))
         }
     }
 

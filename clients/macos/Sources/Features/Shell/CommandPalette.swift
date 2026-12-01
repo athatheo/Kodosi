@@ -4,7 +4,7 @@ import SwiftUI
 
 struct CommandPalette: View {
     enum Icon {
-        case symbol(String, Color)
+        case symbol(KodosiIcon, Color)
         case agent(AgentKind, AgentMark.Activity)
         case project(String)
         case person(name: String, key: String)
@@ -40,7 +40,7 @@ struct CommandPalette: View {
                 .contentShape(Rectangle()).onTapGesture(perform: close)
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").font(scaled: 13, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
+                    Image(icon: .search).font(scaled: 13, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
                     TextField("Go to a session, a project or a person", text: $query)
                         .textFieldStyle(.plain).appTextStyle(.body).focused($focused)
                         .onSubmit { run(results) }
@@ -114,7 +114,7 @@ struct CommandPalette: View {
             }
             Spacer(minLength: 8)
             if highlighted {
-                Keycap(symbol: "return")
+                Keycap(symbol: .return)
             }
         }
         .padding(.horizontal, 8).frame(height: 36)
@@ -176,28 +176,28 @@ struct CommandPalette: View {
     private var actionItems: [Item] {
         let group = String(localized: "Actions")
         var actions = [
-            Item(id: "action.terminal", group: group, title: String(localized: "New session"), icon: .symbol("plus", TileTint.orange)) {
+            Item(id: "action.terminal", group: group, title: String(localized: "New session"), icon: .symbol(.add, TileTint.orange)) {
                 deps.openLauncher()
             },
-            Item(id: "action.quickTerminal", group: group, title: String(localized: "Quick terminal"), icon: .symbol("terminal.fill", TileTint.orange)) {
+            Item(id: "action.quickTerminal", group: group, title: String(localized: "Quick terminal"), icon: .symbol(.terminal.fill, TileTint.orange)) {
                 deps.openQuickTerminal()
             },
             Item(
                 id: "action.resume", group: group, title: String(localized: "Resume a conversation"),
-                icon: .symbol("clock.arrow.circlepath", TileTint.amber),
+                icon: .symbol(.history, TileTint.amber),
             ) {
                 deps.workbench.showsHistory = true
             },
         ]
         if deps.account.isReady {
-            actions.append(Item(id: "action.project", group: group, title: String(localized: "New project"), icon: .symbol("square.grid.2x2.fill", TileTint.purple)) {
+            actions.append(Item(id: "action.project", group: group, title: String(localized: "New project"), icon: .symbol(.projects.fill, TileTint.purple)) {
                 deps.workbench.showsNewProject = true
             })
         }
-        actions.append(Item(id: "action.people", group: group, title: String(localized: "Friends"), icon: .symbol("person.2.fill", TileTint.blue)) {
+        actions.append(Item(id: "action.people", group: group, title: String(localized: "Friends"), icon: .symbol(.friends.fill, TileTint.blue)) {
             deps.workbench.section = .people
         })
-        actions.append(Item(id: "action.settings", group: group, title: String(localized: "Settings"), icon: .symbol("gearshape.fill", TileTint.graphite)) {
+        actions.append(Item(id: "action.settings", group: group, title: String(localized: "Settings"), icon: .symbol(.settings.fill, TileTint.graphite)) {
             deps.workbench.section = .settings
         })
         return actions
@@ -207,12 +207,12 @@ struct CommandPalette: View {
 private struct Keycap: View {
     @Environment(\.theme) private var theme
     var text: String?
-    var symbol: String?
+    var symbol: KodosiIcon?
 
     var body: some View {
         Group {
             if let symbol {
-                Image(systemName: symbol).font(scaled: 9, weight: .bold)
+                Image(icon: symbol).font(scaled: 9, weight: .bold)
             } else if let text {
                 Text(verbatim: text).appTextStyle(.caption2)
             }

@@ -37,10 +37,10 @@ struct FolderPage: View {
                         ForEach(places.recent, id: \.self) { folder in
                             Button { pick(folder, browser.launcher) } label: {
                                 SheetRow(title: places.name(of: folder), subtitle: places.shown(folder), monoSubtitle: true) {
-                                    IconTile(symbol: "folder.fill", tint: TileTint.teal, size: 28)
+                                    IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 28)
                                 } trailing: {
                                     if folder == current {
-                                        Image(systemName: "checkmark").font(.system(size: 12, weight: .bold))
+                                        Image(icon: .check).font(.system(size: 12, weight: .bold))
                                             .foregroundStyle(theme.colors.accentStrong)
                                     }
                                 }
@@ -56,7 +56,7 @@ struct FolderPage: View {
                         group(title: listing.shown(listing.path)) {
                             Button { pick(listing.path, browser.launcher) } label: {
                                 SheetRow(title: String(localized: "Use \(listing.name(of: listing.path))"), titleColor: theme.colors.accentStrong) {
-                                    IconTile(symbol: "checkmark", tint: theme.colors.accent, size: 28)
+                                    IconTile(symbol: .check, tint: theme.colors.accent, size: 28)
                                 }
                             }
                             .buttonStyle(ListRowButtonStyle())
@@ -64,7 +64,7 @@ struct FolderPage: View {
                             if let parent = listing.parent {
                                 Button { open(parent) } label: {
                                     SheetRow(title: listing.name(of: parent), subtitle: String(localized: "Parent folder")) {
-                                        IconTile(symbol: "arrow.up", tint: TileTint.graphite, size: 28)
+                                        IconTile(symbol: .arrowUp, tint: TileTint.graphite, size: 28)
                                     }
                                 }
                                 .buttonStyle(ListRowButtonStyle())
@@ -73,7 +73,7 @@ struct FolderPage: View {
                             ForEach(listing.folders, id: \.self) { name in
                                 Button { open(listing.child(name)) } label: {
                                     SheetRow(title: name) {
-                                        IconTile(symbol: "folder.fill", tint: TileTint.teal, size: 28)
+                                        IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 28)
                                     } trailing: {
                                         Disclosure()
                                     }

@@ -34,10 +34,10 @@ struct PeopleHome: View {
         .pageFacts(people.facts)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                IconButton(title: "Show my invite", symbol: "qrcode", identifier: "people.showInvite", size: 32) {
+                IconButton(title: "Show my invite", symbol: .qr, identifier: "people.showInvite", size: 32) {
                     sheet = PeopleSheet(kind: .invite)
                 }
-                IconButton(title: "Add a friend", symbol: "person.badge.plus", identifier: "people.add", size: 32) {
+                IconButton(title: "Add a friend", symbol: .personAdd, identifier: "people.add", size: 32) {
                     sheet = PeopleSheet(kind: .add(nil))
                 }
             }
@@ -113,13 +113,13 @@ struct PeopleHome: View {
     @ContentBuilder
     private var emptyActions: some View {
         Button { sheet = PeopleSheet(kind: .add(nil)) } label: {
-            Label("Add a friend", systemImage: "person.badge.plus")
+            Label("Add a friend", icon: .personAdd)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.kodosi(.primary, size: .large))
         .accessibilityIdentifier("people.empty.add")
         Button { sheet = PeopleSheet(kind: .invite) } label: {
-            Label("Show my invite", systemImage: "qrcode")
+            Label("Show my invite", icon: .qr)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.kodosi(.secondary, size: .large))
@@ -227,30 +227,30 @@ private struct FriendListItem: View {
         .accessibilityIdentifier("people.friend.\(friend.handle)")
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button { confirmingRemoval = true } label: {
-                Label("Remove", systemImage: "person.badge.minus")
+                Label("Remove", icon: .personRemove)
             }
             .tint(theme.colors.danger)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             if friend.identityChanged, !friend.inviteNeeded {
                 Button { people.trust(friend) } label: {
-                    Label("Trust", systemImage: "checkmark.shield")
+                    Label("Trust", icon: .shieldCheck)
                 }
                 .tint(theme.colors.caution)
             }
         }
         .contextMenu {
             Button { UIPasteboard.general.string = friend.handle } label: {
-                Label("Copy username", systemImage: "doc.on.doc")
+                Label("Copy username", icon: .copy)
             }
             if friend.identityChanged, !friend.inviteNeeded {
                 Button { people.trust(friend) } label: {
-                    Label("Trust new identity", systemImage: "checkmark.shield")
+                    Label("Trust new identity", icon: .shieldCheck)
                 }
             }
             Divider()
             Button(role: .destructive) { confirmingRemoval = true } label: {
-                Label("Remove…", systemImage: "person.badge.minus")
+                Label("Remove…", icon: .personRemove)
             }
         }
         .confirmationDialog(Text("Remove \(friend.personName)?"), isPresented: $confirmingRemoval, titleVisibility: .visible) {

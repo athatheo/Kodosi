@@ -83,7 +83,7 @@ struct AgentTabs: View {
                 Button {
                     withAnimation(theme.motion.spring) { showsAll.toggle() }
                 } label: {
-                    Image(systemName: "plus")
+                    Image(icon: .add)
                         .font(.system(size: 11, weight: .bold))
                         .rotationEffect(.degrees(showsAll ? 45 : 0))
                         .foregroundStyle(theme.colors.inkMuted)
@@ -146,7 +146,7 @@ struct ComputerKey: View {
             HStack(spacing: 5) {
                 DeviceGlyph(label: name).squash(trigger: name)
                 Text(verbatim: name).lineLimit(1).contentTransition(.interpolate)
-                Image(systemName: "chevron.down")
+                Image(icon: .chevronDown)
                     .font(scaled: 8, weight: .bold)
                     .rotationEffect(.degrees(open ? 180 : 0))
             }

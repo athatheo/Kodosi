@@ -17,13 +17,24 @@ enum MainTab: Hashable {
         }
     }
 
-    var symbol: String {
+    var symbol: KodosiIcon {
         switch self {
-        case .terminals: "apple.terminal"
-        case .projects: "square.grid.2x2"
-        case .dosi: "eyes"
-        case .machines: "desktopcomputer"
-        case .settings: "gearshape"
+        case .terminals: .sessions
+        case .projects: .projects
+        case .dosi: .dosi
+        case .machines: .machines
+        case .settings: .settings
+        }
+    }
+
+    /// The key of the place in the bar of a narrow screen.
+    var barKey: KodosiIcon {
+        switch self {
+        case .terminals: .placeSessions
+        case .projects: .placeProjects
+        case .dosi: .placeDosi
+        case .machines: .placeMachines
+        case .settings: .placeSettings
         }
     }
 }
@@ -112,20 +123,20 @@ struct MainTabView: View {
             Tab(value: key) {
                 stack(key, path(place)) { home(place) }
             } label: {
-                mark(place.title, place.symbol)
+                mark(place.title, narrow ? place.barKey : place.symbol)
             }
             .badge(model.calls(place) + (narrow && key == last ? restCalls : 0))
         case .notes:
             Tab(value: key) {
                 NotesPlace()
             } label: {
-                mark(BarPlace.notes.title, BarPlace.notes.symbol)
+                mark(BarPlace.notes.title, narrow ? BarPlace.notes.barKey : BarPlace.notes.symbol)
             }
         case .more:
             Tab(value: key) {
                 stack(key, $more) { MoreHome() }
             } label: {
-                mark(String(localized: "More"), "ellipsis")
+                mark(String(localized: "More"), .placeMore)
             }
             .badge(model.calls(.settings) + restCalls)
         }
@@ -133,11 +144,11 @@ struct MainTabView: View {
 
     /// A narrow bar shows the icon alone. A wide screen has room for the name.
     @ContentBuilder
-    private func mark(_ title: String, _ symbol: String) -> some View {
+    private func mark(_ title: String, _ symbol: KodosiIcon) -> some View {
         if narrow {
-            Image(systemName: symbol).accessibilityLabel(Text(verbatim: title))
+            Image(icon: symbol).accessibilityLabel(Text(verbatim: title))
         } else {
-            Label(title, systemImage: symbol)
+            Label(title, icon: symbol)
         }
     }
 

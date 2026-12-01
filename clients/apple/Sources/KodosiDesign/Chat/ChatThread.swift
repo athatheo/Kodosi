@@ -265,7 +265,7 @@ struct ChatRowView: View {
             .padding(.top, 6)
         case let .plan(text, live, end):
             VStack(alignment: .leading, spacing: 6) {
-                Label { Text(verbatim: ChatWords.mode(.plan)) } icon: { Image(systemName: ChatWords.symbol(.plan)) }
+                Label { Text(verbatim: ChatWords.mode(.plan)) } icon: { Image(icon: ChatWords.symbol(.plan)) }
                     .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
                 AgentProse(text: text, live: live).padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .raised(Radius.lg, fill: theme.colors.raised)
@@ -398,7 +398,7 @@ struct ChatNoteView: View {
             }
         case let .recap(text):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "text.append").font(mac: 11, ios: .footnote, weight: .semibold)
+                Image(icon: .textAppend).font(mac: 11, ios: .footnote, weight: .semibold)
                     .foregroundStyle(theme.colors.inkFaint).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Recap", bundle: .module).appTextStyle(.footnote).fontWeight(.semibold)

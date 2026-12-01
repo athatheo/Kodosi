@@ -24,10 +24,10 @@ enum ChatWords {
         }
     }
 
-    static func symbol(_ kind: ChatToolKind) -> String {
+    static func symbol(_ kind: ChatToolKind) -> KodosiIcon {
         switch kind {
-        case .question: "questionmark.bubble"
-        case .skill: "sparkles"
+        case .question: .ask
+        case .skill: .agents
         default: deed(kind).symbol
         }
     }

@@ -20,7 +20,7 @@ public struct DropSlot: View {
             .overlay {
                 if shown, let label {
                     VStack(spacing: 10) {
-                        Image(systemName: "arrow.down").font(.system(size: 18, weight: .bold)).foregroundStyle(theme.colors.onAccent)
+                        Image(icon: .arrowDown).font(.system(size: 18, weight: .bold)).foregroundStyle(theme.colors.onAccent)
                             .frame(width: 48, height: 48).background(theme.colors.accent, in: Circle())
                         Text(label).appTextStyle(.subhead).foregroundStyle(theme.colors.ink)
                     }

@@ -63,11 +63,11 @@ struct ProjectInvitationRow: View {
         }
         .disabled(answering != nil)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button { answer(true) } label: { Label("Join", systemImage: "checkmark") }
+            Button { answer(true) } label: { Label("Join", icon: .check) }
                 .tint(theme.colors.accent)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button { answer(false) } label: { Label("Not now", systemImage: "xmark") }
+            Button { answer(false) } label: { Label("Not now", icon: .close) }
                 .tint(TileTint.graphite)
         }
         .sensoryFeedback(.success, trigger: accepted)

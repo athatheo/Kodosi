@@ -73,7 +73,7 @@ public struct CanvasBrowserView: View {
                     BrowserPartsLayer(feed: feed, ask: ask)
                 }
                 if !showing.speaks, blank, browser.state == .awake {
-                    Image(systemName: "globe").font(.system(size: 34, weight: .light))
+                    Image(icon: .browserA).font(.system(size: 34, weight: .light))
                         .foregroundStyle(theme.colors.inkFaint.opacity(0.6))
                         .allowsHitTesting(false)
                         .transition(.opacity)
@@ -163,7 +163,7 @@ public struct CanvasBrowserView: View {
     private var tabStrip: some View {
         let tabs = tabs
         let active = tabs.first(where: \.active)?.id
-        let plus = IconButton(title: "New tab", bundle: .module, symbol: "plus", identifier: "canvas.browser.newTab", size: control) {
+        let plus = IconButton(title: "New tab", bundle: .module, symbol: .add, identifier: "canvas.browser.newTab", size: control) {
             feed.send(.newTab)
             address = ""
             editing = true
@@ -219,7 +219,7 @@ public struct CanvasBrowserView: View {
                             .frame(width: 14, height: 14)
                             .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                     } else {
-                        Image(systemName: "globe").font(scaled: 10, weight: .semibold)
+                        Image(icon: .web).font(scaled: 10, weight: .semibold)
                     }
                 }
                 .foregroundStyle(tab.active ? theme.colors.accentStrong : theme.colors.inkFaint)
@@ -263,13 +263,13 @@ public struct CanvasBrowserView: View {
     private var bar: some View {
         HStack(spacing: 2) {
             HStack(spacing: 2) {
-                IconButton(title: "Back", bundle: .module, symbol: "chevron.left", identifier: "canvas.browser.back", size: control) {
+                IconButton(title: "Back", bundle: .module, symbol: .chevronLeft, identifier: "canvas.browser.back", size: control) {
                     feed.send(.back)
                 }
-                IconButton(title: "Forward", bundle: .module, symbol: "chevron.right", identifier: "canvas.browser.forward", size: control) {
+                IconButton(title: "Forward", bundle: .module, symbol: .chevronRight, identifier: "canvas.browser.forward", size: control) {
                     feed.send(.forward)
                 }
-                IconButton(title: "Reload", bundle: .module, symbol: "arrow.clockwise", identifier: "canvas.browser.reload", size: control) {
+                IconButton(title: "Reload", bundle: .module, symbol: .refresh, identifier: "canvas.browser.reload", size: control) {
                     feed.send(.reload)
                 }
                 addressField
@@ -286,7 +286,7 @@ public struct CanvasBrowserView: View {
     private var addressField: some View {
         let suggestions = suggestions
         return HStack(spacing: 6) {
-            Image(systemName: editing ? "magnifyingglass" : secure ? "lock.fill" : "globe").font(scaled: 9.5, weight: .semibold)
+            Image(icon: editing ? .search : secure ? .lock.fill : .web).font(scaled: 9.5, weight: .semibold)
                 .foregroundStyle(theme.colors.inkFaint)
             TextField(String(localized: "Search or enter an address", bundle: .module), text: $address)
                 .textFieldStyle(.plain).appTextStyle(.footnote).foregroundStyle(theme.colors.ink)
@@ -372,7 +372,7 @@ public struct CanvasBrowserView: View {
             switch suggestion {
             case let .words(words):
                 let searches = Self.searches(words)
-                Image(systemName: searches ? "magnifyingglass" : "globe").font(scaled: 10.5, weight: .semibold)
+                Image(icon: searches ? .search : .web).font(scaled: 10.5, weight: .semibold)
                     .foregroundStyle(theme.colors.inkFaint).frame(width: 14)
                 Text(words).foregroundStyle(theme.colors.ink).lineLimit(1).truncationMode(.middle)
                 if searches {
@@ -381,7 +381,7 @@ public struct CanvasBrowserView: View {
                 }
             case let .page(page):
                 let bare = BrowserHistory.bare(page.address)
-                Image(systemName: "clock.arrow.circlepath").font(scaled: 10.5, weight: .semibold)
+                Image(icon: .history).font(scaled: 10.5, weight: .semibold)
                     .foregroundStyle(theme.colors.inkFaint).frame(width: 14)
                 Text(page.title.isEmpty ? bare : page.title).foregroundStyle(theme.colors.ink).lineLimit(1)
                 Text(bare).foregroundStyle(theme.colors.inkFaint).lineLimit(1).truncationMode(.middle).layoutPriority(-1)

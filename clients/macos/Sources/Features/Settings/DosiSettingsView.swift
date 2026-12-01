@@ -45,7 +45,7 @@ struct DosiSettingsView: View {
             ListGroup {
                 Toggle(isOn: Binding(get: { deps.workbench.dosiOn }, set: turn)) {
                     HStack(spacing: 12) {
-                        IconTile(symbol: "eyes", tint: TileTint.orange, size: 28)
+                        IconTile(symbol: .dosi, tint: TileTint.orange, size: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Use Dosi")
                             Text("Off removes Dosi from this computer.").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
@@ -99,7 +99,7 @@ struct DosiSettingsView: View {
         instructionsGroup
         ListGroup {
             ListRow(String(localized: "Dosi's folder"), subtitle: deps.dosi.snapshot?.folder, monoSubtitle: true,
-                    symbol: "folder.fill", tint: TileTint.amber)
+                    symbol: .folder.fill, tint: TileTint.amber)
             {
                 Button("Show in Finder") {
                     if let folder = deps.dosi.snapshot?.folder {
@@ -108,7 +108,7 @@ struct DosiSettingsView: View {
                 }
                 .buttonStyle(.kodosi(.secondary, size: .small)).accessibilityIdentifier("settings.dosi.folder")
             }
-            ListRow(String(localized: "Chat"), subtitle: conversationLine, symbol: "bubble.left.and.bubble.right.fill",
+            ListRow(String(localized: "Chat"), subtitle: conversationLine, symbol: .chats.fill,
                     tint: TileTint.orange)
             {
                 Button("New chat") { renewing = true }
@@ -116,7 +116,7 @@ struct DosiSettingsView: View {
                     .accessibilityIdentifier("settings.dosi.renew")
             }
             ListRow(String(localized: "Full access"), subtitle: String(localized: "Dosi uses every tool of its agent and does not ask first."),
-                    symbol: "checkmark.shield.fill", tint: TileTint.green)
+                    symbol: .shieldCheck.fill, tint: TileTint.green)
         }
         if let message {
             ErrorNote(message: message)
@@ -152,7 +152,7 @@ struct DosiSettingsView: View {
                                        ?? String(localized: "Default")
                                }, identifier: "settings.dosi.account")
                 }
-                ListRow(String(localized: "Model"), symbol: "cpu", tint: TileTint.purple) {
+                ListRow(String(localized: "Model"), symbol: .chip, tint: TileTint.purple) {
                     MenuPicker(title: "Model", selection: Binding(get: { setup.model }, set: { pick(model: $0) }),
                                values: [nil] + (models?.models.map(\.id) ?? []),
                                label: { id in
@@ -160,7 +160,7 @@ struct DosiSettingsView: View {
                                }, identifier: "settings.dosi.model")
                 }
                 if !efforts.isEmpty {
-                    ListRow(String(localized: "Effort"), symbol: "gauge.with.dots.needle.67percent", tint: TileTint.teal) {
+                    ListRow(String(localized: "Effort"), symbol: .gauge, tint: TileTint.teal) {
                         MenuPicker(title: "Effort", selection: Binding(get: { setup.effort }, set: { pick(effort: $0) }),
                                    values: [nil] + efforts.map(\.id),
                                    label: { id in
@@ -173,7 +173,7 @@ struct DosiSettingsView: View {
                 Text("Dosi uses these from your next message.")
                 Spacer(minLength: 8)
                 if saved {
-                    Label("Saved", systemImage: "checkmark").foregroundStyle(theme.colors.ready)
+                    Label("Saved", icon: .check).foregroundStyle(theme.colors.ready)
                         .transition(AnyTransition.pop)
                         .accessibilityIdentifier("settings.dosi.saved")
                 }
@@ -189,7 +189,7 @@ struct DosiSettingsView: View {
             ListGroup(footer: editing ? "Dosi reads these at the start of each conversation, on all your computers." : nil) {
                 ListRow(String(localized: "Instructions"),
                         subtitle: instructions?.edited == true ? String(localized: "Yours") : String(localized: "Standard"),
-                        symbol: "text.alignleft", tint: TileTint.teal)
+                        symbol: .align, tint: TileTint.teal)
                 {
                     HStack(spacing: 6) {
                         if editing, instructions?.edited == true {

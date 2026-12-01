@@ -182,7 +182,7 @@ public struct IconButton: View {
     @State private var hovered = false
     public let title: LocalizedStringKey
     public let bundle: Bundle?
-    public let symbol: String
+    public let symbol: KodosiIcon
     public let identifier: String
     public var size: CGFloat = 28
     public var destructive = false
@@ -193,7 +193,7 @@ public struct IconButton: View {
     public init(
         title: LocalizedStringKey,
         bundle: Bundle? = nil,
-        symbol: String,
+        symbol: KodosiIcon,
         identifier: String,
         size: CGFloat = 28,
         destructive: Bool = false,
@@ -229,14 +229,14 @@ public struct IconButtonFace: View {
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.bezelPressed) private var pressed
-    let symbol: String
+    let symbol: KodosiIcon
     let size: CGFloat
     let hovered: Bool
     let destructive: Bool
     let active: Bool
     let open: Bool
 
-    public init(symbol: String, size: CGFloat = 28, hovered: Bool = false, destructive: Bool = false, active: Bool = false,
+    public init(symbol: KodosiIcon, size: CGFloat = 28, hovered: Bool = false, destructive: Bool = false, active: Bool = false,
                 open: Bool = false)
     {
         self.symbol = symbol
@@ -249,7 +249,7 @@ public struct IconButtonFace: View {
 
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: min(Radius.md, size * 0.32), style: .continuous)
-        Image(systemName: symbol)
+        Image(icon: symbol)
             .font(.system(size: size * 0.43, weight: .semibold))
             .contentTransition(.symbolEffect(.replace))
             .foregroundStyle(foreground)

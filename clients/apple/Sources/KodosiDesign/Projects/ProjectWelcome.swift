@@ -3,16 +3,16 @@ import SwiftUI
 public struct ProjectWelcome: View {
     public struct Step: Identifiable {
         public let title: LocalizedStringKey
-        public let symbol: String
+        public let symbol: KodosiIcon
         public let tint: Color
         public let done: Bool
         public let action: () -> Void
 
-        public var id: String {
+        public var id: KodosiIcon {
             symbol
         }
 
-        public init(title: LocalizedStringKey, symbol: String, tint: Color, done: Bool, action: @escaping () -> Void) {
+        public init(title: LocalizedStringKey, symbol: KodosiIcon, tint: Color, done: Bool, action: @escaping () -> Void) {
             self.title = title
             self.symbol = symbol
             self.tint = tint
@@ -63,7 +63,7 @@ public struct ProjectWelcome: View {
                     .appTextStyle(.body)
                     .foregroundStyle(step.done ? theme.colors.inkMuted : theme.colors.ink)
                 Spacer(minLength: 4)
-                Image(systemName: step.done ? "checkmark.circle.fill" : "chevron.right")
+                Image(icon: step.done ? .done.fill : .chevronRight)
                     .font(scaled: step.done ? 17 : 12, weight: .semibold)
                     .foregroundStyle(step.done ? theme.colors.ready : theme.colors.inkFaint)
                     .contentTransition(.symbolEffect(.replace))

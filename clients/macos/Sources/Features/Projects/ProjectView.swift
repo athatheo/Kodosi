@@ -133,7 +133,7 @@ struct ProjectHeader: View {
                 ProjectPeoplePopover(detail: detail, state: state, workspace: workspace)
             }
             if workspace.conversationVisible {
-                IconButton(title: "Hide conversation", symbol: "bubble.left.and.bubble.right.fill",
+                IconButton(title: "Hide conversation", symbol: .chats.fill,
                            identifier: "project.conversation.toggle", size: 30, active: true)
                 {
                     workspace.conversationVisible = false
@@ -143,26 +143,26 @@ struct ProjectHeader: View {
                 ConversationKey(projectId: projectId, state: state, workspace: workspace)
                     .transition(theme.motion.reduced ? .opacity : .scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))
             }
-            IconButton(title: "Project options", symbol: "ellipsis", identifier: "project.options", size: 30, open: workspace.optionsVisible) {
+            IconButton(title: "Project options", symbol: .more, identifier: "project.options", size: 30, open: workspace.optionsVisible) {
                 workspace.optionsVisible.toggle()
             }
             .kodosiPopover(isPresented: $workspace.optionsVisible, arrowEdge: .bottom, alignment: .trailing) {
                 VStack(alignment: .leading, spacing: 2) {
                     if isOwner {
-                        PanelMenuRow(Text("Rename"), icon: .symbol("pencil"), identifier: "project.options.rename") {
+                        PanelMenuRow(Text("Rename"), icon: .symbol(.edit), identifier: "project.options.rename") {
                             name = detail.project.name; workspace.renaming = true; nameFocused = true
                         }
                     }
-                    PanelMenuRow(Text("Refresh"), icon: .symbol("arrow.clockwise"), identifier: "project.options.refresh") {
+                    PanelMenuRow(Text("Refresh"), icon: .symbol(.refresh), identifier: "project.options.refresh") {
                         Task { await deps.projects.read(projectId) }
                     }
                     PanelMenuDivider()
                     if isOwner {
-                        PanelMenuRow(Text("Delete project…"), icon: .symbol("trash"), identifier: "project.options.delete", destructive: true) {
+                        PanelMenuRow(Text("Delete project…"), icon: .symbol(.trash), identifier: "project.options.delete", destructive: true) {
                             confirmDelete = true
                         }
                     } else {
-                        PanelMenuRow(Text("Leave project…"), icon: .symbol("rectangle.portrait.and.arrow.right"),
+                        PanelMenuRow(Text("Leave project…"), icon: .symbol(.leave),
                                      identifier: "project.options.leave", destructive: true)
                         {
                             confirmLeave = true
@@ -186,9 +186,9 @@ struct ProjectHeader: View {
 
     private var dockItems: [DockItem] {
         [
-            DockItem(id: 0, title: String(localized: "Sessions"), symbol: "apple.terminal", count: sessions.count),
+            DockItem(id: 0, title: String(localized: "Sessions"), symbol: .terminal, count: sessions.count),
             .projectTasks(id: 1, tasks: deps.projects.snapshots[projectId]?.tasks ?? [], fresh: state.fresh.contains(.tasks)),
-            DockItem(id: 2, title: String(localized: "Repositories"), symbol: "shippingbox",
+            DockItem(id: 2, title: String(localized: "Repositories"), symbol: .repository,
                      count: deps.projects.snapshots[projectId]?.repositories.count ?? 0, fresh: state.fresh.contains(.repositories)),
         ]
     }
@@ -267,7 +267,7 @@ struct ProjectPeoplePopover: View {
                     Text("Invite").appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint).padding(.leading, 8)
                     if candidates.isEmpty {
                         Button { workspace.peopleVisible = false; deps.workbench.section = .people } label: {
-                            MenuRow(title: String(localized: "Add friends"), symbol: "person.badge.plus")
+                            MenuRow(title: String(localized: "Add friends"), symbol: .personAdd)
                         }.buttonStyle(.plain)
                     }
                     ForEach(candidates) { friend in
@@ -315,7 +315,7 @@ struct ProjectPeoplePopover: View {
                         act { $0.reporting = ReportTarget(userId: member.userId, handle: member.handle, name: name) }
                     }
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold)).foregroundStyle(theme.colors.inkFaint)
+                    Image(icon: .more).font(.system(size: 11, weight: .semibold)).foregroundStyle(theme.colors.inkFaint)
                         .frame(width: 24, height: 24).contentShape(Circle())
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
@@ -402,7 +402,7 @@ struct ConversationKey: View {
             PersonAvatar(name: last.agent ?? last.authorName, key: last.authorId, size: 20,
                          isSelf: last.isWritten(by: deps.account.userId))
         } else {
-            Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 12, weight: .semibold))
+            Image(icon: .chats).font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(theme.colors.inkMuted).frame(width: 20, height: 20)
         }
     }
