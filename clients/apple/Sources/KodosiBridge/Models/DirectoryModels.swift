@@ -35,10 +35,6 @@ public struct FriendRequestEntry: Decodable, Equatable, Identifiable, Sendable {
     public var personName: String {
         displayName.isEmpty ? handle : displayName
     }
-
-    public var nameWithHandle: String {
-        displayName.isEmpty ? "@\(handle)" : "\(displayName) (@\(handle))"
-    }
 }
 
 public struct BlockedEntry: Decodable, Equatable, Identifiable, Sendable {
