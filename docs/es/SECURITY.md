@@ -108,9 +108,9 @@ activar la función en Kodosi. Mientras alguien mira, la barra de menús o la ba
 ordenador indica qué dispositivos están mirando; desactivar la función, o pulsar **Dejar de
 compartir** allí, termina todas las vistas.
 
-En Linux, una cuenta sin pantalla, como una cuenta que solo usas por SSH, no necesita este ajuste.
-Cuando uno de tus dispositivos aprobados abre la pantalla, Kodosi inicia el escritorio de esa cuenta
-en una pantalla virtual, frente a la que no hay nadie. Tus dispositivos pueden ver y controlar ese
+En Linux, una cuenta que no ha iniciado sesión en ningún escritorio no necesita este ajuste. Cuando
+uno de tus dispositivos aprobados abre la pantalla, Kodosi inicia el escritorio de esa cuenta en una
+pantalla virtual, frente a la que no hay nadie. Tus dispositivos pueden ver y controlar ese
 escritorio. Esto no les da más de lo que ya les dan los terminales de esa cuenta.
 
 En un Mac, esta parte de Kodosi además pregunta a quien está frente al Mac, en un aviso propio,

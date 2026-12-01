@@ -297,11 +297,11 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
     Desktop unter X11, etwa Xfce, auch einem, den du über RDP oder VNC erreichst. Unter KDE und
     unter X11 genügt es, das Teilen einzuschalten; GNOME fragt einmal, ob Kodosi den Bildschirm
     teilen darf, und merkt sich deine Antwort. Ein Server ohne Desktop hat keinen Bildschirm zum
-    Teilen, deshalb bieten deine anderen Geräte ihn nicht an. Hat dein Konto auf einem Computer mit
-    installiertem Desktop keine Anzeige, etwa auf einem, den du nur über SSH nutzt, startet Kodosi
-    deinen Desktop auf einem virtuellen Bildschirm, wenn du den Bildschirm öffnest, ohne Rückfrage
-    an diesem Computer. Der virtuelle Bildschirm endet, wenn du dich von ihm abmeldest oder einige
-    Minuten lang kein Gerät zusieht.
+    Teilen, deshalb bieten deine anderen Geräte ihn nicht an. Bist du auf einem Computer mit
+    installiertem Desktop an keinem Desktop angemeldet, startet Kodosi deinen Desktop auf einem
+    virtuellen Bildschirm, wenn du den Bildschirm öffnest, ohne Rückfrage an diesem Computer. Der
+    virtuelle Bildschirm endet, wenn du dich von ihm abmeldest oder einige Minuten lang kein Gerät
+    zusieht.
   - Windows braucht keine Berechtigung. Programme, die als Administrator laufen, kann Kodosi nicht
     steuern, und solange Windows um die Zustimmung eines Administrators bittet, erscheint der
     Bildschirm als gesperrt. Das Symbol, das zeigt, wer zusieht, kann sich hinter dem ^ in der
