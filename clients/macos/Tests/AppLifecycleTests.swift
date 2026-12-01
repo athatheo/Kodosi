@@ -47,6 +47,32 @@ import Testing
     #expect(app.signInPrompt == String(localized: "Sign in"))
 }
 
+@Test func `a session that an agent shows takes the focus only from Kodosi itself`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "AskedShow"))
+    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    defer { app.shutdownProcess() }
+    app.commandSink.transport = { _ in 0 }
+    var brought = 0
+    var asked = 0
+    app.bringToFront = { brought += 1 }
+    app.askAttention = { asked += 1 }
+    try app.receive(runtimeEvent("auth.ready", fields: ["userId": .string("owner")]))
+    let id = "01992e43-53db-7040-8e02-f6ebf4149b28"
+    app.sessions = try [runtimeSession(id, kind: "local", connection: "local")]
+    app.workbench.section = .settings
+    app.isFront = { false }
+    try app.receive(runtimeEvent("session.show", fields: ["sessionId": .string(id)]))
+    #expect(brought == 0)
+    #expect(asked == 1)
+    #expect(app.workbench.section == .sessions)
+    #expect(app.workbench.selectedSessionId == id)
+    app.isFront = { true }
+    try app.receive(runtimeEvent("session.show", fields: ["sessionId": .string(id)]))
+    #expect(brought == 1)
+    #expect(asked == 1)
+}
+
 @Test func `a remote terminal that is not on the stage when it opens is disconnected`() async throws {
     let defaults = try #require(EphemeralUserDefaults(prefix: "OpenedOffStage"))
     let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)

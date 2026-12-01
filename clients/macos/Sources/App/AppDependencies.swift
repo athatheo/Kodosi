@@ -42,6 +42,7 @@ final class AppDependencies {
     var signInPresented = false
     var openExternalURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
     var bringToFront: () -> Void = { MainWindowLocator.activate() }
+    var askAttention: () -> Void = { _ = NSApp.requestUserAttention(.informationalRequest) }
     var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)

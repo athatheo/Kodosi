@@ -117,7 +117,7 @@ extension AppDependencies {
             return
         }
         if event.type == "session.show", let id = event.string("sessionId") {
-            showWindow()
+            showAsked()
             workbench.section = .sessions
             activateSession(id)
             return
@@ -142,6 +142,16 @@ extension AppDependencies {
     func showWindow() {
         openMainWindow()
         bringToFront()
+    }
+
+    /// An agent can ask Kodosi to show something while the person works in another app, so Kodosi
+    /// comes forward only when it is already in front, and otherwise bounces its Dock icon.
+    private func showAsked() {
+        if isFront() {
+            showWindow()
+        } else {
+            askAttention()
+        }
     }
 
     func openNotification(of terminal: String) {
@@ -286,7 +296,7 @@ extension AppDependencies {
         switch event.type {
         case "project.show":
             guard let id = event.string("projectId") else { return }
-            showWindow()
+            showAsked()
             openProject(id: id)
         case "projects.snapshot":
             try projects.receive(event)
