@@ -47,6 +47,10 @@ them on request with their previous screen contents and the command needed to re
 conversation. Restored sessions get a new ID that references the replaced session ID so remote
 views follow automatically.
 
+The order that a person gives the sessions of a folder by dragging them in a desktop app's sidebar
+stays with that device's runtime, so every app on the device lists them the same way. A restored
+session takes the place of the one it replaces. Pins and their order belong to each app's stage.
+
 Each snapshot also notes whether the session's agent was in the middle of a task. A host that
 stops to install an update leaves a note of that, and when the next host starts soon after, those
 agents continue on their own once they report that they are ready. After any other stop, the

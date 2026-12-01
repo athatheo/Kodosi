@@ -1,20 +1,8 @@
 use serde_json::json;
 
 use super::*;
+use crate::runtime::tests::{ANA, session};
 use crate::terminal::TerminalFace::{Chat, Terminal};
-
-const ANA: Option<&str> = Some("ana");
-
-fn session(id: &str, fields: serde_json::Value) -> SessionEntry {
-    let mut entry = json!({
-        "id": id, "kind": "remote", "connectionState": "connected", "ownerUserId": "ana",
-        "hostDeviceId": "studio",
-    });
-    if let (Some(entry), serde_json::Value::Object(fields)) = (entry.as_object_mut(), fields) {
-        entry.extend(fields);
-    }
-    super::super::tests::listed_session(entry)
-}
 
 fn faces(root: &tempfile::TempDir) -> Faces {
     Faces::load(root.path())

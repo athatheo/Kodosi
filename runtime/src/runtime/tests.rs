@@ -497,6 +497,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
     let config = Config::isolated(&kodosi_os::fs::canonicalize(root.path()).unwrap()).unwrap();
     let project_seen = project_seen::ProjectSeen::load(&config.data_root);
     let faces = faces::Faces::load(&config.data_root);
+    let order = order::Order::load(&config.data_root);
     let wakes = wake::Wakes::load(&config.data_root);
     let network = BackendClient::new(BackendConfig {
         api_url: config.backend_url.clone(),
@@ -616,6 +617,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             project_latest: HashMap::new(),
             project_seen,
             faces,
+            order,
             wakes,
         },
         root,
@@ -915,11 +917,60 @@ async fn an_app_that_picks_a_face_gets_the_list_with_it_before_the_answer() {
     assert_eq!(heard[0]["sessions"][0]["shownFace"], "chat");
 }
 
+#[tokio::test]
+async fn an_app_that_arranges_sessions_gets_the_list_in_their_order_before_the_answer() {
+    let (mut runtime, _root) = registry_fixture();
+    let (first, second) = (my_terminal("laptop"), my_terminal("laptop"));
+    let mut events = runtime.events.subscribe();
+    runtime.replace_remotes(vec![first.clone(), second.clone()]);
+    assert_eq!(events.try_recv().unwrap().event.kind(), "sessions.snapshot");
+    let arrange = as_client(
+        &runtime,
+        Command::ArrangeSessions {
+            request_id: Uuid::now_v7().to_string(),
+            session_ids: vec![second.id.to_string(), first.id.to_string()],
+        },
+    );
+    runtime.command(
+        &arrange,
+        Uuid::now_v7(),
+        CancellationToken::new(),
+        Origin::App,
+    );
+    let heard: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
+        .map(|event| serde_json::to_value(event).unwrap())
+        .collect();
+    let kinds: Vec<_> = heard.iter().map(|event| event["type"].clone()).collect();
+    assert_eq!(kinds, ["sessions.snapshot", "session.result"]);
+    let listed: Vec<_> = heard[0]["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].clone())
+        .collect();
+    assert_eq!(listed, [json!(second.id), json!(first.id)]);
+}
+
 struct OpenDocument {
     pipe: Uuid,
     consumer: Uuid,
     lifetime: CancellationToken,
     events: mpsc::Receiver<Event>,
+}
+
+pub(super) const ANA: Option<&str> = Some("ana");
+
+/// A session of ana on the computer `studio`, as the runtime lists it, with the given fields over
+/// it.
+pub(super) fn session(id: &str, fields: Value) -> SessionEntry {
+    let mut entry = json!({
+        "id": id, "kind": "remote", "connectionState": "connected", "ownerUserId": "ana",
+        "hostDeviceId": "studio",
+    });
+    if let (Some(entry), Value::Object(fields)) = (entry.as_object_mut(), fields) {
+        entry.extend(fields);
+    }
+    listed_session(entry)
 }
 
 /// A session that runs on this computer, as the runtime lists it, with the given fields over it.

@@ -46,7 +46,7 @@ struct SidebarRail: View {
                     if !deps.projects.entries.isEmpty, !deps.listedSessions.isEmpty {
                         Capsule().fill(theme.colors.hairline.mix(with: theme.colors.ground, by: 0.3)).frame(width: 18, height: 1).padding(.vertical, 4)
                     }
-                    ForEach(deps.listedSessions) { session in
+                    ForEach(deps.sidebarListing.sessions) { session in
                         railItem(selected: selection == .terminal(session.id), help: session.name,
                                  identifier: AccessibilityIdentifier.sidebarSession(session.id))
                         {

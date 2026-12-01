@@ -15,6 +15,7 @@ Item {
     readonly property color tint: Identity.accountTint(Models.DesktopSettings.agentOf(session ? session.program || "" : ""),
         session && session.programAccount !== undefined ? session.programAccount : -1)
     property bool ready: false
+    property bool instant: false
 
     implicitWidth: marks.implicitWidth
     implicitHeight: marks.implicitHeight
@@ -28,7 +29,7 @@ Item {
 
     Component.onCompleted: ready = true
     onWorkingChanged: {
-        if (ready && working && !KodosiTheme.reduceMotion)
+        if (ready && !instant && working && !KodosiTheme.reduceMotion)
             arrive.restart()
     }
 

@@ -312,6 +312,10 @@ final class WorkbenchState {
         step(["type": "pin", "id": id, "origin": origin(of: id)])
     }
 
+    func arrangePins(_ ids: [String]) {
+        step(["type": "arrangePins", "ids": ids])
+    }
+
     /// Takes the stage one step by the rules that every desktop app follows, shows the result and saves it.
     @discardableResult
     private func step(_ asked: [String: Any], dry: Bool = false) -> [[String: Any]] {

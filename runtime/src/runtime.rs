@@ -48,6 +48,7 @@ mod look;
 #[cfg(feature = "host")]
 mod messages;
 mod notes;
+mod order;
 mod pipes;
 #[cfg(feature = "host")]
 mod power;
@@ -1236,6 +1237,29 @@ fn waits(entry: &SessionEntry) -> Option<crate::terminal::Waiting> {
         .and_then(|status| status.state.waiting(closing))
 }
 
+/// Whether `entry` continues the session `id` after a restart. This device knows the sessions that
+/// it restored itself. For another computer's session, the owner and the computer must be those of
+/// the session before, so nobody else's session takes its place.
+fn continues(entry: &SessionEntry, id: &str, owner: Option<&str>, host: Option<&str>) -> bool {
+    entry.restored_from.as_deref() == Some(id)
+        && (entry.kind == SessionKind::Local
+            || entry.owner_user_id.as_deref() == owner && entry.host_device_id.as_deref() == host)
+}
+
+/// A computer keeps what a person did with its sessions also while nobody is signed in.
+fn account(user: Option<&str>) -> &str {
+    user.unwrap_or_default()
+}
+
+/// Keeps the newest of the items of one session, so one that moved to a session with a newer item
+/// of its own gives way to that one.
+fn keep_newest<T>(items: &mut Vec<T>, id: impl Fn(&T) -> &str) {
+    let mut newest = BTreeSet::new();
+    items.reverse();
+    items.retain(|item| newest.insert(id(item).to_owned()));
+    items.reverse();
+}
+
 fn show_program(entry: &mut SessionEntry) {
     entry.working = works(entry);
     entry.waiting = waits(entry);
@@ -1336,6 +1360,7 @@ struct Runtime {
     project_latest: HashMap<String, u64>,
     project_seen: project_seen::ProjectSeen,
     faces: faces::Faces,
+    order: order::Order,
     wakes: wake::Wakes,
     reconnect: HashMap<Uuid, Reconnect>,
     typing: HashMap<Uuid, usize>,
@@ -1400,6 +1425,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let network_events = network.events();
     let project_seen = project_seen::ProjectSeen::load(&config.data_root);
     let faces = faces::Faces::load(&config.data_root);
+    let order = order::Order::load(&config.data_root);
     let wakes = wake::Wakes::load(&config.data_root);
     let scope = Scope {
         user: None,
@@ -1525,6 +1551,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         project_latest: HashMap::new(),
         project_seen,
         faces,
+        order,
         wakes,
         reconnect: HashMap::new(),
         typing: HashMap::new(),
@@ -1737,6 +1764,7 @@ impl Runtime {
         #[cfg(feature = "host")]
         entries.extend(self.local.values().map(|local| local.entry.clone()));
         entries.sort_by(|left, right| left.id.cmp(&right.id));
+        self.order.sort(self.scope.user.as_deref(), &mut entries);
         for entry in &mut entries {
             entry.attention = self.attention.signed(&entry.id);
             entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
@@ -1783,6 +1811,9 @@ impl Runtime {
         self.attention
             .retain(&entries.iter().map(|entry| entry.id.clone()).collect());
         self.faces.follow(self.scope.user.as_deref(), &entries);
+        if self.order.follow(self.scope.user.as_deref(), &entries) {
+            self.order.sort(self.scope.user.as_deref(), &mut entries);
+        }
         for entry in &mut entries {
             entry.attention = self.attention.signed(&entry.id);
             entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
@@ -2369,6 +2400,7 @@ impl Runtime {
         self.power.saved().await;
         self.project_seen.saved().await;
         self.faces.saved().await;
+        self.order.saved().await;
         self.wakes.saved().await;
         self.network.shutdown().await;
     }

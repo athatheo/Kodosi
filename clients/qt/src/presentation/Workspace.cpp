@@ -280,6 +280,7 @@ void Workspace::abandonPending(const QString& message)
         apply(lostAnswer(QStringLiteral("repositories.list"), {}, message), epoch);
     for (const auto& [id, pending] : QHash(m_dosi.m_pending).asKeyValueRange())
         apply(lostAnswer(pending.operation, id, message), epoch);
+    m_sessions.forgetArrangement();
     notifyBusy();
 }
 
@@ -592,6 +593,9 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
         }
         return;
     }
+    if ((type == QStringLiteral("session.result") || type == QStringLiteral("session.error"))
+        && event.value(QStringLiteral("operation")).toString() == QStringLiteral("session.arrange"))
+        m_sessions.answered(event.value(QStringLiteral("requestId")).toString(), type == QStringLiteral("session.error"));
     if (type == QStringLiteral("session.result") || type == QStringLiteral("project.result")) {
         receiveResult(type, event);
         return;

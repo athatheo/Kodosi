@@ -11,6 +11,28 @@
 
 namespace kodosi {
 namespace {
+// Puts the sessions with these ids in this order in the places that they take, so the others stay
+// where they are.
+QVector<SessionCatalogModel::Session> arranged(QVector<SessionCatalogModel::Session> sessions, const QStringList& ids)
+{
+    const QSet<QString> wanted(ids.cbegin(), ids.cend());
+    QHash<QString, SessionCatalogModel::Session> moved;
+    for (const auto& session : std::as_const(sessions)) {
+        if (wanted.contains(session.id))
+            moved.insert(session.id, session);
+    }
+    QVector<SessionCatalogModel::Session> order;
+    for (const auto& id : ids) {
+        if (moved.contains(id))
+            order.append(moved.take(id));
+    }
+    auto next = order.cbegin();
+    for (auto& session : sessions) {
+        if (wanted.contains(session.id))
+            session = *next++;
+    }
+    return sessions;
+}
 // A Windows host writes `C:\…` or `\\server\share\…`, and Qt writes the same folder with `/`.
 QString withSlashes(QString path)
 {
@@ -695,6 +717,8 @@ void SessionCatalogModel::apply(const QJsonObject& event)
         ids.insert(s->id);
         result.append(*s);
     }
+    if (!m_arrangement.isEmpty())
+        result = arranged(std::move(result), m_arrangement);
     QStringList attention;
     QStringList hidden;
     for (const auto& next : result) {
@@ -727,6 +751,39 @@ void SessionCatalogModel::apply(const QJsonObject& event)
     if (!hidden.isEmpty())
         emit sessionsHidden(hidden);
 }
+void SessionCatalogModel::arrange(const QStringList& ids, const QString& request)
+{
+    m_arrangedFrom.clear();
+    for (const auto& session : std::as_const(m_sessions)) {
+        if (ids.contains(session.id))
+            m_arrangedFrom.append(session.id);
+    }
+    m_arrangement = ids;
+    m_arrangementRequest = request;
+    reorder(ids);
+}
+void SessionCatalogModel::answered(const QString& request, bool refused)
+{
+    if (request.isEmpty() || request != m_arrangementRequest)
+        return;
+    if (refused)
+        reorder(m_arrangedFrom);
+    forgetArrangement();
+}
+void SessionCatalogModel::forgetArrangement()
+{
+    m_arrangement.clear();
+    m_arrangedFrom.clear();
+    m_arrangementRequest.clear();
+}
+void SessionCatalogModel::reorder(const QStringList& ids)
+{
+    if (m_state != Loaded)
+        return;
+    beginResetModel();
+    m_sessions = arranged(std::move(m_sessions), ids);
+    endResetModel();
+}
 bool SessionCatalogModel::samePresentation(const QVector<Session>& before, const QVector<Session>& after) const
 {
     return std::ranges::equal(before, after, [this](const Session& left, const Session& right) {
@@ -739,6 +796,7 @@ void SessionCatalogModel::resetRuntimeAuthority()
 {
     beginResetModel();
     m_sessions.clear();
+    forgetArrangement();
     m_attention.clear();
     endResetModel();
     emit attentionChanged();

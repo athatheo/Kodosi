@@ -303,6 +303,13 @@ impl Runtime {
                 self.publish_catalog();
                 self.result(command);
             }
+            Command::ArrangeSessions { session_ids, .. } => {
+                let entries = self.entries();
+                self.order
+                    .arrange(self.scope.user.as_deref(), session_ids, &entries);
+                self.publish_catalog();
+                self.result(command);
+            }
             Command::CloseSession { .. } | Command::InterruptSession { .. } => {
                 self.end_session(command)?;
             }
