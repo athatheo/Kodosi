@@ -4549,14 +4549,6 @@
         <translation>새 프로젝트</translation>
     </message>
     <message>
-        <source>Approve this device to work together</source>
-        <translation>함께 작업하려면 이 기기를 승인하세요</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>함께 작업하려면 로그인하세요</translation>
-    </message>
-    <message>
         <source>%1 invited you</source>
         <translation>%1 님이 초대했어요</translation>
     </message>

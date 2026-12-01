@@ -134,8 +134,7 @@ struct SidebarView: View {
     }
 
     private var projects: some View {
-        let hint = !deps.account.isReady && !deps.account.signingIn
-        let foldable = hint || !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
+        let foldable = !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
         let collapsed = foldable && deps.workbench.projectsCollapsed
         let unread = collapsed && (!deps.projects.invitations.isEmpty || deps.projects.entries.contains(where: \.unread))
         let waitingSign: StatusSign.Form? = collapsed && !unread
@@ -171,21 +170,6 @@ struct SidebarView: View {
                 }
             }
             if !collapsed {
-                if hint {
-                    Button { deps.beginSignIn() } label: {
-                        HStack(spacing: 9) {
-                            Image(icon: .invitations).font(scaled: 12, weight: .semibold).frame(width: 22)
-                            Text(deps.account.userId == nil
-                                ? String(localized: "Sign in to work together") : String(localized: "Trust this Mac to work together"))
-                                .appTextStyle(.footnote)
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(theme.colors.inkMuted)
-                        .padding(.horizontal, 8).frame(height: 32).hoverRow()
-                    }
-                    .buttonStyle(.plain).accessibilityIdentifier("sidebar.signIn.hint")
-                    .transition(AnyTransition.rise)
-                }
                 ForEach(deps.projects.invitations) { invitation in
                     SidebarInvitationRow(invitation: invitation).transition(AnyTransition.rise)
                 }

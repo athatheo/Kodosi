@@ -4579,14 +4579,6 @@
         <translation>Nuovo progetto</translation>
     </message>
     <message>
-        <source>Approve this device to work together</source>
-        <translation>Approva questo dispositivo per lavorare insieme</translation>
-    </message>
-    <message>
-        <source>Sign in to work together</source>
-        <translation>Accedi per lavorare insieme</translation>
-    </message>
-    <message>
         <source>%1 invited you</source>
         <translation>%1 ti ha invitato</translation>
     </message>

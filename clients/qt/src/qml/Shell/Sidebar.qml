@@ -38,7 +38,7 @@ Item {
     readonly property var projects: Models.Projects.projects
     readonly property var invitations: Models.Projects.invitations
     readonly property bool accountReady: Models.Account.signedIn && Models.Devices.localDeviceEnrolled
-    readonly property bool projectsFoldable: !accountReady || projects.length > 0 || invitations.length > 0
+    readonly property bool projectsFoldable: projects.length > 0 || invitations.length > 0
     readonly property bool projectsFolded: projectsFoldable && Models.DesktopState.projectsCollapsed
     readonly property bool projectsUnread: projectsFolded && (invitations.length > 0 || Models.Projects.unreadProjects.length > 0)
     readonly property var projectsWaitingSession: projectsFolded && !projectsUnread
@@ -802,40 +802,6 @@ Item {
                             tucked: true
                         }
                     }
-                }
-                AbstractButton {
-                    id: signInHint
-                    width: parent.width
-                    height: Math.max(32, hint.implicitHeight + 12)
-                    visible: !root.projectsFolded && !root.accountReady
-                    hoverEnabled: true
-                    objectName: "sidebar.signIn.hint"
-                    Accessible.id: objectName
-                    Accessible.name: hint.text
-                    contentItem: RowLayout {
-                        spacing: 9
-                        Item {
-                            Layout.leftMargin: 8
-                            Layout.preferredWidth: 22
-                            Layout.preferredHeight: 22
-                            KIcon { anchors.centerIn: parent; width: KodosiTheme.scaled(15); height: KodosiTheme.scaled(15); name: "friends" }
-                        }
-                        PlainLabel {
-                            id: hint
-                            Layout.fillWidth: true
-                            text: Models.Account.signedIn ? qsTr("Approve this device to work together") : qsTr("Sign in to work together")
-                            color: KodosiTheme.inkMuted
-                            font.pixelSize: KodosiTheme.fontFootnote
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
-                        }
-                    }
-                    background: Rectangle {
-                        radius: KodosiTheme.radiusMd
-                        color: KodosiTheme.alpha(KodosiTheme.ink, signInHint.hovered ? 0.06 : 0)
-                    }
-                    onClicked: root.signIn()
                 }
                 Repeater {
                     model: root.projectsFolded ? 0 : root.invitations.length
