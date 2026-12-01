@@ -60,6 +60,31 @@ public struct ProseRun: Equatable, Sendable {
     public let link: String?
     /// The file that the words name, from the root or from the person's home (`~/`).
     public let file: String?
+    /// The place of the name that the words mention with `@` in the names that the person can
+    /// mention.
+    public let mention: Int?
+
+    /// The runs of a person's words, as people write to each other: Markdown within lines only,
+    /// with each space and line as written. `names` are the names that the person can mention with
+    /// `@`.
+    public static func runs(of text: String, names: [String] = []) -> [ProseRun] {
+        let words = Array(text.utf8)
+        let names = (try? JSONEncoder().encode(names)).map(Array.init) ?? []
+        var runs = [UInt8](repeating: 0, count: max(4096, words.count * 4))
+        func read() -> Int {
+            Int(kodosi_prose_inline(words, UInt(words.count), names, UInt(names.count), &runs, UInt(runs.count)))
+        }
+        var length = read()
+        if length > runs.count {
+            runs = [UInt8](repeating: 0, count: length)
+            length = read()
+        }
+        let decoded = (0 ... runs.count).contains(length)
+            ? try? JSONDecoder().decode([ProseRun].self, from: Data(runs.prefix(length))) : nil
+        return decoded ?? [ProseRun(
+            text: text, strong: false, emphasis: false, code: false, struck: false, link: nil, file: nil, mention: nil,
+        )]
+    }
 }
 
 public struct ProseTable: Equatable, Sendable {
@@ -115,7 +140,7 @@ extension ProseBlock: Decodable {
 
 extension ProseRun: Decodable {
     private enum Key: String, CodingKey {
-        case text, strong, emphasis, code, struck, link, file
+        case text, strong, emphasis, code, struck, link, file, mention
     }
 
     public init(from decoder: any Decoder) throws {
@@ -127,5 +152,6 @@ extension ProseRun: Decodable {
         struck = try values.decodeIfPresent(Bool.self, forKey: .struck) ?? false
         link = try values.decodeIfPresent(String.self, forKey: .link)
         file = try values.decodeIfPresent(String.self, forKey: .file)
+        mention = try values.decodeIfPresent(Int.self, forKey: .mention)
     }
 }

@@ -41,9 +41,11 @@ const LOADING = {
   cMapUrl: new URL("cmaps/", DATA).href,
   standardFontDataUrl: new URL("standard_fonts/", DATA).href,
   wasmUrl: new URL("wasm/", DATA).href,
-  // The apps' content security policy for the views forbids compiling WebAssembly, so pdf.js
-  // decodes JBIG2, CCITT and JPEG 2000 images with its JavaScript decoders.
-  useWasm: false,
+  iccUrl: new URL("iccs/", DATA).href,
+  enableHWA: true,
+  // The apps serve the views from their own schemes, from which pdf.js lets its worker fetch only
+  // when told to; otherwise it fetches through the page and leaves ICC colours unconverted.
+  useWorkerFetch: true,
 };
 
 interface Page {
@@ -177,6 +179,9 @@ class PdfEditor implements Editor, Pictures {
   private page: string | null = null;
   private here: Place = {};
   private opened: Promise<void> = Promise.resolve();
+  // Opening the file again after a change of its pages keeps this worker, so pdf.js neither loads
+  // its script nor fetches its WebAssembly again.
+  private readonly worker = new pdfjs.PDFWorker();
 
   constructor(root: HTMLElement, client: Client) {
     this.client = client;
@@ -319,7 +324,7 @@ class PdfEditor implements Editor, Pictures {
     if (!snapshot) return;
     const bytes = await this.client.asset(snapshot.asset);
     await this.loading?.destroy();
-    this.loading = pdfjs.getDocument({ ...LOADING, data: bytes.slice() });
+    this.loading = pdfjs.getDocument({ ...LOADING, worker: this.worker, data: bytes.slice() });
     this.document = await this.loading.promise;
     this.buildPages(snapshot);
   }

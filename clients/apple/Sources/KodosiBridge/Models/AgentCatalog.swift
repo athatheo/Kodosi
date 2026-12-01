@@ -331,7 +331,7 @@ public struct LaunchPlan {
     }
 
     public var contexts: [ModelContext] {
-        model?.contexts ?? []
+        models?.contexts(for: modelId) ?? []
     }
 
     public var contextId: String? {

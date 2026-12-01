@@ -24,8 +24,7 @@ only resizes a terminal while that terminal has focus.
 
 ### Screen and chat views
 Sessions with chat-capable agents can toggle between the terminal screen (with the accessory key
-row) and the chat view. Each session opens in its terminal, or in its chat when you chose that for
-its agent, and you can switch views at any time. In the chat, a long press on a message, a finished
+row) and the chat view at any time. In the chat, a long press on a message, a finished
 answer, or a message that waits for the agent copies it whole, as written, opens it to select part
 of it, or reads it aloud in the voice of its language. The answer that ends a turn also has the keys
 that copy it and read it aloud right under it. Typing `@` lists your other running agents to

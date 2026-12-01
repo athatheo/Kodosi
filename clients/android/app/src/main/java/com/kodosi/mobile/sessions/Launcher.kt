@@ -51,6 +51,8 @@ fun List<AgentModel>.levels(model: String?, efforts: List<String>): List<String>
     return efforts.filter(chosen.efforts::contains)
 }
 
+fun List<AgentModel>.contexts(model: String?): List<ModelContext> = firstOrNull { it.id == model }?.contexts.orEmpty()
+
 @Serializable
 data class AgentPick(
     val agent: String,
@@ -119,7 +121,7 @@ data class LauncherState(
 
     val levels: List<String> get() = models.levels(pick?.model, efforts)
 
-    val contexts: List<ModelContext> get() = models.firstOrNull { it.id == pick?.model }?.contexts.orEmpty()
+    val contexts: List<ModelContext> get() = models.contexts(pick?.model)
 
     val contextId: String? get() = pick?.context?.takeIf { id -> contexts.any { it.id == id } }
 

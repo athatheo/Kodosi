@@ -1,6 +1,7 @@
 #include "SessionFixture.hpp"
 #include "presentation/DesktopSettings.hpp"
 #include "presentation/DesktopStateModel.hpp"
+#include "presentation/Link.hpp"
 #include "presentation/Workspace.hpp"
 #include "runtime/RuntimeBridge.hpp"
 #include <QJsonArray>
@@ -146,16 +147,16 @@ private slots:
     {
         Fixture f;
         auto entry = test::session(1);
-        entry.insert(QStringLiteral("program"), QStringLiteral("claude"));
+        entry.insert(QStringLiteral("program"), QStringLiteral("copilot"));
         entry.insert(QStringLiteral("programSettings"),
-            QJsonObject { { QStringLiteral("model"), QStringLiteral("opus") }, { QStringLiteral("context"), QStringLiteral("1m") } });
+            QJsonObject { { QStringLiteral("model"), QStringLiteral("gpt-6.1-sol") }, { QStringLiteral("context"), QStringLiteral("long_context") } });
         entry.insert(QStringLiteral("programPending"), QJsonObject { { QStringLiteral("context"), QStringLiteral("default") } });
         entry.insert(QStringLiteral("programLive"),
             QJsonObject { { QStringLiteral("model"), true }, { QStringLiteral("effort"), true }, { QStringLiteral("context"), true },
-                { QStringLiteral("fast"), true }, { QStringLiteral("permissions"), QJsonArray {} }, { QStringLiteral("keeps"), true } });
+                { QStringLiteral("fast"), false }, { QStringLiteral("permissions"), QJsonArray {} }, { QStringLiteral("keeps"), false } });
         f.sessions.apply(test::snapshot({ entry }));
         const auto shown = f.sessions.presentationForSession(test::id(1));
-        QCOMPARE(shown.value(QStringLiteral("programSettings")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("1m"));
+        QCOMPARE(shown.value(QStringLiteral("programSettings")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("long_context"));
         QCOMPARE(shown.value(QStringLiteral("programPending")).toMap().value(QStringLiteral("context")).toString(), QStringLiteral("default"));
         QVERIFY(shown.value(QStringLiteral("programLive")).toMap().value(QStringLiteral("context")).toBool());
     }
@@ -773,6 +774,29 @@ private slots:
         grid.workspace.apply(test::snapshot({ test::session(3), test::session(4) }), 1);
         QCOMPARE(grid.desktop.stageLayoutMode(), kodosi::DesktopStateModel::Grid);
         QCOMPARE(grid.desktop.selectedSessionId(), test::id(4));
+    }
+    void aPathInTheAnswerOfAnotherComputersDosiIsOnThatComputer()
+    {
+        Fixture f;
+        const auto answered = [&f](const QString& id, const QString& computer) {
+            QJsonObject item { { QStringLiteral("id"), id }, { QStringLiteral("turn"), QStringLiteral("t1") },
+                { QStringLiteral("at"), 1000 },
+                { QStringLiteral("body"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("text") },
+                                              { QStringLiteral("text"), QStringLiteral("See /home/ana/plan.md") },
+                                              { QStringLiteral("live"), false } } } };
+            if (!computer.isEmpty())
+                item.insert(QStringLiteral("computer"), computer);
+            f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("dosi.item") }, { QStringLiteral("item"), item } }, 0);
+        };
+        answered(QStringLiteral("elsewhere"), QStringLiteral("studio"));
+        answered(QStringLiteral("here"), {});
+        QHash<QString, QString> computers;
+        for (const auto& row : f.workspace.dosi().rows())
+            computers.insert(row.toMap().value(QStringLiteral("id")).toString(), row.toMap().value(QStringLiteral("computer")).toString());
+        QCOMPARE(computers.value(QStringLiteral("here")), QString());
+        const auto decision = kodosi::decideLink(QStringLiteral("/home/ana/plan.md"), computers.value(QStringLiteral("elsewhere")));
+        QCOMPARE(decision.action, kodosi::LinkDecision::Action::Refuse);
+        QCOMPARE(decision.reason, QStringLiteral("The file is on studio."));
     }
 };
 QTEST_MAIN(WorkspaceTest)

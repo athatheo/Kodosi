@@ -44,7 +44,7 @@ internal class AgentModels(
 ) {
     fun levels(model: String?): List<String> = models.orEmpty().levels(model, efforts)
 
-    fun contexts(model: String?): List<ModelContext> = models?.firstOrNull { it.id == model }?.contexts.orEmpty()
+    fun contexts(model: String?): List<ModelContext> = models.orEmpty().contexts(model)
 }
 
 @Composable

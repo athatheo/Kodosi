@@ -50,12 +50,12 @@ Shortcuts match Ghostty defaults and can be customized in **Settings › Shortcu
   (after the model picker). **Auto** lets the agent's own safety check approve what's safe and ask
   you about the rest.
 - Under **More**, you can also set the output verbosity for Claude Code, Codex, Copilot CLI, and
-  Antigravity CLI (they default to **Quiet**). Because Copilot CLI only reads verbosity from its
-  saved settings, Kodosi temporarily updates Copilot's config while Copilot CLI runs in Quiet mode
-  and restores it afterward.
+  Antigravity CLI in its terminal (they default to **Quiet**). Because Copilot CLI only reads
+  verbosity from its saved settings, Kodosi temporarily updates Copilot's config while Copilot CLI
+  runs in Quiet mode and restores it afterward.
 - Claude Code and Codex support a fast mode (faster responses at higher cost), toggled alongside
   the model and effort pickers. Fast mode applies only to that launch and resets to off next time.
-- For Copilot CLI models that offer a longer context window, pick it under the effort picker. A
+- For Copilot CLI models that offer a longer context window, pick it when you start a session. A
   longer window often costs more; **Auto** keeps Copilot's own choice.
 
 ### Accounts and live switching
@@ -182,6 +182,10 @@ activity, and any pending questions with clickable buttons. You can reply or sto
 from chat; if you type custom text while it's asking a question, it tells the agent what to do
 instead. Everything you do in chat happens in the underlying terminal as well.
 
+On a Mac or a Linux computer, Antigravity CLI can open in its chat instead of its own app in the
+terminal. In the chat, it works in a conversation of its own that shows only there, and it signs in
+with its own steps in the terminal.
+
 The first time you start one of these agents, Kodosi asks whether it opens in its terminal or in
 its chat. Leave **Make this my default for every agent** ticked to keep your answer. You can change
 it later under **Opens in** when you start a session, or in **Settings › Agents** on a computer.
@@ -195,10 +199,6 @@ touch and hold any message, also one that still waits for the agent, to copy it.
 The chat shows the pictures themselves: yours, those pasted into the agent's terminal, those that a
 tool gave the agent, inside that step, and those that the agent draws, on their own. Click or tap a
 picture to see it large; the arrow keys or a swipe move through the chat's pictures.
-
-On a Mac or a Linux computer, Antigravity CLI can open in its chat instead of its own app in the
-terminal; you choose which when you start it. In the chat, it works in a conversation of its own
-that shows only there, and it signs in with its own steps in the terminal.
 
 In chat, type `@` to mention another of your running agents so the two can talk: Kodosi tells the
 chat's agent who that agent is and how to message it. To hand an agent's work to the chat's agent,

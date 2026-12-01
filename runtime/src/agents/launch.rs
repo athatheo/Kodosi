@@ -313,7 +313,7 @@ impl Launcher {
             None
         };
         let (line, pick) = plan(info, models.as_ref(), &saved, start, name, &self.shell)?;
-        let in_chat = start.chat.unwrap_or(saved.chat);
+        let in_chat = pick.chat;
         let account = info
             .accounts
             .iter()
@@ -664,7 +664,7 @@ pub(super) fn plan(
             .and_then(|id| contexts(model).find(|context| context.id == id)),
     };
     let chose = modes(info.agent, saved, start)?;
-    let in_chat = info.agent.runs_in_chat() && start.chat.unwrap_or(saved.chat);
+    let in_chat = start.chat.unwrap_or(saved.chat);
     let chosen = [
         model.map(|model| model.argument.clone()),
         effort.map(|effort| effort.argument.clone()),
@@ -681,7 +681,14 @@ pub(super) fn plan(
     .flatten()
     .collect::<Vec<_>>();
     Ok((
-        start_line(info.agent, &account.command, chosen, &chose, in_chat, shell),
+        start_line(
+            info.agent,
+            &account.command,
+            chosen,
+            &chose,
+            in_chat && info.agent.runs_in_chat(),
+            shell,
+        ),
         AgentPick {
             agent: info.agent,
             account: Some(account.name.clone()),
@@ -692,8 +699,7 @@ pub(super) fn plan(
             output: Some(chose.output),
             // Fast mode costs more, so each start chooses it again.
             fast: false,
-            // A start in the chat leaves the agent's view as the person chose it.
-            chat: saved.chat,
+            chat: in_chat,
         },
     ))
 }

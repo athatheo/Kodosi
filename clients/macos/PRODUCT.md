@@ -32,21 +32,18 @@ them.
 
 The launcher represents the session about to open: choose the host computer, folder, agent
 (along with its account and options), and an optional first prompt. Each agent remembers its last
-options for the next launch, and you can edit those defaults in Settings. The first start of an
-agent that has a chat asks in the launcher whether it opens in its terminal or in its chat, with a
-box, ticked at first, that keeps the answer for every agent. Quick Terminal, Same Agent, and a
-folder's `+` button bypass the launcher to open a session immediately.
+options for the next launch, and you can edit those defaults in Settings. Quick Terminal, Same
+Agent, and a folder's `+` button bypass the launcher to open a session immediately.
 
 Each session's header holds its controls: adjust the running agent, share the session, toggle its
 canvas, and rename it. A session on its own branch shows how many lines the branch changed, and
 clicking the count shows the diff on the canvas. When a restart stopped its agent in the middle of a
 task, the header offers to continue it.
 
-A session supports both a terminal screen view and a chat view. It opens in its terminal, or in
-its chat once the agent's chat connects when you chose the chat for that agent, the header switches
-between them, the terminal screen stays live while chat is
-shown, and you can switch the agent's model from either view. The answer that ends a turn has a
-key under it that copies it whole, as written, and pointing at a message of yours shows that key
+A session supports both a terminal screen view and a chat view. The header switches between them,
+the terminal screen stays live while chat is shown, and you can switch the agent's model from
+either view. The answer that ends a turn has a key under it that copies it whole, as written, and
+pointing at a message of yours shows that key
 beside it. Typing `@` lists your other running agents to mention, and dropping a session from the sidebar or its
 header onto a chat asks whether to mention its agent or hand its work over. Pasting a picture into
 the message field, or dropping one on the chat, adds it to your next message.

@@ -133,10 +133,9 @@ impl Agent {
     /// Claude Code names its model by its full ID, as `claude-opus-5-5` for `opus`.
     #[cfg(feature = "host")]
     pub(crate) fn running(self, model: &str, context: Option<&str>) -> Option<AgentSettings> {
-        let (model, context) = match self {
-            Self::Claude => (models::claude_alias(model)?, None),
-            Self::Copilot => (model, context),
-            Self::Codex => (model, None),
+        let model = match self {
+            Self::Claude => models::claude_alias(model)?,
+            Self::Copilot | Self::Codex => model,
             Self::Cursor | Self::Opencode | Self::Antigravity => return None,
         };
         Some(AgentSettings {
@@ -155,8 +154,8 @@ impl Agent {
         }
     }
 
-    /// The name of the agent's conversation for a session named `name`. Copilot CLI takes a name of
-    /// at most 100 characters, and refuses one with a double quote.
+    /// The name of the agent's conversation for a session named `name`, within the 100 characters
+    /// that Copilot CLI takes. Copilot CLI also refuses a name with a double quote.
     #[cfg(feature = "host")]
     pub(crate) fn conversation_name(self, name: &str) -> Option<&str> {
         let name = name.trim();

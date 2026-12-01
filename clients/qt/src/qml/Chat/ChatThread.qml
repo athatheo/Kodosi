@@ -224,9 +224,8 @@ Item {
                 PersonBubble {
                     id: mine
 
-                    html: Mentions.html(mine.parts, "", root.look, true)
                     text: entry.line.text || ""
-                    parts: Mentions.segments(mine.text, Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
+                    parts: Mentions.said(mine.text, Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
                     handoff: entry.line.handoff || null
                     pictures: entry.line.pictures || []
                     chat: root.chat
@@ -254,7 +253,7 @@ Item {
                     id: other
 
                     readonly property string text: entry.line.text || ""
-                    readonly property var parts: Mentions.segments(other.text,
+                    readonly property var parts: Mentions.said(other.text,
                         Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
                     // The words start under the pictures, which stand under the name.
                     readonly property real wordsTop: tiles.visible ? tiles.y + tiles.height + 6 : who.height + 4
@@ -263,7 +262,7 @@ Item {
 
                     implicitHeight: Math.max(28, other.wordsEnd)
                     Accessible.role: Accessible.StaticText
-                    Accessible.name: qsTr("%1: %2").arg(entry.line.byName || "", (handed.item as ChatHandOff)?.words ?? entry.line.text ?? "")
+                    Accessible.name: qsTr("%1: %2").arg(entry.line.byName || "", (handed.item as ChatHandOff)?.words ?? Mentions.plain(other.parts))
 
                     PersonAvatar {
                         name: entry.line.byName || ""
@@ -309,7 +308,7 @@ Item {
                         y: other.wordsTop
                         width: parent.width - 38
                         visible: !handed.active && other.text.length > 0
-                        text: Prose.styled(Mentions.html(other.parts, "", root.look, true), root.look)
+                        text: Prose.styled(Mentions.html(other.parts, "", root.look), root.look)
                         parts: other.parts
                         look: root.look
                         Accessible.ignored: true
