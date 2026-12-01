@@ -193,6 +193,24 @@ class SessionChatTest {
         assertNotEquals("an edited draft is another message", lost, failed())
     }
 
+    @Test
+    fun aDraftThatCameBackAfterTheSystemEndedTheAppKeepsTheIdOfItsMessage() = runTest {
+        watch()
+        send("""{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}""")
+        chat.draft = "continue"
+        assertTrue(chat.submit(chat.draft, this) {})
+        val lost = failed()
+        val kept = chat.attempt.value?.saved()
+
+        val restarted = store.chat("restarted")
+        watch(restarted)
+        send("""{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}""")
+        restarted.resume("continue", kept?.let { SessionChat.Attempt.of(it) })
+        assertTrue(restarted.submit(restarted.draft, this) {})
+
+        assertEquals(lost, failed())
+    }
+
     /** The id of the message that went last, which did not go out. */
     private fun TestScope.failed(): String {
         runCurrent()
@@ -218,8 +236,8 @@ class SessionChatTest {
         Base64.getDecoder().decode(sent.last("document.send").string("data")).decodeToString()
     ).jsonObject
 
-    private fun TestScope.watch() {
-        backgroundScope.launch { chat.watch() }
+    private fun TestScope.watch(watched: SessionChat = chat) {
+        backgroundScope.launch { watched.watch() }
         runCurrent()
         pipe = sent.last("document.open").string("pipe")
         sent.reply("document.open")

@@ -61,17 +61,35 @@ class SessionChat internal constructor(
 
     var draft = ""
         set(value) {
-            if (value != field) attempt = null
+            if (value != field) attempt.value = null
             field = value
         }
 
     /**
      * The message that the person sent last and that the chat did not take. It keeps its id while they send it again
-     * unchanged, so that a chat that took it already takes it once.
+     * unchanged, so that a chat that took it already takes it once, also after the system ended the app and [resume]
+     * brought the draft back.
      */
-    private var attempt: Attempt? = null
+    val attempt: StateFlow<Attempt?>
+        field = MutableStateFlow(null)
 
-    private class Attempt(val id: String, val words: String, val pictures: List<DraftPicture>)
+    /** A message: its id, its words, and the files of its pictures. */
+    data class Attempt(val id: String, val words: String, val pictures: List<String>) {
+        /** The message as the app keeps it while the system ends the app. */
+        fun saved(): List<String> = listOf(id, words) + pictures
+
+        companion object {
+            fun of(saved: List<String>): Attempt? =
+                if (saved.size < 2) null else Attempt(saved[0], saved[1], saved.drop(2))
+        }
+    }
+
+    /** Takes up the draft and the message that did not go, which the app kept while the system ended it. */
+    fun resume(draft: String, attempt: Attempt?) {
+        if (this.draft.isNotEmpty() || this.attempt.value != null) return
+        this.draft = draft
+        this.attempt.value = attempt
+    }
 
     /** The pictures that go with the next message. */
     val pictures: StateFlow<List<DraftPicture>>
@@ -169,16 +187,17 @@ class SessionChat internal constructor(
         val sent = pictures.value
         val pipe = link?.pipe
         if ((words.isEmpty() && sent.isEmpty()) || preparing.value > 0 || sending.value || pipe == null) return false
-        val message = attempt?.takeIf { it.words == words && it.pictures == sent }
-            ?: Attempt(UuidV7.generate(), words, sent)
-        attempt = message
+        val files = sent.map { it.file.absolutePath }
+        val message = attempt.value?.takeIf { it.words == words && it.pictures == files }
+            ?: Attempt(UuidV7.generate(), words, files)
+        attempt.value = message
         sending.value = true
         unsent.value = null
         scope.launch {
             val taken = try {
                 store.sendMessage(pipe, message.id, words, sent.map { it.file })
                 pictures.update { attached -> attached - sent.toSet() }
-                attempt = null
+                attempt.value = null
                 true
             } catch (failure: RuntimeFailure) {
                 unsent.value = failure.message
@@ -211,14 +230,14 @@ class SessionChat internal constructor(
             return false
         }
         pictures.update { it + picture }
-        attempt = null
+        attempt.value = null
         unsent.value = null
         return true
     }
 
     suspend fun detach(picture: DraftPicture) {
         pictures.update { attached -> attached.filterNot { it === picture } }
-        attempt = null
+        attempt.value = null
         picture.discard()
     }
 

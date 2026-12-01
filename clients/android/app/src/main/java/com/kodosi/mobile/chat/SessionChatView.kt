@@ -70,7 +70,12 @@ fun SessionChatView(
         onPauseOrDispose { watching.cancel() }
     }
     val draft = rememberSaveable(session.id, saver = TextFieldState.Saver) { TextFieldState(chat.draft) }
-    LaunchedEffect(draft) { snapshotFlow { draft.text.toString() }.collect { chat.draft = it } }
+    var unsentMessage by rememberSaveable(session.id) { mutableStateOf(chat.attempt.value?.saved()) }
+    LaunchedEffect(draft) {
+        chat.resume(draft.text.toString(), unsentMessage?.let { SessionChat.Attempt.of(it) })
+        launch { chat.attempt.collect { unsentMessage = it?.saved() } }
+        snapshotFlow { draft.text.toString() }.collect { chat.draft = it }
+    }
     var sent by rememberSaveable(session.id) { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
     val keyboard = LocalSoftwareKeyboardController.current
