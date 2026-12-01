@@ -975,14 +975,17 @@ fn targets(
     };
     let mut targets = Vec::new();
     let mut before: Option<char> = None;
+    let mut domain = None;
     let mut at = 0;
     while let Some(sign) = text[at..].chars().next() {
         let rest = &text[at..];
-        let web = || {
-            let (length, scheme) = (!code).then(|| address(rest, before)).flatten()?;
-            let address = writer.written(&rest[..length]);
-            Some((length, Target::Web(format!("{scheme}{address}"))))
-        };
+        let web = (!code)
+            .then(|| address(text, at, before, &mut domain))
+            .flatten()
+            .map(|(length, scheme)| {
+                let address = writer.written(&rest[..length]);
+                (length, Target::Web(format!("{scheme}{address}")))
+            });
         let starts = !before.is_some_and(|before| is_name(before) || "/:@".contains(before));
         let named = || {
             let (folder, _) = session?;
@@ -997,7 +1000,7 @@ fn targets(
                 .find(|(name, _)| starts && rest.strip_prefix(name).is_some_and(ends_name))?;
             Some((name.len(), Target::File((*path).to_owned())))
         };
-        let length = match web().or_else(named).or_else(shown) {
+        let length = match web.or_else(named).or_else(shown) {
             Some((length, target)) => {
                 targets.push((at..at + length, target.spent(room)));
                 length
@@ -1014,9 +1017,10 @@ fn targets(
 fn addresses(text: &str) -> Vec<Range<usize>> {
     let mut found = Vec::new();
     let mut before: Option<char> = None;
+    let mut domain = None;
     let mut at = 0;
     while let Some(sign) = text[at..].chars().next() {
-        let web = address(&text[at..], before).map(|(length, _)| length);
+        let web = address(text, at, before, &mut domain).map(|(length, _)| length);
         if let Some(length) = web {
             found.push(at..at + length);
         }
@@ -1027,33 +1031,48 @@ fn addresses(text: &str) -> Vec<Range<usize>> {
     found
 }
 
-/// The length of the web address that the words start with after the sign `before`, and the scheme
-/// that its target takes before it. An address starts with its scheme, or with `www.` and a domain
-/// as GFM's extended autolinks read them, which lead to `http://`; a name of another kind, such as
-/// that of a file, is no address.
-fn address(text: &str, before: Option<char>) -> Option<(usize, &'static str)> {
+/// The length of the web address that the words start with at `at`, after the sign `before`, and
+/// the scheme that its target takes before it. An address starts with its scheme, or with `www.`
+/// and a domain as GFM's extended autolinks read them, which lead to `http://`; a name of another
+/// kind, such as that of a file, is no address. `domain` keeps the domain that the last `www.` read,
+/// which each `www.` in it shares.
+fn address(
+    text: &str,
+    at: usize,
+    before: Option<char>,
+    domain: &mut Option<Domain>,
+) -> Option<(usize, &'static str)> {
+    let rest = &text[at..];
     let (start, scheme) = match ["https://", "http://"]
         .into_iter()
-        .find(|scheme| starts_as(text, scheme))
+        .find(|scheme| starts_as(rest, scheme))
     {
         Some(scheme) if !before.is_some_and(char::is_alphanumeric) => (scheme.len(), ""),
         Some(_) => return None,
         None => {
             let starts =
                 before.is_none_or(|before| before.is_whitespace() || "*_~(".contains(before));
-            if !starts || !text.strip_prefix("www.").is_some_and(domain) {
+            if !starts || !rest.starts_with("www.") {
+                return None;
+            }
+            let names = at + "www.".len();
+            let read = match *domain {
+                Some(read) if names < read.end => read,
+                _ => *domain.insert(Domain::read(text, names)),
+            };
+            if !read.holds(names) {
                 return None;
             }
             ("www.".len(), "http://")
         }
     };
-    let mut end = text
+    let mut end = rest
         .find(|sign: char| sign.is_whitespace() || "<>\"".contains(sign))
-        .unwrap_or(text.len());
+        .unwrap_or(rest.len());
     // The signs that end a sentence or close a bracket around the address are not a part of it.
     // Trimming never takes a `(`, so whether the address opens a bracket does not change.
-    let opens = text[..end].contains('(');
-    while let Some(last) = text[..end].chars().next_back() {
+    let opens = rest[..end].contains('(');
+    while let Some(last) = rest[..end].chars().next_back() {
         let closes = last == ')' && !opens;
         if ".,;:!?'*_]".contains(last) || closes {
             end -= last.len_utf8();
@@ -1064,14 +1083,54 @@ fn address(text: &str, before: Option<char>) -> Option<(usize, &'static str)> {
     (end > start).then_some((end, scheme))
 }
 
-/// Whether the words start with a domain as GFM reads one after `www.`: names of letters, digits,
-/// `-` and `_` between dots, with no `_` in the last two names.
-fn domain(text: &str) -> bool {
-    let end = text
-        .find(|sign: char| !(sign.is_alphanumeric() || "-_.".contains(sign)))
-        .unwrap_or(text.len());
-    let domain = text[..end].trim_end_matches('.');
-    !domain.is_empty() && !domain.rsplit('.').take(2).any(|name| name.contains('_'))
+/// The signs of a domain after a `www.`, as GFM reads them: names of letters, digits, `-` and `_`
+/// between dots, with no `_` in the last two names. Each later `www.` among the signs ends where
+/// they end and has the same last two names, so words that repeat `www.` read each sign once.
+#[derive(Clone, Copy)]
+struct Domain {
+    /// Where the signs end.
+    end: usize,
+    /// Where the domain ends, before the dots that end a sentence after it.
+    ends: usize,
+    /// The last dot of the domain, after which its last name starts.
+    dot: Option<usize>,
+    /// Whether the name after `dot` holds no `_`.
+    last_clean: bool,
+    /// Whether the name before `dot` holds no `_`.
+    before_clean: bool,
+}
+
+impl Domain {
+    /// Reads the signs of a domain in `text` from `start`.
+    fn read(text: &str, start: usize) -> Self {
+        let rest = &text[start..];
+        let end = start
+            + rest
+                .find(|sign: char| !(sign.is_alphanumeric() || "-_.".contains(sign)))
+                .unwrap_or(rest.len());
+        let names = text[start..end].trim_end_matches('.');
+        let dot = names.rfind('.');
+        let last = dot.map_or(names, |dot| &names[dot + 1..]);
+        let before = dot.map_or("", |dot| {
+            names[..dot].rsplit('.').next().unwrap_or_default()
+        });
+        Self {
+            end,
+            ends: start + names.len(),
+            dot: dot.map(|dot| start + dot),
+            last_clean: !last.contains('_'),
+            before_clean: !before.contains('_'),
+        }
+    }
+
+    /// Whether the signs from `start`, which follows the dot of a `www.` among them, are a domain.
+    /// Its last name is that of the signs, and so is the name before it, unless the dot of the
+    /// `www.` is their last dot.
+    fn holds(&self, start: usize) -> bool {
+        self.ends > start
+            && self.last_clean
+            && (self.dot.is_none_or(|dot| dot < start) || self.before_clean)
+    }
 }
 
 fn is_name(sign: char) -> bool {
@@ -1480,6 +1539,7 @@ mod tests {
                 "a".repeat(46_000)
             ),
             "a.md ".repeat(9_000),
+            "_www.".repeat(13_000),
         ];
         shapes.extend(wide_tables());
         for text in &shapes {
@@ -1792,6 +1852,7 @@ mod tests {
             format!("https://kodosi.com/{} ", "a".repeat(2_000)).repeat(40),
             "\u{f0000}@Build\u{a0}".repeat(10_000),
             "&#xF0000;&nbsp;".repeat(5_000),
+            "_www.".repeat(13_000),
         ];
         for text in &shapes {
             let started = std::time::Instant::now();
