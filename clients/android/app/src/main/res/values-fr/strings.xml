@@ -225,8 +225,6 @@
     <string name="keep_awake_agents">Pendant le travail des agents</string>
     <string name="keep_awake_always">Toujours</string>
     <string name="keep_awake_never">Jamais</string>
-    <string name="always_awake">Toujours éveillé</string>
-    <string name="can_sleep_while_agents_work">Peut se mettre en veille pendant le travail des agents</string>
     <string name="stay_awake_battery">Sur batterie, seulement pendant le travail des agents.</string>
     <string name="wake_from_sleep">Réveil depuis la veille</string>
     <string name="computer_asleep">En veille</string>
@@ -238,7 +236,7 @@
     <string name="check_wake">Vérifier</string>
     <string name="checking_wake">Vérification…</string>
     <string name="check_wake_title">Vérifier que %1$s se réveille ?</string>
-    <string name="check_wake_message">Kodosi le met en veille puis le réveille. S\'il ne se réveille pas, réveillez-le à la main.</string>
+    <string name="check_wake_message">Kodosi le met en veille, puis le réveille.</string>
     <string name="create_recovery_key">Créer une clé de récupération</string>
     <string name="recovery_message">Approuve un nouvel appareil quand vous n\'en avez pas d\'autre</string>
     <string name="keep_recovery_key">Conservez cette clé en lieu sûr. Elle n\'est affichée qu\'une seule fois.</string>

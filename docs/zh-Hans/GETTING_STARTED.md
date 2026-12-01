@@ -185,11 +185,7 @@ Dosi 头像旁的状态栏会提示它是在工作中、已回复还是在等待
 
 要唤醒一台睡眠中的电脑，请在 **我的电脑** 中它的位置（在手机上是它的页面）、它的某个会话上，或新建会话的电脑列表中点击 **唤醒**。唤醒信号必须从睡眠电脑所在的网络内部发出。如果你正在使用的设备在同一网络中，Kodosi 会从这台设备发送信号；否则会从该网络中你的另一台处于唤醒状态的电脑发送。iPhone 和 iPad 始终会请你的一台电脑代为发送。
 
-电脑只能通过网线唤醒，不能通过 Wi-Fi 唤醒，并且需要系统允许。如果某台电脑无法被唤醒，**我的电脑** 会显示需要更改的那一项设置：
-
-- 在 Mac 上，请在“系统设置”中打开 **唤醒以供网络访问**。
-- 在 Windows 上，请在“设备管理器”中允许网络适配器唤醒电脑。
-- 在 Linux 上，请为有线连接打开 Wake-on-LAN。
+电脑只能通过网线唤醒，不能通过 Wi-Fi 唤醒，并且需要打开 Wake-on-LAN。**我的电脑** 会显示 Kodosi 能否唤醒每台电脑。
 
 只有在允许 Kodosi 使用本地网络时，Mac 才会发送唤醒信号。请在“系统设置”的 **隐私与安全性** 中允许。
 
@@ -246,7 +242,7 @@ Dosi 头像旁的状态栏会提示它是在工作中、已回复还是在等待
 | `kodosi skill` | 输出供 Agent 在 Kodosi 中协作使用的 skill；`kodosi skill canvas` 输出画布相关的 skill。 |
 | `kodosi dosi skill` | 输出让其他 Agent 充当 Dosi 的 skill。 |
 | `kodosi devices sleep <computer>` | 让你的另一台电脑进入睡眠。在它被唤醒之前，它的会话将暂停。使用 `kodosi devices keep-awake` 加上 `agents`、`always` 或 `never`，可选择这台电脑何时保持唤醒。 |
-| `kodosi devices wake <computer>` | 唤醒你的一台睡眠中的电脑，并等待它上线。`kodosi devices test-wake <computer>` 会让一台电脑进入睡眠，再唤醒它，并保存结果。`kodosi devices list` 会显示 Kodosi 对每台电脑的预期。 |
+| `kodosi devices wake <computer>` | 唤醒你的一台睡眠中的电脑，并等待它上线。`kodosi devices check-wake <computer>` 会检查 Kodosi 能否唤醒一台电脑。`kodosi devices list` 会显示 Kodosi 能否唤醒每台电脑。 |
 | `kodosi host` | 独立运行主机进程，使会话在退出应用后继续运行。使用 `kodosi host stop` 可停止后台主机进程。 |
 
 当你正在某个终端里主动输入时，`message`、`input` 和 `keys` 会拒绝执行；当 Agent 正在等待人工回复时，`message` 也会拒绝执行。

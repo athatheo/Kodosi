@@ -66,9 +66,9 @@ as well as participate in projects while away from your desk.
 ### Sleep and wake
 A computer doesn't go to sleep by itself while an agent works on it, but an agent that waits for
 you doesn't keep it awake. From any of your devices you can set a computer to stay awake always,
-or never, put it to sleep and wake it again. Kodosi shows for each computer if it wakes, and names
-the one setting to change when it doesn't. Before it puts a computer to sleep, it says when nothing
-could wake it again.
+or never, put it to sleep and wake it again. Kodosi says for each computer whether it can wake it,
+in plain can or cannot words. It gives no setup steps for systems that it cannot see into: the one
+hint is to turn on Wake-on-LAN. Before it puts a computer to sleep, it says when it cannot wake it.
 
 ## Design decisions
 

@@ -447,33 +447,39 @@ fn window(limit: &Value) -> String {
 }
 
 fn devices(event: &Value, hosts: &Value, power: &Value) -> String {
-    let wake = |device: &Value| {
+    let computer = |device: &Value| {
         power["computers"]
             .as_array()
             .into_iter()
             .flatten()
             .find(|computer| computer["deviceId"] == device["deviceId"])
-            .map_or_else(String::new, |computer| {
-                let words = if computer["problem"].is_string() {
-                    "problem"
-                } else {
-                    "note"
-                };
-                text(computer, words)
-            })
+    };
+    let wake = |device: &Value| {
+        computer(device).map_or_else(String::new, |computer| {
+            let words = if computer["problem"].is_string() {
+                "problem"
+            } else {
+                "note"
+            };
+            text(computer, words)
+        })
     };
     let awake = |device: &Value| {
-        power["computers"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|computer| computer["deviceId"] == device["deviceId"])
-            .map_or_else(String::new, |computer| text(computer, "keepAwake"))
+        computer(device).map_or_else(String::new, |computer| text(computer, "keepAwake"))
     };
     let online = |device: &Value| {
         hosts["deviceIds"]
             .as_array()
             .is_some_and(|online| online.contains(&device["deviceId"]))
+    };
+    let away = |device: &Value| {
+        computer(device).map_or_else(String::new, |computer| {
+            if computer["canWake"] == true || computer["busy"] == "waking" {
+                "asleep".to_owned()
+            } else {
+                "offline".to_owned()
+            }
+        })
     };
     let mut lines = Vec::new();
     if event["localDeviceEnrolled"] == true {
@@ -505,7 +511,7 @@ fn devices(event: &Value, hosts: &Value, power: &Value) -> String {
                 } else if online(device) {
                     "online".to_owned()
                 } else {
-                    String::new()
+                    away(device)
                 },
                 short(device, "deviceId"),
                 awake(device),
@@ -514,7 +520,7 @@ fn devices(event: &Value, hosts: &Value, power: &Value) -> String {
         })
         .collect::<Vec<_>>();
     if !rows.is_empty() {
-        let mut all = vec![["DEVICE", "", "ID", "AWAKE", "WAKE"].map(str::to_owned)];
+        let mut all = vec![["DEVICE", "", "ID", "STAY AWAKE", "WAKE"].map(str::to_owned)];
         all.extend(rows);
         lines.push(table(&all));
     }

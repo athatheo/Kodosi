@@ -2298,58 +2298,6 @@
         }
       }
     },
-    "Always awake" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Immer wach"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Πάντα ξύπνιος"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Siempre despierto"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toujours éveillé"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sempre attivo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "常にスリープしない"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "항상 깨어 있음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "始终保持唤醒"
-          }
-        }
-      }
-    },
     "An agent asks for permission" : {
       "localizations" : {
         "de" : {
@@ -3698,58 +3646,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "屏蔽…"
-          }
-        }
-      }
-    },
-    "Can sleep while agents work" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kann in den Ruhezustand gehen, während Agenten arbeiten"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Μπορεί να μπει σε ύπνο όσο δουλεύουν οι agents"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Puede suspenderse mientras trabajan los agentes"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peut se mettre en veille pendant le travail des agents"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Può andare in sospensione mentre gli agenti lavorano"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "エージェントの作業中もスリープ可能"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "에이전트 작업 중에도 잠자기 가능"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agent 工作时也可睡眠"
           }
         }
       }
@@ -9058,54 +8954,54 @@
         }
       }
     },
-    "Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand." : {
+    "Kodosi puts it to sleep, then wakes it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi versetzt ihn in den Ruhezustand und weckt ihn wieder auf. Wenn er nicht aufwacht, wecke ihn von Hand."
+            "value" : "Kodosi versetzt ihn in den Ruhezustand und weckt ihn dann auf."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi τον θέτει σε ύπνο και τον ξυπνά ξανά. Αν δεν ξυπνήσει, ξυπνήστε τον με το χέρι."
+            "value" : "Το Kodosi τον βάζει σε ύπνο και μετά τον ξυπνά."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi lo suspende y lo reactiva de nuevo. Si no se reactiva, reactívalo a mano."
+            "value" : "Kodosi lo suspende y luego lo reactiva."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi le met en veille puis le réveille. S'il ne se réveille pas, réveillez-le à la main."
+            "value" : "Kodosi le met en veille, puis le réveille."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi lo sospende e lo riattiva di nuovo. Se non si riattiva, riattivalo a mano."
+            "value" : "Kodosi lo sospende, poi lo riattiva."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi がスリープさせてから、もう一度復帰させます。復帰しない場合は、手動で復帰させてください。"
+            "value" : "Kodosi はこのコンピュータをスリープさせてから、復帰させます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi가 잠자기로 전환한 뒤 다시 깨워요. 깨어나지 않으면 직접 깨워 주세요."
+            "value" : "Kodosi가 잠자기로 전환한 다음 깨워요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 会让它进入睡眠，然后再唤醒它。如果它没有被唤醒，请手动唤醒它。"
+            "value" : "Kodosi 会让它进入睡眠，然后唤醒它。"
           }
         }
       }

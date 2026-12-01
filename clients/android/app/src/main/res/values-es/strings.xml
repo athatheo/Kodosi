@@ -225,8 +225,6 @@
     <string name="keep_awake_agents">Mientras trabajan los agentes</string>
     <string name="keep_awake_always">Siempre</string>
     <string name="keep_awake_never">Nunca</string>
-    <string name="always_awake">Siempre despierto</string>
-    <string name="can_sleep_while_agents_work">Puede suspenderse mientras trabajan los agentes</string>
     <string name="stay_awake_battery">Con batería, solo mientras trabajan los agentes.</string>
     <string name="wake_from_sleep">Reactivación desde la suspensión</string>
     <string name="computer_asleep">Suspendido</string>
@@ -238,7 +236,7 @@
     <string name="check_wake">Comprobar</string>
     <string name="checking_wake">Comprobando…</string>
     <string name="check_wake_title">¿Comprobar que %1$s se reactiva?</string>
-    <string name="check_wake_message">Kodosi lo suspende y lo reactiva de nuevo. Si no se reactiva, reactívalo a mano.</string>
+    <string name="check_wake_message">Kodosi lo suspende y luego lo reactiva.</string>
     <string name="create_recovery_key">Crear una clave de recuperación</string>
     <string name="recovery_message">Aprueba un dispositivo nuevo cuando no tienes otro</string>
     <string name="keep_recovery_key">Guarda esta clave en un lugar seguro. Solo se muestra una vez.</string>

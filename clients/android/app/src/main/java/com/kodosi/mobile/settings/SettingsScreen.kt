@@ -49,6 +49,7 @@ import com.kodosi.mobile.R
 import com.kodosi.mobile.account.AppLock
 import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.account.DeviceCode
+import com.kodosi.mobile.machines.computerKind
 import com.kodosi.mobile.sessions.TerminalPreview
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -212,17 +213,11 @@ fun SettingsScreen(
                         }
                     }.forEach { device ->
                         val power = account.power[device.deviceId]
-                        val awake = when (power?.keepAwake) {
-                            "always" -> stringResource(R.string.always_awake)
-                            "never" -> stringResource(R.string.can_sleep_while_agents_work)
-                            else -> null
-                        }
-                        val state = listOfNotNull(awake, power?.problem ?: power?.note).joinToString(" · ")
                         if (power != null && device.deviceId != account.selfDeviceId) {
                             ListButton({ computer(device.deviceId) }) {
                                 ListLine(
                                     device.label,
-                                    subtitle = state.ifEmpty { null },
+                                    subtitle = computerKind(power, device.deviceId in account.onlineHosts),
                                     leading = { IconTile(AppSymbol.COMPUTER, TileTint.graphite) }
                                 ) {
                                     if (power.busy != null) {
@@ -243,7 +238,7 @@ fun SettingsScreen(
                                 subtitle = when {
                                     device.deviceId == account.selfDeviceId -> stringResource(R.string.this_device)
                                     device.recoveryKey -> stringResource(R.string.recovery_message)
-                                    else -> state.ifEmpty { null }
+                                    else -> null
                                 },
                                 leading = {
                                     IconTile(

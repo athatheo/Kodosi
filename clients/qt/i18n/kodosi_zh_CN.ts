@@ -2945,8 +2945,8 @@
         <translation>检查</translation>
     </message>
     <message>
-        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi 会让它进入睡眠，然后再唤醒它。如果它没有被唤醒，请手动唤醒它。</translation>
+        <source>Kodosi puts it to sleep, then wakes it.</source>
+        <translation>Kodosi 会让它进入睡眠，然后唤醒它。</translation>
     </message>
     <message>
         <source>Stay awake</source>

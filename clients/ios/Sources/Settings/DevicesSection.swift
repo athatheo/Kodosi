@@ -88,13 +88,8 @@ struct DeviceRow: View {
         if isThisDevice {
             return ThisDevice.title
         }
-        let awake: String? = switch power?.keepAwake {
-        case .always?: String(localized: "Always awake")
-        case .never?: String(localized: "Can sleep while agents work")
-        case .agents?, nil: nil
-        }
-        let parts = [awake, power?.problem ?? power?.note].compactMap(\.self)
-        return parts.isEmpty ? String(localized: "Added \(addedAt, format: .dateTime.day().month().year())") : parts.joined(separator: " · ")
+        return power?.kind(online: account.onlineHosts.contains(device.deviceId))
+            ?? String(localized: "Added \(addedAt, format: .dateTime.day().month().year())")
     }
 
     var body: some View {

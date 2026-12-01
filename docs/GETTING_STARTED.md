@@ -345,12 +345,8 @@ inside the network of the sleeping computer. Kodosi sends it from the device tha
 device is on the same network, and otherwise from another of your computers there that is awake. An
 iPhone or iPad always asks one of your computers.
 
-A computer wakes through a network cable, not through Wi-Fi, and only when its system allows it.
-When a computer can't wake, **My machines** names the one setting to change:
-
-- On a Mac, turn on **Wake for network access** in System Settings.
-- On Windows, let the network adapter wake the computer, in Device Manager.
-- On Linux, turn on Wake-on-LAN for the wired connection.
+A computer wakes through a network cable, not through Wi-Fi, and only with Wake-on-LAN turned on.
+**My machines** shows whether Kodosi can wake each computer.
 
 A Mac sends the wake signal only if Kodosi may use the local network. Allow it in System Settings,
 in **Privacy & Security**.
@@ -440,7 +436,7 @@ app immediately.
 | `kodosi skill` | Prints the agent skill for collaborating in Kodosi; `kodosi skill canvas` prints the canvas skill. |
 | `kodosi dosi skill` | Prints the skill that lets another agent act as Dosi. |
 | `kodosi devices sleep <computer>` | Puts another of your computers to sleep. Its sessions pause until it wakes. `kodosi devices keep-awake` with `agents`, `always` or `never` chooses when this computer stays awake. |
-| `kodosi devices wake <computer>` | Wakes a sleeping computer of yours and waits until it is online. `kodosi devices test-wake <computer>` puts a computer to sleep, wakes it and keeps the result. `kodosi devices list` shows what Kodosi expects of each computer. |
+| `kodosi devices wake <computer>` | Wakes a sleeping computer of yours and waits until it is online. `kodosi devices check-wake <computer>` checks that Kodosi can wake a computer. `kodosi devices list` shows whether Kodosi can wake each computer. |
 | `kodosi host` | Runs the host independently so sessions keep running after you quit the app. Use `kodosi host stop` to stop a background host. |
 
 `message`, `input`, and `keys` refuse to run while you're actively typing in that terminal.

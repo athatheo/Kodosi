@@ -396,13 +396,8 @@ veille. Kodosi l'envoie depuis l'appareil que vous utilisez lorsqu'il est sur le
 sinon depuis un autre de vos ordinateurs éveillés sur ce réseau. Un iPhone ou un iPad le demande
 toujours à l'un de vos ordinateurs.
 
-Un ordinateur se réveille par un câble réseau, pas en Wi-Fi, et seulement si son système l'autorise.
-Quand un ordinateur ne peut pas se réveiller, **Mes machines** indique le seul réglage à modifier :
-
-- Sur un Mac, activez **Réactiver lors des accès réseau** dans Réglages Système.
-- Sous Windows, autorisez la carte réseau à sortir l'ordinateur de veille, dans le Gestionnaire de
-  périphériques.
-- Sous Linux, activez Wake-on-LAN pour la connexion filaire.
+Un ordinateur se réveille par un câble réseau, pas en Wi-Fi, et seulement avec Wake-on-LAN activé.
+**Mes machines** indique si Kodosi peut réveiller chaque ordinateur.
 
 Un Mac n'envoie le signal de réveil que si Kodosi peut utiliser le réseau local. Autorisez-le dans
 Réglages Système, sous **Confidentialité et sécurité**.
@@ -498,7 +493,7 @@ immédiatement dans l'app.
 | `kodosi skill` | Affiche le skill permettant à un agent de collaborer dans Kodosi ; `kodosi skill canvas` affiche le skill du canvas. |
 | `kodosi dosi skill` | Affiche le skill permettant à un autre agent d'agir comme Dosi. |
 | `kodosi devices sleep <computer>` | Met en veille un autre de vos ordinateurs. Ses sessions sont en pause jusqu'à son réveil. `kodosi devices keep-awake` avec `agents`, `always` ou `never` choisit quand cet ordinateur reste éveillé. |
-| `kodosi devices wake <computer>` | Réveille l'un de vos ordinateurs en veille et attend qu'il soit en ligne. `kodosi devices test-wake <computer>` met un ordinateur en veille, le réveille et garde le résultat. `kodosi devices list` indique ce que Kodosi attend de chaque ordinateur. |
+| `kodosi devices wake <computer>` | Réveille l'un de vos ordinateurs en veille et attend qu'il soit en ligne. `kodosi devices check-wake <computer>` vérifie que Kodosi peut réveiller un ordinateur. `kodosi devices list` indique si Kodosi peut réveiller chaque ordinateur. |
 | `kodosi host` | Exécute l'hôte de façon indépendante afin que vos sessions restent actives après avoir quitté l'app. Utilisez `kodosi host stop` pour arrêter un hôte en arrière-plan. |
 
 `message`, `input` et `keys` refusent de s'exécuter pendant que vous tapez activement dans ce

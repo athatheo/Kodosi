@@ -2967,8 +2967,8 @@
         <translation>Vérifier</translation>
     </message>
     <message>
-        <source>Kodosi puts it to sleep and wakes it again. If it does not wake, wake it by hand.</source>
-        <translation>Kodosi le met en veille puis le réveille. S&apos;il ne se réveille pas, réveillez-le à la main.</translation>
+        <source>Kodosi puts it to sleep, then wakes it.</source>
+        <translation>Kodosi le met en veille, puis le réveille.</translation>
     </message>
     <message>
         <source>Stay awake</source>

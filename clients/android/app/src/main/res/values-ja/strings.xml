@@ -225,8 +225,6 @@
     <string name="keep_awake_agents">エージェントの作業中</string>
     <string name="keep_awake_always">常に</string>
     <string name="keep_awake_never">なし</string>
-    <string name="always_awake">常にスリープしない</string>
-    <string name="can_sleep_while_agents_work">エージェントの作業中もスリープ可能</string>
     <string name="stay_awake_battery">バッテリー駆動中は、エージェントの作業中のみです。</string>
     <string name="wake_from_sleep">スリープからの復帰</string>
     <string name="computer_asleep">スリープ中</string>
@@ -238,7 +236,7 @@
     <string name="check_wake">確認</string>
     <string name="checking_wake">確認中…</string>
     <string name="check_wake_title">%1$s がスリープから復帰するか確認しますか？</string>
-    <string name="check_wake_message">Kodosi がスリープさせてから、もう一度復帰させます。復帰しない場合は、手動で復帰させてください。</string>
+    <string name="check_wake_message">Kodosi はこのコンピュータをスリープさせてから、復帰させます。</string>
     <string name="create_recovery_key">リカバリーキーを作成</string>
     <string name="recovery_message">ほかのデバイスがないときに新しいデバイスを承認します</string>
     <string name="keep_recovery_key">このキーは安全な場所に保管してください。表示されるのは一度だけです。</string>
