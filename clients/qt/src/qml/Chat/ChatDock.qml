@@ -47,7 +47,7 @@ Item {
     signal sent()
     signal terminalRequested()
     signal linkActivated(string link)
-    signal pictureOpened(string key)
+    signal pictureOpened(string name)
 
     function focusComposer(): void {
         field.forceActiveFocus()
@@ -532,11 +532,13 @@ Item {
                         id: bubble
 
                         readonly property real lineHeight: queuedText.contentHeight / Math.max(1, queuedText.lineCount)
+                        // The first line of words stands in the middle of the pictures beside it.
+                        readonly property real wordsTop: 8 + (tiles.visible ? Math.max(0, (tiles.height - lineHeight) / 2) : 0)
 
                         anchors.right: parent.right
                         width: Math.min(waiting.wordsWidth + 40, parent.width)
-                        height: (handed.active ? handed.height : Math.max(queuedWords.visible ? queuedWords.height : 0,
-                            tiles.visible ? tiles.y - 8 + tiles.height : 0)) + 16
+                        height: (handed.active ? handed.height : Math.max(queuedWords.visible ? queuedWords.y - 8 + queuedWords.height : 0,
+                            tiles.visible ? tiles.height : 0)) + 16
                         radius: 16
                         bottomRightRadius: 6
                         color: root.look.accentSoft
@@ -550,7 +552,7 @@ Item {
                             id: waitingSign
 
                             x: 12
-                            y: 11
+                            y: bubble.wordsTop + 3
                             width: 10
                             height: 10
                             name: waiting.terminal ? "terminal" : waiting.refusal.length > 0 ? "warning"
@@ -567,7 +569,7 @@ Item {
                             id: queuedWords
 
                             x: 28
-                            y: 8
+                            y: bubble.wordsTop
                             visible: !handed.active && waiting.words.length > 0
                             width: Math.max(0, bubble.width - 40 - waiting.gap - (tiles.visible ? tiles.width : 0))
                             height: queuedText.lineCount > 2 ? Math.ceil(bubble.lineHeight * 2) : queuedText.contentHeight
@@ -605,12 +607,12 @@ Item {
                             x: queuedWords.visible ? queuedWords.x + queuedWords.width + waiting.gap : 28
                             y: 8 + Math.max(0, (bubble.lineHeight - height) / 2)
                             visible: !handed.active && waiting.pictures.length > 0
+                            chat: root.chat
                             pictures: waiting.pictures
-                            sessionId: root.sessionId
                             kind: "queue"
                             room: waiting.widest - 40
                             look: root.look
-                            onOpened: key => root.pictureOpened(key)
+                            onOpened: name => root.pictureOpened(name)
                         }
                     }
                     AbstractButton {

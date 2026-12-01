@@ -92,15 +92,6 @@ QVariantList shownPictures(const QJsonValue& pictures, const QString& place, con
     return shown;
 }
 
-// A picture whose bytes the chat never got does not open, so the album leaves it out.
-void addToAlbum(QVariantList& album, const QVariantList& pictures)
-{
-    for (const auto& picture : pictures) {
-        if (!picture.toMap().value(QStringLiteral("name")).toString().isEmpty())
-            album.append(picture);
-    }
-}
-
 QJsonObject body(const QJsonObject& item)
 {
     return item.value(QStringLiteral("body")).toObject();
@@ -879,6 +870,7 @@ void SessionChat::receive(const QByteArray& frame)
         emit threadChanged();
         emit stateChanged();
         emit asksChanged();
+        emit renewed();
         return;
     }
     const auto update = value.value(QStringLiteral("update")).toObject();
@@ -1111,6 +1103,18 @@ void SessionChat::shape()
     const auto folded = rows(m_chat->items, live);
     QVariantList lines;
     QVariantList album;
+    QSet<QString> inAlbum;
+    // A picture opens once in the viewer, though a tool may read the picture that a person sent, and
+    // not at all when the chat never got its bytes.
+    const auto addToAlbum = [&album, &inAlbum](const QVariantList& pictures) {
+        for (const auto& picture : pictures) {
+            const auto name = picture.toMap().value(QStringLiteral("name")).toString();
+            if (name.isEmpty() || inAlbum.contains(name))
+                continue;
+            inAlbum.insert(name);
+            album.append(picture);
+        }
+    };
     std::optional<QDate> day;
     bool agentBefore = false;
     QSet<QString> kept;
@@ -1135,12 +1139,12 @@ void SessionChat::shape()
             line.insert({ { QStringLiteral("text"), text(values, "text") }, { QStringLiteral("byId"), text(by, "id") },
                 { QStringLiteral("byName"), text(by, "name") }, { QStringLiteral("pictures"), pictures } });
             insertMentions(line, values);
-            addToAlbum(album, pictures);
+            addToAlbum(pictures);
         } else if (row.kind == QStringLiteral("pictures")) {
             const auto values = body(row.item);
             const auto pictures = shownPictures(values.value(QStringLiteral("pictures")), row.id, text(values, "text"));
             line.insert({ { QStringLiteral("text"), text(values, "text") }, { QStringLiteral("pictures"), pictures } });
-            addToAlbum(album, pictures);
+            addToAlbum(pictures);
         } else if (row.kind == QStringLiteral("answer") || row.kind == QStringLiteral("plan")) {
             kept.insert(row.id);
             line.insert({ { QStringLiteral("blocks"), blocks(row.id, row.text) }, { QStringLiteral("live"), row.live },
@@ -1164,7 +1168,7 @@ void SessionChat::shape()
                 if (kindOf(item) == QStringLiteral("tool") && detailKind(toolOf(item)) == QStringLiteral("agent"))
                     kept.insert(text(item, "id") + QStringLiteral(".said"));
                 steps.append(step(item));
-                addToAlbum(album, steps.last().toMap().value(QStringLiteral("pictures")).toList());
+                addToAlbum(steps.last().toMap().value(QStringLiteral("pictures")).toList());
             }
             line.insert({ { QStringLiteral("icon"), ChatWords::icon(mainKind(tools)) },
                 { QStringLiteral("summary"), !done.isEmpty() ? ChatWords::summary(done)
@@ -1219,7 +1223,7 @@ void SessionChat::shape()
             { QStringLiteral("given"), text(waiting, "given") }, { QStringLiteral("pictures"), pictures } };
         insertMentions(entry, waiting);
         queued.append(entry);
-        addToAlbum(album, pictures);
+        addToAlbum(pictures);
     }
     if (queued != m_queued) {
         m_queued = queued;
@@ -1386,12 +1390,12 @@ QString SessionChats::modeIcon(const QString& mode)
 
 void SessionChats::apply(const QJsonObject& event)
 {
-    if (const auto key = m_pictureRequests.take(event.value(QStringLiteral("requestId")).toString()); !key.isEmpty()) {
+    if (const auto done = m_pictureRequests.take(event.value(QStringLiteral("requestId")).toString())) {
         const auto file = event.value(QStringLiteral("type")).toString() == QStringLiteral("chat.result")
             ? event.value(QStringLiteral("file")).toString() : QString {};
         if (file.isEmpty())
             qInfo().noquote() << "A picture of a chat did not come:" << event.value(QStringLiteral("message")).toString();
-        givePictureFile(key, file);
+        done(file);
         return;
     }
     for (auto* chat : std::as_const(m_chats)) {
@@ -1404,43 +1408,22 @@ void SessionChats::abandonPending(const QString& reason)
 {
     for (auto* chat : std::as_const(m_chats))
         chat->abandonSend(reason);
-    for (const auto& key : std::exchange(m_pictureRequests, {}))
-        givePictureFile(key, {});
+    for (const auto& done : std::exchange(m_pictureRequests, {}))
+        done({});
 }
 
 void SessionChats::pictureFile(const QString& sessionId, const QString& name, bool smallCopy, std::function<void(const QString&)> done)
 {
-    const auto key = name + (smallCopy ? QStringLiteral("/small") : QStringLiteral("/full"));
-    if (const auto* file = m_pictureFiles.object(key)) {
-        // The runtime keeps a picture only for a while, and fetches it again when asked.
-        if (QFileInfo::exists(*file)) {
-            done(*file);
-            return;
-        }
-        m_pictureFiles.remove(key);
-    }
-    auto& waiting = m_pictureWaits[key];
-    waiting.append(std::move(done));
-    if (waiting.size() > 1)
-        return;
     const auto* chat = m_chats.value(sessionId);
     const auto pipe = chat ? chat->pipe() : QString {};
     const auto request = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject asked { { QStringLiteral("type"), QStringLiteral("chat.picture") }, { QStringLiteral("requestId"), request },
         { QStringLiteral("pipe"), pipe }, { QStringLiteral("name"), name }, { QStringLiteral("small"), smallCopy } };
     if (pipe.isEmpty() || !m_documents.commands().send(QJsonDocument(asked).toJson(QJsonDocument::Compact))) {
-        givePictureFile(key, {});
+        done({});
         return;
     }
-    m_pictureRequests.insert(request, key);
-}
-
-void SessionChats::givePictureFile(const QString& key, const QString& file)
-{
-    if (!file.isEmpty())
-        m_pictureFiles.insert(key, new QString(file));
-    for (const auto& done : m_pictureWaits.take(key))
-        done(file);
+    m_pictureRequests.insert(request, std::move(done));
 }
 
 void SessionChats::copyPicture(const QString& sessionId, const QString& name)

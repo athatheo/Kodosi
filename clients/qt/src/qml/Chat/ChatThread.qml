@@ -12,7 +12,7 @@ Item {
 
     signal tapped
     signal linkActivated(string link)
-    signal pictureOpened(string key)
+    signal pictureOpened(string name)
 
     required property Models.SessionChat chat
     required property var session
@@ -229,10 +229,10 @@ Item {
                     parts: Mentions.segments(mine.text, Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
                     handoff: entry.line.handoff || null
                     pictures: entry.line.pictures || []
-                    sessionId: root.chat.sessionId
+                    chat: root.chat
                     look: root.look
                     onLinkActivated: link => root.linkActivated(link)
-                    onPictureOpened: key => root.pictureOpened(key)
+                    onPictureOpened: name => root.pictureOpened(name)
 
                     // The key stands in the free room before the bubble, so it never covers a word.
                     CopyKey {
@@ -256,10 +256,12 @@ Item {
                     readonly property string text: entry.line.text || ""
                     readonly property var parts: Mentions.segments(other.text,
                         Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
+                    // The words start under the pictures, which stand under the name.
+                    readonly property real wordsTop: tiles.visible ? tiles.y + tiles.height + 6 : who.height + 4
                     readonly property real wordsEnd: handed.active ? handed.y + handed.height
-                        : words.visible ? words.y + words.implicitHeight : who.height
+                        : words.visible ? words.y + words.implicitHeight : tiles.visible ? tiles.y + tiles.height : who.height
 
-                    implicitHeight: Math.max(28, tiles.visible ? tiles.y + tiles.height : other.wordsEnd)
+                    implicitHeight: Math.max(28, other.wordsEnd)
                     Accessible.role: Accessible.StaticText
                     Accessible.name: qsTr("%1: %2").arg(entry.line.byName || "", (handed.item as ChatHandOff)?.words ?? entry.line.text ?? "")
 
@@ -289,11 +291,22 @@ Item {
                             font.pixelSize: KodosiTheme.fontCaption2
                         }
                     }
+                    ChatPictures {
+                        id: tiles
+
+                        x: 38
+                        y: who.height + 6
+                        chat: root.chat
+                        pictures: entry.line.pictures || []
+                        room: other.width - 38
+                        look: root.look
+                        onOpened: name => root.pictureOpened(name)
+                    }
                     MentionText {
                         id: words
 
                         x: 38
-                        y: who.height + 4
+                        y: other.wordsTop
                         width: parent.width - 38
                         visible: !handed.active && other.text.length > 0
                         text: Prose.styled(Mentions.html(other.parts, "", root.look, true), root.look)
@@ -306,24 +319,13 @@ Item {
                         id: handed
 
                         x: 38
-                        y: who.height + 6
+                        y: other.wordsTop + 2
                         active: !!entry.line.handoff
                         sourceComponent: ChatHandOff {
                             handoff: entry.line.handoff
                             look: root.look
                             widest: other.width - 38
                         }
-                    }
-                    ChatPictures {
-                        id: tiles
-
-                        x: 38
-                        y: other.wordsEnd + 8
-                        pictures: entry.line.pictures || []
-                        sessionId: root.chat.sessionId
-                        room: other.width - 38
-                        look: root.look
-                        onOpened: key => root.pictureOpened(key)
                     }
                 }
             }
@@ -492,7 +494,7 @@ Item {
                     look: root.look
                     onHeld: root.hold()
                     onLinkActivated: link => root.linkActivated(link)
-                    onPictureOpened: key => root.pictureOpened(key)
+                    onPictureOpened: name => root.pictureOpened(name)
                 }
             }
             Component {
@@ -505,13 +507,12 @@ Item {
                     spacing: 6
 
                     ChatPictures {
+                        chat: root.chat
                         pictures: entry.line.pictures || []
-                        sessionId: root.chat.sessionId
                         kind: "shown"
                         room: shown.width
                         look: root.look
-                        fill: KodosiTheme.mix(root.look.raised, root.look.ink, 0.06)
-                        onOpened: key => root.pictureOpened(key)
+                        onOpened: name => root.pictureOpened(name)
                     }
                     KReadOnlyText {
                         width: shown.width

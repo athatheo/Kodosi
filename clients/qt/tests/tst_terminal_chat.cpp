@@ -99,11 +99,11 @@ QJsonObject picture(const QString& name, int width = 0, int height = 0)
     return shown;
 }
 
-QStringList ids(const QVariantList& pictures)
+QStringList valuesOf(const QVariantList& pictures, const char* key)
 {
     QStringList found;
     for (const auto& shown : pictures)
-        found.append(shown.toMap().value(QStringLiteral("id")).toString());
+        found.append(shown.toMap().value(QLatin1StringView(key)).toString());
     return found;
 }
 
@@ -301,7 +301,7 @@ private slots:
         QCOMPARE(queued.at(2).toMap().value(QStringLiteral("given")).toString(), QString {});
     }
 
-    void eachPictureShowsInItsPlaceWithItsSizeAndThoseWithBytesOpenInTheOrderOfTheChat()
+    void eachPictureShowsInItsPlaceWithItsSizeAndThoseWithBytesOpenOnceInTheOrderOfTheChat()
     {
         OpenChat open;
         const auto sent = item(QStringLiteral("p1"), { { QStringLiteral("kind"), QStringLiteral("person") }, { QStringLiteral("text"), QStringLiteral("Look") },
@@ -309,7 +309,8 @@ private slots:
         const auto looked = item(QStringLiteral("t1"), { { QStringLiteral("kind"), QStringLiteral("tool") },
                                                           { QStringLiteral("tool"), QJsonObject { { QStringLiteral("name"), QStringLiteral("view") }, { QStringLiteral("kind"), QStringLiteral("read") },
                                                                                        { QStringLiteral("state"), QStringLiteral("done") }, { QStringLiteral("target"), QStringLiteral("shot.png") },
-                                                                                       { QStringLiteral("pictures"), QJsonArray { picture(QStringLiteral("picture-b.png"), 800, 600) } } } } });
+                                                                                       { QStringLiteral("pictures"), QJsonArray { picture(QStringLiteral("picture-b.png"), 800, 600),
+                                                                                                                       picture(QStringLiteral("picture-a.png"), 1920, 1080) } } } } });
         const auto drawn = item(QStringLiteral("d1"), { { QStringLiteral("kind"), QStringLiteral("pictures") }, { QStringLiteral("text"), QStringLiteral("a red fox in the snow") },
                                                          { QStringLiteral("pictures"), QJsonArray { picture(QStringLiteral("picture-c.png"), 1024, 1024) } } });
         const QJsonObject waiting { { QStringLiteral("id"), QStringLiteral("q1") }, { QStringLiteral("text"), QString {} },
@@ -327,17 +328,17 @@ private slots:
         QCOMPARE(said.last().toMap().value(QStringLiteral("name")).toString(), QString {});
         const auto step = line(lines, QStringLiteral("work")).value(QStringLiteral("steps")).toList().first().toMap();
         QVERIFY(step.value(QStringLiteral("opens")).toBool());
-        QCOMPARE(ids(step.value(QStringLiteral("pictures")).toList()), QStringList { QStringLiteral("t1/0") });
+        QCOMPARE(valuesOf(step.value(QStringLiteral("pictures")).toList(), "id"), (QStringList { QStringLiteral("t1/0"), QStringLiteral("t1/1") }));
         const auto shown = line(lines, QStringLiteral("pictures"));
         QCOMPARE(shown.value(QStringLiteral("text")).toString(), QStringLiteral("a red fox in the snow"));
         QCOMPARE(shown.value(QStringLiteral("pictures")).toList().first().toMap().value(QStringLiteral("text")).toString(), QStringLiteral("a red fox in the snow"));
         QCOMPARE(open.chat->queued().first().toMap().value(QStringLiteral("pictures")).toList().first().toMap().value(QStringLiteral("name")).toString(),
             QStringLiteral("picture-d.jpg"));
-        QCOMPARE(ids(open.chat->album()),
-            (QStringList { QStringLiteral("p1/0"), QStringLiteral("t1/0"), QStringLiteral("d1/0"), QStringLiteral("queued.q1/0") }));
+        QCOMPARE(valuesOf(open.chat->album(), "name"),
+            (QStringList { QStringLiteral("picture-a.png"), QStringLiteral("picture-b.png"), QStringLiteral("picture-c.png"), QStringLiteral("picture-d.jpg") }));
     }
 
-    void aPictureComesOnceFromTheRuntimeAndShowsUprightAtTheSizeOfItsFrame()
+    void aPictureComesFromTheRuntimeUprightAtTheSizeOfItsFrameUnlessNoViewWaitsForIt()
     {
         OpenChat open;
         open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
@@ -354,16 +355,20 @@ private slots:
             const std::unique_ptr<QQuickTextureFactory> texture(response.textureFactory());
             return texture ? texture->image() : QImage {};
         };
+        const auto answer = [&](const QJsonObject& request) {
+            open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.result") }, { QStringLiteral("operation"), QStringLiteral("chat.picture") },
+                { QStringLiteral("requestId"), request.value(QStringLiteral("requestId")) },
+                { QStringLiteral("file"), QStringLiteral(KODOSI_PICTURE_FIXTURES "/photo.jpg") } });
+        };
         const auto whole = ask(QStringLiteral("small"), {}, QSize(8, 16));
         const auto circle = ask(QStringLiteral("small"), QStringLiteral("?corner=0.5"), QSize(8, 8));
-        QTRY_COMPARE(open.commands.of(QStringLiteral("chat.picture")).size(), 1);
-        const auto copy = open.commands.of(QStringLiteral("chat.picture")).first();
-        QCOMPARE(copy.value(QStringLiteral("pipe")).toString(), open.pipe);
-        QCOMPARE(copy.value(QStringLiteral("name")).toString(), name);
-        QVERIFY(copy.value(QStringLiteral("small")).toBool());
-        open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.result") }, { QStringLiteral("operation"), QStringLiteral("chat.picture") },
-            { QStringLiteral("requestId"), copy.value(QStringLiteral("requestId")) },
-            { QStringLiteral("file"), QStringLiteral(KODOSI_PICTURE_FIXTURES "/photo.jpg") } });
+        QTRY_COMPARE(open.commands.of(QStringLiteral("chat.picture")).size(), 2);
+        for (const auto& copy : open.commands.of(QStringLiteral("chat.picture"))) {
+            QCOMPARE(copy.value(QStringLiteral("pipe")).toString(), open.pipe);
+            QCOMPARE(copy.value(QStringLiteral("name")).toString(), name);
+            QVERIFY(copy.value(QStringLiteral("small")).toBool());
+            answer(copy);
+        }
         QTRY_COMPARE(given, 2);
 
         const auto upright = image(*whole);
@@ -377,7 +382,7 @@ private slots:
         QCOMPARE(qAlpha(rounded.pixel(4, 4)), 255);
 
         const auto gone = ask(QStringLiteral("full"), {}, {});
-        QTRY_COMPARE(open.commands.of(QStringLiteral("chat.picture")).size(), 2);
+        QTRY_COMPARE(open.commands.of(QStringLiteral("chat.picture")).size(), 3);
         const auto full = open.commands.of(QStringLiteral("chat.picture")).last();
         QVERIFY(!full.value(QStringLiteral("small")).toBool());
         open.chats.apply({ { QStringLiteral("type"), QStringLiteral("chat.error") }, { QStringLiteral("operation"), QStringLiteral("chat.picture") },
@@ -386,6 +391,16 @@ private slots:
         QTRY_COMPARE(given, 3);
         QVERIFY(gone->textureFactory() == nullptr);
         QVERIFY(!gone->errorString().isEmpty());
+
+        const auto passed = ask(QStringLiteral("small"), {}, QSize(8, 8));
+        passed->cancel();
+        const auto left = ask(QStringLiteral("small"), {}, QSize(8, 8));
+        QTRY_COMPARE(open.commands.of(QStringLiteral("chat.picture")).size(), 4);
+        left->cancel();
+        answer(open.commands.of(QStringLiteral("chat.picture")).last());
+        QTRY_COMPARE(given, 5);
+        QVERIFY(passed->textureFactory() == nullptr);
+        QVERIFY(left->textureFactory() == nullptr);
     }
 
     void aMessageTakesThePicturesOfTheDraftOnceTheRuntimeHasItAndAnAnswerToTheAgentLeavesThemThere()

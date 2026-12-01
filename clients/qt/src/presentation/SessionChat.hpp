@@ -3,7 +3,6 @@
 #include "presentation/ChatProse.hpp"
 
 #include <QByteArray>
-#include <QCache>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -74,8 +73,8 @@ public:
     [[nodiscard]] bool asking() const;
     [[nodiscard]] QVariantMap answers() const;
     [[nodiscard]] QVariantList queued() const { return m_queued; }
-    // The pictures that open, in the order that the chat shows them: those of the thread, those of
-    // closed tool calls too, then those of the messages that wait.
+    // The pictures that open, each once and in the order of the chat: those of the thread, also
+    // those of closed tool calls, then those of the messages that wait.
     [[nodiscard]] QVariantList album() const { return m_album; }
     [[nodiscard]] QVariantList tasks() const { return m_tasks; }
     // The helpers that work now, in the order that the agent started them. A helper that goes on
@@ -156,6 +155,9 @@ signals:
     void picturesChanged();
     void sendingChanged();
     void openedChanged();
+    // The chat came whole from the session's computer again, as after its pipe broke or fell
+    // behind, so that what did not come before may come now.
+    void renewed();
     void linkQuestionRequested(const QUrl& link, const QString& target);
     void linkRefused(const QString& target, const QString& reason);
 
@@ -266,7 +268,7 @@ public:
     void abandonPending(const QString& reason);
     // Calls `done` on the GUI thread with the file on this device of the picture `name` of the chat
     // of `sessionId`, or of its small copy, or with no file when the chat cannot give it. The runtime
-    // fetches each picture once for all the views that ask for it.
+    // keeps the file only for a while, so each call asks it again.
     void pictureFile(const QString& sessionId, const QString& name, bool smallCopy, std::function<void(const QString&)> done);
     Q_INVOKABLE void copyPicture(const QString& sessionId, const QString& name);
     // Offers to save the picture where the person picks, through `copyReady`.
@@ -278,16 +280,12 @@ signals:
 private:
     [[nodiscard]] SessionChat* byPipe(const QString& pipe) const;
     void forgetClosed();
-    void givePictureFile(const QString& key, const QString& file);
 
     CanvasDocuments& m_documents;
     SessionCatalogModel& m_sessions;
     QHash<QString, SessionChat*> m_chats;
-    // By the picture's name and copy, which name the same bytes in every chat.
-    QCache<QString, QString> m_pictureFiles { 1024 };
-    QHash<QString, QList<std::function<void(const QString&)>>> m_pictureWaits;
-    // The copy that each request of a picture asks for.
-    QHash<QString, QString> m_pictureRequests;
+    // What waits for the answer to each request of a picture.
+    QHash<QString, std::function<void(const QString&)>> m_pictureRequests;
 };
 
 }

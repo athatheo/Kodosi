@@ -1,7 +1,6 @@
 #include "presentation/ChatImages.hpp"
 #include "presentation/SessionChat.hpp"
 
-#include <QBrush>
 #include <QCache>
 #include <QImage>
 #include <QImageIOHandler>
@@ -9,12 +8,14 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPainter>
+#include <QPainterPath>
 #include <QQuickImageResponse>
 #include <QQuickTextureFactory>
 #include <QThreadPool>
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <atomic>
 #include <optional>
 #include <utility>
 
@@ -79,16 +80,20 @@ std::optional<AskedPicture> askedPicture(const QString& id, const QSize& size)
     return asked;
 }
 
-QImage rounded(const QImage& picture, qreal radius)
+// Clears the corners of `picture` outside a rounded rectangle of `radius`, in its own pixels, since
+// a whole picture can be large.
+void roundCorners(QImage& picture, qreal radius)
 {
-    QImage shaped(picture.size(), QImage::Format_ARGB32_Premultiplied);
-    shaped.fill(Qt::transparent);
-    QPainter painter(&shaped);
+    picture.convertTo(QImage::Format_ARGB32_Premultiplied);
+    const QRectF area(picture.rect());
+    QPainterPath corners;
+    corners.setFillRule(Qt::OddEvenFill);
+    corners.addRect(area);
+    corners.addRoundedRect(area, radius, radius);
+    QPainter painter(&picture);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QBrush(picture));
-    painter.drawRoundedRect(QRectF(QPointF(), QSizeF(picture.size())), radius, radius);
-    return shaped;
+    painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+    painter.fillPath(corners, Qt::black);
 }
 
 // The picture of `file` for a frame of `size` pixels, read no larger than the frame needs and never
@@ -114,18 +119,25 @@ QImage readPicture(const QString& file, const QSize& size, std::optional<qreal> 
     const auto middle = size.scaled(picture.size(), Qt::KeepAspectRatio);
     if (middle.isEmpty())
         return picture;
-    picture = picture.copy(QRect(QPoint((picture.width() - middle.width()) / 2, (picture.height() - middle.height()) / 2), middle));
-    return *corner > 0 ? rounded(picture, *corner * std::min(middle.width(), middle.height())) : picture;
+    if (middle != picture.size())
+        picture = picture.copy(QRect(QPoint((picture.width() - middle.width()) / 2, (picture.height() - middle.height()) / 2), middle));
+    if (*corner > 0)
+        roundCorners(picture, *corner * std::min(middle.width(), middle.height()));
+    return picture;
 }
 
 class ChatImageResponse final : public QQuickImageResponse {
 public:
-    // The last act of the response, which the engine deletes after it.
+    // The last act of the response, which the engine deletes after it, also once it cancelled it.
     void give(QImage picture)
     {
         m_picture = std::move(picture);
         emit finished();
     }
+    // The engine cancels on its own thread when no view waits for the picture anymore, as when a
+    // picture scrolls away or the viewer closes, so that the picture is neither asked for nor read.
+    void cancel() override { m_cancelled = true; }
+    [[nodiscard]] bool cancelled() const { return m_cancelled; }
     [[nodiscard]] QQuickTextureFactory* textureFactory() const override
     {
         return m_picture.isNull() ? nullptr : QQuickTextureFactory::textureFactoryForImage(m_picture);
@@ -137,6 +149,7 @@ public:
 
 private:
     QImage m_picture;
+    std::atomic_bool m_cancelled { false };
 };
 
 }
@@ -163,12 +176,20 @@ QQuickImageResponse* ChatImages::requestImageResponse(const QString& id, const Q
     }
     // The engine asks on its own thread, and the chats answer on the GUI thread.
     QMetaObject::invokeMethod(&m_chats, [chats = &m_chats, asked = *asked, response, decoded = m_decoded] {
+        if (response->cancelled()) {
+            response->give({});
+            return;
+        }
         chats->pictureFile(asked.sessionId, asked.name, asked.smallCopy, [asked, response, decoded](const QString& file) {
-            if (file.isEmpty()) {
+            if (file.isEmpty() || response->cancelled()) {
                 response->give({});
                 return;
             }
             QThreadPool::globalInstance()->start([asked, response, decoded, file] {
+                if (response->cancelled()) {
+                    response->give({});
+                    return;
+                }
                 auto picture = readPicture(file, asked.size, asked.corner);
                 if (!picture.isNull() && asked.smallCopy)
                     decoded->keep(asked.key(), picture);

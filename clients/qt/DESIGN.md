@@ -21,7 +21,3 @@ elevation, shapes, components, and interaction rules.
   custom title bar and window controls.
 - A dragged item carries no lifted chip, so a session dragged within its list in the sidebar stays
   faintly visible in the slot where it would land.
-- A picture in a chat keeps a frame of its own shape in a quiet fill until it comes, so the thread
-  never jumps, and shows the picture tile when it cannot come. It opens over the window, dimmed more
-  deeply than behind a sheet, where it fits the window, zooms and moves, and its keys copy it, save
-  it, and go through all the chat's pictures. With reduced motion it opens and closes at once.

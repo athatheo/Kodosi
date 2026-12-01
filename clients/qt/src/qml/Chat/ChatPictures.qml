@@ -6,41 +6,39 @@ import QtQuick.Controls.Basic
 import Kodosi.Models 1.0 as Models
 
 // The pictures of a message, a waiting message, a tool call or the agent. Each keeps a frame of its
-// shape in the quiet fill while it comes, a picture that cannot come or whose bytes the chat never
-// got shows the picture tile, and the others open in the viewer.
+// shape on a well until it comes and then fades in, shows the sign of a picture when it cannot come
+// or the chat never got its bytes, and opens in the viewer.
 Flow {
     id: root
 
+    property Models.SessionChat chat: null
     property var pictures: []
-    property string sessionId: ""
     // How the pictures lie: "message" (one fits a box, several are square tiles), "queue" (small
     // square tiles), "step" (a row of one height) or "shown" (each fits a large box).
     property string kind: "message"
     // The width at which the pictures wrap.
     property real room: 240
     property Look look: KodosiTheme.look
-    property color fill: KodosiTheme.mix(look.accentSoft, look.ink, 0.1)
-    readonly property real corner: kind === "queue" ? 5 : KodosiTheme.radiusMd
+    readonly property bool squares: kind === "queue" || (kind === "message" && pictures.length > 1)
+    readonly property real corner: kind === "queue" || kind === "step" ? KodosiTheme.radiusXs
+        : squares ? KodosiTheme.radiusSm : KodosiTheme.radiusMd
     readonly property var frames: pictures.map(picture => root.frame(picture))
 
-    signal opened(string key)
+    signal opened(string name)
 
-    // A picture of an unknown size takes a square.
+    // A picture shows whole within its box, no larger than its own pixels on this screen and no side
+    // thinner than 24, and in a square while the chat does not know its size.
     function frame(picture: var): size {
-        const width = picture.width || 0
-        const height = picture.height || 0
-        const known = width > 0 && height > 0
-        if (root.kind === "queue")
-            return Qt.size(22, 22)
-        if (root.kind === "step")
-            return Qt.size(known ? Math.max(24, Math.min(root.room, Math.round(60 * width / height))) : 60, 60)
-        if (root.kind === "message" && root.pictures.length > 1)
-            return Qt.size(88, 88)
-        const box = root.kind === "shown" ? Qt.size(Math.min(320, root.room), 240) : Qt.size(Math.min(240, root.room), 180)
-        if (!known)
+        if (root.squares)
+            return root.kind === "queue" ? Qt.size(24, 24) : Qt.size(88, 88)
+        const box = root.kind === "step" ? Qt.size(root.room, 60)
+            : root.kind === "shown" ? Qt.size(Math.min(320, root.room), 240) : Qt.size(Math.min(240, root.room), 180)
+        const width = (picture.width || 0) / Screen.devicePixelRatio
+        const height = (picture.height || 0) / Screen.devicePixelRatio
+        if (width <= 0 || height <= 0)
             return Qt.size(Math.min(box.width, box.height), Math.min(box.width, box.height))
-        const scale = Math.min(box.width / width, box.height / height, 1)
-        return Qt.size(Math.max(24, Math.round(width * scale)), Math.max(24, Math.round(height * scale)))
+        const fit = Math.min(1, box.width / width, box.height / height)
+        return Qt.size(Math.max(24, Math.round(width * fit)), Math.max(24, Math.round(height * fit)))
     }
 
     // As wide as its widest row, so that a bubble keeps to its pictures.
@@ -58,7 +56,7 @@ Flow {
         }
         return Math.max(widest, row)
     }
-    spacing: kind === "queue" ? 4 : 6
+    spacing: kind === "shown" ? 8 : kind === "step" ? 6 : 4
     visible: pictures.length > 0
 
     Repeater {
@@ -71,6 +69,9 @@ Flow {
             readonly property string name: modelData.name || ""
             readonly property bool opens: name.length > 0
             readonly property size frame: root.frame(modelData)
+            // Counts the times that the chat came whole again after the picture did not come, each a
+            // new address that asks for the picture again.
+            property int tries: 0
 
             width: frame.width
             height: frame.height
@@ -82,13 +83,22 @@ Flow {
             Accessible.name: modelData.text || qsTr("Picture")
             onClicked: {
                 if (tile.opens)
-                    root.opened(tile.modelData.id)
+                    root.opened(tile.name)
             }
 
-            background: Rectangle {
-                visible: thumbnail.status !== Image.Ready
+            Connections {
+                function onRenewed() {
+                    ++tile.tries
+                }
+
+                target: root.chat
+                enabled: thumbnail.status === Image.Error
+            }
+
+            background: Well {
+                visible: thumbnail.opacity < 1
                 radius: root.corner
-                color: root.fill
+                look: root.look
             }
             contentItem: Item {
                 KIcon {
@@ -103,15 +113,18 @@ Flow {
                     id: thumbnail
 
                     anchors.fill: parent
-                    source: tile.opens && tile.width > 0 && tile.height > 0
-                        ? "image://chat/%1/small/%2?corner=%3".arg(root.sessionId).arg(tile.name)
-                            .arg(root.corner / Math.min(tile.width, tile.height))
-                        : ""
+                    // A picture is read once its place has its size.
+                    source: tile.opens && root.chat && root.room > 0
+                        ? "image://chat/%1/small/%2?corner=%3&try=%4".arg(root.chat.sessionId).arg(tile.name)
+                        .arg(root.corner / Math.min(tile.width, tile.height)).arg(tile.tries) : ""
                     sourceSize: Qt.size(tile.width, tile.height)
                     asynchronous: true
+                    // A picture that is read again at another size keeps showing until it comes.
                     retainWhileLoading: true
-                    smooth: true
+                    opacity: implicitWidth > 0 ? 1 : 0
                     Accessible.ignored: true
+
+                    Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
                 }
             }
             Rectangle {

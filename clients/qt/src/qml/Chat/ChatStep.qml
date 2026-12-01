@@ -16,7 +16,7 @@ Column {
 
     signal held()
     signal linkActivated(string link)
-    signal pictureOpened(string key)
+    signal pictureOpened(string name)
 
     spacing: 4
 
@@ -338,25 +338,16 @@ Column {
     // The pictures that the call gave the agent show only in the open step, so they come only then.
     Loader {
         x: 21
-        width: root.width - 21
         active: root.open && (root.step.pictures || []).length > 0
         visible: active
-        sourceComponent: Item {
-            id: shots
-
-            implicitHeight: shotPictures.height + 6
-
-            ChatPictures {
-                id: shotPictures
-
-                pictures: root.step.pictures
-                sessionId: root.chat.sessionId
-                kind: "step"
-                room: shots.width
-                look: root.look
-                fill: KodosiTheme.mix(root.look.raised, root.look.ink, 0.06)
-                onOpened: key => root.pictureOpened(key)
-            }
+        sourceComponent: ChatPictures {
+            bottomPadding: 6
+            chat: root.chat
+            pictures: root.step.pictures
+            kind: "step"
+            room: root.width - 21
+            look: root.look
+            onOpened: name => root.pictureOpened(name)
         }
     }
 }

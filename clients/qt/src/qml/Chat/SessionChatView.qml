@@ -98,7 +98,7 @@ FocusScope {
 
             onTapped: root.focused()
             onLinkActivated: link => root.open(link)
-            onPictureOpened: key => viewer.show(key)
+            onPictureOpened: name => viewer.show(name)
         }
         ChatDock {
             id: dock
@@ -114,7 +114,7 @@ FocusScope {
             onSent: thread.toEnd(true)
             onTerminalRequested: root.terminalRequested()
             onLinkActivated: link => root.open(link)
-            onPictureOpened: key => viewer.show(key)
+            onPictureOpened: name => viewer.show(name)
         }
     }
     DropArea {

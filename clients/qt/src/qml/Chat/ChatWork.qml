@@ -16,7 +16,7 @@ Column {
 
     signal held()
     signal linkActivated(string link)
-    signal pictureOpened(string key)
+    signal pictureOpened(string name)
 
     AbstractButton {
         id: header
@@ -118,7 +118,7 @@ Column {
                 look: root.look
                 onHeld: root.held()
                 onLinkActivated: link => root.linkActivated(link)
-                onPictureOpened: key => root.pictureOpened(key)
+                onPictureOpened: name => root.pictureOpened(name)
             }
         }
     }
