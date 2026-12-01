@@ -284,12 +284,18 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `only the view that shows a terminal sets its size`() throws {
+    func `only the view that shows a terminal sets its size`() async throws {
         let sizes = LockedValues<InMemoryTerminalViewport>()
         let session = InMemoryTerminalSession(write: { _ in }, resize: { sizes.append($0) })
         let controller = TerminalController()
         let earlier = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         let shown = TerminalView(frame: NSRect(x: 0, y: 0, width: 960, height: 480))
+        let earlierViewGrids = viewGrids.values.count
+        let earlierSetup = earlier.core.platformSetup
+        earlier.core.platformSetup = { config in
+            earlierSetup?(&config)
+            recordViewGrids(&config)
+        }
         let windows = [earlier, shown].map { view in
             let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
             view.controller = controller
@@ -302,15 +308,27 @@ struct TerminalLifecycleTests {
             shown.tearDownSurface()
             windows.forEach { $0.contentView = nil }
         }
-        let shownColumns = try #require(sizes.values.last?.columns)
+        let cell = try ghostty_surface_size(#require(shown.surface?.rawValue))
+        let scale = shown.core.scaleFactor()
+        let grid = { (width: Double, height: Double) in
+            let metrics = TerminalConfiguration().grid(
+                widthPixels: UInt32(width * scale),
+                heightPixels: UInt32(height * scale),
+                scale: scale,
+                cellWidthPixels: cell.cell_width_px,
+                cellHeightPixels: cell.cell_height_px
+            )
+            return InMemoryTerminalViewport(columns: metrics.columns, rows: metrics.rows)
+        }
         let reports = sizes.values.count
 
         windows[0].setContentSize(NSSize(width: 320, height: 240))
         earlier.core.synchronizeMetrics()
 
         #expect(session.currentSurface == shown.surface?.rawValue)
+        #expect(await viewGrids.last(after: earlierViewGrids, awaiting: grid(320, 240)) == grid(320, 240))
         #expect(sizes.values.count == reports)
-        #expect(sizes.values.last?.columns == shownColumns)
+        #expect(sizes.values.last?.columns == grid(960, 480).columns)
     }
 
     @Test
