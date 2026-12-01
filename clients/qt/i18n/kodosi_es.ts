@@ -54,10 +54,6 @@
         <translation>Una comprobación de seguridad aprueba lo que es seguro y te pregunta por el resto. La comprobación consume tokens.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Trabaja por su cuenta en esta carpeta y te pregunta por el resto.</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>Edita archivos y ejecuta comandos seguros por su cuenta, y pregunta antes de lo que no se puede deshacer.</translation>
     </message>
@@ -124,6 +120,18 @@
     <message>
         <source>Answers faster and costs more.</source>
         <translation>Responde más rápido y cuesta más.</translation>
+    </message>
+    <message>
+        <source>Opens in</source>
+        <translation>Se abre en</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
     </message>
 </context>
 <context>
@@ -309,16 +317,8 @@
         <translation>Se abre en</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>Su propia app se ejecuta en el terminal.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Chat</translation>
-    </message>
-    <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>Trabaja en el chat, en una conversación propia.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -343,10 +343,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>Una comprobación de seguridad aprueba lo que es seguro y te pregunta por el resto. La comprobación consume tokens.</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Trabaja por su cuenta en esta carpeta y te pregunta por el resto.</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -1034,6 +1030,14 @@
         <source>Settings</source>
         <translation>Ajustes</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>Créditos de IA: %1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>Límite de esta conversación: %1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -1378,6 +1382,17 @@
     <message>
         <source>Nothing matches.</source>
         <translation>No hay coincidencias.</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>Ventana de contexto</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>Ventana del modelo</translation>
     </message>
 </context>
 <context>
@@ -2489,10 +2504,6 @@
         <source>Effort</source>
         <translation>Razonamiento</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>Automático</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -2841,6 +2852,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>¿Mantener Kodosi en marcha al cerrar la ventana?</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>Seguir en marcha</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Salir de Kodosi</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>Tus sesiones siguen en marcha y Kodosi se queda en la bandeja del sistema.</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Si Kodosi se cierra, tus sesiones se detienen y vuelven a iniciarse cuando se abre.</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Puedes cambiarlo más tarde en Ajustes.</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -3072,6 +3110,17 @@
     <message>
         <source>Open Settings</source>
         <translation>Abrir Ajustes</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>Automático</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Cuesta más con este modelo.</translation>
     </message>
 </context>
 <context>
@@ -4011,6 +4060,10 @@
         <translation>Quitar del proyecto</translation>
     </message>
     <message>
+        <source>Costs more with this model.</source>
+        <translation>Cuesta más con este modelo.</translation>
+    </message>
+    <message>
         <source>Only at start</source>
         <translation>Solo al iniciar</translation>
     </message>
@@ -4057,6 +4110,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1 también conserva el modelo, el razonamiento y el modo rápido la próxima vez que se inicie.</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>Ventana de contexto</translation>
     </message>
 </context>
 <context>
@@ -5031,6 +5088,33 @@
     </message>
 </context>
 <context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>¿Terminal o chat?</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>Elige cómo se abre %1.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>Usarlo por defecto con todos los agentes</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Puedes cambiarlo más tarde en Ajustes.</translation>
+    </message>
+</context>
+<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>
@@ -5397,6 +5481,22 @@
         <translation>Máximo</translation>
     </message>
     <message>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>Trabaja en el chat, en una conversación propia.</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>Su propia app se ejecuta en el terminal.</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Primero se muestra su chat. Su propia app sigue ejecutándose en el terminal.</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Primero se muestra su propia app. Puedes pasar a su chat en cualquier momento.</translation>
+    </message>
+    <message>
         <source>Choose valid terminal settings.</source>
         <translation>Elige ajustes de terminal válidos.</translation>
     </message>
@@ -5425,14 +5525,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Salir de Kodosi</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi sigue en marcha</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>Tus sesiones siguen en marcha. Abre o cierra Kodosi desde la bandeja del sistema.</translation>
     </message>
 </context>
 <context>

@@ -88,7 +88,7 @@ struct DeviceRow: View {
         if isThisDevice {
             return ThisDevice.title
         }
-        return power?.kind(online: account.onlineHosts.contains(device.deviceId))
+        return power?.kind
             ?? String(localized: "Added \(addedAt, format: .dateTime.day().month().year())")
     }
 

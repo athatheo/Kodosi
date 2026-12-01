@@ -67,7 +67,7 @@ public struct ProjectTaskDescription: View {
     }
 
     public var body: some View {
-        Text(ProjectMessageText.formatted(text))
+        Text(PersonWords.runs(of: text).marked(code: theme.colors.ink.opacity(0.08)))
             .appTextStyle(.body)
             .lineSpacing(Self.lineSpacing)
             .foregroundStyle(theme.colors.inkMuted)

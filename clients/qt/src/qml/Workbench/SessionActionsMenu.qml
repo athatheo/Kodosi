@@ -54,6 +54,16 @@ KMenu {
         note: agentChanges.keepingNote
         onPicked: id => Models.SessionActions.changeAgent(root.sessionId, { effort: id })
     }
+    AgentChoiceMenu {
+        title: qsTr("Context window")
+        objectName: root.identifier + ".agent.context"
+        available: agentChanges.shown && agentChanges.live.context === true && agentChanges.contextOptions.length > 1
+        hint: agentChanges.contextHint
+        options: agentChanges.contextOptions
+        current: agentChanges.context
+        note: agentChanges.keepingNote
+        onPicked: id => Models.SessionActions.changeAgent(root.sessionId, { context: id })
+    }
     KMenuItem {
         text: agentChanges.fastTitle
         checkable: true
@@ -186,22 +196,24 @@ KMenu {
             : root.session.isOwner === true && (root.session.hostDeviceId || "").length > 0
                 ? Models.Launcher.of(root.session.hostDeviceId) : null
         readonly property var info: launcher ? launcher.agents.find(entry => entry.agent === agent) || ({}) : ({})
-        readonly property bool changesModel: agent.length > 0 && (live.model === true || live.effort === true) && launcher !== null
+        readonly property bool changesModel: agent.length > 0 && (live.model === true || live.effort === true || live.context === true)
+            && launcher !== null
         readonly property var models: changesModel ? launcher.models[agent] || null : null
         readonly property string output: settings.output ?? ""
         readonly property bool shown: root.session.canControl === true
             && (models !== null || changesModes || output.length > 0 || live.fast === true)
         readonly property string model: pending.model ?? settings.model ?? ""
+        readonly property var modelEntry: (models ? models.models || [] : []).find(option => option.id === model) || ({})
         readonly property string effort: pending.model !== undefined ? pending.effort ?? "" : pending.effort ?? settings.effort ?? ""
+        readonly property string context: pending.model !== undefined ? pending.context ?? "" : pending.context ?? settings.context ?? ""
+        readonly property string contextLabel: (contextOptions.find(option => option.id === context) || {}).label || ""
         readonly property bool fast: pending.fast ?? settings.fast ?? false
         readonly property string permissions: pending.permissions ?? settings.permissions ?? ""
         readonly property var modelOptions: (models ? models.models || [] : []).map(option => ({ id: option.id, label: option.label }))
-        readonly property var effortOptions: {
-            const offer = models ? models.models || [] : []
-            const allowed = (offer.find(option => option.id === model) || {}).efforts || []
-            return (models ? models.efforts || [] : []).filter(option => allowed.length === 0 || allowed.includes(option.id))
-                .map(option => ({ id: option.id, label: Models.DesktopSettings.effortLabel(option.id) }))
-        }
+        readonly property var effortOptions: (models ? Models.Launcher.efforts(models, model) : [])
+            .map(option => ({ id: option.id, label: Models.DesktopSettings.effortLabel(option.id) }))
+        readonly property var contextOptions: (modelEntry.contexts || []).map(option => ({ id: option.id, label: option.label,
+            detail: option.costsMore === true ? qsTr("Costs more with this model.") : "" }))
         readonly property var knownPermissions: changesModes ? info.permissions || [] : []
         readonly property var permissionOptions: ["ask", "auto", "unrestricted"]
             .filter(id => knownPermissions.includes(id) || (live.permissions || []).includes(id) || id === permissions)
@@ -214,6 +226,7 @@ KMenu {
         readonly property string modelHint: shownValue(modelLabel(model), pending.model !== undefined)
         readonly property string effortHint: shownValue(effort.length > 0 ? Models.DesktopSettings.effortLabel(effort) : "",
             pending.effort !== undefined)
+        readonly property string contextHint: shownValue(contextLabel, pending.context !== undefined)
         readonly property string fastTitle: shownValue(qsTr("Fast mode"), pending.fast !== undefined)
         readonly property string permissionsHint: shownValue(permissionLabel(permissions), pending.permissions !== undefined)
         readonly property string outputHint: outputLabel(output)

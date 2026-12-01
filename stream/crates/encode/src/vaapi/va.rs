@@ -563,11 +563,7 @@ fn library() -> Option<&'static Library> {
 }
 
 fn checked(status: Status) -> Result<(), Status> {
-    if status == SUCCESS {
-        Ok(())
-    } else {
-        Err(status)
-    }
+    (status == SUCCESS).ok_or(status)
 }
 
 fn int(value: usize) -> Result<c_int, Status> {

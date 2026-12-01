@@ -485,7 +485,7 @@ internal fun rememberChatTalk(
     LifecycleStartEffect(talk) { onStopOrDispose { talk.end() } }
     LaunchedEffect(talk, talk.on) { if (talk.on) chat.watch() }
     val writable = view.canWrite
-    LaunchedEffect(talk, writable) { if (!writable) talk.end() }
+    SideEffect(talk, writable) { if (!writable) talk.end() }
     LaunchedEffect(talk, talk.on) {
         while (talk.on) {
             delay(TICK_MILLIS)

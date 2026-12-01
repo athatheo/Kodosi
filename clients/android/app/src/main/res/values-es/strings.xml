@@ -291,6 +291,9 @@
     <string name="parent_folder">Carpeta superior</string>
     <string name="model">Modelo</string>
     <string name="effort">Razonamiento</string>
+    <string name="context_window">Ventana de contexto</string>
+    <string name="context_window_own">Ventana del modelo</string>
+    <string name="context_window_costs_more">Cuesta más con este modelo.</string>
     <string name="first_prompt">Primer prompt</string>
     <string name="type_task">Escribe una tarea</string>
     <string name="open_terminal">Abrir un terminal</string>
@@ -465,8 +468,14 @@
     <string name="agent_permissions">Permisos</string>
     <string name="agent_output">Verbosidad</string>
     <string name="opens_in">Se abre en</string>
-    <string name="opens_in_terminal_detail">Su propia app se ejecuta en el terminal.</string>
-    <string name="opens_in_chat_detail">Trabaja en el chat, en una conversación propia.</string>
+    <string name="opens_in_terminal_detail">Primero se muestra su propia app. Puedes pasar a su chat en cualquier momento.</string>
+    <string name="opens_in_chat_detail">Primero se muestra su chat. Su propia app sigue ejecutándose en el terminal.</string>
+    <string name="opens_in_own_terminal_detail">Su propia app se ejecuta en el terminal.</string>
+    <string name="opens_in_own_chat_detail">Trabaja en el chat, en una conversación propia.</string>
+    <string name="view_question">¿Terminal o chat?</string>
+    <string name="view_question_message">Elige cómo se abre %1$s.</string>
+    <string name="view_every_agent">Usarlo por defecto con todos los agentes</string>
+    <string name="view_change_later">Puedes cambiarlo más tarde al iniciar una sesión.</string>
     <string name="agent_ask">Preguntar</string>
     <string name="agent_auto">Auto</string>
     <string name="agent_unrestricted">Acceso total</string>
@@ -476,7 +485,6 @@
     <string name="agent_ask_detail">Pregunta antes de cambiar archivos o ejecutar comandos.</string>
     <string name="agent_unrestricted_detail">Nunca pregunta y ejecuta cada comando con tus permisos.</string>
     <string name="agent_auto_check_detail">Una comprobación de seguridad aprueba lo que es seguro y te pregunta por el resto. La comprobación consume tokens.</string>
-    <string name="agent_auto_folder_detail">Trabaja por su cuenta en esta carpeta y te pregunta por el resto.</string>
     <string name="agent_auto_safe_detail">Edita archivos y ejecuta comandos seguros por su cuenta, y pregunta antes de lo que no se puede deshacer.</string>
     <string name="agent_auto_detail">Acepta sus propias acciones, salvo lo que hayas denegado.</string>
     <string name="agent_quiet_detail">Muestra menos de su trabajo.</string>
@@ -677,6 +685,8 @@
     <string name="chat_tokens_of">%1$s de %2$s tokens</string>
     <string name="chat_resets_in">Se restablece en %1$s</string>
     <string name="chat_this_conversation">Esta conversación</string>
+    <string name="chat_credits">Créditos de IA: %1$s</string>
+    <string name="chat_credits_limit">Límite de esta conversación: %1$s</string>
     <string name="chat_usage">Uso</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d falló</item>

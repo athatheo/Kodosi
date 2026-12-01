@@ -427,6 +427,11 @@ static int64_t prose(const jbyte *const *inputs, const jsize *lengths, uint8_t *
                         (uintptr_t)lengths[1], (const uint8_t *)inputs[2], (uintptr_t)lengths[2], out, capacity);
 }
 
+static int64_t prose_inline(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
+    return kodosi_prose_inline((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
+                               (uintptr_t)lengths[1], out, capacity);
+}
+
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_linkDecision(JNIEnv *env, jclass type,
                                                                                        jbyteArray link,
                                                                                        jbyteArray computer) {
@@ -443,7 +448,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_canvas
     return call_written(env, canvas_link, arrays, 4, 0);
 }
 
-// The blocks of an agent's words take about twice the bytes of the words, and far more only for hostile words.
+// The blocks and runs of words take about twice the bytes of the words, and far more only for hostile words.
 #define PROSE_BYTES_PER_WORD_BYTE 4
 
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(JNIEnv *env, jclass type,
@@ -453,6 +458,15 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(
     const jbyteArray arrays[] = {text, folder, shown};
     int64_t expected = (int64_t)(*env)->GetArrayLength(env, text) * PROSE_BYTES_PER_WORD_BYTE;
     return call_written(env, prose, arrays, 3, expected);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_proseInline(JNIEnv *env, jclass type,
+                                                                                      jbyteArray text,
+                                                                                      jbyteArray names) {
+    (void)type;
+    const jbyteArray arrays[] = {text, names};
+    int64_t expected = (int64_t)(*env)->GetArrayLength(env, text) * PROSE_BYTES_PER_WORD_BYTE;
+    return call_written(env, prose_inline, arrays, 2, expected);
 }
 
 JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureSide(JNIEnv *env, jclass type,

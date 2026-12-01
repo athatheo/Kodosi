@@ -585,7 +585,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             typing: HashMap::new(),
             inputs: 0,
             unsent: HashMap::new(),
-            detail_asks: HashMap::new(),
+            details: session_details::Details::new(watch::channel(0).0),
             link_connects: 0,
             next_reconnects: Instant::now(),
             pausing: None,
@@ -804,6 +804,7 @@ async fn a_client_that_goes_lets_go_of_the_terminals_that_it_opened_at_once() {
             request_id: Uuid::now_v7().to_string(),
             session_ids: vec![remote.id.to_string()],
             watching: true,
+            on_screen: false,
         },
     };
     let mut events = runtime.events.subscribe();
@@ -855,6 +856,7 @@ async fn a_stream_of_document_parts_leaves_room_for_the_requests_of_its_client()
         request_id: Uuid::now_v7().to_string(),
         session_ids: Vec::new(),
         watching: true,
+        on_screen: false,
     };
     runtime.command(&envelope(visible), consumer, lifetime, Origin::App);
     let answers: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
@@ -3020,6 +3022,7 @@ async fn hosted(runtime: &mut Runtime, folder: &Path) -> (Uuid, TerminalSession)
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -3374,6 +3377,11 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
         (&json!(true), &json!(false))
     );
     assert_eq!(desk["problem"], Value::Null);
+    assert_eq!(
+        desk["wakes"],
+        Value::Null,
+        "an untested wake that this device cannot test now has no sign"
+    );
 
     my_computers(&mut runtime, &[]);
     let desk = wake_state(&runtime, "20");
@@ -3387,6 +3395,7 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
     runtime.wakes.forget_account();
     assert_eq!(wake_state(&runtime, "20")["problem"], Value::Null);
     assert_eq!(wake_state(&runtime, "20")["canWake"], false);
+    assert_eq!(wake_state(&runtime, "20")["away"], "offline");
 }
 
 #[tokio::test]
@@ -3440,8 +3449,47 @@ async fn a_computer_whose_sleep_apps_cannot_see_offers_no_wake_test() {
     let desk = wake_state(&runtime, "20");
     assert_eq!(
         (&desk["canTest"], &desk["wakes"]),
-        (&json!(false), &json!("untested")),
-        "the laptop could send, but the test would have no result"
+        (&json!(false), &Value::Null),
+        "the laptop could send, but the test would have no result, so its key does not show"
+    );
+}
+
+#[tokio::test]
+async fn a_computer_is_asleep_while_a_wake_can_reach_it_or_is_on_its_way() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, true);
+    runtime.online = true;
+    my_computers(&mut runtime, &["20"]);
+    runtime.complete(wake_answer(&runtime, "20", runtime.wakes_asked(), None));
+    runtime.own_network_read(crate::wake::OwnNetwork::default(), Some(0));
+    let away = |runtime: &Runtime| wake_state(runtime, "20")["away"].clone();
+    assert_eq!(
+        away(&runtime),
+        Value::Null,
+        "an online computer is not away"
+    );
+
+    my_computers(&mut runtime, &[]);
+    assert_eq!(
+        away(&runtime),
+        "offline",
+        "no device of the person is on its network to wake it"
+    );
+
+    my_computers(&mut runtime, &["30"]);
+    runtime.complete(wake_answer(&runtime, "30", runtime.wakes_asked(), None));
+    assert_eq!(
+        away(&runtime),
+        "asleep",
+        "the laptop on its network can wake it"
+    );
+
+    runtime.wakes.waking("20");
+    my_computers(&mut runtime, &[]);
+    assert_eq!(
+        (away(&runtime), &wake_state(&runtime, "20")["canWake"]),
+        (json!("asleep"), &json!(false)),
+        "a wake on its way keeps it asleep"
     );
 }
 
@@ -3465,7 +3513,7 @@ async fn a_wake_test_with_no_signal_sent_has_no_result() {
 
     runtime.wake_tested("20", &details, unsent(false));
     assert_eq!(runtime.wakes.unreported("owner", "20"), None);
-    assert_eq!(wake_state(&runtime, "20")["wakes"], "untested");
+    assert_eq!(wake_state(&runtime, "20")["wakes"], Value::Null);
 
     runtime.wake_tested("20", &details, unsent(true));
     assert_eq!(
@@ -3490,7 +3538,7 @@ async fn the_result_of_a_wake_test_stays_until_the_computer_has_it() {
     let before_the_test = runtime.wakes_asked();
     runtime.complete(wake_answer(&runtime, "20", before_the_test, None));
     let desk = wake_state(&runtime, "20");
-    assert_eq!(desk["wakes"], "untested");
+    assert_eq!(desk["wakes"], Value::Null);
 
     let details = wake_details("192.168.1.20", None);
     let woke = Tested::Roused(Roused {
@@ -3583,13 +3631,14 @@ async fn a_wake_that_the_computer_does_not_take_is_no_result() {
     });
     assert_eq!(runtime.wakes.unreported("owner", "20"), None);
     let desk = wake_state(&runtime, "20");
-    assert_eq!(desk["wakes"], "untested");
+    assert_eq!(desk["wakes"], Value::Null);
     assert_ne!(desk["problem"], Value::Null);
 }
 
 fn asking(runtime: &Runtime) -> Vec<&str> {
     let mut computers = runtime
-        .detail_asks
+        .details
+        .watches
         .iter()
         .filter(|(_, ask)| ask.asking)
         .map(|(computer, _)| computer.as_str())
@@ -3599,21 +3648,32 @@ fn asking(runtime: &Runtime) -> Vec<&str> {
 }
 
 fn details_from(runtime: &Runtime, computer: &str, details: Value) -> Job {
-    let mut answer = json!({"type":"session.result","requestId":Uuid::now_v7().to_string(),"operation":"session.details"});
+    let mut answer = json!({"type":"session.result","requestId":Uuid::now_v7().to_string(),
+        "operation":"session.details","detailsVersion":7});
     answer["details"] = details;
+    asked_computer(runtime, computer, Ok(answer))
+}
+
+fn asked_computer(runtime: &Runtime, computer: &str, result: Result<Value>) -> Job {
     Job {
         scope: runtime.scope.clone(),
         completion: Completion::SessionDetails {
             device: computer.to_owned(),
-            result: Ok(answer),
+            result,
         },
     }
 }
 
-async fn answer_nothing(runtime: &mut Runtime, computer: &str) {
-    runtime.jobs.shutdown().await;
-    let answer = details_from(runtime, computer, json!([]));
-    runtime.complete(answer);
+fn on_screen(runtime: &mut Runtime, app: Uuid, lifetime: &CancellationToken, shown: bool) {
+    runtime.see(
+        app,
+        Shown {
+            lifetime: lifetime.clone(),
+            ids: BTreeSet::new(),
+            watching: shown,
+            on_screen: shown,
+        },
+    );
 }
 
 fn shown(runtime: &Runtime, remote: &RemoteSession) -> Option<String> {
@@ -3625,74 +3685,90 @@ fn shown(runtime: &Runtime, remote: &RemoteSession) -> Option<String> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_device_asks_its_other_computers_that_are_online_about_their_sessions() {
+async fn a_device_asks_its_other_computers_only_while_one_of_its_apps_is_on_the_screen() {
     let (mut runtime, _root) = registry_fixture();
-    sign_in(&mut runtime, false);
-    let (api, web) = (my_terminal("laptop"), my_terminal("laptop"));
+    sign_in(&mut runtime, true);
     let away = RemoteSession {
         online: false,
         ..my_terminal("desk")
     };
     let friends = remote_session(Uuid::now_v7(), Uuid::now_v7());
-    let mut listed = vec![api.clone(), web.clone(), away.clone(), friends];
+    runtime.replace_remotes(vec![
+        my_terminal("laptop"),
+        my_terminal("laptop"),
+        away.clone(),
+        friends,
+    ]);
     let nobody = Vec::<&str>::new();
-    runtime.replace_remotes(listed.clone());
-    assert_eq!(
-        asking(&runtime),
-        nobody,
-        "a device that is not approved asks nobody"
-    );
+    let (app, lifetime) = (Uuid::now_v7(), CancellationToken::new());
+    let asks = |runtime: &mut Runtime| {
+        runtime.watch_details();
+        asking(runtime)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let answer = async |runtime: &mut Runtime, result: Result<Value>| {
+        runtime.jobs.shutdown().await;
+        let job = asked_computer(runtime, "laptop", result);
+        runtime.complete(job);
+    };
+    assert_eq!(asks(&mut runtime), nobody, "nobody looks at a list");
 
-    sign_in(&mut runtime, true);
-    runtime.replace_remotes(listed.clone());
-    assert_eq!(asking(&runtime), ["laptop"]);
-    runtime.ask_details();
+    on_screen(&mut runtime, app, &lifetime, true);
+    assert_eq!(asks(&mut runtime), ["laptop"]);
     assert_eq!(
         runtime.jobs.len(),
         1,
-        "one call at a time for each computer"
+        "one request at a time for each computer"
     );
-    {
-        let unanswered = timeout(Duration::from_secs(30), runtime.jobs.join_next())
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-        assert!(matches!(&unanswered.completion,
-            Completion::SessionDetails { device, result: Err(_) } if device == "laptop"));
-        runtime.complete(unanswered);
-    }
+    runtime.jobs.shutdown().await;
+    runtime.complete(details_from(&runtime, "laptop", json!([])));
+    assert_eq!(runtime.details.watches["laptop"].version, Some(7));
     assert_eq!(
-        asking(&runtime),
+        asks(&mut runtime),
+        nobody,
+        "the next request waits a moment, so that a burst of changes comes in one answer"
+    );
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert_eq!(asks(&mut runtime), ["laptop"]);
+
+    answer(&mut runtime, Err(Error::Stopped)).await;
+    tokio::time::advance(Duration::from_secs(29)).await;
+    assert_eq!(
+        asks(&mut runtime),
         nobody,
         "a computer that did not answer waits"
     );
-    runtime.replace_remotes(
-        listed
-            .iter()
-            .cloned()
-            .chain([my_terminal("laptop")])
-            .collect(),
-    );
-    assert_eq!(asking(&runtime), nobody, "also with a new session there");
-    tokio::time::advance(Duration::from_secs(30)).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), ["laptop"]);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert_eq!(asks(&mut runtime), ["laptop"]);
+    answer(&mut runtime, Err(Error::Stopped)).await;
+    tokio::time::advance(Duration::from_secs(59)).await;
+    assert_eq!(asks(&mut runtime), nobody, "and longer after each time");
 
-    answer_nothing(&mut runtime, "laptop").await;
-    runtime.replace_remotes(listed.clone());
+    runtime.network.inner.link.set_background(true);
+    tokio::time::advance(Duration::from_mins(5)).await;
     assert_eq!(
-        asking(&runtime),
+        asks(&mut runtime),
         nobody,
-        "a computer that just answered is not asked again at once"
+        "a phone in the background asks nobody"
     );
-    listed.push(my_terminal("laptop"));
-    runtime.replace_remotes(listed);
+    runtime.network.inner.link.set_background(false);
     assert_eq!(
-        asking(&runtime),
+        asks(&mut runtime),
         ["laptop"],
-        "a new session is asked about at once"
+        "an app back on the screen asks at once"
     );
+    answer(&mut runtime, Err(Error::Stopped)).await;
+
+    on_screen(&mut runtime, app, &lifetime, false);
+    tokio::time::advance(Duration::from_mins(5)).await;
+    assert_eq!(
+        asks(&mut runtime),
+        nobody,
+        "an app off the screen asks nobody"
+    );
+    on_screen(&mut runtime, app, &lifetime, true);
     let generation = runtime.network.generation();
     runtime.network_event(BackendEvent {
         generation,
@@ -3700,70 +3776,64 @@ async fn a_device_asks_its_other_computers_that_are_online_about_their_sessions(
         event: json!({"type":"network.terminal","sessionId":away.id,
             "incarnationId":away.incarnation_id,"online":true,"status":null}),
     });
-    assert_eq!(asking(&runtime), ["desk", "laptop"]);
+    assert_eq!(asks(&mut runtime), ["desk", "laptop"]);
+    lifetime.cancel();
     runtime.jobs.shutdown().await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_computer_is_asked_again_soon_after_news_of_its_agents_and_else_now_and_then() {
+async fn a_list_that_nobody_looks_at_asks_each_other_computer_once() {
     let (mut runtime, _root) = registry_fixture();
     sign_in(&mut runtime, true);
-    let api = my_terminal("laptop");
-    runtime.replace_remotes(vec![api.clone()]);
-    answer_nothing(&mut runtime, "laptop").await;
-    let nobody = Vec::<&str>::new();
-    let half_a_minute = Duration::from_secs(30);
-    let tell = |runtime: &mut Runtime, state: &str| {
-        runtime.terminal_changed(&json!({
-            "sessionId": api.id, "incarnationId": api.incarnation_id, "online": true,
-            "status": {"program": "claude", "state": state},
-        }));
-    };
-
-    tokio::time::advance(half_a_minute).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), nobody, "no news");
-    tokio::time::advance(Duration::from_secs(9 * 60 + 30)).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), ["laptop"]);
-    answer_nothing(&mut runtime, "laptop").await;
-
-    tokio::time::advance(Duration::from_secs(10)).await;
-    tell(&mut runtime, "working");
-    tell(&mut runtime, "idle");
-    assert_eq!(
-        asking(&runtime),
-        nobody,
-        "a computer that just answered is not asked again at once"
-    );
-    tokio::time::advance(Duration::from_secs(20)).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), ["laptop"], "an agent there had a turn");
-    answer_nothing(&mut runtime, "laptop").await;
-
-    tell(&mut runtime, "working");
-    for _ in 0..2 {
-        tokio::time::advance(half_a_minute).await;
-        runtime.ask_details();
-        assert_eq!(asking(&runtime), ["laptop"], "an agent there works");
-        answer_nothing(&mut runtime, "laptop").await;
-    }
-    tell(&mut runtime, "idle");
-    tokio::time::advance(half_a_minute).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), ["laptop"], "and once more after it stops");
-    answer_nothing(&mut runtime, "laptop").await;
-    tokio::time::advance(half_a_minute).await;
-    runtime.ask_details();
-    assert_eq!(asking(&runtime), nobody);
-
-    runtime.replace_remotes(vec![api.clone()]);
-    assert_eq!(
-        asking(&runtime),
-        ["laptop"],
-        "the list comes again, as after a time away from the network"
-    );
+    runtime.replace_remotes(vec![my_terminal("laptop"), my_terminal("desk")]);
+    runtime.refresh_details();
+    assert_eq!(asking(&runtime), ["desk", "laptop"]);
     runtime.jobs.shutdown().await;
+    for computer in ["desk", "laptop"] {
+        let told = details_from(&runtime, computer, json!([]));
+        runtime.complete(told);
+    }
+    runtime.refresh_details();
+    runtime.watch_details();
+    assert_eq!(asking(&runtime), Vec::<&str>::new());
+}
+
+#[cfg(feature = "host")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_device_that_has_the_details_of_this_computer_hears_of_a_change_at_once() {
+    let runtime = TestRuntime::new().await;
+    let caller = runtime.handle.command_client(Origin::Device);
+    let ask = |after: Option<u64>| json!({"type":"session.details","requestId":Uuid::now_v7().to_string(),"after":after});
+    let first = caller.answer_call(ask(None)).await;
+    assert_eq!(first["details"], json!([]), "{first}");
+    let version = first["detailsVersion"].as_u64().unwrap();
+    let other = caller.answer_call(ask(Some(version.wrapping_add(1)))).await;
+    assert_eq!(
+        (other["details"].clone(), other["detailsVersion"].as_u64()),
+        (json!([]), Some(version)),
+        "a device with another version hears at once"
+    );
+
+    let held = tokio::spawn({
+        let caller = caller.clone();
+        async move { caller.answer_call(ask(Some(version))).await }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!held.is_finished(), "nothing changed, so the request waits");
+    let (session, _) = runtime.create().await;
+    let changed = timeout(Duration::from_secs(5), held)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        changed["details"][0]["sessionId"].as_str(),
+        Some(session.to_string().as_str()),
+        "{changed}"
+    );
+    assert_ne!(changed["detailsVersion"].as_u64(), Some(version));
+    drop(caller);
+    runtime.shutdown().await;
+    drop(runtime);
 }
 
 #[tokio::test]
@@ -3795,6 +3865,14 @@ async fn a_view_that_pauses_while_nobody_shows_it_keeps_its_title_and_learns_its
     }
     let instance = runtime.connections[&id].instance_id;
     runtime.remote_paused(id, remote.incarnation_id, instance);
+    on_screen(
+        &mut runtime,
+        Uuid::now_v7(),
+        &CancellationToken::new(),
+        true,
+    );
+    runtime.watch_details();
+    runtime.jobs.shutdown().await;
     runtime.complete(details_from(
         &runtime,
         "laptop",
@@ -3829,6 +3907,13 @@ async fn details_from_another_computer_fill_only_its_sessions_and_an_open_view_k
         desk.clone(),
         friends.clone(),
     ]);
+    on_screen(
+        &mut runtime,
+        Uuid::now_v7(),
+        &CancellationToken::new(),
+        true,
+    );
+    runtime.watch_details();
     runtime.jobs.shutdown().await;
     let folder =
         |runtime: &Runtime, remote: &RemoteSession| runtime.remotes[&remote.id].working_dir.clone();
@@ -3922,22 +4007,36 @@ async fn details_from_another_computer_fill_only_its_sessions_and_an_open_view_k
     assert_eq!(folder(&runtime, &web).as_deref(), Some("/srv/web/docs"));
     assert_eq!(shown(&runtime, &web).as_deref(), Some("Ship the release"));
 
-    let list = Command::ListSessionDetails {
-        request_id: Uuid::now_v7().to_string(),
-    };
-    runtime
-        .expect_answer(&list, Uuid::now_v7(), CancellationToken::new())
-        .unwrap();
     let mut events = runtime.events.subscribe();
-    runtime.apply(&list).unwrap();
-    let answer = std::iter::from_fn(|| events.try_recv().ok())
-        .map(|event| serde_json::to_value(event).unwrap())
-        .find(|event| event["requestId"] == list.request_id())
-        .unwrap();
+    let mut list = |runtime: &mut Runtime, after: Option<u64>| {
+        let list = Command::ListSessionDetails {
+            request_id: Uuid::now_v7().to_string(),
+            after,
+        };
+        runtime
+            .expect_answer(&list, Uuid::now_v7(), CancellationToken::new())
+            .unwrap();
+        runtime.apply(&list).unwrap();
+        std::iter::from_fn(|| events.try_recv().ok())
+            .map(|event| serde_json::to_value(event).unwrap())
+            .find(|event| event["requestId"] == list.request_id())
+            .unwrap()
+    };
+    let answer = list(&mut runtime, None);
     assert_eq!(
         answer["details"],
         json!([]),
         "a device tells nothing about the sessions of other computers"
+    );
+    let version = answer["detailsVersion"].as_u64();
+    let unchanged = list(&mut runtime, version);
+    assert_eq!(
+        (
+            unchanged.get("details"),
+            unchanged["detailsVersion"].as_u64()
+        ),
+        (None, version),
+        "a device that has the details of this version gets none"
     );
 }
 
@@ -4152,7 +4251,7 @@ fn befriend(username: &str, accept: bool) -> Command {
             request_id,
         }
     } else {
-        Command::RequestFriend {
+        Command::Befriend {
             username,
             request_id,
         }
@@ -5525,16 +5624,21 @@ async fn a_project_choice_asks_when_its_people_cannot_be_verified_and_counts_onl
 }
 
 /// A server for an approved device of the owner that knows only the user name carl, lists carl in
-/// each project, and keeps the body of each friend request that it gets.
-async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
+/// each project, and has carl's friend request to the owner when `asked`. It keeps the body of each
+/// friend request that it gets, and `{"accept":"carl"}` for an accepted one.
+async fn friend_server(carl: &str, asked: bool) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
     let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
     let (kept, carl) = (Arc::clone(&requests), carl.to_owned());
     let address = crate::network::fake_backend::serve(move |request| {
         if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
             return answer;
         }
+        let person = json!({"userId":carl,"handle":"carl","displayName":"Carl",
+            "createdAt":"2026-12-01T09:00:00Z"});
         match request.line.as_str() {
-            "GET /api/sessions" => (200, json!([])),
+            "GET /api/sessions" | "GET /api/friends" | "GET /api/friends/blocked" => {
+                (200, json!([]))
+            }
             project
                 if project
                     .strip_prefix("GET /api/projects/")
@@ -5542,20 +5646,26 @@ async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>
             {
                 (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
             }
+            "GET /api/friends/requests" => (
+                200,
+                json!({"incoming":if asked { vec![person] } else { vec![] },"outgoing":[]}),
+            ),
+            "PUT /api/me/friend-list" => (204, Value::Null),
             "POST /api/friends/requests" => {
                 let asked: Value = serde_json::from_slice(&request.body).unwrap();
                 kept.lock().unwrap().push(asked.clone());
                 match (asked["check"].as_bool(), asked["username"].as_str()) {
-                    (Some(true), Some("carl")) => (
-                        200,
-                        json!({"userId":carl,"handle":"carl","displayName":"Carl"}),
-                    ),
+                    (Some(true), Some("carl")) => (200, person),
                     (Some(true), _) => (
                         404,
                         json!({"error":"No Kodosi account has this user name."}),
                     ),
                     _ => (204, Value::Null),
                 }
+            }
+            "POST /api/friends/requests/carl/accept" => {
+                kept.lock().unwrap().push(json!({"accept":"carl"}));
+                (204, Value::Null)
             }
             _ => (404, json!({})),
         }
@@ -5594,7 +5704,7 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
         ..
     } = sharing_fixture();
     let carl = Uuid::now_v7().to_string();
-    let (address, sent) = friend_server(&carl).await;
+    let (address, sent) = friend_server(&carl, false).await;
     let storage = tempfile::tempdir().unwrap();
     reaching(&mut runtime, &address, &storage);
     let (app, app_life) = joined(&mut runtime, Origin::App);
@@ -5656,7 +5766,7 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
         "the request that the owner allowed goes to the account of its check, so the server counts the user name once"
     );
 
-    let known = ask(&mut runtime, &mut events, "ben").await;
+    let known = ask(&mut runtime, &mut events, "carl").await;
     assert!(
         known
             .iter()
@@ -5682,6 +5792,148 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
     );
 }
 
+/// Befriends carl, named by `username`, with the kodosi command and answers the owner's question
+/// in the app. Gives the question, the answer of the command, what went to the server after the
+/// checks of user names, and the friend list that this account signed then.
+async fn befriend_carl(
+    carl: &str,
+    username: &str,
+    asked: bool,
+    allowed: bool,
+) -> (
+    Value,
+    Value,
+    Vec<Value>,
+    crate::identity::friends::FriendList,
+) {
+    let Sharing {
+        mut runtime,
+        mut events,
+        ..
+    } = sharing_fixture();
+    let incoming = if asked {
+        vec![json!({"userId":carl,"handle":"carl","displayName":"Carl",
+            "createdAt":"2026-12-01T09:00:00Z"})]
+    } else {
+        Vec::new()
+    };
+    runtime.cached_events.insert(
+        "friends.snapshot".to_owned(),
+        json!({"type":"friends.snapshot","friends":[],"incoming":incoming,"outgoing":[],
+            "blocked":[]}),
+    );
+    let (address, sent) = friend_server(carl, asked).await;
+    let storage = tempfile::tempdir().unwrap();
+    reaching(&mut runtime, &address, &storage);
+    let (app, app_life) = joined(&mut runtime, Origin::App);
+    let (command, command_life) = joined(&mut runtime, Origin::Command);
+    runtime.command(
+        &as_client(&runtime, befriend(username, false)),
+        command,
+        command_life,
+        Origin::Command,
+    );
+    complete_next_job(&mut runtime).await;
+    let question = heard_by(&mut events)
+        .into_iter()
+        .find(|(to, event)| *to == Some(app) && event["type"] == "sharing.approval")
+        .map(|(_, question)| question)
+        .unwrap();
+    runtime.command(
+        &as_client(&runtime, allow(&question, allowed)),
+        app,
+        app_life,
+        Origin::App,
+    );
+    if allowed {
+        complete_next_job(&mut runtime).await;
+    }
+    let answer = heard_by(&mut events)
+        .into_iter()
+        .find(|(to, event)| {
+            *to == Some(command)
+                && crate::protocol::is_final(event["type"].as_str().unwrap_or_default())
+        })
+        .map(|(_, answer)| answer)
+        .unwrap();
+    let changes = sent
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|body| body["check"] != true)
+        .cloned()
+        .collect();
+    let (friends, _) = runtime.network.signed_friends().await.unwrap();
+    (question, answer, changes, friends)
+}
+
+#[tokio::test]
+async fn befriending_accepts_the_request_of_a_person_who_asked_and_else_asks_them() {
+    let carl = Uuid::now_v7().to_string();
+
+    let (question, answer, changes, _) = befriend_carl(&carl, "carl", true, true).await;
+    assert_eq!(question["title"], "Accept @carl as a friend?");
+    assert_eq!(
+        (&answer["type"], &answer["befriended"]),
+        (&json!("friends.result"), &json!("accepted"))
+    );
+    assert_eq!(
+        changes,
+        [json!({"accept":"carl"})],
+        "a person who asked gets no request of their own"
+    );
+
+    let (question, answer, changes, _) = befriend_carl(&carl, "carl", false, true).await;
+    assert_eq!(question["title"], "Add @carl as a friend?");
+    assert_eq!(
+        (&answer["type"], &answer["befriended"]),
+        (&json!("friends.result"), &json!("requested"))
+    );
+    assert_eq!(changes, [json!({"userId":carl})]);
+
+    let (_, answer, changes, _) = befriend_carl(&carl, "carl", true, false).await;
+    assert_eq!(
+        (&answer["type"], &answer["refused"]),
+        (&json!("friends.error"), &json!(true)),
+        "an app ends quietly when the owner said no"
+    );
+    assert_eq!(changes, Vec::<Value>::new(), "a refusal sends nothing");
+}
+
+#[tokio::test]
+async fn an_invite_accepts_the_request_of_a_person_who_asked_or_sends_one_and_verifies_them() {
+    let carl = Uuid::now_v7().to_string();
+    let root = "ab".repeat(32);
+    let invite = format!("kodosi:carl:{root}");
+
+    let (question, answer, changes, friends) = befriend_carl(&carl, &invite, true, true).await;
+    assert_eq!(question["title"], "Accept @carl as a friend?");
+    assert!(
+        question["message"]
+            .as_str()
+            .unwrap()
+            .ends_with("The identity in the invite starts with abab abab abab abab."),
+        "{question}"
+    );
+    assert_eq!(answer["befriended"], "accepted");
+    assert_eq!(changes, [json!({"accept":"carl"})]);
+    let friend = &friends.friends[&carl];
+    assert_eq!(
+        (friend.root.as_deref(), friend.verified),
+        (Some(root.as_str()), true)
+    );
+
+    let (_, answer, changes, friends) = befriend_carl(&carl, &invite, false, true).await;
+    assert_eq!(answer["befriended"], "requested");
+    assert_eq!(changes, [json!({"userId":carl})]);
+    let friend = &friends.friends[&carl];
+    assert_eq!(
+        (friend.root.as_deref(), friend.verified),
+        (Some(root.as_str()), true),
+        "an invite verifies a person who did not ask as well"
+    );
+}
+
 #[tokio::test]
 async fn a_request_reads_what_its_question_counts_before_it_asks() {
     let team = Uuid::now_v7();
@@ -5696,7 +5948,7 @@ async fn a_request_reads_what_its_question_counts_before_it_asks() {
             json!({"type":"projects.snapshot","invitations":[],"projects":[
                 {"id":team,"name":"Team","ownerUserId":"owner"}]}),
         );
-        let (address, _sent) = friend_server("carl").await;
+        let (address, _sent) = friend_server("carl", false).await;
         let storage = tempfile::tempdir().unwrap();
         reaching(&mut runtime, &address, &storage);
         let (consumer, life) = joined(&mut runtime, Origin::Command);
@@ -5896,7 +6148,7 @@ async fn a_question_counts_the_project_of_a_terminal_here_as_this_computer_keeps
         "the project that has the terminal already asks nothing, also with nothing read"
     );
 
-    let (address, _sent) = friend_server("carl").await;
+    let (address, _sent) = friend_server("carl", false).await;
     let storage = tempfile::tempdir().unwrap();
     reaching(&mut runtime, &address, &storage);
     let (consumer, life) = joined(&mut runtime, Origin::Command);
@@ -6065,7 +6317,12 @@ fn a_restored_server_of_the_chat_loads_its_conversation_again() {
             .iter()
             .map(|argument| (*argument).to_owned())
             .collect::<Vec<_>>();
-        restore::resumed_server_line(&arguments, id, Path::new("/bin/zsh"))
+        restore::resumed_server_line(
+            &arguments,
+            &crate::agents::AgentSettings::default(),
+            id,
+            Path::new("/bin/zsh"),
+        )
     };
     assert_eq!(
         line(&[
@@ -6097,6 +6354,74 @@ fn a_restored_server_of_the_chat_loads_its_conversation_again() {
     );
     assert_eq!(line(&["agy", "acp"]), None);
     assert_eq!(line(&["kodosi", "acp", "agy", "acp"]), None);
+    let changed = crate::agents::AgentSettings {
+        model: Some("claude-opus-5-5".to_owned()),
+        permissions: Some(crate::agents::Permissions::Ask),
+        ..crate::agents::AgentSettings::default()
+    };
+    let arguments = [
+        "kodosi",
+        "acp",
+        "--prompt",
+        "Fix the failing test",
+        "--model",
+        "gemini-4-neon",
+        "--mode",
+        "auto",
+        "--",
+        "agy",
+        "acp",
+    ]
+    .map(str::to_owned);
+    assert_eq!(
+        restore::resumed_server_line(&arguments, &changed, id, Path::new("/bin/zsh")).unwrap(),
+        format!("kodosi acp --resume {id} --model claude-opus-5-5 --mode= -- agy acp"),
+        "the choices made while it ran come back with it, and its first prompt does not run again"
+    );
+}
+
+#[cfg(feature = "host")]
+#[test]
+fn a_restored_antigravity_app_continues_the_conversation_that_it_showed() {
+    let id = "c0ffee00-1111-4222-8333-444455556666";
+    let line = |arguments: &[&str], changed: &crate::agents::AgentSettings| {
+        let arguments = arguments
+            .iter()
+            .map(|argument| (*argument).to_owned())
+            .collect::<Vec<_>>();
+        restore::resumed_app_line(&arguments, changed, id, Path::new("/bin/zsh"))
+    };
+    let settings = r#"{"title":{"command":"kodosi internal-title","type":"command"}}"#;
+    let changed = crate::agents::AgentSettings {
+        model: Some("claude-opus-5-5".to_owned()),
+        ..crate::agents::AgentSettings::default()
+    };
+    assert_eq!(
+        line(
+            &[
+                "agy",
+                "--model",
+                "gemini-4-neon",
+                "--effort",
+                "high",
+                "--settings",
+                settings,
+                "-r",
+                "old",
+                "-i",
+                "Fix the failing test",
+            ],
+            &changed
+        )
+        .unwrap(),
+        format!("agy --effort high --settings '{settings}' --model claude-opus-5-5 --resume {id}"),
+        "its first prompt does not run again"
+    );
+    assert_eq!(
+        line(&["kodosi", "acp", "--", "agy", "acp"], &changed),
+        None,
+        "the chat's server resumes its own way"
+    );
 }
 
 #[cfg(feature = "host")]
@@ -6413,6 +6738,7 @@ async fn saved_terminals_wait_for_an_app_and_stay_saved_until_they_start() {
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy: false,
     };
@@ -6449,6 +6775,7 @@ async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_com
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy: false,
     }]);
@@ -6485,6 +6812,7 @@ async fn an_agent_cut_off_by_an_update_goes_on_and_one_cut_off_otherwise_waits()
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy,
     };
@@ -6551,6 +6879,7 @@ async fn a_saved_screen_keeps_its_newest_lines_until_its_terminal_comes_back() {
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy: false,
     };
@@ -6835,6 +7164,7 @@ async fn a_restored_terminal_rejoins_its_project_for_its_account_and_leaves_a_re
             wanted: restore::Sharing::of(Some(&"owner".to_owned()), Some(&chosen), &[]),
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -6894,6 +7224,14 @@ fn a_message_names_the_terminal_whose_whole_name_follows_the_at_sign() {
         [2, 3]
     );
     assert_eq!(crate::names::named("@Build-fix is red", &terminals), [1]);
+    assert_eq!(
+        crate::names::named("@build", &[(1, "Build"), (2, "build")]),
+        [2]
+    );
+    assert_eq!(
+        crate::names::named("@a @b", &[(1, "a @b"), (2, "b")]),
+        [1, 2]
+    );
     for text in [
         "@Builder",
         "write to ana@Build",
@@ -7062,6 +7400,7 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -7216,6 +7555,7 @@ async fn an_agent_back_from_an_update_hears_continue_once_it_rests() {
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -7398,9 +7738,12 @@ async fn a_line_waits_for_enter_while_a_person_types_in_the_pause() {
 fn show(runtime: &mut Runtime, consumer: Uuid, lifetime: &CancellationToken, ids: &[Uuid]) {
     runtime.see(
         consumer,
-        lifetime.clone(),
-        ids.iter().map(ToString::to_string).collect(),
-        true,
+        Shown {
+            lifetime: lifetime.clone(),
+            ids: ids.iter().map(ToString::to_string).collect(),
+            watching: true,
+            on_screen: false,
+        },
     );
 }
 
@@ -7606,6 +7949,7 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
             wanted: None,
             conversation: restore::Conversation::default(),
             changed: crate::agents::AgentSettings::default(),
+            runs: None,
             account_folder: None,
             marked: watch::channel(None).0,
             counted: None,
@@ -7729,6 +8073,136 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
         Some(fast(change(Some("sonnet"), Some("high"))))
     );
     assert_eq!(runtime.local[&id].entry.program_pending, None);
+    runtime.replace_remotes(vec![RemoteSession {
+        name: "Login fix".to_owned(),
+        ..remote_session(id, terminal.incarnation_id)
+    }]);
+    assert!(
+        types_until(&mut runtime, Duration::from_secs(20), |_| {
+            std::fs::read_to_string(&typed)
+                .unwrap_or_default()
+                .ends_with("/fast on\n/rename Login fix\n")
+        })
+        .await,
+        "a new name of the session from any device names the agent's conversation"
+    );
+    terminal.close().await.unwrap();
+    drop(terminal);
+}
+
+#[cfg(all(unix, feature = "host"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agent_shows_the_model_and_the_window_that_it_tells_its_chat_it_runs() {
+    use crate::{
+        agents::{Agent, AgentSettings},
+        terminal::{AgentRuns, TerminalFace},
+    };
+
+    let (mut runtime, storage) = registry_fixture();
+    let id = Uuid::now_v7();
+    let terminal = TerminalSession::spawn(
+        id,
+        Uuid::now_v7(),
+        PathBuf::from(SHELL),
+        Vec::new(),
+        storage.path().to_owned(),
+        None,
+        None,
+        Vec::new(),
+        Default::default(),
+        stand_in_canvas(),
+        crate::chat::SessionChat::alone(),
+        runtime.look.watch(),
+        std::env::temp_dir().join(Uuid::now_v7().to_string()),
+        runtime.changes.clone(),
+    )
+    .await
+    .unwrap();
+    let settings = |model: Option<&str>, context: Option<&str>| AgentSettings {
+        model: model.map(str::to_owned),
+        effort: Some("high".to_owned()),
+        context: context.map(str::to_owned),
+        ..AgentSettings::default()
+    };
+    let mut entry = listed_session(json!({"id": id, "incarnationId": terminal.incarnation_id}));
+    entry.program = Some("copilot".to_owned());
+    entry.program_settings = Some(settings(None, None));
+    runtime.local.insert(
+        id,
+        Local {
+            terminal: terminal.clone(),
+            entry,
+            creation: Command::ListSessions {
+                request_id: Uuid::now_v7().to_string(),
+            },
+            published: true,
+            project_sequence: 0,
+            worktree: None,
+            wanted: None,
+            conversation: restore::Conversation::default(),
+            changed: AgentSettings::default(),
+            runs: None,
+            account_folder: None,
+            marked: watch::channel(None).0,
+            counted: None,
+            counting: false,
+            files: (Uuid::now_v7(), PathBuf::new()),
+        },
+    );
+    let tell = |runtime: &mut Runtime, helpers, agent, model: &str, context: Option<&str>| {
+        runtime.change(SessionChange::Chat {
+            id,
+            face: Some(TerminalFace::Terminal),
+            helpers,
+            runs: Some(AgentRuns {
+                agent,
+                settings: AgentSettings {
+                    model: Some(model.to_owned()),
+                    context: context.map(str::to_owned),
+                    ..AgentSettings::default()
+                },
+            }),
+        });
+    };
+    let shown = |runtime: &Runtime| runtime.local[&id].entry.program_settings.clone();
+
+    tell(&mut runtime, 0, Agent::Claude, "opus", None);
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(None, None)),
+        "the word of another agent stays out"
+    );
+    tell(
+        &mut runtime,
+        0,
+        Agent::Copilot,
+        "gpt-6-sol",
+        Some("long_context"),
+    );
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(Some("gpt-6-sol"), Some("long_context"))),
+        "an agent on its own model shows that model and its window, with the effort it started with"
+    );
+    runtime.local.get_mut(&id).unwrap().entry.program_settings =
+        Some(settings(Some("gpt-6"), None));
+    tell(
+        &mut runtime,
+        1,
+        Agent::Copilot,
+        "gpt-6-sol",
+        Some("long_context"),
+    );
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(Some("gpt-6"), None)),
+        "what the agent told before does not undo a later change"
+    );
+    tell(&mut runtime, 1, Agent::Copilot, "claude-sonnet-5.5", None);
+    assert_eq!(
+        shown(&runtime),
+        Some(settings(Some("claude-sonnet-5.5"), None))
+    );
     terminal.close().await.unwrap();
     drop(terminal);
 }
@@ -7821,6 +8295,7 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
         account: Some("default".to_owned()),
         model: Some("haiku".to_owned()),
         effort: Some("high".to_owned()),
+        context: None,
         permissions: Some(Permissions::Ask),
         output: Some(crate::agents::Output::Standard),
         fast: false,
@@ -7867,7 +8342,7 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     assert_eq!(
         typed(&work).await,
         format!(
-            "env CLAUDE_CONFIG_DIR={}/.claude-work claude --model opus --effort max --dangerously-skip-permissions --fast-mode off\n",
+            "env CLAUDE_CONFIG_DIR={}/.claude-work claude --model opus --effort max --name Build --dangerously-skip-permissions --fast-mode off\n",
             home.display()
         ),
         "the account, model and permissions of the agent and the effort that waits; the output of the last choice"
@@ -7885,18 +8360,18 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     started(&mut runtime, &default, Some(agent)).await;
     assert_eq!(
         typed(&default).await,
-        "claude --model sonnet --dangerously-skip-permissions --fast-mode off\n",
+        "claude --model sonnet --name Build --dangerously-skip-permissions --fast-mode off\n",
         "a new model that waits runs at its own effort"
     );
 
     let entry = &mut runtime.local.get_mut(&agent).unwrap().entry;
-    entry.program_settings = Some(settings("opus[1m]", None, Permissions::Unrestricted));
+    entry.program_settings = Some(settings("claude-opus-4-8", None, Permissions::Unrestricted));
     entry.program_pending = None;
     let by_hand = folder("by-hand");
     started(&mut runtime, &by_hand, Some(agent)).await;
     assert_eq!(
         typed(&by_hand).await,
-        "claude --model sonnet --dangerously-skip-permissions --fast-mode off\n",
+        "claude --model sonnet --name Build --dangerously-skip-permissions --fast-mode off\n",
         "a model that Kodosi cannot start stays the last choice"
     );
 

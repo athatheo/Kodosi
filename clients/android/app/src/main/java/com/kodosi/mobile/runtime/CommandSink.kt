@@ -131,8 +131,8 @@ class CommandSink(private val words: Words) {
             "session.attachProject",
             "session.create",
             "project.invite",
-            "friends.request.send",
             "friends.request.accept",
+            "friends.befriend",
             "friends.identity.trust",
             "friends.verify"
         )

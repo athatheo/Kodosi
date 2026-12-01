@@ -18,8 +18,7 @@ final class SessionStore {
     var watchingSessionId: String? {
         didSet {
             guard watchingSessionId != oldValue else { return }
-            let visible = watchingSessionId.map { [JSONValue.string($0)] } ?? []
-            commands.perform("session.visible", ["sessionIds": .array(visible), "watching": .bool(watchingSessionId != nil)])
+            reportVisible()
         }
     }
 
@@ -64,6 +63,15 @@ final class SessionStore {
 
     func stale() {
         fresh = false
+    }
+
+    /// Tells the runtime what the app shows, also when the runtime starts again. The app is on the
+    /// screen while it is in the foreground, and `app.lifecycle` tells the runtime when it is not.
+    func reportVisible() {
+        let visible = watchingSessionId.map { [JSONValue.string($0)] } ?? []
+        commands.perform("session.visible", [
+            "sessionIds": .array(visible), "watching": .bool(watchingSessionId != nil), "onScreen": .bool(true),
+        ])
     }
 
     func releaseAll() {

@@ -305,6 +305,7 @@ impl Engine {
             setup: AgentChoice {
                 agent: self.agent(),
                 picks: AGENTS.map(|agent| self.saved.setup.pick(agent)).to_vec(),
+                view_chosen: false,
             },
             agents: self.agents.clone(),
             instructions_edited: self.edited,
@@ -1204,6 +1205,9 @@ impl Engine {
         let agent = match change {
             AgentChoiceChange::Tab { agent } => *agent,
             AgentChoiceChange::Pick(pick) => Some(pick.agent),
+            AgentChoiceChange::View { .. } => {
+                return Err(Error::Invalid("Dosi has no terminal to open.".to_owned()));
+            }
         };
         if agent.is_some_and(|agent| !AGENTS.contains(&agent)) {
             return Err(Error::Refused(text!("Dosi cannot run on that agent.")));

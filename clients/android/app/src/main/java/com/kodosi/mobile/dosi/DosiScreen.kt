@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.chat.ChatProse
+import com.kodosi.mobile.chat.PersonWords
 import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
@@ -314,21 +315,24 @@ private fun DosiItemView(model: AppModel, item: DosiItem, open: (String, String)
         "person" -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Spacer(Modifier.width(48.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                SelectableWords(
-                    body.string("text").orEmpty(),
-                    Modifier.background(
+                SelectionContainer {
+                    PersonWords(
+                        body.string("text").orEmpty(),
+                        emptyList(),
                         colors.accentSoft,
-                        RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 4.dp)
+                        Modifier.background(
+                            colors.accentSoft,
+                            RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 4.dp)
+                        )
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    markdown = true
-                )
+                }
             }
         }
 
         "text" -> body.string("text")?.let { SelectionContainer { ChatProse(it, live = body.flag("live")) } }
 
-        "notice" -> body.string("text")?.let { SelectableWords(it, markdown = true) }
+        "notice" -> body.string("text")?.let { SelectableWords(it) }
 
         "reasoning" -> {
             var expanded by remember { mutableStateOf(false) }

@@ -695,6 +695,60 @@
                         }
                       ]
                     },
+                    "credits": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "level": {
+                              "oneOf": [
+                                {
+                                  "const": "normal"
+                                },
+                                {
+                                  "const": "near"
+                                },
+                                {
+                                  "const": "reached"
+                                }
+                              ]
+                            },
+                            "limit": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "share": {
+                              "anyOf": [
+                                {
+                                  "format": "u8",
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "used": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "level"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "effort": {
                       "anyOf": [
                         {
@@ -3528,6 +3582,60 @@
                                   }
                                 ]
                               },
+                              "credits": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "level": {
+                                        "oneOf": [
+                                          {
+                                            "const": "normal"
+                                          },
+                                          {
+                                            "const": "near"
+                                          },
+                                          {
+                                            "const": "reached"
+                                          }
+                                        ]
+                                      },
+                                      "limit": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "share": {
+                                        "anyOf": [
+                                          {
+                                            "format": "u8",
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "used": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "used",
+                                      "level"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "effort": {
                                 "anyOf": [
                                   {
@@ -5188,7 +5296,7 @@
             "type": "string"
           },
           "type": {
-            "const": "friends.request.send"
+            "const": "friends.befriend"
           },
           "username": {
             "type": "string"
@@ -5767,6 +5875,17 @@
               }
             ]
           },
+          "after": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "computer": {
             "anyOf": [
               {
@@ -5892,6 +6011,16 @@
                     "anyOf": [
                       {
                         "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "context": {
+                    "anyOf": [
+                      {
+                        "type": "string"
                       },
                       {
                         "type": "null"
@@ -6460,6 +6589,16 @@
                       }
                     ]
                   },
+                  "context": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "effort": {
                     "anyOf": [
                       {
@@ -6846,6 +6985,16 @@
           "change": {
             "additionalProperties": false,
             "properties": {
+              "context": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "effort": {
                 "anyOf": [
                   {
@@ -7083,6 +7232,9 @@
               }
             ]
           },
+          "onScreen": {
+            "type": "boolean"
+          },
           "requestId": {
             "type": "string"
           },
@@ -7105,7 +7257,8 @@
           "type",
           "requestId",
           "sessionIds",
-          "watching"
+          "watching",
+          "onScreen"
         ],
         "type": "object"
       },
@@ -10428,6 +10581,16 @@
                   "chat": {
                     "type": "boolean"
                   },
+                  "context": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "effort": {
                     "anyOf": [
                       {
@@ -10498,6 +10661,22 @@
                 "required": [
                   "type",
                   "agent"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "chat": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "const": "view"
+                  }
+                },
+                "required": [
+                  "type",
+                  "chat"
                 ],
                 "type": "object"
               }
@@ -11585,6 +11764,16 @@
                   "chat": {
                     "type": "boolean"
                   },
+                  "context": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "effort": {
                     "anyOf": [
                       {
@@ -11655,6 +11844,22 @@
                 "required": [
                   "type",
                   "agent"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "chat": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "const": "view"
+                  }
+                },
+                "required": [
+                  "type",
+                  "chat"
                 ],
                 "type": "object"
               }
@@ -12941,6 +13146,23 @@
               }
             ]
           },
+          "befriended": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "const": "accepted"
+                  },
+                  {
+                    "const": "requested"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operation": {
             "type": "string"
           },
@@ -14214,6 +14436,9 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "context": {
+                          "type": "boolean"
+                        },
                         "effort": {
                           "type": "boolean"
                         },
@@ -14246,6 +14471,7 @@
                       "required": [
                         "model",
                         "effort",
+                        "context",
                         "fast",
                         "permissions",
                         "keeps"
@@ -14275,6 +14501,16 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "effort": {
                           "anyOf": [
                             {
@@ -14359,6 +14595,16 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "effort": {
                           "anyOf": [
                             {
@@ -14756,6 +15002,17 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detailsVersion": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -17569,6 +17826,9 @@
                           },
                           "type": "array"
                         },
+                        "ownChat": {
+                          "type": "boolean"
+                        },
                         "permissions": {
                           "items": {
                             "oneOf": [
@@ -17606,6 +17866,7 @@
                         "defaultOutput",
                         "fast",
                         "chat",
+                        "ownChat",
                         "dosi"
                       ],
                       "type": "object"
@@ -17683,6 +17944,16 @@
                             "chat": {
                               "type": "boolean"
                             },
+                            "context": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "effort": {
                               "anyOf": [
                                 {
@@ -17752,6 +18023,7 @@
                             "account",
                             "model",
                             "effort",
+                            "context",
                             "permissions",
                             "output",
                             "fast",
@@ -17760,11 +18032,15 @@
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "viewChosen": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "agent",
-                      "picks"
+                      "picks",
+                      "viewChosen"
                     ],
                     "type": "object"
                   },
@@ -17897,6 +18173,16 @@
                             "chat": {
                               "type": "boolean"
                             },
+                            "context": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "effort": {
                               "anyOf": [
                                 {
@@ -17966,6 +18252,7 @@
                             "account",
                             "model",
                             "effort",
+                            "context",
                             "permissions",
                             "output",
                             "fast",
@@ -17974,11 +18261,15 @@
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "viewChosen": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "agent",
-                      "picks"
+                      "picks",
+                      "viewChosen"
                     ],
                     "type": "object"
                   },
@@ -18008,6 +18299,29 @@
                         "argument": {
                           "type": "string"
                         },
+                        "contexts": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "costsMore": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "costsMore"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "efforts": {
                           "items": {
                             "type": "string"
@@ -18025,7 +18339,8 @@
                         "id",
                         "label",
                         "argument",
-                        "efforts"
+                        "efforts",
+                        "contexts"
                       ],
                       "type": "object"
                     },
@@ -18388,6 +18703,16 @@
                         "chat": {
                           "type": "boolean"
                         },
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "effort": {
                           "anyOf": [
                             {
@@ -18457,6 +18782,7 @@
                         "account",
                         "model",
                         "effort",
+                        "context",
                         "permissions",
                         "output",
                         "fast",
@@ -18465,11 +18791,15 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "viewChosen": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "agent",
-                  "picks"
+                  "picks",
+                  "viewChosen"
                 ],
                 "type": "object"
               },
@@ -18668,6 +18998,23 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "away": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "const": "asleep"
+                        },
+                        {
+                          "const": "offline"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "busy": {
                   "anyOf": [
                     {
@@ -19844,6 +20191,16 @@
                         "chat": {
                           "type": "boolean"
                         },
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "effort": {
                           "anyOf": [
                             {
@@ -19913,6 +20270,7 @@
                         "account",
                         "model",
                         "effort",
+                        "context",
                         "permissions",
                         "output",
                         "fast",
@@ -19921,11 +20279,15 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "viewChosen": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "agent",
-                  "picks"
+                  "picks",
+                  "viewChosen"
                 ],
                 "type": "object"
               },
@@ -20997,8 +21359,8 @@
       }
     ]
   },
-  "ffiAbiVersion": 13,
-  "protocolVersion": 126,
+  "ffiAbiVersion": 14,
+  "protocolVersion": 130,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

@@ -291,6 +291,9 @@
     <string name="parent_folder">Γονικός φάκελος</string>
     <string name="model">Μοντέλο</string>
     <string name="effort">Ένταση σκέψης</string>
+    <string name="context_window">Παράθυρο συμφραζομένων</string>
+    <string name="context_window_own">Παράθυρο του μοντέλου</string>
+    <string name="context_window_costs_more">Κοστίζει περισσότερο με αυτό το μοντέλο.</string>
     <string name="first_prompt">Πρώτο prompt</string>
     <string name="type_task">Γράψτε μια εργασία</string>
     <string name="open_terminal">Άνοιγμα τερματικού</string>
@@ -458,8 +461,14 @@
     <string name="agent_permissions">Άδειες</string>
     <string name="agent_output">Λεπτομέρεια</string>
     <string name="opens_in">Ανοίγει σε</string>
-    <string name="opens_in_terminal_detail">Η δική του εφαρμογή τρέχει στο τερματικό.</string>
-    <string name="opens_in_chat_detail">Δουλεύει στη συνομιλία, σε δική του συζήτηση.</string>
+    <string name="opens_in_terminal_detail">Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</string>
+    <string name="opens_in_chat_detail">Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</string>
+    <string name="opens_in_own_terminal_detail">Η δική του εφαρμογή τρέχει στο τερματικό.</string>
+    <string name="opens_in_own_chat_detail">Δουλεύει στη συνομιλία, σε δική του συζήτηση.</string>
+    <string name="view_question">Τερματικό ή συνομιλία;</string>
+    <string name="view_question_message">Επιλέξτε πώς ανοίγει το %1$s.</string>
+    <string name="view_every_agent">Να γίνει η προεπιλογή μου για όλους τους agents</string>
+    <string name="view_change_later">Μπορείτε να το αλλάξετε αργότερα όταν ξεκινάτε μια συνεδρία.</string>
     <string name="agent_ask">Ερώτηση</string>
     <string name="agent_auto">Αυτόματα</string>
     <string name="agent_unrestricted">Απεριόριστα</string>
@@ -469,7 +478,6 @@
     <string name="agent_ask_detail">Ρωτά πριν αλλάξει αρχεία ή εκτελέσει εντολές.</string>
     <string name="agent_unrestricted_detail">Δεν ρωτά ποτέ και εκτελεί κάθε εντολή με τα δικαιώματά σας.</string>
     <string name="agent_auto_check_detail">Ένας έλεγχος ασφαλείας εγκρίνει ό,τι είναι ασφαλές και σας ρωτά για τα υπόλοιπα. Ο έλεγχος καταναλώνει tokens.</string>
-    <string name="agent_auto_folder_detail">Δουλεύει μόνος του σε αυτόν τον φάκελο και σας ρωτά για τα υπόλοιπα.</string>
     <string name="agent_auto_safe_detail">Επεξεργάζεται αρχεία και εκτελεί ασφαλείς εντολές μόνος του, και ρωτά πριν από ό,τι δεν αναιρείται.</string>
     <string name="agent_auto_detail">Εγκρίνει τις ενέργειές του, εκτός από όσα έχετε απαγορεύσει.</string>
     <string name="agent_quiet_detail">Δείχνει λιγότερα από τη δουλειά του.</string>
@@ -512,7 +520,7 @@
     <string name="chat_writing">γράφει</string>
     <string name="chat_compacting">συμπτύσσει τη συνομιλία</string>
     <string name="chat_latest">Πιο πρόσφατα</string>
-    <string name="chat_context_used">Πλαίσιο: %1$d%% σε χρήση</string>
+    <string name="chat_context_used">Συμφραζόμενα: %1$d%% σε χρήση</string>
     <string name="chat_show_tasks">Εμφάνιση εργασιών</string>
     <string name="chat_hide_tasks">Απόκρυψη εργασιών</string>
     <string name="chat_show_helpers">Εμφάνιση βοηθών</string>
@@ -571,7 +579,7 @@
     <string name="today">Σήμερα</string>
     <string name="yesterday">Χθες</string>
     <string name="chat_usage_used">%1$s: %2$d%% σε χρήση</string>
-    <string name="chat_context_percent">%1$d%% πλαισίου</string>
+    <string name="chat_context_percent">%1$d%% συμφραζομένων</string>
     <string name="chat_limit_percent">%1$s %2$d%%</string>
     <plurals name="chat_ran_commands">
         <item quantity="one">εκτέλεσε %d εντολή</item>
@@ -653,6 +661,8 @@
     <string name="chat_tokens_of">%1$s από %2$s tokens</string>
     <string name="chat_resets_in">Ανανεώνεται σε %1$s</string>
     <string name="chat_this_conversation">Αυτή η συνομιλία</string>
+    <string name="chat_credits">Πιστώσεις AI: %1$s</string>
+    <string name="chat_credits_limit">Όριο για αυτή τη συνομιλία: %1$s</string>
     <string name="chat_usage">Χρήση</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d απέτυχε</item>

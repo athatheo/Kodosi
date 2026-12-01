@@ -56,10 +56,10 @@ pub use types::{
     TerminalPixelGeometry, TerminalSize,
 };
 
-#[cfg(feature = "host")]
-pub(crate) use types::ChatAgent;
 #[cfg(test)]
 pub(crate) use types::snapshot_limits;
+#[cfg(feature = "host")]
+pub(crate) use types::{AgentRuns, ChatAgent};
 pub(crate) use types::{is_valid_folder, no_helpers};
 
 pub(crate) enum SessionChange {
@@ -146,6 +146,7 @@ pub(crate) enum SessionChange {
         id: Uuid,
         face: Option<TerminalFace>,
         helpers: u8,
+        runs: Option<AgentRuns>,
     },
     #[cfg(feature = "host")]
     Stopped {

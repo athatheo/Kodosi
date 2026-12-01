@@ -16,9 +16,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,9 +56,10 @@ import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiMenuItem
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LinkOpener
+import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.raised
-import com.kodosi.mobile.ui.rememberWords
 import com.kodosi.mobile.ui.tint
 
 /**
@@ -92,28 +95,6 @@ internal object ChatMentionMatch {
     fun unnamed(draft: String): String {
         val at = draft.lastIndexOf('@')
         return if (at < 0) draft else draft.substring(0, at)
-    }
-
-    /**
-     * Where [text] names each of [mentions]: an `@` that starts a word, then the name in any case up to
-     * the end of a word, the longest name where several fit.
-     */
-    fun named(text: String, mentions: List<ChatMention>): List<Pair<IntRange, ChatMention>> = buildList {
-        val longest = mentions.filter { it.name.isNotEmpty() }.sortedByDescending { it.name.length }
-        var at = text.indexOf('@')
-        while (at >= 0) {
-            val mention = longest.firstOrNull { names(text, at, it.name) }
-            val end = at + 1 + (mention?.name?.length ?: 0)
-            if (mention != null) add(at until end to mention)
-            at = text.indexOf('@', end)
-        }
-    }
-
-    private fun names(text: String, at: Int, name: String): Boolean {
-        val end = at + 1 + name.length
-        return (at == 0 || !text[at - 1].inWord) &&
-            text.regionMatches(at + 1, name, 0, name.length, ignoreCase = true) &&
-            (end == text.length || !text[end].inWord)
     }
 
     private val Char.inWord: Boolean get() = isLetterOrDigit() || this == '_'
@@ -205,61 +186,82 @@ private fun PeerLine(peer: ChatPeer, pick: () -> Unit, handOff: () -> Unit) {
 
 private val PlaceWords = KodosiType.caption.copy(fontWeight = FontWeight.Normal)
 
+/** A person or a session that a person's words mention with `@` by one of its [names], whose chip shows in [ink]. */
+@Immutable
+internal data class MentionTarget(val names: List<String>, val ink: Color, val session: String? = null)
+
+/** Each name that the words can mention, with its target, in the order that the runtime counts them. */
+internal fun List<MentionTarget>.named(): List<Pair<String, MentionTarget>> =
+    flatMap { target -> target.names.map { it to target } }
+
 /**
- * A person's words in a bubble of [fill], with each agent that they name as a chip of `@` and its name
- * in the agent's tint. A chip opens the agent's terminal where [terminals] has it.
+ * A person's words as the runtime reads them, in a bubble of [fill], with each of [targets] that they mention as a
+ * chip of the words in its ink. A chip of a session that this app knows opens it with [open].
  */
 @Composable
-internal fun MentionedWords(text: String, mentions: List<ChatMention>, fill: Color, terminals: MentionSessions) {
+internal fun PersonWords(
+    text: String,
+    targets: List<MentionTarget>,
+    fill: Color,
+    modifier: Modifier = Modifier,
+    open: (String) -> Unit = {}
+) {
     val colors = KodosiTheme.colors
-    val words = rememberWords(text, true)
-    val chipped = remember(words, mentions, fill, colors, terminals) {
-        mentionChips(words, mentions, fill, colors, terminals)
+    val links = LocalLinkOpener.current
+    val opening by rememberUpdatedState(open)
+    val named = remember(targets) { targets.named() }
+    val runs = remember(text, named) { PersonRuns.of(text, named.map { it.first }) }
+    val shown = remember(runs, named, fill, colors, links) {
+        mentionChips(runs, named, fill, colors, links) { opening(it) }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
-        chipped.words,
+        shown.words,
+        modifier.drawBehind { layout?.let { laidOut -> shown.chips.forEach { drawChip(laidOut, it) } } },
         style = KodosiType.body,
         color = colors.ink,
-        onTextLayout = { layout = it },
-        modifier = Modifier.drawBehind { layout?.let { shown -> chipped.chips.forEach { drawChip(shown, it) } } }
+        onTextLayout = { layout = it }
     )
 }
 
-private class Chip(val start: Int, val end: Int, val fill: Color)
+internal class Chip(val start: Int, val end: Int, val fill: Color)
 
-private class MentionChips(val words: AnnotatedString, val chips: List<Chip>)
+/** A text draws the boxes of this many chips at most; the words of any mention after them keep the ink of a chip. */
+private const val MOST_CHIPS = 256
 
-private fun mentionChips(
-    words: AnnotatedString,
-    mentions: List<ChatMention>,
+internal class MentionChips(val words: AnnotatedString, val chips: List<Chip>)
+
+/** The runs as words, where a run that mentions one of the [named], by its place among them, is a chip. */
+internal fun mentionChips(
+    runs: List<ProseRun>,
+    named: List<Pair<String, MentionTarget>>,
     fill: Color,
     colors: KodosiColors,
-    terminals: MentionSessions
+    links: LinkOpener,
+    open: (String) -> Unit
 ): MentionChips {
     val chips = mutableListOf<Chip>()
-    val shown = buildAnnotatedString {
-        var from = 0
-        for ((range, mention) in ChatMentionMatch.named(words.text, mentions)) {
-            append(words.subSequence(from, range.first))
+    val words = buildAnnotatedString {
+        for (run in runs) {
+            val target = run.mention?.let(named::getOrNull)?.second
+            if (target == null) {
+                appendRun(run, colors, links)
+                continue
+            }
             val start = length
-            val kind = AgentKind.of(mention.agent)
-            val ink = if (kind.isAgent) lerp(kind.tint(), colors.ink, 0.2f) else colors.inkMuted
-            val style = SpanStyle(color = ink, fontWeight = FontWeight.SemiBold)
-            val id = terminals.ids[mention.name]
-            if (id == null) {
-                withStyle(style) { append("@${mention.name}") }
+            val style = SpanStyle(color = target.ink, fontWeight = FontWeight.SemiBold)
+            val session = target.session
+            if (session == null) {
+                withStyle(style) { append(run.text) }
             } else {
-                withLink(LinkAnnotation.Clickable(id, TextLinkStyles(style)) { terminals.open(id) }) {
-                    append("@${mention.name}")
+                withLink(LinkAnnotation.Clickable(session, TextLinkStyles(style)) { open(session) }) {
+                    append(run.text)
                 }
             }
-            chips += Chip(start, length, lerp(fill, ink, 0.18f))
-            from = range.last + 1
+            if (chips.size < MOST_CHIPS) chips += Chip(start, length, lerp(fill, target.ink, 0.18f))
         }
-        append(words.subSequence(from, words.length))
     }
-    return MentionChips(shown, chips)
+    return MentionChips(words, chips)
 }
 
 private fun DrawScope.drawChip(layout: TextLayoutResult, chip: Chip) {
@@ -311,14 +313,22 @@ private const val NAME_SLOT = "￼"
 /** The person's message as its bubble shows it: the line of a hand-off, the words, the pictures, then the files. */
 @Composable
 internal fun PersonSaid(person: ChatRow.Kind.Person, fill: Color, terminals: MentionSessions) {
+    val colors = KodosiTheme.colors
+    val targets = remember(person.mentions, terminals, colors) {
+        person.mentions.map { mention ->
+            val kind = AgentKind.of(mention.agent)
+            val ink = if (kind.isAgent) lerp(kind.tint(), colors.ink, 0.2f) else colors.inkMuted
+            MentionTarget(listOf(mention.name), ink, terminals.ids[mention.name])
+        }
+    }
     val handoff = person.handoff
     if (handoff == null && person.pictures.isEmpty() && person.files.isEmpty()) {
-        MentionedWords(person.text, person.mentions, fill, terminals)
+        PersonWords(person.text, targets, fill, open = terminals.open)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (handoff != null) HandOffLine(handoff)
-        if (person.text.isNotEmpty()) MentionedWords(person.text, person.mentions, fill, terminals)
+        if (person.text.isNotEmpty()) PersonWords(person.text, targets, fill, open = terminals.open)
         if (person.pictures.isNotEmpty()) PictureTiles(person.pictures, fill)
         if (person.files.isNotEmpty()) FileTiles(person.files, fill)
     }

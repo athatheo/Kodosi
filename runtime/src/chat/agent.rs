@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use super::{
-    ChatAnswer, ChatBody, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion, ChatState,
-    MOST_CALLS, MOST_OPTIONS, MOST_TARGET, MOST_TEXT, ToolState,
+    ChatAnswer, ChatBody, ChatFacts, ChatNow, ChatOption, ChatPerson, ChatPicture, ChatQuestion,
+    ChatState, MOST_CALLS, MOST_OPTIONS, MOST_TARGET, MOST_TEXT, ToolState,
     antigravity::Antigravity,
     claude::Claude,
     codex::Codex,
@@ -66,8 +66,8 @@ pub(super) trait Agent: Send {
 
     fn stop(&mut self, chat: &Chat) -> Stop;
 
-    /// The command for the link that changes the agent's model, effort or fast mode by the line
-    /// that a person would type, when the link runs it as the agent's own command.
+    /// The command for the link that runs `line`, a change of the agent's settings or of the name
+    /// of its conversation, when the link takes that change.
     fn change(&mut self, _line: &str) -> Option<Value> {
         None
     }
@@ -91,6 +91,12 @@ pub(super) trait Agent: Send {
 
     fn works_in(&self) -> TerminalFace {
         TerminalFace::Terminal
+    }
+
+    /// The model that the agent runs and its context window, in the agent's own words, once it
+    /// told them.
+    fn runs<'a>(&'a self, _facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
+        None
     }
 }
 

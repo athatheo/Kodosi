@@ -642,7 +642,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         canvas_due: false,
         screen_available: watch::channel(false).1,
         chat_linked: chat.linked(),
-        published_chat: (None, 0),
+        published_chat: (None, 0, None),
         chat,
         host_look: watch::channel(TerminalLook::Dark).1,
         look: TerminalLook::Dark,

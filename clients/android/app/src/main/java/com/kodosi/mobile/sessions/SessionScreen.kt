@@ -3,7 +3,6 @@ package com.kodosi.mobile.sessions
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
-import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -45,7 +44,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,11 +57,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -153,7 +152,7 @@ fun SessionScreen(
     BackHandler(selected) { view?.endSelection() }
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val chatting = session?.shownFace == SessionFace.CHAT
-    val chatShown = chatting && session?.isConnected == true
+    val chatShown = chatting && session.isConnected
     val news by model.canvas.news.collectAsStateWithLifecycle()
     var composing by rememberSaveable(sessionId) { mutableStateOf(false) }
     val draft = rememberSaveable(sessionId, saver = TextFieldState.Saver) { TextFieldState() }
@@ -175,13 +174,7 @@ fun SessionScreen(
             connection.show(false)
         }
     }
-    LaunchedEffect(session) { connection.refresh() }
-    val window = LocalView.current
-    val keepAwake = preferences.keepScreenOn
-    DisposableEffect(window, keepAwake) {
-        if (keepAwake) ScreenAwake.hold(window)
-        onDispose { if (keepAwake) ScreenAwake.release(window) }
-    }
+    SideEffect(session) { connection.refresh() }
     LifecycleResumeEffect(composing, view, chatShown) {
         connection.inputFocus(!composing && !chatShown)
         val terminal = view
@@ -205,7 +198,8 @@ fun SessionScreen(
     val typing = WindowInsets.isImeVisible
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val textSize = (if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 14f else 12f) + preferences.textSize
-    Column(Modifier.fillMaxSize().background(colors.surface).statusBarsPadding().imePadding()) {
+    val awake = if (preferences.keepScreenOn) Modifier.keepScreenOn() else Modifier
+    Column(Modifier.fillMaxSize().then(awake).background(colors.surface).statusBarsPadding().imePadding()) {
         if (!(typing && landscape) || chatShown) {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
@@ -256,7 +250,7 @@ fun SessionScreen(
                 CanvasNotice(terminal, key, open = { canvas(key) }, dismiss = { model.canvas.saw(terminal) })
             }
         }
-        if (chatShown && session != null) {
+        if (chatShown) {
             SessionChatView(model, session, terminal, canvas, Modifier.weight(1f).fillMaxWidth())
         } else {
             Box(
@@ -441,21 +435,6 @@ fun SessionScreen(
             sharing = false
             addFriend()
         })
-    }
-}
-
-// Reference-counted because transitioning from one terminal to another overlaps their lifecycles.
-private object ScreenAwake {
-    private var holders = 0
-
-    fun hold(window: View) {
-        holders++
-        window.keepScreenOn = true
-    }
-
-    fun release(window: View) {
-        holders--
-        if (holders == 0) window.keepScreenOn = false
     }
 }
 

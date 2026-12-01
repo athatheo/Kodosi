@@ -100,9 +100,9 @@ Terminal traffic has priority over canvas traffic: terminal output is scheduled 
 document and browser frames, and while someone is actively typing, canvas frames are throttled to
 a small slice of the link.
 
-Apps tell their host which sessions are currently visible on screen. Remote channels stay open
-only while a client is viewing the session or sending work to it; hidden sessions keep their
-last frame while receiving status and alerts through the backend.
+Apps tell their host which sessions are currently visible on screen, and whether their window is on
+the screen. Remote channels stay open only while a client is viewing the session or sending work to
+it; hidden sessions keep their last frame while receiving status and alerts through the backend.
 
 ### Sizing, input, and appearance
 
@@ -153,10 +153,13 @@ A device can open an end-to-end encrypted channel to the host of another compute
 same user. It works like a view's channel but reaches the host itself, which serves launcher
 queries on it (listing available agents and folders, and starting new sessions) and power calls
 (putting that computer to sleep, its stay-awake setting, and the wake calls below). The host
-treats it like another client and accepts calls only from the user's own approved devices. A device
-also asks it for the folder of each of its sessions and what each shows under its name, so that it
-lists the user's sessions there in their folders and with their agents' summaries before opening
-them, and asks again while an agent there works, since agents change their summaries as they go.
+treats it like another client and accepts calls only from the user's own approved devices. While an
+app of a device is on the screen, the device also keeps one request open to the host for the folder
+of each of its sessions and what each shows under its name, so that it lists the user's sessions
+there in their folders and with their agents' summaries before opening them. The request names the
+version that the device has, and the host answers when its sessions show something else, so a
+summary arrives as the agent changes it, and nothing travels while no app is on the screen. A
+session list that the CLI or Dosi reads asks each host once.
 
 ### Waking a computer
 
@@ -178,6 +181,11 @@ What a computer reads is only an expectation. A wake test puts the computer to s
 tells it the result, which the computer keeps with the card that it tested. A test counts only when
 a wake signal went out and the computer itself saw a real sleep. Windows with Modern Standby stays on
 while it sleeps, so its apps cannot see the sleep, and it offers no test.
+
+From what it keeps and who is online, each device's runtime decides what its apps show of a
+computer: asleep while a wake can reach it or is on its way, and offline otherwise, the key that
+wakes it or tests its wake, and the sign of a wake. Every app and the `kodosi` command show the
+same.
 
 ## Backend and projects
 
@@ -202,13 +210,30 @@ environment variables pointing to Kodosi's context note and skills stored inside
 directory. Kodosi leaves nothing behind in an agent's own folders: whatever it changes there while
 it runs, such as the Copilot CLI settings that [PRODUCT.md](../PRODUCT.md) describes or the link to
 its plugin that Antigravity CLI loads only from its own folder, it restores when it stops, and a
-host that starts after a crash takes over whatever the previous one left.
+host that starts after a crash takes over whatever the previous one left. Antigravity CLI's
+terminal app reports its state only to a title command, so Kodosi passes one for the session that
+runs the person's own title command when they have one and tells the host which conversation the
+app shows, which a restart resumes.
 
 When a project chat message mentions a session by name, the host types it into the agent running
-there; `kodosi` CLI commands can similarly message agents on any computer. Live changes to a
-running agent's model, effort, fast mode, or permissions are typed using the agent's own slash
-commands. The host only injects input when the agent can safely accept it, never while the agent
-is waiting on a human prompt or while a person is typing.
+there; `kodosi` CLI commands can similarly message agents on any computer. Live changes to a running
+agent's model, effort, context window, fast mode, or permissions are typed using the agent's own
+slash commands, except the effort and context window of Copilot CLI, which its terminal has no
+command for and its chat link changes. Kodosi knows a running agent's settings from the command that
+started it and the changes it typed, and an agent that reports to its chat also tells the model and
+context window that it runs, which take precedence. So an agent on its own default model, or one
+switched in its terminal, still offers the windows of its model. The host only injects input when
+the agent can safely accept it, never while the agent is waiting on a human prompt or while a person
+is typing. A name that a person gives a session also names its Claude Code or Copilot CLI
+conversation, at the agent's start and through the agent's rename command. A name that Kodosi made
+up does not, so it doesn't hide the titles that these agents give their conversations.
+
+The launcher learns each agent's models and efforts from the agent's own CLI, except Claude Code's
+model aliases, which Kodosi lists itself. For Copilot CLI it asks
+Copilot's own server, the one that also reports the account's plan usage, which lists the models of
+the signed-in account with the efforts and context windows that each one takes. That server signs
+in by itself and starts no conversation for the question; when it can't answer, Kodosi falls back
+to Copilot's help text.
 
 ## Chat
 
@@ -222,11 +247,11 @@ the host through their native extension or server protocol:
 - Copilot CLI loads a Node extension from Kodosi's plugin (passed on Copilot's launch command)
   that connects to the host socket, or to a named pipe on Windows because Node doesn't support
   Unix domain sockets there.
-- Antigravity CLI's terminal app has no extension interface. Kodosi keeps a chat for it in which
-  `kodosi acp -- agy acp` launches the user's own Antigravity ACP server in the session's folder
-  and environment, speaks the Agent Client Protocol to it like an editor, and relays events to the
-  host socket, but this chat is switched off: Google does not support embedding `agy` inside
-  another application on personal plans, so Antigravity CLI works in the terminal view.
+- Antigravity CLI's terminal app has no extension interface, so `kodosi acp -- agy acp` launches
+  the user's own Antigravity ACP server in the session's folder and environment, speaks the Agent
+  Client Protocol to it like an editor, and relays events to the host socket. Its chat is a
+  conversation of its own, in which the server asks the agent's questions in forms. Plan limits
+  come from the agent's own `agy -p /usage`, which answers without a model call.
 
 The host turns these reports into structured chat state: user messages, agent replies, tool calls,
 pending questions, the agent's task list, and conversation metadata. Replies, answers, and stops
@@ -236,10 +261,11 @@ The host keeps no copy of a conversation. When a chat links to its agent, as aft
 host starts again, the agent's extension or server reads the earlier messages back out of the
 agent's own record, so a view that opens again and every other device get the same chat.
 
-A message waits in the host's queue only until the agent's interface takes it. Codex and Copilot
-CLI take it into the running turn and read it before their next step. Claude Code takes a plugin's
-prompt into its own queue while it works, which its terminal shows, and gives the queued prompts to
-the model when the turn ends, while a prompt typed in its terminal joins the turn at the next step.
+A message waits in the host's queue only until the agent's interface takes it. Codex, Copilot CLI
+and Antigravity CLI's server take it into the running turn and read it before their next step.
+Claude Code takes a plugin's prompt into its own queue while it works, which its terminal shows, and
+gives the queued prompts to the model when the turn ends, while a prompt typed in its terminal joins
+the turn at the next step.
 
 The pictures and other files of a message come with it from the app, and a picture or a file pasted
 into a terminal reaches the session's computer the same way. Only the apps have the codecs of the
@@ -288,10 +314,11 @@ the person's words, the named agents, the pictures and the files apart, also aft
 
 The host also reports which view an agent primarily runs in: the terminal, or the chat for an agent
 whose chat is a session of its own, which switches back to the terminal while it waits for sign-in.
-Clients open on that default view, and a user's manual toggle sticks unless the agent explicitly
-signals a view change (for example, switching back to the terminal for sign-in). Each device's
-runtime keeps its own toggles and tells its client which view to show, so the rule is the same in
-every client.
+An agent that the launcher started with its chat chosen reports the chat as soon as its chat
+connects, and the host keeps that choice with the session's restart record. Clients open on that
+default view, and a user's manual toggle sticks unless the agent explicitly signals a view change
+(for example, switching back to the terminal for sign-in). Each device's runtime keeps its own
+toggles and tells its client which view to show, so the rule is the same in every client.
 
 An agent writes its answers, and its helpers their words, in Markdown. Each device's runtime reads
 the words into the blocks that a client draws (paragraphs, headings, the items of lists, quotes,
@@ -300,6 +327,22 @@ the blocks with its own text and layout, so an answer has the same structure in 
 link in it opens the same item of the session's canvas, which the runtime also decides. The words
 come from anyone, so the runtime gives a client no more blocks, styles and characters than it can
 draw at once, and the words after them as plain words.
+
+People write to people, so the runtime reads a person's words, in a project's chat as in a session's
+chat and in Dosi, one line at a time, as Markdown within that line: strong, emphasis, code, struck
+words, links to web and mail addresses, and bare web addresses, also those that start with `www.`.
+Nothing in one line joins the next, and every space, line break and character reference stays as
+written, as does a backslash at the end of a line. The signs of a heading, a list, a quote, a table,
+a block of code or HTML stay words, and the words lead to no file. The runtime also finds the people
+and sessions that the words mention with `@`, by the rule with which the host delivers a project's
+message to the sessions that it mentions: an `@` that starts a word, and the longest name after it
+that ends a word. Of two names that are as long, a client shows the mention on the one that it lists
+first, and every client lists people before sessions; the host delivers to the later of two
+sessions, as it always has. The place that the words come from bounds their length, so they read
+whole, with every link and mention, in time that grows only with their length, however hostile the
+words or the names. A client draws these runs as it draws an agent's blocks, and keeps the runs that
+it read within one bound on their size, the same in every client, which counts each run, so hostile
+words that read as many runs cannot grow its memory past that bound.
 
 Chat never reads the terminal screen or synthesizes keystrokes, so terminal UI changes in an agent
 don't break it. Every event field is optional, and agents without chat hooks still work normally in

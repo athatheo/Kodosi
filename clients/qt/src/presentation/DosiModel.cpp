@@ -570,7 +570,8 @@ QVariantMap DosiModel::row(const QVariantMap& item, const QVariantList& run, boo
     const auto content = bodyOf(item);
     const auto type = content.value(QStringLiteral("kind")).toString();
     QVariantMap shown { { QStringLiteral("id"), id }, { QStringLiteral("turn"), turnOf(item) },
-        { QStringLiteral("starts"), starts }, { QStringLiteral("kind"), type } };
+        { QStringLiteral("starts"), starts }, { QStringLiteral("kind"), type },
+        { QStringLiteral("computer"), item.value(QStringLiteral("computer")).toString() } };
     if (run.size() > 1) {
         QVariantList tools;
         QVariantList bodies;

@@ -52,14 +52,18 @@ Raccourcis** :
   exécuter des commandes sans vous demander confirmation. Antigravity CLI fait exception : il
   démarre dans son propre mode automatique, qui demande confirmation avant toute action
   irréversible. Pour qu'un agent vous demande d'abord l'autorisation, sélectionnez **Demander** dans
-  **Plus** (après le sélecteur de modèle).
+  **Plus** (après le sélecteur de modèle). Avec **Auto**, le contrôle de sécurité propre à l'agent
+  approuve ce qui est sans risque et vous consulte pour le reste.
 - Dans **Plus**, vous pouvez aussi régler la verbosité de sortie de Claude Code, Codex, Copilot CLI
-  et Antigravity CLI (réglée par défaut sur **Discrète**). Comme Copilot CLI ne lit sa verbosité
-  que dans ses réglages enregistrés, Kodosi modifie temporairement la configuration de Copilot
-  lorsque Copilot CLI tourne en mode Discrète, puis la rétablit ensuite.
+  et Antigravity CLI dans son terminal (réglée par défaut sur **Discrète**). Comme Copilot CLI ne lit
+  sa verbosité que dans ses réglages enregistrés, Kodosi modifie temporairement la configuration de
+  Copilot lorsque Copilot CLI tourne en mode Discrète, puis la rétablit ensuite.
 - Claude Code et Codex proposent un mode rapide (réponses plus rapides pour un coût plus élevé),
   activable à côté des sélecteurs de modèle et d'effort. Le mode rapide ne s'applique qu'à ce
   lancement et se désactive automatiquement au lancement suivant.
+- Pour les modèles de Copilot CLI qui proposent une fenêtre de contexte plus longue, choisissez-la
+  en lançant une session. Une fenêtre plus longue coûte souvent plus cher, et **Auto** garde le
+  choix de Copilot.
 
 ### Comptes et changement à la volée
 
@@ -67,10 +71,14 @@ Raccourcis** :
   `~/.claude-work`. Kodosi détecte également les comptes définis via des alias de shell, comme
   `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - Pendant qu'un agent tourne, utilisez le bouton d'actions (deux curseurs) dans l'en-tête pour
-  changer son modèle, son niveau d'effort, son mode rapide et (pour les agents pris en charge) ses
-  autorisations sans le relancer. Kodosi envoie la commande slash propre à l'agent dès que le tour
-  en cours se termine. Notez que Claude Code mémorise aussi les changements de modèle, d'effort et
-  de mode rapide pour les conversations suivantes.
+  changer son modèle, son niveau d'effort, sa fenêtre de contexte, son mode rapide et (pour les
+  agents pris en charge) ses autorisations sans le relancer. Kodosi envoie la commande slash propre
+  à l'agent dès que le tour en cours se termine ; Copilot CLI change son niveau d'effort et sa
+  fenêtre de contexte via son chat. Notez que Claude Code mémorise aussi les changements de modèle,
+  d'effort et de mode rapide pour les conversations suivantes.
+- Quand vous renommez une session, Claude Code et Copilot CLI renomment aussi leur conversation, et
+  une session que vous avez nommée les lance sous son nom, pour que leurs propres listes de
+  conversations correspondent.
 
 ### Liens, images, worktrees et thèmes
 
@@ -133,11 +141,13 @@ les voir.
 
 ### Fermeture, sortie et autorisations macOS
 
-Chaque session est un vrai shell qui tourne sur son ordinateur hôte. **Réduire** masque une
-session tout en la laissant active ; **Fermer** met fin au shell et à ses processus enfants. Fermer
-la fenêtre de l'app laisse tourner Kodosi et vos sessions dans la barre des menus ou la zone de
+Chaque session est un vrai shell qui tourne sur son ordinateur hôte. **Réduire** masque une session
+tout en la laissant active ; **Fermer** met fin au shell et à ses processus enfants. Fermer la
+fenêtre de l'app laisse tourner Kodosi et vos sessions dans la barre des menus ou la zone de
 notification (sauf sur les bureaux Linux dépourvus de zone de notification, où fermer la fenêtre
-quitte Kodosi). Vous pouvez modifier le comportement à la fermeture de la fenêtre dans **Réglages**.
+quitte Kodosi). La première fois que vous la fermez pendant que des sessions tournent, Kodosi vous
+demande s'il doit rester actif ou quitter. Vous pouvez modifier le comportement à la fermeture de la
+fenêtre dans **Réglages**.
 
 Lorsque vous quittez Kodosi, vos sessions s'arrêtent et Kodosi enregistre l'état de leur écran
 localement sur votre machine (jamais sur le serveur). À la prochaine ouverture de Kodosi, vos
@@ -200,6 +210,15 @@ des boutons cliquables. Vous pouvez répondre à l'agent ou l'arrêter directeme
 si vous saisissez un texte libre pendant qu'il pose une question, cela lui indique quoi faire à la
 place. Tout ce que vous faites dans le chat se répercute aussi dans le terminal sous-jacent.
 
+Sur un Mac ou un ordinateur Linux, Antigravity CLI peut s'ouvrir dans le chat plutôt que dans sa
+propre app dans le terminal. Dans le chat, il travaille dans sa propre conversation, visible
+seulement là, et il se connecte avec ses propres étapes dans le terminal.
+
+La première fois que vous lancez l'un de ces agents, Kodosi vous demande s'il s'ouvre dans son
+terminal ou dans son chat. Laissez **En faire mon choix par défaut pour tous les agents** coché pour
+garder votre réponse. Vous pourrez la modifier plus tard sous **S’ouvre dans** en lançant une
+session, ou dans **Réglages › Agents** sur un ordinateur.
+
 Pour envoyer des images ou d'autres fichiers avec votre message, collez-les dans le champ de
 message, déposez-les sur le chat ou choisissez-les avec le bouton de pièce jointe sur iPhone, iPad
 et Android. Kodosi compresse les images avant de les envoyer et envoie les autres fichiers tels
@@ -218,6 +237,9 @@ agent ne reçoit aucun message.
 Avec Claude Code, la roue dentée sous le champ de message, ou `/config`, ouvre les réglages de
 Claude Code. Claude Code vérifie et enregistre chaque modification, et dit pourquoi quand il en
 refuse une.
+
+Avec Copilot CLI, la vue d'utilisation du chat affiche aussi les crédits IA consommés par la
+conversation, ainsi que leur limite si vous en avez fixé une dans Copilot CLI.
 
 Sur Mac, iPhone, iPad et Android, cliquez sur le micro à côté du champ de message, ou touchez-le,
 pour parler au lieu de taper. Vos mots s'affichent comme votre message pendant que vous parlez et
@@ -492,7 +514,7 @@ immédiatement dans l'app.
 
 | Commande | Ce qu'elle fait |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | Lance un agent avec vos derniers réglages utilisés. Modifiez-les avec `--account`, `--model`, `--effort`, `--fast`, `--permissions` et `--output`. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Lance un agent avec vos derniers réglages utilisés. Modifiez-les avec `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output` et `--chat`. |
 | `kodosi session start --directory <repository> --branch <name>` | Démarre une session sur une nouvelle branche, dans son propre worktree Git. |
 | `kodosi session start --computer <computer> --directory <folder>` | Démarre une session sur un autre de vos ordinateurs. Les chemins relatifs et `~` sont résolus par rapport à votre dossier personnel sur cette machine. Utilisez `kodosi devices list` pour voir quels ordinateurs sont en ligne. |
 | `kodosi agent list` | Liste les agents installés, leurs comptes et vos derniers réglages utilisés. |

@@ -291,6 +291,9 @@
     <string name="parent_folder">Übergeordneter Ordner</string>
     <string name="model">Modell</string>
     <string name="effort">Denkaufwand</string>
+    <string name="context_window">Kontextfenster</string>
+    <string name="context_window_own">Standardfenster des Modells</string>
+    <string name="context_window_costs_more">Kostet mit diesem Modell mehr.</string>
     <string name="first_prompt">Erster Prompt</string>
     <string name="type_task">Aufgabe eingeben</string>
     <string name="open_terminal">Terminal öffnen</string>
@@ -458,8 +461,14 @@
     <string name="agent_permissions">Berechtigungen</string>
     <string name="agent_output">Ausführlichkeit</string>
     <string name="opens_in">Öffnet in</string>
-    <string name="opens_in_terminal_detail">Seine eigene App läuft im Terminal.</string>
-    <string name="opens_in_chat_detail">Er arbeitet im Chat, in einem eigenen Gespräch.</string>
+    <string name="opens_in_terminal_detail">Zuerst erscheint seine eigene App. Du kannst jederzeit zu seinem Chat wechseln.</string>
+    <string name="opens_in_chat_detail">Zuerst erscheint sein Chat. Seine eigene App läuft im Terminal weiter.</string>
+    <string name="opens_in_own_terminal_detail">Seine eigene App läuft im Terminal.</string>
+    <string name="opens_in_own_chat_detail">Er arbeitet im Chat, in einem eigenen Gespräch.</string>
+    <string name="view_question">Terminal oder Chat?</string>
+    <string name="view_question_message">Wähle, wie sich %1$s öffnet.</string>
+    <string name="view_every_agent">Für alle Agents als Standard verwenden</string>
+    <string name="view_change_later">Du kannst das später beim Starten einer Session ändern.</string>
     <string name="agent_ask">Fragen</string>
     <string name="agent_auto">Auto</string>
     <string name="agent_unrestricted">Vollzugriff</string>
@@ -469,7 +478,6 @@
     <string name="agent_ask_detail">Fragt, bevor er Dateien ändert oder Befehle ausführt.</string>
     <string name="agent_unrestricted_detail">Fragt nie und führt jeden Befehl mit deinen Rechten aus.</string>
     <string name="agent_auto_check_detail">Eine Sicherheitsprüfung erlaubt, was sicher ist, und fragt dich beim Rest. Die Prüfung verbraucht Tokens.</string>
-    <string name="agent_auto_folder_detail">Arbeitet in diesem Ordner selbstständig und fragt dich beim Rest.</string>
     <string name="agent_auto_safe_detail">Bearbeitet Dateien und führt sichere Befehle selbstständig aus und fragt, bevor er etwas tut, das sich nicht rückgängig machen lässt.</string>
     <string name="agent_auto_detail">Erlaubt seine eigenen Aktionen, außer dem, was du verboten hast.</string>
     <string name="agent_quiet_detail">Zeigt weniger von seiner Arbeit.</string>
@@ -653,6 +661,8 @@
     <string name="chat_tokens_of">%1$s von %2$s Tokens</string>
     <string name="chat_resets_in">Noch %1$s bis zum Zurücksetzen</string>
     <string name="chat_this_conversation">Dieses Gespräch</string>
+    <string name="chat_credits">KI-Credits: %1$s</string>
+    <string name="chat_credits_limit">Limit für dieses Gespräch: %1$s</string>
     <string name="chat_usage">Nutzung</string>
     <plurals name="chat_count_failed">
         <item quantity="one">%d fehlgeschlagen</item>

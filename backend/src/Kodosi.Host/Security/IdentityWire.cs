@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using System.Text.Unicode;
 
 namespace Kodosi.Security;
 
@@ -75,7 +76,6 @@ internal ref struct IdentityWireReader
 {
     private const uint MaxFieldLength = 65_536;
     private const long MaxUnixTimeMilliseconds = 253_402_300_799_999;
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private readonly ReadOnlySpan<byte> bytes;
     private int position;
 
@@ -93,18 +93,12 @@ internal ref struct IdentityWireReader
         return value <= long.MaxValue ? (long)value : throw new IdentityFormatException("integer is too large");
     }
 
-    public byte[] ReadBytes()
-    {
-        var length = ReadUInt32();
-        if (length > MaxFieldLength) throw new IdentityFormatException("field is too long");
-        return Take((int)length).ToArray();
-    }
+    public byte[] ReadBytes() => ReadField().ToArray();
 
     public string ReadString()
     {
-        var value = ReadBytes();
-        try { return StrictUtf8.GetString(value); }
-        catch (DecoderFallbackException) { throw new IdentityFormatException("invalid UTF-8 in string field"); }
+        var value = ReadField();
+        return Utf8.IsValid(value) ? Encoding.UTF8.GetString(value) : throw new IdentityFormatException("invalid UTF-8 in string field");
     }
 
     public string ReadUserId()
@@ -137,6 +131,13 @@ internal ref struct IdentityWireReader
     {
         var value = ReadInt64();
         return value <= MaxUnixTimeMilliseconds ? value : throw new IdentityFormatException("timestamp is too large");
+    }
+
+    private ReadOnlySpan<byte> ReadField()
+    {
+        var length = ReadUInt32();
+        if (length > MaxFieldLength) throw new IdentityFormatException("field is too long");
+        return Take((int)length);
     }
 
     private ReadOnlySpan<byte> Take(int length)

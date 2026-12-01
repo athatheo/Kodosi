@@ -47,22 +47,28 @@ Shortcuts match Ghostty defaults and can be customized in **Settings › Shortcu
 - Agents start unrestricted by default, so they can edit files and run commands without prompting.
   Antigravity CLI is the exception: it starts in its own auto mode, which still asks before
   irreversible actions. To make an agent ask for permission first, select **Ask** under **More**
-  (after the model picker).
+  (after the model picker). **Auto** lets the agent's own safety check approve what's safe and ask
+  you about the rest.
 - Under **More**, you can also set the output verbosity for Claude Code, Codex, Copilot CLI, and
-  Antigravity CLI (they default to **Quiet**). Because Copilot CLI only reads verbosity from its
-  saved settings, Kodosi temporarily updates Copilot's config while Copilot CLI runs in Quiet mode
-  and restores it afterward.
+  Antigravity CLI in its terminal (they default to **Quiet**). Because Copilot CLI only reads
+  verbosity from its saved settings, Kodosi temporarily updates Copilot's config while Copilot CLI
+  runs in Quiet mode and restores it afterward.
 - Claude Code and Codex support a fast mode (faster responses at higher cost), toggled alongside
   the model and effort pickers. Fast mode applies only to that launch and resets to off next time.
+- For Copilot CLI models that offer a longer context window, pick it when you start a session. A
+  longer window often costs more; **Auto** keeps Copilot's own choice.
 
 ### Accounts and live switching
 
 - Adding a new account gives it an isolated config folder, such as `~/.claude-work`. Kodosi also
   detects accounts defined via shell aliases, like `alias cw='CLAUDE_CONFIG_DIR=~/.claude-work claude'`.
 - While an agent is running, use the header's actions button (two sliders) to switch its model,
-  effort, fast mode, and (for supported agents) permissions without restarting. Kodosi sends the
-  agent's own slash command once the current turn finishes. Note that Claude Code remembers model,
-  effort, and fast mode changes for future conversations too.
+  effort, context window, fast mode, and (for supported agents) permissions without restarting.
+  Kodosi sends the agent's own slash command once the current turn finishes; Copilot CLI changes
+  its effort and context window through its chat. Note that Claude Code remembers model, effort,
+  and fast mode changes for future conversations too.
+- When you rename a session, Claude Code and Copilot CLI rename their conversation too, and a
+  session that you named starts them with its name, so their own lists of conversations match.
 
 ### Links, images, worktrees, and themes
 
@@ -122,8 +128,9 @@ with can see them.
 Every session is a real shell running on its host computer. **Minimize** hides a session while
 keeping it alive; **Close** terminates the shell and its child processes. Closing the app window
 leaves Kodosi and your sessions running in the menu bar or system tray (except on Linux desktops
-without a system tray, where closing the window quits Kodosi). You can change window-close
-behavior in **Settings**.
+without a system tray, where closing the window quits Kodosi). The first time you close it while
+sessions run, Kodosi asks whether to keep running or quit. You can change window-close behavior in
+**Settings**.
 
 When you quit Kodosi, your sessions stop, and Kodosi saves their screen state locally on your
 machine (never on the server). The next time you open Kodosi, your sessions reopen in the same
@@ -180,6 +187,14 @@ activity, and any pending questions with clickable buttons. You can reply or sto
 from chat; if you type custom text while it's asking a question, it tells the agent what to do
 instead. Everything you do in chat happens in the underlying terminal as well.
 
+On a Mac or a Linux computer, Antigravity CLI can open in its chat instead of its own app in the
+terminal. In the chat, it works in a conversation of its own that shows only there, and it signs in
+with its own steps in the terminal.
+
+The first time you start one of these agents, Kodosi asks whether it opens in its terminal or in
+its chat. Leave **Make this my default for every agent** ticked to keep your answer. You can change
+it later under **Opens in** when you start a session, or in **Settings › Agents** on a computer.
+
 To send pictures or other files with your message, paste them into the message field, drop them on
 the chat, or pick them with the attach button on iPhone, iPad and Android. Kodosi compresses
 pictures before they go and sends other files as they are. The copy button under the answer that
@@ -195,6 +210,9 @@ work; the other agent gets no message.
 
 With Claude Code, the gear under the message field, or `/config`, opens Claude Code's own settings.
 Claude Code checks and saves each change, and says why when it doesn't take one.
+
+With Copilot CLI, the chat's usage view also shows the AI credits that the conversation used, and
+its limit when you set one in Copilot CLI.
 
 On Mac, iPhone, iPad and Android, click or tap the mic next to the message field to talk instead of
 typing. Your words appear as your message while you speak and send after a long pause, so you can
@@ -436,7 +454,7 @@ app immediately.
 
 | Command | What it does |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | Launches an agent with your last-used settings. Override with `--account`, `--model`, `--effort`, `--fast`, `--permissions`, and `--output`. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Launches an agent with your last-used settings. Override with `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output`, and `--chat`. |
 | `kodosi session start --directory <repository> --branch <name>` | Starts a session on a new branch inside its own Git worktree. |
 | `kodosi session start --computer <computer> --directory <folder>` | Starts a session on another of your computers. Relative paths and `~` resolve against your home directory there. Use `kodosi devices list` to see which computers are online. |
 | `kodosi agent list` | Lists installed agents, their accounts, and your last-used settings. |

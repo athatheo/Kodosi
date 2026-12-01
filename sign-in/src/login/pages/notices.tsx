@@ -5,7 +5,7 @@ import {
   MessageSquareText,
   RotateCcw,
   SquareTerminal,
-  Trash2,
+  Trash,
   UserRoundX,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -230,7 +230,7 @@ export function RemoveWay({ kcContext, i18n }: Page<"delete-credential.ftl">) {
           name="accept"
           id="kc-accept"
           value="true"
-          tile={<IconTile tint="red" icon={<Trash2 />} />}
+          tile={<IconTile tint="red" icon={<Trash />} />}
           title={msgStr("kdsRemove")}
         />
       </form>
@@ -285,7 +285,7 @@ export function DeleteAccount({ kcContext, i18n }: Page<"delete-account-confirm.
           id="kc-delete"
           className={buttonClass({ variant: "danger", size: "lg", className: "w-full" })}
         >
-          <Trash2 aria-hidden />
+          <Trash aria-hidden />
           {msgStr("kdsDelete")}
         </button>
       </form>

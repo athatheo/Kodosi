@@ -7,6 +7,7 @@ struct LauncherModes: View {
     let info: AgentInfo
     let permissions: AgentPermissions
     let output: AgentOutput
+    let outputs: [AgentOutput]
     let chat: Bool
     let pick: (String) -> Void
 
@@ -15,17 +16,12 @@ struct LauncherModes: View {
             if info.chat {
                 ModeRow(
                     title: String(localized: "Opens in"), identifier: "launcher.view",
-                    options: [
+                    options: [SessionFace.terminal, .chat].map { face in
                         ModeRow.Option(
-                            id: LauncherMenu.terminal, label: String(localized: "Terminal"),
-                            detail: String(localized: "Its own app runs in the terminal."), caution: false,
-                        ),
-                        ModeRow.Option(
-                            id: LauncherMenu.chat, label: String(localized: "Chat"),
-                            detail: String(localized: "It works in the chat, in a conversation of its own."),
+                            id: face == .chat ? LauncherMenu.chat : LauncherMenu.terminal, label: face.label, detail: face.opening(ownChat: info.ownChat),
                             caution: false,
-                        ),
-                    ],
+                        )
+                    },
                     current: chat ? LauncherMenu.chat : LauncherMenu.terminal, pick: pick,
                 )
                 Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
@@ -37,11 +33,11 @@ struct LauncherModes: View {
                 },
                 current: permissions.rawValue, pick: pick,
             )
-            if !info.outputs.isEmpty, !chat {
+            if !outputs.isEmpty {
                 Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
                 ModeRow(
                     title: String(localized: "Verbosity"), identifier: "launcher.output",
-                    options: info.outputs.map { ModeRow.Option(id: $0.rawValue, label: $0.label, detail: $0.detail, caution: false) },
+                    options: outputs.map { ModeRow.Option(id: $0.rawValue, label: $0.label, detail: $0.detail, caution: false) },
                     current: output.rawValue, pick: pick,
                 )
             }

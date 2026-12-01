@@ -40,7 +40,7 @@ Item {
     readonly property bool waitsForConnection: remoteConnected && (session.status === "reconnecting" || session.stalled === true)
     readonly property string notice: remoteConnected && !away && session.status !== "reconnecting" ? session.message || "" : ""
     readonly property string shownFace: session.shownFace || "terminal"
-    readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
+    final readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
     property string terminalError: ""
     property bool connectingLong: false
     property string terminalOperationError: ""
@@ -156,11 +156,11 @@ Item {
         target: Models.Sessions
     }
     Connections {
-        function onAttachmentReady(surface, id) {
+        function onAttachmentReady(surface: Models.TerminalView, id: string) {
             if (surface === terminal && id === root.sessionId)
                 root.terminalError = "";
         }
-        function onAttachmentRejected(surface, id, reason) {
+        function onAttachmentRejected(surface: Models.TerminalView, id: string, reason: string) {
             if (surface === terminal && id === root.sessionId)
                 root.terminalError = reason;
         }
@@ -396,7 +396,7 @@ Item {
                     opacity: tileHover.hovered || root.active && !root.joined ? 1 : 0.35
                     text: root.power.busy === "waking" ? qsTr("Waking…") : qsTr("Wake")
                     variant: KButton.Ghost
-                    visible: root.lostComputer && (root.power.canWake === true || root.power.busy === "waking")
+                    visible: root.lostComputer && root.power.away === "asleep"
 
                     onClicked: Models.Devices.wake(root.session.hostDeviceId)
                 }
@@ -678,7 +678,7 @@ Item {
             }
             Connections {
                 target: Models.Sessions
-                function onSendFailed(sessionId, message) {
+                function onSendFailed(sessionId: string, message: string) {
                     if (sessionId === root.sessionId)
                         root.terminalOperationError = message;
                 }
@@ -748,7 +748,7 @@ Item {
                         text: root.power.busy === "waking" ? qsTr("Waking…") : qsTr("Wake")
                         variant: KButton.Primary
                         visible: root.away && !root.unreachable && root.terminalError.length === 0
-                            && (root.power.canWake === true || root.power.busy === "waking")
+                            && root.power.away === "asleep"
 
                         onClicked: Models.Devices.wake(root.session.hostDeviceId)
                     }

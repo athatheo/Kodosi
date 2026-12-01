@@ -9,7 +9,7 @@ QtObject {
     readonly property bool reduceMotion: Models.Appearance.reduceMotion
     readonly property real textScale: Models.Appearance.textScale
 
-    function scaled(size) {
+    function scaled(size: real): real {
         return Math.round(size * textScale)
     }
     property bool shown: true

@@ -85,13 +85,17 @@ impl Runtime {
             Command::Visible {
                 session_ids,
                 watching,
+                on_screen,
                 ..
             } => {
                 self.see(
                     consumer,
-                    lifetime,
-                    session_ids.iter().cloned().collect(),
-                    *watching,
+                    super::Shown {
+                        lifetime,
+                        ids: session_ids.iter().cloned().collect(),
+                        watching: *watching,
+                        on_screen: *on_screen,
+                    },
                 );
                 self.result(command);
                 Ok(())
@@ -141,6 +145,7 @@ impl Runtime {
         match command {
             Command::ListSessions { .. } => {
                 self.publish_asked_catalog();
+                self.refresh_details();
                 if self.scope.user.is_some() {
                     self.job_capacity()?;
                     self.network_command(command.clone());
@@ -157,9 +162,14 @@ impl Runtime {
             }
             #[cfg(not(feature = "host"))]
             Command::RestoreSessions { .. } => self.result(command),
-            Command::ListSessionDetails { .. } => {
+            Command::ListSessionDetails { after, .. } => {
+                let details = self.session_details();
+                let version = self.note_details(&details);
                 let mut value = super::answer(command, Ok(()));
-                value["details"] = json!(self.session_details());
+                value["detailsVersion"] = json!(version);
+                if *after != Some(version) {
+                    value["details"] = json!(details);
+                }
                 self.emit(value);
             }
             Command::SuggestBranch { .. } => {
@@ -1058,12 +1068,7 @@ impl Runtime {
             && !self.publishing.contains(&id)
         {
             if let Command::RenameSession { name, .. } = command {
-                self.local
-                    .get_mut(&id)
-                    .ok_or(Error::NotFound)?
-                    .entry
-                    .name
-                    .clone_from(name);
+                self.rename_here(id, name);
             }
             self.publish_catalog();
             self.result(command);
@@ -1084,13 +1089,14 @@ impl Runtime {
             return Err(Error::Invalid("expected a command to run".to_owned()));
         };
         self.job_capacity()?;
-        let (terminal, folder) = self
+        let (terminal, folder, name) = self
             .local
             .get(&id)
             .map(|local| {
                 (
                     local.terminal.clone(),
                     local.entry.working_dir.clone().map(PathBuf::from),
+                    local.entry.name.clone(),
                 )
             })
             .ok_or_else(|| Error::Text(run_on_host()))?;
@@ -1105,19 +1111,20 @@ impl Runtime {
         let command = command.clone();
         self.spawn(async move {
             let result = async {
-                let (line, quiet_settings) = match (line, agent) {
-                    (Some(line), None) => (line, None),
+                let (line, quiet_settings, opens) = match (line, agent) {
+                    (Some(line), None) => (line, None, None),
                     (None, Some(agent)) => {
                         if agent.agent == crate::agents::Agent::Antigravity
                             && let Some((home, notes)) = antigravity_mount
                         {
                             mount_antigravity_plugin(home, notes).await;
                         }
-                        let launch = launcher.line(&agent).await.map_err(Error::Invalid)?;
+                        let launch = launcher.line(&agent, &name).await.map_err(Error::Invalid)?;
                         if let (Some(home), Some(folder)) = (launch.copilot_home, folder) {
                             allow_copilot_link(home, folder).await;
                         }
-                        (launch.line, launch.quiet_settings)
+                        let opens = launch.opens_in.map(crate::agents::Agent::name);
+                        (launch.line, launch.quiet_settings, Some(opens))
                     }
                     _ => {
                         return Err(Error::Invalid(
@@ -1130,10 +1137,12 @@ impl Runtime {
                     None => false,
                 };
                 let ran = terminal.run(line).await;
-                if ran.is_err()
-                    && held
-                    && let Some(settings) = quiet_settings
-                {
+                // A session that refuses the start keeps the view of the agent that runs in it.
+                if ran.is_ok() {
+                    if let Some(opens) = opens {
+                        terminal.chat.opens_in(opens).await;
+                    }
+                } else if held && let Some(settings) = quiet_settings {
                     launcher.release_quiet_hold(id, settings).await;
                 }
                 ran
@@ -1383,7 +1392,7 @@ impl Runtime {
             return Ok(());
         }
         let like = self.can_start(&command)?;
-        self.begin_creation(command, like, None, None, None)
+        self.begin_creation(command, like, None, None, None, None)
             .map(drop)
     }
 
@@ -1461,6 +1470,7 @@ impl Runtime {
         screen: Option<PathBuf>,
         quiet_settings: Option<PathBuf>,
         files: Option<Uuid>,
+        chat: Option<crate::agents::Agent>,
     ) -> Result<Uuid> {
         self.room_for_terminal()?;
         let id = Uuid::now_v7();
@@ -1470,7 +1480,7 @@ impl Runtime {
         let changes = self.changes.clone();
         let launcher = Arc::clone(&self.launcher);
         let services = self.services.clone();
-        let chat = self.links.room(id, folder.clone());
+        let room = self.links.room(id, folder.clone());
         let look = self.look.watch();
         self.creating.insert(id, command.clone());
         self.spawn(async move {
@@ -1478,13 +1488,16 @@ impl Runtime {
                 id,
                 config,
                 services,
-                chat,
+                room,
                 look,
                 &launcher,
                 &command,
                 like,
-                screen,
-                quiet_settings,
+                Restored {
+                    screen,
+                    quiet_settings,
+                    chat,
+                },
                 folder,
                 changes,
             )
@@ -1664,9 +1677,9 @@ impl Runtime {
         self.backend_command(command, false, None);
     }
 
-    /// A friend request goes to the account that this device found before it asked the owner, so
-    /// that the server does not look up its user name again.
-    pub(super) fn request_friend(&mut self, command: Command, account: String) -> Result<()> {
+    /// Befriending goes to the account that this device found before it asked the owner, so that
+    /// the server does not look up its user name again.
+    pub(super) fn befriend(&mut self, command: Command, account: String) -> Result<()> {
         self.job_capacity()?;
         self.backend_command(command, true, Some(account));
         Ok(())
@@ -1844,7 +1857,7 @@ impl Runtime {
                     if same_program {
                         local.account_folder = folder;
                     }
-                    let settings = settings.changed(&local.changed);
+                    let settings = local.ran(agent, settings.changed(&local.changed));
                     if !settings.is_empty() {
                         drop(local.terminal.set_settings(group, settings));
                     }
@@ -2274,6 +2287,7 @@ impl Runtime {
                         wanted,
                         conversation: super::restore::Conversation::default(),
                         changed: crate::agents::AgentSettings::default(),
+                        runs: None,
                         account_folder: None,
                         marked: tokio::sync::watch::channel(None).0,
                         counted: None,
@@ -2544,7 +2558,7 @@ impl Runtime {
         #[cfg(feature = "host")]
         if let Some(local) = self.local.get_mut(&id) {
             match command {
-                Command::RenameSession { name, .. } => local.entry.name.clone_from(name),
+                Command::RenameSession { name, .. } => self.rename_here(id, name),
                 Command::ShareSession { user_ids, .. } => {
                     local.entry.shared_with.clone_from(user_ids);
                     local.wanted = None;
@@ -2619,6 +2633,7 @@ async fn start_line(
     command: Option<&String>,
     agent: Option<&AgentStart>,
     prompt: Option<&String>,
+    name: &str,
 ) -> Result<Option<Launch>> {
     let quoted = prompt.map(|prompt| crate::agents::quote(&shell(config), prompt.trim()));
     let Some(agent) = agent else {
@@ -2628,8 +2643,10 @@ async fn start_line(
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(" "),
+            chat: false,
             quiet_settings: None,
             copilot_home: None,
+            opens_in: None,
         }));
     };
     if config.manages_home() && agent.agent == crate::agents::Agent::Antigravity {
@@ -2639,16 +2656,29 @@ async fn start_line(
         )
         .await;
     }
-    let launch = launcher.line(agent).await.map_err(Error::Invalid)?;
-    let flag = agent.agent.prompt_flag().map(str::to_owned);
+    let launch = launcher.line(agent, name).await.map_err(Error::Invalid)?;
+    let line = match &quoted {
+        // The chat's own `kodosi acp` takes the first prompt, which its agent's server does not.
+        Some(prompt) if launch.chat => {
+            launch
+                .line
+                .replacen("kodosi acp", &format!("kodosi acp --prompt {prompt}"), 1)
+        }
+        _ => {
+            let flag = agent.agent.prompt_flag().map(str::to_owned);
+            [Some(launch.line), quoted.as_ref().and(flag), quoted]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+    };
     Ok(Some(Launch {
-        line: [Some(launch.line), quoted.as_ref().and(flag), quoted]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" "),
+        line,
+        chat: launch.chat,
         quiet_settings: launch.quiet_settings,
         copilot_home: launch.copilot_home,
+        opens_in: launch.opens_in,
     }))
 }
 
@@ -2682,6 +2712,15 @@ async fn start_folder(
     Ok(directory)
 }
 
+/// What a session that comes back after a restart brings with it.
+#[cfg(feature = "host")]
+struct Restored {
+    screen: Option<PathBuf>,
+    quiet_settings: Option<PathBuf>,
+    /// The agent whose chat the session showed first.
+    chat: Option<crate::agents::Agent>,
+}
+
 #[cfg(feature = "host")]
 #[expect(clippy::too_many_arguments, reason = "the parts of one new terminal")]
 async fn create_session(
@@ -2693,12 +2732,17 @@ async fn create_session(
     launcher: &Arc<Launcher>,
     command: &Command,
     like: Option<RunningAgent>,
-    screen: Option<PathBuf>,
-    quiet_settings: Option<PathBuf>,
+    restored: Restored,
     files: PathBuf,
     changes: mpsc::Sender<SessionChange>,
 ) -> Result<StartedSession> {
+    let Restored {
+        screen,
+        quiet_settings,
+        chat: restored_chat,
+    } = restored;
     let Command::CreateSession {
+        name,
         working_dir,
         resume,
         branch,
@@ -2751,6 +2795,7 @@ async fn create_session(
         start.as_ref(),
         agent.as_ref(),
         prompt.as_ref(),
+        name,
     )
     .await?;
     let (program, arguments) = session_program(&config, &directory, resume.as_ref()).await?;
@@ -2770,6 +2815,13 @@ async fn create_session(
             .unwrap_or_default(),
         None => Vec::new(),
     };
+    if let Some(agent) = start
+        .as_ref()
+        .and_then(|start| start.opens_in)
+        .or(restored_chat)
+    {
+        chat.handle.opens_in(Some(agent.name())).await;
+    }
     let terminal = match TerminalSession::spawn(
         id,
         Uuid::now_v7(),

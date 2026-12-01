@@ -20,7 +20,6 @@ public:
     DesktopTray& operator=(const DesktopTray&) = delete;
 
     [[nodiscard]] bool available() const noexcept { return m_icon != nullptr; }
-    Q_INVOKABLE void noteHidden();
 
 signals:
     void openRequested();

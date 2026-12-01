@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -41,7 +42,8 @@ class AppModelTest {
         model.present(true)
         assertEquals(emptyList<String>(), states("app.presence"))
         model.receive(event("system.ready", """"awaySeconds":180"""))
-        assertEquals(listOf("app.presence", "app.lifecycle", "session.list"), sent.types)
+        assertEquals(listOf("app.presence", "app.lifecycle", "session.visible", "session.list"), sent.types)
+        assertEquals(JsonPrimitive(true), sent.last("session.visible")["onScreen"])
         assertEquals(listOf("kodosi"), states("app.presence"))
         assertEquals(listOf("foreground"), states("app.lifecycle"))
 

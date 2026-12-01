@@ -578,6 +578,7 @@ std::optional<QVariantMap> SessionCatalogModel::decodeAgentSettings(const QJsonV
     if (!value.isObject())
         return std::nullopt;
     const auto settings = value.toObject();
+    const QStringList ids { QStringLiteral("model"), QStringLiteral("effort"), QStringLiteral("context") };
     const QStringList permissions { QStringLiteral("ask"), QStringLiteral("auto"), QStringLiteral("unrestricted") };
     const QStringList outputs { QStringLiteral("quiet"), QStringLiteral("standard"), QStringLiteral("detailed") };
     QVariantMap decoded;
@@ -586,7 +587,7 @@ std::optional<QVariantMap> SessionCatalogModel::decodeAgentSettings(const QJsonV
         const auto word = entry.value().toString();
         const bool valid = key == QStringLiteral("fast") ? entry.value().isBool()
             : entry.value().isString()
-                && ((key == QStringLiteral("model") || key == QStringLiteral("effort")) ? !word.isEmpty() && word.size() <= 128
+                && (ids.contains(key) ? !word.isEmpty() && word.size() <= 128
                     : key == QStringLiteral("permissions") ? permissions.contains(word)
                     : key == QStringLiteral("output") && outputs.contains(word));
         if (!valid)
@@ -608,11 +609,12 @@ std::optional<QVariantMap> SessionCatalogModel::decodeAgentLive(const QJsonValue
         permissions.append(entry.toString());
     }
     if (!value.isObject() || !live.value(QStringLiteral("model")).isBool() || !live.value(QStringLiteral("effort")).isBool()
-        || !live.value(QStringLiteral("fast")).isBool() || !live.value(QStringLiteral("keeps")).isBool()
-        || !live.value(QStringLiteral("permissions")).isArray())
+        || !live.value(QStringLiteral("context")).isBool() || !live.value(QStringLiteral("fast")).isBool()
+        || !live.value(QStringLiteral("keeps")).isBool() || !live.value(QStringLiteral("permissions")).isArray())
         return std::nullopt;
     return QVariantMap { { QStringLiteral("model"), live.value(QStringLiteral("model")).toBool() },
         { QStringLiteral("effort"), live.value(QStringLiteral("effort")).toBool() },
+        { QStringLiteral("context"), live.value(QStringLiteral("context")).toBool() },
         { QStringLiteral("fast"), live.value(QStringLiteral("fast")).toBool() },
         { QStringLiteral("keeps"), live.value(QStringLiteral("keeps")).toBool() },
         { QStringLiteral("permissions"), permissions } };

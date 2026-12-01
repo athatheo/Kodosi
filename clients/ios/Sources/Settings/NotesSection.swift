@@ -76,7 +76,7 @@ private struct NotesPresentation: ViewModifier {
                     .presentationDragIndicator(.visible)
                     .kodosiSheet(fill: theme.colors.lifted)
             }
-            .fullScreenCover(isPresented: $onDesk, onDismiss: { notes.lower() }) {
+            .fullScreenCover(isPresented: $onDesk, onDismiss: notes.lower) {
                 NotesDesk(notes: notes).presentationBackground(.clear)
             }
             // The page rises and falls by itself, so the cover comes and goes without its own motion.
