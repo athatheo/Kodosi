@@ -91,6 +91,10 @@ const MAX_QUEUED_INPUT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ANSWERS: usize = 256;
 #[cfg(feature = "host")]
 const CALL_ANSWER: Duration = Duration::from_secs(20);
+/// A request for the details of this computer's sessions that names the version that the device has
+/// waits this long for a change, which ends before the device stops waiting for the answer.
+#[cfg(feature = "host")]
+const DETAILS_HOLD: Duration = Duration::from_secs(15);
 #[cfg(feature = "host")]
 const AGENT_ANSWER: Duration = Duration::from_secs(2);
 const ENTER_PAUSE: Duration = Duration::from_millis(500);
@@ -114,6 +118,9 @@ pub struct RuntimeHandle {
     clients: watch::Receiver<usize>,
     input_budget: Arc<Semaphore>,
     consumer: Arc<Consumer>,
+    /// The version of what this computer's sessions show, for the other devices that wait for it.
+    #[cfg(feature = "host")]
+    details: watch::Receiver<u64>,
 }
 
 struct Consumer {
@@ -236,6 +243,13 @@ impl RuntimeHandle {
 
     #[cfg(feature = "host")]
     async fn answer_call(&self, mut request: Value) -> Value {
+        let mut details = self.details.clone();
+        if request["type"] == "session.details"
+            && let Some(after) = request["after"].as_u64()
+            && after == *details.borrow_and_update()
+        {
+            let _changed = tokio::time::timeout(DETAILS_HOLD, details.changed()).await;
+        }
         let asked = request["requestId"].take();
         let operation = request["type"].as_str().unwrap_or_default().to_owned();
         let own = Uuid::now_v7().to_string();
@@ -1300,6 +1314,7 @@ struct Shown {
     lifetime: CancellationToken,
     ids: BTreeSet<String>,
     watching: bool,
+    on_screen: bool,
 }
 
 struct Reconnect {
@@ -1393,7 +1408,7 @@ struct Runtime {
     typing: HashMap<Uuid, usize>,
     inputs: u64,
     unsent: HashMap<Uuid, u64>,
-    detail_asks: HashMap<String, session_details::DetailAsk>,
+    details: session_details::Details,
     link_connects: u64,
     next_reconnects: tokio::time::Instant,
     pausing: Option<CancellationToken>,
@@ -1464,6 +1479,11 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let (changes, change_rx) = mpsc::channel(128);
     let (stopped, stopped_rx) = watch::channel(false);
     let (client_count, clients) = watch::channel(0);
+    #[cfg_attr(
+        not(feature = "host"),
+        expect(unused_variables, reason = "a viewer answers no calls")
+    )]
+    let (details_version, details_heard) = watch::channel(0);
     let handle = RuntimeHandle {
         commands,
         events: events.clone(),
@@ -1472,6 +1492,8 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         input_budget: Arc::new(Semaphore::new(MAX_QUEUED_INPUT_BYTES)),
         // An app that starts the runtime in its own process sends its commands with this handle.
         consumer: Arc::new(Consumer::new(Origin::App)),
+        #[cfg(feature = "host")]
+        details: details_heard,
     };
     #[cfg(feature = "host")]
     let server = crate::local_host::serve(
@@ -1588,7 +1610,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         typing: HashMap::new(),
         inputs: 0,
         unsent: HashMap::new(),
-        detail_asks: HashMap::new(),
+        details: session_details::Details::new(details_version),
         link_connects: 0,
         next_reconnects: tokio::time::Instant::now(),
         pausing: None,
@@ -1857,6 +1879,8 @@ impl Runtime {
         self.follow_agents(&entries);
         #[cfg(feature = "host")]
         self.tell_peers(&entries);
+        #[cfg(feature = "host")]
+        self.note_details(&self.session_details());
         let listing = self.listing(entries);
         self.send_list(|catalog, now| catalog.changed(listing, now));
         self.call_started();
@@ -2059,21 +2083,8 @@ impl Runtime {
         }
     }
 
-    fn see(
-        &mut self,
-        consumer: Uuid,
-        lifetime: CancellationToken,
-        ids: BTreeSet<String>,
-        watching: bool,
-    ) {
-        self.visible.insert(
-            consumer,
-            Shown {
-                lifetime,
-                ids,
-                watching,
-            },
-        );
+    fn see(&mut self, consumer: Uuid, shown: Shown) {
+        self.visible.insert(consumer, shown);
         self.follow_views();
         self.connect_shown();
         if self.restate_kept() {
@@ -2257,6 +2268,7 @@ impl Runtime {
         }
         self.publish_connection();
         self.attend();
+        self.watch_details();
         self.send_list(catalog::Catalog::take_due);
     }
 
@@ -2284,6 +2296,7 @@ impl Runtime {
             self.pipes_due(),
             self.catalog().due(),
             self.approvals_due(),
+            self.details_due(),
         ]
         .into_iter()
         .flatten()
@@ -2381,7 +2394,7 @@ impl Runtime {
                 Some(sign_in) = sign_ins.recv() => self.sign_in_asked(sign_in),
                 Ok(()) = link.changed() => {}
                 () = &mut timer, if due.is_some() => {}
-                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.tell_restart(); } self.started_remotes(); self.ask_details(); self.ask_wakes(); }
+                _ = retry.tick(), if !background => { #[cfg(feature = "host")] { self.publish_locals(); self.retire_publications(); self.remember_conversations(); self.save_terminals(HashMap::new()); self.check_mentions(); self.tell_mentions(); self.type_agent_changes(); self.continue_restored(); self.count_branches(); self.tell_restart(); } self.started_remotes(); self.ask_wakes(); }
             }
         }
         self.send_waiting_list();
@@ -3423,7 +3436,7 @@ impl Runtime {
         }
         self.views.clear();
         self.reconnect.clear();
-        self.detail_asks.clear();
+        self.details.watches.clear();
         self.wakes.forget_account();
         self.listed.clear();
         self.remotes.clear();
@@ -3839,7 +3852,6 @@ impl Runtime {
         }
         self.publish_catalog();
         self.started_remotes();
-        self.ask_details_again();
     }
 
     fn started_remotes(&mut self) {
@@ -3912,7 +3924,6 @@ impl Runtime {
             self.attention.report(&id.to_string(), status, live);
         }
         self.publish_catalog();
-        self.ask_details_after_news(id);
     }
 
     fn host_online(&self, id: Uuid) -> bool {
