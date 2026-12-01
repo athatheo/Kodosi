@@ -13,7 +13,7 @@ enum TerminalAppearance {
         static let storageKey = "terminal.textSize"
 
         var points: Float {
-            let usual: Float = UIDevice.current.userInterfaceIdiom == .pad ? 14 : 12
+            let usual: Float = ThisDevice.isPad ? 14 : 12
             return switch self {
             case .smaller: usual - 2
             case .standard: usual

@@ -180,7 +180,7 @@ struct ProjectSessions: View {
         Task {
             defer { moving = nil }
             do {
-                try await terminals.mutate("session.attachProject", session: current, fields: ["projectId": project.map(JSONValue.string) ?? .null])
+                try await terminals.share(current, inProject: project)
                 if project != nil {
                     added += 1
                 }

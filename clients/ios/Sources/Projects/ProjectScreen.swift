@@ -7,9 +7,9 @@ struct ProjectScreen: View {
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openRoute) private var openRoute
     let projectId: String
     @State private var width: CGFloat = 0
-    @State private var terminal: SessionRoute?
     @State private var leaving = false
 
     private var projects: ProjectStore {
@@ -46,7 +46,6 @@ struct ProjectScreen: View {
             }
             .sheet(item: $screen.selectedText) { SelectableTextSheet(text: $0.text) }
             .memberAction($screen.memberAction, people: model.people)
-            .navigationDestination(item: $terminal) { SessionScreen(sessionId: $0.sessionId) }
             .environment(\.openURL, OpenURLAction(handler: open))
             .sensoryFeedback(.selection, trigger: screen.section) { _, _ in !wide }
             .sensoryFeedback(.selection, trigger: screen.shownSection) { _, _ in wide }
@@ -193,7 +192,7 @@ struct ProjectScreen: View {
     private func open(_ url: URL) -> OpenURLAction.Result {
         guard let id = ProjectMentions.terminalId(in: url) else { return .systemAction }
         if model.terminals.session(id) != nil {
-            terminal = SessionRoute(sessionId: id)
+            openRoute(SessionRoute(sessionId: id))
         } else {
             model.notices.show(String(localized: "This session is not available."))
         }
