@@ -26,6 +26,8 @@
     <string name="feature_answer_title">물어보면 답하기</string>
     <string name="feature_follow_detail">사용하는 모든 컴퓨터의 실시간 세션.</string>
     <string name="feature_follow_title">에이전트 지켜보기</string>
+    <string name="feature_projects_detail">팀과 대화하고, 세션을 공유하고, 작업을 관리하세요.</string>
+    <string name="feature_projects_title">프로젝트에서 작업하기</string>
     <string name="host_offline">%1$s 오프라인</string>
     <string name="key_control">Control</string>
     <string name="key_down">아래쪽 화살표</string>

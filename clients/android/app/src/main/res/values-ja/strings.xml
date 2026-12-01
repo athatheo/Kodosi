@@ -26,6 +26,8 @@
     <string name="feature_answer_title">質問されたら回答</string>
     <string name="feature_follow_detail">使っているすべてのコンピュータのセッションをリアルタイムで。</string>
     <string name="feature_follow_title">エージェントを見守る</string>
+    <string name="feature_projects_detail">チームで話し、セッションを共有し、タスクを管理できます。</string>
+    <string name="feature_projects_title">プロジェクトで作業</string>
     <string name="host_offline">%1$s はオフラインです</string>
     <string name="key_control">Control</string>
     <string name="key_down">下矢印</string>

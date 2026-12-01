@@ -26,6 +26,8 @@
     <string name="feature_answer_title">Responde cuando pregunten</string>
     <string name="feature_follow_detail">Sesiones en directo de cada ordenador que usas.</string>
     <string name="feature_follow_title">Sigue a tus agentes</string>
+    <string name="feature_projects_detail">Habla, comparte sesiones y organiza las tareas con tu equipo.</string>
+    <string name="feature_projects_title">Trabaja en proyectos</string>
     <string name="host_offline">%1$s está sin conexión</string>
     <string name="key_control">Control</string>
     <string name="key_down">Flecha abajo</string>

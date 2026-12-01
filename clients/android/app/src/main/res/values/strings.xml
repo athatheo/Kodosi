@@ -33,6 +33,8 @@
     <string name="feature_answer_title">Answer when they ask</string>
     <string name="feature_follow_detail">Live sessions from every computer you use.</string>
     <string name="feature_follow_title">Follow your agents</string>
+    <string name="feature_projects_detail">Talk, share sessions, and keep tasks with your team.</string>
+    <string name="feature_projects_title">Work in projects</string>
     <string name="host_offline">%1$s is offline</string>
     <string name="key_control">Control</string>
     <string name="key_down">Down arrow</string>
