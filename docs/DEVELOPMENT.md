@@ -25,14 +25,15 @@ dependencies local to the repository:
   [Linux and Windows](../clients/qt/README.md), [iOS](../clients/ios/README.md), and
   [Android](../clients/android/README.md) READMEs. On Windows, run `just` recipes in Git Bash.
 
-Cargo and Bun enforce a minimum publish-age cooldown on new package releases (configured in
-[.cargo/config.toml](../.cargo/config.toml) and each `bunfig.toml`) so compromised releases are
-caught before Kodosi picks them up. To take an urgent fix immediately, run the Cargo or the Bun
-command:
+Cargo, Bun and NuGet enforce a minimum publish-age cooldown on new package releases (configured in
+[.cargo/config.toml](../.cargo/config.toml), each `bunfig.toml` and
+[backend/NuGet.Config](../backend/NuGet.Config)) so compromised releases are caught before Kodosi
+picks them up. To take an urgent fix immediately, run the Cargo, Bun or .NET command:
 
 ```sh
 CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <version>
 bun add --minimum-release-age=0 <package>@<version>
+dotnet package update <package>@<version> --project backend/Kodosi.slnx
 ```
 
 ## Commands
