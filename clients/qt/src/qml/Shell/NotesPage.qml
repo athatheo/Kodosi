@@ -9,7 +9,7 @@ WebEngineView {
 
     property bool up: false
     property bool attached: false
-    property bool ready: false
+    final property bool ready: false
 
     signal lowerRequested
 

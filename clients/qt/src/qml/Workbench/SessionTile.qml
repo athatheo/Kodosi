@@ -40,7 +40,7 @@ Item {
     readonly property bool waitsForConnection: remoteConnected && (session.status === "reconnecting" || session.stalled === true)
     readonly property string notice: remoteConnected && !away && session.status !== "reconnecting" ? session.message || "" : ""
     readonly property string shownFace: session.shownFace || "terminal"
-    readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
+    final readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
     property string terminalError: ""
     property bool connectingLong: false
     property string terminalOperationError: ""
