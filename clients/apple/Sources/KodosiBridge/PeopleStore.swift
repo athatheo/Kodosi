@@ -118,6 +118,11 @@ public final class PeopleStore {
         _ = try await commands.request("friends.request.send", ["username": .string(username)])
     }
 
+    /// Makes a person a friend, as the runtime decides: it accepts their request, or sends one.
+    public func befriend(_ handle: String) async throws {
+        _ = try await commands.request("friends.befriend", ["username": .string(handle)])
+    }
+
     public func accept(_ request: FriendRequestEntry) {
         act("friends.request.accept", on: request.handle)
     }

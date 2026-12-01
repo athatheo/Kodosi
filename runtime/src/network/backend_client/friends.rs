@@ -13,6 +13,7 @@ use crate::identity::{
     qr_code,
     recovery::is_recovery_device,
 };
+use crate::protocol::Befriended;
 
 #[cfg(feature = "host")]
 const MISS_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -729,68 +730,35 @@ impl BackendClient {
                 .await?;
             return Ok(Vec::new());
         }
+        let mut befriended = None;
         match operation {
             "friends.request.send" => {
-                let (handle, root) = match parse_invite(typed) {
-                    Some((handle, root)) => (handle, Some(root)),
-                    None => (typed.to_owned(), None),
-                };
                 let user = wire::id(args, "userId")?.to_string();
-                let known = self
-                    .sync_friends(&credentials)
-                    .await?
-                    .0
-                    .by_handle(&handle)
-                    .and_then(|(_, friend)| friend.root());
-                if let (Some(root), Some(known)) = (root, known)
-                    && root != known
-                {
-                    return Err(Error::Trust(text!(
-                        "This invite is for another identity than the one that Kodosi has for this friend."
-                    )));
-                }
-                let _response: Value = self
-                    .inner
-                    .http
-                    .device(
-                        Method::POST,
-                        "api/friends/requests",
-                        &credentials,
-                        Some(json!({"userId":user})),
-                    )
-                    .await?;
-                self.change_friends(&credentials, |list| {
-                    let mut friend = list.friends.get(&user).cloned().unwrap_or_else(|| Friend {
-                        handle: handle.clone(),
-                        root: None,
-                        verified: false,
-                    });
-                    if let Some(root) = root {
-                        friend.root = Some(hex(&root));
-                        friend.verified = true;
-                    }
-                    list.friends.insert(user.clone(), friend.clone()) != Some(friend)
-                })
-                .await?;
+                self.send_friend_request(&credentials, typed, &user).await?;
             }
             "friends.request.accept" => {
                 let user = self.friend_user(&credentials, typed).await?;
-                self.change_friends(&credentials, |list| {
-                    if list.friends.contains_key(&user) {
-                        return false;
-                    }
-                    list.friends.insert(
-                        user.clone(),
-                        Friend {
-                            handle: typed.to_ascii_lowercase(),
-                            root: None,
-                            verified: false,
-                        },
-                    );
-                    true
-                })
-                .await?;
-                self.friend_request(&credentials, "accept", typed).await?;
+                self.accept_friend(&credentials, &user, typed).await?;
+            }
+            "friends.befriend" => {
+                let user = wire::id(args, "userId")?.to_string();
+                let (_, requests) = self.friend_directory(&credentials).await?;
+                let asked = requests["incoming"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|person| {
+                        person.get("userId").and_then(Value::as_str) == Some(user.as_str())
+                    })
+                    .map(|person| wire::text(person, "handle"))
+                    .transpose()?;
+                befriended = Some(if let Some(handle) = asked {
+                    self.accept_friend(&credentials, &user, handle).await?;
+                    Befriended::Accepted
+                } else {
+                    self.send_friend_request(&credentials, typed, &user).await?;
+                    Befriended::Requested
+                });
             }
             "friends.request.reject" => self.friend_request(&credentials, "reject", typed).await?,
             "friends.block" => {
@@ -890,7 +858,89 @@ impl BackendClient {
         ) {
             self.review_access().await?;
         }
-        Ok(vec![event])
+        let mut events = vec![event];
+        if let Some(befriended) = befriended {
+            events.push(
+                json!({"type":"friends.result","requestId":args["requestId"],
+                "operation":operation,"befriended":befriended}),
+            );
+        }
+        Ok(events)
+    }
+
+    /// Sends a friend request to an account, and keeps the person in the signed friend list, with
+    /// the identity of the invite when `typed` is one.
+    async fn send_friend_request(
+        &self,
+        credentials: &Credentials,
+        typed: &str,
+        user: &str,
+    ) -> Result<()> {
+        let (handle, root) = match parse_invite(typed) {
+            Some((handle, root)) => (handle, Some(root)),
+            None => (typed.to_owned(), None),
+        };
+        let known = self
+            .sync_friends(credentials)
+            .await?
+            .0
+            .by_handle(&handle)
+            .and_then(|(_, friend)| friend.root());
+        if let (Some(root), Some(known)) = (root, known)
+            && root != known
+        {
+            return Err(Error::Trust(text!(
+                "This invite is for another identity than the one that Kodosi has for this friend."
+            )));
+        }
+        let _response: Value = self
+            .inner
+            .http
+            .device(
+                Method::POST,
+                "api/friends/requests",
+                credentials,
+                Some(json!({"userId":user})),
+            )
+            .await?;
+        self.change_friends(credentials, |list| {
+            let mut friend = list.friends.get(user).cloned().unwrap_or_else(|| Friend {
+                handle: handle.clone(),
+                root: None,
+                verified: false,
+            });
+            if let Some(root) = root {
+                friend.root = Some(hex(&root));
+                friend.verified = true;
+            }
+            list.friends.insert(user.to_owned(), friend.clone()) != Some(friend)
+        })
+        .await?;
+        Ok(())
+    }
+
+    async fn accept_friend(
+        &self,
+        credentials: &Credentials,
+        user: &str,
+        handle: &str,
+    ) -> Result<()> {
+        self.change_friends(credentials, |list| {
+            if list.friends.contains_key(user) {
+                return false;
+            }
+            list.friends.insert(
+                user.to_owned(),
+                Friend {
+                    handle: handle.to_ascii_lowercase(),
+                    root: None,
+                    verified: false,
+                },
+            );
+            true
+        })
+        .await?;
+        self.friend_request(credentials, "accept", handle).await
     }
 }
 

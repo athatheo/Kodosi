@@ -276,6 +276,14 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
+    /// Makes a person a friend: accepts the friend request that they sent this account, or else
+    /// sends them one.
+    #[serde(rename = "friends.befriend")]
+    Befriend {
+        username: String,
+        #[serde(rename = "requestId")]
+        request_id: String,
+    },
     #[serde(rename = "session.list")]
     ListSessions {
         #[serde(rename = "requestId")]
@@ -1434,6 +1442,9 @@ pub enum EventBody {
         /// The rows of the QR code of `text`, with `1` for a dark module, without the quiet zone.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         qr: Option<Vec<String>>,
+        /// What `friends.befriend` did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        befriended: Option<Befriended>,
     },
     #[serde(rename = "friends.error")]
     FriendsError {
@@ -1956,6 +1967,15 @@ pub struct FriendEntry {
 pub enum FriendIdentityState {
     Fixed,
     Changed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Befriended {
+    /// The person had asked, and is a friend now.
+    Accepted,
+    /// The person has a friend request now.
+    Requested,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -2601,6 +2621,7 @@ impl Command {
             Self::TrustFriend { .. } => "friends.identity.trust",
             Self::VerifyFriend { .. } => "friends.verify",
             Self::FriendInvite { .. } => "friends.invite",
+            Self::Befriend { .. } => "friends.befriend",
             Self::ListSessions { .. } => "session.list",
             Self::RestoreSessions { .. } => "session.restore",
             Self::ListSessionDetails { .. } => "session.details",
@@ -2772,6 +2793,7 @@ impl Command {
             | Self::TrustFriend { request_id, .. }
             | Self::VerifyFriend { request_id, .. }
             | Self::FriendInvite { request_id }
+            | Self::Befriend { request_id, .. }
             | Self::ListSessions { request_id }
             | Self::RestoreSessions { request_id }
             | Self::ListSessionDetails { request_id }
@@ -3412,6 +3434,7 @@ impl Command {
             } => text(code, "code", DEVICE_CODE_BYTES)?,
             Self::RequestFriend { username, .. } if parse_invite(username).is_some() => {}
             Self::RequestFriend { username, .. }
+            | Self::Befriend { username, .. }
             | Self::AcceptFriend { username, .. }
             | Self::RejectFriend { username, .. }
             | Self::CancelFriend { username, .. }
@@ -3841,6 +3864,7 @@ pub(crate) mod tests {
             json!({"type":"push.register","requestId":ID,"platform":"apns","token":"0f".repeat(32),"environment":"production"}),
             json!({"type":"push.register","requestId":ID,"platform":"fcm","token":"fcm:token-1"}),
             json!({"type":"friends.request.send","username":"example","requestId":ID}),
+            json!({"type":"friends.befriend","username":"example","requestId":ID}),
             json!({"type":"friends.block","username":"example","requestId":ID}),
             json!({"type":"friends.unblock","username":"example","requestId":ID}),
             json!({"type":"friends.report","username":"example","note":"Sent spam\nto all of us","requestId":ID}),

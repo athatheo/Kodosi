@@ -21,6 +21,12 @@ void PeopleModel::request(const QString& username)
         { { QStringLiteral("username"), username.trimmed() } });
 }
 
+void PeopleModel::befriend(const QString& username)
+{
+    m_workspace.sendUntracked(
+        QStringLiteral("friends.befriend"), { { QStringLiteral("username"), username } });
+}
+
 void PeopleModel::accept(const QString& username)
 {
     m_workspace.sendUntracked(

@@ -458,12 +458,7 @@ Item {
                                         text: qsTr("Add friend")
                                         objectName: "project.friendOnly.add." + friendOnlyNote.modelData.userId
                                         Accessible.id: objectName
-                                        onClicked: {
-                                            if (Models.People.incoming.some(request => request.userId === friendOnlyNote.modelData.userId))
-                                                Models.People.accept(friendOnlyNote.modelData.handle);
-                                            else
-                                                Models.People.request(friendOnlyNote.modelData.handle);
-                                        }
+                                        onClicked: Models.People.befriend(friendOnlyNote.modelData.handle)
                                     }
                                 }
                             }

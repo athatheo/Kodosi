@@ -5662,6 +5662,144 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
     );
 }
 
+/// A server for an approved device of the owner that knows only carl, who asked the owner to be
+/// friends when `asked`. It keeps each friend request that a device sends or accepts.
+async fn befriending_server(
+    carl: &str,
+    asked: bool,
+) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+    let changes = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (kept, carl) = (Arc::clone(&changes), carl.to_owned());
+    let address = crate::network::fake_backend::serve(move |request| {
+        if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
+            return answer;
+        }
+        let person = json!({"userId":carl,"handle":"carl","displayName":"Carl",
+            "createdAt":"2026-12-01T09:00:00Z"});
+        match request.line.as_str() {
+            "GET /api/sessions" | "GET /api/friends" | "GET /api/friends/blocked" => {
+                (200, json!([]))
+            }
+            "GET /api/friends/requests" => (
+                200,
+                json!({"incoming":if asked { vec![person] } else { vec![] },"outgoing":[]}),
+            ),
+            "PUT /api/me/friend-list" => (204, Value::Null),
+            "POST /api/friends/requests" => {
+                let body: Value = serde_json::from_slice(&request.body).unwrap();
+                if body["check"] == true {
+                    return (200, person);
+                }
+                kept.lock()
+                    .unwrap()
+                    .push(format!("request {}", body["userId"].as_str().unwrap()));
+                (204, Value::Null)
+            }
+            "POST /api/friends/requests/carl/accept" => {
+                kept.lock().unwrap().push("accept carl".to_owned());
+                (204, Value::Null)
+            }
+            _ => (404, json!({})),
+        }
+    })
+    .await;
+    (address, changes)
+}
+
+/// Befriends carl with the kodosi command and answers the owner's question in the app. Gives the
+/// question, the answer of the command, and the friend requests that went to the server.
+async fn befriend_carl(carl: &str, asked: bool, allowed: bool) -> (Value, Value, Vec<String>) {
+    let Sharing {
+        mut runtime,
+        mut events,
+        ..
+    } = sharing_fixture();
+    let incoming = if asked {
+        vec![json!({"userId":carl,"handle":"carl","displayName":"Carl",
+            "createdAt":"2026-12-01T09:00:00Z"})]
+    } else {
+        Vec::new()
+    };
+    runtime.cached_events.insert(
+        "friends.snapshot".to_owned(),
+        json!({"type":"friends.snapshot","friends":[],"incoming":incoming,"outgoing":[],
+            "blocked":[]}),
+    );
+    let (address, changes) = befriending_server(carl, asked).await;
+    let storage = tempfile::tempdir().unwrap();
+    reaching(&mut runtime, &address, &storage);
+    let (app, app_life) = joined(&mut runtime, Origin::App);
+    let (command, command_life) = joined(&mut runtime, Origin::Command);
+    let befriend = Command::Befriend {
+        username: "carl".to_owned(),
+        request_id: Uuid::now_v7().to_string(),
+    };
+    runtime.command(
+        &as_client(&runtime, befriend),
+        command,
+        command_life,
+        Origin::Command,
+    );
+    complete_next_job(&mut runtime).await;
+    let question = heard_by(&mut events)
+        .into_iter()
+        .find(|(to, event)| *to == Some(app) && event["type"] == "sharing.approval")
+        .map(|(_, question)| question)
+        .unwrap();
+    runtime.command(
+        &as_client(&runtime, allow(&question, allowed)),
+        app,
+        app_life,
+        Origin::App,
+    );
+    if allowed {
+        complete_next_job(&mut runtime).await;
+    }
+    let answer = heard_by(&mut events)
+        .into_iter()
+        .find(|(to, event)| {
+            *to == Some(command)
+                && crate::protocol::is_final(event["type"].as_str().unwrap_or_default())
+        })
+        .map(|(_, answer)| answer)
+        .unwrap();
+    let changes = changes.lock().unwrap().clone();
+    (question, answer, changes)
+}
+
+#[tokio::test]
+async fn befriending_accepts_the_request_of_a_person_who_asked_and_else_asks_them() {
+    let carl = Uuid::now_v7().to_string();
+
+    let (question, answer, changes) = befriend_carl(&carl, true, true).await;
+    assert_eq!(question["title"], "Accept @carl as a friend?");
+    assert_eq!(
+        (&answer["type"], &answer["befriended"]),
+        (&json!("friends.result"), &json!("accepted"))
+    );
+    assert_eq!(
+        changes,
+        ["accept carl"],
+        "a person who asked gets no request of their own"
+    );
+
+    let (question, answer, changes) = befriend_carl(&carl, false, true).await;
+    assert_eq!(question["title"], "Add @carl as a friend?");
+    assert_eq!(
+        (&answer["type"], &answer["befriended"]),
+        (&json!("friends.result"), &json!("requested"))
+    );
+    assert_eq!(changes, [format!("request {carl}")]);
+
+    let (_, answer, changes) = befriend_carl(&carl, true, false).await;
+    assert_eq!(
+        (&answer["type"], &answer["refused"]),
+        (&json!("friends.error"), &json!(true)),
+        "an app ends quietly when the owner said no"
+    );
+    assert_eq!(changes, Vec::<String>::new(), "a refusal sends nothing");
+}
+
 #[tokio::test]
 async fn a_request_reads_what_its_question_counts_before_it_asks() {
     let team = Uuid::now_v7();

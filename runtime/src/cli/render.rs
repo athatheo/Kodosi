@@ -139,6 +139,14 @@ pub(super) fn result(event: &Value, context: &Context) -> String {
         ("power.result", "power.sleep") => "The computer goes to sleep.".to_owned(),
         ("friends.result" | "project.result", _) if unapproved(context) => account(context),
         ("friends.result", "friends.invite") => text(event, "text"),
+        ("friends.result", "friends.befriend") => {
+            let done = if event["befriended"] == "accepted" {
+                "You accepted their friend request."
+            } else {
+                "Your friend request is sent."
+            };
+            format!("{done}\n{}", friends(&latest("friends.snapshot")))
+        }
         ("friends.result", _) => friends(&latest("friends.snapshot")),
         ("project.result", "project.show") => {
             "The Kodosi app shows the project when it is open.".to_owned()

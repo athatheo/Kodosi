@@ -240,7 +240,8 @@ struct Spot {
 #[derive(Default)]
 struct Directory {
     friends: Vec<FriendEntry>,
-    requests: Vec<FriendRequestEntry>,
+    incoming: Vec<FriendRequestEntry>,
+    outgoing: Vec<FriendRequestEntry>,
 }
 
 impl Directory {
@@ -253,7 +254,7 @@ impl Directory {
                 friend.display_name.as_str(),
             )
         });
-        let requests = self.requests.iter().map(|request| {
+        let requests = self.incoming.iter().chain(&self.outgoing).map(|request| {
             (
                 request.user_id.as_str(),
                 request.handle.as_str(),
@@ -275,6 +276,13 @@ impl Directory {
         self.people()
             .find(|(_, listed, _)| listed.eq_ignore_ascii_case(handle))
             .map(|(id, ..)| id)
+    }
+
+    /// Whether the person of a handle asked this account to be friends.
+    fn asked_by(&self, handle: &str) -> bool {
+        self.incoming
+            .iter()
+            .any(|request| request.handle.eq_ignore_ascii_case(handle))
     }
 }
 
@@ -481,6 +489,7 @@ impl Runtime {
                 needs.terminals = true;
             }
             Command::RequestFriend { .. }
+            | Command::Befriend { .. }
             | Command::AcceptFriend { .. }
             | Command::VerifyFriend { .. }
             | Command::TrustFriend { .. } => {
@@ -488,7 +497,9 @@ impl Runtime {
                 needs.terminals = true;
                 needs.holding = Some(self.local_projects());
                 needs.names = !matches!(command, Command::TrustFriend { .. });
-                if let Command::RequestFriend { username, .. } = command {
+                if let Command::RequestFriend { username, .. }
+                | Command::Befriend { username, .. } = command
+                {
                     let handle = invited(username).0;
                     needs.named = Some(Named {
                         listed: self.directory().account(&handle).map(str::to_owned),
@@ -636,7 +647,9 @@ impl Runtime {
                 user_id,
                 ..
             } => Ok(Gate::ask(self.invite_question(project_id, user_id, facts))),
-            Command::RequestFriend { username, .. } | Command::AcceptFriend { username, .. } => {
+            Command::RequestFriend { username, .. }
+            | Command::Befriend { username, .. }
+            | Command::AcceptFriend { username, .. } => {
                 match &facts.account {
                     Some(Err(why)) => return Err(Error::Text(why.clone())),
                     Some(Ok(account)) if account == me => {
@@ -992,7 +1005,12 @@ impl Runtime {
         if let Some(root) = root {
             message = sentences(message, identity_in(&root));
         }
-        let (title, confirm) = if matches!(command, Command::AcceptFriend { .. }) {
+        let accepts = match command {
+            Command::AcceptFriend { .. } => true,
+            Command::Befriend { .. } => self.directory().asked_by(&handle),
+            _ => false,
+        };
+        let (title, confirm) = if accepts {
             (
                 text!("Accept {person} as a friend?", person = &person),
                 text!("Accept"),
@@ -1501,7 +1519,8 @@ impl Runtime {
         };
         Directory {
             friends,
-            requests: incoming.into_iter().chain(outgoing).collect(),
+            incoming,
+            outgoing,
         }
     }
 
@@ -1535,6 +1554,7 @@ const fn changes_access(command: &Command) -> bool {
             }
             | Command::InviteProject { .. }
             | Command::RequestFriend { .. }
+            | Command::Befriend { .. }
             | Command::AcceptFriend { .. }
             | Command::TrustFriend { .. }
             | Command::VerifyFriend { .. }
