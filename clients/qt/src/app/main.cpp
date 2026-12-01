@@ -74,6 +74,15 @@ private:
     bool m_released = false;
 };
 
+// The family that the font database reads from a font of the app, or nothing when it cannot read it.
+QString loadFont(const QString& path)
+{
+    const auto families = QFontDatabase::applicationFontFamilies(QFontDatabase::addApplicationFont(path));
+    if (families.isEmpty())
+        qWarning().noquote() << "The app could not load the font" << path;
+    return families.value(0);
+}
+
 QString startFailure()
 {
     kodosi_start_failure_t failure {};
@@ -96,9 +105,8 @@ int main(int argc, char* argv[])
 #endif
     kodosi::CanvasWeb::registerScheme();
     QApplication app(argc, argv);
-    QFontDatabase::addApplicationFont(QStringLiteral(":/kodosi/fonts/KodosiNF-Heavy.otf"));
-    for (const char *style : {"Regular", "Bold", "Italic", "BoldItalic"})
-        QFontDatabase::addApplicationFont(QStringLiteral(":/kodosi/fonts/KodosiNFMono-%1.ttf").arg(QLatin1String(style)));
+    for (const auto* style : { "Regular", "Bold", "Italic", "BoldItalic" })
+        loadFont(QStringLiteral(":/kodosi/fonts/KodosiNFMono-%1.ttf").arg(QLatin1StringView(style)));
 #ifdef Q_OS_WIN
     QFont::insertSubstitutions(
         QStringLiteral("monospace"),
@@ -191,6 +199,7 @@ int main(int argc, char* argv[])
     kodosi::ProviderFilesModel providerFiles(runtime);
     kodosi::AgentLauncherModel launcher(runtime);
     kodosi::AppearanceModel appearance(settings());
+    appearance.setInitialsFamily(loadFont(QStringLiteral(":/kodosi/fonts/KodosiNF-Heavy.otf")));
     workspace.setTerminalLook(appearance.terminalLook());
     QObject::connect(&appearance, &kodosi::AppearanceModel::terminalLookChanged, &workspace,
         [&] { workspace.setTerminalLook(appearance.terminalLook()); });
