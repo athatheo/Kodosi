@@ -69,7 +69,7 @@ impl ScreenHost {
 
     /// Whether Kodosi Screen came with the app and the desktop lets it share the screen.
     pub(crate) async fn available(&self) -> bool {
-        let available = self.0.screens.is_some() && !in_ssh_login() && desktop_shares().await;
+        let available = self.0.screens.is_some() && desktop_shares().await;
         self.0
             .available
             .send_if_modified(|now| std::mem::replace(now, available) != available);
@@ -230,23 +230,18 @@ pub(crate) fn question(account: &str, server: Option<&str>) -> screen::Question 
     }
 }
 
-/// Whether an SSH login started this Kodosi. It then runs outside every desktop of the computer,
-/// also a virtual one of the same person that RDP or VNC shows, so it shares none of them.
-fn in_ssh_login() -> bool {
-    ["SSH_CONNECTION", "SSH_CLIENT"]
-        .into_iter()
-        .any(|name| std::env::var_os(name).is_some())
-}
-
-/// Whether the desktop lets Kodosi Screen share the screen: the X server shares an X11 desktop, and
-/// the desktop's portal one on Wayland, where the portal may lack what Kodosi Screen needs. A portal
-/// that shared it once keeps doing so.
+/// Whether a desktop of the person runs on this computer and lets Kodosi Screen share it: the X
+/// server shares an X11 desktop, and the desktop's portal one on Wayland, where the portal may lack
+/// what Kodosi Screen needs. A server has no desktop. A portal that shared it once keeps doing so.
 #[cfg(target_os = "linux")]
 async fn desktop_shares() -> bool {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static PORTAL_SHARES: AtomicBool = AtomicBool::new(false);
-    if ::screen::on_x11() || PORTAL_SHARES.load(Ordering::Relaxed) {
+    let Ok(Some(desktop)) = tokio::task::spawn_blocking(::screen::Desktop::find).await else {
+        return false;
+    };
+    if desktop.on_x11() || PORTAL_SHARES.load(Ordering::Relaxed) {
         return true;
     }
     let shares = tokio::task::spawn_blocking(kodosi_os::screen::portal_shares)

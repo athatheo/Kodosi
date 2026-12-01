@@ -309,14 +309,19 @@ async fn start(settings: &Settings) -> Result<Started, Error> {
 #[cfg(not(target_os = "macos"))]
 async fn start(settings: &Settings) -> Result<Started, Error> {
     let token = token()?;
-    let mut child = Command::new(&settings.helper)
+    let mut helper = Command::new(&settings.helper);
+    helper
         .arg("--token")
         .arg(&token)
         .args(&settings.arguments)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
+        .kill_on_drop(true);
+    #[cfg(target_os = "linux")]
+    if let Ok(Some(desktop)) = tokio::task::spawn_blocking(crate::Desktop::find).await {
+        desktop.enter(&mut helper);
+    }
+    let mut child = helper.spawn()?;
     let (Some(writer), Some(reader)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(Error::Helper("it has no pipes".to_owned()));
     };
