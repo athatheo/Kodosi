@@ -126,12 +126,14 @@ struct MainTabView: View {
                 mark(place.title, narrow ? place.barKey : place.symbol)
             }
             .badge(model.calls(place) + (narrow && key == last ? restCalls : 0))
+            .accessibilityIdentifier("tab.\(place)")
         case .notes:
             Tab(value: key) {
                 NotesPlace()
             } label: {
                 mark(BarPlace.notes.title, narrow ? BarPlace.notes.barKey : BarPlace.notes.symbol)
             }
+            .accessibilityIdentifier("tab.notes")
         case .more:
             Tab(value: key) {
                 stack(key, $more) { MoreHome() }
@@ -139,6 +141,7 @@ struct MainTabView: View {
                 mark(String(localized: "More"), .placeMore)
             }
             .badge(model.calls(.settings) + restCalls)
+            .accessibilityIdentifier("tab.more")
         }
     }
 
