@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 data class Preferences(
     val appearance: String = "system",
+    val epaper: String = "automatic",
     val textSize: Int = 0,
     val keepScreenOn: Boolean = false,
     val lock: Boolean = false,
@@ -32,6 +33,7 @@ class AppPreferences(context: Context) {
         field = MutableStateFlow(
             Preferences(
                 saved.getString("appearance", "system").orEmpty(),
+                saved.getString("epaper", "automatic").orEmpty(),
                 saved.getInt("textSize", 0),
                 saved.getBoolean("keepScreenOn", false),
                 saved.getBoolean("lock", false),
@@ -108,6 +110,7 @@ class AppPreferences(context: Context) {
         if (next == state.value) return
         saved.edit {
             putString("appearance", next.appearance)
+            putString("epaper", next.epaper)
             putInt("textSize", next.textSize)
             putBoolean("keepScreenOn", next.keepScreenOn)
             putBoolean("lock", next.lock)

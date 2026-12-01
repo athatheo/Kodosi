@@ -370,20 +370,27 @@ fun AgentMark(
     val tint = kind.tint(account)
     val asleep = activity == MarkActivity.ASLEEP
     val shape = RoundedCornerShape(size * 0.3f)
-    val fill = if (asleep) {
-        Brush.linearGradient(listOf(lerp(colors.raised, tint, 0.14f), lerp(colors.raised, tint, 0.3f)))
-    } else {
-        Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), tint, lerp(tint, Color.Black, 0.2f)))
+    val fill = when {
+        colors.paper -> SolidColor(if (asleep) lerp(colors.raised, tint, 0.22f) else tint)
+        asleep -> Brush.linearGradient(listOf(lerp(colors.raised, tint, 0.14f), lerp(colors.raised, tint, 0.3f)))
+        else -> Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), tint, lerp(tint, Color.Black, 0.2f)))
     }
     val ink = if (asleep) lerp(tint, colors.ink, 0.35f) else Color.White
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
-            .shadow(if (asleep) 0.dp else size * 0.08f, shape)
+            .shadow(if (asleep || colors.paper) 0.dp else size * 0.08f, shape)
             .background(fill, shape)
             .border(
-                BorderStroke(0.75.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.4f), Color.Transparent))),
+                if (colors.paper) {
+                    BorderStroke(1.dp, colors.hairline)
+                } else {
+                    BorderStroke(
+                        0.75.dp,
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.4f), Color.Transparent))
+                    )
+                },
                 shape
             )
     ) {

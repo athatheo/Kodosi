@@ -252,6 +252,12 @@
     <string name="automatic">自動</string>
     <string name="light">ライト</string>
     <string name="dark">ダーク</string>
+    <string name="epaper_display">電子ペーパーディスプレイ</string>
+    <string name="on">オン</string>
+    <string name="off">オフ</string>
+    <string name="epaper_found">この %1$s ではオン</string>
+    <string name="boox_notifications">BOOX で通知を受け取るには、アプリの最適化で Kodosi がバックグラウンドで動作し続けられるようにし、アプリのフリーズをオフにしてください。</string>
+    <string name="refresh_screen">画面をリフレッシュ</string>
     <string name="smaller">小さく</string>
     <string name="default_value">デフォルト</string>
     <string name="larger">大きく</string>

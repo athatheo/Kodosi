@@ -87,6 +87,7 @@ import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.Radius
+import com.kodosi.mobile.ui.UndimmedOnPaper
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
@@ -122,6 +123,7 @@ fun SharingQuestion(approval: SharingApproval, answer: (allow: Boolean) -> Unit)
         onDismissRequest = refuse,
         properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)
     ) {
+        UndimmedOnPaper()
         key(approval.approvalId) { QuestionPanel(approval, gate, answer, refuse) }
     }
 }

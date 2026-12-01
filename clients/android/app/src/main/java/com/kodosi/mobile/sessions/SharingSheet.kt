@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -73,9 +72,10 @@ import com.kodosi.mobile.ui.OfflineNote
 import com.kodosi.mobile.ui.PersonAvatar
 import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.ProjectMark
-import com.kodosi.mobile.ui.Radius
+import com.kodosi.mobile.ui.SheetShape
 import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.Unfolding
+import com.kodosi.mobile.ui.paperOutline
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.well
@@ -101,6 +101,7 @@ fun SharingSheet(model: AppModel, session: RuntimeSession, dismiss: () -> Unit, 
     val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { dismiss() } }
     ModalBottomSheet(
         onDismissRequest = { if (!saving) dismiss() },
+        modifier = Modifier.paperOutline(colors, SheetShape),
         sheetState = sheet,
         sheetMaxWidth = 600.dp,
         sheetGesturesEnabled = !saving,
@@ -108,7 +109,7 @@ fun SharingSheet(model: AppModel, session: RuntimeSession, dismiss: () -> Unit, 
             shouldDismissOnBackPress = !saving,
             shouldDismissOnClickOutside = !saving
         ),
-        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
+        shape = SheetShape,
         containerColor = colors.surface,
         tonalElevation = 0.dp
     ) {

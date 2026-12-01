@@ -124,15 +124,26 @@ window it is the first row of Settings and rises as a sheet over the app, and Ba
 the sheet lowers it. On a tablet with a pen, the pen draws where the page is empty, and a finger
 scrolls the page.
 
+## E-paper displays
+
+On an e-paper display, the app keeps still and draws in paper and ink, as its
+[design](DESIGN.md) describes. It recognizes BOOX and Bigme devices, and a setting turns the
+e-paper look on or off for any device. A terminal shows what the person types at once and a
+program's output a few times a second, waits for a program's synchronized update to finish, and
+shows an animated picture's frame of the moment. Answers that stream into the chat appear in steps.
+A session's menu offers Refresh screen, which clears the ghosts that quick updates leave: on a BOOX
+through its own full refresh, elsewhere with a black and then a white screen. On a BOOX, Settings
+explains which battery settings let notifications arrive.
+
 ## Settings, notifications, and security
 
 **My machines** lists your computers. Each opens a page to wake it, check its wake, put it to sleep
 and choose when it stays awake, with the agents on it. The page also opens from Settings.
 
-**Settings** covers linked devices, recovery key management, theme, terminal font size, the keys of
-a phone's bar, whether session lists lead with the agent summary before the session name,
-keep-screen-on, document viewers, notifications, app lock, language, open-source licenses,
-legal/support links, sign-out, and account deletion.
+**Settings** covers linked devices, recovery key management, theme, the e-paper look, terminal
+font size, the keys of a phone's bar, whether session lists lead with the agent summary before the
+session name, keep-screen-on, document viewers, notifications, app lock, language, open-source
+licenses, legal/support links, sign-out, and account deletion.
 
 Push notifications fire when none of your devices are active. Session and computer names come
 from a local bounded cache (falling back to generic labels when uncached). Waiting alerts use a

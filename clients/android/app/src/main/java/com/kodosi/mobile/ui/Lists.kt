@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.Layout
@@ -67,24 +68,24 @@ fun IconTile(symbol: AppSymbol, tint: Color, size: Dp = 28.dp) {
                     offset = DpOffset(1.dp, 2.dp)
                 )
             )
-            .background(
-                Brush.linearGradient(listOf(lerp(tint, Color.White, 0.22f), tint, lerp(tint, Color.Black, 0.2f))),
-                shape
-            )
-            .border(
-                BorderStroke(
-                    0.75.dp,
-                    Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = 0.4f), Color.Transparent, Color.Black.copy(alpha = 0.18f))
-                    )
-                ),
-                shape
-            ),
+            .then(if (colors.paper) Modifier.background(tint, shape) else Modifier.litTile(tint, shape)),
         contentAlignment = Alignment.Center
     ) {
         AppIcon(symbol, Modifier.size(size * 0.46f), tint = Color.White)
     }
 }
+
+/** A colored tile lit from the top left, with a light edge above and a shaded one below. */
+internal fun Modifier.litTile(tint: Color, shape: Shape): Modifier = background(
+    Brush.linearGradient(listOf(lerp(tint, Color.White, 0.22f), tint, lerp(tint, Color.Black, 0.2f))),
+    shape
+).border(
+    BorderStroke(
+        0.75.dp,
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.4f), Color.Transparent, Color.Black.copy(alpha = 0.18f)))
+    ),
+    shape
+)
 
 @Composable
 fun ListButton(

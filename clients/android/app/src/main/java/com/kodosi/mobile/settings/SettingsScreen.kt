@@ -45,6 +45,7 @@ import com.kodosi.mobile.AppLanguage
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.BarLayout
 import com.kodosi.mobile.BuildConfig
+import com.kodosi.mobile.EpaperMaker
 import com.kodosi.mobile.Place
 import com.kodosi.mobile.R
 import com.kodosi.mobile.RestPlaces
@@ -326,6 +327,28 @@ internal fun SettingsScreen(
                             model.preferences.update { it.copy(appearance = listOf("system", "light", "dark")[index]) }
                         }
                     }
+                    ListLine(
+                        stringResource(R.string.epaper_display),
+                        subtitle = EpaperMaker.device?.takeIf { preferences.epaper == "automatic" }?.let {
+                            stringResource(R.string.epaper_found, it.title)
+                        },
+                        leading = { IconTile(AppSymbol.DISPLAY, TileTint.graphite) }
+                    ) {
+                        SegmentedPill(
+                            listOf(
+                                SegmentOption(stringResource(R.string.automatic)),
+                                SegmentOption(stringResource(R.string.on)),
+                                SegmentOption(stringResource(R.string.off))
+                            ),
+                            when (preferences.epaper) {
+                                "on" -> 1
+                                "off" -> 2
+                                else -> 0
+                            }
+                        ) { index ->
+                            model.preferences.update { it.copy(epaper = listOf("automatic", "on", "off")[index]) }
+                        }
+                    }
                     ListLine(stringResource(R.string.size), leading = {
                         IconTile(AppSymbol.TEXT_SIZE, TileTint.teal)
                     }) {
@@ -455,7 +478,14 @@ internal fun SettingsScreen(
                 }
             }
             item {
-                ListGroup(title = stringResource(R.string.notifications)) {
+                ListGroup(
+                    title = stringResource(R.string.notifications),
+                    footer = if (EpaperMaker.device == EpaperMaker.BOOX) {
+                        stringResource(R.string.boox_notifications)
+                    } else {
+                        null
+                    }
+                ) {
                     SwitchRow(
                         stringResource(R.string.notifications),
                         preferences.notifications,

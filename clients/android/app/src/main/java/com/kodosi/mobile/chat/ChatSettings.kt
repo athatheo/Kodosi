@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -50,7 +49,8 @@ import com.kodosi.mobile.ui.KodosiSpinner
 import com.kodosi.mobile.ui.KodosiSwitch
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
-import com.kodosi.mobile.ui.Radius
+import com.kodosi.mobile.ui.SheetShape
+import com.kodosi.mobile.ui.paperOutline
 
 /**
  * The agent's own settings, as its settings view in the terminal lists them. The agent checks and
@@ -73,9 +73,10 @@ internal fun ChatSettingsSheet(chat: SessionChat, settings: List<ChatSetting>, d
     }
     ModalBottomSheet(
         onDismissRequest = dismiss,
+        modifier = Modifier.paperOutline(colors, SheetShape),
         sheetState = rememberModalBottomSheetState(),
         sheetMaxWidth = 600.dp,
-        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
+        shape = SheetShape,
         containerColor = colors.surface,
         tonalElevation = 0.dp
     ) {

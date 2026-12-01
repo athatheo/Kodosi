@@ -7,6 +7,8 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -38,6 +40,25 @@ class TerminalKernelTest {
             install(kernel)
             assertEquals(TerminalKernel.OK, kernel.write(direct("\u001b[?2004h".encodeToByteArray()), 7))
             assertArrayEquals("\u001b[200~hello\u001b[201~".encodeToByteArray(), kernel.encodePaste("hello"))
+        }
+    }
+
+    @Test
+    fun synchronizedOutputHoldsTheLastFrameUntilTheUpdateEnds() {
+        TerminalKernel().use { kernel ->
+            install(kernel)
+            assertEquals(TerminalKernel.OK, kernel.write(direct("\u001b[2J\u001b[Hbefore".encodeToByteArray()), 7))
+            val before = requireNotNull(kernel.frame(holding = true))
+            assertEquals(
+                TerminalKernel.OK,
+                kernel.write(direct("\u001b[?2026h\u001b[2J\u001b[Hafter".encodeToByteArray()), 8)
+            )
+            assertTrue(kernel.heldFor() >= 0)
+            assertSame(before, kernel.frame(holding = true))
+            assertEquals(TerminalKernel.OK, kernel.write(direct("\u001b[?2026l".encodeToByteArray()), 9))
+            assertEquals(-1L, kernel.heldFor())
+            val after = requireNotNull(kernel.frame(holding = true))
+            assertEquals("after", (0..4).joinToString("") { after.text(it, 0).orEmpty() })
         }
     }
 

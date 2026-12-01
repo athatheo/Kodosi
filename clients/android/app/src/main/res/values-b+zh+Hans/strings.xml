@@ -252,6 +252,12 @@
     <string name="automatic">自动</string>
     <string name="light">浅色</string>
     <string name="dark">深色</string>
+    <string name="epaper_display">电子纸屏幕</string>
+    <string name="on">开</string>
+    <string name="off">关</string>
+    <string name="epaper_found">已在此 %1$s 上开启</string>
+    <string name="boox_notifications">要在 BOOX 上收到通知，请在“应用优化”中允许 Kodosi 在后台保持活动，并关闭“应用冻结”。</string>
+    <string name="refresh_screen">刷新屏幕</string>
     <string name="smaller">较小</string>
     <string name="default_value">默认</string>
     <string name="larger">较大</string>

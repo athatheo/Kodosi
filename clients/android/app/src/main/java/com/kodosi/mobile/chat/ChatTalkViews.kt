@@ -56,6 +56,7 @@ import com.kodosi.mobile.ui.KodosiStopKey
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LocalEpaper
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
@@ -128,7 +129,18 @@ private val VoiceBars = floatArrayOf(0.55f, 0.85f, 1f, 0.75f, 0.5f)
 private fun VoiceLevel(talk: ChatTalk) {
     val colors = KodosiTheme.colors
     val live = talk.listening
-    val level by animateFloatAsState(if (live) talk.level else 0f, snappy(), label = "voice level")
+    val level by animateFloatAsState(
+        when {
+            !live -> 0f
+
+            // Each rise and fall of the bars would be a slow panel update on e-paper.
+            LocalEpaper.current -> 0.5f
+
+            else -> talk.level
+        },
+        snappy(),
+        label = "voice level"
+    )
     Canvas(Modifier.size(width = 22.dp, height = 18.dp)) {
         val bar = 2.5.dp.toPx()
         val gap = (size.width - VoiceBars.size * bar) / (VoiceBars.size - 1)

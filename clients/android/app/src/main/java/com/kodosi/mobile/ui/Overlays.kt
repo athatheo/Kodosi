@@ -24,11 +24,13 @@ import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.PopupProperties
 import com.kodosi.mobile.R
 
@@ -71,6 +74,7 @@ fun KodosiDialog(
 ) {
     val colors = KodosiTheme.colors
     Dialog(onDismissRequest, properties = properties) {
+        UndimmedOnPaper()
         Column(
             modifier.widthIn(min = 280.dp, max = 560.dp).fillMaxWidth()
                 .raised(colors, RoundedCornerShape(Radius.sheet), elevation = Elevation.FLOATING)
@@ -119,9 +123,19 @@ fun KodosiMenu(
         shape = shape,
         containerColor = colors.lifted,
         tonalElevation = 0.dp,
-        shadowElevation = 8.dp,
+        shadowElevation = if (colors.paper) 0.dp else 8.dp,
         content = content
     )
+}
+
+val SheetShape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)
+
+/** Keeps the page behind a dialog undimmed on e-paper, where the dialog's outline sets it apart. */
+@Composable
+fun UndimmedOnPaper() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val paper = KodosiTheme.colors.paper
+    SideEffect { if (paper) window?.setDimAmount(0f) }
 }
 
 @Composable

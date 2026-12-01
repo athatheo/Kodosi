@@ -252,6 +252,12 @@
     <string name="automatic">자동</string>
     <string name="light">라이트</string>
     <string name="dark">다크</string>
+    <string name="epaper_display">전자 종이 디스플레이</string>
+    <string name="on">켬</string>
+    <string name="off">끔</string>
+    <string name="epaper_found">이 %1$s에서 켜짐</string>
+    <string name="boox_notifications">BOOX에서 알림을 받으려면 앱 최적화에서 Kodosi가 백그라운드에서 계속 실행되게 하고 앱 동결을 끄세요.</string>
+    <string name="refresh_screen">화면 새로고침</string>
     <string name="smaller">작게</string>
     <string name="default_value">기본값</string>
     <string name="larger">크게</string>

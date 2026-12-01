@@ -90,6 +90,7 @@ import com.kodosi.mobile.ui.SectionDock
 import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
+import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.CancellationException
@@ -448,6 +449,7 @@ private fun MessageRow(
             SelectableWords(
                 message.text,
                 Modifier.widthIn(max = 640.dp).background(if (own) colors.accentSoft else colors.raised, shape)
+                    .paperEdge(colors, shape)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 markdown = true
             )

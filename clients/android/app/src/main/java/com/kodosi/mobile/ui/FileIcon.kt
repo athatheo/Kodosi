@@ -1,9 +1,7 @@
 package com.kodosi.mobile.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
@@ -42,19 +39,7 @@ fun FileIcon(name: String, kind: String, size: Dp = 36.dp, missing: Boolean = fa
                         offset = DpOffset(0.5.dp, 1.dp)
                     )
                 )
-                .background(
-                    Brush.linearGradient(listOf(lerp(tint, Color.White, 0.22f), tint, lerp(tint, Color.Black, 0.2f))),
-                    fileSheet
-                )
-                .border(
-                    BorderStroke(
-                        0.75.dp,
-                        Brush.linearGradient(
-                            listOf(Color.White.copy(alpha = 0.4f), Color.Transparent, Color.Black.copy(alpha = 0.18f))
-                        )
-                    ),
-                    fileSheet
-                ),
+                .then(if (colors.paper) Modifier.background(tint, fileSheet) else Modifier.litTile(tint, fileSheet)),
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.padding(top = size * 0.14f), contentAlignment = Alignment.Center) {

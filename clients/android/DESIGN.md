@@ -37,6 +37,15 @@ and ergonomics:
   above the words, each with a small raised remove key, and a spinner in the place of a picture
   that still gets ready, which Send waits for; a message shows a small tile with a picture glyph for
   each of its pictures.
+- On an e-paper display the app draws for the panel rather than for glass: every animation ends at
+  once, as with the system's Remove animations, and nothing ripples, stretches, or breathes. Colors
+  turn to paper and ink, with grays the panel shows without dithering and text dark enough for its
+  fast black-and-white modes. Surfaces are flat, with outlines in place of shadows, bevels,
+  gradients, and scrims, and floating ones such as dialogs and menus carry a heavier ink outline.
+  The compact bar stays open while a page scrolls. Terminals follow the app's light or dark rather
+  than the host computer's, and their colors are mapped so text stays dark and backgrounds stay
+  light, with reverse video and selections as solid ink. Automatic appearance means light, since a
+  dark page ghosts more.
 - My notes is paper in the lifted color. On phones the paper fills the screen behind the system
   bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
   sheet, shadow, and index tabs instead of a native card.

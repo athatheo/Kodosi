@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -98,9 +97,11 @@ import com.kodosi.mobile.ui.ListLine
 import com.kodosi.mobile.ui.MenuPicker
 import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.Radius
+import com.kodosi.mobile.ui.SheetShape
 import com.kodosi.mobile.ui.SwitchRow
 import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.fade
+import com.kodosi.mobile.ui.paperOutline
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.terminalTile
@@ -155,6 +156,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
     }
     ModalBottomSheet(
         onDismissRequest = { if (!busy) dismiss() },
+        modifier = Modifier.paperOutline(colors, SheetShape),
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
@@ -162,7 +164,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
         sheetMaxWidth = 600.dp,
         sheetGesturesEnabled = !busy,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy, shouldDismissOnClickOutside = !busy),
-        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
+        shape = SheetShape,
         containerColor = colors.surface,
         tonalElevation = 0.dp
     ) {

@@ -106,6 +106,7 @@ import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LinkActions
+import com.kodosi.mobile.ui.LocalEpaper
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.NavigationItem
 import com.kodosi.mobile.ui.PlacesBar
@@ -529,7 +530,9 @@ private fun Home(model: AppModel) {
     val keyed = place in keys
     val inView = if (keyed) items[selection] else NavigationItem(stringResource(place.title), place.key, count(place))
     // While a page scrolls down, a narrow bar shrinks to the icon of the place in view. It opens again when the
-    // page scrolls up, at the end of the page, at a touch, and with each new page.
+    // page scrolls up, at the end of the page, at a touch, and with each new page. On e-paper it stays open, as each
+    // change would redraw the page in a slow panel update.
+    val epaper = LocalEpaper.current
     var shrunk by remember { mutableStateOf(false) }
     // At the end of a page the bar opens and stays open until the page scrolls up, so that the page's last row is
     // never under the round key, and the bar does not shrink and open again while the page stays at its end.
@@ -613,7 +616,7 @@ private fun Home(model: AppModel) {
                             Modifier.consumeWindowInsets(
                                 WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                                     .add(WindowInsets(bottom = barHeight))
-                            ).nestedScroll(shrinking)
+                            ).then(if (epaper) Modifier else Modifier.nestedScroll(shrinking))
                         } else if (fullScreen && destination == "notes") {
                             // My notes lays its paper under the navigation bar, and keeps its page clear of the bar and of
                             // the keyboard.

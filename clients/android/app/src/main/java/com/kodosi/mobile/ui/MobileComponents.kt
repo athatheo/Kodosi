@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -293,13 +294,17 @@ fun PersonAvatar(name: String, id: String = name, size: Dp = 28.dp, own: Boolean
     }
     Box(
         Modifier.size(size).background(
-            Brush.linearGradient(
-                listOf(
-                    lerp(color, Color.White, 0.18f),
-                    color,
-                    lerp(color, Color.Black, 0.16f)
+            if (colors.paper) {
+                SolidColor(color)
+            } else {
+                Brush.linearGradient(
+                    listOf(
+                        lerp(color, Color.White, 0.18f),
+                        color,
+                        lerp(color, Color.Black, 0.16f)
+                    )
                 )
-            ),
+            },
             CircleShape
         ),
         contentAlignment = Alignment.Center
@@ -350,13 +355,17 @@ fun ProjectMark(id: String, size: Dp = 38.dp) {
         Modifier.size(
             size
         ).shadow(size * 0.1f, shape, ambientColor = colors.shadow, spotColor = colors.shadow).background(
-            Brush.linearGradient(
-                listOf(
-                    lerp(tint, Color.White, 0.16f),
-                    lerp(tint, Color.Black, 0.08f),
-                    lerp(tint, Color.Black, 0.34f)
+            if (colors.paper) {
+                SolidColor(tint)
+            } else {
+                Brush.linearGradient(
+                    listOf(
+                        lerp(tint, Color.White, 0.16f),
+                        lerp(tint, Color.Black, 0.08f),
+                        lerp(tint, Color.Black, 0.34f)
+                    )
                 )
-            ),
+            },
             shape
         )
     ) {

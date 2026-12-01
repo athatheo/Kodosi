@@ -43,6 +43,7 @@ import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.Radius
+import com.kodosi.mobile.ui.UndimmedOnPaper
 import com.kodosi.mobile.ui.ViewHost
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
@@ -80,6 +81,7 @@ fun NotesDesk(model: AppModel, lowered: () -> Unit) {
         onDismissRequest = { lowering = true },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        UndimmedOnPaper()
         Box(Modifier.fillMaxSize().safeDrawingPadding().semantics { paneTitle = title }) {
             NotesView(model, frame = "desk", shown = !lowering) { lowering = true }
         }
