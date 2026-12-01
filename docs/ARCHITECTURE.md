@@ -145,7 +145,10 @@ A device can open an end-to-end encrypted channel to the host of another compute
 same user. It works like a view's channel but reaches the host itself, which serves launcher
 queries on it (listing available agents and folders, and starting new sessions) and power calls
 (putting that computer to sleep, its stay-awake setting, and the wake calls below). The host
-treats it like another client and accepts calls only from the user's own approved devices.
+treats it like another client and accepts calls only from the user's own approved devices. A device
+also asks it for the folder of each of its sessions and what each shows under its name, so that it
+lists the user's sessions there in their folders and with their agents' summaries before opening
+them, and asks again while an agent there works, since agents change their summaries as they go.
 
 ### Waking a computer
 

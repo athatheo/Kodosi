@@ -32,8 +32,8 @@ pub(crate) use picture::{pictures_root, save as save_picture};
 pub(crate) use remote::RemoteTerminal;
 #[cfg(feature = "host")]
 pub(crate) use session::{TerminalSession, pipe};
-pub(crate) use status::display_text;
 pub use status::{BlockedKind, ProgramState, ProgramStatus, Waiting};
+pub(crate) use status::{display_text, is_display_text};
 pub use subscribers::{ControlFrame, DataFrame, Frame, RefreshRetry, Subscription};
 pub(crate) use title::{title_spins, title_words};
 pub use types::{

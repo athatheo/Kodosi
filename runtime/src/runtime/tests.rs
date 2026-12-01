@@ -584,7 +584,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             typing: HashMap::new(),
             inputs: 0,
             unsent: HashMap::new(),
-            folder_asks: HashMap::new(),
+            detail_asks: HashMap::new(),
             link_connects: 0,
             next_reconnects: Instant::now(),
             pausing: None,
@@ -3163,7 +3163,7 @@ async fn a_wake_that_the_computer_does_not_take_is_no_result() {
 
 fn asking(runtime: &Runtime) -> Vec<&str> {
     let mut computers = runtime
-        .folder_asks
+        .detail_asks
         .iter()
         .filter(|(_, ask)| ask.asking)
         .map(|(computer, _)| computer.as_str())
@@ -3172,21 +3172,34 @@ fn asking(runtime: &Runtime) -> Vec<&str> {
     computers
 }
 
-fn folders_from(runtime: &Runtime, computer: &str, asked: &[Uuid], folders: Value) -> Job {
-    let mut answer = json!({"type":"session.result","requestId":Uuid::now_v7().to_string(),"operation":"session.folders"});
-    answer["folders"] = folders;
+fn details_from(runtime: &Runtime, computer: &str, details: Value) -> Job {
+    let mut answer = json!({"type":"session.result","requestId":Uuid::now_v7().to_string(),"operation":"session.details"});
+    answer["details"] = details;
     Job {
         scope: runtime.scope.clone(),
-        completion: Completion::SessionFolders {
+        completion: Completion::SessionDetails {
             device: computer.to_owned(),
-            asked: asked.iter().copied().collect(),
             result: Ok(answer),
         },
     }
 }
 
-#[tokio::test]
-async fn a_device_asks_its_other_computers_that_are_online_for_the_folders_of_their_terminals() {
+async fn answer_nothing(runtime: &mut Runtime, computer: &str) {
+    runtime.jobs.shutdown().await;
+    let answer = details_from(runtime, computer, json!([]));
+    runtime.complete(answer);
+}
+
+fn shown(runtime: &Runtime, remote: &RemoteSession) -> Option<String> {
+    runtime
+        .entries()
+        .into_iter()
+        .find(|entry| entry.id == remote.id.to_string())
+        .and_then(|entry| entry.activity)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_asks_its_other_computers_that_are_online_about_their_sessions() {
     let (mut runtime, _root) = registry_fixture();
     sign_in(&mut runtime, false);
     let (api, web) = (my_terminal("laptop"), my_terminal("laptop"));
@@ -3207,7 +3220,7 @@ async fn a_device_asks_its_other_computers_that_are_online_for_the_folders_of_th
     sign_in(&mut runtime, true);
     runtime.replace_remotes(listed.clone());
     assert_eq!(asking(&runtime), ["laptop"]);
-    runtime.ask_folders();
+    runtime.ask_details();
     assert_eq!(
         runtime.jobs.len(),
         1,
@@ -3220,8 +3233,7 @@ async fn a_device_asks_its_other_computers_that_are_online_for_the_folders_of_th
             .unwrap()
             .unwrap();
         assert!(matches!(&unanswered.completion,
-            Completion::SessionFolders { device, asked, result: Err(_) }
-                if device == "laptop" && *asked == BTreeSet::from([api.id, web.id])));
+            Completion::SessionDetails { device, result: Err(_) } if device == "laptop"));
         runtime.complete(unanswered);
     }
     assert_eq!(
@@ -3229,35 +3241,31 @@ async fn a_device_asks_its_other_computers_that_are_online_for_the_folders_of_th
         nobody,
         "a computer that did not answer waits"
     );
-    runtime.folder_asks.get_mut("laptop").unwrap().retry = Some(Instant::now());
-    runtime.ask_folders();
-    assert_eq!(asking(&runtime), ["laptop"]);
-    runtime.jobs.shutdown().await;
-
-    runtime.complete(folders_from(
-        &runtime,
-        "laptop",
-        &[api.id, web.id],
-        json!([{"sessionId":api.id,"workingDir":"/srv/api"}]),
-    ));
-    assert_eq!(
-        runtime.remotes[&api.id].working_dir.as_deref(),
-        Some("/srv/api")
+    runtime.replace_remotes(
+        listed
+            .iter()
+            .cloned()
+            .chain([my_terminal("laptop")])
+            .collect(),
     );
+    assert_eq!(asking(&runtime), nobody, "also with a new session there");
+    tokio::time::advance(Duration::from_secs(30)).await;
+    runtime.ask_details();
+    assert_eq!(asking(&runtime), ["laptop"]);
+
+    answer_nothing(&mut runtime, "laptop").await;
+    runtime.replace_remotes(listed.clone());
     assert_eq!(
         asking(&runtime),
         nobody,
-        "a terminal that its computer gives no folder for is not asked for again"
+        "a computer that just answered is not asked again at once"
     );
-    runtime.replace_remotes(listed.clone());
-    assert_eq!(asking(&runtime), nobody);
-
     listed.push(my_terminal("laptop"));
     runtime.replace_remotes(listed);
     assert_eq!(
         asking(&runtime),
         ["laptop"],
-        "a new terminal is asked for at once"
+        "a new session is asked about at once"
     );
     let generation = runtime.network.generation();
     runtime.network_event(BackendEvent {
@@ -3270,8 +3278,114 @@ async fn a_device_asks_its_other_computers_that_are_online_for_the_folders_of_th
     runtime.jobs.shutdown().await;
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_computer_is_asked_again_soon_after_news_of_its_agents_and_else_now_and_then() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, true);
+    let api = my_terminal("laptop");
+    runtime.replace_remotes(vec![api.clone()]);
+    answer_nothing(&mut runtime, "laptop").await;
+    let nobody = Vec::<&str>::new();
+    let half_a_minute = Duration::from_secs(30);
+    let tell = |runtime: &mut Runtime, state: &str| {
+        runtime.terminal_changed(&json!({
+            "sessionId": api.id, "incarnationId": api.incarnation_id, "online": true,
+            "status": {"program": "claude", "state": state},
+        }));
+    };
+
+    tokio::time::advance(half_a_minute).await;
+    runtime.ask_details();
+    assert_eq!(asking(&runtime), nobody, "no news");
+    tokio::time::advance(Duration::from_secs(9 * 60 + 30)).await;
+    runtime.ask_details();
+    assert_eq!(asking(&runtime), ["laptop"]);
+    answer_nothing(&mut runtime, "laptop").await;
+
+    tokio::time::advance(Duration::from_secs(10)).await;
+    tell(&mut runtime, "working");
+    tell(&mut runtime, "idle");
+    assert_eq!(
+        asking(&runtime),
+        nobody,
+        "a computer that just answered is not asked again at once"
+    );
+    tokio::time::advance(Duration::from_secs(20)).await;
+    runtime.ask_details();
+    assert_eq!(asking(&runtime), ["laptop"], "an agent there had a turn");
+    answer_nothing(&mut runtime, "laptop").await;
+
+    tell(&mut runtime, "working");
+    for _ in 0..2 {
+        tokio::time::advance(half_a_minute).await;
+        runtime.ask_details();
+        assert_eq!(asking(&runtime), ["laptop"], "an agent there works");
+        answer_nothing(&mut runtime, "laptop").await;
+    }
+    tell(&mut runtime, "idle");
+    tokio::time::advance(half_a_minute).await;
+    runtime.ask_details();
+    assert_eq!(asking(&runtime), ["laptop"], "and once more after it stops");
+    answer_nothing(&mut runtime, "laptop").await;
+    tokio::time::advance(half_a_minute).await;
+    runtime.ask_details();
+    assert_eq!(asking(&runtime), nobody);
+
+    runtime.replace_remotes(vec![api.clone()]);
+    assert_eq!(
+        asking(&runtime),
+        ["laptop"],
+        "the list comes again, as after a time away from the network"
+    );
+    runtime.jobs.shutdown().await;
+}
+
 #[tokio::test]
-async fn folders_from_another_computer_fill_only_its_terminals_and_an_open_view_keeps_its_own() {
+async fn a_view_that_pauses_while_nobody_shows_it_keeps_its_title_and_learns_its_folder() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, true);
+    let remote = my_terminal("laptop");
+    let id = remote.id;
+    runtime.replace_remotes(vec![remote.clone()]);
+    runtime.jobs.shutdown().await;
+    let (consumer, lifetime) = (Uuid::now_v7(), CancellationToken::new());
+    let (_view, _updates) = open_shown(&mut runtime, &remote, consumer, &lifetime).await;
+    runtime.change(SessionChange::Metadata {
+        id,
+        incarnation: remote.incarnation_id,
+        instance_id: runtime.connections[&id].instance_id,
+        metadata: crate::terminal::TerminalMetadata {
+            title: Some("\u{2802} Fix the sign-in page".to_owned()),
+            program: Some("claude".to_owned()),
+            ..Default::default()
+        },
+    });
+    show(&mut runtime, consumer, &lifetime, &[]);
+    for _ in 0..400 {
+        if runtime.connections[&id].is_interrupted() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let instance = runtime.connections[&id].instance_id;
+    runtime.remote_paused(id, remote.incarnation_id, instance);
+    runtime.complete(details_from(
+        &runtime,
+        "laptop",
+        json!([{"sessionId":id,"workingDir":"/srv/api/tests","summary":"Write the tests","program":"claude"}]),
+    ));
+    assert_eq!(
+        runtime.remotes[&id].title.as_deref(),
+        Some("\u{2802} Fix the sign-in page")
+    );
+    assert_eq!(
+        runtime.remotes[&id].working_dir.as_deref(),
+        Some("/srv/api/tests")
+    );
+}
+
+#[tokio::test]
+async fn details_from_another_computer_fill_only_its_sessions_and_an_open_view_keeps_its_own() {
     let (mut runtime, _root) = registry_fixture();
     sign_in(&mut runtime, true);
     let (api, web, desk) = (
@@ -3292,36 +3406,71 @@ async fn folders_from_another_computer_fill_only_its_terminals_and_an_open_view_
     runtime.jobs.shutdown().await;
     let folder =
         |runtime: &Runtime, remote: &RemoteSession| runtime.remotes[&remote.id].working_dir.clone();
+    let fix = json!({"sessionId":api.id,"workingDir":"/srv/api","summary":"Fix the sign-in page"});
     for refused in [
+        json!([{"sessionId":"api","workingDir":"/srv/api"}, fix.clone()]),
         json!([{"sessionId":api.id,"workingDir":"srv/api"}]),
         json!([{"sessionId":api.id,"workingDir":"/srv/a\u{0}pi"}]),
         json!([{"sessionId":api.id,"workingDir":format!("/{}", "a".repeat(4096))}]),
-        json!([{"sessionId":"api","workingDir":"/srv/api"}]),
+        json!([{"sessionId":api.id,"summary":"Fix the\u{200b} sign-in page"}]),
+        json!([{"sessionId":api.id,"summary":"a".repeat(513)}]),
+        json!([{"sessionId":api.id,"summary":"Fix the sign-in page","program":"vim"}]),
         json!(
-            (0..=MAX_SESSIONS)
+            (0..MAX_SESSIONS)
                 .map(|_| json!({"sessionId":Uuid::now_v7(),"workingDir":"/srv"}))
+                .chain([fix])
                 .collect::<Vec<_>>()
         ),
     ] {
-        runtime.complete(folders_from(&runtime, "laptop", &[api.id], refused));
-        assert_eq!(folder(&runtime, &api), None);
+        runtime.complete(details_from(&runtime, "laptop", refused));
+        assert_eq!(
+            (folder(&runtime, &api), shown(&runtime, &api)),
+            (None, None)
+        );
     }
 
-    runtime.complete(folders_from(
+    runtime.complete(details_from(
         &runtime,
         "laptop",
-        &[api.id, web.id],
         json!([
-            {"sessionId":api.id,"workingDir":"/srv/api"},
-            {"sessionId":web.id,"workingDir":r"C:\srv\web"},
-            {"sessionId":desk.id,"workingDir":"/srv/desk"},
-            {"sessionId":friends.id,"workingDir":"/home/friend"},
+            {"sessionId":api.id,"workingDir":"/srv/api","summary":"Fix the sign-in page","program":"claude"},
+            {"sessionId":web.id,"workingDir":r"C:\srv\web","summary":"Write the release notes","program":"codex"},
+            {"sessionId":desk.id,"workingDir":"/srv/desk","summary":"Tidy the desk"},
+            {"sessionId":friends.id,"workingDir":"/home/friend","summary":"Plan the trip"},
         ]),
     ));
     assert_eq!(folder(&runtime, &api).as_deref(), Some("/srv/api"));
+    assert_eq!(
+        shown(&runtime, &api).as_deref(),
+        Some("Fix the sign-in page")
+    );
     assert_eq!(folder(&runtime, &web).as_deref(), Some(r"C:\srv\web"));
-    assert_eq!(folder(&runtime, &desk), None);
-    assert_eq!(folder(&runtime, &friends), None);
+    assert_eq!(
+        shown(&runtime, &web).as_deref(),
+        Some("Write the release notes")
+    );
+    for other in [&desk, &friends] {
+        assert_eq!(
+            (folder(&runtime, other), shown(&runtime, other)),
+            (None, None)
+        );
+    }
+
+    runtime.complete(details_from(
+        &runtime,
+        "laptop",
+        json!([{"sessionId":web.id,"summary":"Publish the release","program":"codex"}]),
+    ));
+    assert_eq!(folder(&runtime, &api).as_deref(), Some("/srv/api"));
+    assert_eq!(
+        shown(&runtime, &api),
+        None,
+        "a session that its computer shows nothing for now shows nothing here"
+    );
+    assert_eq!(
+        shown(&runtime, &web).as_deref(),
+        Some("Publish the release")
+    );
 
     let (connection, _requests, _updates) = crate::network::test_remote_connection(web.clone());
     runtime.connections.insert(
@@ -3334,18 +3483,20 @@ async fn folders_from_another_computer_fill_only_its_terminals_and_an_open_view_
         instance_id: runtime.connections[&web.id].instance_id,
         metadata: crate::terminal::TerminalMetadata {
             directory: Some("/srv/web/docs".to_owned()),
+            title: Some("Ship the release".to_owned()),
+            program: Some("codex".to_owned()),
             ..Default::default()
         },
     });
-    runtime.complete(folders_from(
+    runtime.complete(details_from(
         &runtime,
         "laptop",
-        &[],
-        json!([{"sessionId":web.id,"workingDir":"/srv/web"}]),
+        json!([{"sessionId":web.id,"workingDir":"/srv/web","summary":"Publish the release","program":"codex"}]),
     ));
     assert_eq!(folder(&runtime, &web).as_deref(), Some("/srv/web/docs"));
+    assert_eq!(shown(&runtime, &web).as_deref(), Some("Ship the release"));
 
-    let list = Command::ListSessionFolders {
+    let list = Command::ListSessionDetails {
         request_id: Uuid::now_v7().to_string(),
     };
     runtime
@@ -3358,9 +3509,41 @@ async fn folders_from_another_computer_fill_only_its_terminals_and_an_open_view_
         .find(|event| event["requestId"] == list.request_id())
         .unwrap();
     assert_eq!(
-        answer["folders"],
+        answer["details"],
         json!([]),
-        "a device gives no folders of the sessions of other computers"
+        "a device tells nothing about the sessions of other computers"
+    );
+}
+
+#[cfg(all(unix, feature = "host"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_computer_tells_the_folder_of_each_of_its_sessions_and_what_it_shows() {
+    let (mut runtime, storage) = registry_fixture();
+    let (working, _working) = hosted(&mut runtime, storage.path()).await;
+    let (quiet, _quiet) = hosted(&mut runtime, storage.path()).await;
+    let entry = &mut runtime.local.get_mut(&working).unwrap().entry;
+    entry.working_dir = Some("/srv/api".to_owned());
+    entry.title = Some("\u{2802} Fix the sign-in page".to_owned());
+    entry.program = Some("claude".to_owned());
+    runtime.local.get_mut(&quiet).unwrap().entry.working_dir = Some("srv/web".to_owned());
+    let mut details = runtime.session_details();
+    details.sort_by(|left, right| left.session_id.cmp(&right.session_id));
+    assert_eq!(
+        details,
+        [
+            crate::protocol::SessionDetail {
+                session_id: working.to_string(),
+                working_dir: Some("/srv/api".to_owned()),
+                summary: Some("Fix the sign-in page".to_owned()),
+                program: Some("claude".to_owned()),
+            },
+            crate::protocol::SessionDetail {
+                session_id: quiet.to_string(),
+                working_dir: None,
+                summary: None,
+                program: None,
+            },
+        ]
     );
 }
 

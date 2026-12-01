@@ -288,8 +288,8 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
     },
-    #[serde(rename = "session.folders")]
-    ListSessionFolders {
+    #[serde(rename = "session.details")]
+    ListSessionDetails {
         #[serde(rename = "requestId")]
         request_id: String,
     },
@@ -1143,8 +1143,8 @@ pub struct SessionEntry {
     pub repository: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// This device learns a remote session's title only while it streams its terminal, so the
-    /// title belongs to the program that ran then.
+    /// This device learns a remote session's title while it streams its terminal, and else asks the
+    /// session's computer what it shows. The title belongs to the program that gave it.
     #[serde(skip)]
     pub title_program: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1488,7 +1488,7 @@ pub enum EventBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        folders: Option<Vec<SessionFolder>>,
+        details: Option<Vec<SessionDetail>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
     },
@@ -1953,16 +1953,37 @@ pub struct FolderList {
     pub recent: Vec<String>,
 }
 
+/// What a computer tells about one of its sessions: its folder, and what it shows under its name
+/// with the program that gave that.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SessionFolder {
+pub struct SessionDetail {
     pub session_id: String,
-    pub working_dir: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
 }
 
-impl SessionFolder {
+impl SessionDetail {
+    pub(crate) const MOST_CHARS: usize = 512;
+
     pub(crate) fn is_valid(&self) -> bool {
-        parse_id(&self.session_id).is_ok() && crate::terminal::is_valid_folder(&self.working_dir)
+        parse_id(&self.session_id).is_ok()
+            && self
+                .working_dir
+                .as_deref()
+                .is_none_or(crate::terminal::is_valid_folder)
+            && self
+                .summary
+                .as_deref()
+                .is_none_or(|summary| crate::terminal::is_display_text(summary, Self::MOST_CHARS))
+            && self
+                .program
+                .as_deref()
+                .is_none_or(crate::agents::is_agent_name)
     }
 }
 
@@ -2513,7 +2534,7 @@ impl Command {
             Self::FriendInvite { .. } => "friends.invite",
             Self::ListSessions { .. } => "session.list",
             Self::RestoreSessions { .. } => "session.restore",
-            Self::ListSessionFolders { .. } => "session.folders",
+            Self::ListSessionDetails { .. } => "session.details",
             Self::SuggestBranch { .. } => "session.suggestBranch",
             Self::CreateSession { .. } => "session.create",
             Self::RenameSession { .. } => "session.rename",
@@ -2631,7 +2652,7 @@ impl Command {
                 | Self::AddAgentAccount { .. }
                 | Self::ChooseAgent { .. }
                 | Self::ListFolders { .. }
-                | Self::ListSessionFolders { .. }
+                | Self::ListSessionDetails { .. }
                 | Self::CreateSession { resume: None, .. }
                 | Self::ShareSession { .. }
                 | Self::Sleep { .. }
@@ -2681,7 +2702,7 @@ impl Command {
             | Self::FriendInvite { request_id }
             | Self::ListSessions { request_id }
             | Self::RestoreSessions { request_id }
-            | Self::ListSessionFolders { request_id }
+            | Self::ListSessionDetails { request_id }
             | Self::SuggestBranch { request_id }
             | Self::CreateSession { request_id, .. }
             | Self::RenameSession { request_id, .. }
@@ -3685,7 +3706,7 @@ pub(crate) mod tests {
             "friends.invite",
             "session.list",
             "session.restore",
-            "session.folders",
+            "session.details",
             "project.list",
             "push.unregister",
         ]
