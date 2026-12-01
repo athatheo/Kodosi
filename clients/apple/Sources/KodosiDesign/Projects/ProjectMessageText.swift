@@ -32,18 +32,26 @@ public struct ProjectMessageText: View {
     }
 
     private func words(_ runs: [ProseRun], named: ProjectMentions.Named, code: Color) -> Text {
-        var shown = Text(verbatim: "")
+        var parts: [Text] = []
         var words: [ProseRun] = []
         for run in runs {
             guard let target = named.target(of: run) else {
                 words.append(run)
                 continue
             }
-            shown = Text("\(shown)\(Text(words.marked(code: code)))")
-            shown = Text("\(shown)\(chip(run.text, target))")
+            parts.append(Text(words.marked(code: code)))
+            parts.append(chip(run.text, target))
             words = []
         }
-        return Text("\(shown)\(Text(words.marked(code: code)))")
+        parts.append(Text(words.marked(code: code)))
+        return joined(parts[...])
+    }
+
+    /// Joins the parts in halves, so that words with many mentions nest a few texts deep.
+    private func joined(_ parts: ArraySlice<Text>) -> Text {
+        guard parts.count > 1 else { return parts.first ?? Text(verbatim: "") }
+        let middle = parts.startIndex + parts.count / 2
+        return Text("\(joined(parts[..<middle]))\(joined(parts[middle...]))")
     }
 
     private func chip(_ words: String, _ target: ProjectMention) -> Text {
