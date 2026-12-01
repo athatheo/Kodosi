@@ -4,6 +4,7 @@ import com.kodosi.mobile.canvas.CanvasStore
 import com.kodosi.mobile.canvas.DocumentLink
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.RuntimeJson
+import com.kodosi.mobile.runtime.UuidV7
 import com.kodosi.mobile.runtime.fields
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,18 @@ class SessionChat internal constructor(
         field = MutableStateFlow(ChatView())
 
     var draft = ""
+        set(value) {
+            if (value != field) attempt = null
+            field = value
+        }
+
+    /**
+     * The message that the person sent last and that the chat did not take. It keeps its id while they send it again
+     * unchanged, so that a chat that took it already takes it once.
+     */
+    private var attempt: Attempt? = null
+
+    private class Attempt(val id: String, val words: String, val pictures: List<DraftPicture>)
 
     /** The pictures that go with the next message. */
     val pictures: StateFlow<List<DraftPicture>>
@@ -156,12 +169,16 @@ class SessionChat internal constructor(
         val sent = pictures.value
         val pipe = link?.pipe
         if ((words.isEmpty() && sent.isEmpty()) || preparing.value > 0 || sending.value || pipe == null) return false
+        val message = attempt?.takeIf { it.words == words && it.pictures == sent }
+            ?: Attempt(UuidV7.generate(), words, sent)
+        attempt = message
         sending.value = true
         unsent.value = null
         scope.launch {
             val taken = try {
-                store.sendMessage(pipe, words, sent.map { it.file })
+                store.sendMessage(pipe, message.id, words, sent.map { it.file })
                 pictures.update { attached -> attached - sent.toSet() }
+                attempt = null
                 true
             } catch (failure: RuntimeFailure) {
                 unsent.value = failure.message
@@ -194,12 +211,14 @@ class SessionChat internal constructor(
             return false
         }
         pictures.update { it + picture }
+        attempt = null
         unsent.value = null
         return true
     }
 
     suspend fun detach(picture: DraftPicture) {
         pictures.update { attached -> attached.filterNot { it === picture } }
+        attempt = null
         picture.discard()
     }
 

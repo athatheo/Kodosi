@@ -94,10 +94,15 @@ class CanvasStore(private val commands: CommandSink, private val words: Words) {
      * Sends a message on the chat [pipe], and returns once the runtime has it on its way. The runtime reads the
      * [pictures] from their files off the main thread.
      */
-    suspend fun sendMessage(pipe: String, text: String, pictures: List<File>) {
+    suspend fun sendMessage(pipe: String, id: String, text: String, pictures: List<File>) {
         commands.request(
             "chat.send",
-            fields("pipe" to pipe, "text" to text, "pictures" to pictures.map(File::getAbsolutePath))
+            fields(
+                "pipe" to pipe,
+                "messageId" to id,
+                "text" to text,
+                "pictures" to pictures.map(File::getAbsolutePath)
+            )
         )
     }
 

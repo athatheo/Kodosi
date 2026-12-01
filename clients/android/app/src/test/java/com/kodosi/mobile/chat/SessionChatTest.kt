@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -170,15 +171,30 @@ class SessionChatTest {
     }
 
     @Test
-    fun aMessageThatDidNotGoKeepsItsPicturesAndSaysWhy() = runTest {
+    fun aMessageThatDidNotGoKeepsItsPicturesItsIdAndSaysWhy() = runTest {
         watch()
         send("""{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}""")
         val picture = picture()
         assertTrue(chat.attach({ picture }) { _, _ -> true })
+        chat.draft = "What is on it?"
 
         var taken: Boolean? = null
-        assertTrue(chat.submit("What is on it?", this) { taken = it })
+        assertTrue(chat.submit(chat.draft, this) { taken = it })
         assertFalse("one message at a time", chat.submit("And this?", this) {})
+        val lost = failed()
+
+        assertEquals(false, taken)
+        assertEquals(listOf(picture), chat.pictures.value)
+        assertEquals("The message did not go out.", chat.unsent.value)
+        assertTrue(chat.submit(chat.draft, this) {})
+        assertEquals("the same draft is the same message", lost, failed())
+        chat.draft = "What is on it now?"
+        assertTrue(chat.submit(chat.draft, this) {})
+        assertNotEquals("an edited draft is another message", lost, failed())
+    }
+
+    /** The id of the message that went last, which did not go out. */
+    private fun TestScope.failed(): String {
         runCurrent()
         val message = sent.last("chat.send")
         sent.sink.receive(
@@ -190,10 +206,7 @@ class SessionChatTest {
             )
         )
         runCurrent()
-
-        assertEquals(false, taken)
-        assertEquals(listOf(picture), chat.pictures.value)
-        assertEquals("The message did not go out.", chat.unsent.value)
+        return message.string("messageId")
     }
 
     private fun picture(): DraftPicture {
