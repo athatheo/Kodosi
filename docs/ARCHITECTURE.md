@@ -251,7 +251,9 @@ An agent writes its answers, and its helpers their words, in Markdown. Each devi
 the words into the blocks that a client draws (paragraphs, headings, the items of lists, quotes,
 code and tables) and finds the web addresses and the paths of files in them. A client only draws
 the blocks with its own text and layout, so an answer has the same structure in every client, and a
-link in it opens the same item of the session's canvas, which the runtime also decides.
+link in it opens the same item of the session's canvas, which the runtime also decides. The words
+come from anyone, so the runtime gives a client no more blocks, styles and characters than it can
+draw at once, and the words after them as plain words.
 
 Chat never reads the terminal screen or synthesizes keystrokes, so terminal UI changes in an agent
 don't break it. Every event field is optional, and agents without chat hooks still work normally in

@@ -22,6 +22,16 @@ const MARKDOWN: Options = Options::ENABLE_TABLES
 /// words.
 const DEEPEST: usize = 8;
 
+/// An app draws each block and each cell of a table, so the words give it no more of them than
+/// this. The words after them come as plain words in one last block.
+const MOST_BLOCKS: usize = 400;
+
+/// The runs of one text, the last of which holds the words of the rest without their styles.
+const MOST_RUNS: usize = 256;
+
+/// The characters of one text, after which it ends with "…".
+const MOST_CHARACTERS: usize = 16 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Block {
@@ -125,10 +135,26 @@ pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
         reader.read(event);
     }
     let Reader {
-        mut blocks, widths, ..
+        mut blocks,
+        widths,
+        rest,
+        ..
     } = reader;
     for list in blocks.iter_mut().flat_map(|block| &mut block.lists) {
         *list = widths[*list];
+    }
+    if let Some(rest) = rest.filter(|rest| !rest.words.is_empty()) {
+        blocks.push(Block {
+            body: Body::Text {
+                runs: vec![Run {
+                    text: rest.words,
+                    ..Run::default()
+                }],
+            },
+            lists: Vec::new(),
+            quote: 0,
+            mark: None,
+        });
     }
     blocks
 }
@@ -160,6 +186,37 @@ struct Reader<'a> {
     targets: Vec<Target>,
     code: Option<(String, String)>,
     table: Option<Table>,
+    /// The blocks and the cells of tables so far, which `MOST_BLOCKS` bounds.
+    drawn: usize,
+    /// The words of the blocks that come after the last block that an app draws.
+    rest: Option<Rest>,
+}
+
+#[derive(Default)]
+struct Rest {
+    words: String,
+    characters: usize,
+    full: bool,
+}
+
+impl Rest {
+    fn add(&mut self, body: &Body) {
+        if self.full {
+            return;
+        }
+        let words = body.words();
+        if words.trim().is_empty() {
+            return;
+        }
+        let mut words = if self.words.is_empty() {
+            words
+        } else {
+            format!("\n{words}")
+        };
+        self.full = cut(&mut words, MOST_CHARACTERS.saturating_sub(self.characters));
+        self.characters += words.chars().count();
+        self.words.push_str(&words);
+    }
 }
 
 struct List {
@@ -325,6 +382,7 @@ impl Reader<'_> {
                     if text.ends_with('\n') {
                         text.pop();
                     }
+                    cut(&mut text, MOST_CHARACTERS);
                     self.put(Body::Code { language, text });
                 }
             }
@@ -396,10 +454,12 @@ impl Reader<'_> {
     /// The words since the last block, with the addresses and paths in them found.
     fn said(&mut self) -> Vec<Run> {
         let place = &self.place;
-        std::mem::take(&mut self.runs)
-            .into_iter()
-            .flat_map(|run| found(run, place))
-            .collect()
+        held(
+            std::mem::take(&mut self.runs)
+                .into_iter()
+                .flat_map(|run| found(run, place))
+                .collect(),
+        )
     }
 
     /// An item of a list that has no blank lines holds its words with no paragraph around them.
@@ -411,6 +471,19 @@ impl Reader<'_> {
     }
 
     fn put(&mut self, body: Body) {
+        let mark = self.mark.take();
+        let drawn = match &body {
+            Body::Table { header, rows, .. } => {
+                header.len() + rows.iter().map(Vec::len).sum::<usize>()
+            }
+            _ => 1,
+        }
+        .max(1);
+        if self.rest.is_some() || self.drawn + drawn >= MOST_BLOCKS {
+            self.rest.get_or_insert_with(Rest::default).add(&body);
+            return;
+        }
+        self.drawn += drawn;
         let lists = self
             .lists
             .split_last()
@@ -426,7 +499,7 @@ impl Reader<'_> {
             body,
             lists,
             quote: self.quote.min(DEEPEST),
-            mark: self.mark.take(),
+            mark,
         });
     }
 
@@ -463,6 +536,60 @@ fn starts_as(text: &str, start: &str) -> bool {
 
 fn is_scheme(sign: char) -> bool {
     sign.is_ascii_alphanumeric() || "+.-".contains(sign)
+}
+
+impl Body {
+    /// The words of the block without their styles, a row of a table in each line.
+    fn words(&self) -> String {
+        let line = |runs: &[Run]| runs.iter().map(|run| run.text.as_str()).collect::<String>();
+        match self {
+            Self::Text { runs } | Self::Heading { runs, .. } => line(runs),
+            Self::Code { text, .. } => text.clone(),
+            Self::Table { header, rows, .. } => std::iter::once(header)
+                .chain(rows)
+                .map(|row| {
+                    row.iter()
+                        .map(|cell| line(cell))
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            Self::Rule => String::new(),
+        }
+    }
+}
+
+/// One text holds at most `MOST_RUNS` runs and `MOST_CHARACTERS` characters.
+fn held(mut runs: Vec<Run>) -> Vec<Run> {
+    if runs.len() > MOST_RUNS {
+        let text = runs.drain(MOST_RUNS - 1..).map(|run| run.text).collect();
+        runs.push(Run {
+            text,
+            ..Run::default()
+        });
+    }
+    let mut left = MOST_CHARACTERS;
+    let mut kept = runs.len();
+    for (at, run) in runs.iter_mut().enumerate() {
+        if cut(&mut run.text, left) {
+            kept = at + 1;
+            break;
+        }
+        left -= run.text.chars().count();
+    }
+    runs.truncate(kept);
+    runs
+}
+
+/// Ends the words after `most` characters with "…", and says whether it did.
+fn cut(words: &mut String, most: usize) -> bool {
+    let Some((end, _)) = words.char_indices().nth(most) else {
+        return false;
+    };
+    words.truncate(end);
+    words.push('…');
+    true
 }
 
 impl Run {
@@ -858,19 +985,60 @@ mod tests {
     }
 
     #[test]
-    fn hostile_words_cost_no_more_than_their_length() {
-        let lists = format!("{}x", "- ".repeat(20_000));
-        let quotes = format!("{}x", "> ".repeat(20_000));
-        for text in [&lists, &quotes] {
+    fn hostile_words_read_at_once_into_no_more_than_an_app_can_draw() {
+        let row = format!("{}|\n", "| a ".repeat(40));
+        let shapes = [
+            format!("{}x", "- ".repeat(20_000)),
+            format!("{}x", "> ".repeat(20_000)),
+            "- a\n".repeat(20_000),
+            format!("{row}{}|\n{}", "|---".repeat(40), row.repeat(1_000)),
+            "*a* `b` ".repeat(10_000),
+            format!("```\n{}```", "a\n".repeat(40_000)),
+        ];
+        for text in &shapes {
+            let started = std::time::Instant::now();
             let read = blocks(text, None, &[]);
-            assert!(read.len() <= text.len());
-            assert!(
-                read.iter()
-                    .all(|block| block.lists.len() <= DEEPEST && block.quote <= DEEPEST)
-            );
+            assert!(started.elapsed() < std::time::Duration::from_secs(1));
+            let drawn: usize = read
+                .iter()
+                .map(|block| match &block.body {
+                    Body::Table { header, rows, .. } => header.len() + rows.len() * header.len(),
+                    _ => 1,
+                })
+                .sum();
+            assert!(drawn <= MOST_BLOCKS, "{drawn}");
+            for block in &read {
+                assert!(block.lists.len() <= DEEPEST && block.quote <= DEEPEST);
+                let texts = match &block.body {
+                    Body::Text { runs } | Body::Heading { runs, .. } => vec![runs.clone()],
+                    Body::Table { header, rows, .. } => std::iter::once(header)
+                        .chain(rows)
+                        .flatten()
+                        .cloned()
+                        .collect(),
+                    Body::Code { text, .. } => vec![vec![Run {
+                        text: text.clone(),
+                        ..Run::default()
+                    }]],
+                    Body::Rule => Vec::new(),
+                };
+                for runs in texts {
+                    let characters: usize = runs.iter().map(|run| run.text.chars().count()).sum();
+                    assert!(runs.len() <= MOST_RUNS && characters <= MOST_CHARACTERS + 1);
+                }
+            }
         }
-        let last = blocks(&lists, None, &[]).pop().map(|block| block.lists);
-        assert_eq!(last, Some(vec![0; DEEPEST]));
+        let lists = blocks(&shapes[0], None, &[]);
+        assert!(lists.iter().any(|block| block.lists == vec![0; DEEPEST]));
+        assert_eq!(
+            lists.last().map(|block| &block.body),
+            Some(&Body::Text {
+                runs: vec![Run {
+                    text: "x".to_owned(),
+                    ..Run::default()
+                }],
+            })
+        );
 
         let address = format!("https://kodosi.com/a{}", ")".repeat(40_000));
         assert_eq!(
