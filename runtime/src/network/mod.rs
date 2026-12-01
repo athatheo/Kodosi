@@ -1,16 +1,16 @@
-use std::{collections::BTreeSet, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 use bytes::Bytes;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 use crate::text::Text;
 
 mod backend_client;
-pub mod crypto;
+pub(crate) mod crypto;
 #[cfg(test)]
 pub(crate) mod fake_backend;
 mod http;
@@ -20,7 +20,7 @@ mod wire;
 #[cfg(test)]
 mod tests;
 
-pub use backend_client::BackendClient;
+pub(crate) use backend_client::BackendClient;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub(crate) use backend_client::device_label;
 pub(crate) use backend_client::host_label;
@@ -166,7 +166,7 @@ impl From<reqwest::Error> for Error {
     }
 }
 
-pub type Result<T> = std::result::Result<T, Error>;
+pub(crate) type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
     pub fn user_facing(&self) -> bool {
@@ -279,7 +279,7 @@ impl Moment {
 }
 
 #[derive(Clone)]
-pub struct BackendConfig {
+pub(crate) struct BackendConfig {
     pub api_url: Url,
     pub issuer: String,
     pub client_id: String,
@@ -290,7 +290,7 @@ pub struct BackendConfig {
 }
 
 #[derive(Debug, Clone)]
-pub struct Identity {
+pub(crate) struct Identity {
     pub user_id: String,
     pub device_id: String,
     pub display_name: String,
@@ -298,34 +298,35 @@ pub struct Identity {
 }
 
 #[derive(Debug, Clone)]
-pub struct BackendEvent {
+pub(crate) struct BackendEvent {
     pub generation: u64,
     pub user_id: Option<String>,
     pub event: Value,
 }
 
 #[derive(Debug)]
-pub struct BackendReply {
+pub(crate) struct BackendReply {
     pub generation: u64,
     pub user_id: Option<String>,
     pub events: Vec<Value>,
     pub answered_later: bool,
 }
 
+#[cfg(feature = "host")]
 #[derive(Debug, Clone)]
-pub struct LocalPublication {
+pub(crate) struct LocalPublication {
     pub session_id: Uuid,
     pub incarnation_id: Uuid,
     pub name: String,
     pub project_id: Option<Uuid>,
     pub project_sequence: u64,
-    pub shared_with: BTreeSet<String>,
+    pub shared_with: std::collections::BTreeSet<String>,
     pub restored_from: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RemoteSession {
+pub(crate) struct RemoteSession {
     pub id: Uuid,
     pub incarnation_id: Uuid,
     pub name: String,
@@ -345,7 +346,7 @@ pub struct RemoteSession {
 /// Metadata visible to the relay server; must never contain terminal or program text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TerminalStatus {
+pub(crate) struct TerminalStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -413,7 +414,7 @@ impl TerminalStatus {
 }
 
 #[derive(Debug, Clone)]
-pub enum TerminalControl {
+pub(crate) enum TerminalControl {
     Input {
         bytes: Vec<u8>,
     },
@@ -451,7 +452,8 @@ pub struct CheckpointCut {
     pub next_sequence: u64,
 }
 
-pub enum HostRequest {
+#[cfg(feature = "host")]
+pub(crate) enum HostRequest {
     ResetPresence {
         owner: Option<String>,
     },
@@ -489,7 +491,8 @@ pub enum HostRequest {
 
 /// `Known` asks the host to paste an already-cached image by digest, returning `missing` if the
 /// host does not have it, so the viewer can upload `Whole`.
-pub enum HostPicture {
+#[cfg(feature = "host")]
+pub(crate) enum HostPicture {
     Known {
         digest: [u8; 32],
         format: crate::terminal::PictureFormat,
@@ -497,8 +500,9 @@ pub enum HostPicture {
     Whole(crate::terminal::Picture),
 }
 
+#[cfg(feature = "host")]
 #[derive(Clone)]
-pub enum PublishedFrame {
+pub(crate) enum PublishedFrame {
     Metadata(crate::terminal::TerminalMetadata),
     BootstrapBarrier {
         request_id: Uuid,
@@ -519,7 +523,7 @@ pub enum PublishedFrame {
     },
 }
 
-pub enum RemoteUpdate {
+pub(crate) enum RemoteUpdate {
     Ended,
     Checkpoint {
         checkpoint: crate::terminal::Checkpoint,
@@ -548,7 +552,7 @@ pub enum RemoteUpdate {
     Direct(bool),
 }
 
-pub struct RemoteConnection {
+pub(crate) struct RemoteConnection {
     pub session: RemoteSession,
     pub updates: mpsc::Receiver<RemoteUpdate>,
     commands: mpsc::Sender<terminal_connections::RemoteRequest>,
@@ -556,26 +560,26 @@ pub struct RemoteConnection {
 }
 
 #[derive(Clone)]
-pub struct RemoteControl {
+pub(crate) struct RemoteControl {
     commands: mpsc::Sender<terminal_connections::RemoteRequest>,
     cancellation: tokio_util::sync::CancellationToken,
 }
 
 impl RemoteConnection {
-    pub fn control_handle(&self) -> RemoteControl {
+    pub(crate) fn control_handle(&self) -> RemoteControl {
         RemoteControl {
             commands: self.commands.clone(),
             cancellation: self.cancellation.clone(),
         }
     }
 
-    pub fn disconnect(&self) {
+    pub(crate) fn disconnect(&self) {
         self.cancellation.cancel();
     }
 }
 
 impl RemoteControl {
-    pub async fn send_control(&self, control: TerminalControl) -> Result<Value> {
+    pub(crate) async fn send_control(&self, control: TerminalControl) -> Result<Value> {
         if self.cancellation.is_cancelled() {
             return Err(Error::Closed);
         }
@@ -612,7 +616,7 @@ impl RemoteControl {
     }
 
     /// Resolves once the host confirms all previously sent input has been written to the terminal.
-    pub fn delivered(&self) -> impl Future<Output = Result<()>> + Send + use<> {
+    pub(crate) fn delivered(&self) -> impl Future<Output = Result<()>> + Send + use<> {
         let (reply, response) = oneshot::channel();
         let admission = if self.cancellation.is_cancelled() {
             Err(unconfirmed())
@@ -637,7 +641,7 @@ impl RemoteControl {
         }
     }
 
-    pub fn send_picture(
+    pub(crate) fn send_picture(
         &self,
         picture: crate::terminal::Picture,
     ) -> impl Future<Output = Result<()>> + Send + use<> {
@@ -669,7 +673,7 @@ impl RemoteControl {
         clippy::unused_async_trait_impl,
         reason = "shares the remote command handle's async API without waiting on transport capacity"
     )]
-    pub async fn request_checkpoint(&self) -> Result<()> {
+    pub(crate) async fn request_checkpoint(&self) -> Result<()> {
         if self.cancellation.is_cancelled() {
             return Err(Error::Closed);
         }
@@ -688,9 +692,11 @@ impl Drop for RemoteConnection {
     }
 }
 
-pub type PublicationOutput = broadcast::Receiver<PublishedFrame>;
+#[cfg(feature = "host")]
+pub(crate) type PublicationOutput = tokio::sync::broadcast::Receiver<PublishedFrame>;
 /// Unseen waiting state of a hosted session, published to the owner's devices.
-pub type PublishedMark = tokio::sync::watch::Receiver<Option<crate::terminal::Waiting>>;
+#[cfg(feature = "host")]
+pub(crate) type PublishedMark = tokio::sync::watch::Receiver<Option<crate::terminal::Waiting>>;
 
 #[cfg(test)]
 pub(crate) use backend_client::NotesServer;

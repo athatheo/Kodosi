@@ -10,14 +10,14 @@ use zeroize::{Zeroize as _, Zeroizing};
 use crate::network::{Error, Result, invalid};
 
 #[derive(Clone)]
-pub struct Oidc {
+pub(crate) struct Oidc {
     client: Client,
     issuer: Url,
     client_id: String,
     scope: String,
 }
 
-pub const APP_REDIRECT: &str = "com.kodosi:/auth";
+pub(crate) const APP_REDIRECT: &str = "com.kodosi:/auth";
 
 #[derive(Deserialize)]
 struct Discovery {
@@ -28,7 +28,7 @@ struct Discovery {
 }
 
 #[derive(Deserialize)]
-pub struct DeviceLogin {
+pub(crate) struct DeviceLogin {
     pub device_code: String,
     pub user_code: String,
     pub verification_uri: String,
@@ -41,7 +41,7 @@ pub struct DeviceLogin {
 }
 
 impl DeviceLogin {
-    pub fn code_page(&self) -> String {
+    pub(crate) fn code_page(&self) -> String {
         format!("{}#{}", self.verification_uri, self.user_code)
     }
 }
@@ -52,7 +52,7 @@ impl Drop for DeviceLogin {
     }
 }
 
-pub struct BrowserLogin {
+pub(crate) struct BrowserLogin {
     pub page: String,
     redirect_uri: String,
     state: Zeroizing<String>,
@@ -62,7 +62,7 @@ pub struct BrowserLogin {
 }
 
 impl BrowserLogin {
-    pub fn owns(&self, answer: &Url) -> bool {
+    pub(crate) fn owns(&self, answer: &Url) -> bool {
         let mut address = answer.clone();
         address.set_query(None);
         address.set_fragment(None);
@@ -108,7 +108,7 @@ impl BrowserLogin {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Tokens {
+pub(crate) struct Tokens {
     pub access_token: String,
     pub refresh_token: Option<String>,
     pub expires_at: u64,
@@ -147,7 +147,12 @@ fn sign_in_locale(language: crate::text::Language) -> &'static str {
 }
 
 impl Oidc {
-    pub fn new(client: Client, issuer: &str, client_id: String, scopes: &[String]) -> Result<Self> {
+    pub(crate) fn new(
+        client: Client,
+        issuer: &str,
+        client_id: String,
+        scopes: &[String],
+    ) -> Result<Self> {
         let issuer =
             Url::parse(issuer).map_err(|_| invalid("The sign-in issuer is not configured."))?;
         validate_url(&issuer)?;
@@ -190,7 +195,7 @@ impl Oidc {
         Ok(discovery)
     }
 
-    pub async fn start(&self) -> Result<DeviceLogin> {
+    pub(crate) async fn start(&self) -> Result<DeviceLogin> {
         let discovery = self.discover().await?;
         let verifier = random_text()?;
         let challenge = challenge(&verifier);
@@ -230,7 +235,11 @@ impl Oidc {
         Ok(login)
     }
 
-    pub async fn poll(&self, login: DeviceLogin, cancel: &CancellationToken) -> Result<Tokens> {
+    pub(crate) async fn poll(
+        &self,
+        login: DeviceLogin,
+        cancel: &CancellationToken,
+    ) -> Result<Tokens> {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(login.expires_in);
         let mut interval = login.interval.unwrap_or(5).clamp(1, 60);
         loop {
@@ -271,7 +280,7 @@ impl Oidc {
         }
     }
 
-    pub async fn browser(
+    pub(crate) async fn browser(
         &self,
         redirect_uri: &str,
         language: crate::text::Language,
@@ -302,7 +311,7 @@ impl Oidc {
         })
     }
 
-    pub async fn redeem(&self, login: &BrowserLogin, answer: &Url) -> Result<Tokens> {
+    pub(crate) async fn redeem(&self, login: &BrowserLogin, answer: &Url) -> Result<Tokens> {
         let code = login.code(answer)?;
         let response = self
             .client
@@ -331,7 +340,7 @@ impl Oidc {
         )))
     }
 
-    pub async fn refresh(&self, previous: &Tokens) -> Result<Tokens> {
+    pub(crate) async fn refresh(&self, previous: &Tokens) -> Result<Tokens> {
         let refresh = previous.refresh_token.as_deref().ok_or(Error::SignedOut)?;
         let discovery = self.discover().await?;
         let response = self

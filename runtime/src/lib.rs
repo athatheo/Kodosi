@@ -34,14 +34,14 @@ pub mod dosi;
 #[cfg(feature = "host")]
 mod folders;
 mod hex;
-pub mod identity;
+pub(crate) mod identity;
 pub mod links;
 #[cfg(feature = "host")]
 pub mod local_host;
 mod names;
-pub mod network;
+pub(crate) mod network;
 mod notes;
-pub mod projects;
+pub(crate) mod projects;
 pub mod prose;
 pub mod protocol;
 pub mod provider;

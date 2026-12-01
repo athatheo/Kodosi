@@ -37,7 +37,7 @@ use crate::identity::{
 };
 
 #[derive(Clone)]
-pub struct BackendClient {
+pub(crate) struct BackendClient {
     pub(crate) inner: Arc<Inner>,
 }
 
@@ -117,7 +117,7 @@ pub(crate) struct State {
 }
 
 impl BackendClient {
-    pub fn new(config: BackendConfig) -> Result<Self> {
+    pub(crate) fn new(config: BackendConfig) -> Result<Self> {
         let http = Http::new(config.api_url.clone())?;
         let pins = Pins::load(config.data_root.join("network/device-pins.json"))?;
         let friend_lists = FriendLists::load(config.data_root.join("network/friend-lists.json"))?;
@@ -199,7 +199,7 @@ impl BackendClient {
         })
     }
 
-    pub fn generation(&self) -> u64 {
+    pub(crate) fn generation(&self) -> u64 {
         self.inner.generation.load(Ordering::Acquire)
     }
 
@@ -281,7 +281,7 @@ impl BackendClient {
         })
     }
 
-    pub fn identity(&self) -> Option<Identity> {
+    pub(crate) fn identity(&self) -> Option<Identity> {
         if !self.inner.identity_settled.load(Ordering::Acquire) {
             return None;
         }
@@ -293,11 +293,11 @@ impl BackendClient {
             enrolled: credentials.enrolled,
         })
     }
-    pub fn events(&self) -> broadcast::Receiver<BackendEvent> {
+    pub(crate) fn events(&self) -> broadcast::Receiver<BackendEvent> {
         self.inner.events.subscribe()
     }
 
-    pub async fn initialize(&self) -> Result<()> {
+    pub(crate) async fn initialize(&self) -> Result<()> {
         let generation = self.generation();
         if self.inner.initialized.swap(true, Ordering::AcqRel) {
             return Ok(());
@@ -489,7 +489,7 @@ impl BackendClient {
         Ok(())
     }
 
-    pub async fn execute(&self, operation: &str, args: Value) -> Result<BackendReply> {
+    pub(crate) async fn execute(&self, operation: &str, args: Value) -> Result<BackendReply> {
         match self.dispatch(operation, args).await {
             Err(Error::AccountDeleted) => {
                 let _operation = self.inner.operations.lock().await;
@@ -1186,7 +1186,7 @@ impl BackendClient {
     }
 
     #[cfg(feature = "host")]
-    pub async fn publish(
+    pub(crate) async fn publish(
         &self,
         info: LocalPublication,
         requests: mpsc::Sender<HostRequest>,
@@ -1239,7 +1239,7 @@ impl BackendClient {
     }
 
     #[cfg(feature = "host")]
-    pub async fn unpublish(&self, id: Uuid) -> Result<()> {
+    pub(crate) async fn unpublish(&self, id: Uuid) -> Result<()> {
         let generation = self.generation();
         let draining = self.inner.publications.lock().await.get(&id).cloned();
         if let Some(publication) = draining {
@@ -1266,7 +1266,7 @@ impl BackendClient {
         Ok(())
     }
 
-    pub async fn end_hosted(&self, id: Uuid, incarnation: Uuid) -> Result<()> {
+    pub(crate) async fn end_hosted(&self, id: Uuid, incarnation: Uuid) -> Result<()> {
         let generation = self.generation();
         let _operation = self.inner.operations.lock().await;
         terminal_connections::check_generation(self, generation)?;
@@ -1483,7 +1483,7 @@ impl BackendClient {
         Ok(dto)
     }
 
-    pub async fn connect_remote(&self, id: Uuid) -> Result<RemoteConnection> {
+    pub(crate) async fn connect_remote(&self, id: Uuid) -> Result<RemoteConnection> {
         let generation = self.generation();
         let credentials = {
             let _operation = self.inner.operations.lock().await;

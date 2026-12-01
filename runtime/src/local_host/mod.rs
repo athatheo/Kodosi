@@ -97,8 +97,8 @@ impl Refusal {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TerminalWelcome {
-    pub incarnation_id: Uuid,
+struct TerminalWelcome {
+    incarnation_id: Uuid,
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -172,12 +172,12 @@ pub use client::{
 };
 use framing::{
     CONTROL, DATA, INPUT, REFRESH, RESIZE, TERMINAL_FRAME_MAX, VIDEO_FRAME_MAX, checkpoint_frame,
-    control_frame, read_frame, read_json, read_took, resize_frame, write_frame, write_json,
-    write_shown,
+    control_frame, input_ack_frame, read_frame, read_json, read_took, resize_frame, write_frame,
+    write_json, write_shown,
 };
 pub use framing::{
-    FrameReader, TerminalFrame, input_ack_frame, read_shown, read_terminal, write_control,
-    write_input, write_refresh, write_resize, write_took,
+    FrameReader, TerminalFrame, read_shown, read_terminal, write_control, write_input,
+    write_refresh, write_resize, write_took,
 };
 pub use server::{LocalServer, serve};
 use server::{endpoint, local_error, lock_root, next_client, role_endpoint, root_identity};
