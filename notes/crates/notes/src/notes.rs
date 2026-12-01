@@ -10,7 +10,7 @@ use std::{
 };
 
 use crate::{
-    body::{Body, OPEN},
+    body::{Body, OPEN, task},
     book::{self, PAGES, PageEntry, Unit},
     contract::{LeafState, MOST_NAME_CHARS, MOST_PAGES, ToNotes, ToView},
     date, merge,
@@ -270,7 +270,7 @@ impl Notes {
             .units
             .get(unit)
             .cloned()
-            .unwrap_or_else(|| Replica::new(blank.clone()));
+            .unwrap_or_else(|| Replica::new(blank));
         if version <= next.version {
             return Ok(Vec::new());
         }
@@ -279,7 +279,10 @@ impl Notes {
         if !next.dirty {
             next.local.clone_from(&theirs);
         } else if !sent.contains(&theirs) {
-            let base = next.base.clone().unwrap_or(blank);
+            let base = next
+                .base
+                .clone()
+                .unwrap_or_else(|| Unit::shared(&next.local, &theirs));
             next.local = Unit::merged(&base, &next.local, &theirs);
         }
         next.version = version;
@@ -634,8 +637,15 @@ impl Notes {
         let leaf = format!("day:{today}");
         let mut body = self.body(&leaf);
         let mut lines: Vec<String> = body.lines().into_iter().map(str::to_owned).collect();
-        let mut kept: BTreeSet<String> = lines.iter().cloned().collect();
-        carried.retain(|task| kept.insert(task.clone()));
+        // A task that today has already, open or done, is the same task. Two devices that bring
+        // their copies together can each hold it, one ticked on today and one open on the day
+        // before.
+        let mut kept: BTreeSet<String> = lines
+            .iter()
+            .filter_map(|line| task(line))
+            .map(|(_, words)| words.to_owned())
+            .collect();
+        carried.retain(|open| task(open).is_some_and(|(_, words)| kept.insert(words.to_owned())));
         if lines.is_empty() {
             lines.push(String::new());
         }
@@ -1198,5 +1208,57 @@ mod tests {
         notes.start_over().unwrap();
         let again = notes.push().unwrap().unwrap();
         assert_eq!((again.unit.as_str(), again.expected), ("page:ideas", 0));
+    }
+
+    #[test]
+    fn copies_that_meet_again_after_a_fresh_start_keep_their_order_and_a_ticked_task_stays_done() {
+        let (one, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (mut mac, mut phone) = (
+            Notes::open(one.path()).unwrap(),
+            Notes::open(other.path()).unwrap(),
+        );
+        let mut kept = BTreeMap::new();
+        open(&mut mac, "m", "2026-11-27");
+        open(&mut phone, "p", "2026-11-27");
+        edit(
+            &mut mac,
+            "m",
+            "page:plan",
+            1,
+            "Monday\nOne\nTwo\nThree\nFriday",
+        );
+        edit(&mut mac, "m", "day:2026-11-27", 1, "[ ] Thank Leo");
+        trade(&mut mac, &mut phone, &mut kept);
+        // Neither device hears what the other writes next before the person starts fresh.
+        edit(
+            &mut mac,
+            "m",
+            "page:plan",
+            2,
+            "Monday\nOne\nOne and a half\nTwo\nThree\nFriday",
+        );
+        edit(
+            &mut phone,
+            "p",
+            "page:plan",
+            2,
+            "Monday\nOne\nTwo\nThree\nThree and a half\nFriday",
+        );
+        open(&mut mac, "m", "2026-11-28");
+        edit(&mut mac, "m", "day:2026-11-28", 2, "\n[x] Thank Leo");
+        mac.start_over().unwrap();
+        phone.start_over().unwrap();
+        let mut kept = BTreeMap::new();
+        trade(&mut mac, &mut phone, &mut kept);
+        open(&mut phone, "p", "2026-11-28");
+        trade(&mut phone, &mut mac, &mut kept);
+        for notes in [&mac, &phone] {
+            assert_eq!(
+                text(notes, "page:plan"),
+                "Monday\nOne\nOne and a half\nTwo\nThree\nThree and a half\nFriday"
+            );
+            assert_eq!(text(notes, "day:2026-11-27"), "");
+            assert_eq!(text(notes, "day:2026-11-28"), "\n[x] Thank Leo");
+        }
     }
 }

@@ -464,7 +464,9 @@ separately from its wording, and when both devices rewrote the same lines the re
 versions instead of picking one. Drawings merge stroke by stroke. When the project has no room left,
 the device keeps what the person writes and the view says so. A person who starts fresh can no
 longer trust the project that their old identity signed, so the server deletes it with Dosi's, and
-each device that they approve again brings its notebook to a new one, where the copies merge.
+each device that they approve again brings its notebook to a new one. The copies meet there without
+a version that both devices saw, so they merge against the lines they share, and nothing that
+either device kept is lost.
 
 The view is a single static page inside a locked-down webview with no network access, hosted by
 every app. Its messages go through the app to the runtime, which answers from the local notebook.

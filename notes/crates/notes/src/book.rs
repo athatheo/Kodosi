@@ -66,6 +66,26 @@ impl Unit {
         }
     }
 
+    /// What two copies of a unit have in common. It is the base for merging them when the state
+    /// that the devices last agreed on is unknown, so that the lines keep their order and nothing
+    /// either copy has counts as removed.
+    pub(crate) fn shared(mine: &Self, theirs: &Self) -> Self {
+        match (mine, theirs) {
+            (Self::Page { body: mine }, Self::Page { body: theirs }) => Self::Page {
+                body: merge::shared(mine, theirs),
+            },
+            (Self::Week { days: mine }, Self::Week { days: theirs }) => Self::Week {
+                days: mine
+                    .iter()
+                    .filter_map(|(day, mine)| {
+                        Some((day.clone(), merge::shared(mine, theirs.get(day)?)))
+                    })
+                    .collect(),
+            },
+            _ => Self::Pages { pages: Vec::new() },
+        }
+    }
+
     pub(crate) fn merged(base: &Self, mine: &Self, theirs: &Self) -> Self {
         match (base, mine, theirs) {
             (
