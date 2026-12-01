@@ -157,7 +157,7 @@ function Steps({
   const handleAttribute = attributes.find((one) => one.name === "username" && !one.readOnly);
   const language = attributes.find((one) => one.name === "locale");
   const details = attributes.filter((one) => one !== handleAttribute && one !== language);
-  const terms = "termsAcceptanceRequired" in kcContext && !!kcContext.termsAcceptanceRequired;
+  const terms = "termsAcceptanceRequired" in kcContext && kcContext.termsAcceptanceRequired;
   const confirmed = "kodosiEmail" in kcContext ? kcContext.kodosiEmail : undefined;
   const firstOpen = details.findIndex((one) => !(one.name === "email" && confirmed));
   const steps: StepId[] = [
