@@ -66,7 +66,7 @@ struct MainTabView: View {
 
     private var keys: [BarKey] {
         guard narrow else {
-            return [.terminals, .projects, .dosi, .settings, .machines].map(BarKey.place)
+            return [.terminals, .projects, .dosi, .machines, .settings].map(BarKey.place)
         }
         return [.place(.terminals)] + layout.keyed.map { $0.place.map(BarKey.place) ?? .notes } + [last]
     }
