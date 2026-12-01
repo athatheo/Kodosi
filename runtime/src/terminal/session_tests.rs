@@ -38,7 +38,7 @@ async fn shell_with(
         Vec::new(),
         Default::default(),
         CanvasHandle::spawn(Uuid::now_v7(), &std::env::temp_dir(), services),
-        TerminalChat::alone(),
+        SessionChat::alone(),
         watch::channel(TerminalLook::Dark).1,
         directory.join("pictures"),
         changes,
@@ -593,7 +593,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         &std::env::temp_dir(),
         crate::canvas::CanvasServices::new(&std::env::temp_dir(), true, watch::channel(None).1),
     );
-    let chat = TerminalChat::alone().handle;
+    let chat = SessionChat::alone().handle;
     let mut actor = LocalActor {
         id: Uuid::now_v7(),
         incarnation: Uuid::now_v7(),
@@ -1019,7 +1019,7 @@ async fn a_command_runs_only_while_the_shell_is_at_its_prompt() {
             &std::env::temp_dir(),
             crate::canvas::CanvasServices::new(&std::env::temp_dir(), true, watch::channel(None).1),
         ),
-        TerminalChat::alone(),
+        SessionChat::alone(),
         watch::channel(TerminalLook::Dark).1,
         std::env::temp_dir().join(Uuid::now_v7().to_string()),
         changes,
@@ -1075,7 +1075,7 @@ async fn a_terminal_shows_the_screen_it_starts_with_above_its_program() {
             &std::env::temp_dir(),
             crate::canvas::CanvasServices::new(&std::env::temp_dir(), true, watch::channel(None).1),
         ),
-        TerminalChat::alone(),
+        SessionChat::alone(),
         watch::channel(TerminalLook::Dark).1,
         std::env::temp_dir().join(Uuid::now_v7().to_string()),
         changes,
@@ -1125,7 +1125,7 @@ async fn interactive_shell() -> (
             &std::env::temp_dir(),
             crate::canvas::CanvasServices::new(&std::env::temp_dir(), true, watch::channel(None).1),
         ),
-        TerminalChat::alone(),
+        SessionChat::alone(),
         watch::channel(TerminalLook::Dark).1,
         std::env::temp_dir().join(Uuid::now_v7().to_string()),
         changes,

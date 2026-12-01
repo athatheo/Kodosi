@@ -766,7 +766,7 @@ pub(crate) fn skill_dirs(notes: &Path) -> Option<String> {
 }
 
 #[cfg(feature = "host")]
-pub(crate) fn plugin_dir(notes: &Path) -> Option<String> {
+fn plugin_dir(notes: &Path) -> Option<String> {
     let plugin = notes.join(PLUGIN);
     plugin
         .join(".claude-plugin")
@@ -794,9 +794,7 @@ pub(crate) fn allow_copilot_link(home: &Path, folder: &Path) -> std::io::Result<
     const APPROVALS_LOCK: &str = "permissions-config.json.transaction.lock";
     let invalid = |message: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, message);
     let folder = kodosi_os::fs::canonicalize(folder)?;
-    let location = folder
-        .ancestors()
-        .find(|folder| folder.join(".git").exists())
+    let location = crate::worktree::repository(&folder)
         .unwrap_or(&folder)
         .to_str()
         .ok_or_else(|| invalid("the folder's name is not UTF-8"))?

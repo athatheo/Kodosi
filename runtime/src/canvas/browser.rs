@@ -154,7 +154,8 @@ pub(super) struct Run {
     pub(super) output: String,
 }
 
-pub(super) struct Terminal {
+/// The session whose canvas has the browser.
+pub(super) struct Session {
     pub(super) id: Uuid,
     pub(super) folder: watch::Receiver<PathBuf>,
     pub(super) shared: watch::Receiver<bool>,
@@ -164,7 +165,7 @@ pub(super) struct Terminal {
 }
 
 pub(super) struct Browser {
-    terminal: Terminal,
+    session: Session,
     places: Places,
     host: BrowserHost,
     stamp: Stamp,
@@ -177,15 +178,15 @@ pub(super) struct Browser {
 
 impl Browser {
     pub(super) fn start(
-        terminal: Terminal,
+        session: Session,
         places: Places,
         host: BrowserHost,
         stamp: Stamp,
     ) -> Arc<Self> {
         let (width, height) = FIRST_SIZE;
-        let own_sign_ins = *terminal.shared.borrow();
+        let own_sign_ins = *session.shared.borrow();
         Arc::new(Self {
-            terminal,
+            session,
             places,
             host,
             state: watch::Sender::new(CanvasBrowser {
@@ -234,8 +235,8 @@ impl Browser {
     }
 
     fn profile(&self) -> String {
-        if *self.terminal.shared.borrow() {
-            self.terminal.id.to_string()
+        if *self.session.shared.borrow() {
+            self.session.id.to_string()
         } else {
             KEPT_PROFILE.to_owned()
         }
@@ -271,11 +272,11 @@ impl Browser {
         }
         let place = Place {
             profile: self.profile(),
-            window: self.terminal.id.to_string(),
+            window: self.session.id.to_string(),
             address: self
                 .activity(|activity| activity.address.clone())
                 .unwrap_or_else(|| FIRST_PAGE.to_owned()),
-            folder: self.terminal.folder.borrow().clone(),
+            folder: self.session.folder.borrow().clone(),
         };
         let window = browsers
             .open(place)
@@ -310,7 +311,7 @@ impl Browser {
             let new =
                 self.activity(|activity| activity.shown_downloads.insert(download.path.clone()));
             if new {
-                (self.terminal.show)(PathBuf::from(&download.path));
+                (self.session.show)(PathBuf::from(&download.path));
             }
         }
         self.change(|state| {
@@ -349,7 +350,7 @@ impl Browser {
         self: &Arc<Self>,
         folder: PathBuf,
         arguments: Vec<String>,
-        terminal: &str,
+        session: &str,
         agent: Option<String>,
     ) -> Result<CanvasAnswer, Text> {
         if let Some(refused) = refused(&arguments) {
@@ -409,7 +410,7 @@ impl Browser {
             push_line(
                 &mut text,
                 &format!(
-                    "The browser is on the canvas of {terminal}. The people in this session see it there and can use it too."
+                    "The browser is on the canvas of {session}. The people in this session see it there and can use it too."
                 ),
             );
         }
@@ -475,7 +476,7 @@ impl Browser {
     /// Switching between shared and private profiles requires closing the running window so the
     /// next wake reopens with the new profile.
     pub(super) async fn change_profile(&self) {
-        let shared = *self.terminal.shared.borrow();
+        let shared = *self.session.shared.borrow();
         self.change(|state| state.own_sign_ins = shared);
         self.sleep().await;
     }
@@ -499,13 +500,10 @@ impl Browser {
 
     pub(super) async fn remove(&self) {
         self.end().await;
-        if *self.terminal.shared.borrow()
-            && let Err(problem) = self
-                .host
-                .remove_profile(&self.terminal.id.to_string())
-                .await
+        if *self.session.shared.borrow()
+            && let Err(problem) = self.host.remove_profile(&self.session.id.to_string()).await
         {
-            tracing::warn!(%problem, "the profile of a closed terminal stays");
+            tracing::warn!(%problem, "the profile of a closed session stays");
         }
         self.forget_pages().await;
     }
@@ -514,11 +512,11 @@ impl Browser {
     /// and opens a duplicate tab on the next launch.
     pub(super) async fn forget_pages(&self) {
         let sockets = self.places.sockets.clone();
-        let session = format!("{}.", self.terminal.id.simple());
+        let named = format!("{}.", self.session.id.simple());
         drop(
             tokio::task::spawn_blocking(move || {
                 for file in std::fs::read_dir(sockets).into_iter().flatten().flatten() {
-                    if file.file_name().to_string_lossy().starts_with(&session) {
+                    if file.file_name().to_string_lossy().starts_with(&named) {
                         drop(std::fs::remove_file(file.path()));
                     }
                 }
@@ -542,7 +540,7 @@ impl Browser {
         // Pass the CDP credentials in the environment, which other local users can't read
         // (unlike the command line, visible in `ps`). The address goes on the command line:
         // agent-browser takes an address from the environment only for a session that has none
-        // yet, and each new window of the terminal gets a new address.
+        // yet, and each new window of the session gets a new address.
         command
             .env(
                 "AGENT_BROWSER_CDP_HEADERS",
@@ -551,7 +549,7 @@ impl Browser {
             .arg("--cdp")
             .arg(driver.address())
             .arg("--session")
-            .arg(self.terminal.id.simple().to_string())
+            .arg(self.session.id.simple().to_string())
             .arg("--config")
             .arg(&self.places.config)
             .args(arguments)
@@ -587,13 +585,13 @@ async fn follow(browser: Weak<Browser>, window: Window, closed: CancellationToke
         return;
     };
     if window.emptied() {
-        (browser.terminal.last_tab_closed)(Arc::downgrade(&browser));
+        (browser.session.last_tab_closed)(Arc::downgrade(&browser));
     } else if window.restarted() {
         browser.change(|state| {
             state.state = BrowserState::Starting;
             state.doing = None;
         });
-        (browser.terminal.restarted)(Arc::downgrade(&browser));
+        (browser.session.restarted)(Arc::downgrade(&browser));
     } else {
         browser.change(|state| {
             state.state = BrowserState::Asleep;
@@ -616,7 +614,7 @@ pub(super) fn kept_address(tabs: &[shared_browser::Tab]) -> Option<&str> {
 }
 
 /// Rejects disallowed flags and subcommands, and `close --all`, which would close other
-/// terminals' browsers.
+/// sessions' browsers.
 pub(super) fn refused(arguments: &[String]) -> Option<&str> {
     let closing = matches!(asked(arguments), "close" | "quit" | "exit");
     arguments
@@ -637,7 +635,7 @@ fn asked(arguments: &[String]) -> &str {
         .map_or("", String::as_str)
 }
 
-/// Commands that Kodosi or agent-browser answers without a browser or a terminal.
+/// Commands that Kodosi or agent-browser answers without a browser or a session.
 pub(crate) fn answers_alone(arguments: &[String]) -> bool {
     matches!(asked(arguments), "" | "help" | "skills")
         || arguments

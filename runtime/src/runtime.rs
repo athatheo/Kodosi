@@ -2525,7 +2525,7 @@ impl Runtime {
                         .filter_map(|path| path.into_string().ok())
                         .collect(),
                     browser: local.terminal.canvas.address(),
-                    screen: local.terminal.canvas.state().borrow().screen.is_some(),
+                    screen: local.terminal.canvas.holds_screen(),
                     quiet_settings,
                     busy: local
                         .entry

@@ -237,7 +237,7 @@ struct ChatStepDetail: View {
                     }
                 }
                 if !said.isEmpty {
-                    Text(ProjectMessageText.formatted(said)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    AgentLines(text: said).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .lineLimit(6).textSelection(.enabled)
                 }
             }

@@ -1,4 +1,5 @@
 import KodosiBridge
+import KodosiLinks
 import SwiftUI
 
 struct AgentProse: View {
@@ -7,10 +8,12 @@ struct AgentProse: View {
     @Environment(\.proseShown) private var shown
     let text: String
     let live: Bool
+    @State private var reading = ProseReading()
 
     var body: some View {
-        let blocks = ProseBlock.blocks(of: text, folder: folder, shown: shown)
-        VStack(alignment: .leading, spacing: 0) {
+        let words = ProseReading.Words(text: text, folder: folder, shown: shown)
+        let blocks = reading.blocks(of: words)
+        LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(blocks.indices, id: \.self) { index in
                 ProseRow(
                     block: blocks[index], before: index > 0 ? blocks[index - 1] : nil,
@@ -23,10 +26,97 @@ struct AgentProse: View {
             }
         }
         .animation(theme.motion.fade, value: live)
+        .task(id: words) { await reading.read(words) }
+    }
+}
+
+/// An agent's words in a few lines of small text, as the runtime reads them, such as what a helper
+/// said.
+struct AgentLines: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.proseFolder) private var folder
+    @Environment(\.proseShown) private var shown
+    let text: String
+    @State private var reading = ProseReading()
+
+    var body: some View {
+        let words = ProseReading.Words(text: text, folder: folder, shown: shown)
+        Text(reading.blocks(of: words).lines(code: theme.colors.ink.opacity(0.08)))
+            .tint(theme.colors.accentStrong)
+            .task(id: words) { await reading.read(words) }
+    }
+}
+
+/// The blocks of the words that a view shows, read once and not each time that the view draws.
+/// Long words that change, as an answer that streams, read again off the main thread, and the
+/// blocks of their last reading show meanwhile.
+@MainActor @Observable
+final class ProseReading {
+    struct Words: Equatable, Sendable {
+        let text: String
+        let folder: String?
+        let shown: [String]
+    }
+
+    private static let long = 4096
+
+    @ObservationIgnored private var last: (words: Words, blocks: [ProseBlock])?
+    private var readings = 0
+
+    func blocks(of words: Words) -> [ProseBlock] {
+        _ = readings
+        if let last, last.words == words || words.text.utf8.count > Self.long {
+            return last.blocks
+        }
+        let blocks = Self.blocksOf(words)
+        last = (words, blocks)
+        return blocks
+    }
+
+    func read(_ words: Words) async {
+        guard last?.words != words else { return }
+        let blocks = await Task.detached(priority: .userInitiated) { Self.blocksOf(words) }.value
+        guard !Task.isCancelled else { return }
+        last = (words, blocks)
+        readings += 1
+    }
+
+    private nonisolated static func blocksOf(_ words: Words) -> [ProseBlock] {
+        ProseBlock.blocks(of: words.text, folder: words.folder, shown: words.shown)
     }
 }
 
 extension [ProseBlock] {
+    /// The words of the blocks as the lines of one text, each item of a list with its sign.
+    func lines(code: Color) -> AttributedString {
+        var lines = AttributedString()
+        for block in self {
+            var line: AttributedString
+            switch block.body {
+            case let .text(runs), let .heading(_, runs): line = runs.marked(code: code)
+            case let .code(_, text):
+                line = AttributedString(text)
+                line.inlinePresentationIntent = .code
+            case let .table(table):
+                line = AttributedString(([table.header] + table.rows).map { $0.map(\.plain).joined(separator: ", ") }
+                    .joined(separator: "\n"))
+            case .rule: continue
+            }
+            guard !line.characters.isEmpty else { continue }
+            switch block.mark {
+            case .bullet, .todo: line.insert(AttributedString("• "), at: line.startIndex)
+            case let .number(number): line.insert(AttributedString("\(number). "), at: line.startIndex)
+            case .done: line.insert(AttributedString("✓ "), at: line.startIndex)
+            case nil: break
+            }
+            if !lines.characters.isEmpty {
+                lines.append(AttributedString("\n"))
+            }
+            lines.append(line)
+        }
+        return lines
+    }
+
     /// The words as a voice reads them, without the signs of their Markdown.
     var spoken: String {
         map { block in
@@ -43,12 +133,13 @@ extension [ProseBlock] {
 }
 
 extension ProseRun {
-    /// A path names a file of the terminal's computer, where `~` is the person's home.
+    /// A path names a file of the session's computer. A path from its home stays as written, as only
+    /// the runtime knows the home of the session's computer.
     var target: URL? {
         if let link {
             return URL(string: link)
         }
-        return file.map { URL(filePath: NSString(string: $0).expandingTildeInPath) }
+        return file.map { URL(fromHome: $0) ?? URL(filePath: $0) }
     }
 }
 

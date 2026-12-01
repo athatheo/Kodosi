@@ -11,7 +11,6 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDesktopServices>
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -24,7 +23,6 @@
 #include <QSet>
 
 #include <algorithm>
-#include <cmath>
 #include <numeric>
 
 namespace kodosi {
@@ -863,8 +861,20 @@ QVariantList SessionChat::blocks(const QString& id, const QString& text)
     auto& kept = m_prose[id];
     if (kept.text != text || kept.folder != folder || kept.shown != m_shownFiles || kept.blocks.isEmpty())
         kept = Prose { .text = text, .folder = folder, .shown = m_shownFiles,
-            .blocks = ChatProse::blocks(text, folder, m_shownFiles) };
+            .blocks = ChatProse::blocks(text, folder, m_shownFiles), .lines = {} };
     return kept.blocks;
+}
+
+ChatProse::Lines SessionChat::said(const QString& id, const QString& text)
+{
+    if (text.isEmpty())
+        return {};
+    const auto folder = kodosi::text(m_chat->facts, "folder");
+    auto& kept = m_prose[id];
+    if (kept.text != text || kept.folder != folder || kept.shown != m_shownFiles || kept.lines.rich.isEmpty())
+        kept = Prose { .text = text, .folder = folder, .shown = m_shownFiles, .blocks = {},
+            .lines = ChatProse::lines(text, folder, m_shownFiles) };
+    return kept.lines;
 }
 
 void SessionChat::showFiles(const QStringList& paths)
@@ -942,7 +952,7 @@ QVariantMap SessionChat::step(const QJsonObject& item)
             { QStringLiteral("steps"), detail.value(QStringLiteral("steps")).toInt() },
             { QStringLiteral("doing"), doing.isEmpty() ? QString {} : text(doing, "target") },
             { QStringLiteral("doingIcon"), doing.isEmpty() ? QString {} : ChatWords::icon(text(doing, "kind")) },
-            { QStringLiteral("said"), text(detail, "said").isEmpty() ? QString {} : ChatProse::text(text(detail, "said")) } });
+            { QStringLiteral("said"), said(id + QStringLiteral(".said"), text(detail, "said")).rich } });
         opens = true;
     }
     return { { QStringLiteral("id"), id }, { QStringLiteral("tool"), kind },
@@ -1014,12 +1024,8 @@ QVariantMap SessionChat::shapedFacts() const
         { QStringLiteral("modeIcon"), ChatWords::modeIcon(mode) } });
     const auto context = facts.value(QStringLiteral("context")).toObject();
     if (!context.isEmpty()) {
-        const auto window = context.value(QStringLiteral("window")).toDouble();
-        const auto used = window <= 0 ? 0 : std::min(1.0, context.value(QStringLiteral("tokens")).toDouble() / window);
-        shaped.insert({ { QStringLiteral("context"), static_cast<int>(std::lround(used * 100)) },
-            { QStringLiteral("contextLevel"), used > 0.85 ? QStringLiteral("reached") : used >= 0.65 ? QStringLiteral("near") : QStringLiteral("normal") } });
-    }
-    if (!context.isEmpty()) {
+        shaped.insert({ { QStringLiteral("context"), context.value(QStringLiteral("used")).toInt() },
+            { QStringLiteral("contextLevel"), context.value(QStringLiteral("level")).toString() } });
         const QLocale locale;
         shaped.insert(QStringLiteral("tokens"), tr("%1 of %2 tokens")
                 .arg(locale.toString(static_cast<qint64>(context.value(QStringLiteral("tokens")).toDouble())),
@@ -1084,6 +1090,8 @@ void SessionChat::shape()
             for (const auto& item : row.work) {
                 if (kindOf(item) == QStringLiteral("tool") && detailKind(toolOf(item)) == QStringLiteral("plan"))
                     kept.insert(text(item, "id") + QStringLiteral(".plan"));
+                if (kindOf(item) == QStringLiteral("tool") && detailKind(toolOf(item)) == QStringLiteral("agent"))
+                    kept.insert(text(item, "id") + QStringLiteral(".said"));
                 steps.append(step(item));
             }
             line.insert({ { QStringLiteral("icon"), ChatWords::icon(mainKind(tools)) },
@@ -1125,7 +1133,6 @@ void SessionChat::shape()
     const auto ask = m_chat->asks.isEmpty() ? QVariantMap {} : shapedAsk(m_chat->asks.first().toObject());
     if (!ask.isEmpty())
         kept.insert(ask.value(QStringLiteral("id")).toString() + QStringLiteral(".ask"));
-    m_prose.removeIf([&kept](const auto& entry) { return !kept.contains(entry.key()); });
     if (ask != m_ask) {
         m_ask = ask;
         emit asksChanged();
@@ -1165,15 +1172,19 @@ void SessionChat::shape()
             || text(tool, "state") != QStringLiteral("running"))
             continue;
         const auto detail = detailKind(tool) == QStringLiteral("agent") ? tool.value(QStringLiteral("detail")).toObject() : QJsonObject {};
+        const auto key = text(item, "id") + QStringLiteral(".said");
+        kept.insert(key);
+        const auto lines = said(key, text(detail, "said"));
         QVariantMap helper { { QStringLiteral("id"), text(item, "id") }, { QStringLiteral("kind"), text(detail, "name") },
             { QStringLiteral("task"), text(tool, "target") }, { QStringLiteral("steps"), detail.value(QStringLiteral("steps")).toInt() },
-            { QStringLiteral("said"), text(detail, "said") } };
+            { QStringLiteral("said"), lines.rich }, { QStringLiteral("saidWords"), lines.plain } };
         const auto doing = detail.value(QStringLiteral("doing")).toObject();
         if (!doing.isEmpty())
             helper.insert(QStringLiteral("doing"), QVariantMap { { QStringLiteral("kind"), text(doing, "kind") },
                 { QStringLiteral("target"), text(doing, "target") }, { QStringLiteral("icon"), ChatWords::icon(text(doing, "kind")) } });
         helpers.append(helper);
     }
+    m_prose.removeIf([&kept](const auto& entry) { return !kept.contains(entry.key()); });
     if (helpers != m_helpers) {
         m_helpers = helpers;
         emit helpersChanged();
@@ -1238,9 +1249,7 @@ QString SessionChat::control(const QString& draft) const
 
 void SessionChat::follow(const QString& link, const QString& otherComputer)
 {
-    const bool home = otherComputer.isEmpty() && link.startsWith(QStringLiteral("~/"));
-    const auto decision = decideLink(home ? QUrl::fromLocalFile(QDir::homePath() + link.sliced(1)).toString(QUrl::FullyEncoded) : link,
-        otherComputer);
+    const auto decision = decideLink(link, otherComputer);
     switch (decision.action) {
     case LinkDecision::Action::Open:
         QDesktopServices::openUrl(decision.url);

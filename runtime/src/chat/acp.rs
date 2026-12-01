@@ -3,7 +3,7 @@
 //! `kodosi acp -- <command>` runs the agent's ACP server in the terminal's working directory and
 //! environment, forwarding raw protocol messages to the chat adapter and relaying adapter commands
 //! and permission decisions back. Message interpretation lives in the adapter; this process only
-//! reports agent state and session title to the terminal. Kodosi never talks to the agent's
+//! reports agent state and conversation title to the terminal. Kodosi never talks to the agent's
 //! provider; the agent's own program does.
 
 use std::{
@@ -46,7 +46,7 @@ pub(crate) struct Choices {
 }
 
 pub(crate) async fn run(command: Vec<String>, choices: Choices) -> Result<u8, Text> {
-    let (Some(socket), Some(terminal)) = (
+    let (Some(socket), Some(session)) = (
         std::env::var_os(super::LINK_VARIABLE).map(PathBuf::from),
         std::env::var("KODOSI_SESSION_ID")
             .ok()
@@ -75,7 +75,7 @@ pub(crate) async fn run(command: Vec<String>, choices: Choices) -> Result<u8, Te
     loop {
         let link = Link {
             socket: socket.clone(),
-            terminal: terminal.clone(),
+            session: session.clone(),
             id: Uuid::now_v7().to_string(),
         };
         let server = Server::start(&command).await?;
@@ -275,14 +275,14 @@ impl Messages {
 
 struct Link {
     socket: PathBuf,
-    terminal: String,
+    session: String,
     id: String,
 }
 
 impl Link {
     async fn call(&self, path: &str, mut body: Value) -> io::Result<(u16, Value)> {
         body["v"] = json!(super::claude::VERSION);
-        body["terminal"] = json!(self.terminal);
+        body["terminal"] = json!(self.session);
         body["link"] = json!(self.id);
         let body = serde_json::to_vec(&body)?;
         let mut stream = UnixStream::connect(&self.socket).await?;

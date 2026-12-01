@@ -462,10 +462,9 @@ data class ChatFacts(
     val background: Int = 0
 )
 
+/** [used] is the share of the window that the tokens fill, in percent. */
 @Serializable
-data class ChatContext(val tokens: Long, val window: Long) {
-    val used: Float get() = if (window == 0L) 0f else minOf(1f, tokens.toFloat() / window)
-}
+data class ChatContext(val tokens: Long, val window: Long, val used: Int, val level: UsageLevel)
 
 @Serializable
 data class UsageLimit(

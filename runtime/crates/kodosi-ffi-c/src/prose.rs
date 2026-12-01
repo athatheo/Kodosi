@@ -4,8 +4,8 @@ use crate::instance::payload;
 use crate::{KODOSI_FFI_DESER_FAILED, KODOSI_FFI_PANIC};
 
 /// Reads an agent's words into the blocks that every app draws. `folder` is the folder of the
-/// agent's terminal, and is empty when the app does not know it. `shown` holds the paths of the
-/// files that the terminal's canvas shows, one in each line. Writes the blocks as JSON to `out`
+/// agent's session, and is empty when the app does not know it. `shown` holds the paths of the
+/// files that the session's canvas shows, one in each line. Writes the blocks as JSON to `out`
 /// and returns their length in bytes, which is larger than `capacity` when `out` is too small, or
 /// a negative error code.
 #[unsafe(no_mangle)]

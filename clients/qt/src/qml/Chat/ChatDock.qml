@@ -367,6 +367,7 @@ Item {
                             readonly property int steps: modelData.steps ?? 0
                             readonly property var doing: modelData.doing || null
                             readonly property string said: modelData.said || ""
+                            readonly property string saidWords: modelData.saidWords || ""
                             readonly property bool says: helpers.saying.includes(modelData.id)
                             readonly property string stepWords: qsTr("%n steps", "", steps)
 
@@ -377,7 +378,7 @@ Item {
                             objectName: "chat.helper." + modelData.id
                             Accessible.role: Accessible.Button
                             Accessible.name: [kind.length > 0 && task.length > 0 ? kind + " · " + task : kind + task, doing ? doing.target : "",
-                                doing || steps > 0 ? stepWords : "", says ? said : ""].filter(part => part.length > 0).join(", ")
+                                doing || steps > 0 ? stepWords : "", says ? saidWords : ""].filter(part => part.length > 0).join(", ")
                             Accessible.description: says ? qsTr("Hide what the helper said") : qsTr("Show what the helper said")
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.description
@@ -467,7 +468,7 @@ Item {
                                         width: parent.width
                                         visible: helper.says && helper.said.length > 0
                                         topPadding: 2
-                                        text: helper.says ? Prose.styled(Models.Markdown.text(helper.said), root.look) : ""
+                                        text: helper.says ? Prose.styled(helper.said, root.look) : ""
                                         textFormat: Text.RichText
                                         wrapMode: Text.Wrap
                                         maximumLineCount: 6

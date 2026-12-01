@@ -438,7 +438,7 @@ private struct ChatHelperLine: View {
                         }
                     }
                     if says, !helper.said.isEmpty {
-                        Text(ProjectMessageText.formatted(helper.said)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                        AgentLines(text: helper.said).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                             .lineLimit(6).padding(.top, 2)
                             .transition(.opacity)
                     }
@@ -604,7 +604,7 @@ private struct ChatUsageKey: View {
         Button { open.toggle() } label: {
             HStack(spacing: form == .least ? 5 : 8) {
                 if let context = facts.context {
-                    let percent = Int((context.used * 100).rounded())
+                    let percent = context.used
                     meter(used: percent, level: context.level) {
                         form == .whole ? Text("\(percent)% context", bundle: .module) : Text(verbatim: "\(percent)%")
                     }
@@ -650,12 +650,6 @@ private struct ChatUsageKey: View {
                 words().foregroundStyle(level == .normal ? AnyShapeStyle(.primary) : AnyShapeStyle(level.color(theme.colors)))
             }
         }
-    }
-}
-
-extension ChatContext {
-    var level: UsageLevel {
-        used > 0.85 ? .reached : used >= 0.65 ? .near : .normal
     }
 }
 

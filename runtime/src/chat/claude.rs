@@ -13,8 +13,8 @@ use super::{
     ChatSettingKind, ChatStep, ChatTool, MOST_CALLS, MOST_CHOICES, MOST_OUTPUT, MOST_QUESTIONS,
     MOST_QUEUED, MOST_TARGET, MOST_TEXT, PlanChoice, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, list, person, pictured, question, show_state, stop_open, text,
-        words,
+        Agent, Places, Stop, answer, is_command, list, person, pictured, question, show_state,
+        stop_open, text, words,
     },
     diff,
     mention::with_pictures,
@@ -67,14 +67,15 @@ pub(super) struct Claude {
     /// puts back.
     changing: Option<HashMap<String, String>>,
     linked: bool,
-    session: String,
+    /// Claude Code's ID of the conversation that the chat shows.
+    conversation: String,
     ways: Ways,
     /// Refusal text to show as a chat message. Claude Code passes denial text to the model as the
     /// tool result without recording a user message row.
     said: Option<(String, Option<ChatPerson>)>,
 }
 
-/// Tracks session permission capabilities to mirror the exit-plan choices Claude Code offers.
+/// Tracks which permission modes Claude Code offers, to mirror its exit-plan choices.
 #[derive(Default, Clone)]
 struct Ways {
     bypass: bool,
@@ -269,17 +270,19 @@ impl Claude {
         });
     }
 
-    /// Preserves chat history if the hooks module reloads for the same session; resets when a
-    /// new Claude Code session starts, or when a rewind takes the conversation back.
+    /// Preserves chat history if the hooks module reloads for the same conversation; resets when
+    /// Claude Code starts a new one, or when a rewind takes the conversation back.
     fn hello(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
-        let session = text(event, "session");
-        let other = !self.session.is_empty() && !session.is_empty() && self.session != session;
+        let conversation = text(event, "session");
+        let other = !self.conversation.is_empty()
+            && !conversation.is_empty()
+            && self.conversation != conversation;
         let closed = if other || event.get("rewound").and_then(Value::as_bool) == Some(true) {
             self.renew(chat)
         } else {
             Vec::new()
         };
-        session.clone_into(&mut self.session);
+        conversation.clone_into(&mut self.conversation);
         self.linked = true;
         self.ways.bypass |= event.get("bypass").and_then(Value::as_bool) == Some(true);
         self.ways.bypass_off = event.get("bypassOff").and_then(Value::as_bool) == Some(true);
@@ -320,7 +323,7 @@ impl Claude {
         *self = Self {
             handed: std::mem::take(&mut self.handed),
             sent: self.sent,
-            session: std::mem::take(&mut self.session),
+            conversation: std::mem::take(&mut self.conversation),
             linked: true,
             ways: self.ways.clone(),
             ..Self::default()
@@ -1021,7 +1024,7 @@ impl Claude {
     /// Dropped prompts stay queued, taken back, and set `held`. A prompt that a stop dropped
     /// waits as before; any other drop is a refusal, shown with its reason. Successful
     /// non-command prompts remain in `handed` until their transcript row arrives, whereas slash
-    /// commands such as `/clear` may not emit a row in the current session, so they are shown as
+    /// commands such as `/clear` may not emit a row in the current conversation, so they are shown as
     /// the person's message and unqueued here.
     fn did(&mut self, chat: &mut Chat, event: &Value, at: u64) {
         let (error, drop) = (text(event, "error"), text(event, "drop"));
@@ -1029,7 +1032,7 @@ impl Claude {
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
             return;
         };
-        if error.is_empty() && drop.is_empty() && !self.handed[index].text.starts_with('/') {
+        if error.is_empty() && drop.is_empty() && !is_command(&self.handed[index].text) {
             return;
         }
         let Some(handed) = self.handed.remove(index) else {
@@ -1046,7 +1049,7 @@ impl Claude {
             self.held = true;
             return;
         }
-        if handed.text.starts_with('/') {
+        if is_command(&handed.text) {
             self.ran_command(chat, handed, at);
         } else {
             chat.unqueue(&handed.queued);
@@ -1236,9 +1239,9 @@ impl Agent for Claude {
         for queued in shown {
             chat.unqueue(&queued);
         }
-        // A prompt that Claude Code holds stays with it while its link is silent; the session's
+        // A prompt that Claude Code holds stays with it while its link is silent; Claude Code's
         // end or another link takes it back.
-        self.handed.retain(|handed| !handed.text.starts_with('/'));
+        self.handed.retain(|handed| !is_command(&handed.text));
         self.picker = None;
         self.changes.clear();
         for helper in self.helpers.values_mut() {
@@ -1395,7 +1398,7 @@ impl Agent for Claude {
             if self.handed.iter().any(|handed| handed.queued == queued.id) {
                 continue;
             }
-            let command = queued.said.trim_start().starts_with('/');
+            let command = is_command(&queued.said);
             if command && (!commands.is_empty() || !self.can_start(chat)) {
                 break;
             }
@@ -1626,13 +1629,13 @@ fn refusal(words: &str) -> Value {
 fn measure(chat: &mut Chat, usage: &Value) {
     chat.change_facts(|facts| {
         if let Some(window) = usage.pointer("/context/window").and_then(Value::as_u64) {
-            facts.context = Some(ChatContext {
-                tokens: usage
+            facts.context = Some(ChatContext::of(
+                usage
                     .pointer("/context/tokens")
                     .and_then(Value::as_u64)
                     .unwrap_or_default(),
                 window,
-            });
+            ));
         }
         let limits = usage.get("limits").or_else(|| usage.get("rateLimits"));
         if let Some(limits) =

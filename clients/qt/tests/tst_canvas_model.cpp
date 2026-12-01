@@ -175,6 +175,27 @@ private slots:
         QCOMPARE(kodosi::CanvasModel::about(QStringLiteral("x"), QString(700, QLatin1Char('w'))).size(), 612);
     }
 
+    void aLinkOfTheChatOpensTheFileOfTheCanvasHoweverItsPathIsSpelled()
+    {
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        kodosi::CanvasModel model(commands, sessions);
+        const auto windows = QStringLiteral("C:\\Users\\ana\\plan.md");
+        const auto home = QStringLiteral("/Users/sam/notes/plan.md");
+        const auto shown = [](const QString& key) {
+            auto shown = item(QStringLiteral("plan.md"), 3);
+            shown.insert(QStringLiteral("key"), key);
+            return shown;
+        };
+        auto shows = canvas(3, { shown(windows), shown(home) });
+        shows.insert(QStringLiteral("home"), QStringLiteral("/Users/sam"));
+        sessions.apply(test::snapshot({ terminal(shows) }));
+        const auto id = test::id(1);
+        QCOMPARE(model.shownAt(id, QStringLiteral("file:///C:/Users/ana/plan.md")), windows);
+        QCOMPARE(model.shownAt(id, QStringLiteral("~/notes/plan.md")), home);
+        QCOMPARE(model.shownAt(id, QStringLiteral("~/notes/other.md")), QString());
+    }
+
     void aLinkOnTheCanvasOfAnotherComputerOpensNoAddressOfThatComputerHere()
     {
         Commands commands;

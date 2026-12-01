@@ -84,7 +84,7 @@ pub(super) trait Agent: Send {
     }
 
     /// Returns the active conversation ID when only the adapter knows it, such as Codex threads
-    /// (kept in an app-server outside the terminal's process tree) or ACP sessions.
+    /// (kept in an app-server outside the terminal's process tree) or ACP conversations.
     fn conversation(&self) -> Option<&str> {
         None
     }
@@ -374,6 +374,11 @@ impl<'a> Place<'a> {
             format!("{}{separator}{names}", self.start)
         }
     }
+}
+
+/// A slash command for the agent: words that start with a slash, as its own composer reads them.
+pub(super) fn is_command(text: &str) -> bool {
+    text.trim_start().starts_with('/')
 }
 
 pub(super) fn plan_command(text: &str) -> Option<&str> {

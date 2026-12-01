@@ -13,7 +13,7 @@ use super::{
     BROWSER_PIPE, BrowserAct, Canvas, CanvasAnswer, CanvasBrowser, CanvasOpen, CanvasRequest,
     CanvasScreen, PipeEnds, SCREEN_PIPE, ScreenShown,
     attach::{Part, Uploads},
-    browser::{self, Browser, Places, Terminal},
+    browser::{self, Browser, Places, Session},
     engine::BrowserHost,
     files::{self, Files, Showing, Stamp, key_of},
     render,
@@ -65,7 +65,7 @@ enum Job {
     Browse {
         folder: PathBuf,
         arguments: Vec<String>,
-        terminal: String,
+        session: String,
         agent: Option<String>,
         reply: Reply,
     },
@@ -114,7 +114,8 @@ pub(crate) struct Show {
     pub(crate) browser_as_it_is: bool,
     pub(crate) screen: Option<ScreenShown>,
     pub(crate) folder: PathBuf,
-    pub(crate) terminal: String,
+    /// The name of the session, for the lines that answer the agent.
+    pub(crate) session: String,
     pub(crate) agent: Option<String>,
 }
 
@@ -123,6 +124,7 @@ pub(crate) struct CanvasHandle {
     jobs: mpsc::Sender<Job>,
     state: watch::Receiver<Canvas>,
     page: watch::Receiver<Option<String>>,
+    screen_kept: watch::Receiver<bool>,
     folder: watch::Sender<PathBuf>,
     shared: watch::Sender<bool>,
     documents: DocumentHost,
@@ -134,6 +136,7 @@ impl CanvasHandle {
         let (jobs, receiver) = mpsc::channel(JOBS);
         let (published, state) = watch::channel(Canvas::default());
         let (last_page, page) = watch::channel(None);
+        let (kept, screen_kept) = watch::channel(false);
         let (folder, current_folder) = watch::channel(PathBuf::new());
         let (shared, sharing) = watch::channel(false);
         let actor = Actor {
@@ -142,6 +145,7 @@ impl CanvasHandle {
             jobs: receiver,
             published,
             page: last_page,
+            screen_kept: kept,
             stamp: Stamp::default(),
             files: Files::default(),
             uploads: Uploads::default(),
@@ -154,15 +158,22 @@ impl CanvasHandle {
             browser: None,
             screen: services.screen.clone(),
             watchable: services.screen.watchable(),
+            available: services.screen.availability(),
             screen_shown: false,
+            screen_back: false,
             open: None,
             change: None,
+            home: kodosi_os::fs::home_dir()
+                .ok()
+                .and_then(|home| home.into_os_string().into_string().ok())
+                .unwrap_or_default(),
         };
         tokio::spawn(actor.run());
         Self {
             jobs,
             state,
             page,
+            screen_kept,
             folder,
             shared,
             documents: services.documents,
@@ -170,7 +181,7 @@ impl CanvasHandle {
         }
     }
 
-    /// Shared terminals switch to an isolated browser profile so they do not expose the user's
+    /// Shared sessions switch to an isolated browser profile so they do not expose the user's
     /// saved sign-ins.
     pub(crate) fn set_shared(&self, shared: bool) {
         self.shared.send_if_modified(|current| {
@@ -214,13 +225,13 @@ impl CanvasHandle {
         &self,
         folder: PathBuf,
         arguments: Vec<String>,
-        terminal: String,
+        session: String,
         agent: Option<String>,
     ) -> Result<CanvasAnswer, Text> {
         self.ask(|reply| Job::Browse {
             folder,
             arguments,
-            terminal,
+            session,
             agent,
             reply,
         })
@@ -289,13 +300,13 @@ impl CanvasHandle {
     pub(crate) async fn document_command(
         &self,
         agent: Option<String>,
-        terminal: String,
+        session: String,
         folder: PathBuf,
         arguments: Vec<String>,
     ) -> CanvasAnswer {
         let name = agent.unwrap_or_else(|| "Agent".to_owned());
         let viewer = documents::Viewer {
-            id: format!("agent-{terminal}-{name}"),
+            id: format!("agent-{session}-{name}"),
             name,
             can_edit: true,
         };
@@ -357,6 +368,11 @@ impl CanvasHandle {
         self.page.borrow().clone()
     }
 
+    /// Whether the canvas shows the screen, or shows it again once this computer can share it.
+    pub(crate) fn holds_screen(&self) -> bool {
+        *self.screen_kept.borrow()
+    }
+
     pub(crate) fn restore(
         &self,
         paths: Vec<PathBuf>,
@@ -394,6 +410,7 @@ struct Actor {
     jobs: mpsc::Receiver<Job>,
     published: watch::Sender<Canvas>,
     page: watch::Sender<Option<String>>,
+    screen_kept: watch::Sender<bool>,
     stamp: Stamp,
     files: Files,
     uploads: Uploads,
@@ -407,9 +424,15 @@ struct Actor {
     screen: ScreenHost,
     /// Whether the owner's devices may watch the screen now.
     watchable: watch::Receiver<bool>,
+    /// Whether this computer can share its screen, as the last check found.
+    available: watch::Receiver<bool>,
     screen_shown: bool,
+    /// The restored canvas showed the screen, which shows again once this computer can share it:
+    /// the desktop's portal can answer late after the computer starts.
+    screen_back: bool,
     open: Option<CanvasOpen>,
     change: Option<CanvasOpen>,
+    home: String,
 }
 
 impl Actor {
@@ -437,6 +460,12 @@ impl Actor {
                 }
                 changed = self.watchable.changed() => {
                     if changed.is_ok() {
+                        self.publish();
+                    }
+                }
+                changed = self.available.changed(), if self.screen_back => {
+                    if changed.is_ok() {
+                        self.bring_back_screen();
                         self.publish();
                     }
                 }
@@ -470,6 +499,8 @@ impl Actor {
                 .as_ref()
                 .and_then(|(browser, _)| browser.page()),
         );
+        self.screen_kept
+            .send_replace(self.screen_shown || self.screen_back);
         let shows = |mark: &&CanvasOpen| match mark.key.as_str() {
             BROWSER_PIPE => self.browser.is_some(),
             SCREEN_PIPE => self.screen_shown,
@@ -487,6 +518,7 @@ impl Actor {
             }),
             open: self.open.as_ref().filter(shows).cloned(),
             change: self.change.as_ref().filter(shows).cloned(),
+            home: self.home.clone(),
         };
         self.published.send_if_modified(|current| {
             if *current == canvas {
@@ -504,7 +536,7 @@ impl Actor {
             Job::Browse {
                 folder,
                 arguments,
-                terminal,
+                session,
                 agent,
                 reply,
             } => {
@@ -517,7 +549,7 @@ impl Actor {
                 self.change = Some(self.mark(BROWSER_PIPE.to_owned()));
                 self.publish();
                 tokio::spawn(async move {
-                    drop(reply.send(browser.run(folder, arguments, &terminal, agent).await));
+                    drop(reply.send(browser.run(folder, arguments, &session, agent).await));
                 });
             }
             Job::Request { request, reply } => self.request(request, reply).await,
@@ -573,9 +605,8 @@ impl Actor {
                 from,
             } => {
                 self.files.restore(paths, &self.stamp);
-                if screen && self.screen.available().await {
-                    self.screen_shown = true;
-                }
+                self.screen_back = screen;
+                self.bring_back_screen();
                 let earlier = browser::own_profile(&self.data_root, from);
                 let profile = browser::own_profile(&self.data_root, self.id);
                 drop(
@@ -602,7 +633,7 @@ impl Actor {
             browser_as_it_is,
             screen,
             folder,
-            terminal,
+            session,
             agent,
         } = show;
         if (address.is_some() || browser_as_it_is)
@@ -612,7 +643,7 @@ impl Actor {
             drop(reply.send(Err(missing)));
             return;
         }
-        let screen_line = match self.show_screen(screen, &terminal).await {
+        let screen_line = match self.show_screen(screen, &session).await {
             Ok(line) => line,
             Err(problem) => {
                 drop(reply.send(Err(problem)));
@@ -631,7 +662,7 @@ impl Actor {
             .into_iter()
             .partition(|file| can_browse && file.loads.is_some() && file.address().is_some());
         let showing = self.files.show(kept, &self.stamp);
-        let mut lines = shown(&showing, &terminal);
+        let mut lines = shown(&showing, &session);
         let screen = screen_line.is_some();
         lines.extend(screen_line);
         let mut addresses = Vec::from_iter(address);
@@ -651,7 +682,7 @@ impl Actor {
             lines.insert(
                 0,
                 format!(
-                    "The canvas of {terminal} shows its browser{at}, and it opens for the people who look at this session."
+                    "The canvas of {session} shows its browser{at}, and it opens for the people who look at this session."
                 ),
             );
         }
@@ -675,7 +706,7 @@ impl Actor {
             return;
         };
         tokio::spawn(async move {
-            let opened = open_addresses(&browser, addresses, &folder, &terminal, agent, lines);
+            let opened = open_addresses(&browser, addresses, &folder, &session, agent, lines);
             drop(reply.send(opened.await));
         });
     }
@@ -683,15 +714,22 @@ impl Actor {
     async fn show_screen(
         &mut self,
         screen: Option<ScreenShown>,
-        terminal: &str,
+        session: &str,
     ) -> Result<Option<String>, Text> {
         let Some(screen) = screen else {
             return Ok(None);
         };
-        let line = shown_screen(&screen, terminal);
+        let line = shown_screen(&screen, session);
         self.screen.show(screen).await?;
         self.screen_shown = true;
         Ok(Some(line))
+    }
+
+    fn bring_back_screen(&mut self) {
+        if self.screen_back && *self.available.borrow_and_update() {
+            self.screen_back = false;
+            self.screen_shown = true;
+        }
     }
 
     async fn request(&mut self, request: CanvasRequest, reply: Reply) {
@@ -712,6 +750,7 @@ impl Actor {
                 let screen = keys.iter().any(|key| key == SCREEN_PIPE);
                 if screen {
                     self.screen_shown = false;
+                    self.screen_back = false;
                 }
                 let files = keys
                     .into_iter()
@@ -848,7 +887,7 @@ impl Actor {
             return browser;
         }
         let browser = Browser::start(
-            Terminal {
+            Session {
                 id: self.id,
                 folder: self.folder.clone(),
                 shared: self.sharing.clone(),
@@ -914,7 +953,7 @@ async fn open_addresses(
     browser: &Arc<Browser>,
     addresses: Vec<String>,
     folder: &Path,
-    terminal: &str,
+    session: &str,
     agent: Option<String>,
     mut lines: Vec<String>,
 ) -> Result<CanvasAnswer, Text> {
@@ -926,7 +965,7 @@ async fn open_addresses(
             vec!["tab".to_owned(), "new".to_owned(), address]
         };
         if let CanvasAnswer::Text { text, code: run } = browser
-            .run(folder.to_owned(), arguments, terminal, agent.clone())
+            .run(folder.to_owned(), arguments, session, agent.clone())
             .await?
         {
             lines.push(text.trim_end().to_owned());
@@ -940,18 +979,18 @@ async fn open_addresses(
     })
 }
 
-fn shown_screen(screen: &ScreenShown, terminal: &str) -> String {
+fn shown_screen(screen: &ScreenShown, session: &str) -> String {
     match screen {
         ScreenShown::Screen => {
-            format!("The canvas of {terminal} shows this computer's screen to its owner's devices.")
+            format!("The canvas of {session} shows this computer's screen to its owner's devices.")
         }
         ScreenShown::Window { words } => format!(
-            "The canvas of {terminal} shows the window on this computer whose app or title holds \u{201c}{words}\u{201d}, or the whole screen when none does, to its owner's devices."
+            "The canvas of {session} shows the window on this computer whose app or title holds \u{201c}{words}\u{201d}, or the whole screen when none does, to its owner's devices."
         ),
     }
 }
 
-fn shown(showing: &Showing, terminal: &str) -> Vec<String> {
+fn shown(showing: &Showing, session: &str) -> Vec<String> {
     let mut lines = Vec::new();
     if !showing.shown.is_empty() {
         let names = showing
@@ -961,7 +1000,7 @@ fn shown(showing: &Showing, terminal: &str) -> Vec<String> {
             .collect::<Vec<_>>()
             .join(", ");
         lines.push(format!(
-            "The canvas of {terminal} shows {names}, and it opens for the people who look at this session."
+            "The canvas of {session} shows {names}, and it opens for the people who look at this session."
         ));
     }
     lines.extend(showing.shown.iter().filter_map(|shown| {
@@ -984,7 +1023,7 @@ fn shown(showing: &Showing, terminal: &str) -> Vec<String> {
 
 /// Deletes orphaned browser profiles and render directories on a background thread (profiles can
 /// contain thousands of files). Safe to run concurrently with startup because callers invoke it
-/// before terminals start and new terminals use fresh UUIDs.
+/// before sessions start and new sessions use fresh UUIDs.
 pub(crate) fn keep_profiles(data_root: &Path, returning: &HashSet<Uuid>) {
     let mut left = browser::left_profiles(data_root, returning);
     left.extend(
