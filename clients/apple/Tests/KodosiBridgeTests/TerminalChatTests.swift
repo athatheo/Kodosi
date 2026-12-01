@@ -74,26 +74,40 @@ import Testing
 }
 
 @MainActor
-@Test func `a message keeps its words until the runtime has it, and says why when it did not go`() async throws {
+@Test func `a message keeps its words and its id until the chat takes it, and says why when it did not go`() async throws {
     let runtime = ChatRuntime()
     let watching = Task { await runtime.chat.watch() }
     defer { watching.cancel() }
     try await runtime.open()
     try runtime.send(#"{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}"#)
     runtime.chat.draft = "Fix the login test"
+    let unknown = "Kodosi does not know whether the message arrived. Look at the chat before you send it again."
 
     #expect(runtime.chat.submit())
-    let refused = try await runtime.next("chat.send")
-    #expect(refused["text"] as? String == "Fix the login test")
+    let lost = try await runtime.next("chat.send")
+    #expect(lost["text"] as? String == "Fix the login test")
     #expect(runtime.chat.draft == "Fix the login test")
-    try await runtime.answer(refused, failure: "The message did not go out. Send it again.")
+    try await runtime.answer(lost, failure: unknown)
     #expect(runtime.chat.draft == "Fix the login test")
-    #expect(runtime.chat.refusal == .unsent("The message did not go out. Send it again."))
+    #expect(runtime.chat.refusal == .unsent(unknown))
 
     #expect(runtime.chat.submit())
-    try await runtime.answer(runtime.next("chat.send"))
+    let again = try await runtime.next("chat.send")
+    #expect(again["messageId"] as? String == lost["messageId"] as? String)
+    try await runtime.answer(again, failure: unknown)
+
+    runtime.chat.draft = "Fix the login test now"
+    #expect(runtime.chat.submit())
+    let edited = try await runtime.next("chat.send")
+    #expect(edited["messageId"] as? String != lost["messageId"] as? String)
+    try await runtime.answer(edited)
     #expect(runtime.chat.draft.isEmpty)
     #expect(runtime.chat.refusal == nil)
+
+    runtime.chat.draft = "Fix the login test now"
+    #expect(runtime.chat.submit())
+    let next = try await runtime.next("chat.send")
+    #expect(next["messageId"] as? String != edited["messageId"] as? String)
 }
 
 @MainActor
