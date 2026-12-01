@@ -4,7 +4,7 @@ use crate::instance::payload;
 use crate::{KODOSI_FFI_DESER_FAILED, KODOSI_FFI_PANIC};
 
 /// Decides what a click on a link does, by the rule of every app. `computer` names the other
-/// computer of the terminal that shows the link, and is empty for a terminal of this device.
+/// computer of the session that shows the link, and is empty for a session of this device.
 /// Writes the decision as JSON to `out` and returns its length in bytes, which is larger than
 /// `capacity` when `out` is too small, or a negative error code.
 #[unsafe(no_mangle)]

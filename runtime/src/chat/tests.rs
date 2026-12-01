@@ -270,7 +270,7 @@ fn places(folder: Option<&str>, home: &str) -> Places {
 }
 
 #[test]
-fn a_file_shows_its_name_in_the_terminals_folder_and_its_place_elsewhere() {
+fn a_file_shows_its_name_in_the_agents_folder_and_its_place_elsewhere() {
     let places = places(Some("/home/sam/shop"), "/home/sam");
 
     for (path, shown) in [
@@ -868,7 +868,7 @@ async fn report(chat: &ChatHandle, link: &str, batch: u64, events: Vec<Value>) -
         link: link.to_owned(),
         batch,
         events,
-        session: None,
+        process_session: None,
         reply,
     };
     chat.jobs()
@@ -889,7 +889,7 @@ async fn frame(ends: &mut crate::canvas::PipeEnds) -> ChatFrame {
 }
 
 #[tokio::test]
-async fn the_chat_tells_the_terminal_how_many_helpers_work() {
+async fn the_chat_tells_the_session_how_many_helpers_work() {
     let chat = ChatHandle::spawn(String::new(), None, None);
     let record = record!("helper");
     let ended = record
@@ -1220,7 +1220,7 @@ async fn the_next_host_ends_a_server_of_codex_that_the_host_before_left() {
     assert!(other.exists(), "the other addresses of the folder stay");
 }
 
-async fn greet<S>(mut stream: S, terminal: uuid::Uuid) -> String
+async fn greet<S>(mut stream: S, session: uuid::Uuid) -> String
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -1228,7 +1228,7 @@ where
 
     let body = json!({
         "v": claude::VERSION,
-        "terminal": terminal.to_string(),
+        "terminal": session.to_string(),
         "link": "greeting",
         "batch": 1,
         "events": [{
@@ -1259,7 +1259,7 @@ where
         .to_owned()
 }
 
-async fn linked(chat: &TerminalChat) {
+async fn linked(chat: &SessionChat) {
     tokio::time::timeout(
         std::time::Duration::from_secs(5),
         chat.handle.linked().wait_for(Option::is_some),
@@ -1269,7 +1269,7 @@ async fn linked(chat: &TerminalChat) {
     .expect("the chat is there");
 }
 
-fn address<'a>(chat: &'a TerminalChat, variable: &str) -> Option<&'a str> {
+fn address<'a>(chat: &'a SessionChat, variable: &str) -> Option<&'a str> {
     chat.variables
         .iter()
         .find(|(name, _)| *name == variable)
@@ -1277,29 +1277,29 @@ fn address<'a>(chat: &'a TerminalChat, variable: &str) -> Option<&'a str> {
 }
 
 #[tokio::test]
-async fn an_agent_reaches_the_chat_of_its_terminal_at_the_addresses_that_the_terminal_names() {
+async fn an_agent_reaches_the_chat_of_its_session_at_the_addresses_that_the_session_names() {
     let root = tempfile::tempdir().expect("a data root");
     let links = Links::serve(root.path()).await;
 
-    let terminal = uuid::Uuid::now_v7();
-    let chat = links.room(terminal);
-    let file = address(&chat, LINK_VARIABLE).expect("the terminal names its socket file");
+    let session = uuid::Uuid::now_v7();
+    let chat = links.room(session);
+    let file = address(&chat, LINK_VARIABLE).expect("the session names its socket file");
     let stream = kodosi_os::ipc::connect_file(std::path::Path::new(file))
         .await
         .expect("the host serves the socket file");
-    assert_eq!(greet(stream, terminal).await, "HTTP/1.1 204 No Content");
+    assert_eq!(greet(stream, session).await, "HTTP/1.1 204 No Content");
     linked(&chat).await;
 
-    let terminal = uuid::Uuid::now_v7();
-    let chat = links.room(terminal);
+    let session = uuid::Uuid::now_v7();
+    let chat = links.room(session);
     let pipe = address(&chat, PIPE_VARIABLE);
     assert_eq!(pipe.is_some(), cfg!(windows));
     #[cfg(windows)]
     {
         let stream = tokio::net::windows::named_pipe::ClientOptions::new()
-            .open(pipe.expect("the terminal names its pipe"))
+            .open(pipe.expect("the session names its pipe"))
             .expect("the host serves the pipe");
-        assert_eq!(greet(stream, terminal).await, "HTTP/1.1 204 No Content");
+        assert_eq!(greet(stream, session).await, "HTTP/1.1 204 No Content");
         linked(&chat).await;
     }
 }
@@ -1530,7 +1530,7 @@ fn a_stop_takes_back_pictures_without_words_that_copilot_has_not_read_and_they_s
         "type": "user.message",
         "data": {"content": "", "attachments": [{"type": "file", "path": file}]},
     }));
-    assert!(play.view.queued.is_empty());
+    assert_eq!(play.view.queued, [] as [ChatQueued; 0]);
     let by = play
         .view
         .items

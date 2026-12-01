@@ -1,4 +1,4 @@
-//! Structured chat view of a terminal's coding agent.
+//! Structured chat view of a session's coding agent.
 //!
 //! Agents report events through their own link interfaces; the chat never scrapes terminal output.
 
@@ -41,20 +41,20 @@ pub(crate) use claude::MODULE as CLAUDE_MODULE;
 #[cfg(feature = "host")]
 pub(crate) use copilot::EXTENSION as COPILOT_EXTENSION;
 #[cfg(feature = "host")]
-pub(crate) use link::{Links, TerminalChat};
+pub(crate) use link::{Links, SessionChat};
 #[cfg(feature = "host")]
 pub(crate) use mention::Peer;
 #[cfg(feature = "host")]
 pub(crate) use room::ChatHandle;
 pub(crate) use transcript::transcript;
 
-/// Env var with the Unix socket path where terminal agents report chat events.
+/// Env var with the Unix socket path where the agents of sessions report chat events.
 #[cfg(feature = "host")]
 pub(crate) const LINK_VARIABLE: &str = "KODOSI_AGENT_LINK";
 /// Env var with the Windows named pipe path used by Node-based agent links.
 #[cfg(feature = "host")]
 pub(crate) const PIPE_VARIABLE: &str = "KODOSI_AGENT_PIPE";
-/// Env var with the per-terminal Codex app-server address.
+/// Env var with the per-session Codex app-server address.
 #[cfg(feature = "host")]
 pub(crate) const CODEX_VARIABLE: &str = "KODOSI_CODEX_SERVER";
 
@@ -162,7 +162,7 @@ pub enum ChatChange {
     Settings {
         settings: Vec<ChatSetting>,
     },
-    /// The agents that this terminal's agent can reach, whole.
+    /// The agents that this session's agent can reach, whole.
     Peers {
         peers: Vec<ChatPeer>,
     },
@@ -182,7 +182,7 @@ pub enum ChatChange {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum ChatState {
-    /// No agent is currently linked to this terminal.
+    /// No agent is currently linked to this session.
     #[default]
     Away,
     Idle,
@@ -217,7 +217,7 @@ pub enum ChatBody {
         /// Sender when submitted from chat; `None` if typed directly in the terminal.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<ChatPerson>,
-        /// The agents of other terminals that the words name with `@`.
+        /// The agents of other sessions that the words name with `@`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mentions: Vec<ChatMention>,
         /// The agent whose work the person handed to this one with this message.
@@ -278,8 +278,8 @@ pub struct ChatTool {
     pub name: String,
     pub kind: ToolKind,
     pub state: ToolState,
-    /// Short subject (command, file, search pattern, or URL). Files under the terminal's
-    /// working directory use their basename; files outside use a `~`-relative or full path.
+    /// Short subject (command, file, search pattern, or URL). Files under the agent's folder use
+    /// their basename; files outside use a `~`-relative or full path.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub target: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -503,7 +503,7 @@ pub struct ChatQueued {
     /// The whole message that the agent gets: the words and the lines that Kodosi adds.
     #[serde(skip)]
     pub said: String,
-    /// The files of `pictures` on the terminal's computer, for the agent.
+    /// The files of `pictures` on the session's computer, for the agent.
     #[serde(skip)]
     pub files: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -531,7 +531,7 @@ pub enum ChatGiven {
     Turn,
 }
 
-/// A picture that came with a person's message, saved on the terminal's computer.
+/// A picture that came with a person's message, saved on the session's computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatPicture {
@@ -613,7 +613,7 @@ pub enum TaskState {
     Done,
 }
 
-/// The agent of another terminal that this terminal's agent can reach, which a person names with
+/// The agent of another session that this session's agent can reach, which a person names with
 /// `@` or hands the work of to this agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -627,11 +627,11 @@ pub struct ChatPeer {
     pub place: String,
 }
 
-/// An agent of another terminal, as a message named it to this terminal's agent.
+/// An agent of another session, as a message named it to this session's agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatMention {
-    /// The name of its terminal.
+    /// The name of its session.
     pub name: String,
     /// The agent's kind, such as `claude`, when Kodosi knows it.
     #[serde(default, skip_serializing_if = "String::is_empty")]

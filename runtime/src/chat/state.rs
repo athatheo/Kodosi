@@ -21,7 +21,7 @@ pub(super) struct Chat {
     peers: Vec<ChatPeer>,
     changes: Vec<ChatChange>,
     made: u64,
-    /// Used to shorten paths outside the terminal's working directory with `~`.
+    /// Used to shorten paths outside the agent's folder with `~`.
     home: Option<String>,
 }
 
@@ -244,7 +244,7 @@ impl Chat {
         &self.queued
     }
 
-    /// Queues a message with the pictures of `files`, which the terminal's computer keeps.
+    /// Queues a message with the pictures of `files`, which the session's computer keeps.
     pub(super) fn queue(
         &mut self,
         message: impl Into<Message>,

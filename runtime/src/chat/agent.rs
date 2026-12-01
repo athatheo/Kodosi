@@ -84,7 +84,7 @@ pub(super) trait Agent: Send {
     }
 
     /// Returns the active conversation ID when only the adapter knows it, such as Codex threads
-    /// (kept in an app-server outside the terminal's process tree) or ACP sessions.
+    /// (kept in an app-server outside the terminal's process tree) or ACP conversations.
     fn conversation(&self) -> Option<&str> {
         None
     }

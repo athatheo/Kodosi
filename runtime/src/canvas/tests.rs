@@ -5,7 +5,7 @@ use base64::Engine as _;
 use super::{
     BrowserAct, BrowserState, Canvas, CanvasAnswer, CanvasHandle, CanvasKind, CanvasOpen,
     CanvasRequest, MOST_ITEMS, PART_BYTES,
-    browser::{self, Browser, Places, Terminal},
+    browser::{self, Browser, Places, Session},
     engine::BrowserHost,
     files::{Files, Showing, Stamp, examine_all},
 };
@@ -132,7 +132,7 @@ fn a_file_name_has_no_folders() {
 }
 
 #[tokio::test]
-async fn the_browser_of_a_terminal_that_becomes_shared_says_it_keeps_its_own_sign_ins() {
+async fn the_browser_of_a_session_that_becomes_shared_says_it_keeps_its_own_sign_ins() {
     let folder = tempfile::tempdir().unwrap();
     let canvas = CanvasHandle::spawn(
         uuid::Uuid::now_v7(),
@@ -357,7 +357,7 @@ async fn a_browser_ends_at_once_while_kodosi_browser_comes() {
         return;
     };
     let browser = Browser::start(
-        Terminal {
+        Session {
             id: uuid::Uuid::now_v7(),
             folder: tokio::sync::watch::channel(folder.path().to_owned()).1,
             shared: tokio::sync::watch::channel(false).1,

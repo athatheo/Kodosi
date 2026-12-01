@@ -757,7 +757,7 @@ impl Runtime {
     #[cfg(feature = "host")]
     fn use_canvas(&mut self, command: &Command) -> Result<()> {
         let id = parse_id(command.session_id().unwrap_or_default())?;
-        let (canvas, terminal, agent) = self
+        let (canvas, session, agent) = self
             .local
             .get(&id)
             .map(|local| {
@@ -795,7 +795,7 @@ impl Runtime {
                             browser_as_it_is: *browser,
                             screen: screen.clone(),
                             folder: PathBuf::from(folder),
-                            terminal,
+                            session,
                             agent,
                         })
                         .await
@@ -804,13 +804,13 @@ impl Runtime {
                     folder, arguments, ..
                 } => {
                     canvas
-                        .browse(PathBuf::from(folder), arguments.clone(), terminal, agent)
+                        .browse(PathBuf::from(folder), arguments.clone(), session, agent)
                         .await
                 }
                 Command::CanvasDocument {
                     folder, arguments, ..
                 } => Ok(canvas
-                    .document_command(agent, terminal, PathBuf::from(folder), arguments.clone())
+                    .document_command(agent, session, PathBuf::from(folder), arguments.clone())
                     .await),
                 _ => Err(crate::text::Text::plain("expected a canvas command")),
             };
@@ -2545,7 +2545,7 @@ async fn create_session(
     id: Uuid,
     config: Config,
     services: crate::canvas::CanvasServices,
-    chat: crate::chat::TerminalChat,
+    chat: crate::chat::SessionChat,
     look: tokio::sync::watch::Receiver<crate::terminal::TerminalLook>,
     launcher: &Arc<Launcher>,
     command: &Command,

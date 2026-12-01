@@ -149,7 +149,7 @@ pub struct CanvasBrowser {
     pub last: Option<BrowserAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<crate::text::Text>,
-    /// True when the terminal is shared and uses an isolated browser profile without the owner's
+    /// True when the session is shared and uses an isolated browser profile without the owner's
     /// saved sign-ins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own_sign_ins: bool,
@@ -235,7 +235,7 @@ pub enum CanvasRequest {
         offset: u64,
         data: String,
         last: bool,
-        /// When true, saves any file type into the terminal folder (e.g., for browser file
+        /// When true, saves any file type into the session's folder (e.g., for browser file
         /// inputs) without adding it to the canvas.
         page: bool,
     },

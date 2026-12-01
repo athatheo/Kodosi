@@ -611,7 +611,7 @@ async fn a_terminal_answer_types_its_keys_and_own_words_go_to_dosi() {
     let typed = out
         .typing
         .iter()
-        .map(|typing| (typing.terminal.as_str(), typing.text.as_str()))
+        .map(|typing| (typing.session.as_str(), typing.text.as_str()))
         .collect::<Vec<_>>();
     assert_eq!(typed, [("notes", "y\r")]);
     assert_eq!(rig.snapshot()["state"], "idle");
@@ -930,7 +930,7 @@ async fn an_answer_from_another_device_changes_only_the_answer() {
     let typing = typed
         .typing
         .iter()
-        .map(|typing| (typing.terminal.as_str(), typing.text.as_str()))
+        .map(|typing| (typing.session.as_str(), typing.text.as_str()))
         .collect::<Vec<_>>();
     assert_eq!(typing, [("api", "1\r")]);
 }

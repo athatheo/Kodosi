@@ -30,13 +30,13 @@ const MOST_KEPT: usize = 9 * 1024 * 1024;
 type Rooms = Arc<Mutex<HashMap<Uuid, mpsc::WeakSender<Job>>>>;
 type Variables = Vec<(&'static str, String)>;
 
-pub(crate) struct TerminalChat {
+pub(crate) struct SessionChat {
     pub(crate) handle: ChatHandle,
     /// Environment variables passed to the terminal so agents know where to report.
     pub(crate) variables: Variables,
 }
 
-impl TerminalChat {
+impl SessionChat {
     #[cfg(test)]
     pub(crate) fn alone() -> Self {
         Self {
@@ -50,7 +50,7 @@ impl TerminalChat {
 pub(crate) struct Links {
     rooms: Rooms,
     peers: Arc<watch::Sender<Peers>>,
-    /// The folder of the pictures that the terminals of this computer keep.
+    /// The folder of the pictures that the sessions of this computer keep.
     pictures: Option<Arc<Path>>,
     addresses: Arc<[(&'static str, String)]>,
     codex: Option<CodexAddresses>,
@@ -70,7 +70,7 @@ impl Links {
         let (addresses, codex) = match listen(root, Arc::clone(&rooms), stop.clone()).await {
             Ok((addresses, namespace)) => (addresses, CodexAddresses::new(namespace, &stop)),
             Err(error) => {
-                tracing::warn!(%error, "agents cannot report to the chats of their terminals");
+                tracing::warn!(%error, "agents cannot report to the chats of their sessions");
                 (Vec::new(), None)
             }
         };
@@ -97,32 +97,32 @@ impl Links {
         }
     }
 
-    pub(crate) fn room(&self, terminal: Uuid) -> TerminalChat {
+    pub(crate) fn room(&self, session: Uuid) -> SessionChat {
         let handle = ChatHandle::spawn(
-            terminal.to_string(),
+            session.to_string(),
             Some(self.peers.subscribe()),
             self.pictures
                 .as_ref()
-                .map(|pictures| pictures.join(terminal.to_string())),
+                .map(|pictures| pictures.join(session.to_string())),
         );
         {
             let mut rooms = self.rooms.lock().unwrap_or_else(PoisonError::into_inner);
             rooms.retain(|_, room| room.upgrade().is_some());
-            rooms.insert(terminal, handle.jobs());
+            rooms.insert(session, handle.jobs());
         }
         let codex = self
             .codex
             .as_ref()
-            .and_then(|codex| codex.serve(terminal, &handle))
+            .and_then(|codex| codex.serve(session, &handle))
             .map(|address| (super::CODEX_VARIABLE, address));
-        TerminalChat {
+        SessionChat {
             variables: self.addresses.iter().cloned().chain(codex).collect(),
             handle,
         }
     }
 
-    /// Gives the chat of each terminal the agents that its agent can reach: those of the other
-    /// terminals that this computer lists.
+    /// Gives the chat of each session the agents that its agent can reach: those of the other
+    /// sessions that this computer lists.
     pub(crate) fn reach(&self, peers: Vec<Peer>) {
         self.peers.send_if_modified(|known| {
             let changed = **known != peers;
@@ -133,7 +133,7 @@ impl Links {
         });
     }
 
-    /// Returns the common address prefix shared by all per-terminal Codex servers.
+    /// Returns the common address prefix shared by all per-session Codex servers.
     pub(crate) fn codex_servers(&self) -> Option<String> {
         let folder = kodosi_os::ipc::private_dir(&self.codex.as_ref()?.namespace).ok()?;
         super::codex_link::address(&folder.join(super::codex_link::NAME))
@@ -142,7 +142,7 @@ impl Links {
 
 impl CodexAddresses {
     /// Probes once with a dummy UUID to verify socket paths fit within OS path-length limits,
-    /// since every terminal produces endpoints of the same length.
+    /// since every session produces endpoints of the same length.
     fn new(namespace: Arc<str>, stop: &CancellationToken) -> Option<Self> {
         Self::endpoints(&namespace, Uuid::max())?;
         Some(Self {
@@ -151,8 +151,8 @@ impl CodexAddresses {
         })
     }
 
-    fn serve(&self, terminal: Uuid, chat: &ChatHandle) -> Option<String> {
-        let (endpoint, server) = Self::endpoints(&self.namespace, terminal)?;
+    fn serve(&self, session: Uuid, chat: &ChatHandle) -> Option<String> {
+        let (endpoint, server) = Self::endpoints(&self.namespace, session)?;
         let address = super::codex_link::address(endpoint.address())?;
         tokio::spawn(super::codex_link::serve(
             endpoint,
@@ -164,14 +164,14 @@ impl CodexAddresses {
         Some(address)
     }
 
-    /// Returns the proxy and server socket endpoints for a terminal's Codex session.
+    /// Returns the proxy and server socket endpoints for a session's Codex server.
     /// Uses the trailing 16 hex chars of the UUID v7 (the random suffix) to stay within
     /// Unix socket path length limits.
     fn endpoints(
         namespace: &str,
-        terminal: Uuid,
+        session: Uuid,
     ) -> Option<(kodosi_os::ipc::Endpoint, kodosi_os::ipc::Endpoint)> {
-        let name = terminal.simple().to_string();
+        let name = session.simple().to_string();
         let name = &name[name.len() - 16..];
         let start = super::codex_link::NAME;
         Some((
@@ -300,10 +300,10 @@ async fn respond(
             .map(str::to_owned)
     };
     let room = name("terminal")
-        .and_then(|terminal| Uuid::parse_str(&terminal).ok())
-        .and_then(|terminal| {
+        .and_then(|session| Uuid::parse_str(&session).ok())
+        .and_then(|session| {
             let rooms = rooms.lock().unwrap_or_else(PoisonError::into_inner);
-            rooms.get(&terminal).and_then(mpsc::WeakSender::upgrade)
+            rooms.get(&session).and_then(mpsc::WeakSender::upgrade)
         });
     let (Some(room), Some(link)) = (room, name("link")) else {
         return Some((404, None));
@@ -323,7 +323,7 @@ async fn respond(
                     .and_then(Value::as_u64)
                     .unwrap_or_default(),
                 events,
-                session: peer.and_then(session_of),
+                process_session: peer.and_then(process_session_of),
                 reply,
             };
             if room.send(job).await.is_ok() && heard.await == Ok(true) {
@@ -370,12 +370,12 @@ async fn respond(
 }
 
 #[cfg(unix)]
-fn session_of(pid: u32) -> Option<u32> {
+fn process_session_of(pid: u32) -> Option<u32> {
     kodosi_pty::process_session(pid)
 }
 
 #[cfg(not(unix))]
-const fn session_of(_pid: u32) -> Option<u32> {
+const fn process_session_of(_pid: u32) -> Option<u32> {
     None
 }
 

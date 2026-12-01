@@ -1,4 +1,4 @@
-//! How a chat tells its agent about the agents of other terminals that a person names with `@` or
+//! How a chat tells its agent about the agents of other sessions that a person names with `@` or
 //! hands the work of to it, and about the pictures of an agent that takes them only as files, and
 //! how the chat shows such a message again: the person's words apart from the lines that Kodosi
 //! added for the agent.
@@ -15,14 +15,14 @@ const READ_IT: &str = " in a Kodosi session. Read its conversation: kodosi sessi
 const READ_END: &str = "\" --conversation";
 const PICTURE: &str = "[Kodosi] The person sent a picture. Read this file to see it: ";
 
-/// The agents that the agents of a computer's terminals can reach.
+/// The agents that the agents of a computer's sessions can reach.
 pub(crate) type Peers = Arc<Vec<Peer>>;
 
-/// An agent of another terminal that this terminal's agent can reach.
+/// An agent of another session that this session's agent can reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Peer {
     pub(crate) shown: ChatPeer,
-    /// The terminal's name as the lines for the agent spell it.
+    /// The session's name as the lines for the agent spell it.
     pub(crate) name: String,
     pub(crate) agent: Agent,
 }
@@ -152,7 +152,7 @@ pub(super) fn with_pictures(said: &str, files: &[String]) -> String {
     }
 }
 
-/// The picture of a file on the terminal's computer, by the name of the file.
+/// The picture of a file on the session's computer, by the name of the file.
 pub(super) fn picture(file: &str) -> ChatPicture {
     ChatPicture {
         name: file
@@ -165,12 +165,12 @@ pub(super) fn picture(file: &str) -> ChatPicture {
 
 /// The peers that `words` name, each once, in the order of their first `@`.
 fn named<'peers>(words: &str, peers: &'peers [Peer]) -> Vec<&'peers Peer> {
-    let terminals = peers
+    let sessions = peers
         .iter()
         .map(|peer| (peer, peer.shown.name.as_str()))
         .collect::<Vec<_>>();
     let mut found = Vec::<&Peer>::new();
-    for peer in crate::names::named(words, &terminals) {
+    for peer in crate::names::named(words, &sessions) {
         if !found.iter().any(|known| std::ptr::eq(*known, peer)) {
             found.push(peer);
         }
