@@ -99,6 +99,8 @@
     <string name="my_machines">Mes machines</string>
     <string name="next_to_sessions">À côté de Sessions</string>
     <string name="bar_no_place">Aucun</string>
+    <string name="bar_key">Bouton %1$d</string>
+    <string name="bar_last_key">Dernier bouton</string>
     <string name="show_places">Afficher les sections</string>
     <string name="new_session">Nouvelle session</string>
     <string name="new_project">Nouveau projet</string>

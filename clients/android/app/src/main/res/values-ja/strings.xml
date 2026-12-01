@@ -99,6 +99,8 @@
     <string name="my_machines">マイマシン</string>
     <string name="next_to_sessions">セッションの隣</string>
     <string name="bar_no_place">なし</string>
+    <string name="bar_key">%1$d 番目のボタン</string>
+    <string name="bar_last_key">最後のボタン</string>
     <string name="show_places">セクションを表示</string>
     <string name="new_session">新しいセッション</string>
     <string name="new_project">新しいプロジェクト</string>

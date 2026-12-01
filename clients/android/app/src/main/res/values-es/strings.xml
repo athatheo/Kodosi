@@ -99,6 +99,8 @@
     <string name="my_machines">Mis equipos</string>
     <string name="next_to_sessions">Junto a Sesiones</string>
     <string name="bar_no_place">Ninguno</string>
+    <string name="bar_key">Botón %1$d</string>
+    <string name="bar_last_key">Último botón</string>
     <string name="show_places">Mostrar secciones</string>
     <string name="new_session">Nueva sesión</string>
     <string name="new_project">Nuevo proyecto</string>

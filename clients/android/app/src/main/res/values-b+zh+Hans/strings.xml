@@ -99,6 +99,8 @@
     <string name="my_machines">我的电脑</string>
     <string name="next_to_sessions">会话旁边</string>
     <string name="bar_no_place">无</string>
+    <string name="bar_key">第 %1$d 个按钮</string>
+    <string name="bar_last_key">最后一个按钮</string>
     <string name="show_places">显示栏目</string>
     <string name="new_session">新建会话</string>
     <string name="new_project">新建项目</string>

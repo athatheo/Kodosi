@@ -99,6 +99,8 @@
     <string name="my_machines">Οι υπολογιστές μου</string>
     <string name="next_to_sessions">Δίπλα στις Συνεδρίες</string>
     <string name="bar_no_place">Κανένα</string>
+    <string name="bar_key">Πλήκτρο %1$d</string>
+    <string name="bar_last_key">Τελευταίο πλήκτρο</string>
     <string name="show_places">Εμφάνιση ενοτήτων</string>
     <string name="new_session">Νέα συνεδρία</string>
     <string name="new_project">Νέο έργο</string>

@@ -99,6 +99,8 @@
     <string name="my_machines">I miei computer</string>
     <string name="next_to_sessions">Accanto a Sessioni</string>
     <string name="bar_no_place">Nessuno</string>
+    <string name="bar_key">Tasto %1$d</string>
+    <string name="bar_last_key">Ultimo tasto</string>
     <string name="show_places">Mostra le sezioni</string>
     <string name="new_session">Nuova sessione</string>
     <string name="new_project">Nuovo progetto</string>
