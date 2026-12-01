@@ -12,7 +12,7 @@ use stream::{Codec, Encoded, Format, FrameKind, Pace, Region, viewer::Input};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 
 /// The helper ships inside the same app as the host, so both sides must match.
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 /// The largest message either side takes.
 const MOST_MESSAGE: usize = 16 * 1024 * 1024;
 /// The most clipboard text that goes between a viewer and the computer.
@@ -117,7 +117,7 @@ pub struct Notice {
     rename_all_fields = "camelCase"
 )]
 pub enum FromHelper {
-    /// The helper's first message.
+    /// The helper's first message, unless it cannot serve and says why with `Failed`.
     Hello {
         token: String,
         version: u32,
@@ -154,6 +154,9 @@ pub enum FromHelper {
     Failed {
         problem: String,
     },
+    /// Nothing on the computer can say who watches: its desktop shows no tray and no
+    /// notifications.
+    Unnoticed,
     /// Whether the person at the computer allowed the account of `ToHelper::Owner` before.
     Owner {
         allowed: bool,

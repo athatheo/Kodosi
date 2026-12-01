@@ -20,10 +20,7 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
-use fast_image_resize::{
-    FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
-    images::{Image, ImageRef},
-};
+use fast_image_resize::Resizer;
 use rustix::{
     event::{PollFd, PollFlags, Timespec},
     fs::MemfdFlags,
@@ -50,21 +47,20 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
-use super::{Monitor, problem, session::Event};
-use crate::linux::{
-    capture::{png, unpremultiplied},
-    frames::Frames,
-    hand::Hand,
+use super::{Monitor, Server, problem, session::Event};
+use crate::{
+    common::png,
+    linux::{
+        capture::unpremultiplied,
+        frames::{self, Frames, LARGEST_POINTER},
+        hand::Hand,
+    },
 };
 
 /// The shortest time between two encoded pictures: viewers show 60 a second.
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 /// How often the capture looks where the pointer is, which X11 tells only when asked.
 const POINTER_EVERY: Duration = Duration::from_millis(16);
-/// A region this close to the whole display shows all of it.
-const WHOLE: f64 = 0.5;
-/// The largest pointer picture that the helper takes, in pixels.
-const LARGEST_POINTER: u16 = 256;
 
 /// What the host asks the capture to show.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -103,6 +99,7 @@ pub(super) struct Capture {
 
 impl Capture {
     pub(super) async fn start(
+        server: Server,
         display: u32,
         wanted: Wanted,
         frames: Arc<Frames>,
@@ -120,7 +117,9 @@ impl Capture {
         let thread = std::thread::Builder::new()
             .name("kodosi-screen-capture".to_owned())
             .spawn(move || {
-                match Screen::open().and_then(|screen| Taking::new(screen, wanted, taking)) {
+                match Screen::open(server, &events)
+                    .and_then(|screen| Taking::new(screen, wanted, taking))
+                {
                     Ok(taking) => {
                         drop(ready.send(Ok(())));
                         taking.run(&frames, &events, Pointing::new(say, hand));
@@ -169,22 +168,26 @@ impl Drop for Capture {
     }
 }
 
-/// The capture's connection to the X server, with what it needs there.
-struct Screen {
-    x: RustConnection,
+/// Whether the capture takes the screen of `server`, and why not.
+pub(super) fn check(server: Server) -> Result<(), String> {
+    let (x, screen) = server
+        .connect()
+        .map_err(|unreached| unreached.to_string())?;
+    Capturable::of(&x, screen).map(drop)
+}
+
+/// The X server's screen as the capture takes it.
+struct Capturable {
     root: Window,
     depth: u8,
-    /// What changed on the screen since the capture last took it.
-    damage: damage::Damage,
-    /// Where the damage goes when the capture takes it.
-    region: xfixes::Region,
     /// The X server draws into a pixmap in shared memory, so it copies only what changed.
     shared_pixmaps: bool,
 }
 
-impl Screen {
-    fn open() -> Result<Self, String> {
-        let (x, screen) = RustConnection::connect(None).map_err(problem)?;
+impl Capturable {
+    /// The screen, unless the server keeps its pixels in another way than four bytes each, blue
+    /// first, or lacks what the capture uses: MIT-SHM 1.2, DAMAGE and XFIXES.
+    fn of(x: &RustConnection, screen: usize) -> Result<Self, String> {
         let setup = x.setup();
         let shown = setup
             .roots
@@ -226,6 +229,37 @@ impl Screen {
             .map_err(problem)?
             .reply()
             .map_err(problem)?;
+        Ok(Self {
+            root,
+            depth,
+            shared_pixmaps: memory.shared_pixmaps
+                && memory.pixmap_format == u8::from(ImageFormat::Z_PIXMAP),
+        })
+    }
+}
+
+/// The capture's connection to the X server, with what it needs there.
+struct Screen {
+    x: RustConnection,
+    root: Window,
+    depth: u8,
+    /// What changed on the screen since the capture last took it.
+    damage: damage::Damage,
+    /// Where the damage goes when the capture takes it.
+    region: xfixes::Region,
+    shared_pixmaps: bool,
+}
+
+impl Screen {
+    fn open(server: Server, events: &mpsc::UnboundedSender<Event>) -> Result<Self, String> {
+        let (x, screen) = server
+            .connect()
+            .map_err(|unreached| unreached.report(events))?;
+        let Capturable {
+            root,
+            depth,
+            shared_pixmaps,
+        } = Capturable::of(&x, screen)?;
         let damage = x.generate_id().map_err(problem)?;
         x.damage_create(damage, root, damage::ReportLevel::NON_EMPTY)
             .map_err(problem)?;
@@ -249,8 +283,7 @@ impl Screen {
             depth,
             damage,
             region,
-            shared_pixmaps: memory.shared_pixmaps
-                && memory.pixmap_format == u8::from(ImageFormat::Z_PIXMAP),
+            shared_pixmaps,
         })
     }
 
@@ -269,19 +302,56 @@ impl Screen {
     }
 }
 
+/// A shared mapping of a memory file, which goes once dropped.
+struct Mapping {
+    map: NonNull<c_void>,
+    length: usize,
+}
+
+impl Mapping {
+    fn new(memory: &OwnedFd, length: usize) -> Result<Self, String> {
+        // SAFETY: a new shared mapping of a file that holds `length` bytes.
+        let map = unsafe {
+            rustix::mm::mmap(
+                std::ptr::null_mut(),
+                length,
+                ProtFlags::READ,
+                MapFlags::SHARED,
+                memory,
+                0,
+            )
+        }
+        .map_err(|error| error.to_string())?;
+        Ok(Self {
+            map: NonNull::new(map).ok_or("the memory did not map")?,
+            length,
+        })
+    }
+
+    fn bytes(&self) -> &[u8] {
+        // SAFETY: the mapping holds `length` bytes while `self` lives. The X server writes them
+        // while the capture waits in `take`, and another client of the server could draw into
+        // the shared pixmap at any time, which only changes which colors the capture reads.
+        unsafe { std::slice::from_raw_parts(self.map.as_ptr().cast::<u8>(), self.length) }
+    }
+}
+
+impl Drop for Mapping {
+    fn drop(&mut self) {
+        // SAFETY: the mapping of `length` bytes that `new` made, which nothing reads any more.
+        let _ = unsafe { rustix::mm::munmap(self.map.as_ptr(), self.length) };
+    }
+}
+
 /// Shared memory that holds the shown display's pixels in rows of four bytes each, blue first.
 struct Copied {
     monitor: Monitor,
     segment: shm::Seg,
     /// The pixmap over the memory and how it is drawn into, where the X server shares pixmaps.
     pixmap: Option<(xproto::Pixmap, xproto::Gcontext)>,
-    map: NonNull<c_void>,
-    length: usize,
+    mapping: Mapping,
     _memory: OwnedFd,
 }
-
-// SAFETY: the mapping belongs to the capture's thread alone, which only reads it.
-unsafe impl Send for Copied {}
 
 impl Copied {
     fn new(screen: &Screen, monitor: Monitor) -> Result<Self, String> {
@@ -293,19 +363,7 @@ impl Copied {
             u64::try_from(length).map_err(|error| error.to_string())?,
         )
         .map_err(|error| error.to_string())?;
-        // SAFETY: a new shared mapping of a file that holds `length` bytes.
-        let map = unsafe {
-            rustix::mm::mmap(
-                std::ptr::null_mut(),
-                length,
-                ProtFlags::READ,
-                MapFlags::SHARED,
-                &memory,
-                0,
-            )
-        }
-        .map_err(|error| error.to_string())?;
-        let map = NonNull::new(map).ok_or("the memory did not map")?;
+        let mapping = Mapping::new(&memory, length)?;
         let x = &screen.x;
         let segment = x.generate_id().map_err(problem)?;
         let given = memory.try_clone().map_err(|error| error.to_string())?;
@@ -339,8 +397,7 @@ impl Copied {
             monitor,
             segment,
             pixmap,
-            map: map.cast(),
-            length,
+            mapping,
             _memory: memory,
         };
         copied.take(
@@ -418,25 +475,12 @@ impl Copied {
         Ok(())
     }
 
-    fn pixels(&self) -> &[u8] {
-        // SAFETY: the mapping holds `length` bytes for as long as `self` lives. The X server
-        // writes into it only while the capture's thread waits in `take`, never while it reads.
-        unsafe { std::slice::from_raw_parts(self.map.as_ptr().cast::<u8>(), self.length) }
-    }
-
     fn free(&self, x: &RustConnection) {
         if let Some((pixmap, drawing)) = self.pixmap {
             drop(x.free_gc(drawing));
             drop(x.free_pixmap(pixmap));
         }
         drop(x.shm_detach(self.segment));
-    }
-}
-
-impl Drop for Copied {
-    fn drop(&mut self) {
-        // SAFETY: the mapping of `length` bytes that `new` made, which nothing reads any more.
-        let _ = unsafe { rustix::mm::munmap(self.map.as_ptr(), self.length) };
     }
 }
 
@@ -510,14 +554,20 @@ impl Taking {
             {
                 break Some(problem);
             }
-            loop {
+            let refused = loop {
                 match self.screen.x.poll_for_event() {
                     Ok(Some(Happened::DamageNotify(_))) => self.damaged = true,
                     Ok(Some(Happened::XfixesCursorNotify(_))) => pointing.learn(&self.screen.x),
+                    // What the capture asked without waiting for an answer, as copying into the
+                    // shared pixmap, fails only here.
+                    Ok(Some(Happened::Error(error))) => break Some(format!("{error:?}")),
                     Ok(Some(_)) => {}
-                    Ok(None) => break,
+                    Ok(None) => break None,
                     Err(error) => return drop(events.send(Event::Failed(problem(error)))),
                 }
+            };
+            if let Some(error) = refused {
+                break Some(problem(error));
             }
             pointing.look(&self.screen.x, self.screen.root, self.wanted.monitor);
             let due = self.due();
@@ -581,9 +631,9 @@ impl Taking {
         self.damaged = false;
         let changed = self.screen.damaged()?;
         self.copied.take(&self.screen, &changed)?;
-        let shown = shown(&self.wanted);
-        let area = |part: &Crop| part.width * part.height;
         let monitor = self.wanted.monitor;
+        let (shown, _) = frames::crop(self.wanted.region, monitor.size(), monitor.size());
+        let area = |part: &Crop| part.width * part.height;
         let share: f64 = changed
             .iter()
             .filter_map(|rectangle| within(*rectangle, monitor))
@@ -615,13 +665,12 @@ impl Taking {
         let monitor = self.copied.monitor;
         let (width, height) = (u32::from(monitor.width), u32::from(monitor.height));
         let target = (self.wanted.width, self.wanted.height);
-        let crop = shown(&self.wanted);
-        let region = self.wanted.region.filter(|_| !shows_all(&crop, monitor));
-        let pixels = self.copied.pixels();
+        let (crop, region) = frames::crop(self.wanted.region, monitor.size(), monitor.size());
+        let pixels = self.copied.mapping.bytes();
         let picture = if region.is_none() && target == (width, height) {
             Some(pixels)
         } else {
-            scale(
+            frames::scale(
                 pixels,
                 (width, height),
                 crop,
@@ -629,6 +678,7 @@ impl Taking {
                 &mut self.resizer,
                 &mut self.scaled,
             )
+            .then_some(self.scaled.as_slice())
         };
         if let Some(bgra) = picture {
             frames.encode(
@@ -645,35 +695,6 @@ impl Taking {
     }
 }
 
-/// The part of the display that the host wants, in its pixels, which are its points.
-fn shown(wanted: &Wanted) -> Crop {
-    let (width, height) = wanted.monitor.size();
-    let Some(region) = wanted.region else {
-        return Crop {
-            left: 0.0,
-            top: 0.0,
-            width,
-            height,
-        };
-    };
-    let left = region.x.clamp(0.0, width - 1.0);
-    let top = region.y.clamp(0.0, height - 1.0);
-    Crop {
-        left,
-        top,
-        width: region.width.clamp(1.0, width - left),
-        height: region.height.clamp(1.0, height - top),
-    }
-}
-
-fn shows_all(crop: &Crop, monitor: Monitor) -> bool {
-    let (width, height) = monitor.size();
-    crop.left < WHOLE
-        && crop.top < WHOLE
-        && (crop.width - width).abs() < WHOLE
-        && (crop.height - height).abs() < WHOLE
-}
-
 fn overlap(one: &Crop, other: &Crop) -> Option<Crop> {
     let left = one.left.max(other.left);
     let top = one.top.max(other.top);
@@ -685,29 +706,6 @@ fn overlap(one: &Crop, other: &Crop) -> Option<Crop> {
         width: right - left,
         height: bottom - top,
     })
-}
-
-/// `crop` of the display's pixels at `size`, in rows without padding.
-fn scale<'a>(
-    pixels: &[u8],
-    (across, down): (u32, u32),
-    crop: Crop,
-    (width, height): (u32, u32),
-    resizer: &mut Resizer,
-    scaled: &'a mut Vec<u8>,
-) -> Option<&'a [u8]> {
-    let source = ImageRef::new(across, down, pixels, PixelType::U8x4).ok()?;
-    scaled.resize(
-        usize::try_from(width).ok()? * usize::try_from(height).ok()? * 4,
-        0,
-    );
-    let mut target = Image::from_slice_u8(width, height, scaled, PixelType::U8x4).ok()?;
-    let options = ResizeOptions::new()
-        .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
-        .crop(crop.left, crop.top, crop.width, crop.height)
-        .use_alpha(false);
-    resizer.resize(&source, &mut target, &options).ok()?;
-    Some(scaled)
 }
 
 /// What the host knows of the pointer.

@@ -1,6 +1,8 @@
 //! The notice while people watch: an item in the desktop's tray, a `StatusNotifierItem` with its
-//! menu, that says who watches and stops the sharing. Desktops without a tray show their own
-//! sign that the screen is shared, which also ends it.
+//! menu, that says who watches and stops the sharing. A Wayland desktop without a tray shows its
+//! own sign that the screen is shared, which also ends it. An X11 desktop shows none, so there a
+//! notification that stays says who watches instead, with the same button where the desktop's
+//! notifications have buttons.
 
 #![expect(
     clippy::needless_pass_by_value,
@@ -10,14 +12,23 @@
     reason = "the tray calls these methods of its D-Bus interfaces with what they declare"
 )]
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+};
 
+use futures_util::StreamExt as _;
 use screen::link::Notice;
 use tokio::{
     sync::{mpsc, watch},
     task::JoinHandle,
 };
-use zbus::{Connection, ObjectPath, OwnedVariant, Type, Variant, object_server::SignalEmitter};
+use zbus::{
+    Connection, ObjectPath, OwnedVariant, Proxy, Type, Variant, object_server::SignalEmitter,
+};
 
 use super::{Told, portal::CALL_LIMIT};
 
@@ -25,11 +36,18 @@ const ITEM_PATH: &str = "/StatusNotifierItem";
 const MENU_PATH: &str = "/MenuBar";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
+const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
+const NOTIFICATIONS_PATH: &str = "/org/freedesktop/Notifications";
+/// The action of the notification's button that ends the sharing.
+const STOP_ACTION: &str = "stop";
 /// Kodosi's icon, which its package installs.
 const ICON: &str = "com.kodosi.Kodosi";
 const ROOT: i32 = 0;
 const WHO: i32 = 1;
 const STOP: i32 = 2;
+
+/// Tells the session that nothing on the computer can say who watches.
+pub(super) type Unnoticed = Arc<dyn Fn() + Send + Sync>;
 
 /// Shows the notice on a task of its own, so that a tray that is slow to answer never holds up
 /// the link to the host.
@@ -39,7 +57,12 @@ pub(super) struct Tray {
 }
 
 impl Tray {
-    pub(super) fn start<E: Told>(events: mpsc::UnboundedSender<E>) -> Self {
+    /// With `unnoticed`, a notification takes the place of a tray that the desktop does not
+    /// show, and `unnoticed` hears when neither shows.
+    pub(super) fn start<E: Told>(
+        events: mpsc::UnboundedSender<E>,
+        unnoticed: Option<Unnoticed>,
+    ) -> Self {
         let stopped: Stopped = Arc::new(move || drop(events.send(E::stopped())));
         let (notice, mut changes) = watch::channel(None);
         let task = tokio::spawn(async move {
@@ -51,9 +74,26 @@ impl Tray {
                         shown.update(&notice).await;
                         Some(shown)
                     }
-                    (Some(notice), None) => Shown::show(&notice, Arc::clone(&stopped)).await,
-                    (None, _) => None,
+                    (Some(notice), None) => {
+                        let shown =
+                            Shown::show(&notice, Arc::clone(&stopped), unnoticed.is_some()).await;
+                        if shown.is_none()
+                            && let Some(unnoticed) = &unnoticed
+                        {
+                            unnoticed();
+                        }
+                        shown
+                    }
+                    (None, shown) => {
+                        if let Some(shown) = shown {
+                            shown.hide().await;
+                        }
+                        None
+                    }
                 };
+            }
+            if let Some(shown) = shown {
+                shown.hide().await;
             }
         });
         Self { notice, task }
@@ -63,6 +103,13 @@ impl Tray {
     pub(super) fn show(&self, notice: Option<Notice>) {
         self.notice.send_replace(notice);
     }
+
+    /// Takes the notice away, and returns once it is gone: a notification stays after the helper
+    /// quits otherwise.
+    pub(super) async fn end(&mut self) {
+        self.notice = watch::channel(None).0;
+        drop((&mut self.task).await);
+    }
 }
 
 impl Drop for Tray {
@@ -71,66 +118,201 @@ impl Drop for Tray {
     }
 }
 
-/// The shown notice, which goes once dropped.
-struct Shown {
-    bus: Connection,
+/// The shown notice.
+enum Shown {
+    /// An item in the desktop's tray, which goes with the connection.
+    Tray(Connection),
+    Notification(Notification),
 }
 
 impl Shown {
-    /// `None` where the desktop has no tray.
-    async fn show(notice: &Notice, stopped: Stopped) -> Option<Self> {
-        let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
-        let bus = zbus::connection::Builder::session()
-            .method_timeout(CALL_LIMIT)
-            .name(name.as_str())
-            .serve_at(
-                ITEM_PATH,
-                Item {
-                    watching: notice.watching.clone(),
-                },
-            )
-            .serve_at(
-                MENU_PATH,
-                Menu {
-                    revision: 1,
-                    watching: notice.watching.clone(),
-                    stop: notice.stop.clone(),
-                    stopped,
-                },
-            )
-            .build()
-            .await
-            .ok()?;
-        bus.call_method(
-            Some(WATCHER),
-            WATCHER_PATH,
-            Some(WATCHER),
-            "RegisterStatusNotifierItem",
-            &(name.as_str(),),
-        )
-        .await
-        .ok()?;
-        Some(Self { bus })
+    /// The item in the tray, else, when `notifies`, a notification. `None` where neither shows.
+    async fn show(notice: &Notice, stopped: Stopped, notifies: bool) -> Option<Self> {
+        if let Some(tray) = in_tray(notice, Arc::clone(&stopped)).await {
+            return Some(Self::Tray(tray));
+        }
+        if notifies {
+            return Notification::show(notice, stopped)
+                .await
+                .map(Self::Notification);
+        }
+        None
     }
 
     async fn update(&self, notice: &Notice) {
-        let server = self.bus.object_server();
-        if let Ok(item) = server.interface::<_, Item>(ITEM_PATH).await {
-            item.get_mut().await.watching.clone_from(&notice.watching);
-            drop(Item::new_title(item.signal_emitter()).await);
-            drop(Item::new_tool_tip(item.signal_emitter()).await);
-        }
-        if let Ok(menu) = server.interface::<_, Menu>(MENU_PATH).await {
-            let revision = {
-                let mut menu = menu.get_mut().await;
-                menu.watching.clone_from(&notice.watching);
-                menu.stop.clone_from(&notice.stop);
-                menu.revision += 1;
-                menu.revision
-            };
-            drop(Menu::layout_updated(menu.signal_emitter(), revision, ROOT).await);
+        match self {
+            Self::Tray(bus) => update_tray(bus, notice).await,
+            Self::Notification(notification) => notification.update(notice).await,
         }
     }
+
+    async fn hide(self) {
+        if let Self::Notification(notification) = self {
+            notification.hide().await;
+        }
+    }
+}
+
+/// The item in the tray, where the desktop shows one.
+async fn in_tray(notice: &Notice, stopped: Stopped) -> Option<Connection> {
+    let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
+    let bus = zbus::connection::Builder::session()
+        .method_timeout(CALL_LIMIT)
+        .name(name.as_str())
+        .serve_at(
+            ITEM_PATH,
+            Item {
+                watching: notice.watching.clone(),
+            },
+        )
+        .serve_at(
+            MENU_PATH,
+            Menu {
+                revision: 1,
+                watching: notice.watching.clone(),
+                stop: notice.stop.clone(),
+                stopped,
+            },
+        )
+        .build()
+        .await
+        .ok()?;
+    let watcher = Proxy::new(&bus, WATCHER, WATCHER_PATH, WATCHER)
+        .await
+        .ok()?;
+    // A tray watcher without a tray that shows its items shows nothing.
+    if !watcher
+        .get_property::<bool>("IsStatusNotifierHostRegistered")
+        .await
+        .unwrap_or_default()
+    {
+        return None;
+    }
+    watcher
+        .call_method("RegisterStatusNotifierItem", &(name.as_str(),))
+        .await
+        .ok()?;
+    Some(bus)
+}
+
+async fn update_tray(bus: &Connection, notice: &Notice) {
+    let server = bus.object_server();
+    if let Ok(item) = server.interface::<_, Item>(ITEM_PATH).await {
+        item.get_mut().await.watching.clone_from(&notice.watching);
+        drop(Item::new_title(item.signal_emitter()).await);
+        drop(Item::new_tool_tip(item.signal_emitter()).await);
+    }
+    if let Ok(menu) = server.interface::<_, Menu>(MENU_PATH).await {
+        let revision = {
+            let mut menu = menu.get_mut().await;
+            menu.watching.clone_from(&notice.watching);
+            menu.stop.clone_from(&notice.stop);
+            menu.revision += 1;
+            menu.revision
+        };
+        drop(Menu::layout_updated(menu.signal_emitter(), revision, ROOT).await);
+    }
+}
+
+/// A notification that stays while people watch.
+struct Notification {
+    notifications: Proxy<'static>,
+    /// The notification's id, which a new one takes where the person closed the last.
+    id: Arc<AtomicU32>,
+    /// The desktop's notifications have buttons.
+    buttons: bool,
+    clicks: JoinHandle<()>,
+}
+
+impl Notification {
+    async fn show(notice: &Notice, stopped: Stopped) -> Option<Self> {
+        let bus = zbus::connection::Builder::session()
+            .method_timeout(CALL_LIMIT)
+            .build()
+            .await
+            .ok()?;
+        let notifications = Proxy::new(&bus, NOTIFICATIONS, NOTIFICATIONS_PATH, NOTIFICATIONS)
+            .await
+            .ok()?;
+        let buttons = notifications
+            .call::<_, _, Vec<String>>("GetCapabilities", &())
+            .await
+            .ok()?
+            .iter()
+            .any(|capability| capability == "actions");
+        let mut invoked = notifications.receive_signal("ActionInvoked").await.ok()?;
+        let id = Arc::new(AtomicU32::new(
+            notify(&notifications, notice, 0, buttons).await?,
+        ));
+        let shown = Arc::clone(&id);
+        let clicks = tokio::spawn(async move {
+            while let Some(signal) = invoked.next().await {
+                if let Ok((clicked, action)) = signal.body().deserialize::<(u32, String)>()
+                    && clicked == shown.load(Ordering::Relaxed)
+                    && action == STOP_ACTION
+                {
+                    stopped();
+                }
+            }
+        });
+        Some(Self {
+            notifications,
+            id,
+            buttons,
+            clicks,
+        })
+    }
+
+    async fn update(&self, notice: &Notice) {
+        let shown = self.id.load(Ordering::Relaxed);
+        if let Some(id) = notify(&self.notifications, notice, shown, self.buttons).await {
+            self.id.store(id, Ordering::Relaxed);
+        }
+    }
+
+    async fn hide(self) {
+        self.clicks.abort();
+        drop(
+            self.notifications
+                .call_method("CloseNotification", &(self.id.load(Ordering::Relaxed),))
+                .await,
+        );
+    }
+}
+
+/// Shows the notification of `notice` in place of notification `replaces`, or as a new one for
+/// 0, and returns its id. It stays until it is closed.
+async fn notify(
+    notifications: &Proxy<'_>,
+    notice: &Notice,
+    replaces: u32,
+    buttons: bool,
+) -> Option<u32> {
+    let actions = if buttons {
+        vec![STOP_ACTION, notice.stop.as_str()]
+    } else {
+        Vec::new()
+    };
+    let hints = HashMap::from([
+        ("resident", Variant::from(true)),
+        ("desktop-entry", Variant::from(ICON)),
+    ]);
+    notifications
+        .call(
+            "Notify",
+            &(
+                "Kodosi",
+                replaces,
+                ICON,
+                notice.watching.as_str(),
+                "",
+                actions,
+                hints,
+                0_i32,
+            ),
+        )
+        .await
+        .ok()
 }
 
 struct Item {

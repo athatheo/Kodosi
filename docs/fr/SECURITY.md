@@ -106,10 +106,12 @@ saisies. Sur un Mac, elle détient les autorisations d'enregistrement de l'écra
 nécessaires, afin que les programmes de vos terminaux ne les obtiennent pas. Sous Linux, le bureau
 accorde le partage à Kodosi via son portail de partage d'écran et affiche sa propre notification
 pendant que l'écran est partagé. Un bureau sous X11 n'a pas ce portail et laisse chaque programme du
-bureau voir et contrôler l'écran ; il suffit alors d'activer le partage dans Kodosi. Tant que
-quelqu'un regarde, la barre des menus ou la zone de notification de l'ordinateur indique quels
-appareils regardent ; désactiver le partage, ou cliquer sur **Arrêter le partage** à cet endroit,
-met fin à chaque affichage.
+bureau voir et contrôler l'écran ; il suffit alors d'activer le partage dans Kodosi. Kodosi ne
+partage qu'un affichage de votre propre compte, jamais celui d'un autre compte du même ordinateur.
+Tant que quelqu'un regarde, la barre des menus ou la zone de notification de l'ordinateur, ou une
+notification sur un bureau X11 sans zone de notification, indique quels appareils regardent ;
+désactiver le partage, ou cliquer sur **Arrêter le partage** à cet endroit, met fin à chaque
+affichage.
 
 Sous Linux, un compte qui n'est connecté à aucun bureau n'a pas besoin de ce réglage. Quand l'un de
 vos appareils approuvés ouvre l'écran, Kodosi démarre le bureau de ce compte sur un écran virtuel,

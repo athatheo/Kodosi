@@ -297,8 +297,11 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
     risposta. Un server senza desktop non ha uno schermo da condividere, quindi i tuoi altri
     dispositivi non lo offrono. Se non hai effettuato l'accesso a nessun desktop su un computer con
     un desktop installato, Kodosi avvia il tuo desktop su uno schermo virtuale quando apri lo
-    schermo, senza chiedere nulla su quel computer. Lo schermo virtuale termina quando esci dal
-    desktop o quando nessun dispositivo lo guarda per alcuni minuti.
+    schermo, senza chiedere nulla su quel computer. Lo schermo virtuale richiede Xvfb. Termina, e
+    chiude le sue app, quando esci dal desktop, alcuni minuti dopo che nessun dispositivo lo guarda
+    più o quando Kodosi si chiude; finché è attivo, Kodosi non si riavvia per un aggiornamento. Se
+    il blocco schermo del desktop lo blocca, sbloccalo con la tua password o disattiva il blocco
+    nelle impostazioni del desktop.
   - Windows non richiede alcuna autorizzazione. Kodosi non può controllare i programmi eseguiti come
     amministratore, e lo schermo appare bloccato mentre Windows chiede l'approvazione di un
     amministratore. L'icona che indica chi sta guardando può restare nascosta dietro il ^ nella
@@ -313,9 +316,9 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
   in stop, offline o su un altro account, oppure la condivisione è disattivata. Torna a mostrarsi da
   solo appena la situazione cambia.
 - Solo i tuoi dispositivi vedono lo schermo, anche in una sessione che condividi con gli amici.
-  Mentre qualcuno guarda, la barra dei menu o l'area di notifica del computer indica quali
-  dispositivi stanno guardando, con un pulsante che interrompe la condivisione finché qualcuno
-  davanti al computer non la riattiva.
+  Mentre qualcuno guarda, la barra dei menu o l'area di notifica del computer, o una notifica su un
+  desktop X11 senza area di notifica, indica quali dispositivi stanno guardando, con un pulsante che
+  interrompe la condivisione finché qualcuno davanti al computer non la riattiva.
 
 ## 5. Chiedi a Dosi
 

@@ -10,6 +10,7 @@ use objc2_core_graphics::{
 use stream::viewer::{Input, KeyAction, MouseAction, MouseButton};
 
 use super::{hand, keys, layout};
+use crate::common::{is_modifier, single};
 
 /// `CGEventKeyboardSetUnicodeString` takes this many UTF-16 units per event at most.
 const TEXT_CHUNK: usize = 20;
@@ -133,7 +134,7 @@ impl Hands {
     /// means the same with the Mac's own layout, and by the key's place when the Mac's layout
     /// has no such character. Other keys carry the text that they typed on the viewer's keyboard.
     fn key(&mut self, down: bool, character: &str, code: &str, text: Option<&str>, modifiers: u8) {
-        let shortcut = modifiers & (CONTROL | META) != 0 && !keys::is_modifier(code);
+        let shortcut = modifiers & (CONTROL | META) != 0 && !is_modifier(code);
         let key = if down {
             let key = shortcut
                 .then(|| single(character).and_then(layout::key_for))
@@ -155,7 +156,7 @@ impl Hands {
         else {
             return;
         };
-        if keys::is_modifier(code) {
+        if is_modifier(code) {
             CGEvent::set_type(Some(&event), CGEventType::FlagsChanged);
         } else if let Some(typed) = typed {
             let units: Vec<u16> = typed.encode_utf16().take(TEXT_CHUNK).collect();
@@ -180,7 +181,7 @@ impl Hands {
             else {
                 continue;
             };
-            if keys::is_modifier(&code) {
+            if is_modifier(&code) {
                 CGEvent::set_type(Some(&event), CGEventType::FlagsChanged);
             }
             CGEvent::set_flags(Some(&event), CGEventFlags::empty());
@@ -201,11 +202,6 @@ impl Hands {
             }
         }
     }
-}
-
-fn single(text: &str) -> Option<char> {
-    let mut characters = text.chars();
-    characters.next().filter(|_| characters.next().is_none())
 }
 
 fn set_text(event: &CGEvent, units: &[u16]) {

@@ -269,7 +269,10 @@ copper dot whenever something is new:
     server without a desktop has no screen to share, so your other devices don't offer it. If you
     are not signed in to a desktop on a computer that has one installed, Kodosi starts your desktop
     on a virtual screen when you open the screen, with no question at that computer. The virtual
-    screen ends when you log out of it or when no device watches it for some minutes.
+    screen needs Xvfb. It ends, and closes its apps, when you log out of it, some minutes after no
+    device watches it, or when Kodosi quits; Kodosi doesn't restart for an update while it runs. If
+    the desktop's screen lock locks it, unlock it with your password or turn the lock off in the
+    desktop's settings.
   - Windows needs no permission. Kodosi can't control programs that run as administrator, and
     the screen shows as locked while Windows asks for administrator approval. The icon that says
     who watches may sit behind the ^ in the taskbar until you pin it.
@@ -280,9 +283,10 @@ copper dot whenever something is new:
   what you paste comes from your device.
 - When the screen can't show, it says why in one line: the computer is locked, asleep, offline, on
   another account, or not sharing. It shows again by itself once that changes.
-- Only your own devices see the screen, even in a session that you share with friends. While
-  someone watches, the computer's menu bar or system tray says which devices watch, with a button
-  that stops the sharing until someone at the computer turns it on again.
+- Only your own devices see the screen, even in a session that you share with friends. While someone
+  watches, the computer's menu bar or system tray says which devices watch, or a notification does
+  on an X11 desktop without a tray, with a button that stops the sharing until someone at the
+  computer turns it on again.
 
 ## 5. Ask Dosi
 

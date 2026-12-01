@@ -296,8 +296,11 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
     respuesta. Un servidor sin escritorio no tiene pantalla que compartir, así que tus otros
     dispositivos no la ofrecen. Si no has iniciado sesión en ningún escritorio de un equipo con
     escritorio instalado, Kodosi inicia tu escritorio en una pantalla virtual cuando abres la
-    pantalla, sin preguntar en ese equipo. La pantalla virtual termina cuando cierras la sesión en
-    ella o cuando ningún dispositivo la mira durante unos minutos.
+    pantalla, sin preguntar en ese equipo. La pantalla virtual necesita Xvfb. Termina, y cierra sus
+    aplicaciones, cuando cierras la sesión en ella, unos minutos después de que ningún dispositivo
+    la mire o cuando Kodosi se cierra; mientras funciona, Kodosi no se reinicia para actualizarse.
+    Si el bloqueo de pantalla del escritorio la bloquea, desbloquéala con tu contraseña o desactiva
+    el bloqueo en los ajustes del escritorio.
   - Windows no necesita ningún permiso. Kodosi no puede controlar los programas que se ejecutan como
     administrador, y la pantalla aparece como bloqueada mientras Windows pide la aprobación de un
     administrador. El icono que indica quién mira puede quedar oculto tras el ^ de la barra de
@@ -311,9 +314,9 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
   bloqueado, en reposo, sin conexión o en otra cuenta, o compartir está desactivado. Vuelve a
   mostrarse sola en cuanto eso cambia.
 - Solo tus propios dispositivos ven la pantalla, incluso en una sesión que compartes con amigos.
-  Mientras alguien mira, la barra de menús o la bandeja del sistema del ordenador indica qué
-  dispositivos están mirando, con un botón que deja de compartir hasta que alguien frente al
-  ordenador lo vuelva a activar.
+  Mientras alguien mira, la barra de menús o la bandeja del sistema del ordenador, o una
+  notificación en un escritorio X11 sin bandeja, indica qué dispositivos están mirando, con un botón
+  que deja de compartir hasta que alguien frente al ordenador lo vuelva a activar.
 
 ## 5. Pregúntale a Dosi
 
