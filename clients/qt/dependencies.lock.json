@@ -2,19 +2,19 @@
   "schemaVersion": 1,
   "frameworks": {
     "qt": {
-      "version": "6.12.0",
-      "released": "2026-09-30",
-      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.0/",
+      "version": "6.12.1",
+      "released": "2026-11-23",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/",
       "modules": ["qtwebchannel", "qtpositioning", "qtmultimedia", "qtshadertools"]
     },
     "ffmpeg": {
-      "version": "9.0.1",
-      "source": "https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz",
-      "sha256": "cf38e0e28c7e5605942c4a77755349b0145804a397af37eb1fb4c77cb237f635"
+      "version": "9.0.2",
+      "source": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+      "sha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
     },
     "qtwebengine": {
       "version": "6.140.0",
-      "released": "2026-11-11",
+      "released": "2026-11-27",
       "source": "https://download.qt.io/online/qtsdkrepository/"
     }
   },
