@@ -26,6 +26,8 @@
     <string name="feature_answer_title">Απαντήστε όταν ρωτούν</string>
     <string name="feature_follow_detail">Ζωντανές συνεδρίες από κάθε υπολογιστή που χρησιμοποιείτε.</string>
     <string name="feature_follow_title">Παρακολουθήστε τους agents σας</string>
+    <string name="feature_projects_detail">Συζητήστε, μοιραστείτε συνεδρίες και οργανώστε εργασίες με την ομάδα σας.</string>
+    <string name="feature_projects_title">Δουλειά σε έργα</string>
     <string name="host_offline">%1$s: εκτός σύνδεσης</string>
     <string name="key_control">Control</string>
     <string name="key_down">Κάτω βέλος</string>
@@ -99,6 +101,9 @@
     <string name="my_machines">Οι υπολογιστές μου</string>
     <string name="next_to_sessions">Δίπλα στις Συνεδρίες</string>
     <string name="bar_no_place">Κανένα</string>
+    <string name="bar_key">Πλήκτρο %1$d</string>
+    <string name="bar_last_key">Τελευταίο πλήκτρο</string>
+    <string name="show_places">Εμφάνιση ενοτήτων</string>
     <string name="new_session">Νέα συνεδρία</string>
     <string name="new_project">Νέο έργο</string>
     <string name="new_task">Νέα εργασία</string>
@@ -117,7 +122,6 @@
     <string name="refresh">Ανανέωση</string>
     <string name="more">Περισσότερα</string>
     <string name="create">Δημιουργία</string>
-    <string name="conversation">Συζήτηση</string>
     <string name="tasks">Εργασίες</string>
     <string name="repositories">Αποθετήρια</string>
     <string name="project_info">Πληροφορίες έργου</string>
@@ -289,7 +293,7 @@
     <string name="effort">Ένταση σκέψης</string>
     <string name="first_prompt">Πρώτο prompt</string>
     <string name="type_task">Γράψτε μια εργασία</string>
-    <string name="open_session">Άνοιγμα τερματικού</string>
+    <string name="open_terminal">Άνοιγμα τερματικού</string>
     <string name="start_agent">Έναρξη %1$s</string>
     <string name="no_computer">Ανοίξτε το Kodosi σε έναν υπολογιστή</string>
     <string name="no_computer_message">Οι συνεδρίες σας τρέχουν εκεί. Αυτή η συσκευή τις παρακολουθεί και τις ελέγχει.</string>

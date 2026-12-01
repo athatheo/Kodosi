@@ -85,7 +85,7 @@ sealed interface ChatChange {
 
 @Serializable
 enum class ChatState {
-    // No agent is attached to this terminal's chat.
+    // No agent is attached to this session's chat.
     @SerialName("away")
     AWAY,
 

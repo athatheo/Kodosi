@@ -120,14 +120,14 @@ private enum class LaunchStep { OFFLINE, NO_COMPUTER, FOLDERS, PROGRAMS }
 fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> Unit, started: (String) -> Unit) {
     val colors = KodosiTheme.colors
     val account by model.account.state.collectAsStateWithLifecycle()
-    val terminals by model.terminals.state.collectAsStateWithLifecycle()
+    val catalog by model.sessions.state.collectAsStateWithLifecycle()
     var computer by rememberSaveable {
         mutableStateOf(
             request.computer ?: model.preferences.launchComputer ?: account.computers.firstOrNull()?.deviceId
         )
     }
     val chosen = account.computers.firstOrNull { it.deviceId == computer } ?: account.computers.firstOrNull()
-    val launcher = remember(chosen?.deviceId) { chosen?.let { Launcher(model.commands, it.deviceId) } }
+    val launcher = chosen?.let { model.launcher(it.deviceId) }
     val state = launcher?.state?.collectAsStateWithLifecycle()?.value
     val prompt = rememberTextFieldState()
     var folder by rememberSaveable(chosen?.deviceId) {
@@ -307,7 +307,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             if (agent != null) {
                                 item {
                                     // All terminals on a host share that host's theme.
-                                    val known = terminals.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
+                                    val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
                                     FirstPrompt(agent, prompt, !busy, known?.look ?: TerminalLook.DARK)
                                 }
                             }
@@ -323,7 +323,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             }
                         }
                         val startTitle = if (agent == null) {
-                            stringResource(R.string.open_session)
+                            stringResource(R.string.open_terminal)
                         } else {
                             stringResource(R.string.start_agent, agentLabel(AgentKind.of(agent.agent)))
                         }
@@ -340,7 +340,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                             prompt.text.toString(),
                                             request.project
                                         )?.let { id ->
-                                            if (inChat) model.terminals.pick(SessionFace.CHAT, id)
+                                            if (inChat) model.sessions.pick(SessionFace.CHAT, id)
                                             model.preferences.launched(launcher.computer, folder)
                                             dismiss()
                                             started(id)
