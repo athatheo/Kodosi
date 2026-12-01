@@ -73,6 +73,68 @@ import Testing
     #expect(runtime.chat.peers.isEmpty)
 }
 
+private let picturesSnapshot = #"""
+{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[
+  {"id":"i1","at":1,"body":{"kind":"person","text":"Look","pictures":[{"name":"picture-0a1b2c3d4e5f6a7b.png","width":1920,"height":1080},{}]}},
+  {"id":"i2","at":2,"body":{"kind":"tool","tool":{"name":"Read","kind":"read","state":"done","target":"shot.jpg",
+    "pictures":[{"name":"picture-1111111111111111.jpg","width":640,"height":480}]}}},
+  {"id":"i3","at":3,"body":{"kind":"pictures","pictures":[{"name":"picture-2222222222222222.png","width":1024,"height":1024}],
+    "text":"a red fox in the snow"}}],
+ "queued":[{"id":"q1","text":"","pictures":[{"name":"picture-3333333333333333.png","width":640,"height":480}]}]}}
+"""#
+
+@MainActor
+@Test func `the chat keeps the pictures of a message, of a step and those that the agent shows, with their sizes`() async throws {
+    let runtime = ChatRuntime()
+    let watching = Task { await runtime.chat.watch() }
+    defer { watching.cancel() }
+
+    try await runtime.open()
+    try runtime.send(picturesSnapshot)
+
+    let bodies = runtime.chat.items.map(\.body)
+    guard bodies.count == 3, case let .person(said, _) = bodies[0], case let .tool(tool) = bodies[1],
+          case let .pictures(shown, text) = bodies[2]
+    else {
+        Issue.record("The chat lost an item: \(bodies)")
+        return
+    }
+    #expect(said.pictures.map(\.name) == ["picture-0a1b2c3d4e5f6a7b.png", ""])
+    #expect(said.pictures.map(\.width) == [1920, 0])
+    #expect(said.pictures.map(\.height) == [1080, 0])
+    #expect(tool.pictures.map(\.name) == ["picture-1111111111111111.jpg"])
+    #expect(shown.map(\.name) == ["picture-2222222222222222.png"])
+    #expect(text == "a red fox in the snow")
+    #expect(runtime.chat.queued.first?.said.pictures.map(\.width) == [640])
+}
+
+@MainActor
+@Test func `views that want the same picture at once get it from one request, and nothing when it does not come`() async throws {
+    let runtime = ChatRuntime()
+    let watching = Task { await runtime.chat.watch() }
+    defer { watching.cancel() }
+    try await runtime.open()
+    try runtime.send(picturesSnapshot)
+    guard case let .person(said, _) = runtime.chat.items.first?.body, let picture = said.pictures.first else {
+        Issue.record("The chat has no picture")
+        return
+    }
+
+    let first = Task { await runtime.chat.picture(picture, small: true) }
+    let request = try await runtime.next("chat.picture")
+    let second = Task { await runtime.chat.picture(picture, small: true) }
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(request["pipe"] as? String == runtime.pipe)
+    #expect(request["name"] as? String == "picture-0a1b2c3d4e5f6a7b.png")
+    #expect(request["small"] as? Bool == true)
+    #expect(runtime.waiting("chat.picture") == nil)
+    try await runtime.answer(request, failure: "This picture is no longer available.")
+
+    #expect(await first.value == nil)
+    #expect(await second.value == nil)
+    #expect(runtime.waiting("chat.picture") == nil)
+}
+
 @MainActor
 @Test func `a message keeps its words and its id until the chat takes it, and says why when it did not go`() async throws {
     let runtime = ChatRuntime()
@@ -154,6 +216,11 @@ private final class ChatRuntime {
 
     func next(_ type: String) async throws -> [String: Any] {
         try await log.next(type)
+    }
+
+    /// A command of `type` that the chat sent and no step of the test took yet.
+    func waiting(_ type: String) -> [String: Any]? {
+        log.take(type)
     }
 
     /// Answers `command` as the runtime does, and waits until the chat has heard the answer.

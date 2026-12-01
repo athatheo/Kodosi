@@ -30,6 +30,10 @@ public struct SessionChatView<ModelKey: View>: View {
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
     @FocusState private var focused: Bool
     @State private var sent = 0
+    @State private var opened: ChatPictureOpening?
+    /// The message field had the keyboard when a picture opened large, and gets it back once the
+    /// picture closes.
+    @State private var refocus = false
 
     public init(
         chat: SessionChat, agent: AgentKind, me: String?, otherComputer: String?, canvas: KodosiBridge.Canvas? = nil,
@@ -64,6 +68,8 @@ public struct SessionChatView<ModelKey: View>: View {
         }
         .background(theme.colors.chat)
         .takesPictures(chat)
+        .environment(\.chatPictures, ChatPictureShow(chat: chat, open: openPicture))
+        .showsPictures(of: chat, opened: $opened, close: closePicture)
         .environment(\.proseFolder, chat.facts.folder)
         .environment(\.proseShown, openCanvas == nil ? [] : canvas?.items.map(\.key) ?? [])
         .environment(\.openURL, OpenURLAction { url in
@@ -90,6 +96,22 @@ public struct SessionChatView<ModelKey: View>: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chat")
+    }
+
+    /// Opens a picture large. The viewer brings its own motion, so the presentation has none.
+    private func openPicture(_ picture: ChatPicture) {
+        guard opened == nil, !picture.name.isEmpty else { return }
+        refocus = focused
+        focused = false
+        withTransaction(\.disablesAnimations, true) { opened = ChatPictureOpening(name: picture.name) }
+    }
+
+    private func closePicture() {
+        withTransaction(\.disablesAnimations, true) { opened = nil }
+        if refocus {
+            // The field takes the keyboard once the window no longer lies under the viewer.
+            Task { focused = true }
+        }
     }
 }
 

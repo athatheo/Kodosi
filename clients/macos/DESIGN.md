@@ -181,6 +181,13 @@ same form under the pointer. A picture of the next message that still gets ready
 its place, and Send waits for it. A turn ends with a quiet row under its last answer: the key that
 copies the answer, then how the turn ended. No key of a message covers its words.
 
+A picture in the conversation keeps its room from its size before it comes, on a quiet well, and
+fades in; one that the chat cannot show keeps the sign of a picture there. A message shows one
+picture whole and several as square tiles, an opened step shows its pictures in a small row, and the
+pictures that the agent made stand on their own under its words, with what they show as a quiet
+caption. A picture opens over the dimmed window and rises as a sheet does, with its keys on raised
+capsules: closing and keeping it at the top, and going through the chat's pictures at its sides.
+
 Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside what
 talking does, a stop key with a copper square in the place of the mic, and Send in its own place,
 whose ring fills during the pause that sends. Words that did not go out yet wait above it as your

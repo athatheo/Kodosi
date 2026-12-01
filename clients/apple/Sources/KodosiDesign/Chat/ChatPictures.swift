@@ -39,22 +39,193 @@ extension SessionChat {
     }
 }
 
-/// The pictures of a message, one tile each.
-struct ChatPictureTiles: View {
+/// What the views of a session's chat need for its pictures: the chat that fetches them, and what
+/// opens one large.
+struct ChatPictureShow: Equatable {
+    let chat: SessionChat
+    let open: @MainActor (ChatPicture) -> Void
+
+    static func == (left: Self, right: Self) -> Bool {
+        left.chat === right.chat
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var chatPictures: ChatPictureShow?
+}
+
+extension ChatPicture {
+    /// No side of a picture's room is thinner, so that a long picture stays a mark that opens it.
+    private static let thinnest: CGFloat = 24
+
+    /// The room that shows the picture whole within `box`, at most at its own size, and square while
+    /// the chat does not know its size. A picture whose bytes the chat never got keeps a `tile`.
+    func room(within box: CGSize, tile: CGFloat, scale: CGFloat) -> CGSize {
+        guard !name.isEmpty else { return CGSize(width: tile, height: tile) }
+        guard width > 0, height > 0 else {
+            let side = min(box.width, box.height)
+            return CGSize(width: side, height: side)
+        }
+        let own = CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
+        let fit = min(1, box.width / own.width, box.height / own.height)
+        return CGSize(width: max((own.width * fit).rounded(), Self.thinnest), height: max((own.height * fit).rounded(), Self.thinnest))
+    }
+}
+
+/// A picture of the chat in the room that its place keeps for it: the picture once it came, a quiet
+/// well until then, and the sign of a picture when the chat cannot show it. It comes only when it is
+/// in sight, or nearly, and a click opens it large.
+struct ChatPictureThumb: View {
+    private struct Wanted: Equatable {
+        let name: String
+        let linked: Bool
+    }
+
     @Environment(\.theme) private var theme
-    let count: Int
-    var size: CGFloat = 26
+    @Environment(\.chatPictures) private var pictures
+    let picture: ChatPicture
+    let size: CGSize
+    var radius = Radius.sm
+    /// What the picture shows, which accessibility says in place of "Picture".
+    var label = ""
+    @State private var image: CGImage?
+    @State private var failed = false
+    @State private var seen = false
+
+    /// How far beyond the part of the conversation in sight a picture already comes.
+    private nonisolated static let ahead: CGFloat = 240
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0 ..< count, id: \.self) { _ in
-                Image(icon: .picture).font(.system(size: (size * 0.48).rounded(), weight: .medium))
-                    .foregroundStyle(theme.colors.inkMuted)
-                    .frame(width: size, height: size)
-                    .well(Radius.xs)
-                    .accessibilityLabel(Text("Picture", bundle: .module))
+        let opens = pictures != nil && !picture.name.isEmpty
+        let shown = image ?? pictures?.chat.keptPicture(picture, small: true)
+        Group {
+            if opens {
+                Button { pictures?.open(picture) } label: { tile(shown) }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
+                    .accessibilityLabel(words)
+            } else {
+                tile(shown).accessibilityElement().accessibilityLabel(words)
             }
         }
+        .accessibilityAddTraits(.isImage)
+        .accessibilityIdentifier(picture.name.isEmpty ? "chat.picture" : "chat.picture.\(picture.name)")
+        .onGeometryChange(for: Bool.self) { proxy in
+            guard let sight = proxy.bounds(of: .scrollView) else { return true }
+            return sight.insetBy(dx: 0, dy: -Self.ahead).intersects(proxy.frame(in: .local))
+        } action: { seen = $0 }
+        .onChange(of: seen) { _, seen in
+            if !seen {
+                image = nil
+            }
+        }
+        .task(id: seen && opens ? Wanted(name: picture.name, linked: pictures?.chat.linked == true) : nil) {
+            guard seen, let chat = pictures?.chat else { return }
+            let loaded = await chat.picture(picture, small: true)
+            guard !Task.isCancelled else { return }
+            image = loaded
+            failed = loaded == nil
+        }
+    }
+
+    private var words: Text {
+        label.isEmpty ? Text("Picture", bundle: .module) : Text(verbatim: label)
+    }
+
+    private func tile(_ shown: CGImage?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return ZStack {
+            if let shown {
+                Image(decorative: shown, scale: 1).resizable().scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .transition(.opacity)
+            } else if failed || picture.name.isEmpty || pictures == nil {
+                ChatPictureSign(side: min(size.width, size.height))
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(shape)
+        .background(WellBackground(shape: shape))
+        .touchTarget(shape)
+        .animation(theme.motion.fade, value: shown != nil)
+    }
+}
+
+/// The sign of a picture, in the place of one that the chat cannot show.
+struct ChatPictureSign: View {
+    @Environment(\.theme) private var theme
+    let side: CGFloat
+
+    var body: some View {
+        Image(icon: .picture).font(.system(size: min(side * 0.48, 22).rounded(), weight: .medium))
+            .foregroundStyle(theme.colors.inkMuted)
+    }
+}
+
+/// The pictures that came with a person's words: one whole, several as square tiles.
+struct MessagePictures: View {
+    @Environment(\.displayScale) private var scale
+    let pictures: [ChatPicture]
+
+    private static let whole = CGSize(width: 240, height: 180)
+    private static let tile: CGFloat = 88
+
+    var body: some View {
+        if pictures.count == 1, let picture = pictures.first {
+            ChatPictureThumb(picture: picture, size: picture.room(within: Self.whole, tile: Self.tile, scale: scale), radius: Radius.md)
+        } else {
+            FlowLayout(spacing: 4) {
+                ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
+                    ChatPictureThumb(picture: picture, size: CGSize(width: Self.tile, height: Self.tile))
+                }
+            }
+        }
+    }
+}
+
+/// The pictures that a step gave the agent, small, once a person opened the step.
+struct ChatStepPictures: View {
+    @Environment(\.displayScale) private var scale
+    let pictures: [ChatPicture]
+
+    private static let box = CGSize(width: 180, height: 60)
+
+    var body: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
+                ChatPictureThumb(picture: picture, size: picture.room(within: Self.box, tile: Self.box.height, scale: scale), radius: Radius.xs)
+            }
+        }
+    }
+}
+
+/// Pictures that the agent made or showed for the people of the chat, with what it said that they
+/// show as a quiet caption under them.
+struct ChatShownPictures: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.displayScale) private var scale
+    let pictures: [ChatPicture]
+    let text: String
+    @State private var width: CGFloat = 0
+
+    private static let box = CGSize(width: 320, height: 240)
+    private static let tile: CGFloat = 88
+
+    var body: some View {
+        let box = CGSize(width: width > 0 ? min(Self.box.width, width) : Self.box.width, height: Self.box.height)
+        VStack(alignment: .leading, spacing: 6) {
+            FlowLayout(spacing: 8) {
+                ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
+                    ChatPictureThumb(picture: picture, size: picture.room(within: box, tile: Self.tile, scale: scale),
+                                     radius: Radius.md, label: text)
+                }
+            }
+            if !text.isEmpty {
+                Text(verbatim: text).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    .lineLimit(4).textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 import os
@@ -47,6 +48,7 @@ public final class SessionChat {
     /// The id of the message that the draft makes. It stays while the person sends the same draft
     /// again, so that a chat that took the message already takes it once.
     @ObservationIgnored private var draftMessage: String?
+    @ObservationIgnored private let pictureLoads = ChatPictureLoads()
 
     init(store: CanvasStore, session: String) {
         self.store = store
@@ -238,6 +240,40 @@ public final class SessionChat {
     public func remove(_ picture: ChatDraftPicture) {
         pictures.removeAll { $0.id == picture.id }
         refusal = nil
+    }
+
+    /// The picture upright as a view of the chat shows it: its small copy in the conversation, or
+    /// the whole picture large. `nil` while the chat cannot give it.
+    public func picture(_ picture: ChatPicture, small: Bool) async -> CGImage? {
+        guard !picture.name.isEmpty else { return nil }
+        let key = ChatPictureLoads.Key(name: picture.name, small: small)
+        return await pictureLoads.image(key) { [weak self] in
+            await self?.fetchPicture(key)
+        }
+    }
+
+    /// The picture when this device has it decoded already.
+    public func keptPicture(_ picture: ChatPicture, small: Bool) -> CGImage? {
+        ChatPictureLoads.kept(ChatPictureLoads.Key(name: picture.name, small: small))
+    }
+
+    /// The file of the whole picture on this device, which the runtime keeps a while.
+    public func pictureFile(_ picture: ChatPicture) async throws -> URL {
+        guard let link else { throw RuntimeError.unavailable }
+        return try await link.picture(picture.name, small: false)
+    }
+
+    private func fetchPicture(_ key: ChatPictureLoads.Key) async -> CGImage? {
+        guard let link else { return nil }
+        do {
+            let file = try await link.picture(key.name, small: key.small)
+            return await ChatPictureLoads.decode(file, side: key.small ? ChatPictureLoads.smallSide : ChatPictureLoads.wholeSide)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            Logger.app.debug("A picture of a chat did not come: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 
     public func answer(_ ask: ChatAsk, _ answer: ChatAnswer) {
