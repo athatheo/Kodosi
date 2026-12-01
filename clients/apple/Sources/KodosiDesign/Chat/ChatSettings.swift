@@ -218,7 +218,6 @@ private struct ChatSettingRow: View {
             Text(verbatim: setting.value).lineLimit(1).truncationMode(.middle).frame(maxWidth: 170)
                 .fixedSize(horizontal: true, vertical: false)
             Image(icon: .chevrons).font(scaled: 9, weight: .bold).foregroundStyle(theme.colors.inkFaint)
-                .accessibilityHidden(true)
         }
     }
 }

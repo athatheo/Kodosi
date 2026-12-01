@@ -223,7 +223,6 @@ struct FoldTriangle: View {
         Image(icon: .disclosure.fill).font(scaled: 9, weight: .bold)
             .rotationEffect(.degrees(collapsed ? 0 : 90))
             .foregroundStyle(theme.colors.inkFaint).frame(width: theme.scaled(9), height: theme.scaled(9))
-            .accessibilityHidden(true)
     }
 }
 

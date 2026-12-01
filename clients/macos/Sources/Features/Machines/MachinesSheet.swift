@@ -132,7 +132,7 @@ private struct MachineSign: View {
     var body: some View {
         if !machine.online {
             Image(icon: machine.asleep ? .asleep.fill : .offline).font(scaled: 11, weight: .semibold)
-                .foregroundStyle(theme.colors.inkFaint).accessibilityHidden(true)
+                .foregroundStyle(theme.colors.inkFaint)
         }
     }
 }

@@ -130,7 +130,6 @@ public struct FriendOnlyNote: View {
     public var body: some View {
         HStack(spacing: 10) {
             Image(icon: .friends).font(scaled: 12, weight: .medium).foregroundStyle(theme.colors.inkMuted)
-                .accessibilityHidden(true)
             Text("\(name) shares sessions here with friends only.", bundle: .module)
                 .appTextStyle(.footnote).foregroundStyle(theme.colors.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)

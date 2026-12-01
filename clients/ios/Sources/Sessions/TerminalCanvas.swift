@@ -47,7 +47,6 @@ struct CanvasBanner: View {
             Image(icon: news.shown.symbol)
                 .font(.system(size: glyph, weight: .semibold))
                 .foregroundStyle(theme.colors.accentStrong)
-                .accessibilityHidden(true)
             Text(news.shown.title)
                 .appTextStyle(.footnote)
                 .foregroundStyle(theme.colors.ink)

@@ -176,7 +176,6 @@ struct ChoiceRow<Value: Hashable, Leading: View, Accessory: View>: View {
                 if chooses {
                     Image(icon: .chevrons).font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(theme.colors.inkFaint)
-                        .accessibilityHidden(true)
                 }
             }
         }

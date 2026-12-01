@@ -400,7 +400,7 @@ struct ChatNoteView: View {
         case let .recap(text):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(icon: .textAppend).font(mac: 11, ios: .footnote, weight: .semibold)
-                    .foregroundStyle(theme.colors.inkFaint).accessibilityHidden(true)
+                    .foregroundStyle(theme.colors.inkFaint)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Recap", bundle: .module).appTextStyle(.footnote).fontWeight(.semibold)
                         .foregroundStyle(theme.colors.inkMuted)
