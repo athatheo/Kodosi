@@ -613,7 +613,7 @@ impl<T: Transport> Viewer<T> {
             RemoteRequest::Control { control, reply } => {
                 if !self.started {
                     drop(reply.send(Err(Error::Text(text!(
-                        "Wait for the terminal snapshot before sending input."
+                        "Wait for the session to open before you change it."
                     )))));
                     return Ok(());
                 }
@@ -838,7 +838,7 @@ impl<T: Transport> Viewer<T> {
                         Ok(Value::Null)
                     } else {
                         Err(message.map_or_else(
-                            || Error::Text(text!("The terminal refused the control.")),
+                            || Error::Text(text!("The session's computer refused the request.")),
                             Error::Text,
                         ))
                     }));
