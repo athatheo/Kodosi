@@ -59,6 +59,8 @@ Kurzbefehle** anpassen:
 - Claude Code und Codex bieten einen Schnellmodus (schnellere Antworten zu höheren Kosten), der
   neben der Auswahl für Modell und Denkaufwand umgeschaltet wird. Der Schnellmodus gilt nur für
   diesen einen Start und ist beim nächsten Mal wieder ausgeschaltet.
+- Für Modelle von Copilot CLI mit einem längeren Kontextfenster wählst du es unter der Auswahl für
+  den Denkaufwand. Ein längeres Fenster kostet oft mehr; **Auto** behält die Wahl von Copilot bei.
 
 ### Konten und Wechsel im laufenden Betrieb
 
@@ -194,6 +196,11 @@ die Antworten und Tool-Aktivitäten des Agents sowie offene Rückfragen mit ankl
 Antwort-Buttons. Du kannst direkt im Chat antworten oder den Agent stoppen; gibst du während einer
 Rückfrage eigenen Text ein, erfährt der Agent, was er stattdessen tun soll. Alles, was du im Chat
 machst, passiert zugleich im zugrunde liegenden Terminal.
+
+Wenn du einen dieser Agents zum ersten Mal startest, fragt Kodosi, ob er in seinem Terminal oder in
+seinem Chat geöffnet wird. Lass **Für alle Agents als Standard verwenden** angehakt, um deine
+Antwort zu behalten. Ändern kannst du sie später unter **Öffnet in**, wenn du eine Session startest,
+oder auf einem Computer unter **Einstellungen › Agents**.
 
 Tippe im Chat `@`, um einen anderen deiner laufenden Agents zu erwähnen, damit die beiden
 miteinander sprechen können: Kodosi sagt dem Agent des Chats, wer das ist und wie er ihm schreiben
@@ -472,7 +479,7 @@ der App sofort sichtbar.
 
 | Befehl | Was er tut |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | Startet einen Agent mit deinen zuletzt genutzten Einstellungen. Mit `--account`, `--model`, `--effort`, `--fast`, `--permissions` und `--output` kannst du sie überschreiben. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Startet einen Agent mit deinen zuletzt genutzten Einstellungen. Mit `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output` und `--chat` kannst du sie überschreiben. |
 | `kodosi session start --directory <repository> --branch <name>` | Startet eine Session auf einem neuen Branch in einem eigenen Git-Worktree. |
 | `kodosi session start --computer <computer> --directory <folder>` | Startet eine Session auf einem anderen deiner Computer. Relative Pfade und `~` werden dort relativ zu deinem Home-Verzeichnis aufgelöst. Mit `kodosi devices list` siehst du, welche Computer online sind. |
 | `kodosi agent list` | Listet installierte Agents, ihre Konten und deine zuletzt genutzten Einstellungen auf. |

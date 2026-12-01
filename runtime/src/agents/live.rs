@@ -12,6 +12,8 @@ pub struct AgentSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Permissions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<Output>,
@@ -25,24 +27,26 @@ impl AgentSettings {
     }
 
     pub fn is_valid(&self) -> bool {
-        [&self.model, &self.effort]
+        [&self.model, &self.effort, &self.context]
             .into_iter()
             .flatten()
             .all(|value| is_value(value))
     }
 
-    /// Switching models without specifying an effort resets to the new model's unknown default,
-    /// so clear the previous effort.
+    /// Switching models without specifying an effort or a context window resets to the new
+    /// model's unknown defaults, so clear the previous ones.
     #[must_use]
     pub fn changed(&self, change: &Self) -> Self {
-        let effort = match (&change.model, &change.effort) {
-            (_, Some(effort)) => Some(effort.clone()),
-            (Some(_), None) => None,
-            (None, None) => self.effort.clone(),
-        };
+        let of_model =
+            |changed: &Option<String>, current: &Option<String>| match (&change.model, changed) {
+                (_, Some(value)) => Some(value.clone()),
+                (Some(_), None) => None,
+                (None, None) => current.clone(),
+            };
         Self {
             model: change.model.clone().or_else(|| self.model.clone()),
-            effort,
+            effort: of_model(&change.effort, &self.effort),
+            context: of_model(&change.context, &self.context),
             permissions: change.permissions.or(self.permissions),
             output: change.output.or(self.output),
             fast: change.fast.or(self.fast),
@@ -168,6 +172,9 @@ impl Agent {
         if change.effort.is_some() && !can.effort {
             return Err(unchanged("effort"));
         }
+        if change.context.is_some() {
+            return Err(unchanged("context window"));
+        }
         if change.fast.is_some() && !can.fast {
             return Err(format!("{label} has no fast mode."));
         }
@@ -258,6 +265,11 @@ impl Agent {
                 .filter(|effort| is_value(effort))
                 .map(str::to_owned)
         });
+        let context = self.context_flag().and_then(|flag| {
+            last_value(arguments, flag, "")
+                .filter(|context| is_value(context))
+                .map(str::to_owned)
+        });
         let fast = match self {
             Self::Claude => match value("--fast-mode") {
                 Some("on") => Some(true),
@@ -277,6 +289,7 @@ impl Agent {
         AgentSettings {
             model,
             effort,
+            context,
             permissions: self.started_permissions(arguments),
             output: self.started_output(arguments),
             fast,

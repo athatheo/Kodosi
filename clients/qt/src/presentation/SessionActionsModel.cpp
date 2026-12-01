@@ -175,10 +175,8 @@ void SessionActionsModel::pickFace(const QString& id, const QString& face)
         QStringLiteral("session.face"), { { QStringLiteral("sessionId"), id }, { QStringLiteral("face"), face } });
 }
 
-void SessionActionsModel::completeCreation(const QString& id, const QString& projectId, bool chat)
+void SessionActionsModel::completeCreation(const QString& id, const QString& projectId)
 {
-    if (chat)
-        pickFace(id, QStringLiteral("chat"));
     if (m_created.size() > 64)
         m_created.clear();
     m_created.insert(id);

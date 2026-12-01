@@ -28,6 +28,7 @@ struct PickerRow: Identifiable, Equatable {
 struct PickerKey<Glyph: View, Accessory: View>: View {
     @Environment(\.theme) private var theme
     let title: String
+    var value: String?
     var quiet = false
     var loading = false
     let open: Bool
@@ -63,7 +64,7 @@ struct PickerKey<Glyph: View, Accessory: View>: View {
         .animation(theme.motion.spring, value: title)
         .help(help ?? label)
         .accessibilityLabel(Text(verbatim: label))
-        .accessibilityValue(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: value ?? title))
         .accessibilityAddTraits(open ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }

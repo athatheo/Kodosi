@@ -125,6 +125,26 @@
         <source>Answers faster and costs more.</source>
         <translation>Responde más rápido y cuesta más.</translation>
     </message>
+    <message>
+        <source>Opens in</source>
+        <translation>Se abre en</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Primero se muestra su chat. Su propia app sigue ejecutándose en el terminal.</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Primero se muestra su propia app. Puedes pasar a su chat en cualquier momento.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
 </context>
 <context>
     <name>AgentLauncher</name>
@@ -309,16 +329,16 @@
         <translation>Se abre en</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>Su propia app se ejecuta en el terminal.</translation>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Primero se muestra su propia app. Puedes pasar a su chat en cualquier momento.</translation>
     </message>
     <message>
         <source>Chat</source>
         <translation>Chat</translation>
     </message>
     <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>Trabaja en el chat, en una conversación propia.</translation>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Primero se muestra su chat. Su propia app sigue ejecutándose en el terminal.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -1378,6 +1398,25 @@
     <message>
         <source>Nothing matches.</source>
         <translation>No hay coincidencias.</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>Ventana de contexto</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Automático</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>Ventana del modelo</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Cuesta más con este modelo.</translation>
     </message>
 </context>
 <context>
@@ -5004,6 +5043,41 @@
     <message>
         <source>Try again</source>
         <translation>Reintentar</translation>
+    </message>
+</context>
+<context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>¿Terminal o chat?</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>Elige cómo se abre %1.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Primero se muestra su propia app. Puedes pasar a su chat en cualquier momento.</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Primero se muestra su chat. Su propia app sigue ejecutándose en el terminal.</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>Usarlo por defecto con todos los agentes</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Puedes cambiarlo más tarde en Ajustes.</translation>
     </message>
 </context>
 <context>

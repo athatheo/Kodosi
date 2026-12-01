@@ -286,6 +286,9 @@
     <string name="parent_folder">Carpeta superior</string>
     <string name="model">Modelo</string>
     <string name="effort">Razonamiento</string>
+    <string name="context_window">Ventana de contexto</string>
+    <string name="context_window_own">Ventana del modelo</string>
+    <string name="context_window_costs_more">Cuesta más con este modelo.</string>
     <string name="first_prompt">Primer prompt</string>
     <string name="type_task">Escribe una tarea</string>
     <string name="open_session">Abrir un terminal</string>
@@ -457,8 +460,12 @@
     <string name="agent_permissions">Permisos</string>
     <string name="agent_output">Verbosidad</string>
     <string name="opens_in">Se abre en</string>
-    <string name="opens_in_terminal_detail">Su propia app se ejecuta en el terminal.</string>
-    <string name="opens_in_chat_detail">Trabaja en el chat, en una conversación propia.</string>
+    <string name="opens_in_terminal_detail">Primero se muestra su propia app. Puedes pasar a su chat en cualquier momento.</string>
+    <string name="opens_in_chat_detail">Primero se muestra su chat. Su propia app sigue ejecutándose en el terminal.</string>
+    <string name="view_question">¿Terminal o chat?</string>
+    <string name="view_question_message">Elige cómo se abre %1$s.</string>
+    <string name="view_every_agent">Usarlo por defecto con todos los agentes</string>
+    <string name="view_change_later">Puedes cambiarlo más tarde al iniciar una sesión.</string>
     <string name="agent_ask">Preguntar</string>
     <string name="agent_auto">Auto</string>
     <string name="agent_unrestricted">Acceso total</string>

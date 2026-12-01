@@ -889,6 +889,31 @@ async fn frame(ends: &mut crate::canvas::PipeEnds) -> ChatFrame {
 }
 
 #[tokio::test]
+async fn a_session_opens_in_the_chat_of_the_agent_that_it_started_there() {
+    use crate::terminal::TerminalFace;
+
+    let face = |chat: &ChatHandle| chat.linked().borrow().map(|agent| agent.face);
+    let chat = ChatHandle::spawn(String::new(), None, None);
+    chat.opens_in(Some("claude")).await;
+    assert!(report(&chat, "one", 1, events(record!("text"))).await);
+    assert_eq!(face(&chat), Some(TerminalFace::Chat));
+
+    chat.opens_in(Some("codex")).await;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        chat.linked()
+            .wait_for(|agent| agent.is_some_and(|agent| agent.face == TerminalFace::Terminal)),
+    )
+    .await
+    .expect("another agent's start leaves Claude Code in its terminal")
+    .expect("the chat is there");
+
+    let chat = ChatHandle::spawn(String::new(), None, None);
+    assert!(report(&chat, "one", 1, events(record!("text"))).await);
+    assert_eq!(face(&chat), Some(TerminalFace::Terminal));
+}
+
+#[tokio::test]
 async fn the_chat_tells_the_terminal_how_many_helpers_work() {
     let chat = ChatHandle::spawn(String::new(), None, None);
     let record = record!("helper");

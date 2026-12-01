@@ -286,6 +286,9 @@
     <string name="parent_folder">Übergeordneter Ordner</string>
     <string name="model">Modell</string>
     <string name="effort">Denkaufwand</string>
+    <string name="context_window">Kontextfenster</string>
+    <string name="context_window_own">Standardfenster des Modells</string>
+    <string name="context_window_costs_more">Kostet mit diesem Modell mehr.</string>
     <string name="first_prompt">Erster Prompt</string>
     <string name="type_task">Aufgabe eingeben</string>
     <string name="open_session">Terminal öffnen</string>
@@ -450,8 +453,12 @@
     <string name="agent_permissions">Berechtigungen</string>
     <string name="agent_output">Ausführlichkeit</string>
     <string name="opens_in">Öffnet in</string>
-    <string name="opens_in_terminal_detail">Seine eigene App läuft im Terminal.</string>
-    <string name="opens_in_chat_detail">Er arbeitet im Chat, in einem eigenen Gespräch.</string>
+    <string name="opens_in_terminal_detail">Zuerst erscheint seine eigene App. Du kannst jederzeit zu seinem Chat wechseln.</string>
+    <string name="opens_in_chat_detail">Zuerst erscheint sein Chat. Seine eigene App läuft im Terminal weiter.</string>
+    <string name="view_question">Terminal oder Chat?</string>
+    <string name="view_question_message">Wähle, wie sich %1$s öffnet.</string>
+    <string name="view_every_agent">Für alle Agents als Standard verwenden</string>
+    <string name="view_change_later">Du kannst das später beim Starten einer Session ändern.</string>
     <string name="agent_ask">Fragen</string>
     <string name="agent_auto">Auto</string>
     <string name="agent_unrestricted">Vollzugriff</string>

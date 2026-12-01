@@ -195,6 +195,12 @@ running agent's model, effort, fast mode, or permissions are typed using the age
 commands. The host only injects input when the agent can safely accept it, never while the agent
 is waiting on a human prompt or while a person is typing.
 
+The launcher learns each agent's models and efforts from the agent's own CLI. For Copilot CLI it
+asks Copilot's own server, the one that also reports the account's plan usage, which lists the
+models of the signed-in account with the efforts and context windows that each one takes. That
+server signs in by itself and starts no conversation for the question; when it can't answer,
+Kodosi falls back to Copilot's help text.
+
 ## Chat
 
 Chat is an alternate view of a session alongside its raw screen. Agents feed structured events to
@@ -242,7 +248,9 @@ record, so the chat shows the person's words, the named agents and the pictures 
 restart.
 
 The host also reports which view an agent primarily runs in (terminal vs. chat, such as
-Antigravity ACP chat, switching back to terminal while waiting for sign-in). Clients open on that
+Antigravity ACP chat, switching back to terminal while waiting for sign-in). An agent that the
+launcher started with its chat chosen reports the chat as soon as its chat connects, and the
+host keeps that choice with the session's restart record. Clients open on that
 default view, and a user's manual toggle sticks unless the agent explicitly signals a view change
 (for example, switching back to the terminal for sign-in). Each device's runtime keeps its own
 toggles and tells its client which view to show, so the rule is the same in every client.

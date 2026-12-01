@@ -286,6 +286,9 @@
     <string name="parent_folder">Dossier parent</string>
     <string name="model">Modèle</string>
     <string name="effort">Raisonnement</string>
+    <string name="context_window">Fenêtre de contexte</string>
+    <string name="context_window_own">Fenêtre du modèle</string>
+    <string name="context_window_costs_more">Coûte plus cher avec ce modèle.</string>
     <string name="first_prompt">Premier prompt</string>
     <string name="type_task">Saisissez une tâche</string>
     <string name="open_session">Ouvrir un terminal</string>
@@ -457,8 +460,12 @@
     <string name="agent_permissions">Autorisations</string>
     <string name="agent_output">Verbosité</string>
     <string name="opens_in">S’ouvre dans</string>
-    <string name="opens_in_terminal_detail">Sa propre app s’exécute dans le terminal.</string>
-    <string name="opens_in_chat_detail">Il travaille dans le chat, dans sa propre conversation.</string>
+    <string name="opens_in_terminal_detail">Sa propre app s’affiche d’abord. Vous pouvez passer à son chat à tout moment.</string>
+    <string name="opens_in_chat_detail">Son chat s’affiche d’abord. Sa propre app continue de s’exécuter dans le terminal.</string>
+    <string name="view_question">Terminal ou chat ?</string>
+    <string name="view_question_message">Choisissez comment %1$s s’ouvre.</string>
+    <string name="view_every_agent">En faire mon choix par défaut pour tous les agents</string>
+    <string name="view_change_later">Vous pourrez le modifier plus tard en lançant une session.</string>
     <string name="agent_ask">Demander</string>
     <string name="agent_auto">Auto</string>
     <string name="agent_unrestricted">Accès total</string>

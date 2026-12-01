@@ -53,6 +53,8 @@ Kodosi를 열고 사이드바 아래쪽의 **로그인**을 클릭하세요. 브
 - Claude Code와 Codex는 비용이 더 드는 대신 더 빠르게 응답하는 빠른 모드를 지원하며, 모델 및 추론
   수준 선택기 옆에서 켤 수 있어요. 빠른 모드는 해당 실행에만 적용되고, 다음번 실행 때는 다시 꺼진
   상태로 시작해요.
+- 더 긴 컨텍스트 창을 지원하는 Copilot CLI 모델은 추론 수준 선택기 아래에서 그 창을 고를 수 있어요. 긴 창은 비용이 더 드는 경우가 많고, **자동**을 고르면
+  Copilot의 선택을 그대로 따라요.
 
 ### 계정 및 실행 중 설정 변경
 
@@ -170,6 +172,9 @@ Claude Code를 실행 중인 세션이나 Kodosi로 시작한 Codex 및 Copilot 
 가능한 버튼이 달린 대기 중인 질문을 확인할 수 있어요. 채팅창에서 바로 답장하거나 에이전트를 멈출
 수 있고, 에이전트가 질문하는 중에 직접 텍스트를 입력하면 선택지 대신 무엇을 해야 할지 지시할 수
 있어요. 채팅에서 수행하는 모든 동작은 실제 터미널에도 똑같이 반영돼요.
+
+이 에이전트 중 하나를 처음 시작하면 Kodosi가 터미널과 채팅 중 어디에서 열지 물어봐요. 답을 유지하려면 **모든 에이전트의 기본값으로 쓰기**를 켠 채로 두세요. 나중에
+세션을 시작할 때 **여는 곳**에서, 또는 컴퓨터의 **설정 › 에이전트**에서 바꿀 수 있어요.
 
 채팅에서 `@`를 입력하면 실행 중인 다른 에이전트를 멘션해 두 에이전트가 서로 대화하게 할 수 있어요. Kodosi는 채팅의
 에이전트에게 그 에이전트가 누구이고 어떻게 메시지를 보내는지 알려 줘요. 에이전트의 작업을 채팅의 에이전트에게 넘기려면 그
@@ -386,7 +391,7 @@ Mac은 Kodosi가 로컬 네트워크를 사용할 수 있을 때만 깨우기 �
 
 | 명령 | 설명 |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | 마지막에 사용한 설정으로 에이전트를 시작해요. `--account`, `--model`, `--effort`, `--fast`, `--permissions`, `--output`으로 옵션을 바꿀 수 있어요. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | 마지막에 사용한 설정으로 에이전트를 시작해요. `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output`, `--chat`으로 옵션을 바꿀 수 있어요. |
 | `kodosi session start --directory <repository> --branch <name>` | 전용 Git worktree의 새 브랜치에서 세션을 시작해요. |
 | `kodosi session start --computer <computer> --directory <folder>` | 내 다른 컴퓨터에서 세션을 시작해요. 상대 경로와 `~`는 해당 컴퓨터의 홈 디렉터리를 기준으로 해석돼요. 온라인 상태인 컴퓨터는 `kodosi devices list`로 확인할 수 있어요. |
 | `kodosi agent list` | 설치된 에이전트, 등록된 계정, 마지막으로 사용한 설정 목록을 보여 줘요. |

@@ -54,6 +54,7 @@ impl AgentChanges {
         let change = parts.fold(AgentSettings::default(), |change, part| AgentSettings {
             model: part.model.clone().or(change.model),
             effort: part.effort.clone().or(change.effort),
+            context: part.context.clone().or(change.context),
             permissions: part.permissions.or(change.permissions),
             output: part.output.or(change.output),
             fast: part.fast.or(change.fast),

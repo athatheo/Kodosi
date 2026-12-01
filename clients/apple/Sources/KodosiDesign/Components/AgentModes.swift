@@ -57,3 +57,31 @@ public extension AgentOutput {
         }
     }
 }
+
+public extension SessionFace {
+    init(chat: Bool) {
+        self = chat ? .chat : .terminal
+    }
+
+    var label: String {
+        switch self {
+        case .terminal: String(localized: "Terminal", bundle: .module)
+        case .chat: String(localized: "Chat", bundle: .module)
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .terminal: "apple.terminal"
+        case .chat: "bubble.left.and.text.bubble.right"
+        }
+    }
+
+    /// What shows first of a session whose agent opens in this view.
+    var opening: String {
+        switch self {
+        case .terminal: String(localized: "Its own app shows first. You can switch to its chat at any time.", bundle: .module)
+        case .chat: String(localized: "Its chat shows first. Its own app keeps running in the terminal.", bundle: .module)
+        }
+    }
+}

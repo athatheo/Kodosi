@@ -44,6 +44,8 @@ ColumnLayout {
     readonly property var model: plan ? plan.model || null : null
     readonly property var efforts: plan ? plan.efforts : []
     readonly property string effortId: plan ? plan.effortId : ""
+    readonly property var contexts: plan ? plan.contexts : []
+    readonly property string contextId: plan ? plan.contextId : ""
     readonly property bool hasFast: info !== null && info.fast === true
     readonly property bool fast: plan ? plan.fast : false
     readonly property var outputs: info ? info.outputs || [] : []
@@ -58,6 +60,7 @@ ColumnLayout {
     readonly property string folderTitle: folderName(directory)
     readonly property string modelTitle: model ? model.label : modelId
     readonly property int effortLevel: efforts.findIndex(entry => entry.id === effortId)
+    readonly property string contextLabel: (contexts.find(entry => entry.id === contextId) || {}).label || ""
     readonly property bool takesWords: !info || info.installed
     readonly property bool listsModels: !modelSet || modelSet.models.length > 0
     readonly property bool ready: !info ? agentId.length === 0 : !info.installed || !!(plan && plan.start)
@@ -99,10 +102,17 @@ ColumnLayout {
     function start(): void {
         if (!ready)
             return
+        if (plan && plan.asksView) {
+            viewQuestion.open()
+            return
+        }
+        launch(plan ? plan.start : null)
+    }
+    function launch(agent: var): void {
         const words = promptInput.text.trim()
         const installed = !!info && info.installed
         const command = !info ? words : installed ? "" : info.install
-        if (Models.SessionActions.create("", directory, command, installed ? words : "", projectId, installed ? plan.start : ({}), computer)) {
+        if (Models.SessionActions.create("", directory, command, installed ? words : "", projectId, installed ? agent : ({}), computer)) {
             Models.DesktopState.clearLauncherDraft()
             root.started()
         }
@@ -284,8 +294,8 @@ ColumnLayout {
             root.launcher.choose("account", info.agent, id)
         } else if (kind === "model") {
             root.launcher.choose("model", info.agent, id === "menu.default" ? "" : id)
-        } else if (kind === "effort") {
-            root.launcher.choose("effort", info.agent, id)
+        } else if (kind === "effort" || kind === "context") {
+            root.launcher.choose(kind, info.agent, id)
         } else if (kind === "permissions" || kind === "output") {
             root.launcher.choose(kind, info.agent, id)
             return
@@ -831,9 +841,12 @@ ColumnLayout {
                         objectName: "launcher.model"
                         Accessible.id: objectName
                         Accessible.name: qsTr("Model and effort")
-                        Accessible.description: [modelKey.title].concat(root.fast ? [qsTr("Fast mode")] : []).join(", ")
+                        Accessible.description: [modelKey.title]
+                            .concat(root.effortLevel >= 0 ? [Models.DesktopSettings.effortLabel(root.effortId)] : [])
+                            .concat(root.contextLabel.length > 0 ? [root.contextLabel] : [])
+                            .concat(root.fast ? [qsTr("Fast mode")] : []).join(", ")
                         glyph: KIcon { width: KodosiTheme.scaled(11); height: KodosiTheme.scaled(11); name: "sparkle"; filled: true; strokeWidth: 1; color: Identity.kindTint(root.agentId) }
-                        accessoryShown: root.effortLevel >= 0 || root.fast
+                        accessoryShown: root.effortLevel >= 0 || root.contextLabel.length > 0 || root.fast
                         accessory: Row {
                             spacing: 5
 
@@ -845,6 +858,14 @@ ColumnLayout {
                                 barHeight: 10
                                 lit: root.look.accent
                                 unlit: KodosiTheme.alpha(root.look.ink, 0.2)
+                            }
+                            PlainLabel {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: root.contextLabel.length > 0
+                                text: root.contextLabel
+                                color: root.look.inkMuted
+                                font.pixelSize: KodosiTheme.fontFootnote
+                                font.weight: Font.DemiBold
                             }
                             KIcon {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -863,15 +884,16 @@ ColumnLayout {
                         id: modesKey
 
                         visible: root.info !== null && root.info.installed
-                            && ((root.info.permissions || []).length > 1 || root.outputs.length > 0)
+                            && ((root.info.permissions || []).length > 1 || root.outputs.length > 0 || root.info.chat === true)
                         title: qsTr("More")
-                        quiet: root.permissions === root.defaultPermissions && root.output === root.defaultOutput
+                        quiet: root.permissions === root.defaultPermissions && root.output === root.defaultOutput && !root.chat
                         open: root.menuKind === "modes"
                         objectName: "launcher.modes"
                         Accessible.id: objectName
                         Accessible.name: qsTr("More")
                         Accessible.description: [root.permissionLabel(root.permissions)]
-                            .concat(root.outputs.length === 0 ? [] : [root.outputLabel(root.output)]).join(", ")
+                            .concat(root.outputs.length === 0 ? [] : [root.outputLabel(root.output)])
+                            .concat(root.chat ? [qsTr("Chat")] : []).join(", ")
                         glyph: KIcon {
                             width: KodosiTheme.scaled(11)
                             height: KodosiTheme.scaled(11)
@@ -1102,8 +1124,9 @@ ColumnLayout {
                 visible: root.info !== null && root.info.chat === true
                 width: parent.width
                 title: qsTr("Opens in")
-                options: [{ id: "terminal", label: qsTr("Terminal"), detail: qsTr("Its own app runs in the terminal."), caution: false },
-                    { id: "chat", label: qsTr("Chat"), detail: qsTr("It works in the chat, in a conversation of its own."),
+                options: [{ id: "terminal", label: qsTr("Terminal"),
+                        detail: qsTr("Its own app shows first. You can switch to its chat at any time."), caution: false },
+                    { id: "chat", label: qsTr("Chat"), detail: qsTr("Its chat shows first. Its own app keeps running in the terminal."),
                         caution: false }]
                 current: root.chat ? "chat" : "terminal"
                 objectName: "launcher.view"
@@ -1126,13 +1149,13 @@ ColumnLayout {
                 onPicked: id => root.pick("permissions", id)
             }
             Rectangle {
-                visible: root.outputs.length > 0 && !root.chat
+                visible: root.outputs.length > 0
                 width: parent.width
                 height: 1
                 color: KodosiTheme.alpha(KodosiTheme.hairline, 0.6)
             }
             ModeRow {
-                visible: root.outputs.length > 0 && !root.chat
+                visible: root.outputs.length > 0
                 width: parent.width
                 title: qsTr("Verbosity")
                 options: root.outputOptions()
@@ -1178,6 +1201,21 @@ ColumnLayout {
                 objectName: "launcher.effort"
                 Accessible.id: objectName
                 onPicked: effort => root.pick("effort", effort)
+            }
+            Rectangle {
+                visible: root.contexts.length > 0
+                width: parent.width
+                height: 1
+                color: KodosiTheme.alpha(KodosiTheme.hairline, 0.6)
+            }
+            ContextMeter {
+                visible: root.contexts.length > 0
+                width: parent.width
+                contexts: root.contexts
+                current: root.contextId
+                objectName: "launcher.context"
+                Accessible.id: objectName
+                onPicked: context => root.pick("context", context)
             }
             Rectangle {
                 visible: root.hasFast
@@ -1239,5 +1277,16 @@ ColumnLayout {
                 }
             }
         }
+    }
+    ViewQuestion {
+        id: viewQuestion
+
+        agent: root.agentId
+        chat: root.chat
+        onChosen: (chat, always) => {
+            if (root.ready)
+                root.launch(root.launcher.answerView(root.agentId, chat, always))
+        }
+        onRejected: promptInput.forceActiveFocus()
     }
 }

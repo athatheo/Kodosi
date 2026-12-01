@@ -36,6 +36,7 @@ struct NewSessionSheet: View {
     @State private var draft: NewSession
     @State private var folders: [FolderRoute] = []
     @State private var made = 0
+    @State private var asking: AgentInfo?
     @FocusState private var typing: Bool
     let started: (String) -> Void
 
@@ -167,6 +168,12 @@ struct NewSessionSheet: View {
                 await launcher.loadModels(agent.agent)
             }
         }
+        .sheet(item: $asking) { agent in
+            ViewQuestionSheet(agent: agent.kind, chat: LaunchPlan(launcher: launcher, agent: agent.agent).chat) { chat, always in
+                asking = nil
+                launch(launcher, chat: chat, always: always)
+            }
+        }
     }
 
     private func load(_ launcher: LauncherState, again: Bool = false) async {
@@ -211,6 +218,9 @@ struct NewSessionSheet: View {
         if !plan.efforts.isEmpty {
             effortRow(plan, launcher: launcher)
         }
+        if !plan.contexts.isEmpty {
+            contextRow(plan, launcher: launcher)
+        }
         if agent.fast {
             fastRow(agent, plan: plan, launcher: launcher)
         }
@@ -220,7 +230,7 @@ struct NewSessionSheet: View {
         if agent.permissions.count > 1 {
             permissionsRow(agent, plan: plan, launcher: launcher)
         }
-        if !agent.outputs.isEmpty, !plan.chat {
+        if !agent.outputs.isEmpty {
             outputRow(agent, plan: plan, launcher: launcher)
         }
     }
@@ -304,6 +314,18 @@ struct NewSessionSheet: View {
         .accessibilityIdentifier("terminals.new.effort")
     }
 
+    private func contextRow(_ plan: LaunchPlan, launcher: LauncherState) -> some View {
+        let label = { (id: String?) in id.map { id in plan.contexts.first { $0.id == id }?.label ?? id } ?? String(localized: "Auto") }
+        return ChoiceRow(
+            title: String(localized: "Context window"),
+            subtitle: plan.context?.costsMore == true ? String(localized: "Costs more with this model.") : nil,
+            value: label(plan.contextId), values: [nil] + plan.contexts.map(\.id), selection: plan.contextId, label: label,
+            choose: { context in choosePick(plan, launcher) { $0.context = context } },
+            leading: { IconTile(symbol: "memorychip", tint: TileTint.blue, size: 28) },
+        )
+        .accessibilityIdentifier("terminals.new.context")
+    }
+
     private func fastRow(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
         SwitchRow(
             String(localized: "Fast mode"), subtitle: String(localized: "Answers faster and costs more."), symbol: "bolt",
@@ -326,17 +348,12 @@ struct NewSessionSheet: View {
     }
 
     private func viewRow(_ agent: AgentInfo, plan: LaunchPlan, launcher: LauncherState) -> some View {
-        let opens = { (chat: Bool) in chat ? String(localized: "Chat") : String(localized: "Terminal") }
+        let face = SessionFace(chat: plan.chat)
         return ChoiceRow(
-            title: String(localized: "Opens in"),
-            subtitle: plan.chat
-                ? String(localized: "It works in the chat, in a conversation of its own.")
-                : String(localized: "Its own app runs in the terminal."),
-            value: opens(plan.chat), values: [false, true], selection: plan.chat, label: opens,
+            title: String(localized: "Opens in"), subtitle: face.opening, value: face.label, values: [false, true],
+            selection: plan.chat, label: { SessionFace(chat: $0).label },
             choose: { chat in choosePick(plan, launcher) { $0.chat = chat } },
-            leading: {
-                IconTile(symbol: plan.chat ? "bubble.left.and.text.bubble.right" : "apple.terminal", tint: agent.kind.tint, size: 28)
-            },
+            leading: { IconTile(symbol: face.symbol, tint: agent.kind.tint, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.view")
     }
@@ -382,8 +399,16 @@ struct NewSessionSheet: View {
 
     private func start(_ launcher: LauncherState) {
         typing = false
+        if let agent = draft.agent(in: launcher), LaunchPlan(launcher: launcher, agent: agent.agent).asksView {
+            asking = agent
+        } else {
+            launch(launcher)
+        }
+    }
+
+    private func launch(_ launcher: LauncherState, chat: Bool? = nil, always: Bool = false) {
         Task {
-            guard let id = await draft.start(in: launcher, on: model.terminals) else { return }
+            guard let id = await draft.start(in: launcher, on: model.terminals, chat: chat, always: always) else { return }
             made += 1
             started(id)
             dismiss()

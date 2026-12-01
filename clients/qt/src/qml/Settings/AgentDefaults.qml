@@ -20,7 +20,11 @@ ListGroup {
     readonly property var efforts: plan ? plan.efforts : []
     readonly property string effortId: plan ? plan.effortId : ""
     readonly property int effortLevel: efforts.findIndex(entry => entry.id === effortId)
+    readonly property var contexts: plan ? plan.contexts : []
+    readonly property string contextId: plan ? plan.contextId : ""
+    readonly property string contextLabel: (contexts.find(entry => entry.id === contextId) || {}).label || ""
     readonly property bool fast: plan ? plan.fast : false
+    readonly property bool chat: plan ? plan.chat === true : false
     readonly property string permissions: plan ? plan.permissions : ""
     readonly property string output: plan ? plan.output : ""
 
@@ -175,6 +179,12 @@ ListGroup {
             count: root.efforts.length
             barHeight: 10
         }
+        PlainLabel {
+            visible: root.contextLabel.length > 0
+            text: root.contextLabel
+            color: KodosiTheme.inkMuted
+            font.pixelSize: KodosiTheme.fontFootnote
+        }
         KButton {
             id: modelButton
 
@@ -186,7 +196,8 @@ ListGroup {
             objectName: "settings.agents.model"
             Accessible.id: objectName
             Accessible.name: qsTr("Model and effort")
-            Accessible.description: root.effortLevel >= 0 ? Models.DesktopSettings.effortLabel(root.effortId) : ""
+            Accessible.description: (root.effortLevel >= 0 ? [Models.DesktopSettings.effortLabel(root.effortId)] : [])
+                .concat(root.contextLabel.length > 0 ? [root.contextLabel] : []).join(", ")
             onClicked: {
                 if (modelPopover.visible)
                     modelPopover.close()
@@ -233,6 +244,24 @@ ListGroup {
                             modelPopover.close()
                         }
                     }
+                    Rectangle {
+                        visible: root.contexts.length > 0
+                        width: parent.width
+                        height: 1
+                        color: KodosiTheme.alpha(KodosiTheme.hairline, 0.6)
+                    }
+                    ContextMeter {
+                        visible: root.contexts.length > 0
+                        width: parent.width
+                        contexts: root.contexts
+                        current: root.contextId
+                        objectName: "settings.agents.context"
+                        Accessible.id: objectName
+                        onPicked: context => {
+                            Models.Launcher.choose("context", root.agent, context)
+                            modelPopover.close()
+                        }
+                    }
                 }
             }
         }
@@ -256,6 +285,18 @@ ListGroup {
                 Models.Launcher.choose("fast", root.agent, wanted)
             }
         }
+    }
+    ModeSetting {
+        visible: root.info !== null && root.info.chat === true
+        title: qsTr("Opens in")
+        detail: root.chat ? qsTr("Its chat shows first. Its own app keeps running in the terminal.")
+            : qsTr("Its own app shows first. You can switch to its chat at any time.")
+        iconName: root.chat ? "chat" : "terminal"
+        tint: Identity.kindTint(root.agent)
+        options: [{ value: "terminal", label: qsTr("Terminal") }, { value: "chat", label: qsTr("Chat") }]
+        current: root.chat ? "chat" : "terminal"
+        identifier: "settings.agents.view"
+        onPicked: value => Models.Launcher.choose("chat", root.agent, value === "chat")
     }
     ModeSetting {
         visible: root.info !== null && (root.info.permissions || []).length > 1

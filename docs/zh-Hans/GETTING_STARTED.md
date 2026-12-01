@@ -37,6 +37,7 @@
 
 - Agent 默认以不受限制的模式启动，可以直接编辑文件和运行命令而无需逐次确认。Antigravity CLI 是唯一的例外：它会以自身的自动模式启动，在执行不可逆操作前仍会询问你。若希望 Agent 在操作前先请求许可，请在模型选择器后面的 **更多** 中选择 **询问**。
 - 在 **更多** 中，你还可以为 Claude Code、Codex、Copilot CLI 和 Antigravity CLI 设置输出详细程度（默认为 **简洁**）。由于 Copilot CLI 只会从已保存的配置文件中读取详细程度，在 Copilot CLI 以简洁模式运行期间，Kodosi 会临时修改其配置，并在结束后恢复原状。
+- 对于提供更长上下文窗口的 Copilot CLI 模型，你可以在推理强度选择器下方选择它。更长的窗口通常费用更高；选择 **自动** 则沿用 Copilot 自己的选择。
 - Claude Code 和 Codex 支持快速模式（响应更快，但费用更高），你可以在模型和推理强度选择器旁边切换。快速模式仅对当次启动生效，下次启动时会自动重置为关闭状态。
 
 ### 账号与运行中切换
@@ -100,6 +101,8 @@ Kodosi 会在无人使用、没有 Agent 正在工作、也没有其他程序在
 ### 聊天视图
 
 运行 Claude Code 的会话，以及通过 Kodosi 启动的 Codex 和 Copilot CLI 会话，还在标题栏提供了 **聊天** 视图。聊天视图会展示你的消息、Agent 的回复和工具调用记录，并以可点击的按钮呈现待回答的问题。你可以直接在聊天视图中回复或中止 Agent；在它提问时输入自定义内容，就能直接指示它改做什么。你在聊天视图中进行的所有操作，都会同步发生在底层终端中。
+
+第一次启动这些 Agent 之一时，Kodosi 会询问它在终端中打开还是在聊天中打开。保持勾选 **设为所有 Agent 的默认方式** 即可保留你的选择。之后你可以在开始会话时的 **打开位置** 中更改，或在电脑上的 **设置 › Agent** 中更改。
 
 在聊天中输入 `@`，即可提及你正在运行的另一个 Agent，让两个 Agent 互相交流：Kodosi 会告诉聊天中的 Agent 对方是谁，以及如何给它发消息。要把某个 Agent 的工作交接给聊天中的 Agent，请将该 Agent 的会话拖到聊天上并选择 **交接**；在手机上，则在 `@` 列表中长按该 Agent。聊天中的 Agent 会读取另一个 Agent 的对话并继续工作，另一个 Agent 不会收到任何消息。
 
@@ -223,7 +226,7 @@ Dosi 头像旁的状态栏会提示它是在工作中、已回复还是在等待
 
 | 命令 | 作用 |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | 按上次使用的设置启动 Agent。可通过 `--account`、`--model`、`--effort`、`--fast`、`--permissions` 和 `--output` 覆盖默认选项。 |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | 按上次使用的设置启动 Agent。可通过 `--account`、`--model`、`--effort`、`--context`、`--fast`、`--permissions`、`--output` 和 `--chat` 覆盖默认选项。 |
 | `kodosi session start --directory <repository> --branch <name>` | 在新的分支和独立的 Git worktree 中启动会话。 |
 | `kodosi session start --computer <computer> --directory <folder>` | 在你的另一台电脑上启动会话。相对路径和 `~` 会按那台电脑上你的主目录解析。使用 `kodosi devices list` 可查看哪些电脑在线。 |
 | `kodosi agent list` | 列出已安装的 Agent、它们的账号以及你上次使用的设置。 |

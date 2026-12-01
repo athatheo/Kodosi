@@ -54,6 +54,8 @@ Shortcuts match Ghostty defaults and can be customized in **Settings › Shortcu
   and restores it afterward.
 - Claude Code and Codex support a fast mode (faster responses at higher cost), toggled alongside
   the model and effort pickers. Fast mode applies only to that launch and resets to off next time.
+- For Copilot CLI models that offer a longer context window, pick it under the effort picker. A
+  longer window often costs more; **Auto** keeps Copilot's own choice.
 
 ### Accounts and live switching
 
@@ -173,6 +175,10 @@ Sessions running Claude Code, or Codex and Copilot CLI launched through Kodosi, 
 activity, and any pending questions with clickable buttons. You can reply or stop the agent right
 from chat; if you type custom text while it's asking a question, it tells the agent what to do
 instead. Everything you do in chat happens in the underlying terminal as well.
+
+The first time you start one of these agents, Kodosi asks whether it opens in its terminal or in
+its chat. Leave **Make this my default for every agent** ticked to keep your answer. You can change
+it later under **Opens in** when you start a session, or in **Settings › Agents** on a computer.
 
 In chat, type `@` to mention another of your running agents so the two can talk: Kodosi tells the
 chat's agent who that agent is and how to message it. To hand an agent's work to the chat's agent,
@@ -416,7 +422,7 @@ app immediately.
 
 | Command | What it does |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | Launches an agent with your last-used settings. Override with `--account`, `--model`, `--effort`, `--fast`, `--permissions`, and `--output`. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Launches an agent with your last-used settings. Override with `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output`, and `--chat`. |
 | `kodosi session start --directory <repository> --branch <name>` | Starts a session on a new branch inside its own Git worktree. |
 | `kodosi session start --computer <computer> --directory <folder>` | Starts a session on another of your computers. Relative paths and `~` resolve against your home directory there. Use `kodosi devices list` to see which computers are online. |
 | `kodosi agent list` | Lists installed agents, their accounts, and your last-used settings. |

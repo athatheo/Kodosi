@@ -125,6 +125,26 @@
         <source>Answers faster and costs more.</source>
         <translation>Απαντά πιο γρήγορα και κοστίζει περισσότερο.</translation>
     </message>
+    <message>
+        <source>Opens in</source>
+        <translation>Ανοίγει σε</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Τερματικό</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
+    </message>
 </context>
 <context>
     <name>AgentLauncher</name>
@@ -309,16 +329,16 @@
         <translation>Ανοίγει σε</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>Η δική του εφαρμογή τρέχει στο τερματικό.</translation>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</translation>
     </message>
     <message>
         <source>Chat</source>
         <translation>Συνομιλία</translation>
     </message>
     <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>Δουλεύει στη συνομιλία, σε δική του συζήτηση.</translation>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -1378,6 +1398,25 @@
     <message>
         <source>Nothing matches.</source>
         <translation>Δεν βρέθηκε τίποτα.</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>Παράθυρο συμφραζομένων</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Αυτόματο</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>Παράθυρο του μοντέλου</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Κοστίζει περισσότερο με αυτό το μοντέλο.</translation>
     </message>
 </context>
 <context>
@@ -5004,6 +5043,41 @@
     <message>
         <source>Try again</source>
         <translation>Δοκιμάστε ξανά</translation>
+    </message>
+</context>
+<context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>Τερματικό ή συνομιλία;</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>Επιλέξτε πώς ανοίγει το %1.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Τερματικό</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>Να γίνει η προεπιλογή μου για όλους τους agents</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις.</translation>
     </message>
 </context>
 <context>

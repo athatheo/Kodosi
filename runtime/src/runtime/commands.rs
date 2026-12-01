@@ -1071,6 +1071,10 @@ impl Runtime {
                         if let (Some(home), Some(folder)) = (launch.copilot_home, folder) {
                             allow_copilot_link(home, folder).await;
                         }
+                        terminal
+                            .chat
+                            .opens_in(launch.chat.map(crate::agents::Agent::name))
+                            .await;
                         (launch.line, launch.quiet_settings)
                     }
                     _ => {
@@ -1290,7 +1294,8 @@ impl Runtime {
             return Ok(());
         }
         let like = self.can_start(&command)?;
-        self.begin_creation(command, like, None, None).map(drop)
+        self.begin_creation(command, like, None, None, None)
+            .map(drop)
     }
 
     /// The checks of a new terminal that this computer makes before it asks the owner, and
@@ -1364,6 +1369,7 @@ impl Runtime {
         like: Option<RunningAgent>,
         screen: Option<PathBuf>,
         quiet_settings: Option<PathBuf>,
+        chat: Option<crate::agents::Agent>,
     ) -> Result<Uuid> {
         self.room_for_terminal()?;
         let id = Uuid::now_v7();
@@ -1371,7 +1377,7 @@ impl Runtime {
         let changes = self.changes.clone();
         let launcher = Arc::clone(&self.launcher);
         let services = self.services.clone();
-        let chat = self.links.room(id);
+        let room = self.links.room(id);
         let look = self.look.watch();
         self.creating.insert(id, command.clone());
         self.spawn(async move {
@@ -1379,13 +1385,16 @@ impl Runtime {
                 id,
                 config,
                 services,
-                chat,
+                room,
                 look,
                 &launcher,
                 &command,
                 like,
-                screen,
-                quiet_settings,
+                Restored {
+                    screen,
+                    quiet_settings,
+                    chat,
+                },
                 changes,
             )
             .await;
@@ -2487,6 +2496,7 @@ async fn start_line(
                 .join(" "),
             quiet_settings: None,
             copilot_home: None,
+            chat: None,
         }));
     };
     if config.manages_home() && agent.agent == crate::agents::Agent::Antigravity {
@@ -2506,6 +2516,7 @@ async fn start_line(
             .join(" "),
         quiet_settings: launch.quiet_settings,
         copilot_home: launch.copilot_home,
+        chat: launch.chat,
     }))
 }
 
@@ -2539,6 +2550,15 @@ async fn start_folder(
     Ok(directory)
 }
 
+/// What a session that comes back after a restart brings with it.
+#[cfg(feature = "host")]
+struct Restored {
+    screen: Option<PathBuf>,
+    quiet_settings: Option<PathBuf>,
+    /// The agent whose chat the session showed first.
+    chat: Option<crate::agents::Agent>,
+}
+
 #[cfg(feature = "host")]
 #[expect(clippy::too_many_arguments, reason = "the parts of one new terminal")]
 async fn create_session(
@@ -2550,10 +2570,14 @@ async fn create_session(
     launcher: &Arc<Launcher>,
     command: &Command,
     like: Option<RunningAgent>,
-    screen: Option<PathBuf>,
-    quiet_settings: Option<PathBuf>,
+    restored: Restored,
     changes: mpsc::Sender<SessionChange>,
 ) -> Result<StartedSession> {
+    let Restored {
+        screen,
+        quiet_settings,
+        chat: restored_chat,
+    } = restored;
     let Command::CreateSession {
         working_dir,
         resume,
@@ -2626,6 +2650,13 @@ async fn create_session(
             .unwrap_or_default(),
         None => Vec::new(),
     };
+    if let Some(agent) = start
+        .as_ref()
+        .and_then(|start| start.chat)
+        .or(restored_chat)
+    {
+        chat.handle.opens_in(Some(agent.name())).await;
+    }
     let terminal = match TerminalSession::spawn(
         id,
         Uuid::now_v7(),

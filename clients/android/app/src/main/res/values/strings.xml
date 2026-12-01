@@ -294,6 +294,9 @@
     <string name="parent_folder">Parent folder</string>
     <string name="model">Model</string>
     <string name="effort">Effort</string>
+    <string name="context_window">Context window</string>
+    <string name="context_window_own">Model\'s own window</string>
+    <string name="context_window_costs_more">Costs more with this model.</string>
     <string name="first_prompt">First prompt</string>
     <string name="type_task">Type a task</string>
     <string name="open_session">Open a terminal</string>
@@ -457,8 +460,12 @@
     <string name="agent_permissions">Permissions</string>
     <string name="agent_output">Verbosity</string>
     <string name="opens_in">Opens in</string>
-    <string name="opens_in_terminal_detail">Its own app runs in the terminal.</string>
-    <string name="opens_in_chat_detail">It works in the chat, in a conversation of its own.</string>
+    <string name="opens_in_terminal_detail">Its own app shows first. You can switch to its chat at any time.</string>
+    <string name="opens_in_chat_detail">Its chat shows first. Its own app keeps running in the terminal.</string>
+    <string name="view_question">Terminal or chat?</string>
+    <string name="view_question_message">Choose how %1$s opens.</string>
+    <string name="view_every_agent">Make this my default for every agent</string>
+    <string name="view_change_later">You can change it later when you start a session.</string>
     <string name="agent_ask">Ask</string>
     <string name="agent_auto">Auto</string>
     <string name="agent_unrestricted">Unrestricted</string>

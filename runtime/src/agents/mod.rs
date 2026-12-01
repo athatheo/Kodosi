@@ -8,6 +8,8 @@ mod models;
 #[cfg(feature = "host")]
 mod quiet;
 #[cfg(feature = "host")]
+mod server;
+#[cfg(feature = "host")]
 mod shell;
 #[cfg(feature = "host")]
 mod usage;
@@ -118,6 +120,14 @@ impl Agent {
     }
 
     #[cfg(feature = "host")]
+    pub(crate) const fn context_flag(self) -> Option<&'static str> {
+        match self {
+            Self::Copilot => Some("--context"),
+            Self::Claude | Self::Codex | Self::Cursor | Self::Opencode | Self::Antigravity => None,
+        }
+    }
+
+    #[cfg(feature = "host")]
     pub(crate) const fn permission_words(
         self,
         permissions: Permissions,
@@ -201,6 +211,12 @@ impl Agent {
     #[cfg(feature = "host")]
     pub(crate) const fn runs_in_chat(self) -> bool {
         CHAT_SESSIONS && cfg!(unix) && matches!(self, Self::Antigravity)
+    }
+
+    /// The agent reports to the chat of its session, so the session can open in that chat.
+    #[cfg(feature = "host")]
+    pub(crate) const fn has_chat(self) -> bool {
+        matches!(self, Self::Claude | Self::Codex | Self::Copilot) || self.runs_in_chat()
     }
 
     #[cfg(feature = "host")]
@@ -328,9 +344,13 @@ impl Agent {
         let effort_flag = self
             .effort_flag()
             .filter(|_| changed.model.is_none() || changed.effort.is_some());
+        let context_flag = self
+            .context_flag()
+            .filter(|_| changed.model.is_none() || changed.context.is_some());
         let mut words: Vec<_> = [
             Some((self.model_flag(), "", model)),
             effort_flag.map(|(flag, start)| (flag, start, effort)),
+            context_flag.map(|flag| (flag, "", changed.context.clone())),
         ]
         .into_iter()
         .flatten()
@@ -1185,7 +1205,7 @@ pub struct AgentInfo {
     pub default_permissions: Permissions,
     pub default_output: Output,
     pub fast: bool,
-    /// The agent also runs in the chat of its terminal, in a session of its own.
+    /// A session of the agent can open in its chat.
     pub chat: bool,
     /// Dosi can run on the agent.
     pub dosi: bool,
@@ -1267,6 +1287,18 @@ pub struct AgentModel {
     pub label: String,
     pub argument: String,
     pub efforts: Vec<String>,
+    /// The context windows that the model can start with, when it has more than one.
+    pub contexts: Vec<ModelContext>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelContext {
+    pub id: String,
+    /// The window's size, such as 200K or 1M.
+    pub label: String,
+    /// The model costs more with this window than with its usual one.
+    pub costs_more: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1289,6 +1321,10 @@ pub struct AgentModelsReply {
 pub struct AgentChoice {
     pub agent: Option<Agent>,
     pub picks: Vec<AgentPick>,
+    /// The person chose whether the agents that have a chat open in it or in their terminal, so
+    /// the apps no longer ask at a start.
+    #[serde(default)]
+    pub view_chosen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1299,11 +1335,14 @@ pub struct AgentPick {
     pub model: Option<String>,
     pub effort: Option<String>,
     #[serde(default)]
+    pub context: Option<String>,
+    #[serde(default)]
     pub permissions: Option<Permissions>,
     #[serde(default)]
     pub output: Option<Output>,
     #[serde(default)]
     pub fast: bool,
+    /// The agent's sessions open in its chat.
     #[serde(default)]
     pub chat: bool,
 }
@@ -1318,13 +1357,16 @@ pub struct AgentStart {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// The model's context window, by an ID of its `contexts`.
+    #[serde(default)]
+    pub context: Option<String>,
     #[serde(default)]
     pub permissions: Option<Permissions>,
     #[serde(default)]
     pub output: Option<Output>,
     #[serde(default)]
     pub fast: Option<bool>,
-    /// Starts the agent in the chat of its terminal, in a session of its own.
+    /// The session opens in the agent's chat. It does not change the agent's own choice.
     #[serde(default)]
     pub chat: Option<bool>,
 }
@@ -1332,8 +1374,14 @@ pub struct AgentStart {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum AgentChoiceChange {
-    Tab { agent: Option<Agent> },
+    Tab {
+        agent: Option<Agent>,
+    },
     Pick(AgentPick),
+    /// Every agent that has a chat opens in it, or in its terminal.
+    View {
+        chat: bool,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1393,9 +1441,9 @@ pub(crate) async fn catalog(
 }
 
 #[cfg(feature = "host")]
-pub async fn models(shell: &Path, agent: Agent) -> AgentModels {
+pub async fn models(shell: &Path, home: &Path, agent: Agent) -> AgentModels {
     let facts = shell::facts(shell, false).await;
-    models::models(&facts, agent).await
+    models::models(&facts, home, agent).await
 }
 
 #[cfg(feature = "host")]

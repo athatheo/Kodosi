@@ -286,6 +286,9 @@
     <string name="parent_folder">上级文件夹</string>
     <string name="model">模型</string>
     <string name="effort">推理强度</string>
+    <string name="context_window">上下文窗口</string>
+    <string name="context_window_own">模型默认窗口</string>
+    <string name="context_window_costs_more">此模型下费用更高。</string>
     <string name="first_prompt">首条提示词</string>
     <string name="type_task">输入任务</string>
     <string name="open_session">打开终端</string>
@@ -443,8 +446,12 @@
     <string name="agent_permissions">权限</string>
     <string name="agent_output">详细程度</string>
     <string name="opens_in">打开位置</string>
-    <string name="opens_in_terminal_detail">它自己的应用在终端中运行。</string>
-    <string name="opens_in_chat_detail">它在聊天中工作，使用自己的对话。</string>
+    <string name="opens_in_terminal_detail">先显示它自己的应用。你可以随时切换到聊天。</string>
+    <string name="opens_in_chat_detail">先显示聊天。它自己的应用继续在终端中运行。</string>
+    <string name="view_question">终端还是聊天？</string>
+    <string name="view_question_message">选择 %1$s 的打开方式。</string>
+    <string name="view_every_agent">设为所有 Agent 的默认方式</string>
+    <string name="view_change_later">你之后可以在开始会话时更改。</string>
     <string name="agent_ask">询问</string>
     <string name="agent_auto">自动</string>
     <string name="agent_unrestricted">不受限制</string>

@@ -58,6 +58,9 @@ Los atajos siguen los predeterminados de Ghostty y se pueden personalizar en **A
 - Claude Code y Codex admiten un modo rápido (respuestas más rápidas a un coste mayor), que se
   activa junto a los selectores de modelo y esfuerzo. El modo rápido solo se aplica a ese inicio y
   vuelve a desactivarse la próxima vez.
+- En los modelos de Copilot CLI que ofrecen una ventana de contexto más larga, elígela bajo el
+  selector de esfuerzo. Una ventana más larga suele costar más; **Automático** mantiene la elección
+  de Copilot.
 
 ### Cuentas y cambios sobre la marcha
 
@@ -191,6 +194,11 @@ respuestas y la actividad de herramientas del agente, y cualquier pregunta pendi
 los que puedes hacer clic. Puedes responder o detener al agente directamente desde el chat; si
 escribes un texto propio mientras hace una pregunta, le indica al agente qué hacer en su lugar.
 Todo lo que haces en el chat ocurre también en el terminal subyacente.
+
+La primera vez que inicias uno de estos agentes, Kodosi te pregunta si se abre en su terminal o en
+su chat. Deja marcado **Usarlo por defecto con todos los agentes** para conservar tu respuesta.
+Puedes cambiarla más tarde en **Se abre en** al iniciar una sesión, o en **Ajustes › Agentes** en un
+ordenador.
 
 En el chat, escribe `@` para mencionar a otro de tus agentes en marcha y que los dos puedan hablar:
 Kodosi le dice al agente del chat quién es y cómo enviarle mensajes. Para traspasar el trabajo de un
@@ -458,7 +466,7 @@ aparecen en la app al instante.
 
 | Comando | Qué hace |
 | --- | --- |
-| `kodosi session start --agent claude --prompt "fix the failing test"` | Inicia un agente con tus últimos ajustes. Puedes modificarlos con `--account`, `--model`, `--effort`, `--fast`, `--permissions` y `--output`. |
+| `kodosi session start --agent claude --prompt "fix the failing test"` | Inicia un agente con tus últimos ajustes. Puedes modificarlos con `--account`, `--model`, `--effort`, `--context`, `--fast`, `--permissions`, `--output` y `--chat`. |
 | `kodosi session start --directory <repository> --branch <name>` | Empieza una sesión en una rama nueva dentro de su propio worktree de Git. |
 | `kodosi session start --computer <computer> --directory <folder>` | Empieza una sesión en otro de tus ordenadores. Las rutas relativas y `~` se resuelven respecto a tu directorio personal en esa máquina. Usa `kodosi devices list` para ver qué ordenadores están en línea. |
 | `kodosi agent list` | Lista los agentes instalados, sus cuentas y tus últimos ajustes. |

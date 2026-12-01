@@ -2503,6 +2503,11 @@ impl Runtime {
                         local.conversation.quiet_settings(now)
                     }
                 });
+                let chat = line
+                    .as_ref()
+                    .filter(|_| local.entry.face == Some(crate::terminal::TerminalFace::Chat))
+                    .and(local.entry.program.as_deref())
+                    .and_then(crate::agents::Agent::named);
                 restore::Saved {
                     id,
                     name: local.entry.name.clone(),
@@ -2526,6 +2531,7 @@ impl Runtime {
                         .collect(),
                     browser: local.terminal.canvas.address(),
                     screen: local.terminal.canvas.state().borrow().screen.is_some(),
+                    chat,
                     quiet_settings,
                     busy: local
                         .entry
@@ -2568,6 +2574,7 @@ impl Runtime {
                 None,
                 Some(self.restore.screen_file(saved.id)),
                 saved.quiet_settings.clone(),
+                saved.chat,
             ) {
                 Ok(id) => {
                     self.restore.starting.insert(id, saved);

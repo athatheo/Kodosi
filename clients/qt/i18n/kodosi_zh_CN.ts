@@ -125,6 +125,26 @@
         <source>Answers faster and costs more.</source>
         <translation>回答更快，费用更高。</translation>
     </message>
+    <message>
+        <source>Opens in</source>
+        <translation>打开位置</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>先显示聊天。它自己的应用继续在终端中运行。</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>先显示它自己的应用。你可以随时切换到聊天。</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
+    </message>
 </context>
 <context>
     <name>AgentLauncher</name>
@@ -309,16 +329,16 @@
         <translation>打开位置</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>它自己的应用在终端中运行。</translation>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>先显示它自己的应用。你可以随时切换到聊天。</translation>
     </message>
     <message>
         <source>Chat</source>
         <translation>聊天</translation>
     </message>
     <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>它在聊天中工作，使用自己的对话。</translation>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>先显示聊天。它自己的应用继续在终端中运行。</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -1359,6 +1379,25 @@
     <message>
         <source>Nothing matches.</source>
         <translation>没有匹配项。</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>上下文窗口</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>模型默认窗口</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>此模型下费用更高。</translation>
     </message>
 </context>
 <context>
@@ -4974,6 +5013,41 @@
     <message>
         <source>Try again</source>
         <translation>重试</translation>
+    </message>
+</context>
+<context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>终端还是聊天？</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>选择 %1 的打开方式。</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>先显示它自己的应用。你可以随时切换到聊天。</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>先显示聊天。它自己的应用继续在终端中运行。</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>设为所有 Agent 的默认方式</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>你之后可以在设置中更改。</translation>
     </message>
 </context>
 <context>

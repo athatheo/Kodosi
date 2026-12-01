@@ -5792,6 +5792,7 @@ async fn saved_terminals_wait_for_an_app_and_stay_saved_until_they_start() {
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy: false,
     };
@@ -5821,6 +5822,7 @@ async fn an_agent_cut_off_by_an_update_goes_on_and_one_cut_off_otherwise_waits()
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy,
     };
@@ -5886,6 +5888,7 @@ async fn a_saved_screen_keeps_its_newest_lines_until_its_terminal_comes_back() {
         canvas: Vec::new(),
         browser: None,
         screen: false,
+        chat: None,
         quiet_settings: None,
         busy: false,
     };
@@ -7151,6 +7154,7 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
         account: Some("default".to_owned()),
         model: Some("haiku".to_owned()),
         effort: Some("high".to_owned()),
+        context: None,
         permissions: Some(Permissions::Ask),
         output: Some(crate::agents::Output::Standard),
         fast: false,

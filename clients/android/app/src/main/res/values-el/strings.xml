@@ -286,6 +286,9 @@
     <string name="parent_folder">Γονικός φάκελος</string>
     <string name="model">Μοντέλο</string>
     <string name="effort">Ένταση σκέψης</string>
+    <string name="context_window">Παράθυρο συμφραζομένων</string>
+    <string name="context_window_own">Παράθυρο του μοντέλου</string>
+    <string name="context_window_costs_more">Κοστίζει περισσότερο με αυτό το μοντέλο.</string>
     <string name="first_prompt">Πρώτο prompt</string>
     <string name="type_task">Γράψτε μια εργασία</string>
     <string name="open_session">Άνοιγμα τερματικού</string>
@@ -450,8 +453,12 @@
     <string name="agent_permissions">Άδειες</string>
     <string name="agent_output">Λεπτομέρεια</string>
     <string name="opens_in">Ανοίγει σε</string>
-    <string name="opens_in_terminal_detail">Η δική του εφαρμογή τρέχει στο τερματικό.</string>
-    <string name="opens_in_chat_detail">Δουλεύει στη συνομιλία, σε δική του συζήτηση.</string>
+    <string name="opens_in_terminal_detail">Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</string>
+    <string name="opens_in_chat_detail">Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</string>
+    <string name="view_question">Τερματικό ή συνομιλία;</string>
+    <string name="view_question_message">Επιλέξτε πώς ανοίγει το %1$s.</string>
+    <string name="view_every_agent">Να γίνει η προεπιλογή μου για όλους τους agents</string>
+    <string name="view_change_later">Μπορείτε να το αλλάξετε αργότερα όταν ξεκινάτε μια συνεδρία.</string>
     <string name="agent_ask">Ερώτηση</string>
     <string name="agent_auto">Αυτόματα</string>
     <string name="agent_unrestricted">Απεριόριστα</string>

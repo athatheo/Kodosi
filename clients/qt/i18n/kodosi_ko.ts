@@ -125,6 +125,26 @@
         <source>Answers faster and costs more.</source>
         <translation>더 빨리 답하고 비용이 더 들어요.</translation>
     </message>
+    <message>
+        <source>Opens in</source>
+        <translation>여는 곳</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>터미널</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>채팅</translation>
+    </message>
 </context>
 <context>
     <name>AgentLauncher</name>
@@ -309,16 +329,16 @@
         <translation>여는 곳</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>자체 앱이 터미널에서 실행됩니다.</translation>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</translation>
     </message>
     <message>
         <source>Chat</source>
         <translation>채팅</translation>
     </message>
     <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>채팅에서 자체 대화로 작업합니다.</translation>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -1359,6 +1379,25 @@
     <message>
         <source>Nothing matches.</source>
         <translation>일치하는 항목이 없어요.</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>컨텍스트 창</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>모델 기본 창</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>이 모델에서는 비용이 더 들어요.</translation>
     </message>
 </context>
 <context>
@@ -4974,6 +5013,41 @@
     <message>
         <source>Try again</source>
         <translation>다시 시도</translation>
+    </message>
+</context>
+<context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>터미널로 열까요, 채팅으로 열까요?</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>%1을(를) 어떻게 열지 골라 주세요.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>터미널</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>채팅</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>모든 에이전트의 기본값으로 쓰기</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>나중에 설정에서 바꿀 수 있어요.</translation>
     </message>
 </context>
 <context>

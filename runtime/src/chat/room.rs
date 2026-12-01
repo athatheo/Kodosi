@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     canvas::{PIPE_QUEUE, PipeEnds},
-    terminal::{ChatAgent, Picture, TERMINAL_PICTURE_MAX_BYTES},
+    terminal::{ChatAgent, Picture, TERMINAL_PICTURE_MAX_BYTES, TerminalFace},
     text::Text,
 };
 
@@ -55,6 +55,10 @@ pub(super) enum Job {
     #[cfg(unix)]
     Terminal {
         session: u32,
+    },
+    /// The session opens in the chat of the agent with this name, once it reports.
+    Opens {
+        agent: Option<&'static str>,
     },
     Ask {
         link: String,
@@ -114,6 +118,7 @@ impl ChatHandle {
             agent: None,
             link: None,
             terminal: None,
+            opens: None,
             heard: 0,
             seen: Instant::now(),
             gone: None,
@@ -153,6 +158,12 @@ impl ChatHandle {
     #[cfg(unix)]
     pub(crate) async fn runs_in(&self, session: u32) {
         self.jobs.send(Job::Terminal { session }).await.ok();
+    }
+
+    /// The session opens in the chat of `agent` once that agent reports to it, as the person
+    /// chose for the agent that the session starts. `None` leaves each agent's own face.
+    pub(crate) async fn opens_in(&self, agent: Option<&'static str>) {
+        self.jobs.send(Job::Opens { agent }).await.ok();
     }
 
     /// Gives the link of the agent a change of its model, effort or fast mode, as the line that a
@@ -197,6 +208,8 @@ struct Room {
     link: Option<String>,
     /// The session of the terminal's own program, where an agent of the terminal runs.
     terminal: Option<u32>,
+    /// The agent whose chat the session opens in.
+    opens: Option<&'static str>,
     /// Last processed batch sequence number for the active link.
     heard: u64,
     seen: Instant,
@@ -354,6 +367,7 @@ impl Room {
             }
             #[cfg(unix)]
             Job::Terminal { session } => self.terminal = Some(session),
+            Job::Opens { agent } => self.opens = agent,
             Job::Change { line, reply } => {
                 let command = self
                     .agent
@@ -588,7 +602,11 @@ impl Room {
             .as_ref()
             .filter(|agent| agent.is_linked())
             .map(|agent| ChatAgent {
-                face: agent.works_in(),
+                face: if self.opens == Some(agent.name()) {
+                    TerminalFace::Chat
+                } else {
+                    agent.works_in()
+                },
                 helpers: self.chat.helpers(),
             });
         self.linked.send_if_modified(|current| {

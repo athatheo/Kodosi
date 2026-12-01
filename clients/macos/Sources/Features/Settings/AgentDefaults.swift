@@ -33,16 +33,10 @@ struct AgentDefaults: View {
                 .accessibilityIdentifier("settings.agents.fast")
             }
             if info.chat {
+                let face = SessionFace(chat: plan.chat)
                 ModeSetting(
-                    title: String(localized: "Opens in"),
-                    detail: plan.chat
-                        ? String(localized: "It works in the chat, in a conversation of its own.")
-                        : String(localized: "Its own app runs in the terminal."),
-                    symbol: plan.chat ? "bubble.left.and.text.bubble.right" : "apple.terminal", tint: info.kind.tint,
-                    options: [
-                        SegmentOption(value: false, title: String(localized: "Terminal")),
-                        SegmentOption(value: true, title: String(localized: "Chat")),
-                    ],
+                    title: String(localized: "Opens in"), detail: face.opening, symbol: face.symbol, tint: info.kind.tint,
+                    options: [SessionFace.terminal, .chat].map { SegmentOption(value: $0 == .chat, title: $0.label) },
                     current: plan.chat, identifier: "settings.agents.view",
                 ) { chat in
                     choosePick { $0.chat = chat }
@@ -59,7 +53,7 @@ struct AgentDefaults: View {
                     choosePick { $0.permissions = permissions }
                 }
             }
-            if !info.outputs.isEmpty, !plan.chat {
+            if !info.outputs.isEmpty {
                 let output = plan.output
                 ModeSetting(
                     title: String(localized: "Verbosity"), detail: output.detail, symbol: output.symbol, tint: TileTint.graphite,
@@ -95,10 +89,12 @@ struct AgentDefaults: View {
         let loading = launcher.loadingModels.contains(info.agent)
         let title = plan.model?.label ?? plan.modelId ?? String(localized: "Default")
         let level = plan.efforts.firstIndex { $0.id == plan.effortId }
+        let context = plan.context
         return ListRow(String(localized: "Model"), symbol: "sparkle", tint: info.kind.tint) {
             ChoiceButton(
-                title: title, value: [title, level.map { plan.efforts[$0].label }].compactMap(\.self).joined(separator: ", "),
-                loading: plan.models == nil && loading, bars: level.map { (level: $0, count: plan.efforts.count) },
+                title: title,
+                value: [title, level.map { plan.efforts[$0].label }, context?.label].compactMap(\.self).joined(separator: ", "),
+                note: context?.label, loading: plan.models == nil && loading, bars: level.map { (level: $0, count: plan.efforts.count) },
                 open: presented(.model), identifier: "settings.agents.model", label: String(localized: "Model and effort"),
             ) {
                 VStack(spacing: 0) {
@@ -110,6 +106,13 @@ struct AgentDefaults: View {
                         Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
                         EffortMeter(levels: plan.efforts, current: plan.effortId, identifier: "settings.agents.effort") { effort in
                             choosePick { $0.effort = effort }
+                            closeMenu()
+                        }
+                    }
+                    if !plan.contexts.isEmpty {
+                        Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
+                        ContextMeter(contexts: plan.contexts, current: plan.contextId, identifier: "settings.agents.context") { context in
+                            choosePick { $0.context = context }
                             closeMenu()
                         }
                     }
@@ -160,6 +163,7 @@ private struct ChoiceButton<Content: View>: View {
     @Environment(\.theme) private var theme
     let title: String
     var value: String?
+    var note: String?
     var loading = false
     var bars: (level: Int, count: Int)?
     @Binding var open: Bool
@@ -173,6 +177,9 @@ private struct ChoiceButton<Content: View>: View {
                 Text(verbatim: title).lineLimit(1).shimmer(loading)
                 if let bars {
                     EffortBars(level: bars.level, count: bars.count, height: 10).transition(AnyTransition.pop)
+                }
+                if let note {
+                    Text(verbatim: note).foregroundStyle(theme.colors.inkMuted).transition(AnyTransition.pop)
                 }
                 Image(systemName: "chevron.up.chevron.down").font(scaled: 9, weight: .bold).foregroundStyle(theme.colors.inkFaint)
             }

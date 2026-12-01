@@ -286,6 +286,9 @@
     <string name="parent_folder">親フォルダ</string>
     <string name="model">モデル</string>
     <string name="effort">推論レベル</string>
+    <string name="context_window">コンテキストウィンドウ</string>
+    <string name="context_window_own">モデル既定のウィンドウ</string>
+    <string name="context_window_costs_more">このモデルでは料金が高くなります。</string>
     <string name="first_prompt">最初のプロンプト</string>
     <string name="type_task">タスクを入力</string>
     <string name="open_session">ターミナルを開く</string>
@@ -443,8 +446,12 @@
     <string name="agent_permissions">権限</string>
     <string name="agent_output">詳細度</string>
     <string name="opens_in">開く場所</string>
-    <string name="opens_in_terminal_detail">専用のアプリがターミナルで動きます。</string>
-    <string name="opens_in_chat_detail">チャットで、専用の会話の中で動きます。</string>
+    <string name="opens_in_terminal_detail">まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</string>
+    <string name="opens_in_chat_detail">まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</string>
+    <string name="view_question">ターミナルとチャットのどちらにしますか？</string>
+    <string name="view_question_message">%1$s の開き方を選んでください。</string>
+    <string name="view_every_agent">すべてのエージェントの既定にする</string>
+    <string name="view_change_later">あとでセッションを始めるときに変更できます。</string>
     <string name="agent_ask">確認</string>
     <string name="agent_auto">自動</string>
     <string name="agent_unrestricted">制限なし</string>

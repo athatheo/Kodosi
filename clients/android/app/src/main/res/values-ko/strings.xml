@@ -286,6 +286,9 @@
     <string name="parent_folder">상위 폴더</string>
     <string name="model">모델</string>
     <string name="effort">추론 수준</string>
+    <string name="context_window">컨텍스트 창</string>
+    <string name="context_window_own">모델 기본 창</string>
+    <string name="context_window_costs_more">이 모델에서는 비용이 더 들어요.</string>
     <string name="first_prompt">첫 프롬프트</string>
     <string name="type_task">작업 입력</string>
     <string name="open_session">터미널 열기</string>
@@ -443,8 +446,12 @@
     <string name="agent_permissions">권한</string>
     <string name="agent_output">상세도</string>
     <string name="opens_in">여는 곳</string>
-    <string name="opens_in_terminal_detail">자체 앱이 터미널에서 실행됩니다.</string>
-    <string name="opens_in_chat_detail">채팅에서 자체 대화로 작업합니다.</string>
+    <string name="opens_in_terminal_detail">자체 앱이 먼저 보여요. 언제든 채팅으로 바꿀 수 있어요.</string>
+    <string name="opens_in_chat_detail">채팅이 먼저 보여요. 자체 앱은 터미널에서 계속 실행돼요.</string>
+    <string name="view_question">터미널로 열까요, 채팅으로 열까요?</string>
+    <string name="view_question_message">%1$s을(를) 어떻게 열지 골라 주세요.</string>
+    <string name="view_every_agent">모든 에이전트의 기본값으로 쓰기</string>
+    <string name="view_change_later">나중에 세션을 시작할 때 바꿀 수 있어요.</string>
     <string name="agent_ask">묻기</string>
     <string name="agent_auto">자동</string>
     <string name="agent_unrestricted">제한 없음</string>

@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QSignalSpy>
 #include <QtTest/QTest>
+#include <algorithm>
 
 class ProviderCommands final : public kodosi::CommandDispatcher {
 public:
@@ -59,7 +60,7 @@ private slots:
         const auto start = [&](const QString& agent) { return plan(agent).value(QStringLiteral("start")).toMap(); };
         const auto starts = [](const QString& account, const QString& model, const QString& effort) {
             return QVariantMap { { QStringLiteral("agent"), QStringLiteral("claude") }, { QStringLiteral("account"), account },
-                { QStringLiteral("model"), model }, { QStringLiteral("effort"), effort },
+                { QStringLiteral("model"), model }, { QStringLiteral("effort"), effort }, { QStringLiteral("context"), QString() },
                 { QStringLiteral("permissions"), QStringLiteral("unrestricted") }, { QStringLiteral("output"), QStringLiteral("quiet") },
                 { QStringLiteral("fast"), false } };
         };
@@ -87,7 +88,8 @@ private slots:
         QCOMPARE(commands.values.last().value(QStringLiteral("change")).toObject(),
             QJsonObject({ { QStringLiteral("type"), QStringLiteral("pick") }, { QStringLiteral("agent"), QStringLiteral("claude") },
                 { QStringLiteral("account"), QStringLiteral("default") }, { QStringLiteral("model"), QStringLiteral("opus") },
-                { QStringLiteral("effort"), QStringLiteral("high") }, { QStringLiteral("permissions"), QStringLiteral("unrestricted") },
+                { QStringLiteral("effort"), QStringLiteral("high") }, { QStringLiteral("context"), QJsonValue() },
+                { QStringLiteral("permissions"), QStringLiteral("unrestricted") },
                 { QStringLiteral("output"), QStringLiteral("quiet") }, { QStringLiteral("fast"), false },
                 { QStringLiteral("chat"), false } }));
 
@@ -102,6 +104,113 @@ private slots:
         launcher.choose(QStringLiteral("fast"), QStringLiteral("claude"), true);
         QVERIFY(start(QStringLiteral("claude")).value(QStringLiteral("fast")).toBool());
         QVERIFY(commands.values.last().value(QStringLiteral("change")).toObject().value(QStringLiteral("fast")).toBool());
+    }
+
+    void aStartOpensTheContextWindowThatItsModelLists()
+    {
+        ProviderCommands commands;
+        kodosi::AgentLauncherModel launcher(commands);
+        const QJsonObject copilot { { QStringLiteral("agent"), QStringLiteral("copilot") },
+            { QStringLiteral("program"), QStringLiteral("copilot") }, { QStringLiteral("installed"), true },
+            { QStringLiteral("accounts"),
+                QJsonArray { QJsonObject { { QStringLiteral("name"), QStringLiteral("default") },
+                    { QStringLiteral("command"), QStringLiteral("copilot") } } } } };
+        const QJsonObject choice { { QStringLiteral("agent"), QStringLiteral("copilot") }, { QStringLiteral("viewChosen"), true },
+            { QStringLiteral("picks"),
+                QJsonArray { QJsonObject { { QStringLiteral("agent"), QStringLiteral("copilot") },
+                    { QStringLiteral("model"), QStringLiteral("claude-opus-5.5") },
+                    { QStringLiteral("context"), QStringLiteral("long_context") } } } } };
+        const auto window = [](const QString& id, const QString& label, bool costsMore) {
+            return QJsonObject { { QStringLiteral("id"), id }, { QStringLiteral("label"), label },
+                { QStringLiteral("costsMore"), costsMore } };
+        };
+        launcher.refresh(true);
+        launcher.apply(commands.reply({ { QStringLiteral("agents"), QJsonArray { copilot } }, { QStringLiteral("choice"), choice } }));
+        launcher.loadModels(QStringLiteral("copilot"));
+        launcher.apply(commands.reply({ { QStringLiteral("models"),
+                                            QJsonArray { QJsonObject { { QStringLiteral("id"), QStringLiteral("claude-opus-5.5") },
+                                                             { QStringLiteral("label"), QStringLiteral("Claude Opus 5.5") },
+                                                             { QStringLiteral("efforts"), QJsonArray {} },
+                                                             { QStringLiteral("contexts"),
+                                                                 QJsonArray { window(QStringLiteral("default"), QStringLiteral("200K"), false),
+                                                                     window(QStringLiteral("long_context"), QStringLiteral("1M"), true) } } },
+                                                QJsonObject { { QStringLiteral("id"), QStringLiteral("gpt-6-sol") },
+                                                    { QStringLiteral("label"), QStringLiteral("GPT-6 Sol") },
+                                                    { QStringLiteral("efforts"), QJsonArray {} }, { QStringLiteral("contexts"), QJsonArray {} } } } },
+            { QStringLiteral("efforts"), QJsonArray {} }, { QStringLiteral("choice"), choice } }));
+        const auto plan = [&] { return launcher.plans().value(QStringLiteral("copilot")).toMap(); };
+        const auto started = [&] {
+            return QJsonObject::fromVariantMap(plan().value(QStringLiteral("start")).toMap()).value(QStringLiteral("context"));
+        };
+        const auto chosen = [&] { return commands.values.last().value(QStringLiteral("change")).toObject().value(QStringLiteral("context")); };
+        QCOMPARE(plan().value(QStringLiteral("contexts")).toList().size(), 2);
+        QCOMPARE(started(), QJsonValue(QStringLiteral("long_context")));
+
+        launcher.choose(QStringLiteral("context"), QStringLiteral("copilot"), QString());
+        QCOMPARE(started(), QJsonValue(QStringLiteral("")));
+        QCOMPARE(chosen(), QJsonValue());
+
+        launcher.choose(QStringLiteral("context"), QStringLiteral("copilot"), QStringLiteral("default"));
+        QCOMPARE(started(), QJsonValue(QStringLiteral("default")));
+        QCOMPARE(chosen(), QJsonValue(QStringLiteral("default")));
+
+        launcher.choose(QStringLiteral("model"), QStringLiteral("copilot"), QStringLiteral("gpt-6-sol"));
+        QVERIFY(plan().value(QStringLiteral("contexts")).toList().isEmpty());
+        QCOMPARE(started(), QJsonValue(QStringLiteral("")));
+    }
+
+    void theFirstStartAsksWhereTheAgentsWithAChatOpen()
+    {
+        ProviderCommands commands;
+        const auto agent = [](const QString& name, bool chat) {
+            return QJsonObject { { QStringLiteral("agent"), name }, { QStringLiteral("program"), name }, { QStringLiteral("installed"), true },
+                { QStringLiteral("accounts"),
+                    QJsonArray { QJsonObject { { QStringLiteral("name"), QStringLiteral("default") }, { QStringLiteral("command"), name } } } },
+                { QStringLiteral("chat"), chat } };
+        };
+        const auto pick = [](const QString& name) {
+            return QJsonObject { { QStringLiteral("agent"), name }, { QStringLiteral("chat"), false } };
+        };
+        const QJsonObject catalog { { QStringLiteral("agents"),
+                                        QJsonArray { agent(QStringLiteral("claude"), true), agent(QStringLiteral("codex"), true),
+                                            agent(QStringLiteral("antigravity"), false) } },
+            { QStringLiteral("choice"),
+                QJsonObject { { QStringLiteral("agent"), QStringLiteral("claude") }, { QStringLiteral("viewChosen"), false },
+                    { QStringLiteral("picks"),
+                        QJsonArray { pick(QStringLiteral("claude")), pick(QStringLiteral("codex")), pick(QStringLiteral("antigravity")) } } } } };
+        const auto plan = [](const kodosi::AgentLauncherModel& from, const QString& name) {
+            return from.plans().value(name).toMap();
+        };
+        const auto asks = [&](const kodosi::AgentLauncherModel& from, const QString& name) {
+            return plan(from, name).value(QStringLiteral("asksView")).toBool();
+        };
+        kodosi::AgentLauncherModel launcher(commands);
+        launcher.refresh(true);
+        launcher.apply(commands.reply(catalog));
+        QVERIFY(asks(launcher, QStringLiteral("claude")));
+        QVERIFY(!asks(launcher, QStringLiteral("antigravity")));
+
+        const auto sent = commands.values.size();
+        QVERIFY(launcher.answerView(QStringLiteral("claude"), true, false).value(QStringLiteral("chat")).toBool());
+        QCOMPARE(commands.values.size(), sent);
+        QVERIFY(asks(launcher, QStringLiteral("claude")));
+        QVERIFY(!plan(launcher, QStringLiteral("claude")).value(QStringLiteral("chat")).toBool());
+
+        QVERIFY(launcher.answerView(QStringLiteral("claude"), true, true).value(QStringLiteral("chat")).toBool());
+        QCOMPARE(commands.values.last().value(QStringLiteral("change")).toObject(),
+            QJsonObject({ { QStringLiteral("type"), QStringLiteral("view") }, { QStringLiteral("chat"), true } }));
+        QVERIFY(!asks(launcher, QStringLiteral("claude")) && !asks(launcher, QStringLiteral("codex")));
+        QVERIFY(plan(launcher, QStringLiteral("codex")).value(QStringLiteral("chat")).toBool());
+        const auto picks = launcher.choice().value(QStringLiteral("picks")).toList();
+        const auto antigravity = std::ranges::find(picks, QStringLiteral("antigravity"),
+            [](const QVariant& entry) { return entry.toMap().value(QStringLiteral("agent")).toString(); });
+        QVERIFY(antigravity != picks.end() && !antigravity->toMap().value(QStringLiteral("chat")).toBool());
+
+        kodosi::AgentLauncherModel other(commands);
+        other.refresh(true);
+        other.apply(commands.reply(catalog));
+        other.choose(QStringLiteral("chat"), QStringLiteral("codex"), true);
+        QVERIFY(!asks(other, QStringLiteral("claude")));
     }
 };
 QTEST_GUILESS_MAIN(ProviderModelsTest)

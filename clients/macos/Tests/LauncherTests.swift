@@ -20,22 +20,25 @@ private func launcherApp(_ prefix: String) throws -> (AppDependencies, () -> [[S
     return (app, { sent })
 }
 
+private let choice: JSONValue = .object([
+    "agent": .string("claude"),
+    "picks": .array([
+        .object(["agent": .string("claude"), "account": .string("work"), "model": .null, "effort": .string("high"), "context": .null,
+                 "fast": .bool(true), "chat": .bool(false)]),
+    ]),
+    "viewChosen": .bool(false),
+])
+
 private let catalog: JSONValue = .object([
     "kodosi": .null,
-    "choice": .object([
-        "agent": .string("claude"),
-        "picks": .array([
-            .object(["agent": .string("claude"), "account": .string("work"), "model": .null, "effort": .string("high"), "fast": .bool(true),
-                     "chat": .bool(false)]),
-        ]),
-    ]),
+    "choice": choice,
     "agents": .array([
         .object([
             "agent": .string("claude"), "program": .string("claude"), "installed": .bool(true), "install": .string(""),
             "addsAccounts": .bool(true), "reportsUsage": .bool(true),
             "permissions": .array(["ask", "auto", "unrestricted"].map(JSONValue.string)),
             "outputs": .array(["quiet", "standard", "detailed"].map(JSONValue.string)),
-            "defaultPermissions": .string("unrestricted"), "defaultOutput": .string("quiet"), "fast": .bool(true), "chat": .bool(false),
+            "defaultPermissions": .string("unrestricted"), "defaultOutput": .string("quiet"), "fast": .bool(true), "chat": .bool(true),
             "dosi": .bool(true), "accounts": .array([
                 .object(["name": .string("default"), "command": .string("claude"), "identity": .string("ada@example.com"),
                          "folder": .string("~/.claude")]),
@@ -48,20 +51,44 @@ private let catalog: JSONValue = .object([
             "install": .string("curl -fsSL https://chatgpt.com/codex/install.sh | sh"), "addsAccounts": .bool(true),
             "reportsUsage": .bool(true), "permissions": .array(["ask", "auto", "unrestricted"].map(JSONValue.string)),
             "outputs": .array(["quiet", "standard", "detailed"].map(JSONValue.string)),
-            "defaultPermissions": .string("unrestricted"), "defaultOutput": .string("quiet"), "fast": .bool(true), "chat": .bool(false),
+            "defaultPermissions": .string("unrestricted"), "defaultOutput": .string("quiet"), "fast": .bool(true), "chat": .bool(true),
             "dosi": .bool(true), "accounts": .array([]),
         ]),
     ]),
 ])
 
+private let models: JSONValue = .object([
+    "models": .array([
+        .object([
+            "id": .string("opus"), "label": .string("Claude Opus 5.5"), "argument": .string("--model opus"), "efforts": .array([]),
+            "contexts": .array([
+                .object(["id": .string("default"), "label": .string("200K"), "costsMore": .bool(false)]),
+                .object(["id": .string("long_context"), "label": .string("1M"), "costsMore": .bool(true)]),
+            ]),
+        ]),
+        .object([
+            "id": .string("haiku"), "label": .string("Claude Haiku 5.5"), "argument": .string("--model haiku"), "efforts": .array([]),
+            "contexts": .array([]),
+        ]),
+    ]),
+    "efforts": .array([.object(["id": .string("high"), "argument": .string("--effort high")])]),
+    "choice": choice,
+])
+
 private func answerAgentRequests(_ app: AppDependencies, sent: () -> [[String: JSONValue]]) async throws {
+    try await answer("provider.agents", with: catalog, app: app, sent: sent) { app.launcher.catalog != nil }
+}
+
+private func answer(
+    _ operation: String, with result: JSONValue, app: AppDependencies, sent: () -> [[String: JSONValue]], until done: () -> Bool,
+) async throws {
     var answered = Set<String>()
-    for _ in 0 ..< 500 where app.launcher.catalog == nil {
+    for _ in 0 ..< 500 where !done() {
         await Task.yield()
-        let requests = sent().filter { $0["type"] == .string("provider.agents") }.compactMap { $0["requestId"]?.stringValue }
+        let requests = sent().filter { $0["type"] == .string(operation) }.compactMap { $0["requestId"]?.stringValue }
         for request in requests where answered.insert(request).inserted {
             try app.receive(runtimeEvent("provider.result", epoch: 0, userId: nil, fields: [
-                "requestId": .string(request), "operation": .string("provider.agents"), "result": catalog,
+                "requestId": .string(request), "operation": .string(operation), "result": result,
             ]))
         }
     }
@@ -105,7 +132,8 @@ private func answerAgentRequests(_ app: AppDependencies, sent: () -> [[String: J
     try await answerAgentRequests(app, sent: sent)
     #expect(app.launcher.installed.map(\.agent) == ["claude"])
     #expect(LaunchPlan(launcher: app.launcher).start == AgentStart(
-        agent: "claude", account: "work", model: "", effort: "high", permissions: .unrestricted, output: .quiet, fast: true,
+        agent: "claude", account: "work", model: "", effort: "high", context: "", permissions: .unrestricted, output: .quiet, fast: true,
+        chat: false,
     ))
     #expect(LaunchPlan(launcher: app.launcher, agent: "codex").start == nil)
     app.launcher.choose(.pick(AgentPick(agent: "claude", account: "gone", permissions: .ask, output: .standard)))
@@ -113,6 +141,49 @@ private func answerAgentRequests(_ app: AppDependencies, sent: () -> [[String: J
     #expect(plan.account?.name == "default")
     #expect(plan.start?.permissions == .ask && plan.start?.output == .standard && plan.start?.fast == false)
     #expect(plan.shown?.permissions == .ask)
+}
+
+@Test func `the launcher starts the context window that the model lists`() async throws {
+    let (app, sent) = try launcherApp("LauncherContext")
+    defer { app.shutdownProcess() }
+    try await answerAgentRequests(app, sent: sent)
+    let loading = Task { await app.launcher.loadModels("claude") }
+    try await answer("provider.agentModels", with: models, app: app, sent: sent) { app.launcher.models["claude"] != nil }
+    await loading.value
+
+    app.launcher.choose(.pick(AgentPick(agent: "claude", account: "work", model: "opus", context: "long_context")))
+    var plan = LaunchPlan(launcher: app.launcher)
+    #expect(plan.context?.label == "1M")
+    #expect(try plan.start?.json.decode(as: [String: JSONValue].self)["context"] == .string("long_context"))
+    app.launcher.choose(.pick(AgentPick(agent: "claude", account: "work", model: "opus")))
+    #expect(LaunchPlan(launcher: app.launcher).start?.context == "")
+    app.launcher.choose(.pick(AgentPick(agent: "claude", account: "work", model: "haiku", context: "long_context")))
+    plan = LaunchPlan(launcher: app.launcher)
+    #expect(plan.contexts.isEmpty && plan.contextId == nil && plan.start?.context == "")
+}
+
+@Test func `a start asks where an agent opens until the person keeps an answer for every agent`() async throws {
+    let (app, sent) = try launcherApp("LauncherView")
+    defer { app.shutdownProcess() }
+    try await answerAgentRequests(app, sent: sent)
+    let plan = LaunchPlan(launcher: app.launcher)
+    #expect(plan.asksView && !plan.chat)
+    #expect(!LaunchPlan(launcher: app.launcher, agent: "codex").asksView)
+
+    #expect(app.launcher.answerView(chat: true, always: false, for: plan)?.chat == true)
+    #expect(LaunchPlan(launcher: app.launcher).asksView)
+    #expect(app.launcher.answerView(chat: true, always: true, for: plan)?.chat == true)
+    let chosen = LaunchPlan(launcher: app.launcher)
+    #expect(!chosen.asksView && chosen.chat)
+
+    let choices = { sent().filter { $0["type"] == .string("provider.choose") }.compactMap { $0["change"] } }
+    for _ in 0 ..< 500 where choices().isEmpty {
+        await Task.yield()
+    }
+    for _ in 0 ..< 10 {
+        await Task.yield()
+    }
+    #expect(choices() == [.object(["type": .string("view"), "chat": .bool(true)])])
 }
 
 @Test func `the command link needs no question and keeps other files`() throws {

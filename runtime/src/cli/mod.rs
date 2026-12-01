@@ -150,7 +150,8 @@ const PERMISSIONS: &str = "How the agent asks before it acts: ask; auto, where t
 const LIVE_PERMISSIONS: &str = "How the agent asks before it acts: ask, auto or unrestricted, as far as the agent can change it while it runs";
 const OUTPUT: &str = "How much of its work the agent shows: quiet, standard or detailed for Claude Code, Codex and Antigravity CLI, and quiet or standard for Copilot CLI. It starts with your last choice, else quiet";
 const FAST: &str = "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off. Each start is off unless you turn it on";
-const CHAT: &str = "Antigravity CLI in the chat of the session, in a conversation of its own, on macOS and Linux: on, or off for its own app in the terminal. It starts with your last choice";
+const CONTEXT: &str = "The model's context window, for Copilot CLI: default, or long_context for a longer one, which costs more with most models. `kodosi agent models copilot` shows each model's windows. An empty value starts with Copilot's own choice";
+const CHAT: &str = "Open the session in the agent's chat, for Claude Code, Codex and Copilot CLI: on, or off for its terminal. It starts with the view that you chose for the agent, and does not change it";
 const LIVE_FAST: &str =
     "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off";
 
@@ -261,7 +262,7 @@ enum SessionAction {
         /// Make a new branch of the repository in --directory (or the current folder), with its own folder, and start the session there.
         #[arg(long)]
         branch: Option<String>,
-        /// Start an agent in the session, for example claude or codex, with your last choice of account, model, effort, permissions and output.
+        /// Start an agent in the session, for example claude or codex, with your last choice of account, model, effort, context window, permissions and output.
         #[arg(long)]
         agent: Option<String>,
         /// The agent's account, by the name that `kodosi agent list` shows.
@@ -273,13 +274,15 @@ enum SessionAction {
         /// The agent's effort. An empty value starts without one.
         #[arg(long, requires = "agent")]
         effort: Option<String>,
+        #[arg(long, requires = "agent", help = CONTEXT)]
+        context: Option<String>,
         #[arg(long, requires = "agent", help = PERMISSIONS)]
         permissions: Option<Permissions>,
         #[arg(long, requires = "agent", help = OUTPUT)]
         output: Option<Output>,
         #[arg(long, requires = "agent", help = FAST, value_parser = on_off())]
         fast: Option<bool>,
-        #[arg(long, requires = "agent", help = CHAT, value_parser = on_off(), hide = !crate::agents::CHAT_SESSIONS)]
+        #[arg(long, requires = "agent", help = CHAT, value_parser = on_off())]
         chat: Option<bool>,
         /// The agent's first prompt.
         #[arg(long, requires = "agent")]
@@ -289,7 +292,7 @@ enum SessionAction {
     Run {
         #[arg(help = SESSION)]
         session: String,
-        /// The agent, for example claude or codex. It starts with your last choice of account, model, effort, permissions and output.
+        /// The agent, for example claude or codex. It starts with your last choice of account, model, effort, context window, permissions and output.
         #[arg(long)]
         agent: String,
         /// The agent's account, by the name that `kodosi agent list` shows.
@@ -301,13 +304,15 @@ enum SessionAction {
         /// The agent's effort. An empty value starts without one.
         #[arg(long)]
         effort: Option<String>,
+        #[arg(long, help = CONTEXT)]
+        context: Option<String>,
         #[arg(long, help = PERMISSIONS)]
         permissions: Option<Permissions>,
         #[arg(long, help = OUTPUT)]
         output: Option<Output>,
         #[arg(long, help = FAST, value_parser = on_off())]
         fast: Option<bool>,
-        #[arg(long, help = CHAT, value_parser = on_off(), hide = !crate::agents::CHAT_SESSIONS)]
+        #[arg(long, help = CHAT, value_parser = on_off())]
         chat: Option<bool>,
     },
     /// Start a session that resumes a saved conversation of Claude Code or Copilot CLI.
@@ -1111,6 +1116,7 @@ async fn session_command(
             account,
             model,
             effort,
+            context: window,
             permissions,
             output,
             fast,
@@ -1122,7 +1128,7 @@ async fn session_command(
                     agent_start(
                         &agent,
                         account.as_deref(),
-                        [model.as_deref(), effort.as_deref()],
+                        [model.as_deref(), effort.as_deref(), window.as_deref()],
                         permissions,
                         output,
                         [fast, chat],
@@ -1183,6 +1189,7 @@ fn on_session(action: SessionAction) -> Result<(String, &'static str, bool, Valu
             account,
             model,
             effort,
+            context,
             permissions,
             output,
             fast,
@@ -1191,7 +1198,7 @@ fn on_session(action: SessionAction) -> Result<(String, &'static str, bool, Valu
             let agent = agent_start(
                 &agent,
                 account.as_deref(),
-                [model.as_deref(), effort.as_deref()],
+                [model.as_deref(), effort.as_deref(), context.as_deref()],
                 permissions,
                 output,
                 [fast, chat],
@@ -1720,13 +1727,13 @@ fn agent_name(agent: &str) -> Result<&'static str> {
 fn agent_start(
     agent: &str,
     account: Option<&str>,
-    [model, effort]: [Option<&str>; 2],
+    [model, effort, context]: [Option<&str>; 3],
     permissions: Option<Permissions>,
     output: Option<Output>,
     [fast, chat]: [Option<bool>; 2],
 ) -> Result<Value> {
     Ok(
-        json!({"agent":agent_name(agent)?,"account":account,"model":model,"effort":effort,"permissions":permissions,"output":output,"fast":fast,"chat":chat}),
+        json!({"agent":agent_name(agent)?,"account":account,"model":model,"effort":effort,"context":context,"permissions":permissions,"output":output,"fast":fast,"chat":chat}),
     )
 }
 

@@ -125,6 +125,26 @@
         <source>Answers faster and costs more.</source>
         <translation>応答が速くなり、料金が高くなります。</translation>
     </message>
+    <message>
+        <source>Opens in</source>
+        <translation>開く場所</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
+    </message>
 </context>
 <context>
     <name>AgentLauncher</name>
@@ -309,16 +329,16 @@
         <translation>開く場所</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>専用のアプリがターミナルで動きます。</translation>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</translation>
     </message>
     <message>
         <source>Chat</source>
         <translation>チャット</translation>
     </message>
     <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>チャットで、専用の会話の中で動きます。</translation>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -1359,6 +1379,25 @@
     <message>
         <source>Nothing matches.</source>
         <translation>一致するものがありません。</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>コンテキストウィンドウ</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>モデル既定のウィンドウ</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>このモデルでは料金が高くなります。</translation>
     </message>
 </context>
 <context>
@@ -4974,6 +5013,41 @@
     <message>
         <source>Try again</source>
         <translation>再試行</translation>
+    </message>
+</context>
+<context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>ターミナルとチャットのどちらにしますか？</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>%1 の開き方を選んでください。</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>まず専用のアプリが表示されます。いつでもチャットに切り替えられます。</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>まずチャットが表示されます。専用のアプリはターミナルで動き続けます。</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>すべてのエージェントの既定にする</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>あとで設定から変更できます。</translation>
     </message>
 </context>
 <context>

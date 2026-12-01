@@ -14,9 +14,9 @@ use uuid::Uuid;
 use super::{
     Agent, AgentAccount, AgentCatalog, AgentChoice, AgentChoiceChange, AgentInfo, AgentModel,
     AgentModels, AgentModelsReply, AgentOption, AgentPick, AgentSettings, AgentStart,
-    AgentUsageReply, Installed, Notes, Output, Permissions, as_shell_word,
+    AgentUsageReply, Installed, ModelContext, Notes, Output, Permissions, as_shell_word,
     quiet::{self, QuietSettings},
-    usage,
+    shell_word, usage,
 };
 
 const FILE: &str = "launcher.json";
@@ -40,6 +40,8 @@ pub(crate) struct Launch {
     pub(crate) quiet_settings: Option<PathBuf>,
     /// The account folder of a Copilot that Kodosi starts, where Kodosi allows its extension.
     pub(crate) copilot_home: Option<PathBuf>,
+    /// The agent whose chat the session opens in.
+    pub(crate) chat: Option<Agent>,
 }
 
 pub(crate) struct RunningAgent {
@@ -56,11 +58,16 @@ impl RunningAgent {
         let known = self.settings.is_some();
         let settings = self.settings.unwrap_or_default();
         let known_or_own = |value: Option<String>| known.then(|| value.unwrap_or_default());
-        let effort = if pending.model.is_some() {
-            Some(pending.effort.unwrap_or_default())
-        } else {
-            pending.effort.or_else(|| known_or_own(settings.effort))
+        let model_changes = pending.model.is_some();
+        let of_model = |pending: Option<String>, own: Option<String>| {
+            if model_changes {
+                Some(pending.unwrap_or_default())
+            } else {
+                pending.or_else(|| known_or_own(own))
+            }
         };
+        let effort = of_model(pending.effort, settings.effort);
+        let context = of_model(pending.context, settings.context);
         AgentStart {
             agent: self.agent,
             account: self
@@ -69,6 +76,7 @@ impl RunningAgent {
                 .map(|account| account.name.clone()),
             model: pending.model.or_else(|| known_or_own(settings.model)),
             effort,
+            context,
             permissions: pending.permissions.or(settings.permissions),
             output: pending.output.or(settings.output),
             fast: pending
@@ -175,7 +183,7 @@ impl Launcher {
     }
 
     pub async fn models(&self, agent: Agent) -> AgentModelsReply {
-        let models = super::models(&self.shell, agent).await;
+        let models = super::models(&self.shell, &self.home, agent).await;
         let mut state = self.state();
         state.models.insert(agent, models.clone());
         AgentModelsReply {
@@ -250,6 +258,13 @@ impl Launcher {
         }) {
             start.effort = None;
         }
+        if start
+            .context
+            .as_deref()
+            .is_some_and(|id| !id.is_empty() && !contexts(model).any(|context| context.id == id))
+        {
+            start.context = None;
+        }
         start
     }
 
@@ -281,7 +296,10 @@ impl Launcher {
                 .as_ref()
                 .map_or_else(|| saved.is_some(), |value| !value.is_empty())
         };
-        let models = if wanted(&start.model, &saved.model) || wanted(&start.effort, &saved.effort) {
+        let models = if wanted(&start.model, &saved.model)
+            || wanted(&start.effort, &saved.effort)
+            || wanted(&start.context, &saved.context)
+        {
             Some(self.known_models(start.agent, start.model.as_deref()).await)
         } else {
             None
@@ -313,6 +331,7 @@ impl Launcher {
             .and_then(|(folder, output)| quiet::settings_file(start.agent, output, &folder));
         let copilot_home = (start.agent == Agent::Copilot)
             .then(|| account.unwrap_or_else(|| self.home.join(".copilot")));
+        let chat = (info.chat && start.chat.unwrap_or(saved.chat)).then_some(start.agent);
         {
             let mut state = self.state();
             state.saved.apply(&AgentChoiceChange::Tab {
@@ -325,6 +344,7 @@ impl Launcher {
             line: start.agent.with_context(&line, &self.notes()),
             quiet_settings,
             copilot_home,
+            chat,
         })
     }
 
@@ -390,7 +410,7 @@ impl Launcher {
         {
             return models.clone();
         }
-        let models = super::models(&self.shell, agent).await;
+        let models = super::models(&self.shell, &self.home, agent).await;
         self.state().models.insert(agent, models.clone());
         models
     }
@@ -407,6 +427,7 @@ impl AgentChoice {
                 account: None,
                 model: None,
                 effort: None,
+                context: None,
                 permissions: None,
                 output: None,
                 fast: false,
@@ -414,10 +435,24 @@ impl AgentChoice {
             })
     }
 
+    /// A person who changes the view of an agent has chosen the view, so the apps stop asking.
     pub(crate) fn apply(&mut self, change: &AgentChoiceChange) {
         match change {
             AgentChoiceChange::Tab { agent } => self.agent = *agent,
-            AgentChoiceChange::Pick(pick) => self.set(pick.clone()),
+            AgentChoiceChange::Pick(pick) => {
+                if pick.chat != self.pick(pick.agent).chat {
+                    self.view_chosen = true;
+                }
+                self.set(pick.clone());
+            }
+            AgentChoiceChange::View { chat } => {
+                for agent in Agent::ALL.into_iter().filter(|agent| agent.has_chat()) {
+                    let mut pick = self.pick(agent);
+                    pick.chat = *chat;
+                    self.set(pick);
+                }
+                self.view_chosen = true;
+            }
         }
     }
 
@@ -441,6 +476,7 @@ impl State {
                 .into_iter()
                 .map(|agent| self.resolved_pick(agent))
                 .collect(),
+            view_chosen: self.saved.choice.view_chosen,
         }
     }
 
@@ -483,11 +519,16 @@ impl State {
             .effort
             .as_deref()
             .and_then(|id| efforts(models, model).find(|effort| effort.id == id));
+        let context = saved
+            .context
+            .as_deref()
+            .and_then(|id| contexts(model).find(|context| context.id == id));
         AgentPick {
             agent,
             account,
             model: model.map(|model| model.id.clone()),
             effort: effort.map(|effort| effort.id.clone()),
+            context: context.map(|context| context.id.clone()),
             ..saved
         }
     }
@@ -524,6 +565,10 @@ fn efforts<'a>(
         .efforts
         .iter()
         .filter(move |effort| allowed.is_none_or(|ids| ids.contains(&effort.id)))
+}
+
+fn contexts(model: Option<&AgentModel>) -> impl Iterator<Item = &ModelContext> {
+    model.into_iter().flat_map(|model| &model.contexts)
 }
 
 fn listed<'a>(items: impl Iterator<Item = &'a str>) -> String {
@@ -603,11 +648,31 @@ pub(super) fn plan(
             .as_deref()
             .and_then(|id| efforts(models, model).find(|effort| effort.id == id)),
     };
+    let context = match start.context.as_deref() {
+        Some("") => None,
+        Some(id) => Some(
+            contexts(model)
+                .find(|context| context.id == id)
+                .ok_or_else(|| {
+                    format!(
+                        "{label} has no context window {id} here. Context windows: {}.",
+                        listed(contexts(model).map(|context| context.id.as_str()))
+                    )
+                })?,
+        ),
+        None => saved
+            .context
+            .as_deref()
+            .and_then(|id| contexts(model).find(|context| context.id == id)),
+    };
     let chose = modes(info.agent, saved, start)?;
-    let chat = info.chat && start.chat.unwrap_or(saved.chat);
+    let in_chat = info.agent.runs_in_chat() && start.chat.unwrap_or(saved.chat);
     let chosen = [
         model.map(|model| model.argument.clone()),
         effort.map(|effort| effort.argument.clone()),
+        context
+            .zip(info.agent.context_flag())
+            .and_then(|(context, flag)| Some(format!("{flag} {}", shell_word(&context.id)?))),
     ]
     .into_iter()
     .flatten()
@@ -618,7 +683,7 @@ pub(super) fn plan(
             &account.command,
             chosen,
             &chose,
-            chat,
+            in_chat,
             antigravity_title,
             shell,
         ),
@@ -627,11 +692,13 @@ pub(super) fn plan(
             account: Some(account.name.clone()),
             model: model.map(|model| model.id.clone()),
             effort: effort.map(|effort| effort.id.clone()),
+            context: context.map(|context| context.id.clone()),
             permissions: Some(chose.permissions),
             output: Some(chose.output),
             // Fast mode costs more, so each start chooses it again.
             fast: false,
-            chat,
+            // A start in the chat leaves the agent's view as the person chose it.
+            chat: saved.chat,
         },
     ))
 }

@@ -471,6 +471,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/CanvasStage.qml
         qml/Workbench/ClipboardReadDialog.qml
         qml/Workbench/CloseSessionDialog.qml
+        qml/Workbench/ContextMeter.qml
         qml/Workbench/EffortMeter.qml
         qml/Workbench/HistoryView.qml
         qml/Workbench/LauncherDropdown.qml
@@ -490,6 +491,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/SessionStage.qml
         qml/Workbench/SessionTile.qml
         qml/Workbench/VideoCover.qml
+        qml/Workbench/ViewQuestion.qml
     RESOURCES
         qml/assets/kodosi-wordmark.png
         qml/assets/providers/antigravity-dark.svg

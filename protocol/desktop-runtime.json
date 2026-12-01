@@ -5746,6 +5746,16 @@
                       }
                     ]
                   },
+                  "context": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "effort": {
                     "anyOf": [
                       {
@@ -6308,6 +6318,16 @@
                       }
                     ]
                   },
+                  "context": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "effort": {
                     "anyOf": [
                       {
@@ -6637,6 +6657,16 @@
           "change": {
             "additionalProperties": false,
             "properties": {
+              "context": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "effort": {
                 "anyOf": [
                   {
@@ -9984,6 +10014,16 @@
                   "chat": {
                     "type": "boolean"
                   },
+                  "context": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "effort": {
                     "anyOf": [
                       {
@@ -10054,6 +10094,22 @@
                 "required": [
                   "type",
                   "agent"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "chat": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "const": "view"
+                  }
+                },
+                "required": [
+                  "type",
+                  "chat"
                 ],
                 "type": "object"
               }
@@ -11141,6 +11197,16 @@
                   "chat": {
                     "type": "boolean"
                   },
+                  "context": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "effort": {
                     "anyOf": [
                       {
@@ -11211,6 +11277,22 @@
                 "required": [
                   "type",
                   "agent"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "chat": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "const": "view"
+                  }
+                },
+                "required": [
+                  "type",
+                  "chat"
                 ],
                 "type": "object"
               }
@@ -13828,6 +13910,16 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "effort": {
                           "anyOf": [
                             {
@@ -13912,6 +14004,16 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "effort": {
                           "anyOf": [
                             {
@@ -17120,6 +17222,16 @@
                             "chat": {
                               "type": "boolean"
                             },
+                            "context": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "effort": {
                               "anyOf": [
                                 {
@@ -17189,6 +17301,7 @@
                             "account",
                             "model",
                             "effort",
+                            "context",
                             "permissions",
                             "output",
                             "fast",
@@ -17197,11 +17310,15 @@
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "viewChosen": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "agent",
-                      "picks"
+                      "picks",
+                      "viewChosen"
                     ],
                     "type": "object"
                   },
@@ -17334,6 +17451,16 @@
                             "chat": {
                               "type": "boolean"
                             },
+                            "context": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "effort": {
                               "anyOf": [
                                 {
@@ -17403,6 +17530,7 @@
                             "account",
                             "model",
                             "effort",
+                            "context",
                             "permissions",
                             "output",
                             "fast",
@@ -17411,11 +17539,15 @@
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "viewChosen": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "agent",
-                      "picks"
+                      "picks",
+                      "viewChosen"
                     ],
                     "type": "object"
                   },
@@ -17445,6 +17577,29 @@
                         "argument": {
                           "type": "string"
                         },
+                        "contexts": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "costsMore": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "costsMore"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "efforts": {
                           "items": {
                             "type": "string"
@@ -17462,7 +17617,8 @@
                         "id",
                         "label",
                         "argument",
-                        "efforts"
+                        "efforts",
+                        "contexts"
                       ],
                       "type": "object"
                     },
@@ -17825,6 +17981,16 @@
                         "chat": {
                           "type": "boolean"
                         },
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "effort": {
                           "anyOf": [
                             {
@@ -17894,6 +18060,7 @@
                         "account",
                         "model",
                         "effort",
+                        "context",
                         "permissions",
                         "output",
                         "fast",
@@ -17902,11 +18069,15 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "viewChosen": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "agent",
-                  "picks"
+                  "picks",
+                  "viewChosen"
                 ],
                 "type": "object"
               },
@@ -19271,6 +19442,16 @@
                         "chat": {
                           "type": "boolean"
                         },
+                        "context": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "effort": {
                           "anyOf": [
                             {
@@ -19340,6 +19521,7 @@
                         "account",
                         "model",
                         "effort",
+                        "context",
                         "permissions",
                         "output",
                         "fast",
@@ -19348,11 +19530,15 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "viewChosen": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "agent",
-                  "picks"
+                  "picks",
+                  "viewChosen"
                 ],
                 "type": "object"
               },
@@ -20405,7 +20591,7 @@
     ]
   },
   "ffiAbiVersion": 13,
-  "protocolVersion": 124,
+  "protocolVersion": 125,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,
