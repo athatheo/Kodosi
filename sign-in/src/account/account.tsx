@@ -194,7 +194,7 @@ export function Account({
             <h1
               ref={title}
               tabIndex={-1}
-              className="mt-3.5 max-w-full font-mono text-title font-medium text-balance break-words text-ink outline-none"
+              className="mt-3.5 max-w-full font-mono text-title font-medium text-balance wrap-break-word text-ink outline-none"
             >
               {name || " "}
             </h1>
