@@ -210,11 +210,8 @@ KMenu {
         readonly property bool fast: pending.fast ?? settings.fast ?? false
         readonly property string permissions: pending.permissions ?? settings.permissions ?? ""
         readonly property var modelOptions: (models ? models.models || [] : []).map(option => ({ id: option.id, label: option.label }))
-        readonly property var effortOptions: {
-            const allowed = modelEntry.efforts
-            return (models ? models.efforts || [] : []).filter(option => !allowed || allowed.includes(option.id))
-                .map(option => ({ id: option.id, label: Models.DesktopSettings.effortLabel(option.id) }))
-        }
+        readonly property var effortOptions: (models ? Models.Launcher.efforts(models, model) : [])
+            .map(option => ({ id: option.id, label: Models.DesktopSettings.effortLabel(option.id) }))
         readonly property var contextOptions: (modelEntry.contexts || []).map(option => ({ id: option.id, label: option.label,
             detail: option.costsMore === true ? qsTr("Costs more with this model.") : "" }))
         readonly property var knownPermissions: changesModes ? info.permissions || [] : []

@@ -752,7 +752,7 @@ impl ChatContext {
 
 /// How much of `whole` the `part` fills, in percent, and how near its end that is: a
 /// conversation nears the end of its window, or of the limit of its credits, from 65% and reaches
-/// it past 85%, where agents start to compact it.
+/// it past 85%, where agents start to compact a context window.
 #[cfg(feature = "host")]
 #[expect(
     clippy::cast_possible_truncation,

@@ -87,8 +87,8 @@ pub(crate) fn asks(questions: &[&str], screen: &str) -> bool {
     screen.lines().any(|line| questions.contains(&line.trim()))
 }
 
-/// What the agent of a session changes while it runs, where `face` is where it works while it
-/// reports to its chat and `settings` are the choices that it runs with.
+/// What the agent of a session changes while it runs, where `face` is the face that its session
+/// opens in while it reports to its chat and `settings` are the choices that it runs with.
 pub(crate) fn live_of(
     program: Option<&str>,
     face: Option<TerminalFace>,
@@ -130,8 +130,8 @@ impl Agent {
         }
     }
 
-    /// What the agent changes while it runs, where `face` is where it works while it reports to
-    /// its chat and `permissions` are those that it started with. Copilot CLI's terminal has no
+    /// What the agent changes while it runs, where `face` is the face that its session opens in
+    /// while it reports to its chat and `permissions` are those that it started with. Copilot CLI's terminal has no
     /// command for its effort or its context window, which only the link of its chat changes.
     /// Antigravity CLI changes its mode while it runs only through its server, which runs in the
     /// chat; its terminal app changes it only with keys. No mode turns back on the checks that its
@@ -209,8 +209,8 @@ impl Agent {
         self != Self::Copilot || (part.effort.is_none() && part.context.is_none())
     }
 
-    /// The agent's commands for `change`, where `face` is where it works while it reports to its
-    /// chat and `running` are the permissions that it started with.
+    /// The agent's commands for `change`, where `face` is the face that its session opens in while
+    /// it reports to its chat and `running` are the permissions that it started with.
     #[cfg(feature = "host")]
     pub(crate) fn live_lines(
         self,

@@ -49,6 +49,6 @@ public struct AgentLive: Decodable, Equatable, Sendable {
     public let context: Bool
     public let fast: Bool
     public let permissions: [AgentPermissions]
-    /// Whether live changes to model, effort, or fast mode persist to future sessions.
+    /// Whether the agent keeps its live changes for its future sessions.
     public let keeps: Bool
 }
