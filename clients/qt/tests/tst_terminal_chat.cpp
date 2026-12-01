@@ -149,6 +149,13 @@ private slots:
                            "<a href=\"~/notes/plan.md\">~/notes/plan.md</a></span>"));
     }
 
+    void aHelpersWordsReachAScreenReaderAsPlainWords()
+    {
+        const auto lines = kodosi::ChatProse::lines(QStringLiteral("- **<b>** & done\n\n`a < b`"));
+        QCOMPARE(lines.plain, QStringLiteral("\u2022 <b> & done\na < b"));
+        QVERIFY(lines.rich.contains(QStringLiteral("<b>&lt;b&gt;</b> &amp; done")));
+    }
+
     void theChatOpensItsPipeWhileAViewWatchesAndCountsChangesFromTheSnapshot()
     {
         Commands commands;

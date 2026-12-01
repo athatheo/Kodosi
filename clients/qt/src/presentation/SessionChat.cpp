@@ -867,13 +867,13 @@ QVariantList SessionChat::blocks(const QString& id, const QString& text)
     return kept.blocks;
 }
 
-QString SessionChat::said(const QString& id, const QString& text)
+ChatProse::Lines SessionChat::said(const QString& id, const QString& text)
 {
     if (text.isEmpty())
         return {};
     const auto folder = kodosi::text(m_chat->facts, "folder");
     auto& kept = m_prose[id];
-    if (kept.text != text || kept.folder != folder || kept.shown != m_shownFiles || kept.lines.isEmpty())
+    if (kept.text != text || kept.folder != folder || kept.shown != m_shownFiles || kept.lines.rich.isEmpty())
         kept = Prose { .text = text, .folder = folder, .shown = m_shownFiles, .blocks = {},
             .lines = ChatProse::lines(text, folder, m_shownFiles) };
     return kept.lines;
@@ -954,7 +954,7 @@ QVariantMap SessionChat::step(const QJsonObject& item)
             { QStringLiteral("steps"), detail.value(QStringLiteral("steps")).toInt() },
             { QStringLiteral("doing"), doing.isEmpty() ? QString {} : text(doing, "target") },
             { QStringLiteral("doingIcon"), doing.isEmpty() ? QString {} : ChatWords::icon(text(doing, "kind")) },
-            { QStringLiteral("said"), said(id + QStringLiteral(".said"), text(detail, "said")) } });
+            { QStringLiteral("said"), said(id + QStringLiteral(".said"), text(detail, "said")).rich } });
         opens = true;
     }
     return { { QStringLiteral("id"), id }, { QStringLiteral("tool"), kind },
@@ -1176,9 +1176,10 @@ void SessionChat::shape()
         const auto detail = detailKind(tool) == QStringLiteral("agent") ? tool.value(QStringLiteral("detail")).toObject() : QJsonObject {};
         const auto key = text(item, "id") + QStringLiteral(".said");
         kept.insert(key);
+        const auto lines = said(key, text(detail, "said"));
         QVariantMap helper { { QStringLiteral("id"), text(item, "id") }, { QStringLiteral("kind"), text(detail, "name") },
             { QStringLiteral("task"), text(tool, "target") }, { QStringLiteral("steps"), detail.value(QStringLiteral("steps")).toInt() },
-            { QStringLiteral("said"), said(key, text(detail, "said")) } };
+            { QStringLiteral("said"), lines.rich }, { QStringLiteral("saidWords"), lines.plain } };
         const auto doing = detail.value(QStringLiteral("doing")).toObject();
         if (!doing.isEmpty())
             helper.insert(QStringLiteral("doing"), QVariantMap { { QStringLiteral("kind"), text(doing, "kind") },
