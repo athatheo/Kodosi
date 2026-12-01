@@ -440,7 +440,7 @@ private struct ChatHelperLine: View {
                         }
                     }
                     if says, !helper.said.isEmpty {
-                        Text(ProjectMessageText.formatted(helper.said)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                        AgentLines(text: helper.said).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                             .lineLimit(6).padding(.top, 2)
                             .transition(.opacity)
                     }

@@ -467,7 +467,7 @@ Item {
                                         width: parent.width
                                         visible: helper.says && helper.said.length > 0
                                         topPadding: 2
-                                        text: helper.says ? Prose.styled(Models.Markdown.text(helper.said), root.look) : ""
+                                        text: helper.says ? Prose.styled(helper.said, root.look) : ""
                                         textFormat: Text.RichText
                                         wrapMode: Text.Wrap
                                         maximumLineCount: 6

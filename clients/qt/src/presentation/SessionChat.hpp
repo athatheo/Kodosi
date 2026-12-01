@@ -154,6 +154,7 @@ private:
         QString folder;
         QStringList shown;
         QVariantList blocks;
+        QString lines;
     };
     struct Picture {
         QByteArray bytes;
@@ -169,6 +170,8 @@ private:
     void shape();
     void setLinked(bool linked);
     [[nodiscard]] QVariantList blocks(const QString& id, const QString& text);
+    // What an agent says in a few lines of small text, as the runtime reads its words.
+    [[nodiscard]] QString said(const QString& id, const QString& text);
     [[nodiscard]] QVariantMap shapedAsk(const QJsonObject& ask);
     [[nodiscard]] QVariantMap shapedFacts() const;
     [[nodiscard]] QVariantMap step(const QJsonObject& item);

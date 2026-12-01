@@ -29,6 +29,23 @@ struct AgentProse: View {
     }
 }
 
+/// An agent's words in a few lines of small text, as the runtime reads them, such as what a helper
+/// said.
+struct AgentLines: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.proseFolder) private var folder
+    @Environment(\.proseShown) private var shown
+    let text: String
+    @State private var reading = ProseReading()
+
+    var body: some View {
+        let words = ProseReading.Words(text: text, folder: folder, shown: shown)
+        Text(reading.blocks(of: words).lines(code: theme.colors.ink.opacity(0.08)))
+            .tint(theme.colors.accentStrong)
+            .task(id: words) { await reading.read(words) }
+    }
+}
+
 /// The blocks of the words that a view shows, read once and not each time that the view draws.
 /// Long words that change, as an answer that streams, read again off the main thread, and the
 /// blocks of their last reading show meanwhile.
@@ -69,6 +86,36 @@ final class ProseReading {
 }
 
 extension [ProseBlock] {
+    /// The words of the blocks as the lines of one text, each item of a list with its sign.
+    func lines(code: Color) -> AttributedString {
+        var lines = AttributedString()
+        for block in self {
+            var line: AttributedString
+            switch block.body {
+            case let .text(runs), let .heading(_, runs): line = runs.marked(code: code)
+            case let .code(_, text):
+                line = AttributedString(text)
+                line.inlinePresentationIntent = .code
+            case let .table(table):
+                line = AttributedString(([table.header] + table.rows).map { $0.map(\.plain).joined(separator: ", ") }
+                    .joined(separator: "\n"))
+            case .rule: continue
+            }
+            guard !line.characters.isEmpty else { continue }
+            switch block.mark {
+            case .bullet, .todo: line.insert(AttributedString("• "), at: line.startIndex)
+            case let .number(number): line.insert(AttributedString("\(number). "), at: line.startIndex)
+            case .done: line.insert(AttributedString("✓ "), at: line.startIndex)
+            case nil: break
+            }
+            if !lines.characters.isEmpty {
+                lines.append(AttributedString("\n"))
+            }
+            lines.append(line)
+        }
+        return lines
+    }
+
     /// The words as a voice reads them, without the signs of their Markdown.
     var spoken: String {
         map { block in

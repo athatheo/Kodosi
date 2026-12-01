@@ -247,10 +247,11 @@ signals a view change (for example, switching back to the terminal for sign-in).
 runtime keeps its own toggles and tells its client which view to show, so the rule is the same in
 every client.
 
-An agent writes its answers in Markdown. Each device's runtime reads the words into the blocks that
-a client draws (paragraphs, headings, the items of lists, quotes, code and tables) and finds the
-web addresses and the paths of files in them. A client only draws the blocks with its own text and
-layout, so an answer has the same structure in every client.
+An agent writes its answers, and its helpers their words, in Markdown. Each device's runtime reads
+the words into the blocks that a client draws (paragraphs, headings, the items of lists, quotes,
+code and tables) and finds the web addresses and the paths of files in them. A client only draws
+the blocks with its own text and layout, so an answer has the same structure in every client, and a
+link in it opens the same item of the session's canvas, which the runtime also decides.
 
 Chat never reads the terminal screen or synthesizes keystrokes, so terminal UI changes in an agent
 don't break it. Every event field is optional, and agents without chat hooks still work normally in

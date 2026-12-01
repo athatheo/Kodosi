@@ -101,7 +101,6 @@ import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
-import com.kodosi.mobile.ui.rememberWords
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.delay
 
@@ -629,7 +628,7 @@ private fun HelperLine(helper: ChatHelper, agent: AgentKind, says: Boolean, pres
             }
             Unfolding(says && helper.said.isNotEmpty()) {
                 Text(
-                    rememberWords(helper.said, true),
+                    rememberLines(helper.said),
                     style = KodosiType.footnote,
                     color = colors.inkMuted,
                     maxLines = 6,

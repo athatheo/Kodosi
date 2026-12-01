@@ -63,6 +63,7 @@ import com.kodosi.mobile.ui.InlineMarkdown
 import com.kodosi.mobile.ui.KodosiColors
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
+import com.kodosi.mobile.ui.LinkOpener
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.appendRun
@@ -371,14 +372,53 @@ private val cursor = mapOf(
 private fun rememberRuns(runs: List<ProseRun>): AnnotatedString {
     val colors = KodosiTheme.colors
     val links = LocalLinkOpener.current
-    return remember(runs, colors, links) {
+    return remember(runs, colors, links) { buildAnnotatedString { appendRuns(runs, colors, links) } }
+}
+
+/**
+ * An agent's words in a few lines of small text, as the runtime reads them, such as what a helper said: the words of
+ * each block on a line, and each item of a list with its sign.
+ */
+@Composable
+internal fun rememberLines(text: String): AnnotatedString {
+    val blocks = rememberBlocks(text, LocalProseFolder.current, LocalProseShown.current)
+    val colors = KodosiTheme.colors
+    val links = LocalLinkOpener.current
+    return remember(blocks, colors, links) {
         buildAnnotatedString {
-            for (run in runs) {
-                val target = run.link ?: run.file?.let(::fileLink)
-                val words = InlineMarkdown.Run(run.text, run.strong, run.emphasis, run.code, run.struck, target)
-                appendRun(words, colors, links)
+            for (block in blocks) {
+                val runs = when (block.kind) {
+                    ProseBlock.Kind.TEXT, ProseBlock.Kind.HEADING -> block.runs
+
+                    ProseBlock.Kind.CODE -> listOf(ProseRun(block.text, code = true))
+
+                    ProseBlock.Kind.TABLE -> (listOf(block.header) + block.rows).flatMapIndexed { index, row ->
+                        val cells = row.flatMapIndexed { at, cell ->
+                            if (at == 0) cell else listOf(ProseRun(", ")) + cell
+                        }
+                        if (index == 0) cells else listOf(ProseRun("\n")) + cells
+                    }
+
+                    ProseBlock.Kind.RULE -> emptyList()
+                }
+                if (runs.all { it.text.isEmpty() }) continue
+                if (length > 0) append('\n')
+                when (block.mark) {
+                    ProseBlock.Mark.NUMBER -> append("${block.number}. ")
+                    ProseBlock.Mark.DONE -> append("\u2713 ")
+                    ProseBlock.Mark.BULLET, ProseBlock.Mark.TODO -> append("\u2022 ")
+                    null -> Unit
+                }
+                appendRuns(runs, colors, links)
             }
         }
+    }
+}
+
+private fun AnnotatedString.Builder.appendRuns(runs: List<ProseRun>, colors: KodosiColors, links: LinkOpener) {
+    for (run in runs) {
+        val target = run.link ?: run.file?.let(::fileLink)
+        appendRun(InlineMarkdown.Run(run.text, run.strong, run.emphasis, run.code, run.struck, target), colors, links)
     }
 }
 

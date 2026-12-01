@@ -863,8 +863,20 @@ QVariantList SessionChat::blocks(const QString& id, const QString& text)
     auto& kept = m_prose[id];
     if (kept.text != text || kept.folder != folder || kept.shown != m_shownFiles || kept.blocks.isEmpty())
         kept = Prose { .text = text, .folder = folder, .shown = m_shownFiles,
-            .blocks = ChatProse::blocks(text, folder, m_shownFiles) };
+            .blocks = ChatProse::blocks(text, folder, m_shownFiles), .lines = {} };
     return kept.blocks;
+}
+
+QString SessionChat::said(const QString& id, const QString& text)
+{
+    if (text.isEmpty())
+        return {};
+    const auto folder = kodosi::text(m_chat->facts, "folder");
+    auto& kept = m_prose[id];
+    if (kept.text != text || kept.folder != folder || kept.shown != m_shownFiles || kept.lines.isEmpty())
+        kept = Prose { .text = text, .folder = folder, .shown = m_shownFiles, .blocks = {},
+            .lines = ChatProse::lines(text, folder, m_shownFiles) };
+    return kept.lines;
 }
 
 void SessionChat::showFiles(const QStringList& paths)
@@ -942,7 +954,7 @@ QVariantMap SessionChat::step(const QJsonObject& item)
             { QStringLiteral("steps"), detail.value(QStringLiteral("steps")).toInt() },
             { QStringLiteral("doing"), doing.isEmpty() ? QString {} : text(doing, "target") },
             { QStringLiteral("doingIcon"), doing.isEmpty() ? QString {} : ChatWords::icon(text(doing, "kind")) },
-            { QStringLiteral("said"), text(detail, "said").isEmpty() ? QString {} : ChatProse::text(text(detail, "said")) } });
+            { QStringLiteral("said"), said(id + QStringLiteral(".said"), text(detail, "said")) } });
         opens = true;
     }
     return { { QStringLiteral("id"), id }, { QStringLiteral("tool"), kind },
@@ -1080,6 +1092,8 @@ void SessionChat::shape()
             for (const auto& item : row.work) {
                 if (kindOf(item) == QStringLiteral("tool") && detailKind(toolOf(item)) == QStringLiteral("plan"))
                     kept.insert(text(item, "id") + QStringLiteral(".plan"));
+                if (kindOf(item) == QStringLiteral("tool") && detailKind(toolOf(item)) == QStringLiteral("agent"))
+                    kept.insert(text(item, "id") + QStringLiteral(".said"));
                 steps.append(step(item));
             }
             line.insert({ { QStringLiteral("icon"), ChatWords::icon(mainKind(tools)) },
@@ -1121,7 +1135,6 @@ void SessionChat::shape()
     const auto ask = m_chat->asks.isEmpty() ? QVariantMap {} : shapedAsk(m_chat->asks.first().toObject());
     if (!ask.isEmpty())
         kept.insert(ask.value(QStringLiteral("id")).toString() + QStringLiteral(".ask"));
-    m_prose.removeIf([&kept](const auto& entry) { return !kept.contains(entry.key()); });
     if (ask != m_ask) {
         m_ask = ask;
         emit asksChanged();
@@ -1161,15 +1174,18 @@ void SessionChat::shape()
             || text(tool, "state") != QStringLiteral("running"))
             continue;
         const auto detail = detailKind(tool) == QStringLiteral("agent") ? tool.value(QStringLiteral("detail")).toObject() : QJsonObject {};
+        const auto key = text(item, "id") + QStringLiteral(".said");
+        kept.insert(key);
         QVariantMap helper { { QStringLiteral("id"), text(item, "id") }, { QStringLiteral("kind"), text(detail, "name") },
             { QStringLiteral("task"), text(tool, "target") }, { QStringLiteral("steps"), detail.value(QStringLiteral("steps")).toInt() },
-            { QStringLiteral("said"), text(detail, "said") } };
+            { QStringLiteral("said"), said(key, text(detail, "said")) } };
         const auto doing = detail.value(QStringLiteral("doing")).toObject();
         if (!doing.isEmpty())
             helper.insert(QStringLiteral("doing"), QVariantMap { { QStringLiteral("kind"), text(doing, "kind") },
                 { QStringLiteral("target"), text(doing, "target") }, { QStringLiteral("icon"), ChatWords::icon(text(doing, "kind")) } });
         helpers.append(helper);
     }
+    m_prose.removeIf([&kept](const auto& entry) { return !kept.contains(entry.key()); });
     if (helpers != m_helpers) {
         m_helpers = helpers;
         emit helpersChanged();

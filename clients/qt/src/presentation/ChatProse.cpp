@@ -204,7 +204,7 @@ QString fileAddress(const QString& path)
     return QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
 }
 
-QString richText(const QJsonArray& runs)
+QString runsHtml(const QJsonArray& runs)
 {
     const auto tagged = [](const QString& words, const QString& tag) {
         return u'<' + tag + u'>' + words + QStringLiteral("</") + tag + u'>';
@@ -228,7 +228,12 @@ QString richText(const QJsonArray& runs)
             words = QStringLiteral("<a href=\"") + escaped(target) + QStringLiteral("\">") + words + QStringLiteral("</a>");
         out += words;
     }
-    return preWrapped(out);
+    return out;
+}
+
+QString richText(const QJsonArray& runs)
+{
+    return preWrapped(runsHtml(runs));
 }
 
 QVariantMap shaped(const QJsonObject& block)
@@ -278,6 +283,43 @@ QVariantList ChatProse::blocks(const QString& text, const QString& folder, const
         blocks.append(shown);
     }
     return blocks;
+}
+
+QString ChatProse::lines(const QString& text, const QString& folder, const QStringList& shown)
+{
+    const auto row = [](const QJsonArray& cells) {
+        QStringList words;
+        for (const auto& cell : cells)
+            words.append(runsHtml(cell.toArray()));
+        return words.join(QStringLiteral(", "));
+    };
+    QStringList lines;
+    for (const auto& value : runtimeBlocks(text, folder, shown)) {
+        const auto block = value.toObject();
+        const auto kind = block.value(QStringLiteral("kind")).toString();
+        QString line;
+        if (kind == QStringLiteral("code")) {
+            line = QStringLiteral("<code>") + escaped(block.value(QStringLiteral("text")).toString()) + QStringLiteral("</code>");
+        } else if (kind == QStringLiteral("table")) {
+            QStringList rows { row(block.value(QStringLiteral("header")).toArray()) };
+            for (const auto& cells : block.value(QStringLiteral("rows")).toArray())
+                rows.append(row(cells.toArray()));
+            line = rows.join(u'\n');
+        } else if (kind != QStringLiteral("rule")) {
+            line = runsHtml(block.value(QStringLiteral("runs")).toArray());
+        }
+        if (line.isEmpty())
+            continue;
+        const auto mark = block.value(QStringLiteral("mark")).toString();
+        if (mark == QStringLiteral("number"))
+            line.prepend(QString::number(block.value(QStringLiteral("number")).toInteger()) + QStringLiteral(". "));
+        else if (mark == QStringLiteral("done"))
+            line.prepend(QStringLiteral("\u2713 "));
+        else if (!mark.isEmpty())
+            line.prepend(QStringLiteral("\u2022 "));
+        lines.append(line);
+    }
+    return lines.isEmpty() ? QString {} : preWrapped(lines.join(u'\n'));
 }
 
 QString ChatProse::text(const QString& text)

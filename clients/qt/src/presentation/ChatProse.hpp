@@ -18,6 +18,10 @@ public:
     // name of a file in `shown`, the paths of the files on the terminal's canvas, leads to it.
     Q_INVOKABLE [[nodiscard]] static QVariantList blocks(const QString& text, const QString& folder = {},
         const QStringList& shown = {});
+    // The words of the blocks that the runtime reads from an agent's words, as the lines of one rich
+    // text with the sign of each item of a list, for a few lines of small text.
+    Q_INVOKABLE [[nodiscard]] static QString lines(const QString& text, const QString& folder = {},
+        const QStringList& shown = {});
     // A person's Markdown, where only https:// addresses become links.
     Q_INVOKABLE [[nodiscard]] static QString text(const QString& text);
 };
