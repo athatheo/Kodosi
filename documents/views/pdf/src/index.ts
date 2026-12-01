@@ -176,6 +176,9 @@ class PdfEditor implements Editor, Pictures {
   private page: string | null = null;
   private here: Place = {};
   private opened: Promise<void> = Promise.resolve();
+  // Opening the file again after a change of its pages keeps this worker, so pdf.js neither loads
+  // its script nor fetches its WebAssembly again.
+  private readonly worker = new pdfjs.PDFWorker();
 
   constructor(root: HTMLElement, client: Client) {
     this.client = client;
@@ -318,7 +321,7 @@ class PdfEditor implements Editor, Pictures {
     if (!snapshot) return;
     const bytes = await this.client.asset(snapshot.asset);
     await this.loading?.destroy();
-    this.loading = pdfjs.getDocument({ ...LOADING, data: bytes.slice() });
+    this.loading = pdfjs.getDocument({ ...LOADING, worker: this.worker, data: bytes.slice() });
     this.document = await this.loading.promise;
     this.buildPages(snapshot);
   }
