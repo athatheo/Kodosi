@@ -17,15 +17,21 @@ const MARKDOWN: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_STRIKETHROUGH)
     .union(Options::ENABLE_TASKLISTS);
 
+/// Markdown nests lists and quotes without end, and the words come from anyone, so a block is in
+/// no more of them than this, which keeps the work of every app in step with the length of the
+/// words.
+const DEEPEST: usize = 8;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Block {
     #[serde(flatten)]
     pub body: Body,
-    /// The lists that the block is in, from the outer one. Each is the length of the longest
+    /// The lists that the block is in, from the outer one, and at most `DEEPEST`: a block deeper
+    /// in lists is in its innermost list at the last place. Each is the length of the longest
     /// number of the list, so that its numbers line up, and 0 for a list of bullets.
     pub lists: Vec<usize>,
-    /// The number of quotes that the block is in.
+    /// The number of quotes that the block is in, at most `DEEPEST`.
     pub quote: usize,
     /// The sign of an item of a list, on the first block of the item.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
@@ -98,8 +104,8 @@ pub struct Run {
 
 /// Reads the words of an agent, also while the agent still writes them.
 ///
-/// `folder` is the folder of the agent's terminal, from which a path in the words names a file.
-/// `shown` are the paths of the files that the terminal's canvas shows: the name of one of them in
+/// `folder` is the folder of the agent's session, from which a path in the words names a file.
+/// `shown` are the paths of the files that the session's canvas shows: the name of one of them in
 /// the words leads to it.
 pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
     let mut reader = Reader {
@@ -118,10 +124,16 @@ pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
     for event in Parser::new_ext(text, MARKDOWN) {
         reader.read(event);
     }
-    reader.blocks
+    let Reader {
+        mut blocks, widths, ..
+    } = reader;
+    for list in blocks.iter_mut().flat_map(|block| &mut block.lists) {
+        *list = widths[*list];
+    }
+    blocks
 }
 
-/// What the reader knows of the agent's terminal.
+/// What the reader knows of the agent's session.
 #[derive(Default)]
 struct Place<'a> {
     folder: Option<&'a str>,
@@ -136,6 +148,9 @@ struct Reader<'a> {
     blocks: Vec<Block>,
     quote: usize,
     lists: Vec<List>,
+    /// The length of the longest number of each list, in the order that the lists start. Until
+    /// the words end, each of a block's `lists` is the place of its list here.
+    widths: Vec<usize>,
     /// The sign of the item that has no block yet.
     mark: Option<Mark>,
     runs: Vec<Run>,
@@ -149,18 +164,18 @@ struct Reader<'a> {
 
 struct List {
     next: Option<u64>,
-    /// The place of the list's first block.
-    from: usize,
-    longest: usize,
+    /// The place of the list in `widths`.
+    width: usize,
 }
 
 impl List {
-    fn sign(&mut self) -> Mark {
+    fn sign(&mut self, widths: &mut [usize]) -> Mark {
         let Some(number) = self.next else {
             return Mark::Bullet;
         };
         self.next = Some(number.saturating_add(1));
-        self.longest = self.longest.max(number.to_string().len());
+        let longest = &mut widths[self.width];
+        *longest = (*longest).max(number.to_string().len());
         Mark::Number { number }
     }
 }
@@ -255,11 +270,16 @@ impl Reader<'_> {
                         }
                         self.lists.push(List {
                             next: first,
-                            from: self.blocks.len(),
-                            longest: 0,
+                            width: self.widths.len(),
                         });
+                        self.widths.push(0);
                     }
-                    Tag::Item => self.mark = self.lists.last_mut().map(List::sign),
+                    Tag::Item => {
+                        self.mark = self
+                            .lists
+                            .last_mut()
+                            .map(|list| list.sign(&mut self.widths));
+                    }
                     Tag::Table(sides) => {
                         self.table = Some(Table {
                             sides: sides
@@ -320,14 +340,7 @@ impl Reader<'_> {
             }
             TagEnd::List(_) => {
                 self.flush();
-                if let Some(list) = self.lists.pop() {
-                    let level = self.lists.len();
-                    for block in self.blocks.iter_mut().skip(list.from) {
-                        if let Some(longest) = block.lists.get_mut(level) {
-                            *longest = list.longest;
-                        }
-                    }
-                }
+                self.lists.pop();
             }
             TagEnd::TableCell => {
                 let cell = self.said();
@@ -398,10 +411,21 @@ impl Reader<'_> {
     }
 
     fn put(&mut self, body: Body) {
+        let lists = self
+            .lists
+            .split_last()
+            .map_or_else(Vec::new, |(innermost, outer)| {
+                outer
+                    .iter()
+                    .take(DEEPEST - 1)
+                    .chain([innermost])
+                    .map(|list| list.width)
+                    .collect()
+            });
         self.blocks.push(Block {
             body,
-            lists: vec![0; self.lists.len()],
-            quote: self.quote,
+            lists,
+            quote: self.quote.min(DEEPEST),
             mark: self.mark.take(),
         });
     }
@@ -527,8 +551,10 @@ fn address(text: &str) -> Option<usize> {
         .find(|sign: char| sign.is_whitespace() || "<>\"".contains(sign))
         .unwrap_or(text.len());
     // The signs that end a sentence or close a bracket around the address are not a part of it.
+    // Trimming never takes a `(`, so whether the address opens a bracket does not change.
+    let opens = text[..end].contains('(');
     while let Some(last) = text[..end].chars().next_back() {
-        let closes = last == ')' && !text[..end].contains('(');
+        let closes = last == ')' && !opens;
         if ".,;:!?'*_]".contains(last) || closes {
             end -= last.len_utf8();
         } else {
@@ -828,6 +854,28 @@ mod tests {
         assert_eq!(
             serde_json::to_value(blocks("see src/main.rs", None, &[])).unwrap_or_default(),
             json!([words("see src/main.rs")])
+        );
+    }
+
+    #[test]
+    fn hostile_words_cost_no_more_than_their_length() {
+        let lists = format!("{}x", "- ".repeat(20_000));
+        let quotes = format!("{}x", "> ".repeat(20_000));
+        for text in [&lists, &quotes] {
+            let read = blocks(text, None, &[]);
+            assert!(read.len() <= text.len());
+            assert!(
+                read.iter()
+                    .all(|block| block.lists.len() <= DEEPEST && block.quote <= DEEPEST)
+            );
+        }
+        let last = blocks(&lists, None, &[]).pop().map(|block| block.lists);
+        assert_eq!(last, Some(vec![0; DEEPEST]));
+
+        let address = format!("https://kodosi.com/a{}", ")".repeat(40_000));
+        assert_eq!(
+            runs(&address)[0],
+            json!({ "text": "https://kodosi.com/a", "link": "https://kodosi.com/a" })
         );
     }
 }
