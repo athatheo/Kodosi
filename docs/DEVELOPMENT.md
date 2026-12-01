@@ -12,8 +12,9 @@ dependencies local to the repository:
   to install `cargo-deny` and `cargo-machete` into `.tools/rust/`.
 - .NET is pinned in [backend/global.json](../backend/global.json); place that SDK in
   `backend/.tools/dotnet/`.
-- Bun is pinned in [.bun-version](../.bun-version) and is required for document views and sign-in.
-  The recipes and app builds install it into `.tools/bun/` when they need it.
+- Bun is pinned in [.bun-version](../.bun-version) and is required for the document views, the
+  notes view, and sign-in. The recipes and app builds install it into `.tools/bun/` when they need
+  it.
 - The sign-in Keycloak extension builds with Maven inside Docker, caching downloads in
   `.tools/maven/`.
 - Linked Git worktrees use the main checkout's pinned tools, while each worktree keeps its own
@@ -146,7 +147,11 @@ Run `just protocol-gen` to regenerate `protocol/desktop-runtime.json` from the R
 Rust tests verify it stays in sync. After changing the C FFI in `kodosi-ffi-c`, copy the generated
 header from the build output to `clients/apple/Sources/KodosiKit/kodosi_runtime.h`. Run
 `just ghostty-check` to verify Ghostty pins, digests, and notices; see
-[terminal/ghostty/PROVENANCE.md](../terminal/ghostty/PROVENANCE.md) for upgrade steps.
+[terminal/ghostty/PROVENANCE.md](../terminal/ghostty/PROVENANCE.md) for upgrade steps. To try
+uncommitted native dependencies, such as a rebuilt Ghostty that `Ghostty.lock` does not pin yet, run
+`just working-tree-build` in `clients/macos`: it archives the Mac app with the Release settings from
+the working tree and marks it as one that cannot be published, where `just mac-release-build`
+builds only committed sources against `Ghostty.lock`, as a release does.
 
 [AgentBrowser.lock](../AgentBrowser.lock) pins the `agent-browser` version and Git commit bundled
 alongside the `kodosi` binary. App builds compile it into `.tools/agent-browser/` using its own
