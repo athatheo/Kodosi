@@ -11,7 +11,6 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDesktopServices>
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -1235,9 +1234,7 @@ QString SessionChat::control(const QString& draft) const
 
 void SessionChat::follow(const QString& link, const QString& otherComputer)
 {
-    const bool home = otherComputer.isEmpty() && link.startsWith(QStringLiteral("~/"));
-    const auto decision = decideLink(home ? QUrl::fromLocalFile(QDir::homePath() + link.sliced(1)).toString(QUrl::FullyEncoded) : link,
-        otherComputer);
+    const auto decision = decideLink(link, otherComputer);
     switch (decision.action) {
     case LinkDecision::Action::Open:
         QDesktopServices::openUrl(decision.url);

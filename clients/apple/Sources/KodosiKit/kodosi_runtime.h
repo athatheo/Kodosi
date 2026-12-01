@@ -230,6 +230,19 @@ int64_t kodosi_link_decision(const uint8_t *link,
 ;
 
 
+int64_t kodosi_canvas_link(const uint8_t *link,
+                           uintptr_t link_length,
+                           const uint8_t *computer,
+                           uintptr_t computer_length,
+                           const uint8_t *files,
+                           uintptr_t files_length,
+                           const uint8_t *tabs,
+                           uintptr_t tabs_length,
+                           uint8_t *out,
+                           uintptr_t capacity)
+;
+
+
 int64_t kodosi_prose(const uint8_t *text,
                      uintptr_t text_length,
                      const uint8_t *folder,

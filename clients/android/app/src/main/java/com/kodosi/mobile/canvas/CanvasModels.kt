@@ -1,6 +1,6 @@
 package com.kodosi.mobile.canvas
 
-import java.net.URI
+import com.kodosi.mobile.runtime.NativeRuntime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -23,16 +23,13 @@ data class Canvas(
         if (screen != null) put("screen", 0L)
     }
 
-    /**
-     * The key of what the canvas shows of a link: the file at the link's path, or the browser while
-     * one of its tabs is at the link's address.
-     */
-    fun shownAt(link: String): String? {
-        val file = runCatching { URI(link) }.getOrNull()?.takeIf { it.scheme == "file" }
-        if (file != null) return items.firstOrNull { it.key == file.path }?.key
-        val address = link.removeSuffix("/")
-        return "browser".takeIf { browser?.tabs.orEmpty().any { it.url.removeSuffix("/") == address } }
-    }
+    /** The key of what the canvas shows of a link in the chat of its session on [computer], by the runtime's rule. */
+    fun shownAt(link: String, computer: String?): String? = NativeRuntime.canvasLink(
+        link.encodeToByteArray(),
+        (computer ?: "").encodeToByteArray(),
+        items.joinToString("\n") { it.key }.encodeToByteArray(),
+        browser?.tabs.orEmpty().joinToString("\n") { it.url }.encodeToByteArray()
+    )?.decodeToString()?.ifEmpty { null }
 
     fun shownFile(chosen: String?): CanvasItem? =
         items.firstOrNull { it.key == chosen } ?: items.maxByOrNull { it.changed }

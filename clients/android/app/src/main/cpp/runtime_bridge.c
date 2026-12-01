@@ -358,7 +358,7 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_log(JNIEnv *
     return result;
 }
 
-#define MOST_INPUTS 3
+#define MOST_INPUTS 4
 
 typedef int64_t (*written_call)(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity);
 
@@ -416,6 +416,12 @@ static int64_t link_decision(const jbyte *const *inputs, const jsize *lengths, u
                                 (uintptr_t)lengths[1], out, capacity);
 }
 
+static int64_t canvas_link(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
+    return kodosi_canvas_link((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
+                              (uintptr_t)lengths[1], (const uint8_t *)inputs[2], (uintptr_t)lengths[2],
+                              (const uint8_t *)inputs[3], (uintptr_t)lengths[3], out, capacity);
+}
+
 static int64_t prose(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity) {
     return kodosi_prose((const uint8_t *)inputs[0], (uintptr_t)lengths[0], (const uint8_t *)inputs[1],
                         (uintptr_t)lengths[1], (const uint8_t *)inputs[2], (uintptr_t)lengths[2], out, capacity);
@@ -427,6 +433,15 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_linkDe
     (void)type;
     const jbyteArray arrays[] = {link, computer};
     return call_written(env, link_decision, arrays, 2, 0);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_canvasLink(JNIEnv *env, jclass type,
+                                                                                     jbyteArray link,
+                                                                                     jbyteArray computer,
+                                                                                     jbyteArray files, jbyteArray tabs) {
+    (void)type;
+    const jbyteArray arrays[] = {link, computer, files, tabs};
+    return call_written(env, canvas_link, arrays, 4, 0);
 }
 
 // The blocks of an agent's words take about twice the bytes of the words, and far more only for hostile words.

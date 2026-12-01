@@ -5,6 +5,7 @@
 #include "runtime/RuntimeBridge.hpp"
 
 #include <QClipboard>
+#include <QDir>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -173,6 +174,25 @@ private slots:
             QStringLiteral("About /work/plan.md: \"round each [2J line\" "));
         QCOMPARE(kodosi::CanvasModel::about(QStringLiteral("/work/plan.md"), QStringLiteral("  ")), QStringLiteral("About /work/plan.md: "));
         QCOMPARE(kodosi::CanvasModel::about(QStringLiteral("x"), QString(700, QLatin1Char('w'))).size(), 612);
+    }
+
+    void aLinkOfTheChatOpensTheFileOfTheCanvasHoweverItsPathIsSpelled()
+    {
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        kodosi::CanvasModel model(commands, sessions);
+        const auto windows = QStringLiteral("C:\\Users\\ana\\plan.md");
+        const auto home = QDir::homePath() + QStringLiteral("/notes/plan.md");
+        const auto shown = [](const QString& key) {
+            auto shown = item(QStringLiteral("plan.md"), 3);
+            shown.insert(QStringLiteral("key"), key);
+            return shown;
+        };
+        sessions.apply(test::snapshot({ terminal(canvas(3, { shown(windows), shown(home) })) }));
+        const auto id = test::id(1);
+        QCOMPARE(model.shownAt(id, QStringLiteral("file:///C:/Users/ana/plan.md")), windows);
+        QCOMPARE(model.shownAt(id, QStringLiteral("~/notes/plan.md")), home);
+        QCOMPARE(model.shownAt(id, QStringLiteral("~/notes/other.md")), QString());
     }
 
     void aLinkOnTheCanvasOfAnotherComputerOpensNoAddressOfThatComputerHere()

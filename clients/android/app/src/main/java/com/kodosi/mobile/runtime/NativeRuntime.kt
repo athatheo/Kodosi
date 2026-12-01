@@ -70,8 +70,16 @@ internal object NativeRuntime {
     @JvmStatic external fun linkDecision(link: ByteArray, computer: ByteArray): ByteArray?
 
     /**
-     * The blocks of an agent's words, as JSON. [folder] is empty when the terminal's folder is not known, and
-     * [shown] holds the paths of the files that the terminal's canvas shows, one in each line.
+     * The key of the item of a session's canvas that a link in its chat opens, empty when the canvas shows nothing of
+     * the link. [computer] is empty for a session of this device, and [files] and [tabs] hold the keys of the canvas's
+     * files and the addresses of its browser's tabs, one in each line.
+     */
+    @JvmStatic
+    external fun canvasLink(link: ByteArray, computer: ByteArray, files: ByteArray, tabs: ByteArray): ByteArray?
+
+    /**
+     * The blocks of an agent's words, as JSON. [folder] is empty when the session's folder is not known, and
+     * [shown] holds the paths of the files that the session's canvas shows, one in each line.
      */
     @JvmStatic external fun prose(text: ByteArray, folder: ByteArray, shown: ByteArray): ByteArray?
 

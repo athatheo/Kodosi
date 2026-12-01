@@ -3,6 +3,8 @@
 #include "presentation/SessionCatalogModel.hpp"
 #include "runtime/RuntimeBridge.hpp"
 
+#include <kodosi_runtime.h>
+
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QFile>
@@ -423,23 +425,35 @@ bool CanvasModel::holds(const QString& sessionId, const QString& key) const
 
 QString CanvasModel::shownAt(const QString& sessionId, const QString& link) const
 {
-    const QUrl address(link);
-    if (address.isLocalFile()) {
-        const auto path = address.toLocalFile();
-        return holds(sessionId, path) && sectionOf(path) == QStringLiteral("files") ? path : QString {};
-    }
-    const auto page = [](QString address) {
-        if (address.endsWith(u'/'))
-            address.chop(1);
-        return address;
-    };
     const auto session = m_sessions.session(sessionId);
-    const auto tabs = session ? session->canvas.value(QStringLiteral("browser")).toMap().value(QStringLiteral("tabs")).toList()
-                              : QVariantList {};
-    const bool open = std::ranges::any_of(tabs, [&](const QVariant& tab) {
-        return page(tab.toMap().value(QStringLiteral("url")).toString()) == page(link);
-    });
-    return open ? browserItem : QString {};
+    if (!session)
+        return {};
+    QStringList files;
+    for (const auto& item : session->canvas.value(QStringLiteral("items")).toList())
+        files.append(item.toMap().value(QStringLiteral("key")).toString());
+    QStringList tabs;
+    for (const auto& tab : session->canvas.value(browserItem).toMap().value(QStringLiteral("tabs")).toList())
+        tabs.append(tab.toMap().value(QStringLiteral("url")).toString());
+    const auto address = link.toUtf8();
+    const auto computer = (session->kind != QStringLiteral("local") ? SessionCatalogModel::computerOf(*session) : QString()).toUtf8();
+    const auto keys = files.join(u'\n').toUtf8();
+    const auto pages = tabs.join(u'\n').toUtf8();
+    QByteArray key(4096, Qt::Uninitialized);
+    const auto find = [&] {
+        return kodosi_canvas_link(reinterpret_cast<const uint8_t*>(address.constData()), static_cast<uintptr_t>(address.size()),
+            reinterpret_cast<const uint8_t*>(computer.constData()), static_cast<uintptr_t>(computer.size()),
+            reinterpret_cast<const uint8_t*>(keys.constData()), static_cast<uintptr_t>(keys.size()),
+            reinterpret_cast<const uint8_t*>(pages.constData()), static_cast<uintptr_t>(pages.size()),
+            reinterpret_cast<uint8_t*>(key.data()), static_cast<uintptr_t>(key.size()));
+    };
+    auto length = find();
+    if (length > key.size()) {
+        key.resize(static_cast<qsizetype>(length));
+        length = find();
+    }
+    if (length <= 0 || length > key.size())
+        return {};
+    return QString::fromUtf8(key.first(static_cast<qsizetype>(length)));
 }
 
 bool CanvasModel::isNew(const QString& sessionId, const QString& key) const

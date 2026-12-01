@@ -71,7 +71,7 @@ public struct SessionChatView<ModelKey: View>: View {
                 openTerminal?(terminal)
                 return .handled
             }
-            if let openCanvas, let shown = canvas?.shown(at: url) {
+            if let openCanvas, let shown = canvas?.shown(at: url, computer: otherComputer) {
                 openCanvas(shown)
                 return .handled
             }
