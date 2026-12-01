@@ -298,9 +298,10 @@ The session's computer keeps the pictures and files of pastes and messages in a 
 the session in the host's data folder, where each keeps its name and a file of the same name with
 other bytes gets a number. Agents keep only the path of a file in their conversation and read it
 again when they need it, also after they compacted the conversation or resumed it, so the session
-keeps the folder until it closes, also across restarts of the host or of the computer after which
-it comes back under another id. The runtime types each path as Ghostty types the path of a file
-dropped on it, so that agents take a picture's path as the picture.
+keeps the folder until it closes, also across restarts of the host or of the computer after which it
+comes back under another id. The runtime types each path as the session's shell reads it: in the
+quotes of PowerShell or cmd, so that neither runs or expands part of a name, and else as Ghostty
+types the path of a file dropped on it, so that agents take a picture's path as the picture.
 
 Each chat also lists the agents of the other sessions that its agent can reach, as its host's
 session list has them. A message that names one with `@` reaches the agent as the person wrote it,
