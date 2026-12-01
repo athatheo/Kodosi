@@ -577,22 +577,22 @@ private fun Home(model: AppModel) {
             NavigationSuiteScaffoldLayout(
                 navigationSuiteType = layoutType,
                 navigationSuite = {
-                    if (fullScreen) {
-                        Unit
-                    } else if (compact) {
-                        // The room of the system's bar stays while the bar is shrunk.
-                        Column(Modifier.navigationBarsPadding()) {
-                            AnimatedVisibility(
-                                !shrunk,
-                                enter = expandVertically(resizing) + fadeIn(fading),
-                                exit = shrinkVertically(resizing) + fadeOut(fading),
-                                label = "bar"
-                            ) {
-                                PlacesBar(items, selection, this) { show(keys[it]) }
+                    if (!fullScreen) {
+                        if (compact) {
+                            // The room of the system's bar stays while the bar is shrunk.
+                            Column(Modifier.navigationBarsPadding()) {
+                                AnimatedVisibility(
+                                    !shrunk,
+                                    enter = expandVertically(resizing) + fadeIn(fading),
+                                    exit = shrinkVertically(resizing) + fadeOut(fading),
+                                    label = "bar"
+                                ) {
+                                    PlacesBar(items, selection, this) { show(keys[it]) }
+                                }
                             }
+                        } else {
+                            PlacesRail(items, selection) { show(keys[it]) }
                         }
-                    } else {
-                        PlacesRail(items, selection) { show(keys[it]) }
                     }
                 }
             ) {
