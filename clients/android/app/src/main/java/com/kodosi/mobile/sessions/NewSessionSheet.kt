@@ -127,7 +127,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
         )
     }
     val chosen = account.computers.firstOrNull { it.deviceId == computer } ?: account.computers.firstOrNull()
-    val launcher = remember(chosen?.deviceId) { chosen?.let { Launcher(model.commands, it.deviceId) } }
+    val launcher = chosen?.let { model.launcher(it.deviceId) }
     val state = launcher?.state?.collectAsStateWithLifecycle()?.value
     val prompt = rememberTextFieldState()
     var folder by rememberSaveable(chosen?.deviceId) {

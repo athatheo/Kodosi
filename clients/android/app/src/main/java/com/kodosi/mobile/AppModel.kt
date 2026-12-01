@@ -27,6 +27,7 @@ import com.kodosi.mobile.runtime.RuntimeEventInbox
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.RuntimeHandle
 import com.kodosi.mobile.runtime.fields
+import com.kodosi.mobile.sessions.Launcher
 import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.sessions.SessionStore
@@ -104,6 +105,7 @@ class AppModel(
         wifi = StreamingWifi(application),
         power = application.getSystemService(PowerManager::class.java)
     )
+    private val launchers = mutableMapOf<String, Launcher>()
     internal val documents = DocumentPages(application, canvas, scope, ::notify)
     internal val notes = NotesPages(application, commands, scope)
     val lock = AppLock(preferences)
@@ -240,6 +242,8 @@ class AppModel(
         return TerminalConnection(sessionId, handle, commands, sessions, scope, words)
     }
 
+    fun launcher(computer: String): Launcher = launchers.getOrPut(computer) { Launcher(commands, computer) }
+
     suspend fun resolve(target: SessionTarget): RuntimeSession? {
         fun shown() = sessions.notificationTarget(target.id)
             ?.takeIf { account.state.value.isReady && account.state.value.userId == target.account }
@@ -302,6 +306,7 @@ class AppModel(
     private fun resetStores(userId: String?) {
         account.reset(userId)
         sessions.reset()
+        launchers.clear()
         notifications.reset()
         projects.reset(userId)
         people.reset()

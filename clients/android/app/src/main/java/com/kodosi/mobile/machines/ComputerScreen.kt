@@ -31,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.sessions.AgentKind
-import com.kodosi.mobile.sessions.Launcher
 import com.kodosi.mobile.sessions.StatusForm
 import com.kodosi.mobile.sessions.agentLabel
 import com.kodosi.mobile.ui.AgentMark
@@ -74,7 +73,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
     var sleeping by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
-    val launcher = remember(id) { Launcher(model.commands, id) }
+    val launcher = model.launcher(id)
     val launched by launcher.state.collectAsStateWithLifecycle()
     val agents = if (online) launched.agents else emptyList()
     LaunchedEffect(device == null) {
@@ -83,7 +82,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
     LaunchedEffect(launcher, online) {
         if (!online) return@LaunchedEffect
         try {
-            launcher.refresh()
+            launcher.agents()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
