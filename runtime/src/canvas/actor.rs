@@ -11,8 +11,7 @@ use uuid::Uuid;
 
 use super::{
     BROWSER_PIPE, BrowserAct, Canvas, CanvasAnswer, CanvasBrowser, CanvasOpen, CanvasRequest,
-    CanvasScreen, PipeEnds, SCREEN_PIPE, ScreenShown,
-    attach::{Part, Uploads},
+    CanvasScreen, PipeEnds, SCREEN_PIPE, ScreenShown, attach,
     browser::{self, Browser, Places, Session},
     engine::BrowserHost,
     files::{self, Files, Showing, Stamp, key_of},
@@ -20,6 +19,7 @@ use super::{
     screen::ScreenHost,
 };
 use crate::documents::{DocumentAction, DocumentHost, RenderArguments};
+use crate::terminal::SentFile;
 use crate::text::Text;
 
 const JOBS: usize = 64;
@@ -71,6 +71,11 @@ enum Job {
     },
     Request {
         request: CanvasRequest,
+        reply: Reply,
+    },
+    Attach {
+        file: SentFile,
+        page: bool,
         reply: Reply,
     },
     Render {
@@ -148,7 +153,6 @@ impl CanvasHandle {
             screen_kept: kept,
             stamp: Stamp::default(),
             files: Files::default(),
-            uploads: Uploads::default(),
             folder: current_folder,
             own_jobs: jobs.downgrade(),
             sharing,
@@ -364,6 +368,15 @@ impl CanvasHandle {
         self.ask(|reply| Job::Request { request, reply }).await
     }
 
+    /// Adds `file` to the session's folder and gives its path there. The canvas shows it, unless
+    /// it is for a `page` of the browser that asked for a file.
+    pub(crate) async fn attach(&self, file: SentFile, page: bool) -> Result<String, Text> {
+        match self.ask(|reply| Job::Attach { file, page, reply }).await? {
+            CanvasAnswer::Attached { key } => Ok(key),
+            _ => Err(text!("The canvas did not take the file.")),
+        }
+    }
+
     pub(crate) fn address(&self) -> Option<String> {
         self.page.borrow().clone()
     }
@@ -413,7 +426,6 @@ struct Actor {
     screen_kept: watch::Sender<bool>,
     stamp: Stamp,
     files: Files,
-    uploads: Uploads,
     folder: watch::Receiver<PathBuf>,
     own_jobs: mpsc::WeakSender<Job>,
     sharing: watch::Receiver<bool>,
@@ -553,6 +565,10 @@ impl Actor {
                 });
             }
             Job::Request { request, reply } => self.request(request, reply).await,
+            Job::Attach { file, page, reply } => {
+                let answer = self.attach(file, page).await;
+                drop(reply.send(answer));
+            }
             Job::Render {
                 file,
                 out,
@@ -774,29 +790,6 @@ impl Actor {
                 let answer = self.trash(key).await;
                 drop(reply.send(answer));
             }
-            CanvasRequest::Attach {
-                upload,
-                name,
-                offset,
-                data,
-                last,
-                page,
-            } => {
-                let Ok(upload) = Uuid::parse_str(&upload) else {
-                    drop(reply.send(Err(Text::plain("This upload has no number."))));
-                    return;
-                };
-                let part = Part {
-                    upload,
-                    name: &name,
-                    offset,
-                    data: &data,
-                    last,
-                    page,
-                };
-                let answer = self.attach(part).await;
-                drop(reply.send(answer));
-            }
             CanvasRequest::Act { action } => {
                 let browser = self.browser();
                 self.publish();
@@ -826,12 +819,16 @@ impl Actor {
         Ok(CanvasAnswer::Done)
     }
 
-    async fn attach(&mut self, part: Part<'_>) -> Result<CanvasAnswer, Text> {
+    async fn attach(&mut self, file: SentFile, page: bool) -> Result<CanvasAnswer, Text> {
+        if !page && super::kind_of(Path::new(&file.name)).is_none() {
+            return Err(text!(
+                "The canvas shows pages (HTML, Markdown, text), pictures, documents, sheets, presentations and PDFs."
+            ));
+        }
         let folder = self.folder.borrow().clone();
-        let page = part.page;
-        let Some(path) = self.uploads.add(&folder, part).await? else {
-            return Ok(CanvasAnswer::Done);
-        };
+        let path = attach::place(&folder, &file)
+            .await
+            .map_err(|_| text!("{name} could not be saved.", name = &file.name))?;
         let key = key_of(&path);
         if page {
             return Ok(CanvasAnswer::Attached { key });
@@ -926,7 +923,6 @@ impl Actor {
     }
 
     async fn end(&mut self, remove: bool) {
-        self.uploads.clear().await;
         if remove {
             drop(tokio::fs::remove_dir_all(pictures(&self.data_root, self.id)).await);
         }

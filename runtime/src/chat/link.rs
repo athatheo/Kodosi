@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -50,8 +50,8 @@ impl SessionChat {
 pub(crate) struct Links {
     rooms: Rooms,
     peers: Arc<watch::Sender<Peers>>,
-    /// The folder of the pictures that the sessions of this computer keep.
-    pictures: Option<Arc<Path>>,
+    /// Whether the chats keep the files of messages, which a test without a host does not.
+    serves_files: bool,
     addresses: Arc<[(&'static str, String)]>,
     codex: Option<CodexAddresses>,
     _served: Arc<tokio_util::sync::DropGuard>,
@@ -77,7 +77,7 @@ impl Links {
         Self {
             rooms,
             peers: Arc::new(watch::Sender::new(Peers::default())),
-            pictures: Some(crate::terminal::pictures_root(root).into()),
+            serves_files: true,
             addresses: addresses.into(),
             codex,
             _served: Arc::new(stop.drop_guard()),
@@ -90,20 +90,19 @@ impl Links {
         Self {
             rooms: Rooms::default(),
             peers: Arc::new(watch::Sender::new(Peers::default())),
-            pictures: None,
+            serves_files: false,
             addresses: Arc::new([]),
             codex: None,
             _served: Arc::new(stop.drop_guard()),
         }
     }
 
-    pub(crate) fn room(&self, session: Uuid) -> SessionChat {
+    /// The chat of `session`, which keeps the files of its messages in `files`.
+    pub(crate) fn room(&self, session: Uuid, files: PathBuf) -> SessionChat {
         let handle = ChatHandle::spawn(
             session.to_string(),
             Some(self.peers.subscribe()),
-            self.pictures
-                .as_ref()
-                .map(|pictures| pictures.join(session.to_string())),
+            self.serves_files.then_some(files),
         );
         {
             let mut rooms = self.rooms.lock().unwrap_or_else(PoisonError::into_inner);

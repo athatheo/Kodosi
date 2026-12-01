@@ -42,8 +42,12 @@ fn requests_from_other_computers_have_bounds() {
     assert!(!canvas(None, mark("/a/\0")).is_valid());
 }
 
+fn file(name: &str, bytes: &'static [u8]) -> crate::terminal::SentFile {
+    crate::terminal::SentFile::new(bytes::Bytes::from_static(bytes), name.to_owned()).unwrap()
+}
+
 #[tokio::test]
-async fn a_person_adds_a_file_in_parts_and_a_taken_name_gets_a_number() {
+async fn a_person_adds_a_file_and_a_taken_name_gets_a_number() {
     let folder = tempfile::tempdir().unwrap();
     let canvas = CanvasHandle::spawn(
         uuid::Uuid::now_v7(),
@@ -55,26 +59,16 @@ async fn a_person_adds_a_file_in_parts_and_a_taken_name_gets_a_number() {
         ),
     );
     canvas.moved_to(folder.path().to_owned());
-    let attach = |upload: uuid::Uuid, offset, data: &[u8], last| CanvasRequest::Attach {
-        upload: upload.to_string(),
-        name: "notes.md".to_owned(),
-        offset,
-        data: base64::engine::general_purpose::STANDARD.encode(data),
-        last,
-        page: false,
-    };
     for number in ["notes.md", "notes 2.md"] {
-        let upload = uuid::Uuid::now_v7();
-        let first = canvas.request(attach(upload, 0, b"# He", false)).await;
-        assert_eq!(first.unwrap(), CanvasAnswer::Done);
-        let path = folder.path().join(number);
-        assert!(!path.exists());
-        let last = canvas.request(attach(upload, 4, b"llo", true)).await;
-        let CanvasAnswer::Attached { key } = last.unwrap() else {
-            panic!("attached");
-        };
+        let key = canvas
+            .attach(file("notes.md", b"# Hello"), false)
+            .await
+            .unwrap();
         assert!(key.ends_with(number), "{key}");
-        assert_eq!(std::fs::read(&path).unwrap(), b"# Hello");
+        assert_eq!(
+            std::fs::read(folder.path().join(number)).unwrap(),
+            b"# Hello"
+        );
     }
     let items = canvas.current().unwrap().items;
     assert_eq!(items.len(), 2);
@@ -83,7 +77,7 @@ async fn a_person_adds_a_file_in_parts_and_a_taken_name_gets_a_number() {
 }
 
 #[tokio::test]
-async fn a_lost_part_or_a_file_of_no_kind_leaves_nothing_behind() {
+async fn a_file_of_no_kind_goes_only_to_a_page_that_asked_for_it() {
     let folder = tempfile::tempdir().unwrap();
     let canvas = CanvasHandle::spawn(
         uuid::Uuid::now_v7(),
@@ -95,40 +89,19 @@ async fn a_lost_part_or_a_file_of_no_kind_leaves_nothing_behind() {
         ),
     );
     canvas.moved_to(folder.path().to_owned());
-    let attach = |name: &str, upload: uuid::Uuid, offset| CanvasRequest::Attach {
-        upload: upload.to_string(),
-        name: name.to_owned(),
-        offset,
-        data: "AAAA".to_owned(),
-        last: false,
-        page: false,
-    };
-    let upload = uuid::Uuid::now_v7();
-    canvas.request(attach("a.md", upload, 0)).await.unwrap();
-    let lost = canvas.request(attach("a.md", upload, 9)).await.unwrap_err();
-    assert!(lost.to_string().contains("got lost"), "{lost}");
     let kind = canvas
-        .request(attach("a.zip", uuid::Uuid::now_v7(), 0))
+        .attach(file("a.zip", b"PK"), false)
         .await
         .unwrap_err();
     assert!(kind.to_string().contains("The canvas shows"), "{kind}");
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
-}
-
-#[test]
-fn a_file_name_has_no_folders() {
-    let attach = |name: &str| CanvasRequest::Attach {
-        upload: uuid::Uuid::now_v7().to_string(),
-        name: name.to_owned(),
-        offset: 0,
-        data: String::new(),
-        last: true,
-        page: false,
-    };
-    assert!(attach("plan.docx").is_valid());
-    for name in ["", "..", "a/b.md", "a\\b.md", "C:b.md"] {
-        assert!(!attach(name).is_valid(), "{name}");
-    }
+    let key = canvas.attach(file("a.zip", b"PK"), true).await.unwrap();
+    assert_eq!(std::fs::read(&key).unwrap(), b"PK");
+    assert!(
+        canvas
+            .current()
+            .is_none_or(|canvas| canvas.items.is_empty())
+    );
 }
 
 #[tokio::test]

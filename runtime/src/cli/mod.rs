@@ -386,12 +386,14 @@ enum SessionAction {
         #[arg(long)]
         enter: bool,
     },
-    /// Paste a picture into the terminal of a session, as a person does: Kodosi saves it on the
-    /// session's computer and types the path of its file. It waits until the picture arrives there.
-    Picture {
+    /// Paste files into the terminal of a session, as a person does: Kodosi types their paths. For
+    /// a session of another computer it sends each file there first, as it is, and waits until the
+    /// files arrive.
+    File {
         #[arg(help = SESSION)]
         session: String,
-        file: PathBuf,
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
     },
     /// Give a session a new name.
     Rename {
@@ -834,9 +836,9 @@ async fn dispatch(args: Arguments) -> Result<u8> {
             .await?;
             attach_with_demand(&config.data_root, session, &mut client).await
         }
-        Action::Session(SessionAction::Picture { session, file }) => {
+        Action::Session(SessionAction::File { session, files }) => {
             let session = context.session_id(&session)?;
-            picture(&mut client, &mut context, session, &file, json_output).await
+            paste_files(&mut client, &mut context, session, &files, json_output).await
         }
         Action::Session(SessionAction::Share { session, friends }) => {
             share(
@@ -2141,49 +2143,58 @@ fn key_text(key: &str) -> Result<String> {
     Ok(named.to_owned())
 }
 
-async fn picture(
+async fn paste_files(
     client: &mut local_host::Client,
     context: &mut Context,
     session: Uuid,
-    file: &Path,
+    files: &[PathBuf],
     json_output: bool,
 ) -> Result<()> {
-    let path = std::path::absolute(file)?;
+    let paths = files
+        .iter()
+        .map(std::path::absolute)
+        .collect::<io::Result<Vec<_>>>()?;
     open_remote(client, context, session).await?;
-    let command = json!({"type":"session.picture","sessionId":session,
-        "expectedRuntimeIncarnationId":context.incarnation(session)?,"path":path});
+    let command = json!({"type":"session.files","sessionId":session,
+        "expectedRuntimeIncarnationId":context.incarnation(session)?,"paths":paths});
     let answer = request(client, context, command, json_output).await?;
     if context.session(session)?["kind"] != "remote" {
-        return output(&answer, json_output, "Kodosi pasted the picture.");
+        return output(
+            &answer,
+            json_output,
+            "Kodosi pasted the paths of the files.",
+        );
     }
-    let event = tokio::time::timeout(Duration::from_mins(10), async {
-        loop {
+    let mut arrived = Vec::with_capacity(paths.len());
+    tokio::time::timeout(Duration::from_mins(10), async {
+        while arrived.len() < paths.len() {
             let frame = client.next().await?;
             let Some(event) = frame.get("event").filter(|event| context.observe(event)) else {
                 continue;
             };
-            if event["type"] == "session.picture"
+            if event["type"] == "session.file"
                 && event["sessionId"] == session.to_string().as_str()
                 && event["state"] != "sending"
             {
-                return Ok::<_, Error>(event.clone());
+                arrived.push(event.clone());
             }
         }
+        Ok::<_, Error>(())
     })
     .await
-    .map_err(|_| Error::Other("The picture did not arrive in 10 minutes.".to_owned()))??;
-    if event["state"] == "failed" {
+    .map_err(|_| Error::Other("The files did not arrive in 10 minutes.".to_owned()))??;
+    if let Some(failed) = arrived.iter().find(|event| event["state"] == "failed") {
         return Err(Error::Other(
-            event["message"]
+            failed["message"]
                 .as_str()
-                .unwrap_or("The picture did not arrive.")
+                .unwrap_or("A file did not arrive.")
                 .to_owned(),
         ));
     }
     output(
-        &event,
+        &Value::Array(arrived),
         json_output,
-        "The picture arrived, and Kodosi pasted it.",
+        "The files arrived, and Kodosi pasted their paths.",
     )
 }
 

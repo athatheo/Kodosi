@@ -87,6 +87,11 @@ entfernten Sessions wird dabei der Übertragungsfortschritt angezeigt. Die eigen
 Einfüge-Tastenkombination eines Agents (etwa Strg+V in Claude Code) liest weiterhin die
 Zwischenablage des Computers, auf dem der Agent läuft.
 
+Um einem Agent eine andere Datei zu geben, ziehe sie auf das Terminal oder füge eine kopierte Datei
+ein. In einer Session auf deinem eigenen Computer tippt Kodosi den Pfad der Datei; in einer Session
+auf einem anderen Computer sendet Kodosi die Datei zuerst dorthin, bis 32 MB pro Datei, und tippt
+den Pfad der Kopie, die die Session behält, bis sie geschlossen wird.
+
 Um einem Agent eine eigene Kopie eines Git-Repositorys zu geben, fahre in der Seitenleiste über den
 Repository-Ordner, klicke auf den Branch-Button und gib einen Branch-Namen ein. Kodosi öffnet die
 Session in einem neuen Git-Worktree und entfernt diesen beim Schließen der Session automatisch
@@ -196,12 +201,13 @@ Antwort-Buttons. Du kannst direkt im Chat antworten oder den Agent stoppen; gibs
 Rückfrage eigenen Text ein, erfährt der Agent, was er stattdessen tun soll. Alles, was du im Chat
 machst, passiert zugleich im zugrunde liegenden Terminal.
 
-Um Bilder mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein, ziehe sie auf den
-Chat oder wähle sie auf dem iPhone, iPad und Android mit der Bild-Taste aus. Kodosi komprimiert sie
-vor dem Senden. Die Kopieren-Taste unter der Antwort, mit der ein Schritt endet, kopiert diese
-Antwort so, wie sie geschrieben ist; auf einem Computer erscheint dieselbe Taste neben einer deiner
-Nachrichten, wenn du mit dem Zeiger darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine
-Nachricht gedrückt, auch eine, die noch auf den Agent wartet, um sie zu kopieren.
+Um Bilder oder andere Dateien mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein,
+ziehe sie auf den Chat oder wähle sie auf dem iPhone, iPad und Android mit der Anhängen-Taste aus.
+Kodosi komprimiert Bilder vor dem Senden und sendet andere Dateien unverändert. Die Kopieren-Taste
+unter der Antwort, mit der ein Schritt endet, kopiert diese Antwort so, wie sie geschrieben ist; auf
+einem Computer erscheint dieselbe Taste neben einer deiner Nachrichten, wenn du mit dem Zeiger
+darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine Nachricht gedrückt, auch eine, die
+noch auf den Agent wartet, um sie zu kopieren.
 
 Tippe im Chat `@`, um einen anderen deiner laufenden Agents zu erwähnen, damit die beiden
 miteinander sprechen können: Kodosi sagt dem Agent des Chats, wer das ist und wie er ihm schreiben

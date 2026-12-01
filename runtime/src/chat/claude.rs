@@ -1407,7 +1407,7 @@ impl Agent for Claude {
                 queued.said.clone()
             } else {
                 given.push(queued.id.clone());
-                with_pictures(&queued.said, &queued.files)
+                with_pictures(&queued.said, &queued.pictured)
             };
             commands.push(json!({"do": "prompt", "n": self.sent, "text": text}));
             self.handed.push_back(Handed {

@@ -98,9 +98,13 @@ pub const KODOSI_PICTURE_QUALITY: u8 = 80;
 pub const KODOSI_PICTURE_HEAD_BYTES: usize = 65_536;
 /// The bytes that a picture that an app encodes again holds at most.
 pub const KODOSI_PICTURE_MAX_BYTES: u64 = 3_145_728;
-/// The pictures of one chat message, and their bytes together.
-pub const KODOSI_MESSAGE_MAX_PICTURES: usize = 8;
-pub const KODOSI_MESSAGE_MAX_PICTURE_BYTES: usize = 33_554_432;
+/// The bytes of a file that a person sends to a session at most.
+pub const KODOSI_FILE_MAX_BYTES: usize = 33_554_432;
+/// The files of one paste into a terminal.
+pub const KODOSI_PASTE_MAX_FILES: usize = 8;
+/// The files of one chat message, pictures among them, and their bytes together.
+pub const KODOSI_MESSAGE_MAX_FILES: usize = 8;
+pub const KODOSI_MESSAGE_MAX_BYTES: usize = 33_554_432;
 
 #[cfg(feature = "host")]
 const _: () = assert!(KODOSI_ACTIVATION_MAX_BYTES == local_host::MAX_ACTIVATION_BYTES);
@@ -115,8 +119,10 @@ const _: () = assert!(
     KODOSI_PICTURE_QUALITY == terminal::PICTURE_QUALITY
         && KODOSI_PICTURE_HEAD_BYTES == terminal::PICTURE_HEAD_BYTES
         && KODOSI_PICTURE_MAX_BYTES == terminal::MOST_KEPT_PICTURE_BYTES
-        && KODOSI_MESSAGE_MAX_PICTURES == terminal::MOST_MESSAGE_PICTURES
-        && KODOSI_MESSAGE_MAX_PICTURE_BYTES == terminal::MOST_MESSAGE_PICTURE_BYTES
+        && KODOSI_FILE_MAX_BYTES == terminal::MOST_FILE_BYTES
+        && KODOSI_PASTE_MAX_FILES == terminal::MOST_PASTED_FILES
+        && KODOSI_MESSAGE_MAX_FILES == terminal::MOST_MESSAGE_FILES
+        && KODOSI_MESSAGE_MAX_BYTES == terminal::MOST_MESSAGE_BYTES
 );
 
 const MAX_SUBSCRIPTIONS: usize = 4_096;

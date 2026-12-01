@@ -248,12 +248,12 @@ impl Chat {
         self.queued.len() >= MOST_QUEUED
     }
 
-    /// Queues a message with the pictures of `files`, which the session's computer keeps.
+    /// Queues a message with the pictures of `pictured`, which the session's computer keeps.
     pub(super) fn queue(
         &mut self,
         message: impl Into<Message>,
         by: Option<ChatPerson>,
-        files: Vec<String>,
+        pictured: Vec<String>,
     ) -> Option<String> {
         if self.is_full() {
             return None;
@@ -265,9 +265,10 @@ impl Chat {
             text: message.words,
             mentions: message.mentions,
             handoff: message.handoff,
-            pictures: files.iter().map(|file| picture(file)).collect(),
+            pictures: pictured.iter().map(|path| picture(path)).collect(),
+            files: message.files,
             said: message.said,
-            files,
+            pictured,
             by,
             refused: None,
             terminal: false,

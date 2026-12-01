@@ -485,22 +485,27 @@ pub(crate) enum HostRequest {
         name: String,
         reply: oneshot::Sender<std::result::Result<crate::canvas::PipeEnds, Text>>,
     },
-    Picture {
+    /// Answers `{}` for a pasted file, `{"key": path}` for a file that the canvas took, and
+    /// `{"missing": true}` for a `Known` file that the session does not keep.
+    File {
         authorization: tokio_util::sync::CancellationToken,
-        picture: HostPicture,
+        file: HostFile,
+        to: FileUse,
+        following: bool,
         reply: oneshot::Sender<std::result::Result<Value, Text>>,
     },
 }
 
-/// `Known` asks the host to paste an already-cached image by digest, returning `missing` if the
-/// host does not have it, so the viewer can upload `Whole`.
+/// `Known` asks the host to paste a file that it kept already, so that the viewer uploads `Whole`
+/// only when the host does not have it.
 #[cfg(feature = "host")]
-pub(crate) enum HostPicture {
+pub(crate) enum HostFile {
     Known {
+        name: String,
+        size: u64,
         digest: [u8; 32],
-        format: crate::terminal::PictureFormat,
     },
-    Whole(crate::terminal::Picture),
+    Whole(crate::terminal::SentFile),
 }
 
 #[cfg(feature = "host")]
@@ -547,7 +552,7 @@ pub(crate) enum RemoteUpdate {
     Closed {
         reason: Text,
     },
-    Picture {
+    File {
         sent: u64,
         total: u64,
     },
@@ -644,17 +649,25 @@ impl RemoteControl {
         }
     }
 
-    pub(crate) fn send_picture(
+    /// Sends `file` to the host, which answers with the path of a file that the canvas took.
+    pub(crate) fn send_file(
         &self,
-        picture: crate::terminal::Picture,
-    ) -> impl Future<Output = Result<()>> + Send + use<> {
-        const LOST: &str = "The connection to the other computer was lost, so the picture did not arrive. Paste it again.";
+        file: crate::terminal::SentFile,
+        to: FileUse,
+        following: bool,
+    ) -> impl Future<Output = Result<Option<String>>> + Send + use<> {
+        const LOST: &str = "The connection to the other computer was lost, so the file did not arrive. Send it again.";
         let (reply, response) = oneshot::channel();
         let admission = if self.cancellation.is_cancelled() {
             Err(invalid(LOST))
         } else {
             self.commands
-                .try_send(terminal_connections::RemoteRequest::Picture { picture, reply })
+                .try_send(terminal_connections::RemoteRequest::File {
+                    file,
+                    to,
+                    following,
+                    reply,
+                })
                 .map_err(|error| match error {
                     mpsc::error::TrySendError::Full(_) => Error::Busy,
                     mpsc::error::TrySendError::Closed(_) => invalid(LOST),
@@ -709,6 +722,7 @@ pub(crate) use terminal_connections::{
     CONTROL_TIMEOUT, RECONNECT_WAIT, STABLE_CONNECTION, input_not_sent,
 };
 pub(crate) use wire::Elsewhere;
+pub(crate) use wire::FileUse;
 
 #[cfg(test)]
 pub(crate) fn test_remote_connection(

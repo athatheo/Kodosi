@@ -1045,11 +1045,11 @@ impl Agent for Copilot {
             text: text.to_owned(),
             by: queued.by.clone(),
             into_turn,
-            mode_only: text.is_empty() && queued.files.is_empty(),
+            mode_only: text.is_empty() && queued.pictured.is_empty(),
         });
         let mut command = json!({"do": "prompt", "n": self.sent, "text": text});
-        if !queued.files.is_empty() {
-            command["pictures"] = json!(queued.files);
+        if !queued.pictured.is_empty() {
+            command["pictures"] = json!(queued.pictured);
         }
         if plan.is_some() {
             command["mode"] = json!("plan");

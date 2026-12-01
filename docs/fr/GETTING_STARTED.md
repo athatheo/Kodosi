@@ -87,6 +87,11 @@ colle le chemin du fichier pour que l'agent puisse la joindre, en affichant la p
 l'envoi pour les sessions distantes. Le raccourci de collage propre à l'agent (comme Ctrl+V dans
 Claude Code) continue de lire le presse-papiers de la machine sur laquelle l'agent s'exécute.
 
+Pour donner un autre fichier à un agent, déposez-le sur le terminal ou collez un fichier copié. Dans
+une session de votre propre ordinateur, Kodosi tape le chemin du fichier ; dans une session d'un
+autre ordinateur, il y envoie d'abord le fichier, jusqu'à 32 Mo par fichier, et tape le chemin de la
+copie, que la session garde jusqu'à sa fermeture.
+
 Pour donner à un agent une copie isolée d'un dépôt Git, survolez le dossier du dépôt dans la barre
 latérale, cliquez sur le bouton de branche et saisissez un nom de branche. Kodosi ouvre la session
 dans un nouveau worktree Git et le supprime automatiquement à la fermeture de la session si rien n'a
@@ -195,12 +200,13 @@ des boutons cliquables. Vous pouvez répondre à l'agent ou l'arrêter directeme
 si vous saisissez un texte libre pendant qu'il pose une question, cela lui indique quoi faire à la
 place. Tout ce que vous faites dans le chat se répercute aussi dans le terminal sous-jacent.
 
-Pour envoyer des images avec votre message, collez-les dans le champ de message, déposez-les sur le
-chat ou choisissez-les avec le bouton d'image sur iPhone, iPad et Android. Kodosi les compresse
-avant de les envoyer. Le bouton de copie sous la réponse qui termine un tour copie cette réponse
-telle qu'elle a été écrite et, sur un ordinateur, le même bouton apparaît à côté d'un de vos
-messages quand vous le survolez. Sur un téléphone ou une tablette, maintenez le doigt sur
-n'importe quel message, même un message qui attend encore l'agent, pour le copier.
+Pour envoyer des images ou d'autres fichiers avec votre message, collez-les dans le champ de
+message, déposez-les sur le chat ou choisissez-les avec le bouton de pièce jointe sur iPhone, iPad
+et Android. Kodosi compresse les images avant de les envoyer et envoie les autres fichiers tels
+quels. Le bouton de copie sous la réponse qui termine un tour copie cette réponse telle qu'elle a
+été écrite et, sur un ordinateur, le même bouton apparaît à côté d'un de vos messages quand vous le
+survolez. Sur un téléphone ou une tablette, maintenez le doigt sur n'importe quel message, même un
+message qui attend encore l'agent, pour le copier.
 
 Dans le chat, tapez `@` pour mentionner un autre de vos agents en cours d'exécution afin que les
 deux puissent se parler : Kodosi indique à l'agent du chat de qui il s'agit et comment lui écrire.

@@ -239,6 +239,9 @@ pub enum ChatBody {
         /// The pictures that came with the words.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<ChatPicture>,
+        /// The other files that came with the words.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<ChatFile>,
     },
     Text {
         text: String,
@@ -513,12 +516,15 @@ pub struct ChatQueued {
     pub handoff: Option<ChatMention>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<ChatPicture>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<ChatFile>,
     /// The whole message that the agent gets: the words and the lines that Kodosi adds.
     #[serde(skip)]
     pub said: String,
-    /// The files of `pictures` on the session's computer, for the agent.
+    /// The files of `pictures` on the session's computer, for an agent that sees pictures. The
+    /// lines of `said` name the other files.
     #[serde(skip)]
-    pub files: Vec<String>,
+    pub pictured: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<ChatPerson>,
     /// Error from the agent if delivery was refused. The message waits until the user sends
@@ -551,6 +557,24 @@ pub struct ChatPicture {
     /// The name of its file there; empty for a picture that the agent's terminal took.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+}
+
+/// A file other than a picture that came with a person's message, saved on the session's
+/// computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatFile {
+    /// The name of its file there.
+    pub name: String,
+}
+
+/// A file of a message as the pipe of a chat carries it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatSentFile {
+    pub name: String,
+    /// Its bytes in base64.
+    pub data: String,
 }
 
 /// A slash command of the agent, as its own menu lists it.
@@ -754,16 +778,18 @@ pub enum ChatRequest {
     /// Queues a message while the agent is busy. Oversized messages are truncated in the middle
     /// so pasted logs keep both the start and the trailing prompt. Each peer that the words name
     /// with `@` gets a line after them that tells the agent who it is and how to message it.
-    /// The words may be empty when pictures come with them.
+    /// The words may be empty when pictures or files come with them.
     /// The chat answers the viewer with `ChatFrame::Sent` of the same `id`, which the app of the
     /// message chose. It takes a message whose id it took lately only once.
     Send {
         id: String,
         text: String,
-        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP, up to `MOST_MESSAGE_PICTURES`
-        /// of `MOST_MESSAGE_PICTURE_BYTES` together.
+        /// Each picture's bytes in base64: PNG, JPEG, GIF or WebP. With `files`, up to
+        /// `MOST_MESSAGE_FILES` of `MOST_MESSAGE_BYTES` together.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<ChatSentFile>,
     },
     /// Hands this agent the work of a peer's agent, which gets no message.
     HandOff {
@@ -787,19 +813,29 @@ pub enum ChatRequest {
 }
 
 impl ChatRequest {
-    /// The message `id` of `text` with `pictures`, as the pipe of a chat carries it.
+    /// The message `id` of `text` with what is `attached`, as the pipe of a chat carries it.
     pub(crate) fn message_frame(
         id: String,
         text: String,
-        pictures: &[crate::terminal::Picture],
+        attached: &crate::terminal::Attached,
     ) -> Vec<u8> {
         use base64::Engine as _;
+        let base64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
         let message = Self::Send {
             id,
             text,
-            pictures: pictures
+            pictures: attached
+                .pictures
                 .iter()
-                .map(|picture| base64::engine::general_purpose::STANDARD.encode(&picture.bytes))
+                .map(|picture| base64(&picture.bytes))
+                .collect(),
+            files: attached
+                .files
+                .iter()
+                .map(|file| ChatSentFile {
+                    name: file.name.clone(),
+                    data: base64(&file.bytes),
+                })
                 .collect(),
         };
         serde_json::to_vec(&message).unwrap_or_default()

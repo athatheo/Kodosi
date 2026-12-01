@@ -1,7 +1,7 @@
 {
   "terminalConnectionProtocolVersion": 28,
   "oldestTerminalConnectionProtocolVersion": 28,
-  "channelProtocolVersion": 22,
+  "channelProtocolVersion": 23,
   "compatibilityPolicy": {
     "deviceConnection": "the server admits each device whose hello protocolVersion is from oldestTerminalConnectionProtocolVersion to terminalConnectionProtocolVersion; it refuses others with refused, reason version",
     "channel": "each side offers the ALPN protocols kodosi-channel/ with each version from its channelProtocolVersion down to 1, and the host selects the newest that both have; a side whose own version is not the selected one, or that has no selected protocol, closes the channel and shows that the other computer must update Kodosi. The accept frame carries the host's channelProtocolVersion; a host that selected an older version sends only the accept frame and closes, and a viewer whose version differs from it closes the channel and shows which side must update Kodosi"
@@ -152,7 +152,7 @@
         "direction": "viewer",
         "body": "requestId:16 bytes, JSON control (resize, focus, message, interrupt, close, canvas, agent, seen); at most 32768 bytes of JSON",
         "agent": "a change of the agent in front: change, with the model, effort, fast mode, permissions or output to change; the host accepts it at once and types the agent's own commands when the agent waits for its next prompt",
-        "canvas": "a request to the canvas of the terminal (read, remove, trash, attach, act); the host answers it with controlValue, or with controlResult when it refuses",
+        "canvas": "a request to the canvas of the terminal (read, remove, trash, act); the host answers it with controlValue, or with controlResult when it refuses; a file for the canvas goes as a file",
         "seen": "the person of the viewer looks at the terminal: an app in the state kodosi shows it; the viewer sends it when the status of the terminal has attention, and the host ends the attention only for a device of the terminal's owner"
       },
       "refresh": {
@@ -185,20 +185,20 @@
         "direction": "host",
         "body": "requestId:16 bytes, the JSON answer of a canvas control: a part of a file, a picture of the browser or done; at most 524288 bytes"
       },
-      "picture": {
+      "file": {
         "type": 19,
         "direction": "viewer",
-        "body": "JSON: id, size, sha256 (64 lowercase hexadecimal characters), format (png, jpeg, gif, webp); at most 1024 bytes"
+        "body": "JSON: id, size, sha256 (64 lowercase hexadecimal characters), name (the file's name, which every system that Kodosi runs on takes), use (paste, canvas, page), following (true for a file after the first of one paste); at most 1024 bytes"
       },
-      "picturePart": {
+      "filePart": {
         "type": 20,
         "direction": "viewer",
-        "body": "id:16 bytes, offset:u64be, at most 32737 bytes of the picture, so a frame is 32768 bytes"
+        "body": "id:16 bytes, offset:u64be, at most 32737 bytes of the file, so a frame is 32768 bytes"
       },
-      "pictureState": {
+      "fileArrival": {
         "type": 21,
         "direction": "host",
-        "body": "JSON: id, received (bytes), at (when the host had them: microseconds since it asked for the parts; 0 with pasted and refused), step (receiving, pasted, refused), message (with refused)"
+        "body": "JSON: id, received (bytes), at (when the host had them: microseconds since it asked for the parts; 0 with done and refused), step (receiving, done, refused), message (with refused), key (with done for use canvas and page: the path of the file that the session's folder took)"
       },
       "pipeOpen": {
         "type": 22,
@@ -233,15 +233,16 @@
       }
     }
   },
-  "pictures": {
-    "purpose": "a person pastes a picture into a terminal of another computer",
-    "start": "the viewer sends picture and waits; a host that has a file of that picture pastes its path and answers pasted, and otherwise answers receiving with received 0, or refused",
+  "files": {
+    "purpose": "a person pastes a picture or files into a terminal of another computer, or adds a file to its canvas or to a page of its browser that asked for one",
+    "start": "the viewer sends file and waits; for use paste, a host that keeps a file of that name and those bytes pastes its path and answers done, and otherwise answers receiving with received 0, or refused; for use canvas and page it answers receiving at once",
     "parts": "after receiving, the viewer sends the parts in order; in transit are twice the bytes that the link carries in the shortest round trip of a part, at the fastest speed at which parts arrived in a round trip on the host's clock, and at most half a second of them; the host answers each part with receiving and the bytes it has",
-    "paste": "when all bytes arrived, the host checks the size, sha256 and format, saves the picture in a private folder of the terminal, pastes the path of its file as input of the viewer, in bracketed paste marks when the program asked for them, and answers pasted; it answers refused when the picture is damaged or the terminal did not take it",
-    "limits": "a picture has at most 33554432 bytes; a viewer sends one picture at a time; the host holds at most 134217728 bytes of pictures for all viewers and refuses more",
+    "paste": "when all bytes arrived, the host checks the size and sha256; for use paste it keeps the file in a private folder of the session, under its name or, when another file has that name, under the first of name 2, name 3 and on that is free, pastes the path of its file as input of the viewer, after a space when following, in bracketed paste marks when the program asked for them, and answers done; for use canvas and page it adds the file to the session's folder under the first such name that is free, the canvas shows it for use canvas, and it answers done with its key; it answers refused when the file is damaged or the session did not take it",
+    "keeping": "the session keeps the files of pastes and of chat messages until it closes, also when the host starts again and the session comes back, so that its agent finds them where it read them",
+    "limits": "a file has at most 33554432 bytes; a viewer sends one file at a time; the host holds at most 134217728 bytes of files for all viewers and refuses more",
     "timeoutSeconds": 12,
-    "late": "a viewer without an answer for timeoutSeconds stops waiting for that picture; on the host the next picture of the viewer takes its place, and a late answer for it changes nothing",
-    "lost": "a picture whose channel is lost does not arrive and is not sent again"
+    "late": "a viewer without an answer for timeoutSeconds stops waiting for that file; on the host the next file of the viewer takes its place, and a late answer for it changes nothing",
+    "lost": "a file whose channel is lost does not arrive and is not sent again"
   },
   "calls": {
     "purpose": "a device sends another computer of its person the requests below, which only that computer can answer",

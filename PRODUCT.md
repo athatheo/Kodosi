@@ -14,7 +14,8 @@ from any device, and let a friend or another agent jump into the same work.
 
 ### Every session in one place
 Sessions from all your computers, plus sessions friends share with you, appear side by side on
-every device. Each session is a real shell running on the computer that hosts it.
+every device. Each session is a real shell running on the computer that hosts it. A file that you
+drop or paste into a session goes to that computer, and Kodosi types its path there.
 
 ### Attention and status
 Each session surfaces what its running program reports: working, waiting for input, done, or
@@ -25,8 +26,8 @@ read without opening it; the mark shows on all your devices until you open it on
 ### Chat view
 Any session running a supported agent can also be viewed as a chat: your messages, the agent's
 replies and actions, the helpers working for it, and its prompts with clickable answer buttons.
-Pictures that you paste, drop or pick go with your message to the agents that take pictures, at
-the size that the agents read and without where a photo was taken.
+Pictures and other files that you paste, drop or pick go with your message: pictures at the size
+that the agents read and without where a photo was taken, other files as they are.
 You can switch freely between its terminal and its chat, and anything you do in one shows
 up in the other. Typing `@` in a chat names another of your running agents so the two can talk, and
 you can hand an agent's work to the chat's agent, which reads the first agent's conversation and

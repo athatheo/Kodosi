@@ -337,7 +337,7 @@ impl Codex {
             "p": {
                 "threadId": thread,
                 "expectedTurnId": turn,
-                "input": input(&queued.said, &queued.files),
+                "input": input(&queued.said, &queued.pictured),
             },
         }))
     }
@@ -1219,7 +1219,7 @@ impl Agent for Codex {
                     Some(queued.id.clone()),
                     queued.said.clone(),
                     queued.by.clone(),
-                    queued.files.clone(),
+                    queued.pictured.clone(),
                 ))
             });
         if let Some((queued, text, by, files)) = next {

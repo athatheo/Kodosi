@@ -85,6 +85,11 @@ pega su ruta de archivo para que el agente pueda adjuntarla, mostrando el progre
 sesiones remotas. El atajo de pegado propio del agente (como Ctrl+V en Claude Code) sigue leyendo
 el portapapeles del ordenador donde se ejecuta el agente.
 
+Para darle a un agente cualquier otro archivo, arrástralo al terminal o pega un archivo copiado. En
+una sesión de tu propio ordenador, Kodosi escribe la ruta del archivo; en una sesión de otro
+ordenador, primero envía el archivo allí, hasta 32 MB por archivo, y escribe la ruta de la copia,
+que la sesión conserva hasta que se cierra.
+
 Para darle a un agente una copia aislada de un repositorio de Git, pasa el cursor sobre la carpeta
 del repositorio en la barra lateral, haz clic en el botón de rama y escribe un nombre de rama.
 Kodosi abre la sesión en un worktree de Git nuevo y lo elimina automáticamente al cerrar la
@@ -192,12 +197,12 @@ los que puedes hacer clic. Puedes responder o detener al agente directamente des
 escribes un texto propio mientras hace una pregunta, le indica al agente qué hacer en su lugar.
 Todo lo que haces en el chat ocurre también en el terminal subyacente.
 
-Para enviar imágenes con tu mensaje, pégalas en el campo de mensaje, arrástralas al chat o
-elígelas con el botón de imagen en iPhone, iPad y Android. Kodosi las comprime antes de enviarlas.
-El botón de copiar bajo la respuesta que cierra un turno copia esa respuesta tal como se escribió
-y, en un ordenador, el mismo botón aparece junto a un mensaje tuyo cuando pasas el puntero sobre él.
-En un teléfono o una tableta, mantén pulsado cualquier mensaje, también uno que aún espera al
-agente, para copiarlo.
+Para enviar imágenes u otros archivos con tu mensaje, pégalos en el campo de mensaje, arrástralos al
+chat o elígelos con el botón de adjuntar en iPhone, iPad y Android. Kodosi comprime las imágenes
+antes de enviarlas y envía los demás archivos tal como son. El botón de copiar bajo la respuesta que
+cierra un turno copia esa respuesta tal como se escribió y, en un ordenador, el mismo botón aparece
+junto a un mensaje tuyo cuando pasas el puntero sobre él. En un teléfono o una tableta, mantén
+pulsado cualquier mensaje, también uno que aún espera al agente, para copiarlo.
 
 En el chat, escribe `@` para mencionar a otro de tus agentes en marcha y que los dos puedan hablar:
 Kodosi le dice al agente del chat quién es y cómo enviarle mensajes. Para traspasar el trabajo de un

@@ -14,7 +14,7 @@ use super::{
     mention::Message,
     state::{Chat, ends_of, start_of},
 };
-use crate::terminal::{MOST_MESSAGE_PICTURES, TerminalFace};
+use crate::terminal::{MOST_MESSAGE_FILES, TerminalFace};
 
 pub(super) trait Agent: Send {
     fn name(&self) -> &'static str;
@@ -146,8 +146,9 @@ pub(super) fn pictured(said: &str, by: Option<ChatPerson>, pictures: Vec<ChatPic
             .pictures
             .into_iter()
             .chain(pictures)
-            .take(MOST_MESSAGE_PICTURES)
+            .take(MOST_MESSAGE_FILES)
             .collect(),
+        files: heard.files.into_iter().take(MOST_MESSAGE_FILES).collect(),
     }
 }
 

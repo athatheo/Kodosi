@@ -16,7 +16,7 @@ struct Terminal {
     frames: broadcast::Sender<PublishedFrame>,
     sequence: Arc<AtomicU64>,
     input: mpsc::UnboundedReceiver<Vec<u8>>,
-    pictures: mpsc::UnboundedReceiver<Bytes>,
+    files: mpsc::UnboundedReceiver<Bytes>,
     image_budgets: mpsc::UnboundedReceiver<u64>,
     viewer: Channel<Pipe>,
     received: u64,
@@ -133,7 +133,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
     let (requests, mut received) = mpsc::channel(64);
     let sequence = Arc::new(AtomicU64::new(0));
     let (typed, input) = mpsc::unbounded_channel();
-    let (pasted, pictures) = mpsc::unbounded_channel();
+    let (pasted, files) = mpsc::unbounded_channel();
     let (image_budget, image_budgets) = mpsc::unbounded_channel();
     let (barrier, current) = (frames.clone(), Arc::clone(&sequence));
     tokio::spawn(async move {
@@ -174,16 +174,22 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
                     };
                     drop(reply.send(Ok(pipe)));
                 }
-                HostRequest::Picture { picture, reply, .. } => {
-                    let answer = match picture {
-                        HostPicture::Known { digest, .. } if !saved.contains(&digest) => {
+                HostRequest::File {
+                    file, to, reply, ..
+                } => {
+                    let answer = match (file, to) {
+                        (HostFile::Known { digest, .. }, _) if !saved.contains(&digest) => {
                             json!({"missing": true})
                         }
-                        HostPicture::Known { .. } => json!({"accepted": true}),
-                        HostPicture::Whole(picture) => {
-                            saved.insert(picture.digest);
-                            drop(pasted.send(picture.bytes));
+                        (HostFile::Known { .. }, _) => json!({"accepted": true}),
+                        (HostFile::Whole(file), FileUse::Paste) => {
+                            saved.insert(file.digest);
+                            drop(pasted.send(file.bytes));
                             json!({"accepted": true})
+                        }
+                        (HostFile::Whole(file), _) => {
+                            drop(pasted.send(file.bytes));
+                            json!({"key": format!("/work/{}", file.name)})
                         }
                     };
                     drop(reply.send(Ok(answer)));
@@ -214,7 +220,7 @@ async fn terminal(snapshot_bytes: usize) -> Terminal {
         frames,
         sequence,
         input,
-        pictures,
+        files,
         image_budgets,
         viewer,
         received: 0,
@@ -624,37 +630,39 @@ async fn the_end_reaches_the_view_after_the_output_that_waits() {
 }
 
 impl Terminal {
-    async fn picture_state(&mut self) -> PictureState {
+    async fn arrival(&mut self) -> FileArrival {
         loop {
             match self.next().await {
-                Frame::PictureState(state) => return state,
+                Frame::FileArrival(arrival) => return arrival,
                 Frame::Keyframe { .. } | Frame::Output { .. } => self.acknowledge().await,
                 _ => {}
             }
         }
     }
 
-    async fn offer(&mut self, picture: &Picture, sha256: String) -> PictureState {
+    async fn offer(&mut self, file: &SentFile, sha256: String, to: FileUse) -> FileArrival {
         let id = Uuid::now_v7();
         self.viewer
-            .send(&Frame::Picture(PictureOffer {
+            .send(&Frame::File(FileOffer {
                 id,
-                size: picture.bytes.len() as u64,
+                size: file.bytes.len() as u64,
                 sha256,
-                format: picture.format,
+                name: file.name.clone(),
+                to,
+                following: false,
             }))
             .await
             .unwrap();
-        let state = self.picture_state().await;
-        assert_eq!(state.id, id);
-        state
+        let arrival = self.arrival().await;
+        assert_eq!(arrival.id, id);
+        arrival
     }
 
-    async fn send_parts(&mut self, id: Uuid, bytes: &[u8]) -> PictureState {
+    async fn send_parts(&mut self, id: Uuid, bytes: &[u8]) -> FileArrival {
         let mut offset = 0;
-        for part in bytes.chunks(wire::PICTURE_PART) {
+        for part in bytes.chunks(wire::FILE_PART) {
             self.viewer
-                .send(&Frame::PicturePart {
+                .send(&Frame::FilePart {
                     id,
                     offset,
                     bytes: Bytes::copy_from_slice(part),
@@ -662,40 +670,44 @@ impl Terminal {
                 .await
                 .unwrap();
             offset += part.len() as u64;
-            let state = self.picture_state().await;
+            let arrival = self.arrival().await;
             assert_eq!(
-                (state.step, state.received),
-                (PictureStep::Receiving, offset)
+                (arrival.step, arrival.received),
+                (FileStep::Receiving, offset)
             );
         }
-        self.picture_state().await
+        self.arrival().await
     }
 }
 
-fn picture(fill: u8) -> Picture {
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-    bytes.resize(2 * wire::PICTURE_PART + 99, fill);
-    Picture::new(Bytes::from(bytes)).unwrap()
+fn file(name: &str, fill: u8) -> SentFile {
+    SentFile::new(
+        Bytes::from(vec![fill; 2 * wire::FILE_PART + 99]),
+        name.to_owned(),
+    )
+    .unwrap()
 }
 
 #[tokio::test]
-async fn a_picture_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_file() {
+async fn a_file_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_file() {
     let mut terminal = terminal(100).await;
     terminal.keyframe().await;
-    let first = picture(1);
-    let asked = terminal.offer(&first, first.sha256()).await;
-    assert_eq!((asked.step, asked.received), (PictureStep::Receiving, 0));
+    let first = file("notes.txt", 1);
+    let asked = terminal.offer(&first, first.sha256(), FileUse::Paste).await;
+    assert_eq!((asked.step, asked.received), (FileStep::Receiving, 0));
     let done = terminal.send_parts(asked.id, &first.bytes).await;
-    assert_eq!(done.step, PictureStep::Pasted);
-    assert_eq!(terminal.pictures.recv().await.unwrap(), first.bytes);
+    assert_eq!((done.step, done.key), (FileStep::Done, None));
+    assert_eq!(terminal.files.recv().await.unwrap(), first.bytes);
 
-    let again = terminal.offer(&first, first.sha256()).await;
-    assert_eq!(again.step, PictureStep::Pasted);
-    assert!(terminal.pictures.try_recv().is_err());
+    let again = terminal.offer(&first, first.sha256(), FileUse::Paste).await;
+    assert_eq!(again.step, FileStep::Done);
+    assert!(terminal.files.try_recv().is_err());
 
-    let damaged = picture(2);
-    let asked = terminal.offer(&damaged, picture(3).sha256()).await;
-    assert_eq!(asked.step, PictureStep::Receiving);
+    let damaged = file("notes.txt", 2);
+    let asked = terminal
+        .offer(&damaged, file("notes.txt", 3).sha256(), FileUse::Paste)
+        .await;
+    assert_eq!(asked.step, FileStep::Receiving);
     let refused = terminal.send_parts(asked.id, &damaged.bytes).await;
     assert_eq!(
         (
@@ -703,11 +715,34 @@ async fn a_picture_is_pasted_once_all_its_parts_arrive_and_later_again_from_its_
             refused.message.map(|message| message.to_string())
         ),
         (
-            PictureStep::Refused,
-            Some(text!("The picture arrived damaged. Paste it again.").to_string())
+            FileStep::Refused,
+            Some(text!("The file arrived damaged. Send it again.").to_string())
         )
     );
-    assert!(terminal.pictures.try_recv().is_err());
+    assert!(terminal.files.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_file_for_the_canvas_goes_in_parts_and_its_path_there_comes_back() {
+    let mut terminal = terminal(100).await;
+    terminal.keyframe().await;
+    let plan = file("plan.md", 4);
+    let pasted = terminal.offer(&plan, plan.sha256(), FileUse::Paste).await;
+    terminal.send_parts(pasted.id, &plan.bytes).await;
+    terminal.files.recv().await.unwrap();
+
+    let asked = terminal.offer(&plan, plan.sha256(), FileUse::Canvas).await;
+    assert_eq!(
+        (asked.step, asked.received),
+        (FileStep::Receiving, 0),
+        "the canvas takes a file of its own, also when the session keeps its bytes"
+    );
+    let done = terminal.send_parts(asked.id, &plan.bytes).await;
+    assert_eq!(
+        (done.step, done.key.as_deref()),
+        (FileStep::Done, Some("/work/plan.md"))
+    );
+    assert_eq!(terminal.files.recv().await.unwrap(), plan.bytes);
 }
 
 /// A server that opens a device session for whoever asks and answers each other request with the

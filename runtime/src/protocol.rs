@@ -399,6 +399,9 @@ pub enum Command {
         #[serde(default)]
         enter: bool,
     },
+    /// Pastes the picture in the file at `path`, which the app wrote, into the session's
+    /// terminal: the session's computer keeps it without its metadata and the path of its file goes
+    /// in as a person's paste.
     #[serde(rename = "session.picture")]
     Picture {
         #[serde(rename = "requestId")]
@@ -408,6 +411,19 @@ pub enum Command {
         #[serde(rename = "expectedRuntimeIncarnationId")]
         expected_runtime_incarnation_id: String,
         path: String,
+    },
+    /// Pastes files of this computer into the session's terminal, as a person does: their paths
+    /// when the session runs on this computer, and else the paths of the files that its computer
+    /// keeps once they arrived, each as it is. A paste takes up to `MOST_PASTED_FILES` files.
+    #[serde(rename = "session.files")]
+    Files {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "expectedRuntimeIncarnationId")]
+        expected_runtime_incarnation_id: String,
+        paths: Vec<String>,
     },
     #[serde(rename = "session.message")]
     Message {
@@ -634,6 +650,19 @@ pub enum Command {
         session_id: String,
         request: crate::canvas::CanvasRequest,
     },
+    /// Adds the file at `path` on this computer to the session's folder, as it is, and the canvas
+    /// shows it, unless it is for a `page` of the browser that asked for a file. Answers like
+    /// `canvas.request`, with `attached` and the path of the file on the session's computer.
+    #[serde(rename = "canvas.attach")]
+    CanvasAttach {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        path: String,
+        #[serde(default)]
+        page: bool,
+    },
     #[serde(rename = "canvas.document")]
     CanvasDocument {
         #[serde(rename = "requestId")]
@@ -724,10 +753,11 @@ pub enum Command {
         request_id: String,
         pipe: String,
     },
-    /// Sends a message on the open chat `pipe`, with the pictures in the files of `pictures`, each
-    /// named by its absolute path. The runtime reads and checks the pictures before the message
-    /// goes, and answers once the chat took the message, or with why it did not. The app keeps
-    /// `message_id` while it sends the same draft again, so that a chat takes the message once.
+    /// Sends a message on the open chat `pipe`, with the pictures in the files of `pictures`, which
+    /// the agent sees, and the files of `files` as they are, each named by its absolute path. The
+    /// runtime reads and checks them before the message goes, and answers once the chat took the
+    /// message, or with why it did not. The app keeps `message_id` while it sends the same draft
+    /// again, so that a chat takes the message once.
     #[serde(rename = "chat.send")]
     ChatSend {
         #[serde(rename = "requestId")]
@@ -738,6 +768,8 @@ pub enum Command {
         text: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
     },
     /// A message from a view of the person's notes, in the form the notebook accepts. Replies
     /// arrive as `notes.frame`.
@@ -1531,12 +1563,15 @@ pub enum EventBody {
     },
     #[serde(rename = "session.show")]
     SessionShow { session_id: String },
-    /// A pasted picture is no control of the terminal's view, so its name does not start with
-    /// `term.`.
-    #[serde(rename = "session.picture")]
-    SessionPicture {
+    /// A file on its way to a session of another computer: a pasted one, or one for its canvas. It
+    /// is no control of the terminal's view, so its name does not start with `term.`.
+    #[serde(rename = "session.file")]
+    SessionFile {
         session_id: String,
-        state: PictureState,
+        /// The file's name, or none for a pasted picture.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        state: FileState,
         sent: u64,
         total: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1854,7 +1889,7 @@ pub enum Cue {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub enum PictureState {
+pub enum FileState {
     Sending,
     Sent,
     Failed,
@@ -2459,7 +2494,7 @@ impl EventBody {
             Self::PushError { .. } => "push.error",
             Self::SessionsSnapshot { .. } => "sessions.snapshot",
             Self::SessionShow { .. } => "session.show",
-            Self::SessionPicture { .. } => "session.picture",
+            Self::SessionFile { .. } => "session.file",
             Self::SessionResult { .. } => "session.result",
             Self::SessionError { .. } => "session.error",
             Self::ProjectSnapshot { .. } => "project.snapshot",
@@ -2600,6 +2635,7 @@ impl Command {
             Self::RunInSession { .. } => "session.run",
             Self::Input { .. } => "session.input",
             Self::Picture { .. } => "session.picture",
+            Self::Files { .. } => "session.files",
             Self::Message { .. } => "session.message",
             Self::ChangeAgent { .. } => "session.agent",
             Self::Visible { .. } => "session.visible",
@@ -2624,6 +2660,7 @@ impl Command {
             Self::CanvasShow { .. } => "canvas.show",
             Self::CanvasBrowse { .. } => "canvas.browser",
             Self::CanvasAsk { .. } => "canvas.request",
+            Self::CanvasAttach { .. } => "canvas.attach",
             Self::CanvasDocument { .. } => "canvas.document",
             Self::BrowserStatus { .. } => "browser.status",
             Self::BrowserCopy { .. } => "browser.copy",
@@ -2771,6 +2808,7 @@ impl Command {
             | Self::RunInSession { request_id, .. }
             | Self::Input { request_id, .. }
             | Self::Picture { request_id, .. }
+            | Self::Files { request_id, .. }
             | Self::Message { request_id, .. }
             | Self::ChangeAgent { request_id, .. }
             | Self::Visible { request_id, .. }
@@ -2795,6 +2833,7 @@ impl Command {
             | Self::CanvasShow { request_id, .. }
             | Self::CanvasBrowse { request_id, .. }
             | Self::CanvasAsk { request_id, .. }
+            | Self::CanvasAttach { request_id, .. }
             | Self::CanvasDocument { request_id, .. }
             | Self::BrowserStatus { request_id }
             | Self::BrowserCopy { request_id, .. }
@@ -2864,6 +2903,7 @@ impl Command {
             | Self::RunInSession { session_id, .. }
             | Self::Input { session_id, .. }
             | Self::Picture { session_id, .. }
+            | Self::Files { session_id, .. }
             | Self::Message { session_id, .. }
             | Self::ChangeAgent { session_id, .. }
             | Self::Read { session_id, .. }
@@ -2879,6 +2919,7 @@ impl Command {
             | Self::CanvasShow { session_id, .. }
             | Self::CanvasBrowse { session_id, .. }
             | Self::CanvasAsk { session_id, .. }
+            | Self::CanvasAttach { session_id, .. }
             | Self::CanvasDocument { session_id, .. }
             | Self::DocumentOpen { session_id, .. }
             | Self::Resize { session_id, .. }
@@ -2918,6 +2959,10 @@ impl Command {
                 ..
             }
             | Self::Picture {
+                expected_runtime_incarnation_id,
+                ..
+            }
+            | Self::Files {
                 expected_runtime_incarnation_id,
                 ..
             }
@@ -3122,6 +3167,7 @@ impl Command {
                 pipe,
                 message_id,
                 pictures,
+                files,
                 ..
             } => {
                 parse_id(pipe)?;
@@ -3131,15 +3177,16 @@ impl Command {
                         crate::chat::MOST_MESSAGE_ID
                     )));
                 }
-                if pictures.len() > crate::terminal::MOST_MESSAGE_PICTURES {
-                    return Err(Error::Text(crate::terminal::too_many_pictures()));
+                if pictures.len() + files.len() > crate::terminal::MOST_MESSAGE_FILES {
+                    return Err(Error::Text(crate::terminal::too_many_files()));
                 }
                 if pictures
                     .iter()
-                    .any(|picture| !std::path::Path::new(picture).is_absolute())
+                    .chain(files)
+                    .any(|file| !std::path::Path::new(file).is_absolute())
                 {
                     return Err(Error::Invalid(
-                        "Name the picture by its absolute path.".to_owned(),
+                        "Name the file by its absolute path.".to_owned(),
                     ));
                 }
             }
@@ -3304,10 +3351,24 @@ impl Command {
                     "Input must contain 1 byte to 1 MiB.".to_owned(),
                 ));
             }
-            Self::Picture { path, .. } if !std::path::Path::new(path).is_absolute() => {
+            Self::Picture { path, .. } | Self::CanvasAttach { path, .. }
+                if !std::path::Path::new(path).is_absolute() =>
+            {
                 return Err(Error::Invalid(
-                    "Name the picture by its absolute path.".to_owned(),
+                    "Name the file by its absolute path.".to_owned(),
                 ));
+            }
+            Self::Files { paths, .. }
+                if paths.is_empty()
+                    || paths.len() > crate::terminal::MOST_PASTED_FILES
+                    || paths
+                        .iter()
+                        .any(|path| !std::path::Path::new(path).is_absolute()) =>
+            {
+                return Err(Error::Invalid(format!(
+                    "A paste takes 1 to {} files, each named by its absolute path.",
+                    crate::terminal::MOST_PASTED_FILES
+                )));
             }
             Self::Message { text, .. }
                 if text.trim().is_empty() || text.len() > MESSAGE_MAX_BYTES =>
@@ -3666,7 +3727,7 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
         "canvas.browser" | "canvas.document" => std::time::Duration::from_mins(3),
         // More than the base64 of the most pictures of a message.
         "chat.send" => {
-            message_wait(2 * crate::terminal::MOST_MESSAGE_PICTURE_BYTES)
+            message_wait(2 * crate::terminal::MOST_MESSAGE_BYTES)
                 + std::time::Duration::from_mins(1)
         }
         _ => std::time::Duration::from_secs(30),

@@ -3,20 +3,17 @@
 
 use std::{fmt::Write as _, path::Path};
 
-use super::{
-    ChatBody, ChatNote, ChatPicture, ChatSnapshot, ChatTool, ToolDetail, ToolKind, ToolState,
-    TurnEnd,
-};
+use super::{ChatBody, ChatNote, ChatSnapshot, ChatTool, ToolDetail, ToolKind, ToolState, TurnEnd};
 
 /// The most of a conversation that an agent reads at once: its newest part.
 const MOST: usize = 64 * 1024;
 /// The most of a step's subject on its line.
 const MOST_TARGET: usize = 200;
 
-/// The conversation that the chat shows, or `None` when the chat has none. `pictures` is the
-/// folder of the pictures of the terminal's messages when the reader is on the terminal's computer,
-/// where the files of the pictures are.
-pub(crate) fn transcript(chat: &ChatSnapshot, pictures: Option<&Path>) -> Option<String> {
+/// The conversation that the chat shows, or `None` when the chat has none. `files` is the folder of
+/// the pictures and files of the session's messages when the reader is on the session's computer,
+/// where they are.
+pub(crate) fn transcript(chat: &ChatSnapshot, files: Option<&Path>) -> Option<String> {
     let agent = chat
         .facts
         .agent
@@ -30,7 +27,8 @@ pub(crate) fn transcript(chat: &ChatSnapshot, pictures: Option<&Path>) -> Option
                 text: words,
                 by,
                 handoff,
-                pictures: sent,
+                pictures,
+                files: sent,
                 ..
             } => {
                 let person = by.as_ref().map_or("User", |by| by.name.as_str());
@@ -41,13 +39,19 @@ pub(crate) fn transcript(chat: &ChatSnapshot, pictures: Option<&Path>) -> Option
                     ),
                     _ => paragraph(&mut text, &format!("{person}: {words}")),
                 }
-                for picture in sent {
-                    match pictures.and_then(|folder| file_of(picture, folder)) {
+                for picture in pictures {
+                    match files.and_then(|folder| file_of(&picture.name, folder)) {
                         Some(file) => {
                             step_words(&mut text, &format!("(sent a picture: {})", file.display()));
                         }
                         None => step_words(&mut text, "(sent a picture)"),
                     }
+                }
+                for sent in sent {
+                    let file = files.and_then(|folder| file_of(&sent.name, folder));
+                    let file =
+                        file.map_or_else(|| sent.name.clone(), |file| file.display().to_string());
+                    step_words(&mut text, &format!("(sent a file: {file})"));
                 }
             }
             ChatBody::Text { text: words, .. } => {
@@ -90,8 +94,8 @@ pub(crate) fn transcript(chat: &ChatSnapshot, pictures: Option<&Path>) -> Option
     ))
 }
 
-fn file_of(picture: &ChatPicture, folder: &Path) -> Option<std::path::PathBuf> {
-    let name = Path::new(&picture.name);
+fn file_of(name: &str, folder: &Path) -> Option<std::path::PathBuf> {
+    let name = Path::new(name);
     let file = folder.join(name.file_name().filter(|own| *own == name.as_os_str())?);
     file.is_file().then_some(file)
 }

@@ -58,6 +58,22 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     imp::sync_dir(parent)
 }
 
+/// Writes as `write_private` does, but fails with `AlreadyExists` when a file is at `path`.
+pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| invalid("private storage path has no parent"))?;
+    imp::prepare_private_parent(parent)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    imp::restrict_file(temporary.as_file())?;
+    temporary.write_all(bytes)?;
+    temporary.as_file().sync_all()?;
+    temporary
+        .persist_noclobber(path)
+        .map_err(|error| error.error)?;
+    imp::sync_dir(parent)
+}
+
 pub fn replace_keeping_permissions(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = path
         .parent()
