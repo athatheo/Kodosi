@@ -76,15 +76,15 @@ public sealed class PlanTests(PostgresFixture postgres)
         await store.Projects.InviteAsync(project, alice.User.Id, new(Guid.CreateVersion7(), bob.User.Id), ct);
         await RefusedAsync("This project can have at most 2 people, with its open invitations.",
             () => store.Projects.InviteAsync(project, alice.User.Id, new(Guid.CreateVersion7(), carol.User.Id), ct));
-        var terminal = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
-        await store.Sessions.CreateAsync(alice.User.Id, alice.Approved, new(terminal, incarnation, "Shell", alice.Device.Id, "Mac", null), ct);
-        await RefusedAsync("You can share a terminal with at most 1 person.",
-            () => store.Sessions.ShareAsync(terminal, alice.User.Id, alice.Device.Id, new(incarnation, 1, [bob.User.Id, carol.User.Id]), ct));
+        var session = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
+        await store.Sessions.CreateAsync(alice.User.Id, alice.Approved, new(session, incarnation, "Shell", alice.Device.Id, "Mac", null), ct);
+        await RefusedAsync("You can share a session with at most 1 person.",
+            () => store.Sessions.ShareAsync(session, alice.User.Id, alice.Device.Id, new(incarnation, 1, [bob.User.Id, carol.User.Id]), ct));
 
         alice.User.Plan = "unlimited"; await store.Db.SaveChangesAsync(ct);
         await store.Projects.CreateAsync(alice.User.Id, new(Guid.CreateVersion7(), "Second"), ct);
         await store.Projects.InviteAsync(project, alice.User.Id, new(Guid.CreateVersion7(), carol.User.Id), ct);
-        await store.Sessions.ShareAsync(terminal, alice.User.Id, alice.Device.Id, new(incarnation, 1, [bob.User.Id, carol.User.Id]), ct);
+        await store.Sessions.ShareAsync(session, alice.User.Id, alice.Device.Id, new(incarnation, 1, [bob.User.Id, carol.User.Id]), ct);
     }
 
     [Fact]

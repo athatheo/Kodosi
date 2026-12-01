@@ -41,7 +41,7 @@ public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task OfflineTerminalsKeepTheirRecordAndSharingAndOnlyEndedOnesAreRemoved()
+    public async Task OfflineSessionsKeepTheirRecordAndSharingAndOnlyEndedOnesAreRemoved()
     {
         var clock = new ManualClock();
         await using var app = BackendApplication.WithClock(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken), clock);
@@ -49,7 +49,7 @@ public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
         using var friend = await app.EnrollAsync("friend");
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         using var cleanup = new DataCleanup(scopes, clock, NullLogger<DataCleanup>.Instance);
-        Session Terminal(string name, bool ended) => new()
+        Session NewSession(string name, bool ended) => new()
         {
             Id = Guid.CreateVersion7(),
             IncarnationId = Guid.CreateVersion7(),
@@ -61,8 +61,8 @@ public sealed class AdmissionAndExpiryTests(PostgresFixture postgres)
             ExpiresAt = clock.GetUtcNow().AddMinutes(2),
             CreatedAt = clock.GetUtcNow()
         };
-        var offline = Terminal("Offline", ended: false);
-        var ended = Terminal("Ended", ended: true);
+        var offline = NewSession("Offline", ended: false);
+        var ended = NewSession("Ended", ended: true);
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<KodosiDbContext>();

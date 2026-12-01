@@ -28,15 +28,15 @@ public sealed class SessionAlertTests
         return connection;
     }
 
-    private Session Hosted(DeviceConnection host, Session? terminal = null)
+    private Session Hosted(DeviceConnection host, Session? session = null)
     {
-        terminal ??= new Session { Id = Guid.CreateVersion7(), IncarnationId = Guid.CreateVersion7() };
-        directory.Host(host, terminal);
-        return terminal;
+        session ??= new Session { Id = Guid.CreateVersion7(), IncarnationId = Guid.CreateVersion7() };
+        directory.Host(host, session);
+        return session;
     }
 
-    private void Report(DeviceConnection host, Session terminal, string state, bool attention = true, string? kind = null) =>
-        directory.Share(host, terminal.Id, terminal.IncarnationId, new SessionStatus("claude", state, kind, 1, attention ? true : null));
+    private void Report(DeviceConnection host, Session session, string state, bool attention = true, string? kind = null) =>
+        directory.Share(host, session.Id, session.IncarnationId, new SessionStatus("claude", state, kind, 1, attention ? true : null));
 
     private List<PushNotice> After(TimeSpan time)
     {
@@ -60,36 +60,36 @@ public sealed class SessionAlertTests
     {
         var notice = Assert.Single(notices);
         Assert.Null(notice.Alert);
-        return [.. notice.Pushed.Select(x => x.TerminalId)];
+        return [.. notice.Pushed.Select(x => x.SessionId)];
     }
 
     [Fact]
     public async Task AStatusThatTheOwnerDidNotSeeIsPushedThirtySecondsLaterOnlyWhileTheOwnerIsAway()
     {
         await using var computer = Connect("computer", hosts: true);
-        var terminal = Hosted(computer);
+        var session = Hosted(computer);
         directory.Present(computer, Presence.Kodosi);
-        Report(computer, terminal, "done");
+        Report(computer, session, "done");
         Assert.Empty(After(SessionAlerts.Delay));
         directory.Present(computer, Presence.Here);
-        Report(computer, terminal, "error");
+        Report(computer, session, "error");
         Assert.Empty(After(SessionAlerts.Delay));
         directory.Present(computer, Presence.Away);
-        Report(computer, terminal, "done");
+        Report(computer, session, "done");
         clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
         directory.Present(computer, Presence.Here);
         Assert.Empty(After(TimeSpan.FromSeconds(1)));
         directory.Present(computer, Presence.Away);
         Assert.Empty(After(SessionAlerts.Delay));
 
-        Report(computer, terminal, "blocked", kind: "permission");
+        Report(computer, session, "blocked", kind: "permission");
         Assert.Empty(After(SessionAlerts.Delay - TimeSpan.FromSeconds(1)));
-        Report(computer, terminal, "blocked", kind: "question");
+        Report(computer, session, "blocked", kind: "question");
         Assert.Empty(After(TimeSpan.FromSeconds(1)));
         var notice = Assert.Single(After(SessionAlerts.Delay));
         Assert.Equal(owner, notice.OwnerId);
-        Assert.Equal(new PushAlert(terminal.Id, new SessionStatus("claude", "blocked", "question", 1, true), Sound: true, Waits: 1), notice.Alert);
-        Assert.Equal([terminal.Id], notice.Pushed.Select(x => x.TerminalId));
+        Assert.Equal(new PushAlert(session.Id, new SessionStatus("claude", "blocked", "question", 1, true), Sound: true, Waits: 1), notice.Alert);
+        Assert.Equal([session.Id], notice.Pushed.Select(x => x.SessionId));
         Assert.Empty(After(SessionAlerts.Delay));
     }
 
@@ -97,12 +97,12 @@ public sealed class SessionAlertTests
     public async Task AChangeOfOnlyTheHelpersKeepsTheWaitOfAPushAndThePushHasTheNewestStatus()
     {
         await using var computer = Connect("computer", hosts: true);
-        var terminal = Hosted(computer);
+        var session = Hosted(computer);
         directory.Present(computer, Presence.Away);
-        Report(computer, terminal, "done");
+        Report(computer, session, "done");
         clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
         var helping = new SessionStatus("claude", "done", null, 1, true, Helpers: 2);
-        directory.Share(computer, terminal.Id, terminal.IncarnationId, helping);
+        directory.Share(computer, session.Id, session.IncarnationId, helping);
         Assert.Equal(helping, Alert(After(TimeSpan.FromSeconds(1))).Status);
     }
 
@@ -121,7 +121,7 @@ public sealed class SessionAlertTests
 
         directory.Present(computer, Presence.Away);
         Assert.Empty(alerts.Take());
-        Assert.Equal(fresh.Id, Alert(After(SessionAlerts.Delay - TimeSpan.FromSeconds(20))).TerminalId);
+        Assert.Equal(fresh.Id, Alert(After(SessionAlerts.Delay - TimeSpan.FromSeconds(20))).SessionId);
         Assert.Empty(After(TimeSpan.FromSeconds(19)));
         Assert.Equal(new PushAlert(waiting.Id, new SessionStatus("claude", "blocked", "permission", 1, true), Sound: false, Waits: 2),
             Alert(After(TimeSpan.FromSeconds(1))));
@@ -150,7 +150,7 @@ public sealed class SessionAlertTests
         clock.Advance(TimeSpan.FromSeconds(1));
         directory.ExpirePresence();
         Assert.Empty(After(SessionAlerts.Delay - TimeSpan.FromSeconds(1)));
-        Assert.Equal(first.Id, Alert(After(TimeSpan.FromSeconds(1))).TerminalId);
+        Assert.Equal(first.Id, Alert(After(TimeSpan.FromSeconds(1))).SessionId);
 
         directory.Present(phone, Presence.Kodosi);
         var second = Hosted(computer);
@@ -164,8 +164,8 @@ public sealed class SessionAlertTests
         directory.ExpirePresence();
         Assert.Empty(After(SessionAlerts.Delay - TimeSpan.FromSeconds(1)));
         var notice = Assert.Single(After(TimeSpan.FromSeconds(1)));
-        Assert.Equal(second.Id, notice.Alert!.TerminalId);
-        Assert.Equal([second.Id, first.Id], notice.Pushed.Select(x => x.TerminalId));
+        Assert.Equal(second.Id, notice.Alert!.SessionId);
+        Assert.Equal([second.Id, first.Id], notice.Pushed.Select(x => x.SessionId));
     }
 
     [Fact]
@@ -173,10 +173,10 @@ public sealed class SessionAlertTests
     {
         await using var computer = Connect("computer", hosts: true);
         var phone = Connect("phone");
-        var terminal = Hosted(computer);
+        var session = Hosted(computer);
         directory.Present(phone, Presence.Kodosi);
         var lease = clock.GetUtcNow() + ConnectionDirectory.PresenceLease;
-        Report(computer, terminal, "blocked");
+        Report(computer, session, "blocked");
         Assert.Empty(After(SessionAlerts.Delay));
         directory.Remove(phone);
         await phone.DisposeAsync();
@@ -191,7 +191,7 @@ public sealed class SessionAlertTests
         clock.Advance(TimeSpan.FromSeconds(1));
         directory.ExpirePresence();
         Assert.Empty(After(SessionAlerts.Delay - TimeSpan.FromSeconds(1)));
-        Assert.Equal(terminal.Id, Alert(After(TimeSpan.FromSeconds(1))).TerminalId);
+        Assert.Equal(session.Id, Alert(After(TimeSpan.FromSeconds(1))).SessionId);
     }
 
     [Fact]
@@ -200,20 +200,20 @@ public sealed class SessionAlertTests
         await using var computer = Connect("computer", hosts: true);
         await using var phone = Connect("phone");
         var tablet = Connect("tablet");
-        var terminal = Hosted(computer);
+        var session = Hosted(computer);
         directory.Present(phone, Presence.Kodosi);
         directory.Present(tablet, Presence.Kodosi);
-        Report(computer, terminal, "blocked");
+        Report(computer, session, "blocked");
         Assert.Empty(After(SessionAlerts.Delay));
         directory.Remove(tablet);
         await tablet.DisposeAsync();
         directory.RemoveDevice(owner, "phone");
         directory.RemoveDevice(owner, "tablet");
-        Assert.Equal(terminal.Id, Alert(After(SessionAlerts.Delay)).TerminalId);
+        Assert.Equal(session.Id, Alert(After(SessionAlerts.Delay)).SessionId);
     }
 
     [Fact]
-    public async Task APushOlderThanADayIsForgottenOnlyWhenItsTerminalNoLongerWaitsOnAConnectedHost()
+    public async Task APushOlderThanADayIsForgottenOnlyWhenItsSessionNoLongerWaitsOnAConnectedHost()
     {
         await using var computer = Connect("computer", hosts: true);
         var laptop = Connect("laptop", hosts: true);
@@ -225,25 +225,25 @@ public sealed class SessionAlertTests
         await laptop.DisposeAsync();
         Assert.Empty(After(SessionAlerts.Remembered));
         Report(computer, later, "blocked");
-        Assert.Equal([later.Id, waiting.Id], Assert.Single(After(SessionAlerts.Delay)).Pushed.Select(x => x.TerminalId));
+        Assert.Equal([later.Id, waiting.Id], Assert.Single(After(SessionAlerts.Delay)).Pushed.Select(x => x.SessionId));
     }
 
     [Fact]
     public async Task AHostThatConnectsAgainWithTheSameStatusIsNotPushedAgain()
     {
         var computer = Connect("computer", hosts: true);
-        var terminal = Hosted(computer);
-        Report(computer, terminal, "blocked");
-        Assert.Equal(terminal.Id, Alert(After(SessionAlerts.Delay)).TerminalId);
+        var session = Hosted(computer);
+        Report(computer, session, "blocked");
+        Assert.Equal(session.Id, Alert(After(SessionAlerts.Delay)).SessionId);
         directory.Remove(computer);
         await computer.DisposeAsync();
         Assert.Empty(After(SessionAlerts.Delay));
 
         await using var again = Connect("computer", hosts: true);
-        Hosted(again, terminal);
-        Report(again, terminal, "blocked");
+        Hosted(again, session);
+        Report(again, session, "blocked");
         Assert.Empty(After(SessionAlerts.Delay));
-        Report(again, terminal, "done");
+        Report(again, session, "done");
         Assert.Empty(Withdrawn(alerts.Take()));
         Assert.Equal("done", Alert(After(SessionAlerts.Delay)).Status.State);
     }
@@ -270,22 +270,22 @@ public sealed class SessionAlertTests
         Report(again, waiting, "done");
         Assert.Empty(Withdrawn(alerts.Take()));
         var alert = Alert(After(SessionAlerts.Delay));
-        Assert.Equal((waiting.Id, "done"), (alert.TerminalId, alert.Status.State));
+        Assert.Equal((waiting.Id, "done"), (alert.SessionId, alert.Status.State));
     }
 
     [Fact]
     public async Task AWaitThatAHostReportedBeforeThePushesCameBackGetsNoSecondPush()
     {
         var computer = Connect("computer", hosts: true);
-        var terminal = Hosted(computer);
-        Report(computer, terminal, "blocked");
+        var session = Hosted(computer);
+        Report(computer, session, "blocked");
         Alert(After(SessionAlerts.Delay));
         await computer.DisposeAsync();
         var saved = Restart();
 
         await using var again = Connect("computer", hosts: true);
-        Hosted(again, terminal);
-        Report(again, terminal, "blocked");
+        Hosted(again, session);
+        Report(again, session, "blocked");
         alerts.Restore(saved);
         Assert.Empty(After(ConnectionDirectory.PresenceLease));
         Assert.Empty(alerts.TakeUnsaved());
@@ -315,13 +315,13 @@ public sealed class SessionAlertTests
     public async Task EachPushAndEachWithdrawalWaitsToBeSavedAndTheNewerOneWins()
     {
         await using var computer = Connect("computer", hosts: true);
-        var terminal = Hosted(computer);
-        Report(computer, terminal, "blocked");
+        var session = Hosted(computer);
+        Report(computer, session, "blocked");
         Alert(After(SessionAlerts.Delay));
         var pushed = alerts.TakeUnsaved();
-        Assert.Equal(new PushRecord(owner, terminal.Id, new SessionStatus("claude", "blocked", null, 1, true), clock.GetUtcNow()), pushed[terminal.Id]);
+        Assert.Equal(new PushRecord(owner, session.Id, new SessionStatus("claude", "blocked", null, 1, true), clock.GetUtcNow()), pushed[session.Id]);
         Assert.Empty(alerts.TakeUnsaved());
-        Report(computer, terminal, "working", attention: false);
+        Report(computer, session, "working", attention: false);
         alerts.SaveLater(pushed);
         Assert.Null(Assert.Single(alerts.TakeUnsaved()).Value);
     }
@@ -338,19 +338,19 @@ public sealed class SessionAlertTests
         clock.Advance(SessionAlerts.Delay - TimeSpan.FromSeconds(1));
         Report(computer, answered, "blocked", attention: false);
         var notice = Assert.Single(After(TimeSpan.FromSeconds(1)));
-        Assert.Equal(next.Id, notice.Alert?.TerminalId);
-        Assert.Equal([next.Id], notice.Pushed.Select(x => x.TerminalId));
+        Assert.Equal(next.Id, notice.Alert?.SessionId);
+        Assert.Equal([next.Id], notice.Pushed.Select(x => x.SessionId));
     }
 
     [Fact]
-    public async Task APushIsWithdrawnWhenItsTerminalIsSeenChangesOrEndsButNotWhenItsHostDisconnects()
+    public async Task APushIsWithdrawnWhenItsSessionIsSeenChangesOrEndsButNotWhenItsHostDisconnects()
     {
         var computer = Connect("computer", hosts: true);
         var seen = Hosted(computer); var changed = Hosted(computer); var closed = Hosted(computer); var ended = Hosted(computer);
-        foreach (var terminal in new[] { seen, changed, closed, ended })
+        foreach (var session in new[] { seen, changed, closed, ended })
         {
-            Report(computer, terminal, "blocked");
-            Assert.Equal(terminal.Id, Alert(After(SessionAlerts.Delay)).TerminalId);
+            Report(computer, session, "blocked");
+            Assert.Equal(session.Id, Alert(After(SessionAlerts.Delay)).SessionId);
         }
 
         Report(computer, seen, "blocked", attention: false);
@@ -387,19 +387,19 @@ public sealed class SessionAlertTests
     public async Task APersonGetsAtMostAHundredAndTwentyPushesAnHourAndWithdrawalsDoNotCount()
     {
         await using var computer = Connect("computer", hosts: true);
-        var terminals = Enumerable.Range(0, SessionAlerts.MostEachHour + 1).Select(_ => Hosted(computer)).ToArray();
+        var sessions = Enumerable.Range(0, SessionAlerts.MostEachHour + 1).Select(_ => Hosted(computer)).ToArray();
         int Wait(IEnumerable<Session> some)
         {
-            foreach (var terminal in some) Report(computer, terminal, "blocked");
+            foreach (var session in some) Report(computer, session, "blocked");
             var pushed = After(SessionAlerts.Delay).Count(x => x.Alert is not null);
-            foreach (var terminal in some) Report(computer, terminal, "working", attention: false);
+            foreach (var session in some) Report(computer, session, "working", attention: false);
             return pushed;
         }
         var half = SessionAlerts.MostEachHour / 2;
-        Assert.Equal(half, Wait(terminals[..half]));
-        Assert.Equal(half, Wait(terminals[half..^1]));
-        Assert.Equal(0, Wait(terminals[^1..]));
+        Assert.Equal(half, Wait(sessions[..half]));
+        Assert.Equal(half, Wait(sessions[half..^1]));
+        Assert.Equal(0, Wait(sessions[^1..]));
         clock.Advance(SessionAlerts.Hour);
-        Assert.Equal(1, Wait(terminals[^1..]));
+        Assert.Equal(1, Wait(sessions[^1..]));
     }
 }

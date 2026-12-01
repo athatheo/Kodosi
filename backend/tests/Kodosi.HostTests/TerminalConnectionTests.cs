@@ -10,7 +10,7 @@ namespace Kodosi.HostTests;
 
 public sealed class TerminalConnectionTests
 {
-    private static Session Terminal() => new() { Id = Guid.CreateVersion7(), IncarnationId = Guid.CreateVersion7(), AuthorizationRevision = 1 };
+    private static Session NewSession() => new() { Id = Guid.CreateVersion7(), IncarnationId = Guid.CreateVersion7(), AuthorizationRevision = 1 };
     private static DeviceConnection Connection(WebSocket socket, Guid user, string device, RelayBudget relays) =>
         new(socket, user, device, relays, TimeProvider.System);
 
@@ -46,7 +46,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task TheHostIsToldWhoConnectsAndOnlyTheTwoEndsOfAPipeCanUseIt()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); var (viewer, viewerSocket) = Device(directory); var (other, otherSocket) = Device(directory, device: "other");
         await using var disposeHost = host; await using var disposeViewer = viewer; await using var disposeOther = other;
         directory.Register(host); directory.Register(viewer); directory.Register(other);
@@ -80,7 +80,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task EachEndOfAPipeGetsItsOwnSlotOfOneRelayThatOutlastsTheLastPipeOfTheDevicesOnlyBriefly()
     {
-        var clock = new ManualClock(); var directory = new ConnectionDirectory(clock); var state = Terminal();
+        var clock = new ManualClock(); var directory = new ConnectionDirectory(clock); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); var (viewer, viewerSocket) = Device(directory); var (other, _) = Device(directory, device: "other");
         await using var disposeHost = host; await using var disposeViewer = viewer; await using var disposeOther = other;
         directory.Register(host); directory.Register(viewer); directory.Register(other);
@@ -112,9 +112,9 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
-    public async Task AnOfflineOrFullTerminalRefusesViewers()
+    public async Task AnOfflineOrFullSessionRefusesViewers()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var (viewer, _) = Device(directory); await using var disposeViewer = viewer; directory.Register(viewer);
         Assert.Equal(409, Assert.Throws<ApiException>(() => directory.Open(viewer, Guid.CreateVersion7(), state)).Status);
         var (host, _) = Device(directory, device: "host"); await using var disposeHost = host; directory.Register(host);
@@ -133,7 +133,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task RevocationClosesOnlyThePipesOfRemovedPeopleAndTellsTheHost()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); var (kept, keptSocket) = Device(directory); var (removed, removedSocket) = Device(directory);
         await using var disposeHost = host; await using var disposeKept = kept; await using var disposeRemoved = removed;
         directory.Register(host); directory.Register(kept); directory.Register(removed); directory.Host(host, state);
@@ -152,9 +152,9 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
-    public async Task ARemovedOrReplacedDeviceConnectionLosesItsPipesAndItsHostedTerminals()
+    public async Task ARemovedOrReplacedDeviceConnectionLosesItsPipesAndItsHostedSessions()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var hosted = Terminal(); var watched = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var hosted = NewSession(); var watched = NewSession();
         var user = Guid.CreateVersion7();
         var (lost, _) = Device(directory, user, "lost"); var (otherHost, otherSocket) = Device(directory, device: "other"); var (guest, guestSocket) = Device(directory); var (keptViewer, _) = Device(directory, user, "kept");
         await using var disposeLost = lost; await using var disposeOther = otherHost; await using var disposeGuest = guest; await using var disposeKept = keptViewer;
@@ -184,7 +184,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task APipeThatIsTooSlowIsClosedAndTheDeviceConnectionStaysOpen()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); await using var disposeHost = host;
         await using var slow = Connection(new FakeSocket(blockWrites: true), Guid.CreateVersion7(), "slow", directory.Relays);
         directory.Register(host); directory.Register(slow); directory.Host(host, state);
@@ -235,7 +235,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task APipeEndsWithABusyMessageWhenAllRelayQueuesAreFull()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System, 1024 * 1024); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System, 1024 * 1024); var state = NewSession();
         var (host, hostSocket) = Device(directory, device: "host"); await using var disposeHost = host;
         await using var slow = Connection(new FakeSocket(blockWrites: true), Guid.CreateVersion7(), "slow", directory.Relays);
         directory.Register(host); directory.Register(slow); directory.Host(host, state);
@@ -252,7 +252,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task OnlyTheHostingConnectionSetsTheStatusAndTheStatusEndsWithIt()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession();
         var changed = new List<Guid>(); directory.HostChanged += changed.Add;
         var (host, _) = Device(directory, device: "host"); var (other, _) = Device(directory, device: "other");
         await using var disposeHost = host; await using var disposeOther = other;
@@ -271,7 +271,7 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
-    public void ATerminalStatusCarriesOnlyTheAgentAndTheState()
+    public void ASessionStatusCarriesOnlyTheAgentAndTheState()
     {
         static SessionStatus? Read(string status) => SessionStatus.Checked(((StatusMessage)Wire.Decode(Encoding.UTF8.GetBytes(
             $$"""{"incarnationId":"{{Guid.Empty}}","sessionId":"{{Guid.Empty}}","status":{{status}},"type":"status"}"""))).Status);
@@ -284,16 +284,16 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
-    public async Task OnlyTheDevicesOfItsOwnerHearThatATerminalNeedsAttention()
+    public async Task OnlyTheDevicesOfItsOwnerHearThatASessionNeedsAttention()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal(); var owner = Guid.CreateVersion7();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession(); var owner = Guid.CreateVersion7();
         var (computer, _) = Device(directory, owner, "computer", hosts: true); var (phone, phoneSocket) = Device(directory, owner, "phone");
         var (friend, friendSocket) = Device(directory, device: "friend");
         await using var disposeComputer = computer; await using var disposePhone = phone; await using var disposeFriend = friend;
         directory.Register(computer); directory.Register(phone); directory.Register(friend); directory.Host(computer, state);
         directory.Share(computer, state.Id, state.IncarnationId, new SessionStatus("claude", "done", Attention: true));
 
-        directory.NotifyTerminal(state.Id, state.IncarnationId, owner, "computer", [owner, friend.UserId]);
+        directory.NotifySession(state.Id, state.IncarnationId, owner, "computer", [owner, friend.UserId]);
         Assert.True((await MessageAsync(phoneSocket, "terminal")).GetProperty("status").GetProperty("attention").GetBoolean());
         var shown = (await MessageAsync(friendSocket, "terminal")).GetProperty("status");
         Assert.Equal("done", shown.GetProperty("state").GetString());
@@ -387,7 +387,7 @@ public sealed class TerminalConnectionTests
     [Fact]
     public async Task AStoppingServerClosesEachConnectionAsARestartKeepsNoRouteAndTakesNoConnectionAfterThat()
     {
-        var directory = new ConnectionDirectory(TimeProvider.System); var state = Terminal(); var socket = new ClosingSocket();
+        var directory = new ConnectionDirectory(TimeProvider.System); var state = NewSession(); var socket = new ClosingSocket();
         await using var host = Connection(socket, Guid.CreateVersion7(), "host", directory.Relays);
         directory.Register(host); directory.Host(host, state);
         directory.StopAll();

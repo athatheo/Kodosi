@@ -22,7 +22,7 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AHiddenTerminalLeavesOnlyTheListOfItsPersonAndComesBackWithItsHost()
+    public async Task AHiddenSessionLeavesOnlyTheListOfItsPersonAndComesBackWithItsHost()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
@@ -48,7 +48,7 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task TerminalsThatWaitToCloseCountTowardTheLimitOfLiveTerminals()
+    public async Task SessionsThatWaitToCloseCountTowardTheLimitOfLiveSessions()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
@@ -72,7 +72,7 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task OnlyASignedCloseRequestTakesATerminalOutOfEveryListButThatOfItsHost()
+    public async Task OnlyASignedCloseRequestTakesASessionOutOfEveryListButThatOfItsHost()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
@@ -85,7 +85,7 @@ public sealed class OfflineSessionTests(PostgresFixture postgres)
         Task CreateAsync() => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
             new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Another", owner.Device.Id, "Host", null), ct);
         SessionService.RequestClose Request(TestUser person, DeviceFixture signer) => new(incarnation, person.Device.Id,
-            Convert.ToBase64String(signer.Sign(Proofs.TerminalClose(owner.User.Id, id, incarnation, person.User.Id, person.Device.Id))));
+            Convert.ToBase64String(signer.Sign(Proofs.SessionClose(owner.User.Id, id, incarnation, person.User.Id, person.Device.Id))));
         Task AskAsync(TestUser person, SessionService.RequestClose request) =>
             store.Sessions.RequestCloseAsync(id, person.User.Id, person.Approved, request, ct);
         var socket = new EventSocket();

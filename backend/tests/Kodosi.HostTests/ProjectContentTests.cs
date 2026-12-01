@@ -208,23 +208,23 @@ public sealed class ProjectContentTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AConcurrentTerminalShareCannotRejoinAProjectAfterMemberRemoval()
+    public async Task AConcurrentSessionShareCannotRejoinAProjectAfterMemberRemoval()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
         var alice = await store.UserAsync("alice"); var bob = await store.UserAsync("bob");
-        var project = Guid.CreateVersion7(); var terminal = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
+        var project = Guid.CreateVersion7(); var session = Guid.CreateVersion7(); var incarnation = Guid.CreateVersion7();
         await store.Projects.CreateAsync(alice.User.Id,new(project,"Workspace"),ct);
         var history = await store.KeyProjectAsync(project);
         store.Db.ProjectMembers.Add(new ProjectMember { ProjectId=project,UserId=bob.User.Id });
         await store.Db.SaveChangesAsync(ct);
-        await store.Sessions.CreateAsync(bob.User.Id,bob.Approved,new(terminal,incarnation,"Bob's terminal",bob.Device.Id,"Bob",null),ct);
+        await store.Sessions.CreateAsync(bob.User.Id,bob.Approved,new(session,incarnation,"Bob's session",bob.Device.Id,"Bob",null),ct);
         var pause = new PauseSave();
         await using var removal = store.Fork(pause); await using var attachment = store.Fork();
         var removing = removal.Projects.RemoveMemberAsync(project,alice.User.Id,bob.User.Id,ct);
         await pause.Reached.Task.WaitAsync(TimeSpan.FromSeconds(5),ct);
-        var attaching = attachment.Sessions.AttachAsync(terminal, bob.User.Id, bob.Approved,
-            new(incarnation, project, bob.ProjectChoice(terminal, incarnation, project, 1, history)), ct);
+        var attaching = attachment.Sessions.AttachAsync(session, bob.User.Id, bob.Approved,
+            new(incarnation, project, bob.ProjectChoice(session, incarnation, project, 1, history)), ct);
         try {
             await store.AssertWaitsForALockAsync(attaching);
         } finally { pause.Resume.TrySetResult(); }

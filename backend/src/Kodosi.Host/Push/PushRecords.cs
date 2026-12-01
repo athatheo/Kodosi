@@ -33,17 +33,17 @@ internal sealed partial class PushRecords(IServiceScopeFactory scopes, ILogger<P
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<KodosiDbContext>();
-            var terminals = records.Keys.ToArray();
+            var sessions = records.Keys.ToArray();
             var kept = records.Values.OfType<PushRecord>().ToList();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            await db.TerminalPushes.Where(push => terminals.Contains(push.SessionId)).ExecuteDeleteAsync(ct);
+            await db.TerminalPushes.Where(push => sessions.Contains(push.SessionId)).ExecuteDeleteAsync(ct);
             if (kept.Count > 0)
             {
-                var pushed = kept.Select(record => record.TerminalId).ToArray();
+                var pushed = kept.Select(record => record.SessionId).ToArray();
                 var live = await db.Sessions.Where(session => pushed.Contains(session.Id) && !session.Ended).Select(session => session.Id).ToListAsync(ct);
-                db.TerminalPushes.AddRange(kept.Where(record => live.Contains(record.TerminalId)).Select(record => new TerminalPush
+                db.TerminalPushes.AddRange(kept.Where(record => live.Contains(record.SessionId)).Select(record => new TerminalPush
                 {
-                    SessionId = record.TerminalId,
+                    SessionId = record.SessionId,
                     Program = record.Status.Program,
                     State = record.Status.State ?? "",
                     Kind = record.Status.Kind,
@@ -67,7 +67,7 @@ internal sealed partial class PushRecords(IServiceScopeFactory scopes, ILogger<P
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The pushes from before the start are not known, so a terminal that still waits can get one more")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The pushes from before the start are not known, so a session that still waits can get one more")]
     private static partial void NotLoaded(ILogger logger, Exception error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The pushes wait for the database: {Failure}")]

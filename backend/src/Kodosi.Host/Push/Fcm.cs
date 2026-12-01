@@ -58,7 +58,7 @@ internal sealed class Fcm(FcmSettings settings, IHttpClientFactory http, TimePro
         json.WriteString("fid", installationId);
         json.WriteStartObject("data");
         json.WriteString("pushed", string.Join(' ', notice.Pushed.Select(pushed =>
-            $"{pushed.TerminalId}:{pushed.Status.Program}:{pushed.Status.State}:{pushed.Status.Kind}:{(alert is { Sound: true } && alert.TerminalId == pushed.TerminalId ? "1" : "0")}")));
+            $"{pushed.SessionId}:{pushed.Status.Program}:{pushed.Status.State}:{pushed.Status.Kind}:{(alert is { Sound: true } && alert.SessionId == pushed.SessionId ? "1" : "0")}")));
         json.WriteEndObject();
         json.WriteStartObject("android");
         json.WriteString("priority", alert?.Status.State == "blocked" ? "HIGH" : "NORMAL");

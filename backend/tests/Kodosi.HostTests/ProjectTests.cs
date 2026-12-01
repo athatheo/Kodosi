@@ -11,7 +11,7 @@ namespace Kodosi.HostTests;
 public sealed class ProjectTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task RenameAndDeletionNotifyMembersInviteesAndTerminalViewers()
+    public async Task RenameAndDeletionNotifyMembersInviteesAndSessionViewers()
     {
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner");
@@ -87,7 +87,7 @@ public sealed class ProjectTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AMemberWhoIsNotAFriendOfATerminalsOwnerLearnsOnlyWhoseTerminalsWaitForAFriendship()
+    public async Task AMemberWhoIsNotAFriendOfASessionsOwnerLearnsOnlyWhoseSessionsWaitForAFriendship()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);

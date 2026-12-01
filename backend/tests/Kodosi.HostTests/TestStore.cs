@@ -95,6 +95,6 @@ internal sealed record TestUser(User User, DeviceFixture Fixture, Device Device)
 {
     public ApprovedDevice Approved => ApprovedDevice.From(Device);
 
-    public SessionService.ProjectChoiceWrite ProjectChoice(Guid terminal, Guid incarnation, Guid? project, long sequence, string history = "") =>
-        new(Device.Id, sequence, Convert.ToBase64String(Fixture.Sign(Proofs.TerminalProject(User.Id, terminal, incarnation, project, history, sequence, Device.Id))), history);
+    public SessionService.ProjectChoiceWrite ProjectChoice(Guid session, Guid incarnation, Guid? project, long sequence, string history = "") =>
+        new(Device.Id, sequence, Convert.ToBase64String(Fixture.Sign(Proofs.SessionProject(User.Id, session, incarnation, project, history, sequence, Device.Id))), history);
 }

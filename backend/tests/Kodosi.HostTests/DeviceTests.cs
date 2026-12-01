@@ -14,7 +14,7 @@ namespace Kodosi.HostTests;
 public sealed class DeviceTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task DeviceRemovalPreservesOtherDevicesAndEndsOnlyTheTerminalsItHosted()
+    public async Task DeviceRemovalPreservesOtherDevicesAndEndsOnlyTheSessionsItHosted()
     {
         await using var store = await TestStore.CreateAsync(postgres);
         var owner = await store.UserAsync("owner");
