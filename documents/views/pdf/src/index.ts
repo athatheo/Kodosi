@@ -42,6 +42,7 @@ const LOADING = {
   standardFontDataUrl: new URL("standard_fonts/", DATA).href,
   wasmUrl: new URL("wasm/", DATA).href,
   iccUrl: new URL("iccs/", DATA).href,
+  enableHWA: true,
 };
 
 interface Page {
