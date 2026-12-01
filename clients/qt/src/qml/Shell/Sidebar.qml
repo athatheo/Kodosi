@@ -704,6 +704,9 @@ Item {
                             text: Models.Shortcuts.hints.newTerminal
                             color: KodosiTheme.alpha(KodosiTheme.accentInk, 0.6)
                             font.pixelSize: KodosiTheme.fontCaption
+                            opacity: newTerminal.hovered ? 1 : 0
+
+                            Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionHover } }
                         }
                     }
                     onClicked: root.newTerminalRequested()

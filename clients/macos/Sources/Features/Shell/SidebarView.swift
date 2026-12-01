@@ -347,6 +347,8 @@ extension SidebarSectionHeader where Trail == EmptyView, Accessory == EmptyView 
 
 struct NewSessionButton: View {
     @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
+    @State private var hovered = false
 
     var body: some View {
         Button { deps.openLauncher() } label: {
@@ -355,11 +357,13 @@ struct NewSessionButton: View {
                 Text("New")
                 Spacer(minLength: 0)
                 Text(verbatim: deps.settings.shortcuts.keys(for: .newTerminal).first?.label ?? "")
-                    .appTextStyle(.caption).opacity(0.6)
+                    .appTextStyle(.caption).opacity(hovered ? 0.6 : 0)
             }
             .frame(height: 34).contentShape(Rectangle())
         }
         .buttonStyle(.kodosi(.primary))
+        .onHover { hovered = $0 }
+        .animation(theme.motion.hover, value: hovered)
         .fold(FoldPart.newTerminal)
         .accessibilityIdentifier("sidebar.newSession")
     }

@@ -139,7 +139,7 @@ icon without any outer glow. A pulsing copper dot marks unread updates out of vi
 ### Buttons and selection
 Buttons are flat rounded rectangles lit from the top left: copper for primary actions and subtle
 neutral fills for secondary ones. Icon-only buttons turn copper only when toggled on and show a
-tooltip after a brief hover delay.
+tooltip after a brief hover delay. The sidebar's New key shows its shortcut only under the pointer.
 
 Selected rows use a raised pill with a copper indicator bar. Segmented controls and tabs animate a
 sliding raised thumb inside a recessed track.
