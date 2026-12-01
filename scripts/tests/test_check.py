@@ -19,6 +19,13 @@ def lints(text: str, system: str = "Darwin", whole_module: bool = False) -> set[
     return check.needed(gate, RUNTIME_LINTS, whole_module)
 
 
+def checks_of_module(place: str, file: str, system: str) -> set[str]:
+    """The checks that a change of a file needs inside a module that a `cfg` gates as a whole."""
+    check.SYSTEM = system
+    (gate,) = [gate for found, gate in check.gated_modules() if found == place]
+    return check.needed(gate, check.builds_of(file), whole_module=True)
+
+
 class PlatformLints(unittest.TestCase):
     def test_code_next_to_a_gate_needs_each_system_that_takes_the_other_case(self) -> None:
         for gate, needed in [
@@ -78,11 +85,10 @@ class PlatformLints(unittest.TestCase):
         self.assertEqual(check.needed(gate, check.builds_of("documents/crates/documents/src/lib.rs")), {WINDOWS})
 
     def test_only_the_app_of_its_system_compiles_kodosi_screen(self) -> None:
-        check.SYSTEM = "Darwin"
-        windows = check.platform_checks(["screen/crates/helper/src/windows/app.rs"])
-        self.assertEqual(windows, [("windows-check", "Windows")])
-        check.SYSTEM = "Linux"
-        self.assertEqual(check.platform_checks(["screen/crates/helper/src/mac/app.rs"]), [("mac-check", "Darwin")])
+        windows = ("screen/crates/helper/src/windows", "screen/crates/helper/src/windows/app.rs")
+        self.assertEqual(checks_of_module(*windows, system="Darwin"), {"windows-check"})
+        mac = ("screen/crates/helper/src/mac", "screen/crates/helper/src/mac/app.rs")
+        self.assertEqual(checks_of_module(*mac, system="Linux"), {"mac-check"})
 
 
 if __name__ == "__main__":
