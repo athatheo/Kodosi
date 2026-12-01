@@ -11,6 +11,8 @@ use crate::text::Text;
 
 mod backend_client;
 pub mod crypto;
+#[cfg(test)]
+pub(crate) mod fake_backend;
 mod http;
 mod terminal_connections;
 mod wire;
@@ -692,8 +694,6 @@ pub type PublishedMark = tokio::sync::watch::Receiver<Option<crate::terminal::Wa
 
 #[cfg(test)]
 pub(crate) use backend_client::NotesServer;
-#[cfg(test)]
-pub(crate) use http::current_versions;
 #[cfg(test)]
 pub(crate) use terminal_connections::RemoteRequest as TestRemoteRequest;
 pub(crate) use terminal_connections::{

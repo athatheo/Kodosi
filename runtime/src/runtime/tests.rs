@@ -4867,80 +4867,40 @@ async fn a_project_choice_asks_when_its_people_cannot_be_verified_and_counts_onl
 /// A server for an approved device of the owner that knows only the user name carl, lists carl in
 /// each project, and keeps the body of each friend request that it gets.
 async fn friend_server(carl: &str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
-    use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-    use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
     let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
     let (kept, carl) = (Arc::clone(&requests), carl.to_owned());
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let mut reader = tokio::io::BufReader::new(stream);
-            let mut head = String::new();
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
-                    break;
-                }
-                head.push_str(&line);
-            }
-            let length = head
-                .lines()
-                .find_map(|line| {
-                    let line = line.to_ascii_lowercase();
-                    line.strip_prefix("content-length: ")?
-                        .trim()
-                        .parse::<usize>()
-                        .ok()
-                })
-                .unwrap_or(0);
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).await.unwrap();
-            let request = head.lines().next().unwrap_or_default();
-            let (status, reply) = match request.rsplit_once(' ').map_or("", |(start, _)| start) {
-                "GET /health/ready" => (200, crate::network::current_versions()),
-                "POST /api/me/devices/challenge" => (
-                    200,
-                    json!({"challengeId":Uuid::now_v7(),"challengeBytes":BASE64.encode([7; 32])}),
-                ),
-                "POST /api/me/device-sessions" => (200, json!({"session":"session"})),
-                "GET /api/sessions" => (200, json!([])),
-                project
-                    if project
-                        .strip_prefix("GET /api/projects/")
-                        .is_some_and(|id| !id.contains('/')) =>
-                {
-                    (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
-                }
-                "POST /api/friends/requests" => {
-                    let asked: Value = serde_json::from_slice(&body).unwrap();
-                    kept.lock().unwrap().push(asked.clone());
-                    match (asked["check"].as_bool(), asked["username"].as_str()) {
-                        (Some(true), Some("carl")) => (
-                            200,
-                            json!({"userId":carl,"handle":"carl","displayName":"Carl"}),
-                        ),
-                        (Some(true), _) => (
-                            404,
-                            json!({"error":"No Kodosi account has this user name."}),
-                        ),
-                        _ => (204, Value::Null),
-                    }
-                }
-                _ => (404, json!({})),
-            };
-            let body = if reply.is_null() {
-                String::new()
-            } else {
-                reply.to_string()
-            };
-            let response = format!(
-                "HTTP/1.1 {status} Reply\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            drop(reader.into_inner().write_all(response.as_bytes()).await);
+    let address = crate::network::fake_backend::serve(move |request| {
+        if let Some(answer) = crate::network::fake_backend::admits(&request.line) {
+            return answer;
         }
-    });
+        match request.line.as_str() {
+            "GET /api/sessions" => (200, json!([])),
+            project
+                if project
+                    .strip_prefix("GET /api/projects/")
+                    .is_some_and(|id| !id.contains('/')) =>
+            {
+                (200, json!({"members":[{"userId":carl,"handle":"carl"}]}))
+            }
+            "POST /api/friends/requests" => {
+                let asked: Value = serde_json::from_slice(&request.body).unwrap();
+                kept.lock().unwrap().push(asked.clone());
+                match (asked["check"].as_bool(), asked["username"].as_str()) {
+                    (Some(true), Some("carl")) => (
+                        200,
+                        json!({"userId":carl,"handle":"carl","displayName":"Carl"}),
+                    ),
+                    (Some(true), _) => (
+                        404,
+                        json!({"error":"No Kodosi account has this user name."}),
+                    ),
+                    _ => (204, Value::Null),
+                }
+            }
+            _ => (404, json!({})),
+        }
+    })
+    .await;
     (address, requests)
 }
 

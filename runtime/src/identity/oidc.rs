@@ -453,30 +453,6 @@ mod tests {
         Url::parse(text).unwrap()
     }
 
-    async fn request(stream: &mut tokio::net::TcpStream) -> (String, String) {
-        let mut bytes = Vec::new();
-        let mut chunk = [0_u8; 4096];
-        loop {
-            let read = stream.read(&mut chunk).await.unwrap();
-            bytes.extend_from_slice(&chunk[..read]);
-            let text = String::from_utf8_lossy(&bytes).into_owned();
-            if let Some((head, body)) = text.split_once("\r\n\r\n") {
-                let length = head
-                    .lines()
-                    .find_map(|line| {
-                        line.to_ascii_lowercase()
-                            .strip_prefix("content-length: ")?
-                            .parse()
-                            .ok()
-                    })
-                    .unwrap_or(0_usize);
-                if body.len() >= length || read == 0 {
-                    return (head.to_owned(), body.to_owned());
-                }
-            }
-        }
-    }
-
     fn token() -> serde_json::Value {
         json!({"access_token":"access","refresh_token":"refresh","expires_in":60,"token_type":"Bearer"})
     }
@@ -495,17 +471,12 @@ mod tests {
         let server = tokio::spawn(async move {
             let mut forms = Vec::new();
             for reply in std::iter::once(discovery).chain(replies) {
-                let (mut stream, _) = listener.accept().await.unwrap();
-                let (head, body) = request(&mut stream).await;
-                if head.starts_with("POST") {
+                let asked =
+                    crate::network::fake_backend::answer_next(&listener, |_| (200, reply)).await;
+                if asked.line.starts_with("POST") {
+                    let body = String::from_utf8_lossy(&asked.body);
                     forms.push(answer(&format!("http://form/?{body}")));
                 }
-                let reply = reply.to_string();
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
-                    reply.len()
-                );
-                stream.write_all(response.as_bytes()).await.unwrap();
             }
             forms
         });
