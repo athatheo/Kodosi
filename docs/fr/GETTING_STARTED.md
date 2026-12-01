@@ -297,11 +297,10 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
     bureau sous X11, comme Xfce, y compris un bureau auquel vous accédez par RDP ou VNC. Sous KDE et
     sous X11, il suffit d'activer le partage ; GNOME demande une seule fois si Kodosi peut partager
     l'écran et retient votre réponse. Un serveur sans bureau n'a pas d'écran à partager, donc vos
-    autres appareils ne le proposent pas. Si votre compte n'a pas d'affichage sur un ordinateur doté
-    d'un bureau, par exemple un ordinateur que vous utilisez seulement par SSH, Kodosi démarre votre
-    bureau sur un écran virtuel quand vous ouvrez l'écran, sans question sur cet ordinateur. L'écran
-    virtuel s'arrête quand vous vous déconnectez de ce bureau ou quand aucun appareil ne le regarde
-    pendant quelques minutes.
+    autres appareils ne le proposent pas. Si vous n'êtes connecté à aucun bureau sur un ordinateur
+    doté d'un bureau, Kodosi démarre votre bureau sur un écran virtuel quand vous ouvrez l'écran,
+    sans question sur cet ordinateur. L'écran virtuel s'arrête quand vous vous déconnectez de ce
+    bureau ou quand aucun appareil ne le regarde pendant quelques minutes.
   - Windows n'a besoin d'aucune autorisation. Kodosi ne peut pas contrôler les programmes exécutés
     en tant qu'administrateur, et l'écran apparaît comme verrouillé pendant que Windows demande
     l'approbation d'un administrateur. L'icône indiquant qui regarde peut se cacher derrière le ^ de
