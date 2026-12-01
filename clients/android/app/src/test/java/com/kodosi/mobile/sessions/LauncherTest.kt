@@ -2,6 +2,7 @@ package com.kodosi.mobile.sessions
 
 import com.kodosi.mobile.runtime.SentCommands
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -14,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LauncherTest {
     private val sent = SentCommands()
     private val launcher = Launcher(sent.sink, "mac")
