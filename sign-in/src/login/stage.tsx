@@ -1,8 +1,8 @@
 import { useInsertScriptTags } from "keycloakify/tools/useInsertScriptTags";
 import { TriangleExclamationPoint } from "lucide-react";
 import {
-  type FormEvent,
   type ReactNode,
+  type SubmitEvent,
   type SyntheticEvent,
   useEffect,
   useLayoutEffect,
@@ -226,7 +226,7 @@ export function Stage({
   const typed = (event: SyntheticEvent) => {
     if (event.target instanceof HTMLInputElement && refusal) setAnswered(refusal);
   };
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     if (busy) event.preventDefault();
     else if (!event.defaultPrevented) setBusy(true);
   };
