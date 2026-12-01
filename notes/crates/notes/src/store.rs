@@ -56,6 +56,11 @@ impl Store {
             let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
                 continue;
             };
+            // A save that stopped before its rename never happened.
+            if path.extension().is_some_and(|kind| kind == FRESH) {
+                drop(fs::remove_file(&path));
+                continue;
+            }
             let Some(name) = name.strip_suffix(".json") else {
                 continue;
             };
@@ -75,16 +80,41 @@ impl Store {
         ))
     }
 
+    /// Replaces the file of a unit. The new file is on disk before it takes the old one's place, so
+    /// that a power loss leaves one of the two, never a file half written.
     pub(crate) fn keep(&self, name: &str, replica: &Replica) -> io::Result<()> {
         let file = self
             .folder
             .join(format!("{}.json", name.replacen(':', "-", 1)));
-        let fresh = file.with_extension("new");
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        io::Write::write_all(&mut options.open(&fresh)?, &serde_json::to_vec(replica)?)?;
-        fs::rename(fresh, file)
+        let fresh = file.with_extension(FRESH);
+        let kept = write_synced(&fresh, &serde_json::to_vec(replica)?)
+            .and_then(|()| fs::rename(&fresh, &file));
+        if kept.is_err() {
+            drop(fs::remove_file(&fresh));
+        }
+        kept?;
+        sync_folder(&self.folder)
+    }
+}
+
+const FRESH: &str = "new";
+
+fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    io::Write::write_all(&mut file, bytes)?;
+    file.sync_all()
+}
+
+/// Makes the renames in a folder last. Windows journals renames and cannot open a folder to sync
+/// it.
+fn sync_folder(folder: &Path) -> io::Result<()> {
+    if cfg!(unix) {
+        fs::File::open(folder)?.sync_all()
+    } else {
+        Ok(())
     }
 }
