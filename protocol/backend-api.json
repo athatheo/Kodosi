@@ -242,7 +242,7 @@
     "project": "POST /api/projects with notes: true makes the person's one notes project; another notes project of the same person answers 409, and a project with both dosi and notes answers 400",
     "list": "GET /api/projects leaves the notes project out of projects and gives its ID as notes, or null",
     "rules": "its owner is its only person: invitations, renames, terminals and clearing its conversation are refused, and it does not count toward the projects that a person owns or sees",
-    "content": "its keys and content work like those of any project; it holds only tasks, and a message or a repository answers 400; past 33554432 bytes, or a smaller ProjectBytes, the project deletes nothing and refuses the write with 403"
+    "content": "its keys and content work like those of any project; it holds only tasks, and a message or a repository answers 400; past 33554432 bytes, or a smaller ProjectBytes, the project deletes nothing and refuses the write with the limit project-data"
   },
   "projectContent": {
     "encryption": "AES-256-GCM content keys; each recipient key is ML-KEM-768 and X25519 together, with HKDF-SHA256 over both shared secrets for the wrapping key; ML-DSA-65 signed state and content",
@@ -261,7 +261,7 @@
   },
   "plans": {
     "owner": "the plan of the project owner sets the limits of the project; the plan of the terminal owner sets the people who can see it",
-    "refusal": "status 403 with {error, limit, most}; the error text names the limit and tells the person what to do, limit is projects, projectPeople, sharePeople, friends, friendRequests, devices or devicesRecovering, and most is its number, so that each app says it in its language",
+    "refusal": "status 403 with {error, limit, most}; the error text names the limit and tells the person what to do, limit is projects, projectPeople, sharePeople, friends, friendRequests, devices, devicesRecovering or project-data, and most is its number, so that each app says it in its language",
     "recovery": "a recovery never counts against the device limit"
   }
 }

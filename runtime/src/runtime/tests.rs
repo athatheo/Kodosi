@@ -6824,6 +6824,7 @@ async fn a_blocked_terminal_is_not_connected_again_when_it_shows() {
         Error::from(crate::network::Error::Backend {
             status: 403,
             message: plain("Refused."),
+            limit: None,
         }),
         Error::from(crate::network::Error::SignedOut),
     ] {

@@ -53,6 +53,8 @@ export class Sheet {
   private over: Element | null = null;
   private hovered: number | undefined;
   private wantsFocus = false;
+  /** The notebook did not answer in the time it takes, as before the account is ready. */
+  private late = false;
   private silence: ReturnType<typeof setTimeout> | undefined;
   private lowering: ReturnType<typeof setTimeout> | undefined;
   private waiting: ReturnType<typeof setTimeout> | undefined;
@@ -69,6 +71,7 @@ export class Sheet {
         if (this.tab === DAYS && mondayOf(this.day) === monday) this.showLeaf();
       },
       full: () => this.tell(say("This page is full.")),
+      room: () => this.rest(),
     });
     this.editor = new Editor({
       changed: (drew) => this.wrote(drew),
@@ -105,11 +108,13 @@ export class Sheet {
     this.desk.inert = false;
     document.documentElement.dataset.shown = "";
     this.wantsFocus = this.fine.matches;
+    this.late = false;
+    this.rest();
     this.draw();
     clearTimeout(this.waiting);
     this.waiting = setTimeout(() => {
-      if (!this.book.ready)
-        this.said.replaceChildren(say("Your notes open when Kodosi has connected."));
+      this.late = !this.book.ready;
+      this.rest();
     }, LATE_AFTER);
     this.awaitMidnight();
   }
@@ -178,8 +183,8 @@ export class Sheet {
   }
 
   private listed(): void {
-    if (this.said.textContent === say("Your notes open when Kodosi has connected."))
-      this.said.replaceChildren();
+    this.late = false;
+    this.rest();
     if (this.tab !== DAYS && !this.page()) this.tab = DAYS;
     if (this.tab === DAYS) this.book.week(mondayOf(this.day));
     this.draw();
@@ -434,11 +439,28 @@ export class Sheet {
     if (action) {
       const key = button("act", action.label);
       key.addEventListener("click", () => {
-        this.said.replaceChildren();
+        this.quiet();
         action.run();
       });
       this.said.append(key);
     }
-    this.silence = setTimeout(() => this.said.replaceChildren(), action ? ACTS_FOR : SAID_FOR);
+    this.silence = setTimeout(() => this.quiet(), action ? ACTS_FOR : SAID_FOR);
+  }
+
+  private quiet(): void {
+    clearTimeout(this.silence);
+    this.silence = undefined;
+    this.rest();
+  }
+
+  /** Between short messages, the status line says what keeps the notes from opening or from syncing. */
+  private rest(): void {
+    if (this.silence !== undefined) return;
+    const words = this.late
+      ? say("Your notes open when Kodosi has connected.")
+      : this.book.full
+        ? say("Your notes are full and no longer sync. Remove pages that you do not need.")
+        : "";
+    if (this.said.textContent !== words) this.said.replaceChildren(words);
   }
 }

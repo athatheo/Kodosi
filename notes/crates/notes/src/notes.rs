@@ -57,6 +57,7 @@ pub struct Notes {
     sending: Option<(String, Unit)>,
     pushed_last: String,
     refused: BTreeMap<String, Unit>,
+    full: bool,
 }
 
 impl Notes {
@@ -74,6 +75,7 @@ impl Notes {
             sending: None,
             pushed_last: String::new(),
             refused: BTreeMap::new(),
+            full: false,
         })
     }
 
@@ -104,6 +106,7 @@ impl Notes {
                         pages: self.pages(),
                         suggestions: self.suggestions.clone(),
                         leaves,
+                        full: self.full,
                     },
                 );
             }
@@ -154,6 +157,16 @@ impl Notes {
         }
         self.suggestions.clone_from(&names);
         self.said(&[ToView::Suggestions { names }])
+    }
+
+    /// Sets whether the other devices have room for more of the notebook, which the views tell the
+    /// person.
+    pub fn full(&mut self, full: bool) -> Vec<String> {
+        if full == self.full {
+            return Vec::new();
+        }
+        self.full = full;
+        self.said(&[ToView::Room { full }])
     }
 
     /// Returns the next unit that the other devices do not have yet. Only one push is in flight
@@ -864,6 +877,17 @@ mod tests {
         assert!(matches!(&book[0], ToView::Book { .. }));
         open(&mut notes, "v", "2026-11-30");
         assert_eq!(text(&notes, "day:2026-11-30"), "\n[ ] Thank Leo");
+    }
+
+    #[test]
+    fn the_views_hear_when_the_other_devices_are_full_also_when_they_open_later() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut notes = Notes::open(folder.path()).unwrap();
+        assert_eq!(notes.full(true), Vec::<String>::new());
+        let book = open(&mut notes, "v", "2026-11-28");
+        assert!(matches!(&book[0], ToView::Book { full: true, .. }));
+        assert_eq!(notes.full(true), Vec::<String>::new());
+        assert_eq!(said(&notes.full(false)), [ToView::Room { full: false }]);
     }
 
     #[test]

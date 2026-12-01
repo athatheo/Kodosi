@@ -283,6 +283,7 @@ async fn open(
             "access" => Error::Backend {
                 status: 403,
                 message: refuse.message,
+                limit: None,
             },
             _ => Error::Text(refuse.message),
         }),

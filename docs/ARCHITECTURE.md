@@ -461,7 +461,8 @@ belong to. A unit is an encrypted, signed item in that project, replaced under t
 compare-and-swap as project tasks. A device that loses that race merges and tries again: text
 merges line by line against the last version both devices saw, a task's checkmark merges
 separately from its wording, and when both devices rewrote the same lines the result keeps both
-versions instead of picking one. Drawings merge stroke by stroke.
+versions instead of picking one. Drawings merge stroke by stroke. When the project has no room left,
+the device keeps what the person writes and the view says so.
 
 The view is a single static page inside a locked-down webview with no network access, hosted by
 every app. Its messages go through the app to the runtime, which answers from the local notebook.

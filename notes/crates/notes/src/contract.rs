@@ -70,6 +70,8 @@ pub enum ToView {
         pages: Vec<PageEntry>,
         suggestions: Vec<String>,
         leaves: Vec<LeafState>,
+        /// Whether the person's other devices are full; see `Room`.
+        full: bool,
     },
     Week {
         to: String,
@@ -108,6 +110,11 @@ pub enum ToView {
     },
     Suggestions {
         names: Vec<String>,
+    },
+    /// Whether the person's other devices have room for more of the notebook. While they are
+    /// `full`, what the person writes stays on this device.
+    Room {
+        full: bool,
     },
 }
 

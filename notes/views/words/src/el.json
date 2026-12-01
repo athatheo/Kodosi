@@ -20,5 +20,6 @@
   "What is this day for?": "Τι θέλετε από αυτή τη μέρα;",
   "What is today for?": "Τι θέλετε από τη σημερινή μέρα;",
   "Your notebook has the most pages that it can have ({most}). Remove a page to make a new one.": "Το σημειωματάριό σας έφτασε το όριο σελίδων ({most}). Αφαιρέστε μια σελίδα για να δημιουργήσετε νέα.",
+  "Your notes are full and no longer sync. Remove pages that you do not need.": "Οι σημειώσεις σας γέμισαν και δεν συγχρονίζονται πια. Αφαιρέστε σελίδες που δεν χρειάζεστε.",
   "Your notes open when Kodosi has connected.": "Οι σημειώσεις σας ανοίγουν μόλις συνδεθεί το Kodosi."
 }

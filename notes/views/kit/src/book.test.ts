@@ -11,6 +11,7 @@ test("an edit too long for one message is refused once, and what comes after it 
     changed() {},
     arrived() {},
     full() {},
+    room() {},
   });
   book.open("2026-11-28");
   book.take({
@@ -20,6 +21,7 @@ test("an edit too long for one message is refused once, and what comes after it 
     pages: [],
     suggestions: [],
     leaves: [],
+    full: false,
   });
 
   expect(book.edited(DAY, "Finish the total", {}, false)).toBe(true);

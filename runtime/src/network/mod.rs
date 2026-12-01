@@ -55,6 +55,8 @@ pub enum Error {
     Backend {
         status: u16,
         message: Text,
+        /// The limit of the person's plan that the server reached, as the server names it.
+        limit: Option<String>,
     },
     UpdateRequired,
     ServerOutdated,

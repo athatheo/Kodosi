@@ -38,6 +38,8 @@ interface Hooks {
   /** A requested week's days arrived. */
   arrived(monday: string): void;
   full(leaf: string): void;
+  /** The person's other devices became full, or have room again. */
+  room(): void;
 }
 
 const BLANK: Body = { text: "", ink: {} };
@@ -59,6 +61,8 @@ export class Book {
   pages: PageEntry[] = [];
   suggestions: string[] = [];
   ready = false;
+  /** The person's other devices have no room for more of the notebook. */
+  full = false;
   private pagesRev = 1;
   private seq = 0;
   private readonly leaves = new Map<string, { rev: number; body: Body }>();
@@ -254,6 +258,7 @@ export class Book {
         }
         this.weeks.set(this.thisWeek, true);
         this.ready = true;
+        this.full = message.full;
         this.keep(message.leaves);
         this.hooks.listed();
         break;
@@ -306,6 +311,10 @@ export class Book {
       case "suggestions":
         this.suggestions = message.names;
         this.hooks.listed();
+        break;
+      case "room":
+        this.full = message.full;
+        this.hooks.room();
         break;
     }
   }

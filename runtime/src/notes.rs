@@ -169,6 +169,16 @@ impl Desk {
         }
         Ok(())
     }
+
+    /// Tells the views whether the other devices have room for more of the notebook.
+    async fn full(&self, full: bool) -> io::Result<()> {
+        let voice = self.voice.clone();
+        self.work(move |notes| {
+            voice.say(notes.full(full));
+            Ok(())
+        })
+        .await
+    }
 }
 
 struct Open {
@@ -448,8 +458,8 @@ impl Trade {
     }
 
     /// Pushes each unit that the other devices lack to the project, one at a time. It stops early
-    /// when the person starts writing again. When the project accepts no more, it stops until the
-    /// notebook or the project changes.
+    /// when the person starts writing again. When the project has no room for more, it tells the
+    /// views and stops until the notebook or the project changes.
     async fn write(&mut self) -> network::Result<()> {
         loop {
             let Some(heard) = self.heard else {
@@ -459,6 +469,7 @@ impl Trade {
                 return Ok(());
             }
             let Some(push) = self.desk.work(Notes::push).await? else {
+                self.desk.full(false).await?;
                 return Ok(());
             };
             let written = self
@@ -482,6 +493,7 @@ impl Trade {
                 }
                 Ok(NoteWrite::Full) => {
                     self.drop_push(true).await?;
+                    self.desk.full(true).await?;
                     return Ok(());
                 }
                 Ok(NoteWrite::Refused) => self.drop_push(false).await?,

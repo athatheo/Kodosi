@@ -20,5 +20,6 @@
   "What is this day for?": "这一天是为了什么？",
   "What is today for?": "今天是为了什么？",
   "Your notebook has the most pages that it can have ({most}). Remove a page to make a new one.": "笔记本的页面数已达上限（{most}）。移除一个页面后才能新建。",
+  "Your notes are full and no longer sync. Remove pages that you do not need.": "笔记已满，不再同步。请移除不需要的页面。",
   "Your notes open when Kodosi has connected.": "Kodosi 连接后即可打开笔记。"
 }

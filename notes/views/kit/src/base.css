@@ -899,12 +899,14 @@ svg {
   inset-block-end: 4.5rem;
   inset-inline: 0;
   inline-size: fit-content;
+  max-inline-size: min(100% - 3rem, 26rem);
   margin: 0 auto;
   padding: 0.3125rem 0.75rem;
   border-radius: 99px;
   background: var(--ink);
   color: var(--lifted);
   font: 500 var(--caption) / 1.3 var(--sans);
+  text-align: center;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s;

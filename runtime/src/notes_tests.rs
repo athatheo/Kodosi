@@ -81,6 +81,12 @@ impl Device {
         self.hear(|frame| frame["type"] == "saved").await;
     }
 
+    /// Waits until the views hear whether the other devices have room for more notes.
+    async fn full(&mut self) -> bool {
+        let room = self.hear(|frame| frame["type"] == "room").await;
+        room["full"].as_bool().unwrap()
+    }
+
     fn heard_file(&self, server: &NotesServer) -> PathBuf {
         let folder = self.root.path().join(FOLDER);
         folder.join(format!("{}.heard.json", server.user()))
@@ -311,14 +317,13 @@ async fn a_full_project_is_not_gone_and_gets_the_note_once_it_has_room() {
 
     server.fill(true);
     mac.write("Finish the total").await;
-    until("the server refused the note", || {
-        server.refused_as_full() == 1
-    })
-    .await;
+    assert!(mac.full().await);
+    assert_eq!(server.refused_as_full(), 1);
 
     server.fill(false);
     mac.notebook.project_changed(None);
-    until("the server has the note", || server.versions() == [1]).await;
+    assert!(!mac.full().await);
+    assert_eq!(server.versions(), [1]);
     assert_eq!(server.made(), 1);
     assert_eq!(mac.network.notes_read(None).await.unwrap().units.len(), 1);
 }
