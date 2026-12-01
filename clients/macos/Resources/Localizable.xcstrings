@@ -14221,58 +14221,6 @@
         }
       }
     },
-    "Kodosi cannot open the Keychain, where it keeps your sign-in. Kodosi tries again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi kann den Schlüsselbund nicht öffnen, in dem es deine Anmeldung speichert. Kodosi versucht es erneut."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi δεν μπορεί να ανοίξει την Κλειδοθήκη, όπου κρατά τη σύνδεσή σας. Θα δοκιμάσει ξανά."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi no puede abrir el Llavero, donde guarda tu acceso. Lo volverá a intentar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi ne peut pas ouvrir le trousseau, où il conserve votre connexion. Kodosi va réessayer."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi non riesce ad aprire il Portachiavi, dove conserva il tuo accesso. Kodosi riproverà."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サインイン情報を保存しているキーチェーンを Kodosi が開けません。自動的に再試行します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi가 로그인 정보를 보관하는 키체인을 열 수 없어요. 자동으로 다시 시도해요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 无法打开保存你登录信息的钥匙串。Kodosi 会重试。"
-          }
-        }
-      }
-    },
     "Kodosi could not reach the earlier Kodosi." : {
       "localizations" : {
         "de" : {
@@ -14841,58 +14789,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodosi 使用 macOS 的语言，或你在这里选择的语言。"
-          }
-        }
-      }
-    },
-    "Kodosi signs you in when it reaches the server." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi meldet dich an, sobald es den Server erreicht."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το Kodosi σας συνδέει μόλις επικοινωνήσει με τον διακομιστή."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi accederá con tu cuenta cuando conecte con el servidor."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi vous connecte dès qu'il joint le serveur."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi ti fa accedere appena raggiunge il server."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サーバーにつながり次第、Kodosi がサインインします。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "서버에 연결되면 Kodosi가 로그인해 줘요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 连上服务器后会为你登录。"
           }
         }
       }
@@ -29437,58 +29333,6 @@
         }
       }
     },
-    "The Kodosi server does not answer. Kodosi tries again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Kodosi-Server antwortet nicht. Kodosi versucht es erneut."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ο διακομιστής του Kodosi δεν απαντά. Το Kodosi θα δοκιμάσει ξανά."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El servidor de Kodosi no responde. Kodosi lo volverá a intentar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le serveur Kodosi ne répond pas. Kodosi va réessayer."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il server di Kodosi non risponde. Kodosi riproverà."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi サーバーが応答しません。自動的に再試行します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 서버가 응답하지 않아요. 자동으로 다시 시도해요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kodosi 服务器没有响应。Kodosi 会重试。"
-          }
-        }
-      }
-    },
     "The `kodosi host` command (process %@) runs the earlier version. Stop it in its terminal and start it again." : {
       "localizations" : {
         "de" : {
@@ -31799,58 +31643,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已是最新"
-          }
-        }
-      }
-    },
-    "Update Kodosi to sign in." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktualisiere Kodosi, um dich anzumelden."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ενημερώστε το Kodosi για να συνδεθείτε."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actualiza Kodosi para acceder."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mettez Kodosi à jour pour vous connecter."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiorna Kodosi per accedere."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サインインするには Kodosi をアップデートしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "로그인하려면 Kodosi를 업데이트하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请更新 Kodosi 后再登录。"
           }
         }
       }

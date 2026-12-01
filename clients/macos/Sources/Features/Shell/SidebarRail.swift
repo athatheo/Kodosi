@@ -122,6 +122,7 @@ private struct RailAccount: View {
                     .hoverRow(radius: Radius.lg)
             }
             .buttonStyle(PressScaleStyle())
+            .disabled(deps.account.signingIn)
             .tip(verbatim: prompt).accessibilityLabel(Text(verbatim: prompt))
             .accessibilityIdentifier("header.signIn")
         } else {

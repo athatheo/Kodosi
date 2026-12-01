@@ -31,6 +31,22 @@ import Testing
     app.shutdownProcess()
 }
 
+@Test func `a saved sign-in that restores says so and starts no new sign-in`() throws {
+    let defaults = try #require(EphemeralUserDefaults(prefix: "RestoringSignIn"))
+    let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)
+    let app = AppDependencies(defaults: defaults, storageBootstrap: bootstrap)
+    defer { app.shutdownProcess() }
+    app.commandSink.transport = { _ in 0 }
+    try app.receive(runtimeReady(epoch: 0, userId: nil))
+    try app.receive(runtimeEvent("auth.finalizing", epoch: 0, userId: nil))
+    try app.receive(runtimeEvent("auth.restoring", epoch: 0, userId: nil, fields: ["reason": .string("offline")]))
+    #expect(app.account.signingIn)
+    #expect(app.signInPrompt == String(localized: "Signing in…"))
+    try app.receive(runtimeEvent("auth.required", epoch: 0, userId: nil, fields: ["reason": .string("signedOut")]))
+    #expect(!app.account.signingIn)
+    #expect(app.signInPrompt == String(localized: "Sign in"))
+}
+
 @Test func `a remote terminal that is not on the stage when it opens is disconnected`() async throws {
     let defaults = try #require(EphemeralUserDefaults(prefix: "OpenedOffStage"))
     let bootstrap = try RuntimeStorageBootstrap.resolve(environment: [:], installEnvironment: false)

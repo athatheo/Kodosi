@@ -134,7 +134,8 @@ struct SidebarView: View {
     }
 
     private var projects: some View {
-        let foldable = !deps.account.isReady || !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
+        let hint = !deps.account.isReady && !deps.account.signingIn
+        let foldable = hint || !deps.projects.entries.isEmpty || !deps.projects.invitations.isEmpty
         let collapsed = foldable && deps.workbench.projectsCollapsed
         let unread = collapsed && (!deps.projects.invitations.isEmpty || deps.projects.entries.contains(where: \.unread))
         let waitingSign: StatusSign.Form? = collapsed && !unread
@@ -160,6 +161,7 @@ struct SidebarView: View {
                         deps.beginSignIn()
                     }
                 }
+                .disabled(deps.account.signingIn)
             }
             .animation(theme.motion.snappy, value: unread)
             .animation(theme.motion.snappy, value: waitingSign)
@@ -169,7 +171,7 @@ struct SidebarView: View {
                 }
             }
             if !collapsed {
-                if !deps.account.isReady {
+                if hint {
                     Button { deps.beginSignIn() } label: {
                         HStack(spacing: 9) {
                             Image(icon: .invitations).font(scaled: 12, weight: .semibold).frame(width: 22)
@@ -424,6 +426,7 @@ struct AccountCapsule: View {
                 .padding(.horizontal, -6).frame(height: 34)
             }
             .buttonStyle(.kodosi(.secondary))
+            .disabled(deps.account.signingIn)
             .accessibilityIdentifier("header.signIn")
         } else {
             Button { deps.workbench.showAccount() } label: {

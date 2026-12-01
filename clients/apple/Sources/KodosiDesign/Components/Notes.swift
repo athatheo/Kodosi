@@ -215,7 +215,7 @@ public struct NoticePill: View {
 public struct EmptyState<Art: View, Actions: View>: View {
     @Environment(\.theme) private var theme
     public let title: LocalizedStringKey
-    public var message: LocalizedStringKey?
+    private let message: Text?
 
     @ContentBuilder public let art: () -> Art
     @ContentBuilder public let actions: () -> Actions
@@ -227,7 +227,20 @@ public struct EmptyState<Art: View, Actions: View>: View {
         @ContentBuilder actions: @escaping () -> Actions,
     ) {
         self.title = title
-        self.message = message
+        self.message = message.map { Text($0) }
+        self.art = art
+        self.actions = actions
+    }
+
+    /// An empty state whose message comes in words that are already translated.
+    public init(
+        title: LocalizedStringKey,
+        note: String,
+        @ContentBuilder art: @escaping () -> Art,
+        @ContentBuilder actions: @escaping () -> Actions,
+    ) {
+        self.title = title
+        message = Text(verbatim: note)
         self.art = art
         self.actions = actions
     }
@@ -238,7 +251,7 @@ public struct EmptyState<Art: View, Actions: View>: View {
             VStack(spacing: 6) {
                 Text(title).appTextStyle(.headline).foregroundStyle(theme.colors.ink)
                 if let message {
-                    Text(message).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    message.appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .multilineTextAlignment(.center).frame(maxWidth: 300)
                 }
             }.arrive(delay: 0.05)
