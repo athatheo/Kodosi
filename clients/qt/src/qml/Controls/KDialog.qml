@@ -41,7 +41,7 @@ Dialog {
     y: parent ? (parent.height - height) / 2 : 0
 
     Overlay.modal: Rectangle {
-        color: KodosiTheme.alpha(KodosiTheme.shadow, KodosiTheme.isDark ? 0.55 : 0.22)
+        color: KodosiTheme.dim
     }
     background: Raised {
         radius: KodosiTheme.radiusSheet

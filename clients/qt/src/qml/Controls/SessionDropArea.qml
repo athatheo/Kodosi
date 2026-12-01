@@ -8,15 +8,15 @@ DropArea {
     property bool dashed: true
     property string label: ""
 
-    signal terminalDropped(string sessionId, point at)
+    signal sessionDropped(string sessionId, point at)
 
-    keys: ["application/x-kodosi-terminal"]
+    keys: ["application/x-kodosi-session"]
     onDropped: drop => {
-        const id = drop.getDataAsString("application/x-kodosi-terminal")
+        const id = drop.getDataAsString("application/x-kodosi-session")
         if (id.length === 0)
             return
         drop.accept(Qt.MoveAction)
-        root.terminalDropped(id, Qt.point(drop.x, drop.y))
+        root.sessionDropped(id, Qt.point(drop.x, drop.y))
     }
 
     DropSlot {

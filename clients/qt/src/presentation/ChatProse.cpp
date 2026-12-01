@@ -3,6 +3,7 @@
 #include <kodosi_runtime.h>
 
 #include <QByteArray>
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -191,8 +192,10 @@ QJsonArray runtimeBlocks(const QString& text, const QString& folder, const QStri
         blocks.resize(static_cast<qsizetype>(length));
         length = readInto();
     }
-    if (length < 0 || length > blocks.size())
+    if (length < 0 || length > blocks.size()) {
+        qWarning().noquote() << QStringLiteral("The words of an agent could not be read: error %1").arg(length);
         return {};
+    }
     return QJsonDocument::fromJson(blocks.first(static_cast<qsizetype>(length))).array();
 }
 

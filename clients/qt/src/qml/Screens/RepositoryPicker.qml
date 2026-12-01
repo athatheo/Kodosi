@@ -132,7 +132,7 @@ ColumnLayout {
                 IconTile {
                     Layout.leftMargin: 8
                     iconName: row.modelData.address ? "link" : row.modelData.folder ? "folder" : "repository"
-                    tint: row.modelData.address ? "#5b82c9" : row.modelData.folder ? "#4f9bb0" : "#8c7bd1"
+                    tint: row.modelData.address ? KodosiTheme.tileBlue : row.modelData.folder ? KodosiTheme.tileTeal : KodosiTheme.tilePurple
                     size: 24
                 }
                 ColumnLayout {

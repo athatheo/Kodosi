@@ -112,7 +112,7 @@ KPopover {
 
             ListRow {
                 iconName: "laptop"
-                tint: "#4f9bb0"
+                tint: KodosiTheme.tileTeal
                 title: root.session.hostLabel || ""
                 subtitle: root.session.isOwner === false && root.session.ownerName ? root.session.ownerName
                     : root.session.direct === true ? qsTr("Straight connection") : ""
@@ -121,14 +121,14 @@ KPopover {
                 visible: !!root.session.placeKind || root.session.root === true
                 iconName: root.session.placeKind === "container" || root.session.placeKind === "vm" ? "repository"
                     : root.session.placeKind ? "server" : "hash"
-                tint: root.session.placeKind ? "#7d8a96" : "#d9a441"
+                tint: root.session.placeKind ? "#7d8a96" : KodosiTheme.tileAmber
                 title: root.session.placeLabel || qsTr("Runs as root")
                 subtitle: root.session.placeKind && root.session.root === true ? qsTr("As root") : ""
             }
             ListRow {
                 visible: !!root.session.displayDirectory
                 iconName: "folder"
-                tint: "#d9a441"
+                tint: KodosiTheme.tileAmber
                 title: root.session.folderName || ""
                 subtitle: root.session.displayDirectory || ""
 

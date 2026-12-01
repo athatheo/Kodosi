@@ -74,6 +74,15 @@ private:
     bool m_released = false;
 };
 
+// The family that the font database reads from a font of the app, or nothing when it cannot read it.
+QString loadFont(const QString& path)
+{
+    const auto families = QFontDatabase::applicationFontFamilies(QFontDatabase::addApplicationFont(path));
+    if (families.isEmpty())
+        qWarning().noquote() << "The app could not load the font" << path;
+    return families.value(0);
+}
+
 QString startFailure()
 {
     kodosi_start_failure_t failure {};
@@ -96,9 +105,10 @@ int main(int argc, char* argv[])
 #endif
     kodosi::CanvasWeb::registerScheme();
     QApplication app(argc, argv);
-    QFontDatabase::addApplicationFont(QStringLiteral(":/kodosi/fonts/KodosiNF-Heavy.otf"));
-    for (const char *style : {"Regular", "Bold", "Italic", "BoldItalic"})
-        QFontDatabase::addApplicationFont(QStringLiteral(":/kodosi/fonts/KodosiNFMono-%1.ttf").arg(QLatin1String(style)));
+    // A terminal whose font lacks the Nerd and Kodosi icons draws them from the first installed font
+    // that has them, which it picks once, so Kodosi NF Mono is there before the first terminal.
+    for (const auto* style : { "Regular", "Bold", "Italic", "BoldItalic" })
+        loadFont(QStringLiteral(":/kodosi/fonts/KodosiNFMono-%1.ttf").arg(QLatin1StringView(style)));
 #ifdef Q_OS_WIN
     QFont::insertSubstitutions(
         QStringLiteral("monospace"),
@@ -191,6 +201,7 @@ int main(int argc, char* argv[])
     kodosi::ProviderFilesModel providerFiles(runtime);
     kodosi::AgentLauncherModel launcher(runtime);
     kodosi::AppearanceModel appearance(settings());
+    appearance.setInitialsFamily(loadFont(QStringLiteral(":/kodosi/fonts/KodosiNF-Heavy.otf")));
     workspace.setTerminalLook(appearance.terminalLook());
     QObject::connect(&appearance, &kodosi::AppearanceModel::terminalLookChanged, &workspace,
         [&] { workspace.setTerminalLook(appearance.terminalLook()); });
@@ -216,10 +227,10 @@ int main(int argc, char* argv[])
             window != nullptr ? window->devicePixelRatio() : qApp->devicePixelRatio());
     });
     kodosi::SystemNotificationDriver notifications;
-    kodosi::SessionNotifications terminalNotifications(sessions, notifications);
-    terminalNotifications.setNotifies(desktopSettings.notifies());
-    QObject::connect(&desktopSettings, &kodosi::DesktopSettings::settingsChanged, &terminalNotifications,
-        [&] { terminalNotifications.setNotifies(desktopSettings.notifies()); });
+    kodosi::SessionNotifications sessionNotifications(sessions, notifications);
+    sessionNotifications.setNotifies(desktopSettings.notifies());
+    QObject::connect(&desktopSettings, &kodosi::DesktopSettings::settingsChanged, &sessionNotifications,
+        [&] { sessionNotifications.setNotifies(desktopSettings.notifies()); });
     lifecycle.setUpdatesAutomatically(desktopSettings.updatesAutomatically());
     QObject::connect(&desktopSettings, &kodosi::DesktopSettings::settingsChanged, &lifecycle,
         [&] { lifecycle.setUpdatesAutomatically(desktopSettings.updatesAutomatically()); });
@@ -235,7 +246,7 @@ int main(int argc, char* argv[])
     QObject::connect(&runtime, &kodosi::RuntimeBridge::eventReceived, &app, [&](const QJsonObject& event, quint64 accountEpoch, const QByteArray& payload) {
         presence.apply(event);
         workspace.apply(event, accountEpoch);
-        terminalNotifications.apply(event);
+        sessionNotifications.apply(event);
         const auto type = event.value(QStringLiteral("type")).toString();
         if (type == QStringLiteral("system.restart"))
             lifecycle.applyRestart(event.value(QStringLiteral("quiet")).toBool(), event.value(QStringLiteral("stops")).toInt());
@@ -331,11 +342,11 @@ int main(int argc, char* argv[])
         else
             workspace.setError(kodosi::DeepLinkRouter::userMessage(activation.route->error));
     };
-    QObject::connect(&terminalNotifications, &kodosi::SessionNotifications::sessionRequested, &app,
+    QObject::connect(&sessionNotifications, &kodosi::SessionNotifications::sessionRequested, &app,
         [&](const QString& id, const QString& token) { workspace.sessionActions().openNotified(id, token); });
     QObject::connect(&workspace, &kodosi::Workspace::showRequested, &app, [&](const QString& id) {
         if (workspace.sessionActions().activate(id))
-            desktop.bringToFront();
+            desktop.answerShowRequest();
     });
     QObject::connect(&tray, &kodosi::DesktopTray::openRequested, &app, [&] { desktop.bringToFront(); });
 #ifdef Q_OS_LINUX
