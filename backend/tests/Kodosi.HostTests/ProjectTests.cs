@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Kodosi.Data;
 using Kodosi.Plans;
+using Kodosi.Security;
 using Kodosi.TerminalConnections;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -79,7 +80,7 @@ public sealed class ProjectTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task AMemberWhoIsNotAFriendOfASessionsOwnerLearnsOnlyWhoseSessionsWaitForAFriendship()
+    public async Task AMemberWhoIsNotAFriendOfASessionsOwnerLearnsOnlyWhoseSessionsWaitForAFriendshipAndHearsOfEachChange()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var store = await TestStore.CreateAsync(postgres);
@@ -93,8 +94,14 @@ public sealed class ProjectTests(PostgresFixture postgres)
             await store.Projects.InviteAsync(project, ana.User.Id, new(invitation, member.User.Id), ct);
             await store.Projects.ResolveInvitationAsync(invitation, member.User.Id, true, ct);
         }
-        foreach (var name in new[] { "Build", "Deploy" })
-            await store.Sessions.CreateAsync(ben.User.Id, ben.Approved, new(Guid.CreateVersion7(), Guid.CreateVersion7(), name, ben.Device.Id, "Host", project), ct);
+        async Task<(Guid Id, Guid Incarnation)> StartAsync(string name)
+        {
+            var (id, incarnation) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+            await store.Sessions.CreateAsync(ben.User.Id, ben.Approved, new(id, incarnation, name, ben.Device.Id, "Host", project), ct);
+            return (id, incarnation);
+        }
+        await StartAsync("Build");
+        var deploy = await StartAsync("Deploy");
         async Task<string> FriendOnlyAsync(TestUser person) =>
             JsonSerializer.SerializeToElement(await store.Projects.OpenAsync(project, person.User.Id, ct), TestJson.Options).GetProperty("friendOnly").GetRawText();
 
@@ -106,10 +113,30 @@ public sealed class ProjectTests(PostgresFixture postgres)
         var socket = new CapturingSocket();
         await using var events = new DeviceConnection(socket, cara.User.Id, cara.Device.Id, store.Connections.Relays, TimeProvider.System);
         store.Connections.Register(events);
+        async Task<int> HeardAsync()
+        {
+            Assert.Equal(project, (await socket.ChangedAsync("projects")).GetProperty("projectId").GetGuid());
+            return JsonSerializer.SerializeToElement(await store.Projects.OpenAsync(project, cara.User.Id, ct), TestJson.Options)
+                .GetProperty("friendOnly").EnumerateArray().Sum(x => x.GetProperty("terminals").GetInt32());
+        }
+        var review = await StartAsync("Review");
+        Assert.Equal(3, await HeardAsync());
+        await store.Sessions.RequestCloseAsync(review.Id, ben.User.Id, ben.Approved, new(review.Incarnation, ben.Device.Id,
+            Convert.ToBase64String(ben.Fixture.Sign(Proofs.SessionClose(ben.User.Id, review.Id, review.Incarnation, ben.User.Id, ben.Device.Id)))), ct);
+        store.Db.ChangeTracker.Clear();
+        Assert.Equal(2, await HeardAsync());
+        await store.Sessions.RefuseCloseAsync(review.Id, ben.User.Id, ben.Device.Id, review.Incarnation, ct);
+        Assert.Equal(3, await HeardAsync());
+        await store.Sessions.EndAsync(review.Id, ben.User.Id, ben.Device.Id, review.Incarnation, ct);
+        Assert.Equal(2, await HeardAsync());
+        await store.Sessions.AttachAsync(deploy.Id, ben.User.Id, ben.Approved,
+            new(deploy.Incarnation, null, ben.ProjectChoice(deploy.Id, deploy.Incarnation, null, 1)), ct);
+        Assert.Equal(1, await HeardAsync());
+
         await store.BefriendAsync(cara, ben);
         await socket.ChangedAsync("projects");
         Assert.Equal("[]", await FriendOnlyAsync(cara));
-        Assert.Equal(2, (await store.Sessions.ListAsync(cara.User.Id, cara.Device.Id, ct)).Count);
+        Assert.Single(await store.Sessions.ListAsync(cara.User.Id, cara.Device.Id, ct));
     }
 
     [Fact]

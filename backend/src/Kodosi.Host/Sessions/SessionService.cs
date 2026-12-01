@@ -104,7 +104,9 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
             CreatedAt = now
         };
         db.Sessions.Add(session); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
-        return await DescribeAndNotifyAsync(session, ct);
+        var described = await DescribeAndNotifyAsync(session, ct);
+        await projects.NotifyFriendOnlyAsync(session.ProjectId, described.SharedWith.Append(userId), ct);
+        return described;
     }
 
     public async Task<SessionDto> RenameAsync(Guid id, Guid userId, RenameSession body, CancellationToken ct)
@@ -124,7 +126,8 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
             throw ApiException.Conflict("This session's project changed; refresh before retrying.");
         var signature = ProjectSignature(session, device, body);
         var before = await SessionAccess.PeopleAsync(db, id, ct);
-        if (session.ProjectId != body.ProjectId) await db.SessionMembers.Where(x => x.SessionId == id).ExecuteDeleteAsync(ct);
+        var previous = session.ProjectId;
+        if (previous != body.ProjectId) await db.SessionMembers.Where(x => x.SessionId == id).ExecuteDeleteAsync(ct);
         session.ProjectId = body.ProjectId;
         session.ProjectSequence = body.Choice.Sequence; session.ProjectDeviceId = device.Id; session.ProjectSignature = signature;
         session.ProjectHistory = body.Choice.History;
@@ -133,6 +136,11 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         await SessionAccess.RevokeAsync(db, connections, [session], ct);
         var described = await DescribeAsync(session, userId, ct);
         connections.Notify(before.Concat(described.SharedWith).Append(userId), "sessions");
+        if (previous != body.ProjectId)
+        {
+            await projects.NotifyFriendOnlyAsync(previous, before, ct);
+            await projects.NotifyFriendOnlyAsync(body.ProjectId, described.SharedWith.Append(userId), ct);
+        }
         return described;
     }
 
@@ -183,7 +191,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         End(session, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         connections.RemoveSession(id, session.OwnerUserId);
-        connections.Notify(await SessionAccess.PeopleAsync(db, id, ct), "sessions");
+        await NotifyListsAsync(session, ct);
     }
 
     public async Task HideAsync(Guid id, Guid userId, HideSession body, CancellationToken ct)
@@ -217,7 +225,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         var asked = await db.Sessions.Where(x => x.Id == id && x.CloseSignature == null).ExecuteUpdateAsync(x => x
             .SetProperty(s => s.CloseUserId, userId).SetProperty(s => s.CloseDeviceId, device.Id).SetProperty(s => s.CloseSignature, signature), ct);
         if (asked == 0) return;
-        connections.Notify(await SessionAccess.PeopleAsync(db, id, ct), "sessions");
+        await NotifyListsAsync(session, ct);
         connections.TellHost(id);
     }
 
@@ -227,7 +235,7 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         if (session.CloseSignature is null) return;
         session.CloseUserId = null; session.CloseDeviceId = null; session.CloseSignature = null;
         await db.SaveChangesAsync(ct);
-        connections.Notify(await SessionAccess.PeopleAsync(db, id, ct), "sessions");
+        await NotifyListsAsync(session, ct);
     }
 
     // Lock accepted friendships FOR SHARE so a concurrent unfriend waits and then revokes this
@@ -244,6 +252,13 @@ public sealed class SessionService(KodosiDbContext db, ConnectionDirectory conne
         var described = await DescribeAsync(session, session.OwnerUserId, ct);
         connections.Notify(described.SharedWith.Append(described.OwnerUserId), "sessions");
         return described;
+    }
+
+    private async Task NotifyListsAsync(Session session, CancellationToken ct)
+    {
+        var people = await SessionAccess.PeopleAsync(db, session.Id, ct);
+        connections.Notify(people, "sessions");
+        await projects.NotifyFriendOnlyAsync(session.ProjectId, people, ct);
     }
 
     private static byte[] ProjectSignature(Session session, ApprovedDevice device, AttachSession body)
