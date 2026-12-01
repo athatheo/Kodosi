@@ -17,6 +17,7 @@ struct AgentLauncher: View {
     @State private var saving = false
     @State private var addError: String?
     @State private var starting = false
+    @State private var asking = false
     @State private var error: String?
     @State private var focusRequest = 1
 
@@ -166,7 +167,7 @@ struct AgentLauncher: View {
                 if let info, plan.listsModels || !plan.efforts.isEmpty || info.fast {
                     modelKey(info).transition(AnyTransition.pop)
                 }
-                if let info, info.permissions.count > 1 || !info.outputs.isEmpty {
+                if let info, info.permissions.count > 1 || !info.outputs.isEmpty || info.chat {
                     modesKey(info).transition(AnyTransition.pop)
                 }
             }
@@ -361,6 +362,16 @@ struct AgentLauncher: View {
             .keyboardShortcut(.defaultAction)
             .disabled(starting || !ready)
             .accessibilityIdentifier("launcher.start")
+            .kodosiPopover(isPresented: $asking, alignment: centered ? .center : .leading) {
+                if let info {
+                    ViewQuestion(agent: info, chat: plan.chat, answer: answer)
+                }
+            }
+            .onChange(of: asking) { _, asking in
+                if !asking {
+                    focusRequest += 1
+                }
+            }
             if computer == nil {
                 IconButton(
                     title: "Resume a conversation", symbol: .history, identifier: "launcher.resume", size: 32,
@@ -392,9 +403,22 @@ struct AgentLauncher: View {
 
     private func start() {
         guard !starting, ready else { return }
+        if plan.asksView {
+            asking = true
+        } else {
+            launch(plan.start)
+        }
+    }
+
+    private func answer(chat: Bool, always: Bool) {
+        asking = false
+        guard !starting, ready else { return }
+        launch(launcher.answerView(chat: chat, always: always, for: plan))
+    }
+
+    private func launch(_ agent: AgentStart?) {
         let words = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let installed = info?.installed == true
-        let agent = installed ? plan.start : nil
         let command: String? = if let info {
             info.installed ? nil : info.install
         } else {
@@ -407,13 +431,10 @@ struct AgentLauncher: View {
         Task {
             defer { starting = false }
             do {
-                let id = try await deps.createSession(
+                try await deps.createSession(
                     directory: directory, computer: computer, projectId: projectId,
                     command: command, agent: agent, prompt: first,
                 )
-                if agent?.chat == true, let id {
-                    deps.pickFace(.chat, for: id)
-                }
                 deps.workbench.launcherDraft = LauncherDraft()
                 started()
             } catch RuntimeError.refused {
@@ -462,7 +483,7 @@ private extension AgentLauncher {
         let permissions = plan.permissions
         let output = info.outputs.isEmpty ? info.defaultOutput : plan.output
         let chat = plan.chat
-        let shown = chat ? [String(localized: "Chat")] : info.outputs.isEmpty ? [] : [output.label]
+        let shown = (plan.outputs.isEmpty ? [] : [output.label]) + (chat ? [SessionFace.chat.label] : [])
         let chosen = ([permissions.label] + shown).joined(separator: " · ")
         return PickerKey(
             title: String(localized: "More"),
@@ -475,22 +496,28 @@ private extension AgentLauncher {
             toggle(.modes)
         }
         .kodosiPopover(isPresented: presented(.modes), alignment: .leading) {
-            LauncherModes(info: info, permissions: permissions, output: output, chat: chat, pick: pick)
+            LauncherModes(info: info, permissions: permissions, output: output, outputs: plan.outputs, chat: chat, pick: pick)
         }
     }
 
     func modelKey(_ info: AgentInfo) -> some View {
         let named = plan.model?.label ?? plan.modelId
+        let title = named ?? String(localized: "Model")
         let level = plan.efforts.firstIndex { $0.id == plan.effortId }
+        let context = plan.context
         return PickerKey(
-            title: named ?? String(localized: "Model"), quiet: named == nil,
-            loading: plan.models == nil && launcher.loadingModels.contains(info.agent),
+            title: title, value: [title, level.map { plan.efforts[$0].label }, context?.label].compactMap(\.self).joined(separator: ", "),
+            quiet: named == nil, loading: plan.models == nil && launcher.loadingModels.contains(info.agent),
             open: menu == .model, identifier: "launcher.model", label: String(localized: "Model and effort"),
         ) {
             Image(icon: .agent).font(scaled: 9, weight: .bold).foregroundStyle(info.kind.tint)
         } accessory: {
             if let level {
                 EffortBars(level: level, count: plan.efforts.count, height: 10)
+                    .transition(AnyTransition.pop)
+            }
+            if let context {
+                Text(verbatim: context.label).foregroundStyle(theme.colors.inkMuted)
                     .transition(AnyTransition.pop)
             }
             if plan.fast {

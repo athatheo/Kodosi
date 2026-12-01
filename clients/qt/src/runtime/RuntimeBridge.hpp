@@ -138,7 +138,7 @@ class RuntimeBridge : public QObject, public TerminalCommandDispatcher, public V
     Q_OBJECT
 public:
     using Result = CommandDispatcher::Result;
-    static constexpr std::uint32_t protocolVersion = 128;
+    static constexpr std::uint32_t protocolVersion = 130;
 
     explicit RuntimeBridge(QObject* parent = nullptr);
     RuntimeBridge(TerminalEventSink& terminalSink, QObject* parent = nullptr);

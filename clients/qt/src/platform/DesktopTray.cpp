@@ -36,13 +36,4 @@ void DesktopTray::follow()
     m_icon->setVisible(m_settings.keepRunning());
 }
 
-void DesktopTray::noteHidden()
-{
-    if (!m_icon || !m_icon->isVisible() || m_settings.closeHintShown())
-        return;
-    m_settings.setCloseHintShown();
-    m_icon->showMessage(tr("Kodosi keeps running"),
-        tr("Your sessions keep running. Open or quit Kodosi from the system tray."), m_icon->icon(), 8000);
-}
-
 }

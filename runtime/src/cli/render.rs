@@ -139,6 +139,14 @@ pub(super) fn result(event: &Value, context: &Context) -> String {
         ("power.result", "power.sleep") => "The computer goes to sleep.".to_owned(),
         ("friends.result" | "project.result", _) if unapproved(context) => account(context),
         ("friends.result", "friends.invite") => text(event, "text"),
+        ("friends.result", "friends.befriend") => {
+            let done = if event["befriended"] == "accepted" {
+                "You accepted their friend request."
+            } else {
+                "Your friend request is sent."
+            };
+            format!("{done}\n{}", friends(&latest("friends.snapshot")))
+        }
         ("friends.result", _) => friends(&latest("friends.snapshot")),
         ("project.result", "project.show") => {
             "The Kodosi app shows the project when it is open.".to_owned()
@@ -283,12 +291,20 @@ fn pick<'a>(result: &'a Value, agent: &str) -> &'a Value {
 }
 
 fn chosen(pick: &Value) -> String {
-    ["account", "model", "effort", "permissions", "output"]
-        .into_iter()
-        .filter_map(|key| pick[key].as_str())
-        .chain((pick["fast"] == true).then_some("fast"))
-        .collect::<Vec<_>>()
-        .join(", ")
+    [
+        "account",
+        "model",
+        "effort",
+        "context",
+        "permissions",
+        "output",
+    ]
+    .into_iter()
+    .filter_map(|key| pick[key].as_str())
+    .chain((pick["fast"] == true).then_some("fast"))
+    .chain((pick["chat"] == true).then_some("opens in chat"))
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
 fn agents(result: &Value) -> String {
@@ -339,20 +355,45 @@ fn agents(result: &Value) -> String {
 }
 
 fn agent_models(result: &Value) -> String {
-    let models = result["models"]
-        .as_array()
+    let named = |model: &Value| {
+        let id = text(model, "id");
+        let name = text(model, "label");
+        if name == id {
+            id
+        } else {
+            format!("{id} ({name})")
+        }
+    };
+    let detail = |model: &Value| {
+        let efforts = model["efforts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>();
+        let contexts = model["contexts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|context| {
+                let more = if context["costsMore"] == true {
+                    ", costs more"
+                } else {
+                    ""
+                };
+                format!("{} ({}{more})", text(context, "id"), text(context, "label"))
+            })
+            .collect::<Vec<_>>();
+        [
+            (!efforts.is_empty()).then(|| format!("efforts {}", efforts.join(", "))),
+            (!contexts.is_empty()).then(|| format!("context windows {}", contexts.join(", "))),
+        ]
         .into_iter()
         .flatten()
-        .map(|model| {
-            let id = text(model, "id");
-            let name = text(model, "label");
-            if name == id {
-                id
-            } else {
-                format!("{id} ({name})")
-            }
-        })
-        .collect::<Vec<_>>();
+        .collect::<Vec<_>>()
+        .join("; ")
+    };
+    let models = result["models"].as_array().map_or(&[][..], Vec::as_slice);
     let efforts = result["efforts"]
         .as_array()
         .into_iter()
@@ -366,7 +407,18 @@ fn agent_models(result: &Value) -> String {
             items.join(", ")
         }
     };
-    format!("Models: {}\nEfforts: {}", list(models), list(efforts))
+    let models = if models.iter().any(|model| !detail(model).is_empty()) {
+        models
+            .iter()
+            .map(|model| match detail(model) {
+                detail if detail.is_empty() => format!("\n  {}", named(model)),
+                detail => format!("\n  {}: {detail}", named(model)),
+            })
+            .collect::<String>()
+    } else {
+        list(models.iter().map(named).collect())
+    };
+    format!("Models: {models}\nEfforts: {}", list(efforts))
 }
 
 fn usage(result: &Value, now_ms: u64) -> String {
@@ -473,13 +525,7 @@ fn devices(event: &Value, hosts: &Value, power: &Value) -> String {
             .is_some_and(|online| online.contains(&device["deviceId"]))
     };
     let away = |device: &Value| {
-        computer(device).map_or_else(String::new, |computer| {
-            if computer["canWake"] == true || computer["busy"] == "waking" {
-                "asleep".to_owned()
-            } else {
-                "offline".to_owned()
-            }
-        })
+        computer(device).map_or_else(String::new, |computer| text(computer, "away"))
     };
     let mut lines = Vec::new();
     if event["localDeviceEnrolled"] == true {

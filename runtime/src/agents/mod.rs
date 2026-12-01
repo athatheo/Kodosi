@@ -8,6 +8,8 @@ mod models;
 #[cfg(feature = "host")]
 mod quiet;
 #[cfg(feature = "host")]
+mod server;
+#[cfg(feature = "host")]
 mod shell;
 #[cfg(feature = "host")]
 mod usage;
@@ -120,6 +122,60 @@ impl Agent {
     }
 
     #[cfg(feature = "host")]
+    pub(crate) const fn context_flag(self) -> Option<&'static str> {
+        match self {
+            Self::Copilot => Some("--context"),
+            Self::Claude | Self::Codex | Self::Cursor | Self::Opencode | Self::Antigravity => None,
+        }
+    }
+
+    /// The model and the context window that the agent told its chat it runs, in Kodosi's words.
+    /// Claude Code names its model by its full ID, as `claude-opus-5-5` for `opus`.
+    #[cfg(feature = "host")]
+    pub(crate) fn running(self, model: &str, context: Option<&str>) -> Option<AgentSettings> {
+        let (model, context) = match self {
+            Self::Claude => (models::claude_alias(model)?, None),
+            Self::Copilot => (model, context),
+            Self::Codex => (model, None),
+            Self::Cursor | Self::Opencode | Self::Antigravity => return None,
+        };
+        Some(AgentSettings {
+            model: Some(model.to_owned()),
+            context: context.map(str::to_owned),
+            ..AgentSettings::default()
+        })
+        .filter(AgentSettings::is_valid)
+    }
+
+    #[cfg(feature = "host")]
+    pub(crate) const fn name_flag(self) -> Option<&'static str> {
+        match self {
+            Self::Claude | Self::Copilot => Some("--name"),
+            Self::Codex | Self::Cursor | Self::Opencode | Self::Antigravity => None,
+        }
+    }
+
+    /// The name of the agent's conversation for a session named `name`. Copilot CLI takes a name of
+    /// at most 100 characters, and refuses one with a double quote.
+    #[cfg(feature = "host")]
+    pub(crate) fn conversation_name(self, name: &str) -> Option<&str> {
+        let name = name.trim();
+        (self.name_flag().is_some()
+            && !name.is_empty()
+            && name.chars().count() <= 100
+            && !name.contains(char::is_control)
+            && !(self == Self::Copilot && name.contains('"')))
+        .then_some(name)
+    }
+
+    /// The agent's command that names its conversation after its session.
+    #[cfg(feature = "host")]
+    pub(crate) fn rename_line(self, name: &str) -> Option<String> {
+        self.conversation_name(name)
+            .map(|name| format!("/rename {name}"))
+    }
+
+    #[cfg(feature = "host")]
     pub(crate) const fn permission_words(
         self,
         permissions: Permissions,
@@ -129,9 +185,7 @@ impl Agent {
             (Self::Claude, Permissions::Auto) => Some(&["--permission-mode", "auto"]),
             (Self::Claude, Permissions::Unrestricted) => Some(&["--dangerously-skip-permissions"]),
             (Self::Codex, Permissions::Ask) => Some(&["-a", "on-request", "-s", "read-only"]),
-            (Self::Codex, Permissions::Auto) => {
-                Some(&["-a", "on-request", "-s", "workspace-write"])
-            }
+            (Self::Codex, Permissions::Auto) => Some(&["--approve-for-me"]),
             (Self::Codex, Permissions::Unrestricted) => {
                 Some(&["--dangerously-bypass-approvals-and-sandbox"])
             }
@@ -208,6 +262,12 @@ impl Agent {
         cfg!(unix) && matches!(self, Self::Antigravity)
     }
 
+    /// The agent reports to the chat of its session, so the session can open in that chat.
+    #[cfg(feature = "host")]
+    pub(crate) const fn has_chat(self) -> bool {
+        matches!(self, Self::Claude | Self::Codex | Self::Copilot) || self.runs_in_chat()
+    }
+
     #[cfg(feature = "host")]
     pub(crate) const fn has_fast(self) -> bool {
         self.fast_words(true).is_some()
@@ -279,7 +339,7 @@ impl Agent {
                     Permissions,
                 ),
                 ("--yolo", None, Permissions),
-                ("--full-auto", None, Permissions),
+                ("--approve-for-me", None, Permissions),
                 ("-c", Some("hide_agent_reasoning="), Output),
                 ("-c", Some("show_raw_agent_reasoning="), Output),
                 ("-c", Some("model_reasoning_summary="), Output),
@@ -332,9 +392,13 @@ impl Agent {
         let effort_flag = self
             .effort_flag()
             .filter(|_| changed.model.is_none() || changed.effort.is_some());
+        let context_flag = self
+            .context_flag()
+            .filter(|_| changed.model.is_none() || changed.context.is_some());
         let mut words: Vec<_> = [
             Some((self.model_flag(), "", model)),
             effort_flag.map(|(flag, start)| (flag, start, effort)),
+            context_flag.map(|flag| (flag, "", changed.context.clone())),
         ]
         .into_iter()
         .flatten()
@@ -1186,8 +1250,11 @@ pub struct AgentInfo {
     pub default_permissions: Permissions,
     pub default_output: Output,
     pub fast: bool,
-    /// The agent also runs in the chat of its terminal, in a session of its own.
+    /// A session of the agent can open in its chat.
     pub chat: bool,
+    /// The agent works in its chat in a conversation of its own, instead of its app in the
+    /// terminal, so the app's verbosity has no effect there.
+    pub own_chat: bool,
     /// Dosi can run on the agent.
     pub dosi: bool,
 }
@@ -1267,7 +1334,21 @@ pub struct AgentModel {
     pub id: String,
     pub label: String,
     pub argument: String,
+    /// The efforts that the model takes, by the IDs of the agent's efforts. A model without any
+    /// takes none.
     pub efforts: Vec<String>,
+    /// The context windows that the model can start with, when it has more than one.
+    pub contexts: Vec<ModelContext>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelContext {
+    pub id: String,
+    /// The window's size, such as 200K or 1M.
+    pub label: String,
+    /// The model costs more with this window than with its usual one.
+    pub costs_more: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1290,6 +1371,10 @@ pub struct AgentModelsReply {
 pub struct AgentChoice {
     pub agent: Option<Agent>,
     pub picks: Vec<AgentPick>,
+    /// The person chose whether the agents that have a chat open in it or in their terminal, so
+    /// the apps no longer ask at a start.
+    #[serde(default)]
+    pub view_chosen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1300,11 +1385,14 @@ pub struct AgentPick {
     pub model: Option<String>,
     pub effort: Option<String>,
     #[serde(default)]
+    pub context: Option<String>,
+    #[serde(default)]
     pub permissions: Option<Permissions>,
     #[serde(default)]
     pub output: Option<Output>,
     #[serde(default)]
     pub fast: bool,
+    /// The agent's sessions open in its chat.
     #[serde(default)]
     pub chat: bool,
 }
@@ -1319,13 +1407,16 @@ pub struct AgentStart {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// The model's context window, by an ID of its `contexts`.
+    #[serde(default)]
+    pub context: Option<String>,
     #[serde(default)]
     pub permissions: Option<Permissions>,
     #[serde(default)]
     pub output: Option<Output>,
     #[serde(default)]
     pub fast: Option<bool>,
-    /// Starts the agent in the chat of its terminal, in a session of its own.
+    /// The session opens in the agent's chat. It does not change the agent's own choice.
     #[serde(default)]
     pub chat: Option<bool>,
 }
@@ -1333,8 +1424,14 @@ pub struct AgentStart {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum AgentChoiceChange {
-    Tab { agent: Option<Agent> },
+    Tab {
+        agent: Option<Agent>,
+    },
     Pick(AgentPick),
+    /// Every agent that has a chat opens in it, or in its terminal.
+    View {
+        chat: bool,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1394,9 +1491,9 @@ pub(crate) async fn catalog(
 }
 
 #[cfg(feature = "host")]
-pub async fn models(shell: &Path, agent: Agent) -> AgentModels {
+pub async fn models(shell: &Path, home: &Path, agent: Agent) -> AgentModels {
     let facts = shell::facts(shell, false).await;
-    models::models(&facts, agent).await
+    models::models(&facts, home, agent).await
 }
 
 #[cfg(feature = "host")]

@@ -130,6 +130,17 @@ public final class LauncherState {
         }
     }
 
+    /// The start of `plan` in the view that the person answered when asked; `always` keeps that view
+    /// for every agent that has a chat.
+    public func answerView(chat: Bool, always: Bool, for plan: LaunchPlan) -> AgentStart? {
+        if always {
+            choose(.view(chat: chat))
+        }
+        var start = plan.start
+        start?.chat = chat
+        return start
+    }
+
     public func addAccount(_ agent: String, name: String) async throws -> AgentAccount {
         let reply = try await commands.request("provider.addAccount", fields(["agent": .string(agent), "name": .string(name)]))
         let account: AgentAccount = try reply.value("result")

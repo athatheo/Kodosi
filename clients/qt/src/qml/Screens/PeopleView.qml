@@ -15,7 +15,7 @@ Item {
     function add(): void {
         if (handle.text.trim().length === 0)
             return;
-        Models.People.request(handle.text);
+        Models.People.befriend(handle.text);
         handle.clear();
     }
 

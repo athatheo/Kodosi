@@ -75,7 +75,7 @@ struct ComputerDetailView: View {
                         }
                     }
                 }
-                if let wakes = power?.shownWake {
+                if let wakes = power?.wakes {
                     ListGroup {
                         WakeRow(wakes: wakes, note: power?.note, check: power?.canTest == true ? { confirmingTest = true } : nil)
                             .accessibilityIdentifier("computer.wakes")
@@ -132,7 +132,7 @@ struct ComputerDetailView: View {
     }
 
     private func hero(_ device: MyDeviceEntry, online: Bool) -> some View {
-        let kind = power?.kind(online: online) ?? (online ? "" : String(localized: "Offline"))
+        let kind = power?.kind ?? (online ? "" : String(localized: "Offline"))
         return VStack(spacing: 8) {
             IconTile(symbol: DeviceGlyph.symbol(for: device.label), tint: TileTint.graphite, size: 56)
             Text(device.title).appTextStyle(.title).foregroundStyle(theme.colors.ink).multilineTextAlignment(.center)

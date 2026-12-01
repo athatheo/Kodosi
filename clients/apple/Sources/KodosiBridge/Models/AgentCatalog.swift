@@ -18,8 +18,10 @@ public struct AgentInfo: Decodable, Equatable, Identifiable, Sendable {
     public var defaultPermissions: AgentPermissions
     public var defaultOutput: AgentOutput
     public var fast: Bool
-    /// Whether the agent supports Kodosi's structured terminal chat mode.
+    /// A session of the agent can open in its chat.
     public var chat: Bool
+    /// The agent works in its chat in a conversation of its own, instead of its app in the terminal.
+    public var ownChat: Bool
     /// Dosi can run on the agent.
     public var dosi: Bool
 
@@ -27,7 +29,7 @@ public struct AgentInfo: Decodable, Equatable, Identifiable, Sendable {
         agent: String, program: String, installed: Bool, accounts: [AgentAccount], install: String, addsAccounts: Bool,
         reportsUsage: Bool, permissions: [AgentPermissions] = [.ask], outputs: [AgentOutput] = [],
         defaultPermissions: AgentPermissions = .ask, defaultOutput: AgentOutput = .standard, fast: Bool = false,
-        chat: Bool = false, dosi: Bool = false,
+        chat: Bool = false, ownChat: Bool = false, dosi: Bool = false,
     ) {
         self.agent = agent
         self.program = program
@@ -42,6 +44,7 @@ public struct AgentInfo: Decodable, Equatable, Identifiable, Sendable {
         self.defaultOutput = defaultOutput
         self.fast = fast
         self.chat = chat
+        self.ownChat = ownChat
         self.dosi = dosi
     }
 
@@ -90,9 +93,15 @@ public struct AgentModels: Decodable, Equatable, Sendable {
         self.efforts = efforts
     }
 
+    /// The efforts that a listed model takes, none when it lists none, and every effort of the agent
+    /// for a model that the catalog does not list or for the agent's own choice of model.
     public func efforts(for model: String?) -> [AgentOption] {
-        guard let allowed = models.first(where: { $0.id == model })?.efforts, !allowed.isEmpty else { return efforts }
+        guard let allowed = models.first(where: { $0.id == model })?.efforts else { return efforts }
         return efforts.filter { allowed.contains($0.id) }
+    }
+
+    public func contexts(for model: String?) -> [ModelContext] {
+        models.first { $0.id == model }?.contexts ?? []
     }
 }
 
@@ -100,12 +109,22 @@ public struct AgentModel: Decodable, Equatable, Identifiable, Sendable {
     public var id: String
     public var label: String
     public var efforts: [String]
+    /// The context windows that the model can start with, when it has more than one.
+    public var contexts: [ModelContext]
 
-    public init(id: String, label: String, efforts: [String]) {
+    public init(id: String, label: String, efforts: [String], contexts: [ModelContext] = []) {
         self.id = id
         self.label = label
         self.efforts = efforts
+        self.contexts = contexts
     }
+}
+
+public struct ModelContext: Decodable, Equatable, Identifiable, Sendable {
+    public var id: String
+    /// The window's size in every language, such as 200K or 1M.
+    public var label: String
+    public var costsMore: Bool
 }
 
 public struct AgentOption: Decodable, Equatable, Identifiable, Sendable {
@@ -221,19 +240,22 @@ public struct AgentStart: Equatable, Sendable {
     public var account: String?
     public var model: String?
     public var effort: String?
+    public var context: String?
     public var permissions: AgentPermissions?
     public var output: AgentOutput?
     public var fast: Bool?
+    /// This session opens in the agent's chat, whatever the agent's saved choice says.
     public var chat: Bool?
 
     public init(
-        agent: String, account: String? = nil, model: String? = nil, effort: String? = nil,
+        agent: String, account: String? = nil, model: String? = nil, effort: String? = nil, context: String? = nil,
         permissions: AgentPermissions? = nil, output: AgentOutput? = nil, fast: Bool? = nil, chat: Bool? = nil,
     ) {
         self.agent = agent
         self.account = account
         self.model = model
         self.effort = effort
+        self.context = context
         self.permissions = permissions
         self.output = output
         self.fast = fast
@@ -245,6 +267,7 @@ public struct AgentStart: Equatable, Sendable {
         fields["account"] = account.map(JSONValue.string)
         fields["model"] = model.map(JSONValue.string)
         fields["effort"] = effort.map(JSONValue.string)
+        fields["context"] = context.map(JSONValue.string)
         fields["permissions"] = permissions.map { .string($0.rawValue) }
         fields["output"] = output.map { .string($0.rawValue) }
         fields["fast"] = fast.map(JSONValue.bool)
@@ -260,6 +283,7 @@ public struct LaunchPlan {
     public let models: AgentModels?
     private let usage: [String: AccountUsage]
     private let loadingUsage: Bool
+    private let viewChosen: Bool
 
     public init(launcher: LauncherState, agent: String? = nil) {
         let agent = agent ?? launcher.choice.agent
@@ -268,6 +292,7 @@ public struct LaunchPlan {
         models = agent.flatMap { launcher.models[$0] }
         usage = launcher.usage
         loadingUsage = launcher.loadingUsage
+        viewChosen = launcher.choice.viewChosen
     }
 
     public func usage(of account: AgentAccount?) -> UsageLimit? {
@@ -305,6 +330,20 @@ public struct LaunchPlan {
         return efforts.contains { $0.id == saved } ? saved : nil
     }
 
+    public var contexts: [ModelContext] {
+        model?.contexts ?? []
+    }
+
+    public var contextId: String? {
+        guard let saved = pick?.context else { return nil }
+        guard models != nil else { return saved }
+        return contexts.contains { $0.id == saved } ? saved : nil
+    }
+
+    public var context: ModelContext? {
+        contexts.first { $0.id == contextId }
+    }
+
     public var listsModels: Bool {
         models == nil || !(models?.models.isEmpty ?? true)
     }
@@ -321,6 +360,12 @@ public struct LaunchPlan {
         return saved
     }
 
+    /// The verbosities to choose from, none while the agent works in its own chat without its app.
+    public var outputs: [AgentOutput] {
+        guard let info, !(chat && info.ownChat) else { return [] }
+        return info.outputs
+    }
+
     public var fast: Bool {
         pick?.fast == true && info?.fast == true
     }
@@ -329,11 +374,17 @@ public struct LaunchPlan {
         pick?.chat == true && info?.chat == true
     }
 
+    /// A start asks first whether the agent opens in its terminal or its chat, as long as the
+    /// person has not chosen that for every agent.
+    public var asksView: Bool {
+        info?.installed == true && info?.chat == true && !viewChosen
+    }
+
     public var shown: AgentPick? {
         info.map {
             AgentPick(
-                agent: $0.agent, account: account?.name, model: modelId, effort: effortId, permissions: permissions,
-                output: output, fast: fast, chat: chat,
+                agent: $0.agent, account: account?.name, model: modelId, effort: effortId, context: contextId,
+                permissions: permissions, output: output, fast: fast, chat: chat,
             )
         }
     }
@@ -341,8 +392,8 @@ public struct LaunchPlan {
     public var start: AgentStart? {
         guard let info, info.installed, let account else { return nil }
         return AgentStart(
-            agent: info.agent, account: account.name, model: modelId ?? "", effort: effortId ?? "", permissions: permissions,
-            output: info.outputs.isEmpty ? nil : output, fast: fast, chat: info.chat ? chat : nil,
+            agent: info.agent, account: account.name, model: modelId ?? "", effort: effortId ?? "", context: contextId ?? "",
+            permissions: permissions, output: info.outputs.isEmpty ? nil : output, fast: fast, chat: info.chat ? chat : nil,
         )
     }
 }

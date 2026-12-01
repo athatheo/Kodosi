@@ -890,6 +890,34 @@ async fn frame(ends: &mut crate::canvas::PipeEnds) -> ChatFrame {
 }
 
 #[tokio::test]
+async fn a_session_opens_in_the_chat_of_the_agent_that_it_started_there() {
+    use crate::terminal::TerminalFace;
+
+    let face = |chat: &ChatHandle| chat.linked().borrow().as_ref().map(|agent| agent.face);
+    let chat = ChatHandle::spawn(String::new(), None, None);
+    chat.opens_in(Some("claude")).await;
+    assert!(report(&chat, "one", 1, events(record!("text"))).await);
+    assert_eq!(face(&chat), Some(TerminalFace::Chat));
+
+    chat.opens_in(Some("codex")).await;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        chat.linked().wait_for(|agent| {
+            agent
+                .as_ref()
+                .is_some_and(|agent| agent.face == TerminalFace::Terminal)
+        }),
+    )
+    .await
+    .expect("another agent's start leaves Claude Code in its terminal")
+    .expect("the chat is there");
+
+    let chat = ChatHandle::spawn(String::new(), None, None);
+    assert!(report(&chat, "one", 1, events(record!("text"))).await);
+    assert_eq!(face(&chat), Some(TerminalFace::Terminal));
+}
+
+#[tokio::test]
 async fn the_chat_tells_the_session_how_many_helpers_work() {
     let chat = ChatHandle::spawn(String::new(), None, None);
     let record = record!("helper");
@@ -900,7 +928,7 @@ async fn the_chat_tells_the_session_how_many_helpers_work() {
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     assert!(report(&chat, "one", 2, events(first)).await);
     assert_eq!(
-        chat.linked().borrow().map(|agent| agent.helpers),
+        chat.linked().borrow().as_ref().map(|agent| agent.helpers),
         Some(1),
         "the helper works on after the turn that started it"
     );
@@ -935,6 +963,75 @@ async fn only_the_session_s_own_program_names_the_conversation_that_its_app_show
         chat.conversation().await,
         None,
         "another agent's restore never takes the app's conversation"
+    );
+}
+
+#[tokio::test]
+async fn the_chat_tells_the_session_the_model_and_the_window_that_its_agent_runs() {
+    use crate::{
+        agents::{Agent, AgentSettings},
+        terminal::AgentRuns,
+    };
+
+    let runs = |chat: &ChatHandle| {
+        chat.linked()
+            .borrow()
+            .as_ref()
+            .and_then(|agent| agent.runs.clone())
+    };
+    let running = |agent, model: &str, context: Option<&str>| {
+        Some(AgentRuns {
+            agent,
+            settings: AgentSettings {
+                model: Some(model.to_owned()),
+                context: context.map(str::to_owned),
+                ..AgentSettings::default()
+            },
+        })
+    };
+    let claude = ChatHandle::spawn(String::new(), None, None);
+    let hello =
+        json!({"k": "hello", "agent": "claude", "session": "s", "model": "claude-opus-5-5"});
+    assert!(report(&claude, "one", 1, vec![hello]).await);
+    assert_eq!(runs(&claude), running(Agent::Claude, "opus", None));
+    let step = json!({"k": "step", "model": "claude-sonnet-5-5", "effort": "high"});
+    assert!(report(&claude, "one", 2, vec![step]).await);
+    assert_eq!(
+        runs(&claude),
+        running(Agent::Claude, "opus", None),
+        "one request on another model does not switch the agent"
+    );
+    let switched = vec![json!({"k": "model", "model": "claude-sonnet-5-5"})];
+    assert!(report(&claude, "one", 3, switched).await);
+    assert_eq!(runs(&claude), running(Agent::Claude, "sonnet", None));
+
+    let copilot = ChatHandle::spawn(String::new(), None, None);
+    let hello = json!({"k": "hello", "agent": "copilot", "model": "gpt-6-sol", "contextTier": "long_context"});
+    assert!(report(&copilot, "one", 1, vec![hello]).await);
+    assert_eq!(
+        runs(&copilot),
+        running(Agent::Copilot, "gpt-6-sol", Some("long_context"))
+    );
+    let changed =
+        |data: Value| vec![json!({"k": "event", "type": "session.model_change", "data": data})];
+    let effort = changed(json!({"newModel": "gpt-6-sol", "reasoningEffort": "high"}));
+    assert!(report(&copilot, "one", 2, effort).await);
+    assert_eq!(
+        runs(&copilot),
+        running(Agent::Copilot, "gpt-6-sol", Some("long_context")),
+        "a new effort keeps the window"
+    );
+    let cleared = changed(json!({"newModel": "gpt-6-sol", "contextTier": null}));
+    assert!(report(&copilot, "one", 3, cleared).await);
+    assert_eq!(runs(&copilot), running(Agent::Copilot, "gpt-6-sol", None));
+    let windowed = changed(json!({"newModel": "gpt-6-sol", "contextTier": "long_context"}));
+    assert!(report(&copilot, "one", 4, windowed).await);
+    let other = changed(json!({"newModel": "claude-sonnet-5.5"}));
+    assert!(report(&copilot, "one", 5, other).await);
+    assert_eq!(
+        runs(&copilot),
+        running(Agent::Copilot, "claude-sonnet-5.5", None),
+        "another model runs its own window"
     );
 }
 
@@ -1437,6 +1534,72 @@ fn copilot_shows_its_effort_mode_context_and_plan_from_its_link_and_follows_thei
             Some(ChatMode::Ask)
         ],
         "plan mode shows over the permission mode, which shows again after it"
+    );
+}
+
+#[test]
+fn copilot_s_link_changes_its_effort_window_and_name_and_shows_its_ai_credits() {
+    use crate::agents::UsageLevel;
+
+    let mut play = Play::new(Box::new(Copilot::default()));
+    assert_eq!(
+        play.agent.change("/model gpt-6 --effort=high"),
+        None,
+        "a Copilot without its link takes no change from the chat"
+    );
+    play.take(&json!({"k": "hello", "agent": "copilot", "version": "1.0.118"}));
+    for typed in ["/model gpt-6", "/permissions allow-all"] {
+        assert_eq!(
+            play.agent.change(typed),
+            None,
+            "a command of Copilot's terminal stays one, with its own questions there"
+        );
+    }
+    let window = play.agent.change("/model --context=long_context").unwrap();
+    assert_eq!(
+        (&window["do"], &window["text"]),
+        (&json!("change"), &json!("/model --context=long_context"))
+    );
+    assert!(play.agent.change("/rename Login fix").is_some());
+    play.take(
+        &json!({"k": "did", "n": window["n"], "error": "The model needs a compaction first."}),
+    );
+    assert!(
+        matches!(
+            play.view.items.last().map(|item| &item.body),
+            Some(ChatBody::Note { note: ChatNote::Failed { error, .. } })
+                if error == "The model needs a compaction first."
+        ),
+        "the chat tells why Copilot did not change"
+    );
+
+    let mut credits = |used: f64, limit: f64| {
+        play.take(&json!({"k": "credits", "used": used, "limit": limit}));
+        play.view
+            .facts
+            .credits
+            .map(|credits| (credits.share, credits.level))
+    };
+    assert_eq!(credits(12.5, 50.0), Some((Some(25), UsageLevel::Normal)));
+    assert_eq!(credits(35.0, 50.0), Some((Some(70), UsageLevel::Near)));
+    assert_eq!(
+        credits(62.5, 50.0),
+        Some((Some(100), UsageLevel::Reached)),
+        "one call of the model can pass the person's limit"
+    );
+    play.take(&json!({"k": "credits", "used": 12.5}));
+    assert_eq!(
+        play.view
+            .facts
+            .credits
+            .map(|credits| (credits.share, credits.level)),
+        Some((None, UsageLevel::Normal)),
+        "AI credits without a limit near no end"
+    );
+    play.take(&json!({"k": "credits"}));
+    assert_eq!(
+        play.view.facts.credits, None,
+        "a provider that counts no AI credits shows none"
     );
 }
 

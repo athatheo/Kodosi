@@ -183,7 +183,7 @@ struct AddFriendSheet: View {
         Task {
             defer { adding = false }
             do {
-                try await model.people.add(invite)
+                try await model.people.befriend(invite)
                 dismiss()
             } catch RuntimeError.refused {
             } catch {

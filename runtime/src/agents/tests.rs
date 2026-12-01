@@ -34,6 +34,100 @@ async fn a_program_that_prints_without_end_lists_no_models() {
 }
 
 #[cfg(unix)]
+#[tokio::test]
+async fn copilot_s_server_lists_its_models_with_their_efforts_and_context_windows() {
+    let folder = tempfile::tempdir().unwrap();
+    let models = serde_json::json!({"models": [
+        {"id": "auto", "name": "Auto", "capabilities": {}, "billing": {}},
+        {"id": "claude-opus-5.5", "name": "Claude Opus 5.5",
+            "supportedReasoningEfforts": ["low", "medium", "high", "xhigh", "max"],
+            "billing": {"tokenPrices": {"inputPrice": 400, "outputPrice": 2000, "maxPromptTokens": 200_000,
+                "longContext": {"inputPrice": 400, "outputPrice": 2000, "maxPromptTokens": 1_000_000}}}},
+        {"id": "gpt-6-sol", "name": "GPT-6 Sol",
+            "supportedReasoningEfforts": ["none", "low", "medium", "high", "xhigh", "max"],
+            "billing": {"tokenPrices": {"inputPrice": 200, "outputPrice": 1000, "maxPromptTokens": 272_000,
+                "longContext": {"inputPrice": 400, "outputPrice": 1500, "maxPromptTokens": 1_050_000}}}},
+        {"id": "claude-haiku-4.5", "name": "Claude Haiku 4.5",
+            "billing": {"tokenPrices": {"inputPrice": 100, "maxPromptTokens": 200_000}}}
+    ]});
+    let frame = |message: serde_json::Value| {
+        let body = message.to_string();
+        format!("Content-Length: {}\r\n\r\n{body}", body.len()).replace('\'', r"'\''")
+    };
+    kodosi_os::process::write_program(
+        &folder.path().join("copilot"),
+        &format!(
+            "#!/bin/sh\n[ \"$*\" = '--server --stdio --no-auto-update' ] || exit 1\nprintf '%s' '{}{}'\n/bin/cat > /dev/null\n",
+            frame(serde_json::json!({"jsonrpc": "2.0", "method": "session.lifecycle", "params": {}})),
+            frame(serde_json::json!({"jsonrpc": "2.0", "id": 1, "result": models})),
+        ),
+    )
+    .unwrap();
+    let facts = Facts {
+        path: Some(folder.path().as_os_str().to_owned()),
+        variables: Vec::new(),
+        definitions: Vec::new(),
+    };
+    let AgentModels { models, efforts } =
+        models::models(&facts, folder.path(), Agent::Copilot).await;
+    assert_eq!(
+        models
+            .iter()
+            .map(|model| (model.id.as_str(), model.label.as_str(), model.efforts.len()))
+            .collect::<Vec<_>>(),
+        [
+            ("auto", "Auto", 0),
+            ("claude-opus-5.5", "Claude Opus 5.5", 5),
+            ("gpt-6-sol", "GPT-6 Sol", 6),
+            ("claude-haiku-4.5", "Claude Haiku 4.5", 0)
+        ]
+    );
+    assert_eq!(
+        efforts
+            .iter()
+            .map(|effort| effort.argument.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "--reasoning-effort none",
+            "--reasoning-effort low",
+            "--reasoning-effort medium",
+            "--reasoning-effort high",
+            "--reasoning-effort xhigh",
+            "--reasoning-effort max"
+        ]
+    );
+    let windows = |model: &AgentModel| {
+        model
+            .contexts
+            .iter()
+            .map(|context| {
+                (
+                    context.id.clone(),
+                    context.label.clone(),
+                    context.costs_more,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let window = |id: &str, label: &str, costs_more| (id.to_owned(), label.to_owned(), costs_more);
+    assert_eq!(
+        windows(&models[1]),
+        [
+            window("default", "200K", false),
+            window("long_context", "1M", false)
+        ]
+    );
+    assert_eq!(
+        windows(&models[2]),
+        [
+            window("default", "272K", false),
+            window("long_context", "1.05M", true)
+        ]
+    );
+    assert_eq!(windows(&models[3]), []);
+}
+
+#[cfg(unix)]
 fn run_script(shell: &str, arguments: &[&str], prelude: &str, family_script: &str) -> Facts {
     let output = std::process::Command::new(shell)
         .args(arguments)
@@ -759,6 +853,7 @@ fn a_running_agent_keeps_the_model_and_effort_of_its_arguments() {
                 "claude-opus-5.5",
                 "--reasoning-effort",
                 "max",
+                "--context=long_context",
                 "-i",
                 "--model x"
             ]
@@ -766,6 +861,7 @@ fn a_running_agent_keeps_the_model_and_effort_of_its_arguments() {
         [
             "--model claude-opus-5.5",
             "--reasoning-effort max",
+            "--context long_context",
             "--yolo"
         ]
     );
@@ -862,7 +958,11 @@ fn a_running_agent_changes_with_its_own_commands() {
             settings(Some("gpt-6"), Some("high"), Some(Permissions::Auto))
         )
         .unwrap(),
-        ["/model gpt-6 --reasoning=high", "/permissions :workspace"]
+        [
+            "/model gpt-6 --reasoning=high",
+            "/permissions :workspace --approval-policy=on-request --reviewer=auto_review"
+        ],
+        "Codex's Auto is its own reviewer of what it asks for"
     );
     assert_eq!(
         lines(
@@ -870,7 +970,10 @@ fn a_running_agent_changes_with_its_own_commands() {
             settings(None, Some("low"), Some(Permissions::Ask))
         )
         .unwrap(),
-        ["/model --reasoning=low", "/permissions :read-only"]
+        [
+            "/model --reasoning=low",
+            "/permissions :read-only --approval-policy=on-request --reviewer=user"
+        ]
     );
     assert_eq!(
         lines(
@@ -903,7 +1006,6 @@ fn a_running_agent_changes_with_its_own_commands() {
             settings(None, None, Some(Permissions::Unrestricted)),
             "permissions",
         ),
-        (Agent::Copilot, settings(None, Some("high"), None), "effort"),
         (Agent::Opencode, settings(Some("big"), None, None), "model"),
         (
             Agent::Antigravity,
@@ -958,6 +1060,46 @@ fn a_running_agent_changes_with_its_own_commands() {
 }
 
 #[test]
+fn copilot_changes_its_effort_and_context_window_only_through_its_chat() {
+    let linked = Some(crate::terminal::TerminalFace::Terminal);
+    let change = |model: Option<&str>, effort: Option<&str>, context: Option<&str>| AgentSettings {
+        model: model.map(str::to_owned),
+        effort: effort.map(str::to_owned),
+        context: context.map(str::to_owned),
+        ..AgentSettings::default()
+    };
+    assert_eq!(
+        Agent::Claude
+            .live_lines(&change(None, None, Some("default")), linked, None)
+            .unwrap_err(),
+        "Claude Code has no context window to choose.",
+        "Claude Code's models run with their own window"
+    );
+    let wanted = change(Some("gpt-6"), Some("high"), Some("long_context"));
+    assert_eq!(
+        Agent::Copilot.live_lines(&wanted, None, None).unwrap_err(),
+        "Copilot CLI changes its effort only through its chat, which isn't connected now."
+    );
+    let copilot = Agent::Copilot.live_lines(&wanted, linked, None).unwrap();
+    assert_eq!(
+        copilot,
+        [(
+            "/model gpt-6 --effort=high --context=long_context".to_owned(),
+            wanted
+        )]
+    );
+    assert!(
+        !Agent::Copilot.types(&copilot[0].1),
+        "Copilot CLI's terminal has no command for an effort or a context window"
+    );
+    let model = Agent::Copilot
+        .live_lines(&change(Some("gpt-6"), None, None), None, None)
+        .unwrap();
+    assert_eq!(model[0].0, "/model gpt-6");
+    assert!(Agent::Copilot.types(&model[0].1));
+}
+
+#[test]
 fn a_restart_keeps_what_kodosi_changed_while_the_agent_ran() {
     let arguments = [
         "claude",
@@ -995,5 +1137,264 @@ fn a_restart_keeps_what_kodosi_changed_while_the_agent_ran() {
             .chosen(&arguments, &AgentSettings::default(), true)
             .join(" "),
         r#"--model opus --effort high --permission-mode manual --settings '{"viewMode":"verbose"}'"#
+    );
+    let copilot = [
+        "copilot",
+        "--model",
+        "gpt-6-sol",
+        "--context",
+        "long_context",
+    ]
+    .map(str::to_owned);
+    let model = AgentSettings {
+        model: Some("claude-haiku-4.5".to_owned()),
+        ..AgentSettings::default()
+    };
+    assert_eq!(
+        Agent::Copilot.chosen(&copilot, &model, true).join(" "),
+        "--model claude-haiku-4.5",
+        "a new model starts with its own context window"
+    );
+}
+
+#[test]
+fn codex_auto_lets_codex_review_what_it_asks_for() {
+    let auto = ["codex", "--approve-for-me", "-m", "gpt-6"].map(str::to_owned);
+    assert_eq!(
+        Agent::Codex.started_with(&auto).permissions,
+        Some(Permissions::Auto)
+    );
+    assert_eq!(
+        Agent::Codex
+            .started_with(&["codex", "-s", "workspace-write"].map(str::to_owned))
+            .permissions,
+        None,
+        "Codex's workspace mode asks the person beyond its folder, which is neither Ask nor Auto"
+    );
+    assert_eq!(
+        Agent::Codex
+            .chosen(&auto, &AgentSettings::default(), true)
+            .join(" "),
+        "-m gpt-6 --approve-for-me"
+    );
+    let ask = AgentSettings {
+        permissions: Some(Permissions::Ask),
+        ..AgentSettings::default()
+    };
+    assert_eq!(
+        Agent::Codex.chosen(&auto, &ask, true).join(" "),
+        "-m gpt-6 -a on-request -s read-only"
+    );
+}
+
+#[test]
+fn copilot_starts_with_the_context_window_of_its_model() {
+    let info = AgentInfo {
+        agent: Agent::Copilot,
+        program: "copilot".to_owned(),
+        installed: true,
+        accounts: vec![AgentAccount {
+            name: "copilot".to_owned(),
+            command: "copilot".to_owned(),
+            identity: None,
+            folder: None,
+        }],
+        install: String::new(),
+        adds_accounts: false,
+        reports_usage: false,
+        permissions: Agent::Copilot.permissions(),
+        outputs: Agent::Copilot.outputs(),
+        default_permissions: Permissions::Ask,
+        default_output: Output::Standard,
+        fast: false,
+        chat: true,
+        own_chat: false,
+        dosi: false,
+    };
+    let window = |id: &str, label: &str| ModelContext {
+        id: id.to_owned(),
+        label: label.to_owned(),
+        costs_more: false,
+    };
+    let model = |id: &str, contexts| AgentModel {
+        id: id.to_owned(),
+        label: id.to_owned(),
+        argument: format!("--model {id}"),
+        efforts: Vec::new(),
+        contexts,
+    };
+    let models = AgentModels {
+        models: vec![
+            model(
+                "gpt-6-sol",
+                vec![window("default", "272K"), window("long_context", "1.05M")],
+            ),
+            model("claude-haiku-4.5", Vec::new()),
+        ],
+        efforts: Vec::new(),
+    };
+    let saved = AgentPick {
+        agent: Agent::Copilot,
+        account: None,
+        model: Some("gpt-6-sol".to_owned()),
+        effort: None,
+        context: Some("long_context".to_owned()),
+        permissions: Some(Permissions::Ask),
+        output: None,
+        fast: false,
+        chat: false,
+    };
+    let start = |model: Option<&str>, context: Option<&str>, chat| AgentStart {
+        agent: Agent::Copilot,
+        account: None,
+        model: model.map(str::to_owned),
+        effort: None,
+        context: context.map(str::to_owned),
+        permissions: None,
+        output: None,
+        fast: None,
+        chat,
+    };
+    let plan = |start: &AgentStart, name| {
+        launch::plan(
+            &info,
+            Some(&models),
+            &saved,
+            start,
+            name,
+            Path::new("/bin/sh"),
+        )
+    };
+    let (line, pick) = plan(&start(None, None, Some(true)), "").unwrap();
+    assert_eq!(line, "copilot --model gpt-6-sol --context long_context");
+    assert_eq!(pick.context.as_deref(), Some("long_context"));
+    assert!(
+        !pick.chat,
+        "a session that opens in the chat leaves the view that the person chose"
+    );
+    let (line, pick) = plan(&start(Some("claude-haiku-4.5"), None, None), "Login fix").unwrap();
+    assert_eq!(line, "copilot --model claude-haiku-4.5 --name 'Login fix'");
+    assert_eq!(pick.context, None);
+    assert!(
+        !plan(&start(None, None, None), "Fix \"login\"")
+            .unwrap()
+            .0
+            .contains("--name"),
+        "Copilot CLI refuses a name with a double quote"
+    );
+    assert_eq!(
+        plan(&start(None, Some("huge"), None), "").unwrap_err(),
+        "Copilot CLI has no context window huge here. Context windows: default, long_context."
+    );
+}
+
+#[test]
+fn claude_starts_with_the_name_that_a_person_chose() {
+    let info = AgentInfo {
+        agent: Agent::Claude,
+        program: "claude".to_owned(),
+        installed: true,
+        accounts: vec![AgentAccount {
+            name: "claude".to_owned(),
+            command: "claude".to_owned(),
+            identity: None,
+            folder: None,
+        }],
+        install: String::new(),
+        adds_accounts: false,
+        reports_usage: false,
+        permissions: Agent::Claude.permissions(),
+        outputs: Agent::Claude.outputs(),
+        default_permissions: Permissions::Ask,
+        default_output: Output::Standard,
+        fast: true,
+        chat: true,
+        own_chat: false,
+        dosi: false,
+    };
+    let models = AgentModels {
+        models: vec![AgentModel {
+            id: "opus".to_owned(),
+            label: "Opus".to_owned(),
+            argument: "--model opus".to_owned(),
+            efforts: Vec::new(),
+            contexts: Vec::new(),
+        }],
+        efforts: Vec::new(),
+    };
+    let saved = AgentPick {
+        agent: Agent::Claude,
+        account: None,
+        model: None,
+        effort: None,
+        context: None,
+        permissions: Some(Permissions::Ask),
+        output: Some(Output::Standard),
+        fast: false,
+        chat: false,
+    };
+    let start = AgentStart {
+        agent: Agent::Claude,
+        account: None,
+        model: Some("opus".to_owned()),
+        effort: None,
+        context: None,
+        permissions: None,
+        output: None,
+        fast: None,
+        chat: None,
+    };
+    let plan = |name| {
+        launch::plan(
+            &info,
+            Some(&models),
+            &saved,
+            &start,
+            name,
+            Path::new("/bin/sh"),
+        )
+    };
+    assert_eq!(
+        plan("Login fix").unwrap().0,
+        "claude --model opus --name 'Login fix' --permission-mode manual --fast-mode off"
+    );
+    for made_up in ["Amber Otter", "Amber Otter 2", "amber-otter"] {
+        assert_eq!(
+            plan(made_up).unwrap().0,
+            "claude --model opus --permission-mode manual --fast-mode off",
+            "a name that Kodosi made up does not name the conversation"
+        );
+    }
+    assert!(
+        !plan(&"Long ".repeat(21)).unwrap().0.contains("--name"),
+        "a name longer than Copilot CLI takes stays the session's"
+    );
+}
+
+#[test]
+fn one_choice_of_the_view_opens_every_agent_with_a_chat_there() {
+    let mut choice = AgentChoice::default();
+    let mut pick = choice.pick(Agent::Claude);
+    pick.model = Some("opus".to_owned());
+    choice.apply(&AgentChoiceChange::Pick(pick));
+    assert!(
+        !choice.view_chosen,
+        "a pick that keeps the view does not choose it"
+    );
+    choice.apply(&AgentChoiceChange::View { chat: true });
+    assert!(choice.view_chosen);
+    for agent in [Agent::Claude, Agent::Codex, Agent::Copilot] {
+        assert!(choice.pick(agent).chat);
+    }
+    assert!(!choice.pick(Agent::Cursor).chat);
+    assert_eq!(choice.pick(Agent::Claude).model.as_deref(), Some("opus"));
+
+    let mut choice = AgentChoice::default();
+    let mut pick = choice.pick(Agent::Codex);
+    pick.chat = true;
+    choice.apply(&AgentChoiceChange::Pick(pick));
+    assert!(
+        choice.view_chosen,
+        "a view chosen in the launcher or in Settings is chosen"
     );
 }

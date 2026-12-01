@@ -13,6 +13,7 @@
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QMimeData>
 #include <QRandomGenerator>
 #include <QTemporaryDir>
@@ -459,6 +460,29 @@ private slots:
         QVERIFY(!open.chat->pastePictures());
         QCOMPARE(open.chat->preparing(), 0);
         QCOMPARE(open.chat->pictures().size(), 1);
+    }
+
+    void theChatShowsTheAiCreditsOfItsConversationAgainstThePersonsLimit()
+    {
+        OpenChat open;
+        open.frame({ { QStringLiteral("snapshot"), QJsonObject { { QStringLiteral("revision"), 1 }, { QStringLiteral("state"), QStringLiteral("idle") },
+                                                       { QStringLiteral("facts"), QJsonObject {} }, { QStringLiteral("items"), QJsonArray {} } } } });
+        QVERIFY(!open.chat->facts().contains(QStringLiteral("credits")));
+        int revision = 1;
+        const auto credits = [&](const QJsonObject& reported) {
+            const QJsonObject change { { QStringLiteral("change"), QStringLiteral("facts") },
+                { QStringLiteral("facts"), QJsonObject { { QStringLiteral("credits"), reported } } } };
+            open.frame({ { QStringLiteral("update"),
+                QJsonObject { { QStringLiteral("revision"), ++revision }, { QStringLiteral("changes"), QJsonArray { change } } } } });
+            return open.chat->facts().value(QStringLiteral("credits")).toMap();
+        };
+        const QLocale locale;
+        QCOMPARE(credits({ { QStringLiteral("used"), 12.3456 }, { QStringLiteral("limit"), 50 }, { QStringLiteral("share"), 25 },
+                     { QStringLiteral("level"), QStringLiteral("normal") } }),
+            (QVariantMap { { QStringLiteral("spent"), locale.toString(12.35) }, { QStringLiteral("limit"), locale.toString(50) },
+                { QStringLiteral("used"), 25 }, { QStringLiteral("level"), QStringLiteral("normal") } }));
+        QCOMPARE(credits({ { QStringLiteral("used"), 0.5 }, { QStringLiteral("level"), QStringLiteral("normal") } }),
+            (QVariantMap { { QStringLiteral("spent"), locale.toString(0.5) } }));
     }
 };
 

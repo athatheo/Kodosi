@@ -59,6 +59,9 @@ pub(super) struct Saved {
     pub screen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet_settings: Option<PathBuf>,
+    /// The agent whose chat the session showed first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<Agent>,
     /// The agent worked or waited for an answer when the host saved the terminal.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub busy: bool,
