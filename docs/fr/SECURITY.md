@@ -159,7 +159,11 @@ réveillent : leurs adresses réseau et leurs réglages de réveil ne circulent 
 appareils, chiffrés de bout en bout.
 
 Vos notes sont stockées comme le contenu des projets : vos appareils les chiffrent et les signent,
-et le backend ne conserve que le texte chiffré. La suppression de votre compte les supprime aussi.
+et le backend ne conserve que le texte chiffré. Il peut toutefois savoir quelles semaines ont des
+notes, combien contient chaque semaine ou page et quand cela change, mais pas ce qu'elles disent. La
+suppression de votre compte les supprime aussi. Si vous créez une nouvelle identité, le backend les
+supprime également, et chaque appareil que vous approuvez à nouveau rapporte les notes qu'il a
+gardées.
 
 Les notifications push mobiles transitent par APNs d'Apple ou FCM de Google. Ces fournisseurs
 voient les identifiants des sessions en attente, terminées ou en échec, ainsi que leur type d'agent
