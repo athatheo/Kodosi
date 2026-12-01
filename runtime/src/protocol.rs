@@ -3581,8 +3581,21 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
         "auth.deleteAccount" => crate::network::DELETION_LIFE + std::time::Duration::from_mins(1),
         "project.act" => std::time::Duration::from_mins(1),
         "canvas.browser" | "canvas.document" => std::time::Duration::from_mins(3),
+        // More than the base64 of the most pictures of a message.
+        "chat.send" => {
+            message_wait(2 * crate::terminal::MOST_MESSAGE_PICTURE_BYTES)
+                + std::time::Duration::from_mins(1)
+        }
         _ => std::time::Duration::from_secs(30),
     }
+}
+
+/// How long a message of `bytes` waits for its chat to say whether it took the message: as long as
+/// its pictures take to reach another computer from a phone with a weak signal, and a little more.
+pub fn message_wait(bytes: usize) -> std::time::Duration {
+    const SLOWEST_UPLOAD: u64 = 64 * 1024;
+    std::time::Duration::from_secs(20)
+        + std::time::Duration::from_millis(bytes as u64 * 1000 / SLOWEST_UPLOAD)
 }
 
 /// The frames of a document get no answer: its pipe closes when it fails. The notebook replies to

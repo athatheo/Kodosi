@@ -1,4 +1,8 @@
-use std::{collections::HashMap, path::PathBuf, time::Duration};
+use std::{
+    collections::{HashMap, VecDeque},
+    path::PathBuf,
+    time::Duration,
+};
 
 use base64::Engine as _;
 use bytes::Bytes;
@@ -27,6 +31,8 @@ const SILENCE: Duration = Duration::from_secs(45);
 /// Grace period for a link to reconnect after its active long-poll connection drops.
 const GRACE: Duration = Duration::from_secs(3);
 const MOST_DECISIONS: usize = 32;
+/// The messages whose ids the chat keeps once it took them, more than it queues.
+const MOST_TAKEN: usize = 64;
 
 pub(super) enum Job {
     Attach {
@@ -125,6 +131,7 @@ impl ChatHandle {
             decisions: HashMap::new(),
             viewers: HashMap::new(),
             made: 0,
+            taken: VecDeque::new(),
         };
         room.know_peers();
         tokio::spawn(room.run());
@@ -210,6 +217,8 @@ struct Room {
     decisions: HashMap<String, Value>,
     viewers: HashMap<u64, Viewer>,
     made: u64,
+    /// The ids of the messages that the chat took lately, so that one sent again is taken once.
+    taken: VecDeque<String>,
 }
 
 impl Room {
@@ -434,9 +443,16 @@ impl Room {
     ) {
         if let ChatRequest::Send { id, text, .. } = request {
             let taken = match pictures {
+                _ if self.taken.contains(&id) => Ok(()),
                 Ok(pictures) => self.message(viewer, &text, pictures).await,
                 Err(refusal) => Err(refusal),
             };
+            if taken.is_ok() && !self.taken.contains(&id) {
+                if self.taken.len() == MOST_TAKEN {
+                    self.taken.pop_front();
+                }
+                self.taken.push_back(id.clone());
+            }
             self.reply(
                 viewer,
                 &ChatFrame::Sent {

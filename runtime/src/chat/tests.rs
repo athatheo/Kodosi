@@ -1899,6 +1899,49 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
 }
 
 #[tokio::test]
+async fn a_message_sent_again_reaches_the_agent_once() {
+    let chat = ChatHandle::spawn("a".to_owned(), None, None);
+    assert!(report(&chat, "one", 1, events(record!("text"))).await);
+    let mut viewer = chat
+        .attach("sam".to_owned(), "Sam".to_owned())
+        .await
+        .expect("the chat opens");
+    frame(&mut viewer).await;
+    let message = |id: &str, text: &str| ChatRequest::Send {
+        id: id.to_owned(),
+        text: text.to_owned(),
+        pictures: Vec::new(),
+    };
+    send(&viewer, &message("m", "Fix the login test")).await;
+    send(&viewer, &message("m", "Fix the login test")).await;
+    send(&viewer, &message("n", "Then run it")).await;
+
+    let (mut answers, mut queued) = (Vec::new(), Vec::new());
+    while answers.len() < 3 || queued.len() < 2 {
+        match frame(&mut viewer).await {
+            ChatFrame::Sent { id, refusal } => answers.push((id, refusal)),
+            ChatFrame::Update(update) => {
+                for change in update.changes {
+                    if let ChatChange::Queued { queued: now } = change {
+                        queued = now;
+                    }
+                }
+            }
+            ChatFrame::Snapshot(_) => {}
+        }
+    }
+    let ids = |id: &str| (id.to_owned(), None);
+    assert_eq!(answers, [ids("m"), ids("m"), ids("n")]);
+    assert_eq!(
+        queued
+            .iter()
+            .map(|queued| queued.text.as_str())
+            .collect::<Vec<_>>(),
+        ["Fix the login test", "Then run it"]
+    );
+}
+
+#[tokio::test]
 async fn a_hand_off_gives_the_agent_the_work_of_another_and_the_chat_shows_whose() {
     let (chat, _peers, mut viewer) = chat_that_reaches_timber_elk().await;
     send(

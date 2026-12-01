@@ -26,9 +26,6 @@ const MOST_WAITING_ACKS: usize = 64;
 /// Grace period before reporting a disconnected pipe to the client.
 const PATIENCE: Duration = Duration::from_millis(1500);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
-/// How long a message waits for the chat of its pipe to say whether it took the message, within
-/// the time that an app waits for an answer.
-const MESSAGE_WAIT: Duration = Duration::from_secs(20);
 
 /// A message on its way through a chat's pipe, which waits for the chat to say whether it took it.
 pub(super) struct Unanswered {
@@ -36,6 +33,16 @@ pub(super) struct Unanswered {
     pipe: Uuid,
     attempt: Uuid,
     until: Instant,
+    message: Untaken,
+}
+
+/// A message that its chat did not take, or that may not have arrived. Sent again as it is, it keeps
+/// its id, so that a chat that took it already does not take it twice.
+#[derive(Clone)]
+pub(super) struct Untaken {
+    id: String,
+    text: String,
+    pictures: Vec<[u8; 32]>,
 }
 
 /// Client-owned document or browser pipe managed by the runtime. Reopens immediately when its
@@ -52,6 +59,8 @@ pub(super) struct Kept {
     within_frame: bool,
     opened: bool,
     told: Told,
+    /// The last message of a chat's pipe that its chat did not take.
+    untaken: Option<Untaken>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -225,6 +234,7 @@ impl Runtime {
                 within_frame: false,
                 opened: false,
                 told: Told::Nothing,
+                untaken: None,
             },
         );
         self.result(command);
@@ -293,20 +303,35 @@ impl Runtime {
             return Err(Error::Invalid("expected a chat message".to_owned()));
         };
         let pipe = parse_id(pipe)?;
-        if self
+        let Some(kept) = self
             .pipes
             .get(&pipe)
-            .is_none_or(|kept| kept.key != crate::chat::CHAT_PIPE)
-        {
+            .filter(|kept| kept.key == crate::chat::CHAT_PIPE)
+        else {
             return Err(Error::NotFound);
-        }
+        };
+        let untaken = kept.untaken.clone();
         self.job_capacity()?;
         let (text, files, command) = (text.clone(), pictures.clone(), command.clone());
-        let id = command.request_id().to_owned();
+        let request = command.request_id().to_owned();
         self.spawn(async move {
-            let frame = tokio::task::spawn_blocking(move || {
-                crate::terminal::read_message_pictures(&files)
-                    .map(|pictures| crate::chat::ChatRequest::message_frame(id, text, &pictures))
+            let message = tokio::task::spawn_blocking(move || {
+                let pictures = crate::terminal::read_message_pictures(&files)?;
+                let digests = pictures.iter().map(|picture| picture.digest).collect();
+                let message = match untaken {
+                    Some(untaken) if untaken.text == text && untaken.pictures == digests => untaken,
+                    _ => Untaken {
+                        id: request,
+                        text,
+                        pictures: digests,
+                    },
+                };
+                let frame = crate::chat::ChatRequest::message_frame(
+                    message.id.clone(),
+                    message.text.clone(),
+                    &pictures,
+                );
+                Ok((frame, message))
             })
             .await
             .unwrap_or_else(|error| {
@@ -315,15 +340,20 @@ impl Runtime {
             Completion::ChatMessage {
                 command,
                 pipe,
-                frame,
+                message,
             }
         });
         Ok(())
     }
 
-    /// Puts the frame of a message on its way through `pipe`. The chat's answer to the message
+    /// Puts the frame of `message` on its way through `pipe`. The chat's answer to the message
     /// answers `command`.
-    pub(super) fn deliver_message(&mut self, command: Command, pipe: Uuid, frame: Vec<u8>) {
+    pub(super) fn deliver_message(
+        &mut self,
+        command: Command,
+        pipe: Uuid,
+        (frame, message): (Vec<u8>, Untaken),
+    ) {
         let Some(Kept {
             state: State::Open {
                 sender, attempt, ..
@@ -337,18 +367,20 @@ impl Runtime {
             );
             return;
         };
+        let until = Instant::now() + crate::protocol::message_wait(frame.len());
         if sender.try_send(frame).is_err() {
             self.error(&command, &Error::Busy);
             return;
         }
         let attempt = *attempt;
         self.messages.insert(
-            command.request_id().to_owned(),
+            message.id.clone(),
             Unanswered {
                 command,
                 pipe,
                 attempt,
-                until: Instant::now() + MESSAGE_WAIT,
+                until,
+                message,
             },
         );
     }
@@ -362,12 +394,16 @@ impl Runtime {
         {
             return;
         }
-        let Some(message) = self.messages.remove(id) else {
+        let Some(unanswered) = self.messages.remove(id) else {
             return;
         };
+        let taken = refusal.is_none();
+        if let Some(kept) = self.pipes.get_mut(&pipe) {
+            kept.untaken = (!taken).then_some(unanswered.message);
+        }
         match refusal {
-            None => self.result(&message.command),
-            Some(refusal) => self.error(&message.command, &Error::Text(refusal)),
+            None => self.result(&unanswered.command),
+            Some(refusal) => self.error(&unanswered.command, &Error::Text(refusal)),
         }
     }
 
@@ -387,14 +423,18 @@ impl Runtime {
             .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
         for id in lost {
-            if let Some(message) = self.messages.remove(&id) {
-                self.error(
-                    &message.command,
-                    &Error::Text(text!(
-                        "Kodosi does not know whether the message arrived. Look at the chat before you send it again."
-                    )),
-                );
+            let Some(unanswered) = self.messages.remove(&id) else {
+                continue;
+            };
+            if let Some(kept) = self.pipes.get_mut(&unanswered.pipe) {
+                kept.untaken = Some(unanswered.message);
             }
+            self.error(
+                &unanswered.command,
+                &Error::Text(text!(
+                    "Kodosi does not know whether the message arrived. Look at the chat before you send it again."
+                )),
+            );
         }
     }
 

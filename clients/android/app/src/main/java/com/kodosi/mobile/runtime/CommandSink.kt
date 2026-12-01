@@ -73,6 +73,8 @@ class CommandSink(private val words: Words) {
         try {
             val result = send(type, fields + ("requestId" to JsonPrimitive(requestId)))
             if (result != Ffi.OK) throw failure(result)
+            // The runtime answers a chat message itself, as late as the message's pictures take to upload.
+            if (type == "chat.send") return answer.await()
             val limit = if (type in MAY_ASK_OWNER) OWNER_ANSWER_TIME + ANSWER_TIME else ANSWER_TIME
             return withTimeoutOrNull(limit) { answer.await() } ?: throw RuntimeFailure(words.unavailable)
         } finally {

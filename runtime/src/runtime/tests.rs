@@ -1080,98 +1080,191 @@ async fn a_document_opens_again_as_soon_as_its_terminal_runs_again() {
     assert!(back.elapsed() < Duration::from_millis(100));
 }
 
-#[tokio::test]
-async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_what_the_chat_did() {
-    async fn send_message(
-        runtime: &mut Runtime,
-        chat: &OpenDocument,
-        photo: &str,
-        requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>,
-    ) -> String {
-        use base64::Engine as _;
-        let request = Uuid::now_v7().to_string();
-        let send = Command::ChatSend {
-            request_id: request.clone(),
-            pipe: chat.pipe.to_string(),
-            text: "What is on it?".to_owned(),
-            pictures: vec![photo.to_owned()],
-        };
-        runtime.command(
-            &as_client(runtime, send),
-            chat.consumer,
-            chat.lifetime.clone(),
-            Origin::App,
-        );
-        complete_next_job(runtime).await;
-        let Ok(crate::chat::ChatRequest::Send { id, pictures, .. }) =
-            serde_json::from_slice(&pipe_part(requests).await)
-        else {
-            panic!("the message");
-        };
-        assert_eq!(id, request);
-        let photo = base64::engine::general_purpose::STANDARD
-            .decode(&pictures[0])
-            .unwrap();
-        assert!(!photo.windows(6).any(|part| part == b"Exif\0\0"));
-        id
+/// The chat pipe of a terminal on another computer, open, with what the computer hears and the
+/// frames that its chat sends.
+struct RemoteChat {
+    pipe: OpenDocument,
+    requests: mpsc::Receiver<crate::network::TestRemoteRequest>,
+    frames: mpsc::Sender<Vec<u8>>,
+    changes: mpsc::Receiver<SessionChange>,
+    _view: (Subscription, mpsc::Sender<crate::network::RemoteUpdate>),
+}
+
+async fn open_chat(runtime: &mut Runtime) -> RemoteChat {
+    let changes = changes_of(runtime);
+    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let (view, mut requests, updates) = open_view(runtime, &remote).await;
+    let mut pipe = open_pipe(runtime, remote.id, crate::chat::CHAT_PIPE);
+    attempt_finished(runtime).await;
+    let frames = pipe_opened(&mut requests).await;
+    assert_eq!(heard(&mut pipe).await.event.kind(), "document.opened");
+    RemoteChat {
+        pipe,
+        requests,
+        frames,
+        changes,
+        _view: (view, updates),
     }
-    fn sent(id: &str, refusal: Option<crate::text::Text>) -> Vec<u8> {
-        serde_json::to_vec(&crate::chat::ChatFrame::Sent {
-            id: id.to_owned(),
-            refusal,
-        })
-        .unwrap()
-    }
-    async fn answer(events: &mut broadcast::Receiver<Event>, request: &str) -> Value {
-        loop {
-            let event = events.recv().await.unwrap();
-            if event.event.request_id() == Some(request) {
-                let mut event = serde_json::to_value(event).unwrap();
-                crate::text::render(&mut event, crate::text::Language::English);
-                return event;
-            }
+}
+
+/// Sends a message with `picture` through `chat`, and gives its request, the id of the message,
+/// and the bytes of the picture as they go.
+async fn send_message(
+    runtime: &mut Runtime,
+    chat: &OpenDocument,
+    picture: &str,
+    requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>,
+) -> (String, String, Vec<u8>) {
+    use base64::Engine as _;
+    let request = Uuid::now_v7().to_string();
+    let send = Command::ChatSend {
+        request_id: request.clone(),
+        pipe: chat.pipe.to_string(),
+        text: "What is on it?".to_owned(),
+        pictures: vec![picture.to_owned()],
+    };
+    runtime.command(
+        &as_client(runtime, send),
+        chat.consumer,
+        chat.lifetime.clone(),
+        Origin::App,
+    );
+    complete_next_job(runtime).await;
+    let mut frame = Vec::new();
+    loop {
+        frame.extend_from_slice(&pipe_part(requests).await);
+        if let Ok(crate::chat::ChatRequest::Send { id, pictures, .. }) =
+            serde_json::from_slice(&frame)
+        {
+            let picture = base64::engine::general_purpose::STANDARD
+                .decode(&pictures[0])
+                .unwrap();
+            return (request, id, picture);
         }
     }
+}
+
+fn sent(id: &str, refusal: Option<crate::text::Text>) -> Vec<u8> {
+    serde_json::to_vec(&crate::chat::ChatFrame::Sent {
+        id: id.to_owned(),
+        refusal,
+    })
+    .unwrap()
+}
+
+async fn chat_answer(events: &mut broadcast::Receiver<Event>, request: &str) -> Value {
+    loop {
+        let event = events.recv().await.unwrap();
+        if event.event.request_id() == Some(request) {
+            let mut event = serde_json::to_value(event).unwrap();
+            crate::text::render(&mut event, crate::text::Language::English);
+            return event;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_what_the_chat_did() {
     let (mut runtime, root) = registry_fixture();
-    let mut changes = changes_of(&mut runtime);
-    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
-    let (_view, mut requests, _updates) = open_view(&mut runtime, &remote).await;
-    let mut chat = open_pipe(&mut runtime, remote.id, crate::chat::CHAT_PIPE);
-    attempt_finished(&mut runtime).await;
-    let frames = pipe_opened(&mut requests).await;
-    assert_eq!(heard(&mut chat).await.event.kind(), "document.opened");
+    let RemoteChat {
+        pipe: mut chat,
+        mut requests,
+        frames,
+        mut changes,
+        _view,
+    } = open_chat(&mut runtime).await;
     let photo = root.path().join("photo.jpg");
     std::fs::write(&photo, include_bytes!("../terminal/fixtures/photo.jpg")).unwrap();
     let photo = photo.to_string_lossy().into_owned();
     let mut events = runtime.events.subscribe();
 
-    let taken = send_message(&mut runtime, &chat, &photo, &mut requests).await;
+    let (request, taken, sent_photo) =
+        send_message(&mut runtime, &chat, &photo, &mut requests).await;
+    assert_eq!(taken, request);
+    assert!(!sent_photo.windows(6).any(|part| part == b"Exif\0\0"));
     frames.send(sent(&taken, None)).await.unwrap();
     runtime.change(changes.recv().await.unwrap());
-    assert_eq!(answer(&mut events, &taken).await["type"], "chat.result");
+    assert_eq!(
+        chat_answer(&mut events, &request).await["type"],
+        "chat.result"
+    );
 
-    let refused = send_message(&mut runtime, &chat, &photo, &mut requests).await;
-    let full = text!("The agent takes no messages now. Send it again once it is back.");
+    let (request, refused, _) = send_message(&mut runtime, &chat, &photo, &mut requests).await;
+    assert_ne!(
+        refused, taken,
+        "a message that the chat took is new when it is sent again"
+    );
+    let away = text!("The agent takes no messages now. Send it again once it is back.");
     frames
-        .send(sent(&refused, Some(full.clone())))
+        .send(sent(&refused, Some(away.clone())))
         .await
         .unwrap();
     runtime.change(changes.recv().await.unwrap());
-    let refusal = answer(&mut events, &refused).await;
+    let refusal = chat_answer(&mut events, &request).await;
     assert_eq!(refusal["type"], "chat.error");
-    assert_eq!(refusal["message"], full.to_string());
+    assert_eq!(refusal["message"], away.to_string());
     assert!(
         chat.events.try_recv().is_err(),
         "the app hears no frame of the answers"
     );
 
-    let unanswered = send_message(&mut runtime, &chat, &photo, &mut requests).await;
+    let (request, unanswered, _) = send_message(&mut runtime, &chat, &photo, &mut requests).await;
+    assert_eq!(unanswered, refused);
     drop(frames);
     pipe_ended(&mut runtime, &mut changes).await;
     runtime.expire_messages();
     assert_eq!(
-        answer(&mut events, &unanswered).await["message"],
+        chat_answer(&mut events, &request).await["message"],
         "Kodosi does not know whether the message arrived. Look at the chat before you send it again."
+    );
+
+    runtime.keep_pipes();
+    attempt_finished(&mut runtime).await;
+    pipe_opened(&mut requests).await;
+    let (_, again, _) = send_message(&mut runtime, &chat, &photo, &mut requests).await;
+    assert_eq!(
+        again, unanswered,
+        "a message that may have arrived keeps its id, so that its chat takes it once"
+    );
+}
+
+#[tokio::test]
+async fn a_message_waits_for_its_chat_as_long_as_its_pictures_take_to_upload() {
+    let (mut runtime, root) = registry_fixture();
+    let RemoteChat {
+        pipe: chat,
+        mut requests,
+        frames,
+        mut changes,
+        _view,
+    } = open_chat(&mut runtime).await;
+    let mut large =
+        b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x04\0\0\0\x04\0\x08\x06\0\0\0\0\0\0\0".to_vec();
+    large.extend_from_slice(&3_000_000_u32.to_be_bytes());
+    large.extend_from_slice(b"IDAT");
+    large.resize(large.len() + 3_000_000 + 4, 0);
+    large.extend_from_slice(b"\0\0\0\0IEND\xaeB`\x82");
+    let picture = root.path().join("large.png");
+    std::fs::write(&picture, large).unwrap();
+    let mut events = runtime.events.subscribe();
+
+    let (request, id, _) = send_message(
+        &mut runtime,
+        &chat,
+        &picture.to_string_lossy(),
+        &mut requests,
+    )
+    .await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(60)).await;
+    runtime.expire_messages();
+    assert!(events.try_recv().is_err(), "the pictures still upload");
+
+    frames.send(sent(&id, None)).await.unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    assert_eq!(
+        chat_answer(&mut events, &request).await["type"],
+        "chat.result"
     );
 }
 

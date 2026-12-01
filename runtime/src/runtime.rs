@@ -780,7 +780,7 @@ enum Completion {
     ChatMessage {
         command: Command,
         pipe: Uuid,
-        frame: Result<Vec<u8>>,
+        message: Result<(Vec<u8>, pipes::Untaken)>,
     },
     Canvas {
         command: Command,
@@ -1331,7 +1331,7 @@ struct Runtime {
     creating: HashMap<Uuid, Command>,
     listed: HashMap<Uuid, RemoteSession>,
     pipes: HashMap<Uuid, pipes::Kept>,
-    /// The messages on their way to the chats of the pipes, by their requests.
+    /// The messages on their way to the chats of the pipes, by their ids.
     messages: HashMap<String, pipes::Unanswered>,
     direct: HashMap<Uuid, mpsc::Sender<Event>>,
     remotes: HashMap<Uuid, SessionEntry>,
