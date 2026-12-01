@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -527,23 +528,45 @@ private fun Home(model: AppModel) {
     }
     val selection = keys.indexOf(place).takeIf { it >= 0 } ?: keys.lastIndex
     // While a page scrolls down, a narrow bar shrinks to the icon of the place in view. It opens again when the
-    // page scrolls up, at a touch, and with each new page.
+    // page scrolls up, at the end of the page, at a touch, and with each new page.
     var shrunk by remember { mutableStateOf(false) }
-    LaunchedEffect(place, stack.size, compact) { shrunk = false }
+    // At the end of a page the bar opens and stays open until the page scrolls up, so that the page's last row is
+    // never under the round key, and the bar does not shrink and open again while the page stays at its end.
+    var heldAtEnd by remember { mutableStateOf(false) }
+    LaunchedEffect(place, stack.size, compact) {
+        shrunk = false
+        heldAtEnd = false
+    }
     val reach = with(LocalDensity.current) { ShrinkReach.toPx() }
     val shrinking = remember(reach) {
         object : NestedScrollConnection {
             private var run = 0f
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || consumed.y == 0f) return Offset.Zero
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (available.y < 0f) {
+                    run = 0f
+                    heldAtEnd = true
+                    shrunk = false
+                    return Offset.Zero
+                }
+                if (consumed.y == 0f) return Offset.Zero
+                if (consumed.y > 0f) heldAtEnd = false
                 run = if (run * consumed.y < 0) consumed.y else run + consumed.y
-                if (run < -reach) {
+                if (run < -reach && !heldAtEnd) {
                     shrunk = true
                 } else if (run > reach) {
                     shrunk = false
                 }
                 return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (available.y < 0f) {
+                    heldAtEnd = true
+                    shrunk = false
+                }
+                return Velocity.Zero
             }
         }
     }

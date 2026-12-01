@@ -111,8 +111,9 @@ The bar of a phone shows icons without names. **Sessions** always has the first 
 chooses up to three places after it, in your order (My notes, Dosi and Projects at first), and
 whether **More** or **Settings** has the last key. The page of the last key lists the places with no
 key, and Back returns to it from each. While a page scrolls down, the bar shrinks to one round key
-at the left with the icon of the place in view; it opens again when the page scrolls up or at a
-touch. A tablet or another wide window shows each place with its name in its rail and has no More.
+at the left with the icon of the place in view; it opens again when the page scrolls up, at the
+end of the page, or at a touch. A tablet or another wide window shows each place with its name in
+its rail and has no More.
 
 ## My notes
 
