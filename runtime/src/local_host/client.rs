@@ -143,7 +143,7 @@ async fn connect(
         return Err(Error::HostOutdated {
             kind: host.kind,
             pid: host.pid,
-            terminals: welcome.terminals,
+            sessions: welcome.terminals,
         });
     }
     if welcome.version > VERSION {

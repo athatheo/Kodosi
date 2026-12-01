@@ -355,7 +355,7 @@ pub struct TerminalStatus {
     /// Number of the program's helpers that are working now.
     #[serde(default, skip_serializing_if = "crate::terminal::no_helpers")]
     pub helpers: u8,
-    /// True when the terminal's owner has not yet seen this state; relayed only to the owner's
+    /// True when the session's owner has not yet seen this state; relayed only to the owner's
     /// devices.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attention: bool,
@@ -439,7 +439,7 @@ pub enum TerminalControl {
         change: Box<crate::agents::AgentSettings>,
     },
     Seen,
-    /// Shows what the terminal's branch folder changed on its canvas.
+    /// Shows what the session's branch folder changed on its canvas.
     Changes,
 }
 
@@ -687,7 +687,7 @@ impl Drop for RemoteConnection {
 }
 
 pub type PublicationOutput = broadcast::Receiver<PublishedFrame>;
-/// Unseen waiting state of a hosted terminal, published to the owner's devices.
+/// Unseen waiting state of a hosted session, published to the owner's devices.
 pub type PublishedMark = tokio::sync::watch::Receiver<Option<crate::terminal::Waiting>>;
 
 #[cfg(test)]

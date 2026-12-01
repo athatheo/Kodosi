@@ -236,7 +236,7 @@ async fn current_publication(
                 .await?;
             *publication.dto.write().await = dto.clone();
             tracing::info!(
-                "the server no longer had a terminal, so it has it again without its sharing"
+                "the server no longer had a session, so it has it again without its sharing"
             );
             Ok(dto)
         }
@@ -245,7 +245,7 @@ async fn current_publication(
 }
 
 /// The server's list can only take people away. A person also needs the owner's own choice: a
-/// share with them, or the project of the terminal and a friendship that the owner's devices
+/// share with them, or the project of the session and a friendship that the owner's devices
 /// signed, since the server's list of friends counts for nothing here.
 async fn allowed(
     network: &BackendClient,
@@ -286,7 +286,7 @@ async fn review(
     {
         Ok(dto) => *publication.dto.write().await = dto,
         Err(error) if error.unanswered() => {
-            tracing::warn!(%error, "terminal access check got no answer; it will be tried again");
+            tracing::warn!(%error, "session access check got no answer; it will be tried again");
         }
         Err(error) => return Err(error),
     }
@@ -358,7 +358,7 @@ async fn close_when_asked(
             Err(_) => {}
         }
     }
-    tracing::warn!(terminal = %dto.id, "a request to close this terminal did not hold; it was removed");
+    tracing::warn!(session = %dto.id, "a request to close this session did not hold; it was removed");
     network.refuse_close(credentials, &dto).await
 }
 
@@ -422,7 +422,7 @@ async fn viewer(
     if let Err(error) = result
         && !matches!(error, Error::Closed | Error::Stale)
     {
-        tracing::warn!(%error, "a terminal viewer connection ended");
+        tracing::warn!(%error, "a view's connection to the session ended");
     }
 }
 

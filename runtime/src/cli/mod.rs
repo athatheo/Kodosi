@@ -582,9 +582,9 @@ pub async fn run_with(invocation: Vec<OsString>) -> u8 {
             let message = match error {
                 Error::HostOutdated {
                     kind: HostKind::Background,
-                    terminals,
+                    sessions,
                     ..
-                } => match terminals {
+                } => match sessions {
                     0 => format!("{error} Restart Kodosi to use the update."),
                     1 => format!(
                         "{error} Restart Kodosi to use the update, when its session can end."

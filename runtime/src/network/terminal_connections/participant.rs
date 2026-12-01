@@ -274,7 +274,7 @@ async fn open(
                 accept.host_device_id.as_str(),
             ) != (dto.id, dto.incarnation_id, dto.host_device_id.as_str())
             {
-                return Err(untrusted("The host answered for another terminal."));
+                return Err(untrusted("The host answered for another session."));
             }
             Ok((channel, public, paths, id))
         }
@@ -423,7 +423,7 @@ impl<T: Transport> Viewer<T> {
         }
     }
 
-    /// Resolves pending close requests as succeeded when the terminal has ended or the service
+    /// Resolves pending close requests as succeeded when the session has ended or the service
     /// answers 404, since session teardown can race ahead of the close reply.
     fn settle(&mut self, error: &Error) {
         if !self.ended && !matches!(error, Error::Backend { status: 404, .. }) {
