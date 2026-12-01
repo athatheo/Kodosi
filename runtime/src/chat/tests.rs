@@ -1967,10 +1967,51 @@ fn another_agent_reads_the_conversation_as_its_chat_shows_it() {
     play.more(record!("command-allow"), &[ChatAnswer::Allow]);
 
     assert_eq!(
-        transcript(&play.view).as_deref(),
+        transcript(&play.view, None).as_deref(),
         Some(
             "User: Run python3 app.py and tell me the total in one short sentence.\n  ran python3 app.py\n\nClaude Code: The total is 33.83, which is 22.00 with the 1.24 tax applied twice (the correct single-tax total would be 27.28)."
         )
     );
-    assert_eq!(transcript(&ChatSnapshot::default()), None);
+    assert_eq!(transcript(&ChatSnapshot::default(), None), None);
+}
+
+#[test]
+fn another_agent_reads_where_the_pictures_of_a_message_are_on_this_computer() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("picture-0a1b2c3d4e5f6a7b.png");
+    std::fs::write(&file, b"\x89PNG\r\n\x1a\nrest").expect("the picture");
+    let chat = ChatSnapshot {
+        items: vec![ChatItem {
+            id: "a".to_owned(),
+            at: 1,
+            body: ChatBody::Person {
+                text: "What is on it?".to_owned(),
+                by: None,
+                mentions: Vec::new(),
+                handoff: None,
+                pictures: vec![
+                    ChatPicture {
+                        name: "picture-0a1b2c3d4e5f6a7b.png".to_owned(),
+                    },
+                    ChatPicture {
+                        name: String::new(),
+                    },
+                ],
+            },
+        }],
+        ..ChatSnapshot::default()
+    };
+
+    assert_eq!(
+        transcript(&chat, Some(folder.path())),
+        Some(format!(
+            "User: What is on it?\n  (sent a picture: {})\n  (sent a picture)",
+            file.display()
+        ))
+    );
+    assert_eq!(
+        transcript(&chat, None).as_deref(),
+        Some("User: What is on it?\n  (sent a picture)\n  (sent a picture)"),
+        "another computer keeps the files"
+    );
 }

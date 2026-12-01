@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 #[cfg(feature = "host")]
 use std::collections::BTreeSet;
 #[cfg(feature = "host")]
-use std::path::{Path, PathBuf};
-use std::{borrow::Cow, collections::HashSet, time::Duration};
+use std::path::Path;
+use std::{borrow::Cow, collections::HashSet, path::PathBuf, time::Duration};
 #[cfg(feature = "host")]
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
@@ -613,6 +613,12 @@ impl Runtime {
         let target = self.target(id)?;
         let read: std::pin::Pin<Box<dyn Future<Output = Result<String>> + Send>> = if *conversation
         {
+            #[cfg(feature = "host")]
+            let pictures = matches!(target, super::TerminalTarget::Local(_)).then(|| {
+                crate::terminal::pictures_root(&self.config.data_root).join(id.to_string())
+            });
+            #[cfg(not(feature = "host"))]
+            let pictures = None;
             let chat = target.document(
                 Uuid::now_v7(),
                 crate::chat::CHAT_PIPE.to_owned(),
@@ -620,7 +626,7 @@ impl Runtime {
                 self.scope.user.clone(),
                 Uuid::now_v7(),
             );
-            Box::pin(read_conversation(chat))
+            Box::pin(read_conversation(chat, pictures))
         } else {
             target.read(*history)
         };
@@ -2800,19 +2806,26 @@ async fn provider_reply(
 }
 
 /// Reads the conversation of a terminal's chat from the first frame of its pipe, which closes
-/// again: the chat's agent gets nothing.
+/// again: the chat's agent gets nothing. `pictures` is the folder of the terminal's pictures when
+/// it runs on this computer.
 async fn read_conversation(
     chat: impl Future<Output = Result<crate::canvas::PipeEnds>>,
+    pictures: Option<PathBuf>,
 ) -> Result<String> {
     let mut ends = chat.await?;
     let frame = tokio::time::timeout(CONVERSATION_WAIT, ends.receiver.recv())
         .await
         .map_err(|_| Error::Busy)?
         .ok_or(Error::Stopped)?;
-    match serde_json::from_slice(&frame) {
-        Ok(crate::chat::ChatFrame::Snapshot(chat)) => crate::chat::transcript(&chat),
+    tokio::task::spawn_blocking(move || match serde_json::from_slice(&frame) {
+        Ok(crate::chat::ChatFrame::Snapshot(chat)) => {
+            crate::chat::transcript(&chat, pictures.as_deref())
+        }
         _ => None,
-    }
+    })
+    .await
+    .ok()
+    .flatten()
     .ok_or_else(|| {
         Error::Invalid(
             "The agent in this session reports no conversation to Kodosi. Read its screen without --conversation."
