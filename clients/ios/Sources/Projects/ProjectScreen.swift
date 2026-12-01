@@ -33,7 +33,7 @@ struct ProjectScreen: View {
             .toolbarVisibility(wide ? .automatic : .hidden, for: .tabBar)
             .safeAreaBar(edge: .top) {
                 if !wide, kind != .departed {
-                    dock(sections: [.conversation, .tasks, .terminals], selection: screen.section) { screen.section = $0 }
+                    dock(sections: [.conversation, .tasks, .sessions], selection: screen.section) { screen.section = $0 }
                         .background(screen.section == .conversation ? theme.colors.sheet : theme.colors.surface)
                 }
             }
@@ -67,7 +67,7 @@ struct ProjectScreen: View {
         if projects.project(projectId) == nil {
             return projects.detailFailures[projectId].map(ContentKind.failed) ?? .loading
         }
-        let drawsSnapshot = wide || screen.section != .terminals
+        let drawsSnapshot = wide || screen.section != .sessions
         if drawsSnapshot, projects.snapshots[projectId] == nil, projects.view(projectId).readFailure == nil {
             return .loading
         }
@@ -107,8 +107,8 @@ struct ProjectScreen: View {
         if wide {
             HStack(alignment: .top, spacing: 12) {
                 VStack(spacing: 0) {
-                    dock(sections: [.terminals, .tasks], selection: screen.shownSection) { screen.shownSection = $0 }
-                    section(screen.shownSection == .conversation ? .terminals : screen.shownSection)
+                    dock(sections: [.sessions, .tasks], selection: screen.shownSection) { screen.shownSection = $0 }
+                    section(screen.shownSection == .conversation ? .sessions : screen.shownSection)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 ProjectConversation(projectId: projectId)
@@ -129,7 +129,7 @@ struct ProjectScreen: View {
                 switch section {
                 case .conversation: ProjectConversation(projectId: projectId)
                 case .tasks: ProjectTasks(projectId: projectId)
-                case .terminals: ProjectSessions(projectId: projectId)
+                case .sessions: ProjectSessions(projectId: projectId)
                 }
             }
             .id(section)
@@ -140,7 +140,7 @@ struct ProjectScreen: View {
 
     private func dock(sections: [ProjectSection], selection: ProjectSection, select: @escaping (ProjectSection) -> Void) -> some View {
         let state = projects.view(projectId)
-        let terminals = model.terminals.sessions.filter { $0.projectId == projectId }.count
+        let sessions = model.sessions.entries.filter { $0.projectId == projectId }.count
         let items = sections.map { section in
             switch section {
             case .conversation:
@@ -148,8 +148,8 @@ struct ProjectScreen: View {
                          count: state.unread)
             case .tasks:
                 DockItem.projectTasks(id: section.rawValue, tasks: projects.snapshots[projectId]?.tasks ?? [], fresh: state.fresh.contains(.tasks))
-            case .terminals:
-                DockItem(id: section.rawValue, title: String(localized: "Sessions"), symbol: .terminal, count: terminals)
+            case .sessions:
+                DockItem(id: section.rawValue, title: String(localized: "Sessions"), symbol: .terminal, count: sessions)
             }
         }
         return SectionDock(items: items, selection: selection.rawValue, identifier: "projects.section") { id in
@@ -191,7 +191,7 @@ struct ProjectScreen: View {
 
     private func open(_ url: URL) -> OpenURLAction.Result {
         guard let id = ProjectMentions.terminalId(in: url) else { return .systemAction }
-        if model.terminals.session(id) != nil {
+        if model.sessions.session(id) != nil {
             openRoute(SessionRoute(sessionId: id))
         } else {
             model.notices.show(String(localized: "This session is not available."))
@@ -213,7 +213,7 @@ private struct ProjectHeader: View {
 
     var body: some View {
         let people = model.projects.details[project.id]?.members.count
-        let terminals = model.terminals.sessions.filter { $0.projectId == project.id }.count
+        let sessions = model.sessions.entries.filter { $0.projectId == project.id }.count
         HStack(spacing: 9) {
             ProjectSigil(key: project.id, size: 28)
             VStack(alignment: .leading, spacing: 1) {
@@ -221,7 +221,7 @@ private struct ProjectHeader: View {
                     .appTextStyle(.headline)
                     .foregroundStyle(theme.colors.ink)
                     .lineLimit(1)
-                ProjectFacts(people: people, terminals: terminals)
+                ProjectFacts(people: people, sessions: sessions)
             }
         }
         .accessibilityElement(children: .combine)

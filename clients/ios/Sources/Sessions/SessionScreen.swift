@@ -10,7 +10,7 @@ struct SessionScreen: View {
     let sessionId: String
 
     var body: some View {
-        SessionScreenContent(store: model.terminals, lock: model.lock, sessionId: sessionId)
+        SessionScreenContent(store: model.sessions, lock: model.lock, sessionId: sessionId)
             .id(sessionId)
     }
 }
@@ -87,7 +87,7 @@ private struct SessionScreenContent: View {
         Binding {
             chatting ? .chat : .terminal
         } set: { face in
-            model.terminals.pick(face, of: controller.sessionId)
+            model.sessions.pick(face, of: controller.sessionId)
         }
     }
 
@@ -113,7 +113,7 @@ private struct SessionScreenContent: View {
             if let session, !chatting {
                 TerminalControls(
                     controller: controller, session: session, input: input, compact: compact, composing: $composing,
-                    actions: inputActions, goOn: { model.terminals.continueTask(session) },
+                    actions: inputActions, goOn: { model.sessions.continueTask(session) },
                     menu: input.showsHeader(compact: compact)
                         ? nil
                         : SessionMenu(session: session, prompt: $prompt, showsSharing: $showsSharing, capped: true,
@@ -136,9 +136,9 @@ private struct SessionScreenContent: View {
             ToolbarItem(placement: .principal) {
                 if let session {
                     SessionTitle(
-                        session: session, sign: model.terminals.sign(of: session), unreachable: model.unreachable(session),
+                        session: session, sign: model.sessions.sign(of: session), unreachable: model.unreachable(session),
                         rename: session.isOwner ? { prompt = .rename(session) } : nil, reconnect: model.account.retryConnection,
-                        showChanges: { model.terminals.showChanges(session) },
+                        showChanges: { model.sessions.showChanges(session) },
                     )
                 }
             }
@@ -155,8 +155,8 @@ private struct SessionScreenContent: View {
                             .accessibilityLabel(Text("Here now: \(viewers.map(\.name).joined(separator: ", "))"))
                     }
                     if session.canvas != nil {
-                        CanvasKey(session: session, canvas: model.terminals.canvas) {
-                            model.terminals.canvas.open(session)
+                        CanvasKey(session: session, canvas: model.sessions.canvas) {
+                            model.sessions.canvas.open(session)
                             canvasOpen = true
                         }
                     }
@@ -176,11 +176,11 @@ private struct SessionScreenContent: View {
         .onAppear {
             controller.appear(active: scenePhase == .active)
             followCanvas()
-            ScreenAwake.terminalShown()
+            ScreenAwake.sessionShown()
         }
         .onDisappear {
             controller.disappear()
-            ScreenAwake.terminalGone()
+            ScreenAwake.sessionGone()
         }
         .onChange(of: scenePhase) { _, phase in
             controller.setActive(phase == .active)
@@ -223,7 +223,7 @@ private struct SessionScreenContent: View {
         .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
             keyboard.hardwareChanged(GCKeyboard.coalesced != nil)
         }
-        .terminalPrompts($prompt) { controller.noteEnding() }
+        .sessionPrompts($prompt) { controller.noteEnding() }
         .sheet(isPresented: $showsSharing) {
             SessionSharingSheet(sessionId: controller.sessionId)
         }
@@ -235,10 +235,10 @@ private struct SessionScreenContent: View {
         .sensoryFeedback(.warning, trigger: session?.needsUser == true) { old, new in !old && new }
     }
 
-    /// Opens the terminal of an agent that a message of the chat names.
-    private func open(_ terminal: String) {
-        if model.terminals.session(terminal) != nil {
-            openRoute(SessionRoute(sessionId: terminal))
+    /// Opens the session of an agent that a message of the chat names.
+    private func open(_ id: String) {
+        if model.sessions.session(id) != nil {
+            openRoute(SessionRoute(sessionId: id))
         } else {
             model.notices.show(String(localized: "This session is not available."))
         }
@@ -246,7 +246,7 @@ private struct SessionScreenContent: View {
 
     private func followCanvas() {
         guard let session = controller.session else { return }
-        let store = model.terminals.canvas
+        let store = model.sessions.canvas
         for news in controller.canvasNews() {
             switch news {
             case let .shown(shown) where canvasOpen:
@@ -262,19 +262,19 @@ private struct SessionScreenContent: View {
     }
 
     private func openCanvas(at shown: CanvasShown, in session: RuntimeSession) {
-        model.terminals.canvas.open(shown, in: session)
+        model.sessions.canvas.open(shown, in: session)
         canvasOpen = true
     }
 
     private func dismissArrival(in session: RuntimeSession) {
-        model.terminals.canvas.closeCanvas(session.id)
+        model.sessions.canvas.closeCanvas(session.id)
         arrival = nil
     }
 
     private func openBrowser(of session: RuntimeSession) {
         Task {
             do {
-                try await model.terminals.canvas.openBrowser(of: session)
+                try await model.sessions.canvas.openBrowser(of: session)
             } catch { model.notices.show(error) }
         }
         canvasOpen = true
@@ -283,7 +283,7 @@ private struct SessionScreenContent: View {
     private func openScreen(of session: RuntimeSession) {
         Task {
             do {
-                try await model.terminals.canvas.openScreen(of: session)
+                try await model.sessions.canvas.openScreen(of: session)
             } catch { model.notices.show(error) }
         }
         canvasOpen = true
@@ -350,13 +350,13 @@ private struct SessionScreenContent: View {
             let showOnCanvas: (CanvasShown) -> Void = { openCanvas(at: $0, in: session) }
             ZStack {
                 if chatting, session.isConnected {
-                    SessionChatView(chat: model.terminals.canvas.chat(session.id), agent: session.agent, me: model.terminals.userId,
+                    SessionChatView(chat: model.sessions.canvas.chat(session.id), agent: session.agent, me: model.sessions.userId,
                                     otherComputer: session.otherComputer, canvas: session.canvas, openCanvas: showOnCanvas,
                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
                                     keys: chatKeys, openSession: open,
-                                    goOn: session.offersContinue ? { model.terminals.continueTask(session) } : nil)
+                                    goOn: session.offersContinue ? { model.sessions.continueTask(session) } : nil)
                     {
-                        model.terminals.pick(.terminal, of: session.id)
+                        model.sessions.pick(.terminal, of: session.id)
                     } modelKey: { name, effort, open in
                         ChatModelMenu(session: session, name: name, effort: effort, open: open)
                     }

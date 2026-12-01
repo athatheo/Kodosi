@@ -5,11 +5,11 @@ import UIKit
 
 /// A place of the app with pages of its own.
 enum MainTab: Hashable {
-    case terminals, projects, dosi, machines, settings
+    case sessions, projects, dosi, machines, settings
 
     var title: String {
         switch self {
-        case .terminals: String(localized: "Sessions")
+        case .sessions: String(localized: "Sessions")
         case .projects: String(localized: "Projects")
         case .dosi: String(localized: "Dosi")
         case .machines: String(localized: "My machines")
@@ -19,7 +19,7 @@ enum MainTab: Hashable {
 
     var symbol: KodosiIcon {
         switch self {
-        case .terminals: .sessions
+        case .sessions: .sessions
         case .projects: .projects
         case .dosi: .dosi
         case .machines: .machines
@@ -30,7 +30,7 @@ enum MainTab: Hashable {
     /// The key of the place in the bar of a narrow screen.
     var barKey: KodosiIcon {
         switch self {
-        case .terminals: .placeSessions
+        case .sessions: .placeSessions
         case .projects: .placeProjects
         case .dosi: .placeDosi
         case .machines: .placeMachines
@@ -51,8 +51,8 @@ struct MainTabView: View {
     @Environment(\.theme) private var theme
     @Environment(\.wideLayout) private var wide
     @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
-    @State private var key = BarKey.place(.terminals)
-    @State private var terminals = NavigationPath()
+    @State private var key = BarKey.place(.sessions)
+    @State private var sessions = NavigationPath()
     @State private var projects = NavigationPath()
     @State private var dosi = NavigationPath()
     @State private var machines = NavigationPath()
@@ -66,9 +66,9 @@ struct MainTabView: View {
 
     private var keys: [BarKey] {
         guard narrow else {
-            return [.terminals, .projects, .dosi, .machines, .settings].map(BarKey.place)
+            return [.sessions, .projects, .dosi, .machines, .settings].map(BarKey.place)
         }
-        return [.place(.terminals)] + layout.keyed.map { $0.place.map(BarKey.place) ?? .notes } + [last]
+        return [.place(.sessions)] + layout.keyed.map { $0.place.map(BarKey.place) ?? .notes } + [last]
     }
 
     /// The last key of a narrow bar. Its page lists what has no key, and the places that it lists open over it.
@@ -88,14 +88,14 @@ struct MainTabView: View {
         .myNotes(sheet: !narrow || !layout.keyed.contains(.notes))
         .onChange(of: narrow) { _, _ in settle() }
         .onChange(of: layout) { _, _ in settle() }
-        .onChange(of: model.terminals.sessions, initial: true) { _, sessions in model.push.remember(sessions) }
+        .onChange(of: model.sessions.entries, initial: true) { _, sessions in model.push.remember(sessions) }
         .task(id: model.push.opened) {
-            guard let terminal = model.push.opened else { return }
-            let target = await model.terminals.notificationTarget(terminal)
+            guard let opened = model.push.opened else { return }
+            let target = await model.sessions.notificationTarget(opened)
             guard !Task.isCancelled else { return }
             model.push.opened = nil
             PresentedScreens.close()
-            show(.terminals, pages: target.map { [SessionRoute(sessionId: $0.id)] } ?? [])
+            show(.sessions, pages: target.map { [SessionRoute(sessionId: $0.id)] } ?? [])
         }
         .onChange(of: model.openedInvite != nil, initial: true) { _, opened in
             guard opened else { return }
@@ -167,7 +167,7 @@ struct MainTabView: View {
     @ContentBuilder
     private func home(_ place: MainTab) -> some View {
         switch place {
-        case .terminals: SessionsHome()
+        case .sessions: SessionsHome()
         case .projects: ProjectsHome()
         case .dosi: DosiHome { show($0) }
         case .machines: MachinesHome()
@@ -177,7 +177,7 @@ struct MainTabView: View {
 
     private func path(_ place: MainTab) -> Binding<NavigationPath> {
         switch place {
-        case .terminals: $terminals
+        case .sessions: $sessions
         case .projects: $projects
         case .dosi: $dosi
         case .machines: $machines
@@ -237,8 +237,8 @@ extension AppModel {
     /// How many things wait for the person in a place.
     func calls(_ place: MainTab) -> Int {
         switch place {
-        case .terminals:
-            return terminals.needsYou.count
+        case .sessions:
+            return sessions.needsYou.count
         case .projects:
             return projects.invitations.count + projects.entries.count(where: \.unread)
         case .dosi:

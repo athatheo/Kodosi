@@ -6,7 +6,7 @@ import Testing
 
 struct SessionControllerTests {
     private let model = AppModel()
-    private let log = TerminalCommandLog()
+    private let log = SessionCommandLog()
 
     init() throws {
         let log = log
@@ -16,66 +16,66 @@ struct SessionControllerTests {
             return Int32(KODOSI_FFI_OK)
         }
         try deliver("auth.ready", ["userId": "user-1", "enrolled": true])
-        try deliver("sessions.snapshot", ["sessions": [terminalEntry("s1", state: "working")]])
+        try deliver("sessions.snapshot", ["sessions": [sessionEntry("s1", state: "working")]])
         log.clear()
     }
 
     @Test func `opening announces the view and leaving disconnects it`() async {
-        let controller = SessionController(sessionId: "s1", store: model.terminals, lock: model.lock)
+        let controller = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
         controller.appear(active: true)
         await log.waitFor("session.openRemote")
         #expect(log.fields(of: "session.openRemote").map { $0["sessionId"] as? String } == ["s1"])
-        #expect(model.terminals.watchingSessionId == "s1")
+        #expect(model.sessions.watchingSessionId == "s1")
         controller.disappear()
         #expect(log.fields(of: "session.disconnect").map { $0["sessionId"] as? String } == ["s1"])
-        #expect(model.terminals.watchingSessionId == nil)
+        #expect(model.sessions.watchingSessionId == nil)
         #expect(!controller.opening)
     }
 
-    @Test func `an open terminal moves to the terminal that its computer started again`() async throws {
-        let controller = SessionController(sessionId: "s1", store: model.terminals, lock: model.lock)
+    @Test func `an open session moves to the session that its computer started again`() async throws {
+        let controller = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
         controller.appear(active: true)
         await log.waitFor("session.openRemote")
         try deliver("sessions.snapshot", ["sessions": []])
         controller.refresh()
         #expect(controller.session == nil)
         log.clear()
-        try deliver("sessions.snapshot", ["sessions": [terminalEntry("s2", state: "working", restoredFrom: "s1")]])
+        try deliver("sessions.snapshot", ["sessions": [sessionEntry("s2", state: "working", restoredFrom: "s1")]])
         controller.refresh()
         #expect(controller.sessionId == "s2")
         #expect(log.fields(of: "session.disconnect").map { $0["sessionId"] as? String } == ["s1"])
         await log.waitFor("session.openRemote")
         #expect(log.fields(of: "session.openRemote").map { $0["sessionId"] as? String } == ["s2"])
-        #expect(model.terminals.watchingSessionId == "s2")
+        #expect(model.sessions.watchingSessionId == "s2")
         controller.disappear()
     }
 
-    @Test func `a terminal moves only to a restart of itself on the same computer of the same person`() throws {
-        let controller = SessionController(sessionId: "s1", store: model.terminals, lock: model.lock)
+    @Test func `a session moves only to a restart of itself on the same computer of the same person`() throws {
+        let controller = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
         controller.appear(active: true)
         try deliver("sessions.snapshot", ["sessions": [
-            terminalEntry("elsewhere", state: "working", host: "Air", restoredFrom: "s1"),
-            terminalEntry("someone", state: "working", owner: false, restoredFrom: "s1"),
-            terminalEntry("other", state: "working", restoredFrom: "s9"),
+            sessionEntry("elsewhere", state: "working", host: "Air", restoredFrom: "s1"),
+            sessionEntry("someone", state: "working", owner: false, restoredFrom: "s1"),
+            sessionEntry("other", state: "working", restoredFrom: "s9"),
         ]])
         controller.refresh()
         #expect(controller.sessionId == "s1")
         controller.noteEnding()
-        try deliver("sessions.snapshot", ["sessions": [terminalEntry("s2", state: "working", restoredFrom: "s1")]])
+        try deliver("sessions.snapshot", ["sessions": [sessionEntry("s2", state: "working", restoredFrom: "s1")]])
         controller.refresh()
         #expect(controller.sessionId == "s1")
         controller.disappear()
     }
 
     @Test func `background stops watching and tells the host`() {
-        let controller = SessionController(sessionId: "s1", store: model.terminals, lock: model.lock)
+        let controller = SessionController(sessionId: "s1", store: model.sessions, lock: model.lock)
         controller.appear(active: true)
-        #expect(model.terminals.watchingSessionId == "s1")
+        #expect(model.sessions.watchingSessionId == "s1")
         controller.setActive(false)
-        #expect(model.terminals.watchingSessionId == nil)
+        #expect(model.sessions.watchingSessionId == nil)
         #expect(log.fields(of: "session.visible").last?["sessionIds"] as? [String] == [])
         controller.setActive(true)
-        #expect(model.terminals.watchingSessionId == "s1")
+        #expect(model.sessions.watchingSessionId == "s1")
         #expect(log.fields(of: "session.visible").last?["sessionIds"] as? [String] == ["s1"])
         controller.disappear()
     }
@@ -90,7 +90,7 @@ struct SessionControllerTests {
     }
 }
 
-func terminalEntry(
+func sessionEntry(
     _ id: String,
     state: String,
     owner: Bool = true,
@@ -112,7 +112,7 @@ func terminalEntry(
     return entry
 }
 
-final nonisolated class TerminalCommandLog: @unchecked Sendable {
+final nonisolated class SessionCommandLog: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [[String: Any]] = []
 
