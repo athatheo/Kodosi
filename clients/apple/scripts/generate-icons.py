@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the Apple apps' copy of the Kodosi icons and of Kodosi NF into KodosiDesign: one custom symbol
-in Icons.xcassets for each file of clients/icons/svg, the Swift names of the icons, and the font of
-clients/fonts.
+in Icons.xcassets for each file of clients/icons/svg that the Apple apps draw, the Swift names of the
+icons, and the font of clients/fonts.
 Run it after a change of an icon or of the font: python3 clients/apple/scripts/generate-icons.py"""
 
 import json
@@ -25,6 +25,8 @@ BASELINE = 1126
 CAP_HEIGHT = 70.459
 MIDDLE = 1600
 SWIFT_KEYWORDS = {"return"}
+# Icons of the set that no Apple app draws. Take one out of this list when an app starts to draw it.
+UNUSED = {"dock", "message-agent", "pair", "remote-screen", "unshared"}
 
 TOKEN = re.compile(r"[MLHVQCZ]|-?\d*\.?\d+")
 ARGUMENTS = {"M": 2, "L": 2, "H": 1, "V": 1, "Q": 4, "C": 6, "Z": 0}
@@ -163,7 +165,7 @@ def write_json(path: Path, value: dict) -> None:
 
 
 def main() -> None:
-    files = sorted(SOURCE.glob("*.svg"))
+    files = sorted(file for file in SOURCE.glob("*.svg") if file.stem.removesuffix(".fill") not in UNUSED)
     info = {"author": "xcode", "version": 1}
     shutil.rmtree(CATALOG, ignore_errors=True)
     CATALOG.mkdir(parents=True)
