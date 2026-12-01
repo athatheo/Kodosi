@@ -99,6 +99,7 @@
     <string name="my_machines">내 컴퓨터</string>
     <string name="next_to_sessions">세션 옆</string>
     <string name="bar_no_place">없음</string>
+    <string name="show_places">섹션 보기</string>
     <string name="new_session">새 세션</string>
     <string name="new_project">새 프로젝트</string>
     <string name="new_task">새 작업</string>

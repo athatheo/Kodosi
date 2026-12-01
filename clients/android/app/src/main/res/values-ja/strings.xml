@@ -99,6 +99,7 @@
     <string name="my_machines">マイマシン</string>
     <string name="next_to_sessions">セッションの隣</string>
     <string name="bar_no_place">なし</string>
+    <string name="show_places">セクションを表示</string>
     <string name="new_session">新しいセッション</string>
     <string name="new_project">新しいプロジェクト</string>
     <string name="new_task">新しいタスク</string>

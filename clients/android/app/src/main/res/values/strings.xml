@@ -107,6 +107,7 @@
     <string name="my_machines">My machines</string>
     <string name="next_to_sessions">Next to Sessions</string>
     <string name="bar_no_place">None</string>
+    <string name="show_places">Show places</string>
     <string name="new_session">New session</string>
     <string name="new_project">New project</string>
     <string name="new_task">New task</string>

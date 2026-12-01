@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -525,21 +526,24 @@ private fun Home(model: AppModel) {
         NavigationItem(stringResource(it.title), it.key, listed.distinct().sumOf(count))
     }
     val selection = keys.indexOf(place).takeIf { it >= 0 } ?: keys.lastIndex
+    val keyed = place in keys
+    val inView = if (keyed) items[selection] else NavigationItem(stringResource(place.title), place.key, count(place))
     // While a page scrolls down, a narrow bar shrinks to the icon of the place in view. It opens again when the
     // page scrolls up, at the end of the page, at a touch, and with each new page.
     var shrunk by remember { mutableStateOf(false) }
     // At the end of a page the bar opens and stays open until the page scrolls up, so that the page's last row is
     // never under the round key, and the bar does not shrink and open again while the page stays at its end.
     var heldAtEnd by remember { mutableStateOf(false) }
+    // How far the page has scrolled one way since it last turned.
+    var run by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(place, stack.size, compact) {
         shrunk = false
         heldAtEnd = false
+        run = 0f
     }
     val reach = with(LocalDensity.current) { ShrinkReach.toPx() }
     val shrinking = remember(reach) {
         object : NestedScrollConnection {
-            private var run = 0f
-
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
                 if (available.y < 0f) {
@@ -587,7 +591,7 @@ private fun Home(model: AppModel) {
                                 exit = shrinkVertically(resizing) + fadeOut(fading),
                                 label = "bar"
                             ) {
-                                PlacesBar(items, selection, this) { show(keys[it]) }
+                                PlacesBar(items, selection, keyed, this) { show(keys[it]) }
                             }
                         }
                     } else {
@@ -626,7 +630,7 @@ private fun Home(model: AppModel) {
                 exit = fadeOut(fading),
                 label = "shrunk bar"
             ) {
-                ShrunkBar(items[selection], this) { shrunk = false }
+                ShrunkBar(inView, this) { shrunk = false }
             }
         }
     }
