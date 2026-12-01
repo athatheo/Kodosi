@@ -151,7 +151,6 @@ QList<QJsonObject> toolsOf(const QList<QJsonObject>& items)
     return tools;
 }
 
-// How a turn ended and how long it took.
 struct TurnClose {
     QString how = QStringLiteral("done");
     qint64 ms = 0;
@@ -347,7 +346,6 @@ QVariantMap mention(const QJsonObject& value)
     return { { QStringLiteral("name"), text(value, "name") }, { QStringLiteral("agent"), text(value, "agent") } };
 }
 
-// How a turn closed, for the row under its last words.
 void insertClose(QVariantMap& line, const TurnClose& close)
 {
     line.insert({ { QStringLiteral("end"), close.how },
