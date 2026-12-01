@@ -29,8 +29,9 @@ public struct KodosiIcon: Hashable, Sendable {
 }
 
 public extension Image {
+    /// Accessibility passes over the icon: the control that holds it, or the words beside it, say what it means.
     init(icon: KodosiIcon) {
-        self.init(icon.name, bundle: .module)
+        self.init(decorative: icon.name, bundle: .module)
     }
 }
 
