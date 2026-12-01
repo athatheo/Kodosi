@@ -1,7 +1,10 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 @testable import KodosiBridge
 import KodosiKit
 import Testing
+import UniformTypeIdentifiers
 
 @MainActor
 @Test func `a change that went missing makes the chat ask its computer for the chat again`() async throws {
@@ -71,6 +74,90 @@ import Testing
     #expect(runtime.chat.peers.map(\.place) == ["site"])
     try runtime.send(#"{"update":{"revision":2,"changes":[{"change":"peers","peers":[]}]}}"#)
     #expect(runtime.chat.peers.isEmpty)
+}
+
+private let picturesSnapshot = #"""
+{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[
+  {"id":"i1","at":1,"body":{"kind":"person","text":"Look","pictures":[{"name":"picture-0a1b2c3d4e5f6a7b.png","width":1920,"height":1080},{}]}},
+  {"id":"i2","at":2,"body":{"kind":"tool","tool":{"name":"Read","kind":"read","state":"done","target":"shot.jpg",
+    "pictures":[{"name":"picture-1111111111111111.jpg","width":640,"height":480}]}}},
+  {"id":"i3","at":3,"body":{"kind":"pictures","pictures":[{"name":"picture-2222222222222222.png","width":1024,"height":1024}],
+    "text":"a red fox in the snow"}}],
+ "queued":[{"id":"q1","text":"","pictures":[{"name":"picture-3333333333333333.png","width":640,"height":480}]}]}}
+"""#
+
+@MainActor
+@Test func `the chat keeps the pictures of a message, of a step and those that the agent shows, with their sizes`() async throws {
+    let runtime = ChatRuntime()
+    let watching = Task { await runtime.chat.watch() }
+    defer { watching.cancel() }
+
+    try await runtime.open()
+    try runtime.send(picturesSnapshot)
+
+    let bodies = runtime.chat.items.map(\.body)
+    guard bodies.count == 3, case let .person(said, _) = bodies[0], case let .tool(tool) = bodies[1],
+          case let .pictures(shown, text) = bodies[2]
+    else {
+        Issue.record("The chat lost an item: \(bodies)")
+        return
+    }
+    #expect(said.pictures.map(\.name) == ["picture-0a1b2c3d4e5f6a7b.png", ""])
+    #expect(said.pictures.map(\.width) == [1920, 0])
+    #expect(said.pictures.map(\.height) == [1080, 0])
+    #expect(tool.pictures.map(\.name) == ["picture-1111111111111111.jpg"])
+    #expect(shown.map(\.name) == ["picture-2222222222222222.png"])
+    #expect(text == "a red fox in the snow")
+    #expect(runtime.chat.queued.first?.said.pictures.map(\.width) == [640])
+}
+
+@MainActor
+@Test func `views that want the same picture at once get it from one request, each decoded upright for its own room`() async throws {
+    let runtime = ChatRuntime()
+    let watching = Task { await runtime.chat.watch() }
+    defer { watching.cancel() }
+    try await runtime.open()
+    let picture = try ChatPicture.named("picture-\(UUID().uuidString.prefix(8)).jpg")
+    let file = try turnedPicture(width: 640, height: 360)
+    defer { try? FileManager.default.removeItem(at: file) }
+
+    let tile = Task { await runtime.chat.picture(picture, small: true, filling: CGSize(width: 48, height: 48)) }
+    let request = try await runtime.next("chat.picture")
+    let bubble = Task { await runtime.chat.picture(picture, small: true, filling: CGSize(width: 270, height: 480)) }
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(request["pipe"] as? String == runtime.pipe)
+    #expect(request["name"] as? String == picture.name)
+    #expect(request["small"] as? Bool == true)
+    #expect(runtime.waiting("chat.picture") == nil)
+    try await runtime.answer(request, file: file)
+
+    let small = try #require(await tile.value)
+    #expect(small.width >= 48 && small.height > small.width && small.height < 100)
+    let large = try #require(await bubble.value)
+    #expect(large.width >= 270 && large.height >= 480 && large.height < 640)
+    let again = await runtime.chat.picture(picture, small: true, filling: CGSize(width: 48, height: 48))
+    #expect(again?.height == large.height)
+    #expect(runtime.waiting("chat.picture") == nil)
+}
+
+@MainActor
+@Test func `a view gets nothing for a picture that does not come, or once it stops waiting`() async throws {
+    let runtime = ChatRuntime()
+    let watching = Task { await runtime.chat.watch() }
+    defer { watching.cancel() }
+    try await runtime.open()
+    let room = CGSize(width: 176, height: 176)
+    let gone = try ChatPicture.named("picture-\(UUID().uuidString.prefix(8)).png")
+    let left = try ChatPicture.named("picture-\(UUID().uuidString.prefix(8)).png")
+
+    let missing = Task { await runtime.chat.picture(gone, small: true, filling: room) }
+    try await runtime.answer(runtime.next("chat.picture"), failure: "This picture is no longer available.")
+    #expect(await missing.value == nil)
+
+    let leaving = Task { await runtime.chat.picture(left, small: true, filling: room) }
+    _ = try await runtime.next("chat.picture")
+    leaving.cancel()
+    #expect(await leaving.value == nil)
 }
 
 @MainActor
@@ -156,10 +243,16 @@ private final class ChatRuntime {
         try await log.next(type)
     }
 
+    /// A command of `type` that the chat sent and no step of the test took yet.
+    func waiting(_ type: String) -> [String: Any]? {
+        log.take(type)
+    }
+
     /// Answers `command` as the runtime does, and waits until the chat has heard the answer.
-    func answer(_ command: [String: Any], failure: String? = nil) async throws {
+    func answer(_ command: [String: Any], failure: String? = nil, file: URL? = nil) async throws {
         var fields: [String: Any] = ["requestId": command["requestId"] ?? "", "operation": command["type"] ?? ""]
         fields["message"] = failure
+        fields["file"] = file?.path
         try deliver(failure == nil ? "chat.result" : "chat.error", fields)
         for _ in 0 ..< 500 where chat.sending {
             try await Task.sleep(for: .milliseconds(2))
@@ -181,4 +274,23 @@ private final class ChatRuntime {
         commands.receive(event)
         store.receive(event)
     }
+}
+
+private extension ChatPicture {
+    static func named(_ name: String) throws -> ChatPicture {
+        try JSONDecoder().decode(ChatPicture.self, from: JSONSerialization.data(withJSONObject: ["name": name]))
+    }
+}
+
+/// A JPEG of `width` by `height` pixels whose orientation turns it on its side.
+private func turnedPicture(width: Int, height: Int) throws -> URL {
+    let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    context.setFillColor(red: 0.8, green: 0.4, blue: 0.2, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let file = FileManager.default.temporaryDirectory.appending(path: "kodosi-test-\(UUID().uuidString).jpg")
+    let destination = try #require(CGImageDestinationCreateWithURL(file as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+    try CGImageDestinationAddImage(destination, #require(context.makeImage()), [kCGImagePropertyOrientation: 6] as CFDictionary)
+    #expect(CGImageDestinationFinalize(destination))
+    return file
 }

@@ -17,6 +17,10 @@ navigation:
   what talking does, a stop key with a copper square in the place of the mic, and Send in its own
   place, whose ring fills during the pause that sends. Words that did not go out yet wait above it
   as your message.
+- A picture of the chat opens over the whole screen on the app's ground, with its close key and
+  Share at the top and, among several pictures, a quiet count of where it is between them. It
+  follows the finger to the next picture, and down, where the ground fades to show the chat and a
+  long enough swipe closes it.
 - My notes is paper in `lifted`: on iPhone a sheet, or the whole page of its place in the bar, and
   on iPad a page with index tabs over the dimmed app.
 - Desktop-only controls are omitted rather than shown disabled.

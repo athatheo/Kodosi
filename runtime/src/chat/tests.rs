@@ -751,6 +751,7 @@ fn a_picture_reaches_codex_and_copilot_as_their_own_and_shows_with_the_words() {
     let file = "/run/kodosi/pictures/t/picture-0a1b2c3d4e5f6a7b.png";
     let shown = [ChatPicture {
         name: "picture-0a1b2c3d4e5f6a7b.png".to_owned(),
+        ..ChatPicture::default()
     }];
     let mut codex = Play::codex(&[codex!("first")], &[]);
     codex.chat.queue(
@@ -851,6 +852,7 @@ fn a_picture_reaches_antigravity_as_its_own_and_shows_with_the_words() {
             "What is on it?",
             &[ChatPicture {
                 name: "picture-0a1b2c3d4e5f6a7b.png".to_owned(),
+                ..ChatPicture::default()
             }][..]
         ))
     );
@@ -861,6 +863,397 @@ fn events(record: &str) -> Vec<Value> {
         .lines()
         .map(|line| serde_json::from_str(line).expect("a line of the record"))
         .collect()
+}
+
+/// A picture that the host kept, as an event carries it once it arrived, and as the chat shows it.
+fn kept(number: u64) -> (Value, ChatPicture) {
+    let name = format!("picture-{number:016x}.png");
+    (
+        json!({"name": name, "width": 640, "height": 480}),
+        ChatPicture {
+            name,
+            width: 640,
+            height: 480,
+        },
+    )
+}
+
+fn pictures_of_call(view: &ChatSnapshot, name: &str) -> Vec<ChatPicture> {
+    view.items
+        .iter()
+        .find_map(|item| match &item.body {
+            ChatBody::Tool { tool } if tool.name == name => Some(tool.pictures.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("the call {name}"))
+}
+
+fn shown_pictures(view: &ChatSnapshot) -> Vec<(Vec<ChatPicture>, String)> {
+    view.items
+        .iter()
+        .filter_map(|item| match &item.body {
+            ChatBody::Pictures { pictures, text } => Some((pictures.clone(), text.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn copilot_shows_what_a_tool_gave_it_in_the_call_and_what_it_made_for_the_person_apart() {
+    let (viewed, viewed_picture) = kept(1);
+    let (drawn, drawn_picture) = kept(2);
+    let (addressed, addressed_picture) = kept(3);
+    let mut play = Play::copilot(copilot!("always"), &[ChatAnswer::Always]);
+    for (call, name, arguments, picture, shown) in [
+        (
+            "c1",
+            "view",
+            json!({"path": "/home/sam/shop/shot.png"}),
+            viewed,
+            false,
+        ),
+        (
+            "c2",
+            "image_generation",
+            json!({"prompt": "a red fox in the snow"}),
+            drawn,
+            false,
+        ),
+        ("c3", "browser_screenshot", json!({}), addressed, true),
+    ] {
+        play.take(&json!({
+            "k": "event",
+            "type": "tool.execution_start",
+            "data": {"toolCallId": call, "toolName": name, "arguments": arguments},
+        }));
+        play.take(&json!({
+            "k": "event",
+            "type": "tool.execution_complete",
+            "data": {
+                "toolCallId": call,
+                "success": true,
+                "result": {"content": "Done."},
+                "pictures": [{"picture": picture, "shown": shown}],
+            },
+        }));
+    }
+
+    assert_eq!(pictures_of_call(&play.view, "view"), [viewed_picture]);
+    assert_eq!(pictures_of_call(&play.view, "image_generation"), []);
+    assert_eq!(pictures_of_call(&play.view, "browser_screenshot"), []);
+    assert_eq!(
+        shown_pictures(&play.view),
+        [
+            (vec![drawn_picture], "a red fox in the snow".to_owned()),
+            (vec![addressed_picture], String::new()),
+        ]
+    );
+}
+
+#[test]
+fn claude_code_shows_a_picture_of_a_prompt_and_those_that_a_tool_gave_it() {
+    let (pasted, pasted_picture) = kept(4);
+    let (read, read_picture) = kept(5);
+    let mut play = Play::of(record!("text"), &[]);
+    play.take(&json!({
+        "k": "row",
+        "door": "prompt",
+        "origin": {"kind": "composer"},
+        "uuid": "p1",
+        "content": [{"type": "text", "text": "What is this?"}, {"type": "image", "picture": pasted}],
+    }));
+    play.take(&json!({
+        "k": "row",
+        "door": "response",
+        "origin": {"kind": "model"},
+        "uuid": "p2",
+        "content": [{
+            "type": "tool_use",
+            "id": "t1",
+            "name": "Read",
+            "input": {"file_path": "/home/sam/shop/shot.png"},
+        }],
+    }));
+    play.take(&json!({
+        "k": "row",
+        "door": "tool-result",
+        "uuid": "p3",
+        "content": [{
+            "type": "tool_result",
+            "tool_use_id": "t1",
+            "content": [{"type": "image", "picture": read}],
+        }],
+    }));
+
+    let person = play
+        .view
+        .items
+        .iter()
+        .rev()
+        .find_map(|item| match &item.body {
+            ChatBody::Person { text, pictures, .. } => Some((text.clone(), pictures.clone())),
+            _ => None,
+        });
+    assert_eq!(
+        person,
+        Some(("What is this?".to_owned(), vec![pasted_picture]))
+    );
+    assert_eq!(pictures_of_call(&play.view, "Read"), [read_picture]);
+}
+
+#[test]
+fn a_claude_code_chat_that_links_again_shows_the_pictures_that_its_tools_gave_it() {
+    let (read, read_picture) = kept(10);
+    let mut play = Play::of(record!("text"), &[]);
+    play.take(&json!({"k": "history", "rows": [{
+        "role": "assistant",
+        "text": "",
+        "uuid": "h1",
+        "toolUses": [{
+            "tool": "Read",
+            "input": {"file_path": "/home/sam/shop/shot.png"},
+            "text": "",
+            "pictures": [{"type": "image", "picture": read}],
+        }],
+    }]}));
+
+    assert_eq!(pictures_of_call(&play.view, "Read"), [read_picture]);
+}
+
+#[test]
+fn codex_shows_a_picture_that_it_viewed_in_its_step_and_one_that_it_drew_on_its_own() {
+    let (viewed, viewed_picture) = kept(6);
+    let (drawn, drawn_picture) = kept(7);
+    let (addressed, addressed_picture) = kept(8);
+    let (returned, returned_picture) = kept(9);
+    let mut play = Play::codex(&[codex!("first")], &[]);
+    let done = |item: Value| {
+        json!({
+            "k": "note",
+            "m": "item/completed",
+            "p": {"item": item, "threadId": "00000001-0000-7000-8000-000000000000", "turnId": "t"},
+        })
+    };
+    play.take(&done(json!({
+        "type": "imageView",
+        "id": "v1",
+        "path": "/home/sam/shop/shot.png",
+        "picture": viewed,
+    })));
+    play.take(&done(json!({
+        "type": "imageGeneration",
+        "id": "g1",
+        "status": "completed",
+        "revisedPrompt": "a red fox in the snow",
+        "picture": drawn,
+    })));
+    play.take(&done(json!({
+        "type": "mcpToolCall",
+        "id": "m1",
+        "server": "browser",
+        "tool": "screenshot",
+        "status": "completed",
+        "result": {"content": [
+            {"type": "image", "annotations": {"audience": ["user"]}, "picture": addressed},
+            {"type": "image", "picture": returned},
+        ]},
+    })));
+
+    assert_eq!(pictures_of_call(&play.view, "imageView"), [viewed_picture]);
+    assert_eq!(
+        pictures_of_call(&play.view, "mcpToolCall"),
+        [returned_picture]
+    );
+    assert_eq!(
+        shown_pictures(&play.view),
+        [
+            (vec![drawn_picture], "a red fox in the snow".to_owned()),
+            (vec![addressed_picture], String::new()),
+        ]
+    );
+}
+
+#[test]
+fn codex_items_keep_their_pictures_on_the_computer_and_leave_the_files_of_codex_as_they_are() {
+    use base64::Engine as _;
+    let folder = tempfile::tempdir().expect("a folder");
+    let folder = kodosi_os::fs::canonicalize(folder.path()).expect("its path");
+    let (shot, store) = (folder.join("shot.png"), folder.join("kept"));
+    std::fs::write(&shot, PICTURE).expect("Codex's file");
+    let modified = std::fs::metadata(&shot)
+        .and_then(|file| file.modified())
+        .ok();
+    let data = base64::engine::general_purpose::STANDARD.encode(PICTURE);
+    let mut event = json!({"k": "note", "m": "item/completed", "p": {"item": {
+        "type": "userMessage",
+        "content": [
+            {"type": "localImage", "path": shot},
+            {"type": "image", "url": format!("data:image/png;base64,{data}")},
+            {"type": "image", "url": "https://example.com/elsewhere.png"},
+            {"type": "imageGeneration", "result": data},
+        ],
+    }}});
+    assert!(codex::has_pictures(&event));
+
+    codex::take_pictures(&mut event, &store);
+
+    let content = &event["p"]["item"]["content"];
+    let local = pictures::of(&content[0]).expect("the picture of the file");
+    assert_eq!((local.width, local.height), (1, 1));
+    assert!(store.join(&local.name).is_file());
+    assert_eq!(
+        pictures::of(&content[1]),
+        Some(local.clone()),
+        "the same bytes"
+    );
+    assert_eq!(
+        pictures::of(&content[2]),
+        None,
+        "nothing comes from elsewhere"
+    );
+    assert_eq!(pictures::of(&content[3]), Some(local));
+    assert!(
+        content[3].get("result").is_none(),
+        "the bytes stay out of the chat"
+    );
+    assert_eq!(
+        std::fs::metadata(&shot)
+            .and_then(|file| file.modified())
+            .ok(),
+        modified,
+        "Codex's file stays as it was"
+    );
+}
+
+#[test]
+fn antigravity_shows_the_pictures_of_a_call_and_those_that_it_addresses_to_the_person_once() {
+    let (looked, looked_picture) = kept(10);
+    let (addressed, addressed_picture) = kept(11);
+    let (drawn, drawn_picture) = kept(12);
+    let mut play = Play::antigravity(
+        antigravity!("allow"),
+        &[ChatAnswer::Allow, ChatAnswer::Allow],
+    );
+    let update = |update: Value| {
+        json!({
+            "k": "note",
+            "m": "session/update",
+            "p": {"sessionId": "ab05ead0-ed08-43b7-b547-d2d6bc449422", "update": update},
+        })
+    };
+    let call = update(json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "shot",
+        "title": "Screenshot",
+        "kind": "fetch",
+        "status": "completed",
+        "content": [
+            {"type": "content", "content": {"type": "image", "picture": looked}},
+            {"type": "content", "content": {
+                "type": "image",
+                "annotations": {"audience": ["user"]},
+                "picture": addressed,
+            }},
+        ],
+    }));
+    play.take(&call);
+    play.take(&call);
+    play.take(&update(json!({
+        "sessionUpdate": "agent_message_chunk",
+        "content": {"type": "image", "picture": drawn},
+    })));
+
+    let looked_at = play.view.items.iter().find_map(|item| match &item.body {
+        ChatBody::Tool { tool } if tool.target == "Screenshot" => Some(tool.pictures.clone()),
+        _ => None,
+    });
+    assert_eq!(looked_at, Some(vec![looked_picture]));
+    assert_eq!(
+        shown_pictures(&play.view),
+        [
+            (vec![addressed_picture], String::new()),
+            (vec![drawn_picture], String::new()),
+        ],
+        "a call that tells its content again shows its picture once"
+    );
+}
+
+#[tokio::test]
+async fn a_viewer_gets_a_picture_of_the_chat_part_by_part_and_a_small_copy_of_a_large_one() {
+    use base64::Engine as _;
+    let folder = tempfile::tempdir().expect("a folder");
+    let pictures = kodosi_os::fs::canonicalize(folder.path())
+        .expect("the folder")
+        .join("a");
+    let mut seed = 7u32;
+    let noise = image::RgbaImage::from_fn(1200, 600, |_, _| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let [red, green, blue, _] = seed.to_be_bytes();
+        image::Rgba([red, green, blue, 255])
+    });
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    noise
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .expect("a PNG");
+    let picture = crate::terminal::Picture::reported(bytes.into_inner().into()).expect("a picture");
+    crate::terminal::save_picture(&pictures, &picture).expect("kept");
+    let chat = ChatHandle::spawn("a".to_owned(), None, Some(pictures));
+    let mut viewer = chat
+        .attach("sam".to_owned(), "Sam".to_owned())
+        .await
+        .expect("the chat opens");
+    frame(&mut viewer).await;
+    let mut part = async |name: &str, small: bool, offset: u64| {
+        let request = ChatRequest::Picture {
+            name: name.to_owned(),
+            small,
+            offset,
+        };
+        send(&viewer, &request).await;
+        let ChatFrame::Picture {
+            offset: from,
+            total,
+            data,
+            ..
+        } = frame(&mut viewer).await
+        else {
+            panic!("a part of the picture");
+        };
+        assert_eq!(from, offset);
+        (
+            total,
+            base64::engine::general_purpose::STANDARD
+                .decode(data)
+                .expect("bytes"),
+        )
+    };
+
+    let mut whole = Vec::new();
+    loop {
+        let (total, bytes) = part(&picture.name(), false, whole.len() as u64).await;
+        assert!(bytes.len() <= crate::canvas::PART_BYTES);
+        whole.extend(bytes);
+        if whole.len() as u64 >= total {
+            break;
+        }
+    }
+    assert_eq!(whole, picture.bytes);
+    assert!(whole.len() > crate::canvas::PART_BYTES, "it came in parts");
+
+    let (total, small) = part(&picture.name(), true, 0).await;
+    assert_eq!(total, small.len() as u64);
+    let small = image::load_from_memory(&small).expect("a small copy");
+    assert_eq!(
+        (small.width(), small.height()),
+        (SMALL_PICTURE_SIDE, SMALL_PICTURE_SIDE / 2)
+    );
+
+    let (total, nothing) = part("picture-0000000000000000.png", false, 0).await;
+    assert_eq!(
+        (total, nothing.len()),
+        (0, 0),
+        "a picture that the chat does not keep"
+    );
 }
 
 async fn report(chat: &ChatHandle, link: &str, batch: u64, events: Vec<Value>) -> bool {
@@ -2268,7 +2661,15 @@ async fn a_picture_of_a_message_reaches_claude_code_as_a_file_and_shows_with_the
         panic!("the person's message");
     };
     assert_eq!(text, words);
-    assert_eq!(pictures, [mention::picture(&file)]);
+    assert_eq!(
+        pictures,
+        [ChatPicture {
+            width: 1,
+            height: 1,
+            ..mention::picture(&file)
+        }],
+        "the chat knows the size of the picture that it kept"
+    );
 }
 
 #[tokio::test]
@@ -2364,6 +2765,7 @@ async fn answered_and_waiting(
                     .map(|queued| queued.text)
                     .collect();
             }
+            ChatFrame::Picture { .. } => {}
         }
     }
     (heard, queued)
@@ -2524,10 +2926,9 @@ fn another_agent_reads_where_the_pictures_of_a_message_are_on_this_computer() {
                 pictures: vec![
                     ChatPicture {
                         name: "picture-0a1b2c3d4e5f6a7b.png".to_owned(),
+                        ..ChatPicture::default()
                     },
-                    ChatPicture {
-                        name: String::new(),
-                    },
+                    ChatPicture::default(),
                 ],
             },
         }],

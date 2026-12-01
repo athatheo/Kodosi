@@ -173,16 +173,27 @@ struct ChatStepDetail: View {
     let tool: ChatTool
 
     static func shows(_ tool: ChatTool) -> Bool {
+        guard tool.pictures.isEmpty else { return true }
         switch tool.detail {
-        case let .command(command, output, background): !output.isEmpty || background || command != tool.target
-        case .change, .plan, .agent: true
-        case let .output(text): !text.isEmpty
-        case let .question(questions, _): !questions.isEmpty
-        case nil: false
+        case let .command(command, output, background): return !output.isEmpty || background || command != tool.target
+        case .change, .plan, .agent: return true
+        case let .output(text): return !text.isEmpty
+        case let .question(questions, _): return !questions.isEmpty
+        case nil: return false
         }
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            detail
+            if !tool.pictures.isEmpty {
+                ChatStepPictures(pictures: tool.pictures)
+            }
+        }
+    }
+
+    @ContentBuilder
+    private var detail: some View {
         switch tool.detail {
         case let .command(command, output, background):
             VStack(alignment: .leading, spacing: 6) {
@@ -254,7 +265,7 @@ struct CodeTile: View {
     var most: CGFloat = 180
 
     var body: some View {
-        ScrollView {
+        SteadyScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 if !text.isEmpty {
                     Text(verbatim: text).foregroundStyle(theme.colors.ink)

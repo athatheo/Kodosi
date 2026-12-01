@@ -149,6 +149,14 @@ sealed interface ChatBody {
     @SerialName("tool")
     data class Tool(val tool: ChatTool) : ChatBody
 
+    /**
+     * Pictures that the agent made or showed for the people of the chat, apart from those that it only looked at, and
+     * [text], what it said that they show, such as the prompt that it drew them from.
+     */
+    @Serializable
+    @SerialName("pictures")
+    data class Pictures(val pictures: List<ChatPicture>, val text: String = "") : ChatBody
+
     @Serializable
     @SerialName("turn")
     data class Turn(val end: TurnEnd, val ms: Long = 0) : ChatBody
@@ -194,6 +202,7 @@ sealed interface ChatNote {
     data class Failed(val error: String, val text: String = "") : ChatNote
 }
 
+/** [pictures] are those that the call gave the agent, such as a screenshot that it looked at. */
 @Serializable
 data class ChatTool(
     val name: String,
@@ -201,7 +210,8 @@ data class ChatTool(
     val state: ChatToolState,
     val target: String = "",
     val detail: ChatToolDetail? = null,
-    val ms: Long? = null
+    val ms: Long? = null,
+    val pictures: List<ChatPicture> = emptyList()
 )
 
 @Serializable
@@ -350,11 +360,11 @@ enum class ChatGiven {
 }
 
 /**
- * A picture that came with a person's message, saved on the terminal's computer. [name] is the name
- * of its file there, empty for a picture that the agent's terminal took.
+ * A picture of the chat, which the session's computer keeps under a name from its content. [name] is empty for a
+ * picture whose bytes the chat never got, and [width] and [height] are its upright size in pixels, 0 when unknown.
  */
 @Serializable
-data class ChatPicture(val name: String = "")
+data class ChatPicture(val name: String = "", val width: Int = 0, val height: Int = 0)
 
 /** A slash command of the agent, as its own menu lists it. */
 @Serializable

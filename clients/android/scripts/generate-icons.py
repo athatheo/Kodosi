@@ -96,6 +96,7 @@ SYMBOLS = {
     "MIC": "mic",
     "SPEAKER": "speaker",
     "COPY": "copy",
+    "SHARE": "share",
     "BOX": "checkbox",
     "CHECKED_BOX": "checked",
     "PLACE_SESSIONS": "place.sessions",

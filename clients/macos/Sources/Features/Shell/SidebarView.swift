@@ -116,7 +116,7 @@ struct SidebarView: View {
                 StageLayoutSwitch()
             }
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
-            ScrollView {
+            SteadyScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     projects
                     terminals

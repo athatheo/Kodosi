@@ -618,6 +618,7 @@
     <string name="chat_reads_after_turn">%1$s 会在这一轮结束后读取此消息。</string>
     <string name="chat_add_picture">添加图片</string>
     <string name="chat_picture">图片</string>
+    <string name="chat_picture_of">第 %1$d 张，共 %2$d 张</string>
     <string name="picture_unreadable">Kodosi 无法读取此图片。</string>
     <plurals name="chat_pictures_too_many">
         <item quantity="other">一条消息最多可包含 %1$d 张图片，合计不超过 %2$d MB。</item>

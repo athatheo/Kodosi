@@ -48,6 +48,11 @@ beside it. Typing `@` lists your other running agents to mention, and dropping a
 header onto a chat asks whether to mention its agent or hand its work over. Pasting a picture into
 the message field, or dropping one on the chat, adds it to your next message.
 
+Pictures show in the chat where they came: in the message that they came with, small in a step of
+the agent once you open the step, and on their own under the agent's words when the agent made them
+to show. A click opens a picture large over the window, where the arrow keys go through all of the
+chat's pictures, a pinch, a double click or a scroll with Command zooms, and Copy and Save keep it.
+
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your
 next message while you speak, after any words you typed, and the message sends after a long pause,
 so you can stop to think; Send sends it without waiting for the pause. While the agent asks a

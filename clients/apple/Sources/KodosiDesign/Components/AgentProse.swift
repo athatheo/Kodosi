@@ -333,7 +333,7 @@ private struct ProseCode: View {
             .padding(.leading, 10).padding(.trailing, 4).controlHeight(28, holdsWords: false)
             Rectangle().fill(theme.colors.hairline.opacity(theme.isDark ? 0.35 : 0.45)).frame(height: 0.5)
                 .accessibilityHidden(true)
-            ScrollView(.horizontal) {
+            SteadyScrollView(.horizontal) {
                 Text(verbatim: text).appTextStyle(.monoCaption).lineSpacing(2).foregroundStyle(theme.colors.ink)
                     .messageTextSelection().fixedSize().padding(.horizontal, 10).padding(.vertical, 9)
             }
@@ -353,7 +353,7 @@ private struct ProseTableView: View {
     var body: some View {
         let rows = [table.header] + table.rows
         let frame = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-        ScrollView(.horizontal) {
+        SteadyScrollView(.horizontal) {
             ProseTableLayout(columns: table.sides.count, room: room) {
                 Rectangle().fill(theme.colors.band)
                 ForEach(rows.indices.dropFirst(), id: \.self) { _ in

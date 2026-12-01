@@ -27,6 +27,9 @@ class KodosiApplication : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && made.isInitialized()) model.video.trim()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && made.isInitialized()) {
+            model.video.trim()
+            model.canvas.pictures.clear()
+        }
     }
 }

@@ -418,6 +418,27 @@
                                   "name": {
                                     "type": "string"
                                   },
+                                  "pictures": {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "height": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "width": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
                                   "state": {
                                     "oneOf": [
                                       {
@@ -981,8 +1002,16 @@
                                 "items": {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "height": {
+                                      "format": "u32",
+                                      "type": "integer"
+                                    },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "width": {
+                                      "format": "u32",
+                                      "type": "integer"
                                     }
                                   },
                                   "required": [],
@@ -1338,6 +1367,27 @@
                                   "name": {
                                     "type": "string"
                                   },
+                                  "pictures": {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "height": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "width": {
+                                          "format": "u32",
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
                                   "state": {
                                     "oneOf": [
                                       {
@@ -1378,6 +1428,43 @@
                             "required": [
                               "kind",
                               "tool"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "pictures"
+                              },
+                              "pictures": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "height": {
+                                      "format": "u32",
+                                      "type": "integer"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "format": "u32",
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "pictures"
                             ],
                             "type": "object"
                           },
@@ -1686,8 +1773,16 @@
                         "items": {
                           "additionalProperties": false,
                           "properties": {
+                            "height": {
+                              "format": "u32",
+                              "type": "integer"
+                            },
                             "name": {
                               "type": "string"
+                            },
+                            "width": {
+                              "format": "u32",
+                              "type": "integer"
                             }
                           },
                           "required": [],
@@ -1943,8 +2038,16 @@
                                         "items": {
                                           "additionalProperties": false,
                                           "properties": {
+                                            "height": {
+                                              "format": "u32",
+                                              "type": "integer"
+                                            },
                                             "name": {
                                               "type": "string"
+                                            },
+                                            "width": {
+                                              "format": "u32",
+                                              "type": "integer"
                                             }
                                           },
                                           "required": [],
@@ -2300,6 +2403,27 @@
                                           "name": {
                                             "type": "string"
                                           },
+                                          "pictures": {
+                                            "items": {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "height": {
+                                                  "format": "u32",
+                                                  "type": "integer"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "width": {
+                                                  "format": "u32",
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "required": [],
+                                              "type": "object"
+                                            },
+                                            "type": "array"
+                                          },
                                           "state": {
                                             "oneOf": [
                                               {
@@ -2340,6 +2464,43 @@
                                     "required": [
                                       "kind",
                                       "tool"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "pictures"
+                                      },
+                                      "pictures": {
+                                        "items": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "height": {
+                                              "format": "u32",
+                                              "type": "integer"
+                                            },
+                                            "name": {
+                                              "type": "string"
+                                            },
+                                            "width": {
+                                              "format": "u32",
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "required": [],
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      },
+                                      "text": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "pictures"
                                     ],
                                     "type": "object"
                                   },
@@ -2922,6 +3083,27 @@
                                             "name": {
                                               "type": "string"
                                             },
+                                            "pictures": {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "height": {
+                                                    "format": "u32",
+                                                    "type": "integer"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "width": {
+                                                    "format": "u32",
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [],
+                                                "type": "object"
+                                              },
+                                              "type": "array"
+                                            },
                                             "state": {
                                               "oneOf": [
                                                 {
@@ -3194,8 +3376,16 @@
                                   "items": {
                                     "additionalProperties": false,
                                     "properties": {
+                                      "height": {
+                                        "format": "u32",
+                                        "type": "integer"
+                                      },
                                       "name": {
                                         "type": "string"
+                                      },
+                                      "width": {
+                                        "format": "u32",
+                                        "type": "integer"
                                       }
                                     },
                                     "required": [],
@@ -3887,6 +4077,44 @@
             "sent"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "picture": {
+              "additionalProperties": false,
+              "properties": {
+                "data": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "offset": {
+                  "format": "u64",
+                  "type": "integer"
+                },
+                "small": {
+                  "type": "boolean"
+                },
+                "total": {
+                  "format": "u64",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "offset",
+                "total",
+                "data"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "picture"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -4119,6 +4347,29 @@
             "do",
             "key",
             "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "do": {
+              "const": "picture"
+            },
+            "name": {
+              "type": "string"
+            },
+            "offset": {
+              "format": "u64",
+              "type": "integer"
+            },
+            "small": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "do",
+            "name"
           ],
           "type": "object"
         }
@@ -9187,6 +9438,59 @@
           "pipe",
           "messageId",
           "text"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "pipe": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "small": {
+            "type": "boolean"
+          },
+          "type": {
+            "const": "chat.picture"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "pipe",
+          "name"
         ],
         "type": "object"
       },
@@ -17078,6 +17382,16 @@
               }
             ]
           },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operation": {
             "type": "string"
           },
@@ -21192,7 +21506,7 @@
     ]
   },
   "ffiAbiVersion": 14,
-  "protocolVersion": 130,
+  "protocolVersion": 131,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

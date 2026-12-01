@@ -43,7 +43,7 @@ struct RepositoryPicker: View {
             if let github = choices?.github, github != .ready {
                 notice(github)
             }
-            ScrollView {
+            SteadyScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     if let address {
                         row(RepositoryChoice(name: address, url: address), link: true)

@@ -526,6 +526,7 @@ fn registry_fixture() -> (Runtime, tempfile::TempDir) {
         Runtime {
             pipes: HashMap::new(),
             messages: HashMap::new(),
+            coming: pictures::Coming::new(&config.data_root),
             direct: HashMap::new(),
             #[cfg(feature = "host")]
             services: crate::canvas::CanvasServices::new(
@@ -1209,6 +1210,117 @@ fn sent(id: &str, refusal: Option<crate::text::Text>) -> Vec<u8> {
         refusal,
     })
     .unwrap()
+}
+
+/// Asks for the picture `name` of `chat` as its app does, and gives the request's id.
+fn ask_for_picture(runtime: &mut Runtime, chat: &OpenDocument, name: &str) -> String {
+    let request = Uuid::now_v7().to_string();
+    let ask = Command::ChatPicture {
+        request_id: request.clone(),
+        pipe: chat.pipe.to_string(),
+        name: name.to_owned(),
+        small: false,
+    };
+    runtime.command(
+        &as_client(runtime, ask),
+        chat.consumer,
+        chat.lifetime.clone(),
+        Origin::App,
+    );
+    request
+}
+
+/// The offset of the part of a picture that the runtime asks the chat for next.
+async fn part_asked(requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>) -> u64 {
+    let mut frame = Vec::new();
+    loop {
+        frame.extend_from_slice(&pipe_part(requests).await);
+        if let Ok(crate::chat::ChatRequest::Picture { offset, .. }) = serde_json::from_slice(&frame)
+        {
+            return offset;
+        }
+    }
+}
+
+fn picture_part(name: &str, offset: u64, bytes: &[u8]) -> Vec<u8> {
+    use base64::Engine as _;
+    let from = usize::try_from(offset).unwrap();
+    let to = (from + crate::canvas::PART_BYTES).min(bytes.len());
+    serde_json::to_vec(&crate::chat::ChatFrame::Picture {
+        name: name.to_owned(),
+        small: false,
+        offset,
+        total: bytes.len() as u64,
+        data: base64::engine::general_purpose::STANDARD.encode(&bytes[from..to]),
+    })
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_picture_of_a_chat_comes_part_by_part_and_waits_on_the_device_for_its_next_view() {
+    let (mut runtime, _root) = registry_fixture();
+    let RemoteChat {
+        pipe: mut chat,
+        mut requests,
+        frames,
+        mut changes,
+        _view,
+    } = open_chat(&mut runtime).await;
+    let mut events = runtime.events.subscribe();
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.extend((0..400_000u32).map(|number| u8::try_from(number % 251).unwrap()));
+    let name = format!("picture-{}.png", &crate::hex::sha256_hex(&bytes)[..16]);
+
+    let request = ask_for_picture(&mut runtime, &chat, &name);
+    let mut offset = part_asked(&mut requests).await;
+    assert_eq!(offset, 0);
+    loop {
+        frames
+            .send(picture_part(&name, offset, &bytes))
+            .await
+            .unwrap();
+        runtime.change(changes.recv().await.unwrap());
+        if offset + crate::canvas::PART_BYTES as u64 >= bytes.len() as u64 {
+            break;
+        }
+        offset = part_asked(&mut requests).await;
+        assert!(offset > 0, "the runtime asks for the next part");
+    }
+    complete_next_job(&mut runtime).await;
+    let answer = chat_answer(&mut events, &request).await;
+    assert_eq!(answer["type"], "chat.result");
+    let file = answer["file"].as_str().unwrap().to_owned();
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    assert!(
+        chat.events.try_recv().is_err(),
+        "the app hears no part of the picture"
+    );
+
+    let again = ask_for_picture(&mut runtime, &chat, &name);
+    assert_eq!(
+        chat_answer(&mut events, &again).await["file"],
+        file,
+        "the device keeps the picture for its next view"
+    );
+
+    let other = "picture-0000000000000000.png";
+    let request = ask_for_picture(&mut runtime, &chat, other);
+    assert_eq!(part_asked(&mut requests).await, 0);
+    frames
+        .send(picture_part(
+            other,
+            0,
+            b"\x89PNG\r\n\x1a\nnot what its name tells",
+        ))
+        .await
+        .unwrap();
+    runtime.change(changes.recv().await.unwrap());
+    complete_next_job(&mut runtime).await;
+    assert_eq!(
+        chat_answer(&mut events, &request).await["type"],
+        "chat.error",
+        "a picture whose bytes differ from its name never shows"
+    );
 }
 
 async fn chat_answer(events: &mut broadcast::Receiver<Event>, request: &str) -> Value {
