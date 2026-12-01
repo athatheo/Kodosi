@@ -208,13 +208,11 @@ export function ActionRow({
     <>
       {tile}
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-[14.5px] font-medium [overflow-wrap:anywhere] text-ink">
+        <span className="line-clamp-2 text-[14.5px] font-medium wrap-anywhere text-ink">
           {title}
         </span>
         {detail && (
-          <span className="line-clamp-2 text-footnote [overflow-wrap:anywhere] text-ink-muted">
-            {detail}
-          </span>
+          <span className="line-clamp-2 text-footnote wrap-anywhere text-ink-muted">{detail}</span>
         )}
       </span>
       {end ?? (
@@ -264,14 +262,14 @@ export function ItemRow({
     >
       {tile}
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-[14.5px] font-medium [overflow-wrap:anywhere] text-ink">
+        <span className="line-clamp-2 text-[14.5px] font-medium wrap-anywhere text-ink">
           {title}
         </span>
         {detail && (
           <span
             className={cn(
               "text-footnote text-ink-muted",
-              typeof detail === "string" ? "line-clamp-2 [overflow-wrap:anywhere]" : "block",
+              typeof detail === "string" ? "line-clamp-2 wrap-anywhere" : "block",
             )}
           >
             {detail}

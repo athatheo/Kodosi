@@ -75,6 +75,10 @@ interface RawRefusal {
 
 const OWN = new Set(["username", "email", "firstName", "lastName"]);
 
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
 function known(name: string | undefined): string {
   return !name || /^(other|unknown)$/i.test(name) ? "" : name;
 }
@@ -95,15 +99,16 @@ function refusal(data: RawRefusal | undefined): Refused | null {
 }
 
 // Polyfill Promise.withResolvers for Safari < 17.4, required by keycloak-js.
-Promise.withResolvers ??= <T>() => {
-  let resolve!: PromiseWithResolvers<T>["resolve"];
-  let reject!: PromiseWithResolvers<T>["reject"];
-  const promise = new Promise<T>((keep, refuse) => {
-    resolve = keep;
-    reject = refuse;
-  });
-  return { promise, resolve, reject };
-};
+if (!Promise.withResolvers)
+  Promise.withResolvers = <T>() => {
+    let resolve!: PromiseWithResolvers<T>["resolve"];
+    let reject!: PromiseWithResolvers<T>["reject"];
+    const promise = new Promise<T>((keep, refuse) => {
+      resolve = keep;
+      reject = refuse;
+    });
+    return { promise, resolve, reject };
+  };
 
 let opened: Promise<AccountService> | undefined;
 
@@ -144,8 +149,8 @@ async function open(kcContext: KcContext): Promise<AccountService> {
   try {
     await keycloak.init({
       onLoad: "login-required",
-      pkceMethod: "S256",
       checkLoginIframe: false,
+      logoutMethod: "POST",
       locale: kcContext.locale,
       ...(skew === null ? {} : { timeSkew: skew, dpopConfig: { mode: "auto" } }),
     });
@@ -232,7 +237,7 @@ async function open(kcContext: KcContext): Promise<AccountService> {
         name: one.name,
         label: one.displayName || one.name,
         value: OWN.has(one.name)
-          ? String(record[one.name] ?? "")
+          ? textOf(record[one.name])
           : (record.attributes?.[one.name]?.[0] ?? ""),
         required: !!one.required,
         readOnly: !!one.readOnly || !!one.multivalued,

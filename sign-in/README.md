@@ -67,5 +67,6 @@ the recipes and `./keycloak.sh` use that Bun.
   the same screens and receive an informational email instead of a verification code.
 - Escape apostrophes by doubling them (`''`) in `src/email/messages/` (Java `MessageFormat` syntax).
 - Keycloak caches email images for 30 days, so give updated images a new filename.
-- When upgrading Keycloak, update the version and image digest in `keycloak.sh` plus the version
-  in `extension/pom.xml`, then re-verify the theme pages and email-code flow.
+- When upgrading Keycloak, update the version and image digest in `keycloak.sh` plus the versions
+  in `extension/pom.xml` and `tools/keycloak-account-ui/package.json` (written `MMmmpp.0.0`), then
+  re-verify the theme pages and email-code flow.

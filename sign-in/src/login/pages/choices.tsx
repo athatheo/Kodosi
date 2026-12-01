@@ -1,4 +1,12 @@
-import { Fingerprint, KeyRound, LifeBuoy, Link2, Smartphone, Undo2, UserRound } from "lucide-react";
+import {
+  FingerprintPattern,
+  KeyRound,
+  LifeBuoy,
+  Link2,
+  Smartphone,
+  Undo2,
+  UserRound,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { ActionRow } from "../../parts/rows";
@@ -10,7 +18,7 @@ import type { Page } from "./props";
 function wayOf(i18n: I18n, name: string): { title: string; icon: ReactNode; tint: Tint } {
   const { msgStr, advancedMsgStr } = i18n;
   if (/webauthn|passkey/.test(name))
-    return { title: msgStr("kdsWayPasskey"), icon: <Fingerprint />, tint: "copper" };
+    return { title: msgStr("kdsWayPasskey"), icon: <FingerprintPattern />, tint: "copper" };
   if (/recovery/.test(name))
     return { title: msgStr("kdsWayRecovery"), icon: <LifeBuoy />, tint: "teal" };
   if (/otp/.test(name))
