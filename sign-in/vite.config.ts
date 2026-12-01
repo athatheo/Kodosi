@@ -21,6 +21,7 @@ export default defineConfig({
     keycloakify({
       themeName: "kodosi",
       accountThemeImplementation: "Single-Page",
+      keycloakVersionTargets: { "22-to-25": false, "all-other-versions": true },
       environmentVariables: [
         { name: "KODOSI_TERMS_URL", default: "" },
         { name: "KODOSI_PRIVACY_URL", default: "" },
