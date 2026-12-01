@@ -45,6 +45,7 @@ QtObject {
     readonly property color glowOrange: look.glowOrange
     readonly property color shadow: look.shadow
     readonly property real shadowStrength: look.shadowStrength
+    readonly property color dim: alpha(shadow, isDark ? 0.55 : 0.22)
     readonly property color highlight: look.highlight
     readonly property color lowlight: look.lowlight
     // Icon tiles keep their colour in light and dark.

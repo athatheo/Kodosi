@@ -94,7 +94,7 @@ KPopover {
     exit: null
 
     Overlay.modal: Rectangle {
-        color: KodosiTheme.alpha(KodosiTheme.shadow, KodosiTheme.isDark ? 0.55 : 0.22)
+        color: KodosiTheme.dim
     }
 
     onOpened: {
