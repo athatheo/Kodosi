@@ -3336,12 +3336,12 @@
         <translation>Προσθήκη φίλων</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>Απόκρυψη συζήτησης</translation>
+        <source>Hide chat</source>
+        <translation>Απόκρυψη συνομιλίας</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>Εμφάνιση συζήτησης</translation>
+        <source>Show chat</source>
+        <translation>Εμφάνιση συνομιλίας</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3427,8 +3427,8 @@
         <translation>Δοκιμάστε ξανά</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>Αλλαγή μεγέθους συζήτησης</translation>
+        <source>Resize chat</source>
+        <translation>Αλλαγή μεγέθους συνομιλίας</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3467,19 +3467,19 @@
         <translation>Αποχώρηση</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Το Kodosi διαγράφει τη συζήτηση και τις εργασίες για όλους. Οι συνεδρίες συνεχίζουν να τρέχουν.</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Το Kodosi διαγράφει τη συνομιλία και τις εργασίες για όλους. Οι συνεδρίες συνεχίζουν να τρέχουν.</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>Χάνετε τις συνεδρίες, τη συζήτηση και τις εργασίες του.</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>Χάνετε τις συνεδρίες, τη συνομιλία και τις εργασίες του.</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>Συζήτηση</translation>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3506,8 +3506,8 @@
         <translation>Εκκαθάριση συνομιλίας…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>Η συζήτηση δεν φορτώθηκε</translation>
+        <source>The chat did not load</source>
+        <translation>Η συνομιλία δεν φορτώθηκε</translation>
     </message>
     <message>
         <source>Try again</source>

@@ -65,7 +65,7 @@ Item {
             Layout.leftMargin: 16
             Layout.rightMargin: 10
 
-            PlainLabel { text: qsTr("Conversation"); font.weight: Font.DemiBold; Layout.fillWidth: true }
+            PlainLabel { text: qsTr("Chat"); font.weight: Font.DemiBold; Layout.fillWidth: true }
             KButton {
                 compact: true
                 variant: KButton.Ghost
@@ -119,7 +119,7 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width - 48
                 visible: !root.content.projectId && !!root.presentation.failure
-                title: qsTr("The conversation did not load")
+                title: qsTr("The chat did not load")
                 KButton { text: qsTr("Try again"); variant: KButton.Primary; onClicked: Models.Projects.act({ type: "read" }) }
             }
             ColumnLayout {

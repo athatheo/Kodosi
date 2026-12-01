@@ -3336,12 +3336,12 @@
         <translation>Añadir amigos</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>Ocultar conversación</translation>
+        <source>Hide chat</source>
+        <translation>Ocultar chat</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>Mostrar conversación</translation>
+        <source>Show chat</source>
+        <translation>Mostrar chat</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3427,8 +3427,8 @@
         <translation>Reintentar</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>Cambiar el tamaño de la conversación</translation>
+        <source>Resize chat</source>
+        <translation>Cambiar el tamaño del chat</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3467,19 +3467,19 @@
         <translation>Salir</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Kodosi elimina la conversación y las tareas para todos. Las sesiones siguen en marcha.</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi elimina el chat y las tareas para todos. Las sesiones siguen en marcha.</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>Pierdes sus sesiones, su conversación y sus tareas.</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>Pierdes sus sesiones, su chat y sus tareas.</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>Conversación</translation>
+        <source>Chat</source>
+        <translation>Chat</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3506,8 +3506,8 @@
         <translation>Vaciar chat…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>La conversación no se ha cargado</translation>
+        <source>The chat did not load</source>
+        <translation>El chat no se ha cargado</translation>
     </message>
     <message>
         <source>Try again</source>

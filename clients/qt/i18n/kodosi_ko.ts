@@ -3311,12 +3311,12 @@
         <translation>친구 추가</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>대화 숨기기</translation>
+        <source>Hide chat</source>
+        <translation>채팅 숨기기</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>대화 보기</translation>
+        <source>Show chat</source>
+        <translation>채팅 보기</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3401,8 +3401,8 @@
         <translation>다시 시도</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>대화 크기 조절</translation>
+        <source>Resize chat</source>
+        <translation>채팅 크기 조절</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3441,19 +3441,19 @@
         <translation>나가기</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Kodosi가 모두의 대화와 작업을 삭제해요. 세션은 계속 실행돼요.</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi가 모두의 채팅과 작업을 삭제해요. 세션은 계속 실행돼요.</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>이 프로젝트의 세션, 대화, 작업에 접근할 수 없게 돼요.</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>이 프로젝트의 세션, 채팅, 작업에 접근할 수 없게 돼요.</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>대화</translation>
+        <source>Chat</source>
+        <translation>채팅</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3480,8 +3480,8 @@
         <translation>채팅 지우기…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>대화를 불러오지 못했어요</translation>
+        <source>The chat did not load</source>
+        <translation>채팅을 불러오지 못했어요</translation>
     </message>
     <message>
         <source>Try again</source>

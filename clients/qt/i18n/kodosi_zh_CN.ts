@@ -3311,12 +3311,12 @@
         <translation>添加好友</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>隐藏对话</translation>
+        <source>Hide chat</source>
+        <translation>隐藏聊天</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>显示对话</translation>
+        <source>Show chat</source>
+        <translation>显示聊天</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3401,8 +3401,8 @@
         <translation>重试</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>调整对话大小</translation>
+        <source>Resize chat</source>
+        <translation>调整聊天大小</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3441,19 +3441,19 @@
         <translation>离开</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Kodosi 会为所有人删除对话和任务。会话将继续运行。</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi 会为所有人删除聊天和任务。会话将继续运行。</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>你将失去其中的会话、对话和任务。</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>你将失去其中的会话、聊天和任务。</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>对话</translation>
+        <source>Chat</source>
+        <translation>聊天</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3480,8 +3480,8 @@
         <translation>清空聊天…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>对话未能加载</translation>
+        <source>The chat did not load</source>
+        <translation>聊天未能加载</translation>
     </message>
     <message>
         <source>Try again</source>

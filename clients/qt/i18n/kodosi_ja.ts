@@ -3311,12 +3311,12 @@
         <translation>フレンドを追加</translation>
     </message>
     <message>
-        <source>Hide conversation</source>
-        <translation>会話を非表示</translation>
+        <source>Hide chat</source>
+        <translation>チャットを非表示</translation>
     </message>
     <message>
-        <source>Show conversation</source>
-        <translation>会話を表示</translation>
+        <source>Show chat</source>
+        <translation>チャットを表示</translation>
     </message>
     <message numerus="yes">
         <source>%n new messages</source>
@@ -3401,8 +3401,8 @@
         <translation>再試行</translation>
     </message>
     <message>
-        <source>Resize conversation</source>
-        <translation>会話のサイズを変更</translation>
+        <source>Resize chat</source>
+        <translation>チャットのサイズを変更</translation>
     </message>
     <message>
         <source>Remove from project</source>
@@ -3441,19 +3441,19 @@
         <translation>退出</translation>
     </message>
     <message>
-        <source>Kodosi deletes the conversation and tasks for everyone. The sessions keep running.</source>
-        <translation>Kodosi は全員の会話とタスクを削除します。セッションは実行を続けます。</translation>
+        <source>Kodosi deletes the chat and tasks for everyone. The sessions keep running.</source>
+        <translation>Kodosi は全員のチャットとタスクを削除します。セッションは実行を続けます。</translation>
     </message>
     <message>
-        <source>You lose its sessions, conversation and tasks.</source>
-        <translation>そのプロジェクトのセッション、会話、タスクにアクセスできなくなります。</translation>
+        <source>You lose its sessions, chat and tasks.</source>
+        <translation>そのプロジェクトのセッション、チャット、タスクにアクセスできなくなります。</translation>
     </message>
 </context>
 <context>
     <name>ProjectConversation</name>
     <message>
-        <source>Conversation</source>
-        <translation>会話</translation>
+        <source>Chat</source>
+        <translation>チャット</translation>
     </message>
     <message>
         <source>Copied</source>
@@ -3480,8 +3480,8 @@
         <translation>チャットを消去…</translation>
     </message>
     <message>
-        <source>The conversation did not load</source>
-        <translation>会話を読み込めませんでした</translation>
+        <source>The chat did not load</source>
+        <translation>チャットを読み込めませんでした</translation>
     </message>
     <message>
         <source>Try again</source>
