@@ -35,15 +35,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: just,uv
-          fallback: none
       - name: Install the system libraries of Kodosi Screen
+        id: system-libraries
+        background: true
         timeout-minutes: 15
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends libpipewire-0.3-dev libclang-dev
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: just,uv
+          fallback: none
       - run: rustup toolchain install
       - id: cef
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -60,6 +62,7 @@ jobs:
             stream
             screen
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - wait: system-libraries
       - run: just documents-check notes-check browser-check stream-check screen-check
       - if: ${{ github.ref == 'refs/heads/main' && steps.cef.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -75,15 +78,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: system-libraries
+        background: true
+        timeout-minutes: 15
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: just
           fallback: none
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev
-        timeout-minutes: 15
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: documents/app
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - wait: system-libraries
       - run: just documents-app-check
