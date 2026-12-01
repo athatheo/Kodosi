@@ -107,10 +107,6 @@ export function Stage({
     setRoll((now) => ({ out, turn: now.turn + 1 }));
   }, [name]);
 
-  useEffect(() => {
-    document.title = `${name} · Kodosi`;
-  }, [name]);
-
   const [bannerAtStart] = useState(banner);
   useLayoutEffect(() => (bannerAtStart ? undefined : dropDrawn()), [bannerAtStart]);
 
@@ -259,6 +255,7 @@ export function Stage({
         )
       }
     >
+      <title>{`${name} · Kodosi`}</title>
       <div className={cn("w-full text-center", banner ? "mt-9" : "mt-8")}>
         <h1 className="roll font-mono text-title font-medium text-ink">
           {roll.out && (
