@@ -197,7 +197,7 @@ private struct ChatSettingRow: View {
                 }
         #else
             Menu {
-                Picker(selection: Binding(get: { setting.value }, set: set)) {
+                Picker(selection: Binding(get: { setting.value }, set: { set($0) })) {
                     ForEach(setting.options, id: \.self) { option in
                         Text(verbatim: option).tag(option)
                     }
