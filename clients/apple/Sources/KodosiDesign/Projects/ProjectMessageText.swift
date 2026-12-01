@@ -39,7 +39,8 @@ public struct ProjectMessageText: View {
                 words.append(run)
                 continue
             }
-            shown = Text("\(shown)\(Text(words.marked(code: code)))\(chip(run.text, target))")
+            shown = Text("\(shown)\(Text(words.marked(code: code)))")
+            shown = Text("\(shown)\(chip(run.text, target))")
             words = []
         }
         return Text("\(shown)\(Text(words.marked(code: code)))")
