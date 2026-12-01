@@ -166,14 +166,18 @@ Build = tuple[str, dict[str, str], dict[str, bool], str | None, str]
 # Each check that compiles Rust code for another system: that system, what its build fixes where the
 # checks on this computer build both cases, the system that can run the check, and the crates that it
 # compiles (see `compiled`). The lints of the runtime give the phones the library without the host,
-# and Windows the runtime with it. Only the app of each desktop builds Kodosi Screen for its system.
+# and Windows the runtime with it. The app of each desktop builds the runtime with the host, and Kodosi
+# Screen, whose `screen` crate goes without it. Windows has a lint of the runtime, which is the
+# quicker check of the crates that Kodosi Screen shares with the runtime there.
 PLATFORM_BUILDS: list[Build] = [
     ("windows-rust-lint", SYSTEMS["Windows"], {'feature = "host"': True}, None, "runtime"),
     ("ios-rust-lint", SYSTEMS["iOS"], {"test": False, 'feature = "host"': False}, "Darwin", "viewer"),
     ("android-rust-lint", SYSTEMS["Android"], {"test": False, 'feature = "host"': False}, None, "viewer"),
+    ("mac-check", SYSTEMS["Darwin"], {"test": False, 'feature = "host"': True}, "Darwin", "host"),
     ("mac-check", SYSTEMS["Darwin"], {"test": False}, "Darwin", "screen"),
+    ("linux-check", SYSTEMS["Linux"], {"test": False, 'feature = "host"': True}, "Linux", "host"),
     ("linux-check", SYSTEMS["Linux"], {"test": False}, "Linux", "screen"),
-    ("windows-check", SYSTEMS["Windows"], {"test": False}, "Windows", "screen"),
+    ("windows-check", SYSTEMS["Windows"], {"test": False}, "Windows", "screen without the runtime"),
 ]
 GATE = re.compile(r"cfg(?:_attr)?\(")
 TOKEN = re.compile(r'\w+|"[^"]*"|[(),=]')
@@ -284,10 +288,10 @@ def workspace_of(folder: str) -> str:
     return folder
 
 
-def local_crates(roots: Iterable[str], *, full: bool) -> set[str]:
-    """The folders of the crates of this repository that a build of these crates compiles. A full build
-    also takes optional dependencies, which the host feature turns on, and those of tests."""
-    kinds = ("dependencies", "build-dependencies", "dev-dependencies")[: 3 if full else 2]
+def local_crates(roots: Iterable[str], *, optional: bool, tests: bool) -> set[str]:
+    """The folders of the crates of this repository that a build of these crates compiles, with their
+    optional dependencies, which the host feature turns on, and with those of their tests if asked."""
+    kinds = ("dependencies", "build-dependencies", *(("dev-dependencies",) if tests else ()))
     found: set[str] = set()
     waiting = list(roots)
     while waiting:
@@ -299,7 +303,7 @@ def local_crates(roots: Iterable[str], *, full: bool) -> set[str]:
         for table in (crate, *crate.get("target", {}).values()):
             for kind in kinds:
                 for name, dependency in table.get(kind, {}).items():
-                    if not isinstance(dependency, dict) or dependency.get("optional") and not full:
+                    if not isinstance(dependency, dict) or dependency.get("optional") and not optional:
                         continue
                     origin = folder
                     if dependency.get("workspace"):
@@ -314,21 +318,27 @@ def local_crates(roots: Iterable[str], *, full: bool) -> set[str]:
 def compiled() -> dict[str, set[str]]:
     """The crates that each kind of build in PLATFORM_BUILDS compiles."""
     members = [f"runtime/{member}" for member in manifest("runtime")["workspace"]["members"]]
-    runtime = local_crates(["runtime", *members], full=True)
+    library = ["runtime", "runtime/crates/kodosi-ffi-c"]
+    runtime = local_crates(["runtime", *members], optional=True, tests=True)
+    screen = local_crates(["screen/crates/helper"], optional=False, tests=False)
     return {
         "runtime": runtime,
-        "viewer": local_crates(["runtime", "runtime/crates/kodosi-ffi-c"], full=False),
-        # The lints of the runtime are the quicker check of the crates that Kodosi Screen shares with it.
-        "screen": local_crates(["screen/crates/helper"], full=False) - runtime,
+        "viewer": local_crates(library, optional=False, tests=False),
+        "host": local_crates(library, optional=True, tests=False),
+        "screen": screen,
+        "screen without the runtime": screen - runtime,
     }
 
 
+def crate_of(name: str) -> str | None:
+    """The innermost crate that holds a file, of those that the builds in PLATFORM_BUILDS compile."""
+    crates = [crate for crate in set().union(*compiled().values()) if name.startswith(f"{crate}/")]
+    return max(crates, key=len, default=None)
+
+
 def builds_of(name: str) -> list[Build]:
-    """The builds for another system that compile a file, as the innermost crate that holds it."""
-    kinds = compiled()
-    crates = [crate for crate in set().union(*kinds.values()) if name.startswith(f"{crate}/")]
-    crate = max(crates, key=len, default=None)
-    return [build for build in PLATFORM_BUILDS if crate in kinds[build[4]]]
+    crate = crate_of(name)
+    return [build for build in PLATFORM_BUILDS if crate in compiled()[build[4]]]
 
 
 def gated_modules() -> list[tuple[str, tuple]]:
@@ -360,11 +370,10 @@ def platform_checks(names: list[str]) -> list[tuple[str, str | None]]:
             if name in (place, f"{place}.rs") or name.startswith(f"{place}/"):
                 checks |= needed(gate, builds, whole_module=True)
     new = set(untracked(*code))
-    # Files that the same builds compile take one diff.
-    alike: dict[tuple[str, ...], list[str]] = {}
-    for name, builds in code.items():
-        alike.setdefault(tuple(build[0] for build in builds), []).append(name)
-    for files in alike.values():
+    crates: dict[str | None, list[str]] = {}
+    for name in code:
+        crates.setdefault(crate_of(name), []).append(name)
+    for files in crates.values():
         # A manifest gates whole tables, which a change can be far below; other code has its `cfg` near it.
         whole = [name for name in files if name in new or name.endswith("Cargo.toml")]
         texts = [git("diff", "--no-renames", "--function-context", base(), "--", *files)]
@@ -372,7 +381,7 @@ def platform_checks(names: list[str]) -> list[tuple[str, str | None]]:
         for text in texts:
             for gate, _ in gates(text):
                 checks |= needed(gate, code[files[0]])
-    return [(check, system) for check, _, _, system, _ in PLATFORM_BUILDS if check in checks]
+    return list(dict.fromkeys((check, system) for check, _, _, system, _ in PLATFORM_BUILDS if check in checks))
 
 
 def has_computer(recipe: str) -> bool:

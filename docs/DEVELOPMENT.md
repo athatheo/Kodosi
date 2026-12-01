@@ -77,8 +77,9 @@ Run `just check`. It runs the checks that cover the files your branch changed, o
 `just check --list` only names them. The checks that pull requests repeat take their files from the
 workflows in `.github/workflows/`, and the app checks, which run only on a developer's computer,
 take theirs from `scripts/check.py`. A change of Rust code that only another system compiles (`cfg`)
-adds the check that compiles it for that system: for the runtime, `just windows-rust-lint`, which
-needs Docker, `just ios-rust-lint` or `just android-rust-lint`; for Kodosi Screen and its encoders,
+adds the check that compiles it for that system. For the runtime, that is `just windows-rust-lint`,
+which needs Docker, `just ios-rust-lint` or `just android-rust-lint`, and on macOS and Linux, which
+have no such lint, the check of that system's desktop app. For Kodosi Screen and its encoders, it is
 the check of that system's desktop app, which alone builds them there.
 
 Each check waits for its turn: one check runs at a time in the worktrees of a checkout, because
