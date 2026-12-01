@@ -41,6 +41,7 @@ const LOADING = {
   cMapUrl: new URL("cmaps/", DATA).href,
   standardFontDataUrl: new URL("standard_fonts/", DATA).href,
   wasmUrl: new URL("wasm/", DATA).href,
+  iccUrl: new URL("iccs/", DATA).href,
 };
 
 interface Page {

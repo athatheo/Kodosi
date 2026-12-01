@@ -7,10 +7,10 @@ const LICENSES = "licenses.md";
 
 // pdf.js loads these by name at run time, so they keep their names under pdfjs/: the CMaps of
 // Chinese, Japanese and Korean text, the Symbol and Dingbats fonts that it never takes from the
-// system, the WebAssembly decoders of JBIG2, CCITT and JPEG 2000 images, and qcms for ICC colour
-// profiles. Lockdown Mode on Apple's systems turns WebAssembly off, so the decoders' JavaScript
-// versions come along for pdf.js to fall back to. Their licenses go into the licenses that the
-// apps show.
+// system, the WebAssembly decoders of JBIG2, CCITT and JPEG 2000 images, qcms for ICC colour
+// profiles, and the profile of untagged CMYK colours. Lockdown Mode on Apple's systems turns
+// WebAssembly off, so the decoders' JavaScript versions come along for pdf.js to fall back to.
+// Their licenses go into the licenses that the apps show.
 const PDFJS_DATA = [
   { name: "CMaps", identifier: "BSD-3-Clause", files: ["cmaps"], licenses: ["cmaps/LICENSE"] },
   {
@@ -36,6 +36,12 @@ const PDFJS_DATA = [
     identifier: "MIT",
     files: ["wasm/qcms_bg.wasm"],
     licenses: ["wasm/LICENSE_QCMS", "wasm/LICENSE_PDFJS_QCMS"],
+  },
+  {
+    name: "CMYK profile",
+    identifier: "CC0-1.0",
+    files: ["iccs/CGATS001Compat-v2-micro.icc"],
+    licenses: ["iccs/LICENSE"],
   },
 ];
 
