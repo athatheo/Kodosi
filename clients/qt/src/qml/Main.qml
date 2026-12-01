@@ -221,6 +221,7 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 Layout.preferredWidth: implicitWidth
                 titleBar: window.drawsTitleBar
+                notesOffered: notes.offered
 
                 onDetailsRequested: sessionId => window.sessionDetails().openSession(sessionId)
                 onShareRequested: sessionId => window.shareSheet().openSession(sessionId)

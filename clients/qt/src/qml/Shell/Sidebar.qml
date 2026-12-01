@@ -67,6 +67,7 @@ Item {
         }
     }
     property bool titleBar: false
+    property bool notesOffered: false
     property string renamingId: ""
     property Item pillTarget: null
     property var collapsedFolders: ({})
@@ -549,6 +550,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 opensRight: true
                 selected: root.selection === "people" || root.selection === "settings"
+                notesOffered: root.notesOffered
                 onAboutRequested: root.aboutRequested()
                 onNotesRequested: root.notesRequested()
                 onMachinesRequested: root.machinesRequested("")
@@ -1521,6 +1523,7 @@ Item {
                 }
                 SidebarMenu {
                     selected: root.selection === "people" || root.selection === "settings"
+                    notesOffered: root.notesOffered
                     onAboutRequested: root.aboutRequested()
                     onNotesRequested: root.notesRequested()
                     onMachinesRequested: root.machinesRequested("")
