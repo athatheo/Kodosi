@@ -4,6 +4,15 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
+/// The grids that Ghostty gives the host for the views of these tests' surfaces.
+private let viewGrids = LockedValues<InMemoryTerminalViewport>()
+
+private func recordViewGrids(_ config: inout ghostty_surface_config_s) {
+    config.receive_resize = { _, columns, rows, _, _ in
+        viewGrids.append(InMemoryTerminalViewport(columns: columns, rows: rows))
+    }
+}
+
 @MainActor
 @Suite(.serialized)
 struct TerminalLifecycleTests {
@@ -120,13 +129,55 @@ struct TerminalLifecycleTests {
         #expect(hostGrid.rows == 4)
 
         ghostty_surface_set_size(surface, 320, 240)
-        let viewGrid = ghostty_surface_size(surface)
-        #expect(viewGrid.columns > 10)
-        #expect(viewGrid.rows > 4)
         try? await Task.sleep(for: .milliseconds(200))
+        let afterViewResize = ghostty_surface_size(surface)
+        #expect(afterViewResize.columns == 10)
+        #expect(afterViewResize.rows == 4)
+        // DECSET 40 resizes the terminal to the size of its surface.
+        #expect(session.receive("\u{1B}[?40h"))
         #expect(visibleCrosses() == 15)
         #expect(session.receive("\r\nw"))
         #expect(visibleCrosses() == 5)
+    }
+
+    @Test
+    func `the host gets the size of a view that returns to the host's grid`() async throws {
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
+        view.wantsLayer = true
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let controller = TerminalController()
+        let bridge = TerminalCallbackBridge()
+        let earlierViewGrids = viewGrids.values.count
+        let surface = try #require(controller.createSurface(
+            bridge: bridge,
+            configuration: TerminalSurfaceOptions(session: session),
+            platformSetup: { config in
+                config.platform_tag = GHOSTTY_PLATFORM_MACOS
+                config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(
+                    nsview: Unmanaged.passUnretained(view).toOpaque()
+                ))
+                config.scale_factor = 1
+                recordViewGrids(&config)
+            }
+        ))
+        session.setSurface(surface)
+        defer {
+            session.clearSurface(ifMatches: surface)
+            ghostty_surface_free(surface)
+            controller.remove(bridge)
+        }
+        #expect(session.applyHostResize(InMemoryTerminalViewport(
+            columns: 10, rows: 4, cellWidthPixels: 7, cellHeightPixels: 15
+        )))
+        session.waitForPendingOutput()
+        let hostGrid = ghostty_surface_size(surface)
+        let wider = InMemoryTerminalViewport(columns: 11, rows: 4)
+        let fitting = InMemoryTerminalViewport(columns: 10, rows: 4)
+
+        ghostty_surface_set_size(surface, hostGrid.width_px + hostGrid.cell_width_px, hostGrid.height_px)
+        #expect(await viewGrids.last(after: earlierViewGrids, awaiting: wider) == wider)
+        ghostty_surface_set_size(surface, hostGrid.width_px, hostGrid.height_px)
+        #expect(await viewGrids.last(after: earlierViewGrids, awaiting: fitting) == fitting)
     }
 
     @Test
@@ -233,12 +284,18 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `only the view that shows a terminal sets its size`() {
+    func `only the view that shows a terminal sets its size`() async throws {
         let sizes = LockedValues<InMemoryTerminalViewport>()
         let session = InMemoryTerminalSession(write: { _ in }, resize: { sizes.append($0) })
         let controller = TerminalController()
         let earlier = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         let shown = TerminalView(frame: NSRect(x: 0, y: 0, width: 960, height: 480))
+        let earlierViewGrids = viewGrids.values.count
+        let earlierSetup = earlier.core.platformSetup
+        earlier.core.platformSetup = { config in
+            earlierSetup?(&config)
+            recordViewGrids(&config)
+        }
         let windows = [earlier, shown].map { view in
             let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
             view.controller = controller
@@ -251,16 +308,27 @@ struct TerminalLifecycleTests {
             shown.tearDownSurface()
             windows.forEach { $0.contentView = nil }
         }
-        let shownColumns = shown.surface?.size()?.columns
+        let cell = try ghostty_surface_size(#require(shown.surface?.rawValue))
+        let scale = shown.core.scaleFactor()
+        let grid = { (width: Double, height: Double) in
+            let metrics = TerminalConfiguration().grid(
+                widthPixels: UInt32(width * scale),
+                heightPixels: UInt32(height * scale),
+                scale: scale,
+                cellWidthPixels: cell.cell_width_px,
+                cellHeightPixels: cell.cell_height_px
+            )
+            return InMemoryTerminalViewport(columns: metrics.columns, rows: metrics.rows)
+        }
         let reports = sizes.values.count
 
         windows[0].setContentSize(NSSize(width: 320, height: 240))
         earlier.core.synchronizeMetrics()
 
         #expect(session.currentSurface == shown.surface?.rawValue)
-        #expect(earlier.surface?.size()?.columns != shownColumns)
+        #expect(await viewGrids.last(after: earlierViewGrids, awaiting: grid(320, 240)) == grid(320, 240))
         #expect(sizes.values.count == reports)
-        #expect(sizes.values.last?.columns == shownColumns)
+        #expect(sizes.values.last?.columns == grid(960, 480).columns)
     }
 
     @Test

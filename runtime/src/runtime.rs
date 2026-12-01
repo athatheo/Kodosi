@@ -544,6 +544,8 @@ struct Local {
     wanted: Option<restore::Sharing>,
     conversation: restore::Conversation,
     changed: crate::agents::AgentSettings,
+    /// What the agent told its chat that it runs.
+    runs: Option<crate::terminal::AgentRuns>,
     account_folder: Option<PathBuf>,
     marked: watch::Sender<Option<crate::terminal::Waiting>>,
     /// When the terminal's branch folder was counted last.
@@ -569,6 +571,40 @@ impl Local {
 
     fn comes_back(&self) -> bool {
         !self.terminal.is_closed() && self.entry.status != SessionStatus::Closing
+    }
+
+    /// The agent's settings with the model and the context window that it told its chat it runs.
+    fn ran(
+        &self,
+        agent: crate::agents::Agent,
+        settings: crate::agents::AgentSettings,
+    ) -> crate::agents::AgentSettings {
+        match self.runs.as_ref().filter(|runs| runs.agent == agent) {
+            Some(runs) => settings.ran(&runs.settings),
+            None => settings,
+        }
+    }
+
+    /// Takes what the agent of the session told its chat that it runs. False when nothing changed.
+    fn take_runs(&mut self) -> bool {
+        let Some(agent) = self
+            .entry
+            .program
+            .as_deref()
+            .and_then(crate::agents::Agent::named)
+        else {
+            return false;
+        };
+        let settings = self.ran(
+            agent,
+            self.entry.program_settings.clone().unwrap_or_default(),
+        );
+        if self.entry.program_settings.as_ref() == Some(&settings) {
+            return false;
+        }
+        self.entry.program_settings = Some(settings.clone());
+        drop(self.terminal.set_settings(None, settings));
+        true
     }
 
     fn tell_canvas_who_shares(&self) {
@@ -2621,6 +2657,11 @@ impl Runtime {
                         local.conversation.quiet_settings(now)
                     }
                 });
+                let chat = line
+                    .as_ref()
+                    .filter(|_| local.entry.face == Some(crate::terminal::TerminalFace::Chat))
+                    .and(local.entry.program.as_deref())
+                    .and_then(crate::agents::Agent::named);
                 restore::Saved {
                     id,
                     name: local.entry.name.clone(),
@@ -2644,6 +2685,7 @@ impl Runtime {
                         .collect(),
                     browser: local.terminal.canvas.address(),
                     screen: local.terminal.canvas.holds_screen(),
+                    chat,
                     quiet_settings,
                     busy: local
                         .entry
@@ -2686,6 +2728,7 @@ impl Runtime {
                 None,
                 Some(self.restore.screen_file(saved.id)),
                 saved.quiet_settings.clone(),
+                saved.chat,
             ) {
                 Ok(id) => {
                     self.restore.starting.insert(id, saved);
@@ -2996,6 +3039,32 @@ impl Runtime {
         Ok(())
     }
 
+    /// Renames the session here. A person chose the new name, so it names the conversation of the
+    /// session's agent too.
+    #[cfg(feature = "host")]
+    fn rename_here(&mut self, id: Uuid, name: &str) {
+        let Some(local) = self
+            .local
+            .get_mut(&id)
+            .filter(|local| local.entry.name != name)
+        else {
+            return;
+        };
+        name.clone_into(&mut local.entry.name);
+        let Some(line) = local
+            .entry
+            .program
+            .as_deref()
+            .and_then(crate::agents::Agent::named)
+            .and_then(|agent| agent.rename_line(name))
+        else {
+            return;
+        };
+        self.agent_changes
+            .add(id, vec![(line, crate::agents::AgentSettings::default())]);
+        self.type_agent_changes();
+    }
+
     #[cfg(feature = "host")]
     fn show_pending(&mut self, id: Uuid) {
         let pending = self.agent_changes.pending(id);
@@ -3021,24 +3090,26 @@ impl Runtime {
             }) else {
                 continue;
             };
-            let questions = local
+            let agent = local
                 .entry
                 .program
                 .as_deref()
-                .and_then(crate::agents::Agent::named)
-                .map_or(&[][..], crate::agents::Agent::screen_questions);
+                .and_then(crate::agents::Agent::named);
+            let questions = agent.map_or(&[][..], crate::agents::Agent::screen_questions);
             let session = local.terminal.clone();
             let terminal = TerminalTarget::Local(local.terminal.clone());
             let Some(line) = self.agent_changes.take(id) else {
                 continue;
             };
+            let typed = agent.is_none_or(|agent| agent.types(&line.1));
             self.spawn(async move {
                 let result = async {
                     if session.chat.change(line.0.clone()).await {
                         return Ok(());
                     }
-                    if !questions.is_empty()
-                        && crate::agents::asks(questions, &session.read(false).await?)
+                    if !typed
+                        || (!questions.is_empty()
+                            && crate::agents::asks(questions, &session.read(false).await?))
                     {
                         return Err(Error::Busy);
                     }
@@ -3783,7 +3854,6 @@ impl Runtime {
                 && !self.administering.contains(&remote.id)
                 && !self.publishing.contains(&remote.id)
             {
-                local.entry.name.clone_from(&remote.name);
                 local.entry.project_name = remote.project_name.clone().filter(|_| {
                     local.entry.project_id == remote.project_id.map(|id| id.to_string())
                 });
@@ -3791,6 +3861,7 @@ impl Runtime {
                     .entry
                     .shared_with
                     .retain(|user| remote.shared_with.contains(user));
+                self.rename_here(remote.id, &remote.name);
             }
         }
         let desired = remotes
@@ -4388,10 +4459,17 @@ impl Runtime {
             #[cfg(feature = "host")]
             SessionChange::ShowChanges { id } => self.show_changes_here(id),
             #[cfg(feature = "host")]
-            SessionChange::Chat { id, face, helpers } => {
-                if let Some(local) = self.local.get_mut(&id)
-                    && (local.entry.face, local.entry.helpers) != (face, helpers)
-                {
+            SessionChange::Chat {
+                id,
+                face,
+                helpers,
+                runs,
+            } => {
+                let Some(local) = self.local.get_mut(&id) else {
+                    return;
+                };
+                let shown = (local.entry.face, local.entry.helpers) != (face, helpers);
+                if shown {
                     local.entry.face = face;
                     local.entry.helpers = helpers;
                     local.entry.program_live = crate::agents::live_of(
@@ -4402,6 +4480,14 @@ impl Runtime {
                     if face.is_some() {
                         local.entry.program_note = None;
                     }
+                }
+                let ran = if local.runs == runs {
+                    false
+                } else {
+                    local.runs = runs;
+                    local.take_runs()
+                };
+                if shown || ran {
                     self.publish_catalog();
                 }
             }

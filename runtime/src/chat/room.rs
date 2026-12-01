@@ -22,7 +22,8 @@ use super::{
 use crate::{
     canvas::{PART_BYTES, PIPE_QUEUE, PipeEnds},
     terminal::{
-        ChatAgent, Picture, message_pictures, picture_part, save_pictures, unreadable_picture,
+        AgentRuns, ChatAgent, Picture, TerminalFace, message_pictures, picture_part, save_pictures,
+        unreadable_picture,
     },
     text::Text,
 };
@@ -69,6 +70,10 @@ pub(super) enum Job {
     #[cfg(unix)]
     Terminal {
         process_session: u32,
+    },
+    /// The session opens in the chat of the agent with this name, once it reports.
+    Opens {
+        agent: Option<&'static str>,
     },
     Ask {
         link: String,
@@ -137,6 +142,7 @@ impl ChatHandle {
             agent: None,
             link: None,
             process_session: None,
+            opens: None,
             shown: None,
             heard: 0,
             seen: Instant::now(),
@@ -188,9 +194,14 @@ impl ChatHandle {
         self.jobs.send(Job::Terminal { process_session }).await.ok();
     }
 
-    /// Gives the link of the agent a change of its model, effort or fast mode, as the line that a
-    /// person would type. False when no link that takes it reports, and the line goes to the
-    /// terminal.
+    /// The session opens in the chat of `agent` once that agent reports to it, as the person
+    /// chose for the agent that the session starts. `None` leaves each agent's own face.
+    pub(crate) async fn opens_in(&self, agent: Option<&'static str>) {
+        self.jobs.send(Job::Opens { agent }).await.ok();
+    }
+
+    /// Gives the link of the agent a change of its settings or of the name of its conversation,
+    /// as the agent's command line. False when no link that takes the change reports.
     pub(crate) async fn change(&self, line: String) -> bool {
         let (reply, taken) = oneshot::channel();
         if self.jobs.send(Job::Change { line, reply }).await.is_err() {
@@ -230,6 +241,8 @@ struct Room {
     link: Option<String>,
     /// The process session of the terminal's own program, where the session's agent runs.
     process_session: Option<u32>,
+    /// The agent whose chat the session opens in.
+    opens: Option<&'static str>,
     shown: Option<String>,
     /// Last processed batch sequence number for the active link.
     heard: u64,
@@ -404,6 +417,7 @@ impl Room {
             }
             #[cfg(unix)]
             Job::Terminal { process_session } => self.process_session = Some(process_session),
+            Job::Opens { agent } => self.opens = agent,
             Job::Change { line, reply } => {
                 let command = self
                     .agent
@@ -746,8 +760,13 @@ impl Room {
             .as_ref()
             .filter(|agent| agent.is_linked())
             .map(|agent| ChatAgent {
-                face: agent.works_in(),
+                face: if self.opens == Some(agent.name()) {
+                    TerminalFace::Chat
+                } else {
+                    agent.works_in()
+                },
                 helpers: self.chat.helpers(),
+                runs: runs(agent.as_ref(), &self.chat),
             });
         self.linked.send_if_modified(|current| {
             let changed = *current != linked;
@@ -756,6 +775,15 @@ impl Room {
         });
         self.publish();
     }
+}
+
+fn runs(agent: &dyn Agent, chat: &Chat) -> Option<AgentRuns> {
+    let (model, context) = agent.runs(chat.facts())?;
+    let agent = crate::agents::Agent::named(agent.name())?;
+    Some(AgentRuns {
+        agent,
+        settings: agent.running(model, context)?,
+    })
 }
 
 fn encoded(frame: &ChatFrame) -> Vec<u8> {

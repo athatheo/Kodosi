@@ -8,9 +8,10 @@ use std::collections::{HashMap, VecDeque};
 use serde_json::{Map, Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatGiven, ChatMode, ChatNote,
-    ChatNow, ChatOption, ChatPerson, ChatQuestion, ChatStep, ChatTask, ChatTool, MOST_OUTPUT,
-    MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatContext, ChatCredits, ChatFacts,
+    ChatGiven, ChatMode, ChatNote, ChatNow, ChatOption, ChatPerson, ChatQuestion, ChatStep,
+    ChatTask, ChatTool, MOST_OUTPUT, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail,
+    ToolKind, ToolState, TurnEnd,
     agent::{
         Agent, Places, Stop, answer, is_command, list, person, pictured, plan_command, remember,
         show_state, stop_open, text, words,
@@ -26,6 +27,7 @@ const MOST_HELPERS: usize = 256;
 const MOST_SAID: usize = 400;
 const MOST_FIELDS: usize = 8;
 const MOST_CHOICES: usize = 16;
+const MOST_CHANGES: usize = 16;
 
 #[derive(Default)]
 pub(super) struct Copilot {
@@ -50,6 +52,10 @@ pub(super) struct Copilot {
     /// Copilot's plan mode, which the chat shows in place of its permission mode.
     planning: bool,
     permissions: Option<ChatMode>,
+    /// The context tier of Copilot's model, for a model that has more than one.
+    tier: Option<String>,
+    /// The numbers of the changes that the link runs, until it tells how each went.
+    changes: VecDeque<u64>,
 }
 
 #[derive(Default)]
@@ -134,10 +140,11 @@ impl Copilot {
             linked: true,
             planning: text(event, "mode") == "plan",
             permissions: permissions(text(event, "permissions")),
+            tier: words(event, "contextTier"),
             ..Self::default()
         };
         chat.change_facts(|facts| {
-            *facts = super::ChatFacts {
+            *facts = ChatFacts {
                 agent: Some(Self::NAME.to_owned()),
                 version: words(event, "version").map(|version| start_of(&version, 32).to_owned()),
                 model: words(event, "model"),
@@ -145,7 +152,7 @@ impl Copilot {
                 mode: self.mode(),
                 folder: words(event, "cwd"),
                 context: context(&event["context"]),
-                ..super::ChatFacts::default()
+                ..ChatFacts::default()
             };
         });
         closed
@@ -255,10 +262,19 @@ impl Copilot {
                     chat.change_facts(|facts| facts.context = Some(context));
                 }
             }
-            "session.model_change" => chat.change_facts(|facts| {
-                facts.model = words(data, "newModel").or_else(|| facts.model.take());
-                facts.effort = words(data, "reasoningEffort");
-            }),
+            "session.model_change" => {
+                let model = words(data, "newModel");
+                // Copilot clears the tier with a null one, and a new model without one runs its
+                // default window.
+                let same_model = model.is_none() || model == chat.facts().model;
+                if data.get("contextTier").is_some() || !same_model {
+                    self.tier = words(data, "contextTier");
+                }
+                chat.change_facts(|facts| {
+                    facts.model = model.or_else(|| facts.model.take());
+                    facts.effort = words(data, "reasoningEffort");
+                });
+            }
             "session.mode_changed" => {
                 self.planning = text(data, "newMode") == "plan";
                 chat.change_facts(|facts| facts.mode = self.mode());
@@ -825,6 +841,21 @@ impl Copilot {
     /// stop waits in the queue for the next turn.
     fn did(&mut self, chat: &mut Chat, event: &Value) {
         let n = event.get("n").and_then(Value::as_u64);
+        if let Some(at) = self.changes.iter().position(|change| Some(*change) == n) {
+            self.changes.remove(at);
+            if let Some(error) = words(event, "error") {
+                chat.push(
+                    crate::identity::now_ms(),
+                    ChatBody::Note {
+                        note: ChatNote::Failed {
+                            error,
+                            text: String::new(),
+                        },
+                    },
+                );
+            }
+            return;
+        }
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
             return;
         };
@@ -862,6 +893,13 @@ impl Copilot {
 impl Agent for Copilot {
     fn name(&self) -> &'static str {
         Self::NAME
+    }
+
+    fn runs<'a>(&'a self, facts: &'a ChatFacts) -> Option<(&'a str, Option<&'a str>)> {
+        facts
+            .model
+            .as_deref()
+            .map(|model| (model, self.tier.as_deref()))
     }
 
     fn apply(&mut self, chat: &mut Chat, event: &Value) -> Vec<String> {
@@ -906,6 +944,11 @@ impl Agent for Copilot {
             "quota" => {
                 let limits = crate::agents::copilot_limits(&event["quota"]);
                 chat.change_facts(|facts| facts.limits = limits);
+                Vec::new()
+            }
+            "credits" => {
+                let credits = credits(event);
+                chat.change_facts(|facts| facts.credits = credits);
                 Vec::new()
             }
             _ => Vec::new(),
@@ -1121,6 +1164,40 @@ impl Agent for Copilot {
             None => Stop::Nothing,
         }
     }
+
+    /// The link runs a change of the effort or the context window, which Copilot CLI's terminal
+    /// has no command for, and a new name through Copilot CLI's own calls. A new model alone stays
+    /// a command of its terminal, which shows Copilot CLI's own questions about it.
+    fn change(&mut self, line: &str) -> Option<Value> {
+        let mut words = line.split_whitespace();
+        let runs = match words.next()? {
+            "/rename" => true,
+            "/model" => words.any(|word| word.starts_with("--")),
+            _ => false,
+        };
+        if !self.linked || !runs {
+            return None;
+        }
+        self.sent += 1;
+        self.changes.push_back(self.sent);
+        if self.changes.len() > MOST_CHANGES {
+            self.changes.pop_front();
+        }
+        Some(json!({"do": "change", "n": self.sent, "text": line}))
+    }
+}
+
+fn credits(event: &Value) -> Option<ChatCredits> {
+    let amount = |key: &str| {
+        event
+            .get(key)
+            .and_then(Value::as_f64)
+            .filter(|amount| amount.is_finite() && *amount >= 0.0)
+    };
+    Some(ChatCredits::of(
+        amount("used")?,
+        amount("limit").filter(|limit| *limit > 0.0),
+    ))
 }
 
 fn plan_choice(action: &str) -> Option<PlanChoice> {

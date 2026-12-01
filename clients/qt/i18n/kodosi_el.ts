@@ -54,10 +54,6 @@
         <translation>Ένας έλεγχος ασφαλείας εγκρίνει ό,τι είναι ασφαλές και σας ρωτά για τα υπόλοιπα. Ο έλεγχος καταναλώνει tokens.</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Δουλεύει μόνος του σε αυτόν τον φάκελο και σας ρωτά για τα υπόλοιπα.</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>Επεξεργάζεται αρχεία και εκτελεί ασφαλείς εντολές μόνος του, και ρωτά πριν από ό,τι δεν αναιρείται.</translation>
     </message>
@@ -124,6 +120,18 @@
     <message>
         <source>Answers faster and costs more.</source>
         <translation>Απαντά πιο γρήγορα και κοστίζει περισσότερο.</translation>
+    </message>
+    <message>
+        <source>Opens in</source>
+        <translation>Ανοίγει σε</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Τερματικό</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
     </message>
 </context>
 <context>
@@ -309,16 +317,8 @@
         <translation>Ανοίγει σε</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>Η δική του εφαρμογή τρέχει στο τερματικό.</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>Συνομιλία</translation>
-    </message>
-    <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>Δουλεύει στη συνομιλία, σε δική του συζήτηση.</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -343,10 +343,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>Ένας έλεγχος ασφαλείας εγκρίνει ό,τι είναι ασφαλές και σας ρωτά για τα υπόλοιπα. Ο έλεγχος καταναλώνει tokens.</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>Δουλεύει μόνος του σε αυτόν τον φάκελο και σας ρωτά για τα υπόλοιπα.</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -998,11 +994,11 @@
     </message>
     <message>
         <source>Context: %1% used</source>
-        <translation>Πλαίσιο: %1% σε χρήση</translation>
+        <translation>Συμφραζόμενα: %1% σε χρήση</translation>
     </message>
     <message>
         <source>%1% context</source>
-        <translation>%1% πλαισίου</translation>
+        <translation>%1% συμφραζομένων</translation>
     </message>
     <message>
         <source>%1 %2%</source>
@@ -1026,6 +1022,14 @@
     <message>
         <source>Settings</source>
         <translation>Ρυθμίσεις</translation>
+    </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>Πιστώσεις AI: %1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>Όριο για αυτή τη συνομιλία: %1</translation>
     </message>
 </context>
 <context>
@@ -1414,6 +1418,17 @@
     <message>
         <source>Nothing matches.</source>
         <translation>Δεν βρέθηκε τίποτα.</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>Παράθυρο συμφραζομένων</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>Παράθυρο του μοντέλου</translation>
     </message>
 </context>
 <context>
@@ -2525,10 +2540,6 @@
         <source>Effort</source>
         <translation>Ένταση σκέψης</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>Αυτόματο</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -2877,6 +2888,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>Να συνεχίσει να λειτουργεί το Kodosi όταν κλείνετε το παράθυρο;</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>Συνέχιση λειτουργίας</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>Έξοδος από το Kodosi</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν και το Kodosi μένει στο system tray.</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>Αν τερματιστεί το Kodosi, οι συνεδρίες σας σταματούν και ξεκινούν ξανά όταν ανοίξει.</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις.</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -3108,6 +3146,17 @@
     <message>
         <source>Open Settings</source>
         <translation>Άνοιγμα Ρυθμίσεων</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>Αυτόματο</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>Κοστίζει περισσότερο με αυτό το μοντέλο.</translation>
     </message>
 </context>
 <context>
@@ -4047,6 +4096,10 @@
         <translation>Αφαίρεση από το έργο</translation>
     </message>
     <message>
+        <source>Costs more with this model.</source>
+        <translation>Κοστίζει περισσότερο με αυτό το μοντέλο.</translation>
+    </message>
+    <message>
         <source>Only at start</source>
         <translation>Μόνο στην εκκίνηση</translation>
     </message>
@@ -4093,6 +4146,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>Το %1 κρατά το μοντέλο, την ένταση σκέψης και τη γρήγορη λειτουργία και την επόμενη φορά που θα ξεκινήσει.</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>Παράθυρο συμφραζομένων</translation>
     </message>
 </context>
 <context>
@@ -5059,6 +5116,33 @@
     </message>
 </context>
 <context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>Τερματικό ή συνομιλία;</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>Επιλέξτε πώς ανοίγει το %1.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Τερματικό</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Συνομιλία</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>Να γίνει η προεπιλογή μου για όλους τους agents</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις.</translation>
+    </message>
+</context>
+<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>
@@ -5429,6 +5513,22 @@
         <translation>Μέγιστη</translation>
     </message>
     <message>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>Δουλεύει στη συνομιλία, σε δική του συζήτηση.</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>Η δική του εφαρμογή τρέχει στο τερματικό.</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>Πρώτα εμφανίζεται η συνομιλία του. Η δική του εφαρμογή συνεχίζει να τρέχει στο τερματικό.</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>Πρώτα εμφανίζεται η δική του εφαρμογή. Μπορείτε να περάσετε στη συνομιλία του οποιαδήποτε στιγμή.</translation>
+    </message>
+    <message>
         <source>Choose valid terminal settings.</source>
         <translation>Επιλέξτε έγκυρες ρυθμίσεις τερματικού.</translation>
     </message>
@@ -5457,14 +5557,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>Έξοδος από το Kodosi</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Το Kodosi συνεχίζει να λειτουργεί</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν. Ανοίξτε ή κλείστε το Kodosi από το system tray.</translation>
     </message>
 </context>
 <context>

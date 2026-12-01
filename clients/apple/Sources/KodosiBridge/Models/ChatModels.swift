@@ -458,11 +458,12 @@ public struct ChatFacts: Decodable, Equatable, Sendable {
     public var limits: [UsageLimit]
     /// Estimated conversation cost in USD.
     public var cost: Double?
+    public var credits: ChatCredits?
     /// Running background command count.
     public var background: Int
 
     private enum Key: String, CodingKey {
-        case agent, model, folder, effort, mode, context, limits, cost, background
+        case agent, model, folder, effort, mode, context, limits, cost, credits, background
     }
 
     public init() {
@@ -480,6 +481,7 @@ public struct ChatFacts: Decodable, Equatable, Sendable {
         context = try fields.decodeIfPresent(ChatContext.self, forKey: .context)
         limits = try fields.decodeIfPresent([UsageLimit].self, forKey: .limits) ?? []
         cost = try fields.decodeIfPresent(Double.self, forKey: .cost)
+        credits = try fields.decodeIfPresent(ChatCredits.self, forKey: .credits)
         background = try fields.decodeIfPresent(Int.self, forKey: .background) ?? 0
     }
 }
@@ -489,5 +491,16 @@ public struct ChatContext: Decodable, Equatable, Sendable {
     public let window: UInt64
     /// The share of the window that the tokens fill, in percent.
     public let used: Int
+    public let level: UsageLevel
+}
+
+/// The AI credits that the conversation used, for an agent that bills by them.
+public struct ChatCredits: Decodable, Equatable, Sendable {
+    public let used: Double
+    /// The person's own limit for the conversation. The agent checks it after each call of its
+    /// model, so the use can pass it.
+    public let limit: Double?
+    /// The share of the limit that the conversation used, in percent, at most all of it.
+    public let share: Int?
     public let level: UsageLevel
 }

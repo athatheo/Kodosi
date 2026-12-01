@@ -451,6 +451,7 @@ qt_add_qml_module(kodosi-ui
         qml/Controls/Wordmark.qml
         qml/Shell/AboutDialog.qml
         qml/Shell/CommandPalette.qml
+        qml/Shell/KeepRunningQuestion.qml
         qml/Shell/MachinesSheet.qml
         qml/Shell/NotesPage.qml
         qml/Shell/NotesSheet.qml
@@ -480,12 +481,14 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/CanvasStage.qml
         qml/Workbench/ClipboardReadDialog.qml
         qml/Workbench/CloseSessionDialog.qml
+        qml/Workbench/ContextMeter.qml
         qml/Workbench/EffortMeter.qml
         qml/Workbench/HistoryView.qml
         qml/Workbench/LauncherDropdown.qml
         qml/Workbench/LauncherPrompt.qml
         qml/Workbench/LauncherSheet.qml
         qml/Workbench/LinkDialog.qml
+        qml/Workbench/Meter.qml
         qml/Workbench/ModeRow.qml
         qml/Workbench/OfflineSessionDialog.qml
         qml/Workbench/PickerKey.qml
@@ -499,6 +502,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/SessionStage.qml
         qml/Workbench/SessionTile.qml
         qml/Workbench/VideoCover.qml
+        qml/Workbench/ViewQuestion.qml
     RESOURCES
         qml/assets/kodosi-wordmark.png
         qml/assets/providers/antigravity-dark.svg

@@ -13,7 +13,9 @@ this Mac. A right click on a session or a project in the sidebar marks it unread
 stage shows one session at a time or all open sessions as a grid, and the app remembers which. A
 keyboard command palette (**Go to**) jumps to any session, project, person, or action. When an agent
 or the `kodosi` command shows a session or a project while you work in another app, Kodosi shows it
-in its window and bounces its Dock icon instead of taking the focus.
+in its window and bounces its Dock icon instead of taking the focus. Closing the window leaves
+Kodosi in the menu bar with its sessions running; the first close while sessions run asks whether it
+keeps running or quits.
 
 **My notes** is the first entry of the sidebar's menu, and a shortcut of its own raises the page
 over the window and lowers it again. When the page goes down, the keyboard is back where it was, so
@@ -30,16 +32,19 @@ them.
 
 The launcher represents the session about to open: choose the host computer, folder, agent
 (along with its account and options), and an optional first prompt. Each agent remembers its last
-options for the next launch, and you can edit those defaults in Settings. Quick Terminal, Same
-Agent, and a folder's `+` button bypass the launcher to open a session immediately.
+options for the next launch, and you can edit those defaults in Settings. The first start of an
+agent that has a chat asks in the launcher whether it opens in its terminal or in its chat, with a
+box, ticked at first, that keeps the answer for every agent. Quick Terminal, Same Agent, and a
+folder's `+` button bypass the launcher to open a session immediately.
 
 Each session's header holds its controls: adjust the running agent, share the session, toggle its
 canvas, and rename it. A session on its own branch shows how many lines the branch changed, and
 clicking the count shows the diff on the canvas. When a restart stopped its agent in the middle of a
 task, the header offers to continue it.
 
-A session supports both a terminal screen view and a chat view. It opens in whichever view its
-agent works in, the header switches between them, the terminal screen stays live while chat is
+A session supports both a terminal screen view and a chat view. It opens in its terminal, or in
+its chat once the agent's chat connects when you chose the chat for that agent, the header switches
+between them, the terminal screen stays live while chat is
 shown, and you can switch the agent's model from either view. The answer that ends a turn has a
 key under it that copies it whole, as written, and pointing at a message of yours shows that key
 beside it. Typing `@` lists your other running agents to mention, and dropping a session from the sidebar or its

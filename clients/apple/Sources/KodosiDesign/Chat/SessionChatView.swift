@@ -131,9 +131,9 @@ public struct SessionFaceSwitch: View {
     }
 
     public var body: some View {
-        SegmentedPill(selection: $face, options: [
-            SegmentOption(value: .terminal, title: String(localized: "Terminal", bundle: .module), symbol: .terminal),
-            SegmentOption(value: .chat, title: String(localized: "Chat", bundle: .module), symbol: .message),
-        ], compact: true, symbolic: true, identifier: identifier)
+        SegmentedPill(
+            selection: $face, options: [SessionFace.terminal, .chat].map { SegmentOption(value: $0, title: $0.label, symbol: $0.symbol) },
+            compact: true, symbolic: true, identifier: identifier,
+        )
     }
 }

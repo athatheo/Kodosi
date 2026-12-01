@@ -709,7 +709,7 @@ private fun FactsLine(
                 FactKey(null, open = false) { ChatModeLabel(mode, form == FactsForm.WHOLE, FactWords) }
             }
         }
-        if (facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0) {
+        if (facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0 || facts.credits != null) {
             ChatUsageKey(facts, form, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
         }
         if (openSettings != null) {

@@ -62,6 +62,9 @@ public:
     Q_INVOKABLE void addAccount(const QString& agent, const QString& name);
     Q_INVOKABLE void chooseAgent(const QString& agent);
     Q_INVOKABLE void choose(const QString& kind, const QString& agent, const QVariant& value);
+    // Returns the agent's start in the view that the person answered when asked; always keeps that view for
+    // every agent that has a chat.
+    Q_INVOKABLE QVariantMap answerView(const QString& agent, bool chat, bool always);
     Q_INVOKABLE void listFolders(const QString& path = {}, bool browse = false);
     Q_INVOKABLE void closeFolders();
 

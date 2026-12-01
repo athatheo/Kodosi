@@ -455,8 +455,8 @@ enum class TaskState {
 
 /**
  * [agent] is the agent's name in the same form as the terminal's program, [cost] the agent's estimate
- * of what the conversation has cost in US dollars, and [background] the number of commands still
- * running after their calls ended.
+ * of what the conversation has cost in US dollars, [credits] the AI credits that it used with an agent
+ * that bills by them, and [background] the number of commands still running after their calls ended.
  */
 @Serializable
 data class ChatFacts(
@@ -469,12 +469,26 @@ data class ChatFacts(
     val context: ChatContext? = null,
     val limits: List<UsageLimit> = emptyList(),
     val cost: Double? = null,
+    val credits: ChatCredits? = null,
     val background: Int = 0
 )
 
 /** [used] is the share of the window that the tokens fill, in percent. */
 @Serializable
 data class ChatContext(val tokens: Long, val window: Long, val used: Int, val level: UsageLevel)
+
+/**
+ * [limit] is the person's own limit for the conversation. The agent checks it after each model call,
+ * so [used] can pass it. [share] is the part of the limit that the conversation used, in percent, at
+ * most all of it.
+ */
+@Serializable
+data class ChatCredits(
+    val used: Double,
+    val limit: Double? = null,
+    val share: Int? = null,
+    val level: UsageLevel = UsageLevel.NORMAL
+)
 
 @Serializable
 data class UsageLimit(

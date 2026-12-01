@@ -54,10 +54,6 @@
         <translation>安全检查会批准安全的操作，其余的会询问你。检查会消耗 token。</translation>
     </message>
     <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>在此文件夹中自行工作，其余的会询问你。</translation>
-    </message>
-    <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
         <translation>自行编辑文件并运行安全的命令，执行无法撤销的操作前会询问。</translation>
     </message>
@@ -124,6 +120,18 @@
     <message>
         <source>Answers faster and costs more.</source>
         <translation>回答更快，费用更高。</translation>
+    </message>
+    <message>
+        <source>Opens in</source>
+        <translation>打开位置</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
     </message>
 </context>
 <context>
@@ -309,16 +317,8 @@
         <translation>打开位置</translation>
     </message>
     <message>
-        <source>Its own app runs in the terminal.</source>
-        <translation>它自己的应用在终端中运行。</translation>
-    </message>
-    <message>
         <source>Chat</source>
         <translation>聊天</translation>
-    </message>
-    <message>
-        <source>It works in the chat, in a conversation of its own.</source>
-        <translation>它在聊天中工作，使用自己的对话。</translation>
     </message>
     <message>
         <source>Permissions</source>
@@ -343,10 +343,6 @@
     <message>
         <source>A safety check approves what is safe and asks you for the rest. The check uses tokens.</source>
         <translation>安全检查会批准安全的操作，其余的会询问你。检查会消耗 token。</translation>
-    </message>
-    <message>
-        <source>Works in this folder on its own and asks you for the rest.</source>
-        <translation>在此文件夹中自行工作，其余的会询问你。</translation>
     </message>
     <message>
         <source>Edits files and runs safe commands on its own, and asks before what it cannot undo.</source>
@@ -1023,6 +1019,14 @@
         <source>Settings</source>
         <translation>设置</translation>
     </message>
+    <message>
+        <source>AI credits: %1</source>
+        <translation>AI 积分：%1</translation>
+    </message>
+    <message>
+        <source>Limit for this conversation: %1</source>
+        <translation>此对话的上限：%1</translation>
+    </message>
 </context>
 <context>
     <name>ChatHandOff</name>
@@ -1395,6 +1399,17 @@
     <message>
         <source>Nothing matches.</source>
         <translation>没有匹配项。</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>上下文窗口</translation>
+    </message>
+    <message>
+        <source>Model&apos;s own window</source>
+        <translation>模型默认窗口</translation>
     </message>
 </context>
 <context>
@@ -2504,10 +2519,6 @@
         <source>Effort</source>
         <translation>推理强度</translation>
     </message>
-    <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
 </context>
 <context>
     <name>GeneralSettings</name>
@@ -2855,6 +2866,33 @@
     </message>
 </context>
 <context>
+    <name>KeepRunningQuestion</name>
+    <message>
+        <source>Keep Kodosi running when you close the window?</source>
+        <translation>关闭窗口后让 Kodosi 继续运行吗？</translation>
+    </message>
+    <message>
+        <source>Keep running</source>
+        <translation>继续运行</translation>
+    </message>
+    <message>
+        <source>Quit Kodosi</source>
+        <translation>退出 Kodosi</translation>
+    </message>
+    <message>
+        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <translation>你的会话将继续运行，Kodosi 会留在系统托盘中。</translation>
+    </message>
+    <message>
+        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <translation>退出 Kodosi 后，你的会话将停止，并在 Kodosi 打开时重新启动。</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>你之后可以在设置中更改。</translation>
+    </message>
+</context>
+<context>
     <name>KeyboardSettings</name>
     <message>
         <source>Press a key. Delete removes this one.</source>
@@ -3086,6 +3124,17 @@
     <message>
         <source>Open Settings</source>
         <translation>打开设置</translation>
+    </message>
+</context>
+<context>
+    <name>Meter</name>
+    <message>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Costs more with this model.</source>
+        <translation>此模型下费用更高。</translation>
     </message>
 </context>
 <context>
@@ -4018,6 +4067,10 @@
         <translation>从项目移除</translation>
     </message>
     <message>
+        <source>Costs more with this model.</source>
+        <translation>此模型下费用更高。</translation>
+    </message>
+    <message>
         <source>Only at start</source>
         <translation>仅限启动时</translation>
     </message>
@@ -4064,6 +4117,10 @@
     <message>
         <source>%1 also keeps the model, effort and fast mode the next time it starts.</source>
         <translation>%1 下次启动时也会沿用这个模型、推理强度和快速模式。</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>上下文窗口</translation>
     </message>
 </context>
 <context>
@@ -5029,6 +5086,33 @@
     </message>
 </context>
 <context>
+    <name>ViewQuestion</name>
+    <message>
+        <source>Terminal or chat?</source>
+        <translation>终端还是聊天？</translation>
+    </message>
+    <message>
+        <source>Choose how %1 opens.</source>
+        <translation>选择 %1 的打开方式。</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
+    </message>
+    <message>
+        <source>Make this my default for every agent</source>
+        <translation>设为所有 Agent 的默认方式</translation>
+    </message>
+    <message>
+        <source>You can change it later in Settings.</source>
+        <translation>你之后可以在设置中更改。</translation>
+    </message>
+</context>
+<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>
@@ -5390,6 +5474,22 @@
         <translation>最高</translation>
     </message>
     <message>
+        <source>It works in the chat, in a conversation of its own.</source>
+        <translation>它在聊天中工作，使用自己的对话。</translation>
+    </message>
+    <message>
+        <source>Its own app runs in the terminal.</source>
+        <translation>它自己的应用在终端中运行。</translation>
+    </message>
+    <message>
+        <source>Its chat shows first. Its own app keeps running in the terminal.</source>
+        <translation>先显示聊天。它自己的应用继续在终端中运行。</translation>
+    </message>
+    <message>
+        <source>Its own app shows first. You can switch to its chat at any time.</source>
+        <translation>先显示它自己的应用。你可以随时切换到聊天。</translation>
+    </message>
+    <message>
         <source>Choose valid terminal settings.</source>
         <translation>请选择有效的终端设置。</translation>
     </message>
@@ -5418,14 +5518,6 @@
     <message>
         <source>Quit Kodosi</source>
         <translation>退出 Kodosi</translation>
-    </message>
-    <message>
-        <source>Kodosi keeps running</source>
-        <translation>Kodosi 仍在运行</translation>
-    </message>
-    <message>
-        <source>Your sessions keep running. Open or quit Kodosi from the system tray.</source>
-        <translation>你的会话将继续运行。可从系统托盘打开或退出 Kodosi。</translation>
     </message>
 </context>
 <context>

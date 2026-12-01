@@ -291,6 +291,9 @@
     <string name="parent_folder">上级文件夹</string>
     <string name="model">模型</string>
     <string name="effort">推理强度</string>
+    <string name="context_window">上下文窗口</string>
+    <string name="context_window_own">模型默认窗口</string>
+    <string name="context_window_costs_more">此模型下费用更高。</string>
     <string name="first_prompt">首条提示词</string>
     <string name="type_task">输入任务</string>
     <string name="open_terminal">打开终端</string>
@@ -450,8 +453,14 @@
     <string name="agent_permissions">权限</string>
     <string name="agent_output">详细程度</string>
     <string name="opens_in">打开位置</string>
-    <string name="opens_in_terminal_detail">它自己的应用在终端中运行。</string>
-    <string name="opens_in_chat_detail">它在聊天中工作，使用自己的对话。</string>
+    <string name="opens_in_terminal_detail">先显示它自己的应用。你可以随时切换到聊天。</string>
+    <string name="opens_in_chat_detail">先显示聊天。它自己的应用继续在终端中运行。</string>
+    <string name="opens_in_own_terminal_detail">它自己的应用在终端中运行。</string>
+    <string name="opens_in_own_chat_detail">它在聊天中工作，使用自己的对话。</string>
+    <string name="view_question">终端还是聊天？</string>
+    <string name="view_question_message">选择 %1$s 的打开方式。</string>
+    <string name="view_every_agent">设为所有 Agent 的默认方式</string>
+    <string name="view_change_later">你之后可以在开始会话时更改。</string>
     <string name="agent_ask">询问</string>
     <string name="agent_auto">自动</string>
     <string name="agent_unrestricted">不受限制</string>
@@ -461,7 +470,6 @@
     <string name="agent_ask_detail">在修改文件或运行命令之前询问。</string>
     <string name="agent_unrestricted_detail">从不询问，以你的权限运行每条命令。</string>
     <string name="agent_auto_check_detail">安全检查会批准安全的操作，其余的会询问你。检查会消耗 token。</string>
-    <string name="agent_auto_folder_detail">在此文件夹中自行工作，其余的会询问你。</string>
     <string name="agent_auto_safe_detail">自行编辑文件并运行安全的命令，执行无法撤销的操作前会询问。</string>
     <string name="agent_auto_detail">接受自己的操作，你拒绝的除外。</string>
     <string name="agent_quiet_detail">少显示一些工作过程。</string>
@@ -627,6 +635,8 @@
     <string name="chat_tokens_of">%2$s 个 token 中的 %1$s</string>
     <string name="chat_resets_in">%1$s后重置</string>
     <string name="chat_this_conversation">此对话</string>
+    <string name="chat_credits">AI 积分：%1$s</string>
+    <string name="chat_credits_limit">此对话的上限：%1$s</string>
     <string name="chat_usage">用量</string>
     <plurals name="chat_count_failed">
         <item quantity="other">%d 个失败</item>

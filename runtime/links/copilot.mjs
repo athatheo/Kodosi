@@ -56,6 +56,8 @@ const READ = {
   'session.permissions_changed': ['mode'],
 }
 const QUOTA = ['remainingPercentage', 'isUnlimitedEntitlement', 'usageAllowedWithExhaustedQuota', 'resetDateEpochMs']
+// Copilot counts AI credits in billionths.
+const NANO_PER_CREDIT = 1e9
 
 // On Windows, Node's `http.request` connects to a named pipe (`KODOSI_AGENT_PIPE`)
 // rather than the Unix socket path in `KODOSI_AGENT_LINK`.
@@ -282,6 +284,7 @@ async function hello(early) {
     const current = await session.rpc.model.getCurrent()
     facts.model = current && current.modelId
     facts.effort = current && current.reasoningEffort
+    facts.contextTier = current && current.contextTier
   } catch (error) {
     facts.model = undefined
   }
@@ -344,6 +347,7 @@ async function hello(early) {
   for (const event of early.splice(0)) if (!known.has(event.id)) tell('event', event)
   await readTasks()
   await readQuota()
+  await readCredits()
 }
 
 // `session.quota.get` gives the quota that the session last received, without a network request.
@@ -361,7 +365,61 @@ async function readQuota() {
   tell('quota', { quota: read })
 }
 
+// The AI credits that the conversation used, which Copilot does not know for every provider, and
+// the limit that the person set for it.
+async function readCredits() {
+  const credits = {}
+  try {
+    const metrics = await session.rpc.usage.getMetrics()
+    const nano = metrics && metrics.totalNanoAiu
+    if (metrics && metrics.aiCreditsStatus !== 'unavailable' && Number.isFinite(nano)) credits.used = nano / NANO_PER_CREDIT
+  } catch (error) {
+    return
+  }
+  try {
+    const snapshot = await session.rpc.metadata.snapshot()
+    const limit = snapshot && snapshot.sessionLimits && snapshot.sessionLimits.maxAiCredits
+    if (Number.isFinite(limit)) credits.limit = limit
+  } catch (error) {}
+  tell('credits', credits)
+}
+
+// Kodosi's words for a change: `/model [<model>] [--effort=<effort>] [--context=<window>]`, or
+// `/rename <name>`. A new model without an effort or a window takes its own.
+async function change(command) {
+  const text = String(command.text).trim()
+  const [name, ...words] = text.split(/\s+/)
+  try {
+    if (name === '/rename') {
+      await session.rpc.name.set({ name: text.slice(name.length).trim() })
+    } else if (name === '/model') {
+      const given = key => {
+        const word = words.find(each => each.startsWith(`--${key}=`))
+        return word && word.slice(key.length + 3)
+      }
+      const model = words.find(each => !each.startsWith('--'))
+      const effort = given('effort')
+      const context = given('context')
+      if (!model && !context) {
+        await session.rpc.model.setReasoningEffort({ reasoningEffort: effort })
+      } else {
+        const current = model ? null : await session.rpc.model.getCurrent()
+        const result = await session.rpc.model.switchTo({
+          modelId: model || (current && current.modelId),
+          ...(effort ? { reasoningEffort: effort } : model && { reasoningEffort: null }),
+          ...(context && { contextTier: context }),
+        })
+        if (result && result.status === 'confirmation_required') throw new Error(result.message || result.status)
+      }
+    }
+    tell('did', { n: command.n })
+  } catch (error) {
+    tell('did', { n: command.n, error: String((error && error.message) || error) })
+  }
+}
+
 async function run(command) {
+  if (command.do === 'change') return change(command)
   if (command.do === 'stop') {
     // The abort clears the messages that Copilot has not read yet; Kodosi sends them after the stop.
     for (const n of Array.isArray(command.back) ? command.back : []) await takeBack(n)
@@ -494,9 +552,13 @@ if (socket && sessionId) {
   let started = false
   session.on(event => {
     if (event && event.type === 'session.todos_changed' && started) readTasks()
+    if (event && event.type === 'session.session_limits_changed' && started) readCredits()
     if (event && event.type === 'session.idle') {
       steered.clear()
-      if (started) readQuota()
+      if (started) {
+        readQuota()
+        readCredits()
+      }
     }
     remember(event)
     const shown = shaped(event, recent)

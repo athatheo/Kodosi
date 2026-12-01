@@ -39,7 +39,8 @@ pub(super) fn catalog(home: &Path, facts: &Facts) -> AgentCatalog {
                     default_permissions: agent.default_permissions(),
                     default_output: agent.default_output(),
                     fast: agent.has_fast(),
-                    chat: agent.runs_in_chat(),
+                    chat: agent.has_chat(),
+                    own_chat: agent.runs_in_chat(),
                     dosi: crate::dosi::runs_on(agent),
                 }
             })
