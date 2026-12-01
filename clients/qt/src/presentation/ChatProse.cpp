@@ -1,4 +1,5 @@
 #include "presentation/ChatProse.hpp"
+#include "presentation/Link.hpp"
 
 #include <kodosi_runtime.h>
 
@@ -265,6 +266,22 @@ QVariantList ChatProse::said(const QString& text, const QStringList& names)
     close();
     m_said.insert(key, new QVariantList(parts));
     return parts;
+}
+
+QVariantMap ChatProse::follow(const QString& link)
+{
+    const auto decision = followLink(link);
+    switch (decision.action) {
+    case LinkDecision::Action::Open:
+        return { { QStringLiteral("action"), QStringLiteral("open") } };
+    case LinkDecision::Action::Ask:
+        return { { QStringLiteral("action"), QStringLiteral("ask") }, { QStringLiteral("url"), decision.url },
+            { QStringLiteral("shown"), decision.shown } };
+    case LinkDecision::Action::Refuse:
+        break;
+    }
+    return { { QStringLiteral("action"), QStringLiteral("refuse") }, { QStringLiteral("shown"), decision.shown },
+        { QStringLiteral("reason"), decision.reason } };
 }
 
 }

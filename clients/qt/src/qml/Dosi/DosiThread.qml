@@ -249,7 +249,7 @@ Item {
 
                         width: parent.width
                         text: entry.row.text || ""
-                        onLinkActivated: link => Prose.open(link)
+                        onLinkActivated: link => linkReview.follow(link)
                     }
                     Row {
                         id: waiting
@@ -311,7 +311,7 @@ Item {
                 AgentProse {
                     blocks: Models.Markdown.blocks(entry.row.text || "")
                     live: entry.row.live === true
-                    onLinkActivated: link => Prose.open(link)
+                    onLinkActivated: link => linkReview.follow(link)
                 }
             }
             Component {
@@ -522,5 +522,11 @@ Item {
         shown: !root.following
         objectName: "dosi.latest"
         onClicked: root.showLatest()
+    }
+    LinkDialog {
+        id: linkReview
+        objectName: "dosi.linkReview"
+
+        onCopyRequested: target => Models.DesktopFiles.copyText(target)
     }
 }

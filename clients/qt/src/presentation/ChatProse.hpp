@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
+#include <QVariantMap>
 
 namespace kodosi {
 
@@ -33,6 +34,10 @@ public:
     // it mentions (`mention`), or -1. Runs next to each other that mention nobody are one. Each text
     // is read once.
     Q_INVOKABLE [[nodiscard]] QVariantList said(const QString& text, const QStringList& names);
+    // Follows a link in the words of a chat that belongs to no session, by the rule of every link:
+    // opens it when the rule opens it at once, and otherwise gives `action` "ask" with the `url` and
+    // the `shown` link, or "refuse" with the `shown` link and the `reason`.
+    Q_INVOKABLE [[nodiscard]] static QVariantMap follow(const QString& link);
 
 private:
     QCache<QString, QVariantList> m_said { 1024 };

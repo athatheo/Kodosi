@@ -348,7 +348,7 @@ Item {
                                             if (terminal.length > 0)
                                                 root.terminalRequested(terminal);
                                             else
-                                                Prose.open(link);
+                                                linkReview.follow(link);
                                         }
                                     }
                                 }
@@ -591,5 +591,11 @@ Item {
             wrapMode: Text.WordWrap
             text: qsTr("The messages up to now disappear from all your devices. Everyone else keeps them.")
         }
+    }
+    LinkDialog {
+        id: linkReview
+        objectName: "project.linkReview"
+
+        onCopyRequested: target => Models.DesktopFiles.copyText(target)
     }
 }

@@ -11,7 +11,6 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDebug>
-#include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -1281,18 +1280,11 @@ QString SessionChat::control(const QString& draft) const
 
 void SessionChat::follow(const QString& link, const QString& otherComputer)
 {
-    const auto decision = decideLink(link, otherComputer);
-    switch (decision.action) {
-    case LinkDecision::Action::Open:
-        QDesktopServices::openUrl(decision.url);
-        return;
-    case LinkDecision::Action::Ask:
+    const auto decision = followLink(link, otherComputer);
+    if (decision.action == LinkDecision::Action::Ask)
         emit linkQuestionRequested(decision.url, decision.shown);
-        return;
-    case LinkDecision::Action::Refuse:
+    else if (decision.action == LinkDecision::Action::Refuse)
         emit linkRefused(decision.shown, decision.reason);
-        return;
-    }
 }
 
 SessionChats::SessionChats(CanvasDocuments& documents, SessionCatalogModel& sessions, QObject* parent)

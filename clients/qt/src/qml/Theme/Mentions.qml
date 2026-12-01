@@ -6,6 +6,9 @@ import Kodosi.Models 1.0 as Models
 
 QtObject {
     readonly property string terminalLink: "kodosi-mention://terminal/"
+    // A text draws the boxes of this many chips at most, since each box is an item; the words of any
+    // mention after them keep the ink and the link of a chip.
+    readonly property int mostChips: 256
 
     function targets(members: var, sessionIds: var): var {
         const list = []
@@ -90,6 +93,8 @@ QtObject {
         const result = []
         let at = 0
         for (const segment of parts) {
+            if (result.length === mostChips)
+                break
             if (segment.target)
                 result.push({ start: at, end: at + segment.text.length, color: tint(segment.target, selfId, look) })
             at += segment.text.length
