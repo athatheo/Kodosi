@@ -288,6 +288,7 @@ Item {
                     readonly property string placeGlyph: root.projectEmbedded ? "folder"
                         : root.session.placeKind === "container" || root.session.placeKind === "vm" ? "repository" : "server"
 
+                    Layout.fillWidth: false
                     Layout.maximumWidth: Math.max(80, root.width * 0.45)
                     visible: host.length > 0 || place.length > 0
                     spacing: 4
