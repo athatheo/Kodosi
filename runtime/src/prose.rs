@@ -5,6 +5,7 @@
 //! is read here. The blocks come in the order that an app draws them, from top to bottom. A list or
 //! a quote is not a block of its own: each block says which lists and how many quotes it is in.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::path::Path;
 
@@ -132,6 +133,7 @@ pub struct Run {
 /// `shown` are the paths of the files that the session's canvas shows: the name of one of them in
 /// the words leads to it.
 pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
+    let text = newlines(text);
     let mut reader = Reader {
         place: Place {
             folder,
@@ -146,12 +148,12 @@ pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
         room: MOST_TARGETS,
         ..Reader::default()
     };
-    let markdown = if tables_fit(text) {
+    let markdown = if tables_fit(&text) {
         MARKDOWN
     } else {
         MARKDOWN.difference(Options::ENABLE_TABLES)
     };
-    for event in Parser::new_ext(text, markdown) {
+    for event in Parser::new_ext(&text, markdown) {
         reader.read(event);
     }
     let Reader {
@@ -848,8 +850,18 @@ fn file(path: &str, folder: Option<&str>, written: bool) -> Option<String> {
     Some(crate::links::normal(&whole).to_string_lossy().into_owned())
 }
 
+/// Markdown ends a line at `\r\n`, `\r` or `\n`, so the words end each line at `\n` alone, and the
+/// scan for tables reads the lines that the parser reads.
+fn newlines(text: &str) -> Cow<'_, str> {
+    if text.contains('\r') {
+        Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
 /// Whether the tables that the words could hold make no more than `MOST_TABLE_CELLS` cells: each
-/// line under the head of a table, up to the next blank line, could be a row.
+/// line under the head of a table, up to the next line of only spaces and tabs, could be a row.
 fn tables_fit(text: &str) -> bool {
     let lines: Vec<&str> = text.lines().collect();
     let mut cells = 0;
@@ -860,7 +872,7 @@ fn tables_fit(text: &str) -> bool {
         let rows = lines[at + 1..]
             .iter()
             .take((MOST_TABLE_CELLS - cells) / columns + 1)
-            .take_while(|line| !line.trim().is_empty())
+            .take_while(|line| !line.chars().all(|sign| sign == ' ' || sign == '\t'))
             .count();
         cells += columns * (rows + 1);
         if cells > MOST_TABLE_CELLS {
@@ -872,7 +884,9 @@ fn tables_fit(text: &str) -> bool {
 
 /// The columns of a line that can stand under the head of a table, as `| :-- | --: |`.
 fn head_columns(line: &str) -> Option<usize> {
-    let line = line.trim_start_matches(['>', ' ', '\t']).trim_end();
+    let line = line
+        .trim_start_matches(['>', ' ', '\t'])
+        .trim_end_matches([' ', '\t']);
     let marks = line.contains('|')
         && line.contains('-')
         && line.chars().all(|sign| "|-: \t".contains(sign));
@@ -1076,40 +1090,58 @@ mod tests {
         );
     }
 
-    #[test]
-    fn tables_that_could_make_far_more_cells_than_words_read_as_words() {
+    /// Tables whose short rows Markdown fills with a cell for each of their many columns: with lines
+    /// that end at `\r`, at `\n`, and with a line of no-break spaces under each head.
+    fn wide_tables() -> [String; 3] {
         let wide = format!(
             "{}|\n{}|\n{}",
             "|a".repeat(420),
             "|-".repeat(420),
             "x\n".repeat(630)
         );
-        let read = blocks(&vec![wide; 16].join("\n"), None, &[]);
-        assert!(matches!(&read[0].body, Body::Text { runs } if runs[0].text.starts_with("|a|a|")));
-        assert!(matches!(
-            blocks("| a |\n|---|\n| b |", None, &[])[0].body,
-            Body::Table { .. }
-        ));
+        let tables = vec![wide; 16].join("\n");
+        let spaced = format!(
+            "{}|\n{}|\n\u{a0}\n{}",
+            "|a".repeat(256),
+            "|-".repeat(256),
+            "x\n".repeat(1_100)
+        );
+        [
+            tables.replace('\n', "\r"),
+            tables,
+            vec![spaced; 15].join("\n"),
+        ]
+    }
+
+    #[test]
+    fn tables_that_could_make_far_more_cells_than_words_read_as_words() {
+        for text in wide_tables() {
+            let read = blocks(&text, None, &[]);
+            assert!(
+                matches!(&read[0].body, Body::Text { runs } if runs[0].text.starts_with("|a|a|"))
+            );
+        }
+        for table in ["| a |\n|---|\n| b |", "| a |\r|---|\r| b |"] {
+            assert!(matches!(
+                blocks(table, None, &[])[0].body,
+                Body::Table { .. }
+            ));
+        }
     }
 
     #[test]
     fn hostile_words_read_at_once_into_no_more_than_an_app_can_draw() {
         let row = format!("{}|\n", "| a ".repeat(40));
-        let wide = format!(
-            "{}|\n{}|\n{}",
-            "|a".repeat(420),
-            "|-".repeat(420),
-            "x\n".repeat(630)
-        );
         let key = format!("/{}/a.md", "k".repeat(1_000));
-        let shapes = [
-            format!("{}x", "- ".repeat(20_000)),
+        let lists = format!("{}x", "- ".repeat(20_000));
+        let code = format!("```\n{}```", "a\n".repeat(40_000));
+        let mut shapes = vec![
+            lists.clone(),
             format!("{}x", "> ".repeat(20_000)),
             "- a\n".repeat(20_000),
             format!("{row}{}|\n{}", "|---".repeat(40), row.repeat(1_000)),
-            vec![wide; 16].join("\n"),
             "*a* `b` ".repeat(10_000),
-            format!("```\n{}```", "a\n".repeat(40_000)),
+            code.clone(),
             format!(
                 "[{}](https://kodosi.com/{})",
                 "*a*b".repeat(250),
@@ -1127,6 +1159,7 @@ mod tests {
             ),
             "a.md ".repeat(9_000),
         ];
+        shapes.extend(wide_tables());
         for text in &shapes {
             let started = std::time::Instant::now();
             let read = blocks(text, None, &[key.as_str()]);
@@ -1164,9 +1197,9 @@ mod tests {
             let json = serde_json::to_vec(&read).unwrap_or_default().len();
             assert!(json <= 2 * text.len() + 2 * MOST_TARGETS, "{json}");
         }
-        let code = blocks(&shapes[6], None, &[]);
+        let code = blocks(&code, None, &[]);
         assert!(matches!(&code[0].body, Body::Code { text, .. } if text.len() == 79_999));
-        let lists = blocks(&shapes[0], None, &[]);
+        let lists = blocks(&lists, None, &[]);
         assert!(lists.iter().any(|block| block.lists == vec![0; DEEPEST]));
         assert_eq!(
             lists.last().map(|block| &block.body),
