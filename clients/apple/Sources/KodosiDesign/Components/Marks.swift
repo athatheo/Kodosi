@@ -468,22 +468,16 @@ public extension KodosiIcon {
 
 public struct KodosiWordmark: View {
     public var size: CGFloat = 17
-    public var blinks = true
 
-    public init(size: CGFloat = 17, blinks: Bool = true) {
+    public init(size: CGFloat = 17) {
         self.size = size
-        self.blinks = blinks
     }
 
     public var body: some View {
-        HStack(alignment: .top, spacing: size * 0.1) {
-            Image("KodosiWordmark", bundle: .module)
-                .resizable().interpolation(.high).scaledToFit().frame(height: size * 1.2)
-            CursorBlock(width: size * 0.43, height: size * 0.86, blinks: blinks)
-                .padding(.top, size * 0.32)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Kodosi"))
+        Image("KodosiWordmark", bundle: .module)
+            .resizable().interpolation(.high).scaledToFit().frame(height: size * 1.2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "Kodosi"))
     }
 }
 

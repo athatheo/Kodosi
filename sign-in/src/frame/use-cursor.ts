@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { type Cursor, liveCursor } from "./cursor";
 
-export function useCursor({ rest, busy }: { rest?: boolean | undefined; busy?: boolean }) {
+export function useCursor({ busy }: { busy?: boolean }) {
   const cursor = useRef<Cursor | null>(null);
   useEffect(() => {
     const live = liveCursor();
@@ -13,8 +13,7 @@ export function useCursor({ rest, busy }: { rest?: boolean | undefined; busy?: b
     };
   }, []);
   useEffect(() => {
-    cursor.current?.waits(!rest);
     cursor.current?.works(!!busy);
-  }, [rest, busy]);
+  }, [busy]);
   return cursor;
 }

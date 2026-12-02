@@ -54,7 +54,6 @@
   <body>
     <div id="logo" class="logo" role="img" aria-label="Kodosi">
       <span class="logo-mark"><span class="logo-word"></span></span>
-      <span id="cursor-home" class="logo-cursor"></span>
     </div>
     <div id="root"></div>
     <script>
@@ -84,7 +83,6 @@
               "width:" + c.cw + "px;height:" + c.ch + "px;border-radius:" +
               Math.max(1, c.cw * 0.1) + "px;transform:translate(" + c.cx + "px," + c.cy + "px)";
             document.body.appendChild(k);
-            document.documentElement.classList.add("cursor-live");
           }
         }
       } catch (e) {}

@@ -36,7 +36,7 @@ struct SettingsHome: View {
                 LanguageSection()
                 AboutSection()
                 AccountDeletion()
-                KodosiWordmark(size: 15, blinks: false)
+                KodosiWordmark(size: 15)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
             }

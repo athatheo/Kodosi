@@ -309,22 +309,11 @@ fun OfflineNote(retry: () -> Unit, modifier: Modifier = Modifier) {
 
 @Composable
 fun Wordmark(height: Dp, modifier: Modifier = Modifier) {
-    val colors = KodosiTheme.colors
-    val description = stringResource(R.string.app_name)
-    Row(modifier = modifier.semantics { contentDescription = description }) {
-        Image(
-            painterResource(R.drawable.kodosi_wordmark),
-            contentDescription = null,
-            modifier = Modifier.height(height * 1.2f).width(height * 1.2f * WORDMARK_ASPECT)
-        )
-        Spacer(Modifier.width(height * 0.1f))
-        Box(
-            Modifier
-                .padding(top = height * 0.32f)
-                .size(width = height * 0.43f, height = height * 0.86f)
-                .background(colors.accent, RoundedCornerShape(height * 0.06f))
-        )
-    }
+    Image(
+        painterResource(R.drawable.kodosi_wordmark),
+        contentDescription = stringResource(R.string.app_name),
+        modifier = modifier.height(height * 1.2f).width(height * 1.2f * WORDMARK_ASPECT)
+    )
 }
 
 private const val WORDMARK_ASPECT = 729f / 160f

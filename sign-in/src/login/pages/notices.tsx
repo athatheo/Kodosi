@@ -30,7 +30,6 @@ function Connected({ kcContext, i18n }: Page<"info.ftl">) {
       title={msgStr("kdsDoneTitle")}
       lead={msgStr("kdsDoneLead")}
       sign="done"
-      rest
       banner
       quiet
       foot={
@@ -51,8 +50,6 @@ function Deleted({ kcContext, i18n }: Page<"info.ftl">) {
       i18n={i18n}
       title={msgStr("kdsDeletedTitle")}
       lead={msgStr("kdsDeletedLead")}
-      rest
-      ended
       quiet
     />
   );
@@ -67,7 +64,6 @@ function Denied({ kcContext, i18n }: Page<"info.ftl" | "error.ftl">) {
       i18n={i18n}
       title={msgStr("kdsDeniedTitle")}
       lead={msgStr("kdsDeniedLead")}
-      rest
       quiet
     />
   );
@@ -114,7 +110,6 @@ export function Info({ kcContext, i18n }: Page<"info.ftl">) {
         : message.type === "success" && !out
           ? { sign: "done" as const }
           : {})}
-      rest={out || failed}
       quiet
     >
       {on && (
@@ -141,7 +136,6 @@ export function Failure({ kcContext, i18n }: Page<"error.ftl">) {
       title={msgStr("kdsErrorTitle")}
       lead={plain(message.summary)}
       sign="failed"
-      rest
       quiet
     >
       {!skipLink && client?.baseUrl && (

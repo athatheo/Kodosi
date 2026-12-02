@@ -90,7 +90,7 @@ struct SidebarView: View {
             if deps.workbench.dosiOpen {
                 DosiBackButton().transition(Self.back(theme))
             }
-            KodosiWordmark(size: 16, blinks: false)
+            KodosiWordmark(size: 16)
             Spacer(minLength: 8)
             if deps.workbench.dosiOpen, !deps.dosi.items.isEmpty {
                 DosiNewChatButton().transition(Self.back(theme))

@@ -1,17 +1,17 @@
-import Kodosi 1.0
 import QtQuick
 
-Row {
+Item {
     id: root
 
     property real size: 16
-    property bool blinks: false
 
-    spacing: size * 0.1
+    implicitWidth: wordmark.width
+    implicitHeight: wordmark.height
     Accessible.role: Accessible.StaticText
     Accessible.name: qsTr("Kodosi")
 
     Image {
+        id: wordmark
         height: root.size * 1.2
         width: height * 2813 / 617
         sourceSize.height: height * 2
@@ -19,11 +19,5 @@ Row {
         smooth: true
         mipmap: true
         source: "qrc:/qt/qml/Kodosi/qml/assets/kodosi-wordmark.png"
-    }
-    CursorBlock {
-        y: root.size * 0.32
-        width: root.size * 0.43
-        height: root.size * 0.86
-        blinks: root.blinks
     }
 }
