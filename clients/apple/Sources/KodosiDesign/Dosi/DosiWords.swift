@@ -28,7 +28,7 @@ public enum DosiWords {
         .read: Deed(
             done: Phrase(alone: String(localized: "read", bundle: .module)) { String(localized: "read \($0)", bundle: .module) },
             doing: Phrase(alone: String(localized: "reading", bundle: .module)) { String(localized: "reading \($0)", bundle: .module) },
-            symbol: .align,
+            symbol: .doc,
         ),
         .type: Deed(
             done: Phrase(alone: String(localized: "typed in", bundle: .module)) { String(localized: "typed in \($0)", bundle: .module) },
@@ -47,7 +47,7 @@ public enum DosiWords {
         .start: Deed(
             done: Phrase(alone: String(localized: "started", bundle: .module)) { String(localized: "started \($0)", bundle: .module) },
             doing: Phrase(alone: String(localized: "starting", bundle: .module)) { String(localized: "starting \($0)", bundle: .module) },
-            symbol: .play.fill,
+            symbol: .play,
         ),
         .interrupt: Deed(
             done: Phrase(alone: String(localized: "interrupted", bundle: .module)) { String(localized: "interrupted \($0)", bundle: .module) },
@@ -67,19 +67,19 @@ public enum DosiWords {
         .wait: Deed(
             done: Phrase(alone: String(localized: "waited for", bundle: .module)) { String(localized: "waited for \($0)", bundle: .module) },
             doing: Phrase(alone: String(localized: "waiting for", bundle: .module)) { String(localized: "waiting for \($0)", bundle: .module) },
-            symbol: .hourglass,
+            symbol: .clock,
         ),
         .post: Deed(
             done: Phrase(alone: String(localized: "posted in", bundle: .module)) { String(localized: "posted in \($0)", bundle: .module) },
             doing: Phrase(alone: String(localized: "posting in", bundle: .module)) { String(localized: "posting in \($0)", bundle: .module) },
-            symbol: .chat.fill,
+            symbol: .chats,
             said: Phrase(alone: String(localized: "posted", bundle: .module)) { String(localized: "posted \($0)", bundle: .module) },
             saying: Phrase(alone: String(localized: "posting", bundle: .module)) { String(localized: "posting \($0)", bundle: .module) },
         ),
         .run: Deed(
             done: Phrase(alone: String(localized: "ran", bundle: .module)) { String(localized: "ran \($0)", bundle: .module) },
             doing: Phrase(alone: String(localized: "running", bundle: .module)) { String(localized: "running \($0)", bundle: .module) },
-            symbol: .chevronRight,
+            symbol: .prompt,
         ),
         .write: Deed(
             done: Phrase(alone: String(localized: "wrote", bundle: .module)) { String(localized: "wrote \($0)", bundle: .module) },
@@ -109,7 +109,7 @@ public enum DosiWords {
         .delegate: Deed(
             done: Phrase(alone: String(localized: "asked a helper", bundle: .module)) { String(localized: "asked a helper about \($0)", bundle: .module) },
             doing: Phrase(alone: String(localized: "asking a helper", bundle: .module)) { String(localized: "asking a helper about \($0)", bundle: .module) },
-            symbol: .friends,
+            symbol: .agents,
         ),
         .other: other,
     ]

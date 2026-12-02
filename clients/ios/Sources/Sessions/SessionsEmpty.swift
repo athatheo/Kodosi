@@ -45,7 +45,7 @@ private struct ArtTile: View {
                 }
             }
             HStack(spacing: 5) {
-                Image(icon: .chevronRight)
+                Text(verbatim: ">")
                     .font(.system(size: 12, weight: .heavy, design: .monospaced))
                     .foregroundStyle(theme.colors.inkMuted)
                 CursorBlock(width: 8, height: 15)

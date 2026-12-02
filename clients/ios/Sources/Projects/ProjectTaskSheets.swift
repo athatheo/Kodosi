@@ -76,11 +76,11 @@ struct ProjectTaskSheet: View {
     private func status(_ task: ProjectTask) -> some View {
         HStack(spacing: 8) {
             if task.closed {
-                Tag(text: String(localized: "Done"), symbol: .check, tone: .ready)
+                Tag(text: String(localized: "Done"), symbol: .done, tone: .ready)
             } else if task.assignedTo == nil {
                 Tag(text: String(localized: "Up for grabs"), symbol: .empty, tone: .accent)
             } else {
-                Tag(text: String(localized: "In progress"), symbol: .appearance)
+                Tag(text: String(localized: "In progress"), symbol: .hand)
             }
             if let person = task.assignedName {
                 PersonAvatar(name: person, key: task.assignedTo, size: 22, isSelf: task.assignedTo == model.projects.userId)

@@ -64,7 +64,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         ListRow {
-            iconName: "sun"
+            iconName: "appearance"
             tint: "#54433a"
             title: qsTr("Appearance")
 
@@ -133,7 +133,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "align"
+            iconName: "title"
             tint: "#607fcc"
             title: qsTr("Title")
 
@@ -185,7 +185,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "focus"
+            iconName: "text-size"
             tint: KodosiTheme.tileTeal
             title: qsTr("Size")
 
@@ -224,7 +224,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         ListRow {
-            iconName: "prompt"
+            iconName: "ibeam"
             tint: "#b8743c"
             title: qsTr("Cursor")
 
@@ -255,7 +255,7 @@ ColumnLayout {
             }
         }
         ListRow {
-            iconName: "chevron-up"
+            iconName: "to-top"
             tint: "#7dbb99"
             title: qsTr("Scrollback")
             subtitle: qsTr("Lines kept for each terminal")

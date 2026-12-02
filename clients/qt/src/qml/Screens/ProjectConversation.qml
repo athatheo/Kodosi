@@ -100,7 +100,7 @@ Item {
                     transformOrigin: Popup.TopRight
                     KMenuItem {
                         text: qsTr("Clear chat…")
-                        iconName: "trash"
+                        iconName: "erase"
                         destructive: true
                         enabled: root.messages.length > 0
                         objectName: "project.conversation.clear"
@@ -194,7 +194,7 @@ Item {
                         visible: !!root.content.hasOlder
                         compact: true
                         variant: KButton.Ghost
-                        iconName: "chevron-up"
+                        iconName: "arrow-up"
                         text: qsTr("Earlier")
                         Accessible.name: qsTr("Earlier messages")
                         objectName: "project.messages.earlier"
@@ -406,7 +406,7 @@ Item {
                                             }
                                             KMenuItem {
                                                 text: qsTr("Report…")
-                                                iconName: "warning"
+                                                iconName: "flag"
                                                 destructive: true
                                                 onTriggered: root.reportAsked(authorMore.author.handle, authorMore.fullName)
                                             }
@@ -449,7 +449,7 @@ Item {
                 compact: true
                 variant: unread > 0 ? KButton.Primary : KButton.Secondary
                 text: unread > 0 ? qsTr("%n new", "", unread) : qsTr("Latest")
-                iconName: "chevron-down"
+                iconName: "arrow-down"
                 objectName: "project.messages.latest"
                 Accessible.id: objectName
                 onClicked: { transcript.positionViewAtEnd(); Models.Projects.setPresentation("followLatest", true); }

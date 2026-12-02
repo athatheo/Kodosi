@@ -183,7 +183,7 @@ struct AgentLauncher: View {
     private var place: some View {
         HStack(spacing: 5) {
             if deps.account.computers.isEmpty, asleep.isEmpty {
-                DeviceGlyph(label: String(localized: "This Mac"))
+                Image(icon: .computerMac)
                 Text("This Mac")
             } else {
                 computerKey
@@ -207,7 +207,7 @@ struct AgentLauncher: View {
     }
 
     private var computerKey: some View {
-        ComputerKey(name: computerName, open: menu == .computer) {
+        ComputerKey(name: computerName, system: computer == nil ? .mac : deps.power.system(of: computer), open: menu == .computer) {
             toggle(.computer)
         }
         .kodosiPopover(isPresented: presented(.computer), alignment: .trailing) {

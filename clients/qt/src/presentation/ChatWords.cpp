@@ -54,9 +54,7 @@ QString clause(const QString& kind, int count)
 QString ChatWords::icon(const QString& kind)
 {
     if (kind == QStringLiteral("question"))
-        return QStringLiteral("question");
-    if (kind == QStringLiteral("skill"))
-        return QStringLiteral("agent");
+        return QStringLiteral("ask");
     return DosiWords::deed(action(kind)).icon;
 }
 

@@ -234,7 +234,7 @@ private struct FriendListItem: View {
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             if friend.identityChanged, !friend.inviteNeeded {
                 Button { people.trust(friend) } label: {
-                    Label("Trust", icon: .shieldCheck)
+                    Label("Trust", icon: .verified)
                 }
                 .tint(theme.colors.caution)
             }
@@ -245,7 +245,7 @@ private struct FriendListItem: View {
             }
             if friend.identityChanged, !friend.inviteNeeded {
                 Button { people.trust(friend) } label: {
-                    Label("Trust new identity", icon: .shieldCheck)
+                    Label("Trust new identity", icon: .verified)
                 }
             }
             Divider()

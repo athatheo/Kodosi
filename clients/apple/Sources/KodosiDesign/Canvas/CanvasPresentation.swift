@@ -60,7 +60,7 @@ public extension CanvasSection {
 
     var symbol: KodosiIcon {
         switch self {
-        case .files: .copy
+        case .files: .stack
         case .browser: .browserA
         case .screen: CanvasSymbol.screen
         }

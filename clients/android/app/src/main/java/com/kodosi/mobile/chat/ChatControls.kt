@@ -391,7 +391,7 @@ private fun ChatUsage(facts: ChatFacts) {
                     if (share != null) {
                         UsageRing(share / 100f, credits.level, Modifier.size(20.dp), stroke = 2.5.dp)
                     } else {
-                        CircledSign { AppIcon(AppSymbol.SPARKLE, Modifier.size(12.dp), tint = colors.inkMuted) }
+                        CircledSign { AppIcon(AppSymbol.COST, Modifier.size(12.dp), tint = colors.inkMuted) }
                     }
                 },
                 stringResource(R.string.chat_credits, ChatWords.credits(credits.used)),

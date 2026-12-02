@@ -17,7 +17,7 @@ struct SidebarMenu: View {
         let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
         let lit = hovered || open || selected
         Button { open.toggle() } label: {
-            SettingsGlyph(size: size * 0.55)
+            Image(icon: .settings).font(.system(size: size * 0.4, weight: .semibold))
                 .foregroundStyle(lit ? theme.colors.ink : theme.colors.inkMuted)
                 .frame(width: size, height: size)
                 .background { BezelBackground(shape: shape, fill: theme.buttonFace(lit: lit), bezel: .quiet) }
@@ -146,34 +146,5 @@ private extension View {
                 flyout.wrappedValue = false
             }
         }
-    }
-}
-
-private struct SettingsGlyph: View {
-    let size: CGFloat
-
-    var body: some View {
-        Sliders()
-            .stroke(style: StrokeStyle(lineWidth: size / 12, lineCap: .round))
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
-}
-
-private nonisolated struct Sliders: Shape {
-    func path(in rect: CGRect) -> Path {
-        let unit = min(rect.width, rect.height) / 24
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit)
-        }
-        var path = Path()
-        for (start, end, y) in [(4.0, 10.0, 7.0), (14, 20, 7), (4, 7, 17), (11, 20, 17)] {
-            path.move(to: point(start, y))
-            path.addLine(to: point(end, y))
-        }
-        for (x, y) in [(12.0, 7.0), (9, 17)] {
-            path.addEllipse(in: CGRect(origin: point(x - 2, y - 2), size: CGSize(width: 4 * unit, height: 4 * unit)))
-        }
-        return path
     }
 }

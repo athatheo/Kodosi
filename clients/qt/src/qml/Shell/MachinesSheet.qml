@@ -148,7 +148,7 @@ KPopover {
 
                                 IconTile {
                                     Layout.leftMargin: 10
-                                    iconName: "laptop"
+                                    iconName: Models.Devices.computerIcons[row.modelData.deviceId] || "machines"
                                     tint: row.modelData.own === true ? KodosiTheme.accent : KodosiTheme.tileTeal
                                     size: 26
                                 }
@@ -169,7 +169,7 @@ KPopover {
                                     Layout.preferredWidth: KodosiTheme.scaled(12)
                                     Layout.preferredHeight: KodosiTheme.scaled(12)
                                     visible: row.modelData.online !== true && row.power.busy !== "waking"
-                                    name: row.power.away === "asleep" ? "moon" : "offline"
+                                    name: row.power.away === "asleep" ? "asleep" : "offline"
                                     color: KodosiTheme.inkFaint
                                 }
                             }
@@ -197,7 +197,7 @@ KPopover {
                     spacing: 14
 
                     IconTile {
-                        iconName: "laptop"
+                        iconName: Models.Devices.computerIcons[root.machine.deviceId || ""] || "machines"
                         tint: root.own ? KodosiTheme.accent : KodosiTheme.tileTeal
                         size: 44
                     }
@@ -267,7 +267,7 @@ KPopover {
 
                     ListRow {
                         visible: root.keepAwake.length > 0
-                        iconName: "sun"
+                        iconName: "awake"
                         tint: KodosiTheme.tileOrange
                         title: qsTr("Stay awake")
                         subtitle: root.keepAwake === "always" ? qsTr("On battery, only while agents work.") : ""

@@ -59,7 +59,7 @@ AbstractButton {
             anchors.centerIn: parent
             width: 16
             height: 16
-            name: "menu"
+            name: "settings"
             color: root.lit ? KodosiTheme.ink : KodosiTheme.inkMuted
         }
     }

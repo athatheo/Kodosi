@@ -25,8 +25,8 @@ struct ChatTasks: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .clipped()
-                    Image(icon: .chevronUp).font(mac: 8, ios: .caption2, weight: .bold)
-                        .rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.colors.inkFaint)
+                    Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
+                        .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                 }
                 .controlHeight(22).touchTarget(Rectangle())
             }

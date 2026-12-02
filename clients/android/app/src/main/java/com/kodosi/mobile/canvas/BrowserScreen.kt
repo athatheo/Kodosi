@@ -242,7 +242,7 @@ fun BrowserScreen(
                             } else if (icon != null) {
                                 Image(icon, null, Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)))
                             } else {
-                                AppIcon(AppSymbol.BROWSER, Modifier.size(12.dp), tint = colors.accent)
+                                AppIcon(AppSymbol.WEB, Modifier.size(12.dp), tint = colors.accent)
                             }
                         },
                         close = { feed.input(fields("kind" to "closeTab", "id" to tab.id)) }
@@ -313,7 +313,7 @@ fun BrowserScreen(
                                     ) {
                                         AppSymbol.LOCK
                                     } else {
-                                        AppSymbol.BROWSER
+                                        AppSymbol.WEB
                                     },
                                     Modifier.size(11.dp),
                                     tint = colors.inkFaint
@@ -363,7 +363,7 @@ fun BrowserScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AppIcon(AppSymbol.FRIENDS, Modifier.size(11.dp), tint = colors.inkMuted)
+                    AppIcon(AppSymbol.SHARED, Modifier.size(11.dp), tint = colors.inkMuted, solid = true)
                     Text(stringResource(R.string.shared), style = KodosiType.footnote, color = colors.inkMuted)
                 }
             }

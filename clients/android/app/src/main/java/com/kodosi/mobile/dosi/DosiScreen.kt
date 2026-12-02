@@ -118,7 +118,7 @@ fun DosiScreen(model: AppModel, back: (() -> Unit)?, target: (String, String) ->
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         PageHeader(stringResource(R.string.dosi), back, actions = {
-            if (state.busy) ActionIcon(AppSymbol.STOP, R.string.stop, model.dosi::stop)
+            if (state.busy) ActionIcon(AppSymbol.STOP, R.string.stop, model.dosi::stop, solid = true)
             ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
         })
         LazyColumn(

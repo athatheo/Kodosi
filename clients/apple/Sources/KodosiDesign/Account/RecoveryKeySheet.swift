@@ -45,7 +45,7 @@ public struct RecoveryKeySheet: View {
     private var content: some View {
         VStack(spacing: 24) {
             VStack(spacing: 12) {
-                IconTile(symbol: .key.fill, tint: TileTint.amber, size: 60)
+                IconTile(symbol: .key, tint: TileTint.amber, size: 60)
                     .arrive()
                 Text("Your recovery key", bundle: .module)
                     .appTextStyle(.title)

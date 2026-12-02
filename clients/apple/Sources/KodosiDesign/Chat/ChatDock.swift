@@ -388,11 +388,11 @@ private struct ChatHelpers: View {
         VStack(alignment: .leading, spacing: 4) {
             Button { open.toggle() } label: {
                 HStack(spacing: 7) {
-                    Image(icon: .friends).font(mac: 10, ios: .caption, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
+                    Image(icon: .agents).font(mac: 10, ios: .caption, weight: .semibold).foregroundStyle(theme.colors.inkMuted)
                     Text("\(helpers.count) helpers work", bundle: .module).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(icon: .chevronUp).font(mac: 8, ios: .caption2, weight: .bold)
-                        .rotationEffect(.degrees(open ? 180 : 0)).foregroundStyle(theme.colors.inkFaint)
+                    Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
+                        .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                 }
                 .controlHeight(22).touchTarget(Rectangle())
             }
@@ -580,7 +580,7 @@ struct ChatModeLabel: View {
         case .unrestricted: AgentPermissions.unrestricted.symbol
         case .edits: .edit
         case .plan: ChatWords.symbol(.plan)
-        case .rules: .tasks
+        case .rules: .lock
         }
     }
 }

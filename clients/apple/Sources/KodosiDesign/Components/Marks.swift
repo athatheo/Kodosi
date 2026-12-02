@@ -194,16 +194,14 @@ public struct AgentMark: View {
         if let asset = kind.asset {
             Image(asset, bundle: .module).renderingMode(.template).resizable().scaledToFit().frame(width: size * 0.6, height: size * 0.6)
         } else {
-            HStack(spacing: size * 0.05) {
-                if root {
-                    Text(verbatim: "#").font(.system(size: size * 0.46, weight: .heavy, design: .rounded))
+            if root {
+                HStack(spacing: size * 0.05) {
+                    Image(icon: .hash).font(.system(size: size * 0.4))
                         .foregroundStyle(asleep ? AppTheme.dark.colors.caution.opacity(0.7) : AppTheme.dark.colors.caution)
-                } else {
-                    Image(icon: .chevronRight).font(.system(size: size * 0.38, weight: .heavy))
+                    RoundedRectangle(cornerRadius: size * 0.03).frame(width: size * 0.15, height: size * 0.36)
                 }
-                RoundedRectangle(cornerRadius: size * 0.03)
-                    .fill(asleep ? theme.colors.accent.opacity(0.6) : theme.colors.accent.mix(with: .white, by: 0.25))
-                    .frame(width: size * 0.15, height: size * 0.36)
+            } else {
+                Image(icon: .prompt).font(.system(size: size * 0.52))
             }
         }
     }
@@ -446,7 +444,7 @@ public struct PlaceGlyph: View {
     public static func symbol(for kind: TerminalPlace.Kind) -> KodosiIcon {
         switch kind {
         case .remote: .server
-        case .container, .vm: .repository
+        case .container, .vm: .container
         }
     }
 
@@ -455,32 +453,16 @@ public struct PlaceGlyph: View {
     }
 }
 
-public struct DeviceGlyph: View {
-    public let label: String
-
-    public init(label: String) {
-        self.label = label
-    }
-
-    public static func symbol(for label: String) -> KodosiIcon {
-        let lower = label.lowercased()
-        if lower.contains("iphone") || lower.contains("ipad") {
-            return .phone
+public extension KodosiIcon {
+    /// A computer by the system that it runs. A computer whose system Kodosi does not know, such as a friend's, has the
+    /// icon of My machines.
+    static func computer(_ system: ComputerPower.System?) -> KodosiIcon {
+        switch system {
+        case .mac: .computerMac
+        case .windows: .computerWindows
+        case .linux: .computerLinux
+        case nil: .machines
         }
-        if lower.contains("book") || lower.contains("laptop") || lower.contains("lenovo") || lower.contains("thinkpad") {
-            return .laptop
-        }
-        if lower.contains("studio") || lower.contains("mini") || lower.contains("server") || lower.contains("station") {
-            return .server
-        }
-        if lower.contains("imac") || lower.contains("desktop") {
-            return .machines
-        }
-        return .laptop
-    }
-
-    public var body: some View {
-        Image(icon: Self.symbol(for: label))
     }
 }
 

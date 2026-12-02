@@ -55,7 +55,7 @@ internal fun BarKeys(layout: BarLayout, change: (BarLayout) -> Unit) {
             // Sessions has key 1.
             BarKey(
                 stringResource(R.string.bar_key, slot + 2),
-                place?.key ?: AppSymbol.ADD,
+                place?.key ?: AppSymbol.EMPTY,
                 place?.let {
                     stringResource(it.title)
                 } ?: none,

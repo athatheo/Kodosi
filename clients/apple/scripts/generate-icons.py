@@ -28,7 +28,7 @@ CAP_HEIGHT = 70.459
 MIDDLE = 1600
 SWIFT_KEYWORDS = {"return"}
 # Icons of the set that no Apple app draws. Take one out of this list when an app starts to draw it.
-UNUSED = {"dock", "invitations", "message-agent", "pair", "remote-screen", "unshared"}
+UNUSED = {"maximize", "paste", "restore"}
 
 TOKEN = re.compile(r"[MLHVQCZ]|-?\d*\.?\d+")
 ARGUMENTS = {"M": 2, "L": 2, "H": 1, "V": 1, "Q": 4, "C": 6, "Z": 0}

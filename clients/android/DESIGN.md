@@ -14,8 +14,8 @@ and ergonomics:
   states, and recessed fields with copper focus rings. Standard buttons and fields use a 13 dp
   corner radius (matching iOS) instead of Material capsules. User avatars are circles, and project
   and agent icons match across all platforms.
-- Icons are the [Kodosi icons](../icons/README.md), each in the form that their README gives its
-  use, drawn as fills in one color. The bar and the rail show the place keys. People's initials are
+- Icons are the [Kodosi icons](../icons/README.md): each concept has the icon and the form that
+  their README gives it, drawn as fills in one color. The bar and the rail show the place keys. People's initials are
   capitals in Kodosi NF, and a letter that it does not have shows in the system font.
 - Terminals sit inside a rounded tile matching their host computer's light or dark theme
   regardless of the app's theme, using JetBrains Mono at 12 dp on phones and 14 dp on tablets

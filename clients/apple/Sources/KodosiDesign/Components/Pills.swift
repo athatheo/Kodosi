@@ -93,9 +93,9 @@ public struct SegmentedPill<Value: Hashable>: View {
                 HStack(spacing: 6) {
                     if let symbol = option.symbol {
                         if symbolic {
-                            Image(icon: symbol).font(.system(size: compact ? 11 : 12, weight: .semibold))
+                            Image(icon: selected ? symbol.fill : symbol).font(.system(size: compact ? 11 : 12, weight: .semibold))
                         } else {
-                            Image(icon: symbol).font(scaled: compact ? 11 : 12, weight: .semibold)
+                            Image(icon: selected ? symbol.fill : symbol).font(scaled: compact ? 11 : 12, weight: .semibold)
                         }
                     }
                     if !symbolic {
@@ -265,7 +265,7 @@ public struct SectionDock: View {
         if let progress = item.progress {
             ProgressRing(value: progress, size: 14, lineWidth: 2.4)
         } else {
-            Image(icon: item.symbol).font(scaled: 12, weight: .semibold)
+            Image(icon: selected ? item.symbol.fill : item.symbol).font(scaled: 12, weight: .semibold)
                 .foregroundStyle(selected ? theme.colors.accentStrong : theme.colors.inkMuted)
         }
     }

@@ -170,7 +170,7 @@ struct ProjectTaskRow: View {
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !linked {
                 Button { change(task.closed ? .reopen : .close) } label: {
-                    Label(task.closed ? "Reopen" : "Complete", icon: task.closed ? .undo : .check)
+                    Label(task.closed ? "Reopen" : "Complete", icon: task.closed ? .reopen : .done)
                 }
                 .tint(task.closed ? TileTint.graphite : theme.colors.ready)
             }
