@@ -94,6 +94,7 @@ import com.kodosi.mobile.ui.PersonAvatar
 import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.StatusSign
 import com.kodosi.mobile.ui.fade
+import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -591,7 +592,7 @@ internal fun Bubble(
         selecting = false
     }
     Box(
-        modifier.widthIn(max = 640.dp).background(fill, shape)
+        modifier.widthIn(max = 640.dp).background(fill, shape).paperEdge(KodosiTheme.colors, shape)
             .semantics(mergeDescendants = true) {
                 if (copies) {
                     customActions = listOf(

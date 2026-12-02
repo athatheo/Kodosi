@@ -95,6 +95,7 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.SectionDock
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
+import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.personTint
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
@@ -482,7 +483,8 @@ private fun MessageRow(
                     message.text,
                     targets,
                     fill,
-                    Modifier.widthIn(max = 640.dp).background(fill, shape).padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.widthIn(max = 640.dp).background(fill, shape).paperEdge(colors, shape)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     terminal
                 )
             }

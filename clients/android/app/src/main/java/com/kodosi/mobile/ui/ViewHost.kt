@@ -205,7 +205,7 @@ internal abstract class ViewHost(
             "lifted" to colors.lifted.hex(), "well" to colors.well.hex(), "ink" to colors.ink.hex(),
             "ink-soft" to colors.inkMuted.hex(), "ink-faint" to colors.inkFaint.hex(), "line" to colors.hairline.hex(),
             "accent" to colors.accentStrong.hex(), "scheme" to if (colors.isDark) "dark" else "light",
-            "motion" to if (reducedMotion) "reduce" else "full"
+            "motion" to if (reducedMotion) "reduce" else "full", "paper" to if (colors.paper) "on" else "off"
         )
         if (next != theme) call("restyle($next)")
         theme = next

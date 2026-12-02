@@ -361,6 +361,8 @@ mod tests {
             id,
             width: 8,
             points: vec![0, 0, 0],
+            tool: None,
+            color: None,
         }
     }
 
