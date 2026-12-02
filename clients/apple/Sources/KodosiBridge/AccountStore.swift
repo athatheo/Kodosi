@@ -71,13 +71,10 @@ public final class AccountStore {
         authResolved && !isReady
     }
 
-    /// A saved sign-in restores, or a sign-in finishes: the person has nothing to do but wait, and
-    /// a new sign-in would only get in its way.
     public var signingIn: Bool {
         stage == .finalizing || restoring != nil
     }
 
-    /// Why a saved sign-in has not come back yet.
     public var restoringNote: String? {
         switch restoring {
         case "offline": String(localized: "Kodosi signs you in when it reaches the server.", bundle: .module)

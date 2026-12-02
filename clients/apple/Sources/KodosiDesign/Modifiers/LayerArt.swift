@@ -53,7 +53,6 @@ extension CAAnimation {
 }
 
 extension CAFrameRateRange {
-    /// Caps ambient looping animations at 30 fps to save battery on high-refresh displays.
     static let loop = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
 }
 

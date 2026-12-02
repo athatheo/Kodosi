@@ -66,7 +66,6 @@ private extension TerminalAppearance.TextSize {
     }
 }
 
-/// The keys of a narrow screen's bar, as a picture of the bar: each key after Sessions opens the choices for it.
 struct BarSection: View {
     @Environment(\.theme) private var theme
     @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
@@ -74,7 +73,6 @@ struct BarSection: View {
     var body: some View {
         ListGroup(title: "Next to Sessions") {
             HStack(spacing: 8) {
-                // Sessions always has the first key, so its picture is no control.
                 face(MainTab.sessions.barKey)
                     .foregroundStyle(theme.colors.inkFaint)
                     .accessibilityLabel(Text(verbatim: MainTab.sessions.title))

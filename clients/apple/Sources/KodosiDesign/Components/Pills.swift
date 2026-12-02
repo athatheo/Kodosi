@@ -41,7 +41,6 @@ public struct SegmentedPill<Value: Hashable>: View {
     @Binding public var selection: Value
     public let options: [SegmentOption<Value>]
     public var compact = false
-    /// Shows only each option's symbol, moving its title to a tooltip and accessibility label.
     public var symbolic = false
     public var radius: CGFloat?
     public var segmentPadding: CGFloat?

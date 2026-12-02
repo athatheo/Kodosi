@@ -1,8 +1,5 @@
 import Foundation
 
-/// A person's message: their own words, the agents of other terminals that the words name with `@`,
-/// the agent whose work the message handed over, and the pictures and other files that came with
-/// the words.
 public struct ChatSaid: Decodable, Equatable, Sendable {
     public let text: String
     public let mentions: [ChatMention]
@@ -24,18 +21,12 @@ public struct ChatSaid: Decodable, Equatable, Sendable {
     }
 }
 
-/// A file that came with a person's message as it is, kept on the terminal's computer.
 public struct ChatFile: Decodable, Equatable, Sendable {
-    /// The name of its file there.
     public let name: String
 }
 
-/// A picture of the chat, which the session's computer keeps under a name from its content, so that
-/// a name never shows another picture.
 public struct ChatPicture: Decodable, Equatable, Sendable {
-    /// The name of its file there; empty for a picture whose bytes the chat never got.
     public let name: String
-    /// Its upright size in pixels; 0 while the chat does not know it.
     public let width: Int
     public let height: Int
 
@@ -51,11 +42,8 @@ public struct ChatPicture: Decodable, Equatable, Sendable {
     }
 }
 
-/// An agent of another terminal, as a message named it to this terminal's agent.
 public struct ChatMention: Decodable, Equatable, Sendable {
-    /// The name of its terminal.
     public let name: String
-    /// The agent's kind, such as `claude`; empty when Kodosi does not know it.
     public let agent: String
 
     private enum Key: String, CodingKey {
@@ -69,13 +57,10 @@ public struct ChatMention: Decodable, Equatable, Sendable {
     }
 }
 
-/// The agent of another terminal that this terminal's agent can reach.
 public struct ChatPeer: Decodable, Equatable, Identifiable, Sendable {
     public let terminal: String
     public let name: String
-    /// The agent's kind, such as `claude`.
     public let agent: String
-    /// Its computer when that is another one, else the name of its folder.
     public let place: String
 
     public var id: String {

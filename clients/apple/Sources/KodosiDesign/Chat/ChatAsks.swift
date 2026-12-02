@@ -73,8 +73,6 @@ private struct ChatPermission: View {
     let always: AskAlways?
     let helper: String
 
-    /// Expands commands that differ from `target` or exceed one line so the user can inspect the
-    /// full command before approving it.
     private var whole: String? {
         if case let .command(command, _, _)? = tool.detail, command != tool.target || command.count > 96 {
             return command
@@ -82,8 +80,6 @@ private struct ChatPermission: View {
         return nil
     }
 
-    /// Shrinks or hides the preview when vertical space is tight (e.g., above the iOS keyboard)
-    /// so the action buttons remain visible.
     var body: some View {
         ViewThatFits(in: .vertical) {
             card(command: 140, lines: 14)
@@ -323,8 +319,6 @@ private struct ChatPlan: View {
     let text: String
     let choices: [PlanChoice]
 
-    /// Shrinks or hides the plan body when vertical space is tight (e.g., above the iOS keyboard)
-    /// so the choice buttons remain visible.
     var body: some View {
         ViewThatFits(in: .vertical) {
             card(most: 260)

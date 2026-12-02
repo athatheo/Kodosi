@@ -42,7 +42,6 @@ public struct TerminalContext: Decodable, Equatable, Sendable {
     public let root: Bool
 }
 
-/// The lines that a terminal's branch folder added and removed since its branch started.
 public struct BranchChanges: Decodable, Equatable, Sendable {
     public let added: Int
     public let removed: Int
@@ -55,13 +54,10 @@ public struct TerminalPlace: Decodable, Equatable, Sendable {
     public let name: String
 }
 
-/// The look of the terminals of a computer. Its programs pick their colors from it, so every
-/// device draws the computer's terminals in it.
 public enum TerminalLook: String, Decodable, Sendable {
     case dark, light
 }
 
-/// The two faces of a terminal: its screen, and its chat.
 public enum SessionFace: String, Decodable, Hashable, Sendable {
     case terminal, chat
 }
@@ -77,13 +73,10 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let kind: Kind
     public let program: String?
     public let programAccount: Int?
-    /// The agent in front started without Kodosi's note, because a person started it by hand.
     public let programOutside: Bool?
     public let programNote: String?
     public let programSettings: AgentSettings?
-    /// What the agent in front can change while it runs.
     public let programLive: AgentLive?
-    /// A change of the agent in front that waits for the end of its turn.
     public let programPending: AgentSettings?
     public let repository: Bool?
     public let programStatus: ProgramStatus?
@@ -92,10 +85,7 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let activity: String?
     public let context: TerminalContext?
     public let canvas: Canvas?
-    /// While an agent reports to the terminal's chat: the chat when the person chose it for that agent,
-    /// else where the agent works.
     public let face: SessionFace?
-    /// The face that this device shows: the person's pick while it holds, else `face`, else the terminal.
     public let shownFace: SessionFace
     private let helpers: Int?
     private let look: TerminalLook?
@@ -108,14 +98,8 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let isOwner: Bool
     public let status: Status
     public let connectionState: Connection
-    /// This device's typing waits, and the connection to the other computer has not answered
-    /// for a while. The connection stays open, and the typing arrives in order once it answers.
     public let stalled: Bool?
-    /// This device's connection to the terminal's computer goes straight between the two devices,
-    /// not through the service.
     public let direct: Bool?
-    /// Only its owner's other devices offer the computer's screen, and only when that computer can
-    /// share it.
     public let showsScreen: Bool?
     public let message: String?
     public let projectId: String?
@@ -123,9 +107,7 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let connectedUsers: [String]?
     public let sharedWith: [String]
     public let restoredFrom: String?
-    /// The agent stopped in the middle of a task when its computer's Kodosi stopped.
     private let stopped: Bool?
-    /// What the terminal's branch folder changed since its branch started.
     public let changes: BranchChanges?
     public let attention: Bool
     private let unread: Bool?
@@ -135,7 +117,6 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
         look ?? .dark
     }
 
-    /// The helpers of the terminal's agent that work now.
     public var workingHelpers: Int {
         helpers ?? 0
     }
@@ -144,8 +125,6 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
         waiting == .blocked
     }
 
-    /// Its state waits for the person, or they marked it unread on one of their devices. Only the
-    /// state's attention notifies.
     public var unseen: Bool {
         attention || unread == true
     }
@@ -178,13 +157,10 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
         isConnected && status == .running
     }
 
-    /// The agent stopped in the middle of a task, and anyone here may let it go on.
     public var offersContinue: Bool {
         stopped == true && canControl && !working
     }
 
-    /// An open terminal of another computer that reconnects, or whose typing waits for its
-    /// connection. Its screen stays, and typing goes on while its connection stalls.
     public var waitsForConnection: Bool {
         kind == .remote && isConnected && (status == .reconnecting || stalled == true)
     }

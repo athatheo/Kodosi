@@ -2,9 +2,7 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// One computer of the person, as the sheet of the person's computers shows it.
 struct Machine: Identifiable, Equatable {
-    /// The id of this Mac while no account knows it.
     static let here = "here"
 
     let id: String
@@ -67,7 +65,6 @@ struct MachinesSheet: View {
                 }
             }
             .padding(.bottom, 22)
-            // The pages of the computers differ in height; the sheet keeps one height for most of them.
             .frame(minHeight: listed ? 220 : nil, alignment: .top)
         }
         .frame(idealWidth: listed ? 760 : 520, maxWidth: listed ? 760 : 520)
@@ -123,8 +120,6 @@ private struct MachineList: View {
     }
 }
 
-/// What a computer is when it is not simply on: asleep, also while it wakes, or out of reach. The
-/// page of the computer shows a wake as it happens.
 private struct MachineSign: View {
     @Environment(\.theme) private var theme
     let machine: Machine
@@ -246,7 +241,6 @@ private struct MachinePage: View {
 
     private var kind: String {
         if machine.own {
-            // While no account names this Mac, "This Mac" is already its name.
             return machine.device == nil ? "" : String(localized: "This Mac")
         }
         return machine.power?.kind ?? ""

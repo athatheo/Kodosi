@@ -3,7 +3,6 @@ import KodosiDesign
 import SwiftUI
 import UserNotifications
 
-/// macOS has no API to query App Management permission, so its row only links to System Settings.
 struct PermissionsGroup: View {
     @Environment(\.theme) private var theme
     @State private var notifications: UNAuthorizationStatus?
@@ -50,7 +49,6 @@ struct PermissionsGroup: View {
         }
     }
 
-    /// System Settings renamed "Accessibility" in macOS 27.
     static var deviceControl: String {
         if #available(macOS 27, *) {
             String(localized: "Device Control and Data Access")

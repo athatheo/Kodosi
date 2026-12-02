@@ -4,7 +4,6 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
-/// The grids that Ghostty gives the host for the views of these tests' surfaces.
 private let viewGrids = LockedValues<InMemoryTerminalViewport>()
 
 private func recordViewGrids(_ config: inout ghostty_surface_config_s) {
@@ -133,7 +132,6 @@ struct TerminalLifecycleTests {
         let afterViewResize = ghostty_surface_size(surface)
         #expect(afterViewResize.columns == 10)
         #expect(afterViewResize.rows == 4)
-        // DECSET 40 resizes the terminal to the size of its surface.
         #expect(session.receive("\u{1B}[?40h"))
         #expect(visibleCrosses() == 15)
         #expect(session.receive("\r\nw"))

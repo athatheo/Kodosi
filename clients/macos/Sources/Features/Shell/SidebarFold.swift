@@ -226,7 +226,6 @@ struct FoldTriangle: View {
     }
 }
 
-/// The marks that a folded row shows in place of the rows that it hides.
 struct FoldMarks<Item: Identifiable, Mark: View>: View {
     @Environment(\.theme) private var theme
     let items: [Item]

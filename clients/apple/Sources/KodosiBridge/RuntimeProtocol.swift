@@ -39,15 +39,12 @@ public struct RuntimeEvent: Decodable, Sendable {
         return try value.decode(as: type)
     }
 
-    /// Background refresh operations whose failures are suppressed from user-facing errors because
-    /// the runtime retries automatically once reconnected.
     public static let refreshes: Set<String> = ["session.list", "auth.refresh", "friends.refresh", "devices.refresh", "project.list"]
 
     public var failedRefresh: Bool {
         type.hasSuffix(".error") && Self.refreshes.contains(string("operation") ?? "")
     }
 
-    /// The owner said no to the change in the app, or let its question expire, so its end needs no words.
     public var refused: Bool {
         payload["refused"] == .bool(true)
     }
@@ -60,7 +57,6 @@ public enum RuntimeError: LocalizedError, Equatable {
     case operation(String)
     case timedOut
     case accountChanged
-    /// The owner said no in the app, or let the question expire. Where a person asked, it ends quietly.
     case refused(String)
 
     public var errorDescription: String? {

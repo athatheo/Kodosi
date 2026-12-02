@@ -13,7 +13,6 @@ public struct DosiRow: Identifiable, Equatable {
     public let kind: Kind
     public let startsTurn: Bool
 
-    /// The computer whose Dosi took the row's turn, when it is another computer than this one.
     var computer: String? {
         switch kind {
         case .divider: nil
@@ -96,7 +95,6 @@ public struct DosiThread: View {
         removal: .opacity.combined(with: .offset(y: -12)),
     )
 
-    /// Pass `true` while the user is actively composing a message to Dosi.
     public init(listening: Bool) {
         self.listening = listening
     }

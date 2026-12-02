@@ -3,9 +3,6 @@
     import QuartzCore
     import SwiftUI
 
-    /// Displays the local macOS browser's Core Animation context directly via the private
-    /// `CALayerHost` API (matching how Chromium composites GPU-process layers), fitted like the
-    /// video view.
     struct BrowserLayerView: NSViewRepresentable {
         let context: UInt32
         let page: CGSize
@@ -67,8 +64,6 @@
             place()
         }
 
-        /// Floors `bounds` to match the integer point size sent to the host and aligns the origin
-        /// to backing pixels for crisp 1:1 rendering.
         private func place() {
             guard let host, page.width > 0, page.height > 0 else { return }
             let fit = min(bounds.width.rounded(.down) / page.width, bounds.height.rounded(.down) / page.height)

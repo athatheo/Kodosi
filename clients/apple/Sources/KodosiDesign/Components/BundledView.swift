@@ -1,7 +1,6 @@
 import SwiftUI
 import WebKit
 
-/// Serves the files of one bundled view only, with no network access.
 struct ViewBundleHandler: URLSchemeHandler {
     private static let types = [
         "html": "text/html; charset=utf-8", "js": "text/javascript", "mjs": "text/javascript", "css": "text/css",
@@ -9,7 +8,6 @@ struct ViewBundleHandler: URLSchemeHandler {
     ]
 
     let folder: String
-    /// A view that states its policy in its own page takes none here.
     var policy: String?
 
     func reply(for request: URLRequest) -> AsyncThrowingStream<URLSchemeTaskResult, any Error> {
@@ -34,8 +32,6 @@ struct ViewBundleHandler: URLSchemeHandler {
     }
 }
 
-/// The wait before a bundled view loads again after the OS ended its WebKit process: longer after
-/// each failure in a row, and for as long as nobody looks at the view.
 @MainActor
 final class ReloadPause {
     static let longest = Duration.seconds(60)
@@ -80,7 +76,6 @@ final class ReloadPause {
 
 @MainActor
 extension AppTheme {
-    /// The app's colors for a bundled view, under the names of its style sheet.
     func look(in environment: EnvironmentValues) -> [String: String] {
         let named = [
             "surface": colors.surface, "surface-behind": colors.well, "raised": colors.raised,

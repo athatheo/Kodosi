@@ -5,7 +5,6 @@ import KodosiDesign
 import Testing
 
 extension CommandSink {
-    /// Assumes all commands in the test are sent on `@MainActor`.
     func transport(_ answer: @escaping @MainActor (Data) -> Int32?) {
         transport = { data in MainActor.assumeIsolated { answer(data) } }
     }

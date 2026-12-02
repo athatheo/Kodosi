@@ -21,8 +21,6 @@ private struct KodosiThemeModifier: ViewModifier {
         #if os(macOS)
             windowVisible
         #else
-            // Treat `.inactive` as on-screen so transient overlays (like Notification Center)
-            // do not pause animations.
             scenePhase != .background
         #endif
     }
@@ -55,7 +53,6 @@ private struct KodosiThemeModifier: ViewModifier {
             .environment(\.theme, theme)
             .environment(\.onScreen, onScreen)
             .transformEnvironment(\.font) { font in
-                // Text that sets no font takes the app's font; a font set further up stays.
                 if font == nil {
                     font = theme.defaultFont
                 }

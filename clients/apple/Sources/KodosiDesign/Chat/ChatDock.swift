@@ -1,10 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// What sits below the conversation: the agent's task list, the subagents working for it, queued
-/// messages, the agent's question, and the composer, which holds the facts of the session beside
-/// its keys. A person can also talk in place of the composer; `names` are the words that talking
-/// should spell right.
 struct ChatDock<ModelKey: View>: View {
     @Environment(\.theme) private var theme
     @Bindable var chat: SessionChat
@@ -33,8 +29,6 @@ struct ChatDock<ModelKey: View>: View {
         ChatCommandMatch.commands(chat.commands, for: chat.draft)
     }
 
-    /// The agents of other terminals that fit the name after an `@` in the draft, unless a command
-    /// fits the draft.
     private var mentions: [ProjectMention] {
         guard suggestions.isEmpty else { return [] }
         return mentioning.suggestions(in: chat.draft, focused: focused.wrappedValue, targets: chat.peers.map(ProjectMention.init(peer:)))
@@ -61,7 +55,6 @@ struct ChatDock<ModelKey: View>: View {
                 ChatQueuedRow(chat: chat, queued: queued, agent: agent, showTerminal: showTerminal).transition(AnyTransition.rise)
             }
             if let ask {
-                // Give the prompt card layout priority so a growing composer does not squeeze it.
                 ChatAskCard(chat: chat, ask: ask, agent: agent).id(ask.id).transition(AnyTransition.rise)
                     .layoutPriority(1)
             } else if let goOn, !chat.working {
@@ -126,7 +119,6 @@ struct ChatDock<ModelKey: View>: View {
         .task { canTalk = await ChatTalk.findAvailable() }
         #if os(iOS)
             .sensoryFeedback(.impact(weight: .light), trigger: sends)
-            // Dismiss the keyboard when a new prompt arrives so it stays visible.
             .onChange(of: ask?.id) { _, id in
                 if id != nil, !chat.typed {
                     focused.wrappedValue = false
@@ -135,8 +127,6 @@ struct ChatDock<ModelKey: View>: View {
         #endif
     }
 
-    /// One object: the pictures and files of the next message, its words, and a row of keys under
-    /// them, with the facts of the session at the start and what sends the message at the end.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !chat.pictures.isEmpty || !chat.files.isEmpty || chat.preparing > 0 {
@@ -220,14 +210,11 @@ struct ChatDock<ModelKey: View>: View {
         }
     }
 
-    /// Talking continues the words that the person typed, which go out with the first message.
     private func startTalking() {
         focused.wrappedValue = false
         talk.begin(in: chat, names: [agent.label] + names)
     }
 
-    /// Ends talking; the words that did not go out wait in the composer. On the Mac, typing goes on
-    /// from them at once, as there is no keyboard to open.
     private func stopTalking() {
         talk.end()
         #if os(macOS)
@@ -235,7 +222,6 @@ struct ChatDock<ModelKey: View>: View {
         #endif
     }
 
-    /// Ends talking and opens the words that did not go out for typing.
     private func edit() {
         talk.end()
         Task { focused.wrappedValue = true }
@@ -268,14 +254,12 @@ struct ChatDock<ModelKey: View>: View {
         sent()
     }
 
-    /// Names the agent in the draft in place of the words after its `@`.
     private func mention(_ target: ProjectMention) {
         mentioning.pick(target, in: &chat.draft)
         selection = TextSelection(insertionPoint: chat.draft.endIndex)
         focused.wrappedValue = true
     }
 
-    /// Hands the agent's work over in place of naming it: the words after its `@` go.
     private func handOff(_ target: ProjectMention) {
         guard let peer = chat.peers.first(where: { $0.terminal == target.id }) else { return }
         if let at = chat.draft.lastIndex(of: "@") {
@@ -304,8 +288,6 @@ struct ChatDock<ModelKey: View>: View {
         return .handled
     }
 
-    /// Return and Tab take the picked command while the draft is a part of its name, or the
-    /// highlighted agent after an `@`.
     private func complete() -> Bool {
         let suggestions = suggestions
         guard !suggestions.isEmpty else {
@@ -319,8 +301,6 @@ struct ChatDock<ModelKey: View>: View {
         return true
     }
 
-    /// A command that a control of the chat does opens that control, and another goes into the
-    /// draft, where a person adds what it takes.
     private func choose(_ command: ChatCommand) {
         picked = 0
         if let control = command.opens {
@@ -335,7 +315,6 @@ struct ChatDock<ModelKey: View>: View {
     }
 }
 
-/// A line under the conversation that says what went wrong, by a caution dot.
 private struct ChatDockFailure: View {
     @Environment(\.theme) private var theme
     let text: Text
@@ -350,10 +329,8 @@ private struct ChatDockFailure: View {
     }
 }
 
-/// A helper that the agent started for a part of its work and that works now.
 struct ChatHelper: Identifiable, Equatable {
     let id: String
-    /// The helper's kind, as the agent names it.
     let kind: String
     let task: String
     let steps: Int
@@ -362,8 +339,6 @@ struct ChatHelper: Identifiable, Equatable {
 }
 
 extension [ChatItem] {
-    /// The helpers that work now, in the order that the agent started them. A helper that goes on
-    /// after its turn is here until it ends.
     var workingHelpers: [ChatHelper] {
         compactMap { item in
             guard case let .tool(tool) = item.body, tool.kind == .agent, tool.state == .running else { return nil }
@@ -375,8 +350,6 @@ extension [ChatItem] {
     }
 }
 
-/// The helpers that work for the agent: each one's task, the step that it takes and how many it
-/// took. A helper's row shows what it said last at a press.
 private struct ChatHelpers: View {
     @Environment(\.theme) private var theme
     let helpers: [ChatHelper]
@@ -477,29 +450,19 @@ private struct ChatHelperLine: View {
     }
 }
 
-/// How much of the facts shows in the room that they have.
 enum ChatFactsForm {
-    /// Each fact with its words.
     case whole
-    /// The numbers without their words, and the mode as its sign.
     case short
-    /// As short, with a long name of the model cut.
     case tight
-    /// The meters without their numbers, and of the model's name what fits.
     case least
 }
 
-/// The facts of the session at the start of the composer's keys: the model with its effort and
-/// mode, the use of the context and of the plan, the agent's own settings and the commands that
-/// run in the background. They are quiet words on the composer's face, and a fact that opens
-/// something is a key.
 private struct ChatFactKeys<ModelKey: View>: View {
     @Environment(\.theme) private var theme
     let facts: ChatFacts
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
     @Binding var modelOpen: Bool
     @Binding var usageOpen: Bool
-    /// The chat whose agent has its own settings, which a key opens.
     let settings: SessionChat?
     @Binding var settingsOpen: Bool
 
@@ -556,7 +519,6 @@ private struct ChatFactKeys<ModelKey: View>: View {
     }
 }
 
-/// The permission mode of the agent: its symbol and, where there is room, its word.
 struct ChatModeLabel: View {
     let mode: ChatMode
     var named = true
@@ -586,16 +548,11 @@ struct ChatModeLabel: View {
 }
 
 extension EnvironmentValues {
-    /// The permission mode that the model key of a chat shows with the model.
     @Entry var chatMode: ChatMode?
-    /// How much of the facts the composer has room for.
     @Entry var chatFactsForm = ChatFactsForm.whole
-    /// The menu of the model key is open.
     @Entry var chatModelOpen = false
 }
 
-/// The context and the nearest limit of the agent's plan as two meters, which open all that the
-/// agent reports of its use.
 private struct ChatUsageKey: View {
     @Environment(\.theme) private var theme
     let facts: ChatFacts
@@ -608,7 +565,6 @@ private struct ChatUsageKey: View {
         private static let ring: CGFloat = 12
     #endif
 
-    /// The AI credits of the conversation, while the key has nothing else to show.
     private var credits: String? {
         guard facts.context == nil, facts.limits.isEmpty, (facts.cost ?? 0) <= 0, let used = facts.credits?.used else { return nil }
         return String(localized: "AI credits: \(ChatWords.credits(used))", bundle: .module)
@@ -658,8 +614,6 @@ private struct ChatUsageKey: View {
             .accessibilityIdentifier("chat.usage.key")
     }
 
-    /// A ring that fills with the use and, while there is room, its number, which takes the color
-    /// of a level that is near or reached.
     private func meter(used: Int, level: UsageLevel, words: () -> Text) -> some View {
         HStack(spacing: 4) {
             UsageRing(used: used, level: level, lineWidth: 2).frame(width: Self.ring, height: Self.ring)
@@ -678,7 +632,6 @@ public struct ChatModelFace: View {
     let models: AgentModels?
     let model: String
     let effort: String?
-    /// The face is the key of a menu that changes the model.
     let opens: Bool
 
     public init(models: AgentModels?, model: String, effort: String?, opens: Bool = false) {
@@ -718,8 +671,6 @@ public struct ChatModelFace: View {
         .fontWeight(.medium)
     }
 
-    /// Maps a full model ID (e.g. `claude-sonnet-4-5-20250929`) to a display name by matching
-    /// a known short ID (e.g. `sonnet`) and joining 1-2 digit version segments (skipping dates).
     static func name(of model: String, in models: AgentModels?) -> String {
         guard let models else { return model }
         if let known = models.models.first(where: { $0.id == model }) {

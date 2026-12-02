@@ -75,7 +75,6 @@ let package = Package(
             ],
             swiftSettings: swiftSettings,
             linkerSettings: [
-                // The terminal links the link rule of the runtime library, which no test here calls.
                 .unsafeFlags(["-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup"]),
             ],
         ),
@@ -84,7 +83,6 @@ let package = Package(
             dependencies: ["KodosiBridge", "KodosiKit"],
             swiftSettings: swiftSettings,
             linkerSettings: [
-                // Bridge tests link without the runtime library; none call FFI functions.
                 .unsafeFlags(["-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup"]),
             ],
         ),
@@ -93,7 +91,6 @@ let package = Package(
             dependencies: ["KodosiLinks"],
             swiftSettings: swiftSettings,
             linkerSettings: [
-                // The link rule is the runtime's and has its tests there; these test only the app's part.
                 .unsafeFlags(["-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup"]),
             ],
         ),

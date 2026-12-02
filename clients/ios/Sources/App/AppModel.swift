@@ -138,7 +138,6 @@ final class AppModel {
         refresh()
     }
 
-    /// Treat `.inactive` (such as Notification Center or a Face ID prompt) as still in the app.
     private func reportPresence() {
         let state = scene == .background ? "away" : "kodosi"
         guard phase == .ready, state != reportedPresence,
@@ -147,8 +146,6 @@ final class AppModel {
         reportedPresence = state
     }
 
-    /// Hold an iOS background task on backgrounding so the runtime can cleanly close its sockets
-    /// before the system suspends the process.
     private func reportLifecycle() {
         let state = scene == .background ? "background" : "foreground"
         guard phase == .ready, state != reportedLifecycle else { return }
@@ -222,7 +219,6 @@ final class AppModel {
         }
     }
 
-    /// Inbox overflow may have dropped replies or document frames, so reset waiters and resync.
     private func catchUp() {
         commands.abandonPending()
         sessions.canvas.renewPipes()
@@ -290,7 +286,6 @@ final class AppModel {
         joinOpened()
     }
 
-    /// Buffers join codes that arrive before auth completes and applies them once trust starts.
     func open(join code: String) {
         openedJoin = code
         joinOpened()

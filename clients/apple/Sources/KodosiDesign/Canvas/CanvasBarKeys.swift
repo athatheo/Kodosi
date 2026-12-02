@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The keys in the bars above the canvas's browser and screen.
 enum CanvasBar {
     #if os(iOS)
         static let key: CGFloat = 40
@@ -35,8 +34,6 @@ struct SharedBrowserKey: View {
     }
 }
 
-/// Shows explanation text in a popover on tap as well as a tooltip, since touch devices have no
-/// hover tooltips.
 struct ExplainedKey<Face: View>: View {
     @Environment(\.theme) private var theme
     let words: String

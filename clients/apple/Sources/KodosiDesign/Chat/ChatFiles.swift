@@ -8,25 +8,18 @@ import UniformTypeIdentifiers
 #endif
 
 extension SessionChat {
-    /// The person has words to send, or pictures or files while no question of the agent waits,
-    /// which only words answer; pictures and files that still get ready count.
     var unsent: Bool {
         typed || ((!pictures.isEmpty || !files.isEmpty || preparing > 0) && question == nil)
     }
 
-    /// Send takes the message now: no message is on its way, and the message's pictures and files
-    /// are ready.
     var sendable: Bool {
         unsent && canWrite && !sending && (question != nil || preparing == 0)
     }
 
-    /// The pictures and files that the next message still takes.
     var room: Int {
         Self.mostFiles - pictures.count - files.count - preparing
     }
 
-    /// Adds what another app gives to the next message: pictures as pictures, files of this Mac by
-    /// their paths, and copies of the files of other apps on an iPhone or iPad. Words are no file.
     func attach(_ items: [NSItemProvider]) -> Bool {
         var took = false
         for item in items {
@@ -54,7 +47,6 @@ extension SessionChat {
 
 #if os(macOS)
     private extension NSItemProvider {
-        /// The file of this Mac that the item names, as Finder gives it.
         func file() async throws -> URL {
             try await withCheckedThrowingContinuation { answer in
                 _ = loadObject(ofClass: URL.self) { url, error in
@@ -68,7 +60,6 @@ extension SessionChat {
     }
 #endif
 
-/// The files other than pictures that came with a person's words: a chip with its name for each.
 struct MessageFiles: View {
     @Environment(\.theme) private var theme
     let files: [String]
@@ -91,8 +82,6 @@ struct MessageFiles: View {
     }
 }
 
-/// The pictures and files that go with the next message, each with a key that takes it out, and a
-/// quiet mark for each one that still gets ready.
 struct ChatDraftFiles: View {
     @Environment(\.theme) private var theme
     let chat: SessionChat
@@ -131,7 +120,6 @@ struct ChatDraftFiles: View {
     }
 }
 
-/// A picture of the next message, or the mark of a picture or file that still gets ready.
 private struct ChatDraftPictureView: View {
     @Environment(\.theme) private var theme
     let picture: ChatDraftPicture?
@@ -155,7 +143,6 @@ private struct ChatDraftPictureView: View {
     }
 }
 
-/// A file of the next message: its icon and its name.
 private struct ChatDraftFileView: View {
     @Environment(\.theme) private var theme
     let file: ChatDraftFile
@@ -174,7 +161,6 @@ private struct ChatDraftFileView: View {
 }
 
 #if os(iOS)
-    /// Adds pictures from the photo library, or files, to the next message.
     struct ChatAttachKey: View {
         @Environment(\.theme) private var theme
         let chat: SessionChat
@@ -203,8 +189,6 @@ private struct ChatDraftFileView: View {
             .disabled(!enabled)
             .accessibilityLabel(Text("Attach", bundle: .module))
             .accessibilityIdentifier("chat.attach")
-            // The photo as the library keeps it, often HEIC, which the chat makes smaller itself,
-            // faster than the picker turns the whole photo into a JPEG first.
             .photosPicker(isPresented: $pickingPhotos, selection: $picked, maxSelectionCount: max(1, chat.room), matching: .images,
                           preferredItemEncoding: .current)
             .onChange(of: picked) { _, items in
@@ -224,7 +208,6 @@ private struct ChatDraftFileView: View {
 #endif
 
 extension View {
-    /// Pictures and files dropped on the chat go with the next message.
     func takesFiles(_ chat: SessionChat) -> some View {
         modifier(ChatFileDropping(chat: chat))
     }
@@ -249,19 +232,14 @@ private struct ChatFileDropping: ViewModifier {
 }
 
 #if os(macOS)
-    /// Paste in the composer adds the files on the pasteboard to the next message, or the pictures
-    /// without words. Words paste into the draft as usual.
     struct ChatFilePaste: ViewModifier {
         let chat: SessionChat
         let focused: Bool
         @State private var monitor: Any?
-        /// The key of V on a US keyboard, where macOS takes ⌘V from a layout that writes no Latin letters.
         private static let keyOfV: UInt16 = 9
 
         func body(content: Content) -> some View {
             content
-                // The text field takes Paste itself, so a monitor sees the key first, while the
-                // composer has the focus.
                 .onChange(of: focused, initial: true) { _, focused in
                     stop()
                     if focused {
@@ -281,7 +259,6 @@ private struct ChatFileDropping: ViewModifier {
             monitor = nil
         }
 
-        /// ⌘V with Caps Lock on or off, in every keyboard layout.
         static func pastes(_ event: NSEvent) -> Bool {
             guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
                   let key = event.charactersIgnoringModifiers?.lowercased()
@@ -289,8 +266,6 @@ private struct ChatFileDropping: ViewModifier {
             return key == "v" || event.keyCode == keyOfV && !key.allSatisfy(\.isASCII)
         }
 
-        /// Adds the files on `board` to the next message, or else the pictures without words, and
-        /// says whether there were any.
         static func attach(from board: NSPasteboard, to chat: SessionChat) -> Bool {
             let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
             for file in files {

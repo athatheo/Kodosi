@@ -90,7 +90,6 @@ private enum TerminalCallbacks {
             bridge.handleAction(snapshot)
         }
 
-        // Claim openURL actions so Ghostty does not open links itself.
         if case .openURL = snapshot {
             return true
         }

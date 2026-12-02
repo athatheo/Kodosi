@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// A message that waits for the agent, and when the agent reads it. Its words select and copy as in
-/// the conversation, and a key takes it back while the agent does not have it yet.
 struct ChatQueuedRow: View {
     @Environment(\.theme) private var theme
     let chat: SessionChat

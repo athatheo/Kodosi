@@ -21,7 +21,6 @@ open class UITerminalView: UIView {
     weak var observedScene: UIWindowScene?
     public var onFocusChange: ((Bool) -> Void)?
     public var onCursorRowChange: ((ClosedRange<CGFloat>) -> Void)?
-    /// Items dropped on the terminal go to its paste delegate, as pasted files do, while it takes them.
     public var takesDroppedFiles = false
     var reportedCursorRow: ClosedRange<CGFloat>?
 

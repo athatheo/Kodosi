@@ -8,9 +8,7 @@ extension EnvironmentValues {
     @Entry var terminalInteractionEnabled: Bool = true
     @Entry var terminalStageVisible: Bool = true
     @Entry var terminalTileVisible: Bool = true
-    /// True when only one terminal is visible on stage, suppressing the selection highlight.
     @Entry var terminalAlone: Bool = false
-    /// True when the terminal shares a unified `CanvasBody` shell with an adjacent canvas pane.
     @Entry var terminalJoined: Bool = false
     @Entry var tileRadius: CGFloat = Radius.tile
 }

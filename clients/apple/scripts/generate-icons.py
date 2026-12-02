@@ -19,15 +19,12 @@ CATALOG = DESIGN / "Resources/Icons.xcassets"
 NAMES = DESIGN / "Components/KodosiIconNames.swift"
 
 GRID = 24
-# A symbol template is drawn at 100 points. At this scale the icons are as large as the SF Symbols
-# of the same font size, which the apps' layouts were made for: the grid is 1.32 times the font size.
 SCALE = 5.5
 SIDE_SPACE = 2 * SCALE
 BASELINE = 1126
 CAP_HEIGHT = 70.459
 MIDDLE = 1600
 SWIFT_KEYWORDS = {"return"}
-# Icons of the set that no Apple app draws. Take one out of this list when an app starts to draw it.
 UNUSED = {"maximize", "paste", "restore"}
 
 TOKEN = re.compile(r"[MLHVQCZ]|-?\d*\.?\d+")
@@ -37,7 +34,6 @@ Segment = tuple[str, list[tuple[float, float]]]
 
 
 def segments(path: str) -> list[Segment]:
-    """The path as moves, lines and cubic curves, which is all that a symbol template may hold."""
     tokens = TOKEN.findall(path)
     result: list[Segment] = []
     command = ""
@@ -79,7 +75,6 @@ def segments(path: str) -> list[Segment]:
 
 
 def curve_extremes(start: float, first: float, second: float, end: float) -> list[float]:
-    """Where one coordinate of a cubic curve turns, as values of that coordinate."""
     a = -start + 3 * first - 3 * second + end
     b = 2 * (start - 2 * first + second)
     c = first - start
@@ -114,9 +109,6 @@ def number(value: float) -> str:
 
 
 def template(parts: list[Segment]) -> str:
-    """A static symbol template with the Regular-M drawing alone: the system derives the other scales
-    from it and uses it for every weight. The grid's middle sits at half the height of a capital, as
-    SF Symbols do, and the symbol is as wide as its ink with two grid units of space on each side."""
     left, right = width_of_ink(parts)
     width = (right - left) * SCALE + 2 * SIDE_SPACE
     origin = MIDDLE - width / 2

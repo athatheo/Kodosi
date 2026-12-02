@@ -1,8 +1,6 @@
 import Foundation
 import Synchronization
 
-/// Bounded FIFO event queue. On overflow it drops all queued events and emits `.behind` before
-/// any newer data so the consumer can resynchronize state.
 public final class RuntimeEventInbox: Sendable {
     public enum Arrival: Equatable, Sendable {
         case data(Data)
@@ -19,12 +17,10 @@ public final class RuntimeEventInbox: Sendable {
         public var events = 0
         public var bytes = 0
         public var behindFor = Duration.zero
-        /// Top dropped event types sorted by total bytes.
         public var kinds = ""
     }
 
     private struct State {
-        /// Two-stack FIFO queue to avoid O(n) shifts from `Array.removeFirst()`.
         var incoming: [Data] = []
         var outgoing: [Data] = []
         var byteCount = 0
@@ -48,8 +44,6 @@ public final class RuntimeEventInbox: Sendable {
     private let maximumCount: Int
     private let decoder = JSONDecoder()
 
-    /// Defaults fit a max-size canvas file transfer (up to 32 MB, base64-encoded) plus a burst of
-    /// smaller events while the consumer drains the queue.
     public init(maximumBytes: Int = 64 * 1024 * 1024, maximumCount: Int = 4096) {
         self.maximumBytes = maximumBytes
         self.maximumCount = maximumCount
@@ -153,8 +147,6 @@ public final class RuntimeEventInbox: Sendable {
         }
     }
 
-    /// The runtime serializes JSON keys in sorted order, so `"type"` appears near the end of
-    /// large payloads (after `"data"`) or near the start of small ones.
     private static func kind(of data: Data) -> String {
         for end in [data.suffix(256), data.prefix(256)] {
             let text = String(decoding: end, as: UTF8.self)

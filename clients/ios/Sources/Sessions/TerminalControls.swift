@@ -80,9 +80,7 @@ private nonisolated enum TerminalControlPart: LayoutValueKey {
     static let defaultValue = TerminalControlPart.composer
 }
 
-/// Immediately excludes departing controls from measured height while letting them fade in place.
-/// This makes the terminal snap to its final size once instead of sending intermediate PTY resizes
-/// to all participants during exit animations.
+/// Departing controls leave the measured height at once, so exit animations send no intermediate PTY resizes to all participants.
 private nonisolated struct TerminalControlsColumn: Layout {
     let shown: Set<TerminalControlPart>
     let spacing: CGFloat
@@ -124,7 +122,6 @@ private struct TerminalAsk: View {
         }
     }
 
-    /// The agent stopped in the middle of a task, and one key lets it go on.
     private var stopped: some View {
         HStack(spacing: 10) {
             Text("Stopped").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
@@ -214,7 +211,6 @@ nonisolated struct TerminalKeyRow: Layout {
     static let widestKey: CGFloat = 64
     let height: CGFloat
 
-    /// Computes key frames across `width`, where each element of `groups` is a group's key count.
     static func frames(groups: [Int], width: CGFloat, height: CGFloat) -> [CGRect] {
         let count = groups.reduce(0, +)
         guard count > 0 else { return [] }

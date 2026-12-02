@@ -34,16 +34,11 @@ public protocol TerminalSurfaceClipboardReadDelegate: TerminalSurfaceViewDelegat
 }
 
 #if os(macOS)
-/// Files that a person pastes or drops into a terminal: files of this computer.
 public typealias TerminalFiles = [URL]
 #elseif os(iOS)
-/// What a person pastes or drops into a terminal that the terminal does not take as words itself:
-/// files and pictures, and dropped words or links, which the app reads from their providers.
 public typealias TerminalFiles = [NSItemProvider]
 #endif
 
-/// Takes the pastes that are no words, which the terminal does not handle itself: files, and a
-/// picture with no words.
 @MainActor
 public protocol TerminalSurfacePasteDelegate: TerminalSurfaceViewDelegate {
     func terminalDidPasteFiles(_ files: TerminalFiles)

@@ -35,8 +35,6 @@ def intermediates(folder: str, project: str, scheme: str) -> list[Path]:
 
 
 def newest_texts(roots: list[Path], project: str, target: str) -> list[Path]:
-    """The extracted texts of the newest build of a target, so that an old configuration does not
-    bring back texts that the code no longer has."""
     builds = [
         build
         for root in roots

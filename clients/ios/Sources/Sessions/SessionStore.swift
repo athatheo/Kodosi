@@ -10,8 +10,6 @@ final class SessionStore {
     private(set) var userId: String?
     private(set) var loaded = false
     private(set) var listed = false
-    /// True once `session.list` has replied since returning from background, meaning `attention`
-    /// flags are current and safe to settle push notifications against.
     @ObservationIgnored private(set) var fresh = false
     @ObservationIgnored private var listing: String?
     private(set) var revision = 0
@@ -65,8 +63,6 @@ final class SessionStore {
         fresh = false
     }
 
-    /// Tells the runtime what the app shows, also when the runtime starts again. The app is on the
-    /// screen while it is in the foreground, and `app.lifecycle` tells the runtime when it is not.
     func reportVisible() {
         let visible = watchingSessionId.map { [JSONValue.string($0)] } ?? []
         commands.perform("session.visible", [
@@ -144,7 +140,6 @@ final class SessionStore {
         live.reconcile(with: received)
     }
 
-    /// Tracks the in-flight `session.list` request so empty-state UI waits for a server reply.
     func list() {
         let request = UUIDv7.generate()
         listing = request
@@ -210,7 +205,6 @@ final class SessionStore {
         act("session.interrupt", on: session)
     }
 
-    /// Marks the session unread, or read, on all of the person's devices.
     func markUnread(_ session: RuntimeSession, _ unread: Bool) {
         Task {
             do {
@@ -221,12 +215,10 @@ final class SessionStore {
         }
     }
 
-    /// Lets the session's agent go on with the task that a restart cut off.
     func continueTask(_ session: RuntimeSession) {
         act("session.continue", on: session)
     }
 
-    /// Shows what the session's branch folder changed on its canvas.
     func showChanges(_ session: RuntimeSession) {
         act("session.changes", on: session)
     }
@@ -243,8 +235,6 @@ final class SessionStore {
         try await mutate("session.attachProject", session: session, fields: ["projectId": projectId.map(JSONValue.string) ?? .null])
     }
 
-    /// `expected` is who had the session when the sheet opened, so that a change made elsewhere
-    /// since then is refused instead of undone.
     func share(_ session: RuntimeSession, with people: Set<String>, expected: Set<String>) async throws {
         try await mutate("session.share", session: session, fields: [
             "userIds": .array(people.sorted().map(JSONValue.string)),

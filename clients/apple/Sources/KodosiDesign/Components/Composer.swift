@@ -58,7 +58,6 @@ public struct SendKey: View {
 public struct StopKey: View {
     @Environment(\.theme) private var theme
     let size: CGFloat
-    /// The square's color; ink unless the key stops something that is on, such as talking.
     let tint: Color?
     let label: Text?
     let action: () -> Void

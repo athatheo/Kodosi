@@ -202,8 +202,6 @@ struct DeviceSettingsView: View {
         }
     }
 
-    /// A device by what Kodosi knows of it: the recovery key, this Mac, another computer by its system, or a device that
-    /// hosts no sessions.
     private func symbol(of device: MyDeviceEntry) -> KodosiIcon {
         if device.recoveryKey {
             return .key

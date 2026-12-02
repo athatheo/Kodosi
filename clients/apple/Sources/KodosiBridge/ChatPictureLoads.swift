@@ -2,10 +2,6 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// Fetches the files of a chat's pictures for its views: one request for a file however many views
-/// wait for it, a few requests at once, and none for a picture that no view waits for anymore.
-/// Decoded pictures stay in memory a while for all chats, since a picture's name never names another
-/// one.
 @MainActor
 final class ChatPictureLoads {
     struct Key: Hashable {
@@ -13,7 +9,6 @@ final class ChatPictureLoads {
         let small: Bool
     }
 
-    /// A picture decoded from its file, and whether its file holds no more of it for this device.
     final class Decoded: Sendable {
         let image: CGImage
         let full: Bool
@@ -23,8 +18,6 @@ final class ChatPictureLoads {
             self.full = full
         }
 
-        /// Whether the picture fills `pixels` without growing, or is all that this device decodes of
-        /// it for `nil`.
         func fills(_ pixels: CGSize?) -> Bool {
             if full {
                 return true
@@ -44,10 +37,7 @@ final class ChatPictureLoads {
         }
     }
 
-    /// The longest side of a picture as this device decodes it, so that a huge one never takes much
-    /// memory.
     private nonisolated static let mostSide = 4096
-    /// So that pictures never crowd out the other requests of the app to the runtime.
     private static let mostAtOnce = 4
     private static let smallMemory = memory(megabytes: 48)
     private static let wholeMemory = memory(megabytes: 128, count: 3)
@@ -57,7 +47,6 @@ final class ChatPictureLoads {
     private var running = 0
     private var lastWaiter = 0
 
-    /// The picture as this device keeps it decoded, at the largest size that a view wanted.
     static func kept(_ key: Key) -> Decoded? {
         (key.small ? smallMemory : wholeMemory).object(forKey: key.name as NSString)
     }
@@ -70,8 +59,6 @@ final class ChatPictureLoads {
         memory.setObject(decoded, forKey: key.name as NSString, cost: decoded.image.bytesPerRow * decoded.image.height)
     }
 
-    /// The file of the picture on this device, which `fetch` asks the runtime for unless another
-    /// view waits for it already. `nil` when it does not come, or once the caller stops waiting.
     func file(_ key: Key, fetch: @escaping @MainActor () async -> URL?) async -> URL? {
         lastWaiter += 1
         let waiter = lastWaiter
@@ -84,8 +71,6 @@ final class ChatPictureLoads {
         }
     }
 
-    /// The picture in `file` upright and decoded off the main thread, just large enough to fill
-    /// `pixels` without growing, or all of it for `nil`, so that it draws at once.
     @concurrent
     nonisolated static func decode(_ file: URL, filling pixels: CGSize?) async -> Decoded? {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
@@ -119,7 +104,6 @@ final class ChatPictureLoads {
         start()
     }
 
-    /// A whole picture, which a person opened, goes before the small copies that wait.
     private func queued(_ key: Key, fetch: @escaping @MainActor () async -> URL?) -> Request {
         let request = Request(fetch: fetch)
         requests[key] = request

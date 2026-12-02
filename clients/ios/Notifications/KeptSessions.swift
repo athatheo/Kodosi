@@ -1,8 +1,6 @@
 import Foundation
 import UserNotifications
 
-/// Each push lists every session that still has an active notification; any delivered
-/// notification omitted from the list was already seen on another device and should be withdrawn.
 nonisolated struct KeptSessions {
     let sessions: Set<String>
 

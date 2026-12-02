@@ -1,8 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// Synthesizes mouse click counts from consecutive nearby taps (for word and paragraph selection)
-/// because touch events do not track multi-click counts.
 public struct BrowserTaps: Sendable {
     private struct Tap {
         let time: TimeInterval

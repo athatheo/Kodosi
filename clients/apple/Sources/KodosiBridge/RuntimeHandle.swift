@@ -270,8 +270,7 @@ public final class RuntimeHandle: Sendable {
         return Unmanaged<RuntimeHandle>.fromOpaque(ud).takeUnretainedValue()
     }
 
-    /// These FFI callbacks run on Rust runtime threads without an autorelease pool, so each wraps
-    /// its body in `autoreleasepool` to avoid leaking autoreleased Foundation objects.
+    /// These FFI callbacks run on Rust runtime threads, which have no autorelease pool.
     private static let onEvent: kodosi_event_cb_t = { json, len, ud in
         autoreleasepool {
             guard len <= KODOSI_MAX_FRAME_BYTES, let json, let runtime = resolve(ud) else { return }

@@ -17,13 +17,10 @@ if ! command -v zig >/dev/null 2>&1; then
 fi
 
 rm -rf "$SOURCE_DIR/zig-pkg"
-# Isolate the fetch cache from the build cache: Zig 0.17 can crash a --system build if its
-# global cache holds package archives, and keeping them separate ensures builds only use zig-pkg.
+# Zig 0.17 can crash a --system build whose global cache holds package archives, so fetches get their own cache.
 FETCH_CACHE_DIR="$PWD/build/cache/zig-fetch"
 FETCH=(--fetch=all)
 if [ $# -gt 0 ]; then
-    # --list-steps fetches only the lazy dependencies needed for these build options. Clear the
-    # cache first so Zig does not also copy unrelated cached packages into zig-pkg.
     FETCH_CACHE_DIR="$PWD/build/cache/zig-fetch-build"
     rm -rf "$FETCH_CACHE_DIR"
     FETCH=(--list-steps "$@")

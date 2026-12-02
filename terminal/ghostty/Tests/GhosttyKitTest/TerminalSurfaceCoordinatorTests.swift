@@ -4,7 +4,6 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
-/// The grids that Ghostty gives the host for the views of the rigs' surfaces.
 private let viewGrids = LockedValues<InMemoryTerminalViewport>()
 
 @MainActor
@@ -60,8 +59,6 @@ struct TerminalSurfaceCoordinatorTests {
             session.waitForPendingOutput()
         }
 
-        /// Expects the grid that the view reported last to be the grid that
-        /// Ghostty gives the host for the view, which it does on its IO thread.
         func expectGhosttyGrid(sourceLocation: SourceLocation = #_sourceLocation) async throws {
             let viewport = try #require(collector.values.last, sourceLocation: sourceLocation)
             let grid = InMemoryTerminalViewport(columns: viewport.columns, rows: viewport.rows)

@@ -12,12 +12,9 @@ enum TerminalPasteboardContent {
         let data: Data
     }
 
-    /// What a paste into a terminal takes from the clipboard.
     enum Paste: Equatable {
-        /// Files, as a file manager copies them, which the app sends.
         case files
         case text(String)
-        /// A picture without words or files, which the app sends.
         case picture(Data)
     }
 
@@ -28,11 +25,8 @@ enum TerminalPasteboardContent {
         return UTType(mimeType: mime)?.identifier ?? mime
     }
 
-    /// Image pasteboard types in lookup order: formats agents accept directly come before formats
-    /// the app must convert.
     static let pictureTypes: [UTType] = [.png, .jpeg, .gif, .webP, .tiff, .heic]
 
-    /// The words of a paste: the addresses of copied links, else the copied words. Files are no words.
     static func text(string: String?, urls: [URL]) -> String? {
         let links = urls.filter { !$0.isFileURL }
         if !links.isEmpty {
@@ -47,7 +41,6 @@ enum TerminalPasteboardContent {
         pasteboard.string(forType: .string)
     }
 
-    /// Files come before words, as a file manager also copies their names as words.
     static func paste(from pasteboard: NSPasteboard = .general) -> Paste? {
         if !files(from: pasteboard).isEmpty {
             return .files
@@ -83,7 +76,6 @@ enum TerminalPasteboardContent {
         pasteboard.hasStrings ? pasteboard.string : nil
     }
 
-    /// Words and pictures come first: this device cannot tell a picture from a file of one.
     static func paste(from pasteboard: UIPasteboard = .general) -> Paste? {
         let string = pasteboard.hasStrings ? pasteboard.string : nil
         if let text = text(string: string, urls: pasteboard.hasURLs ? pasteboard.urls ?? [] : []) {

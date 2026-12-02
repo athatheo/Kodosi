@@ -10,8 +10,6 @@ public extension ComputerPower.Busy {
     }
 }
 
-/// If a wake of a computer from sleep works: a check after a test that woke it, the key that starts
-/// the test, or the one thing that the person must do first.
 public struct WakeRow: View {
     let wakes: ComputerPower.Wakes
     let note: String?

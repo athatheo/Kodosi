@@ -7,7 +7,6 @@ enum SessionCatalog {
         sessions.filter { $0.needsUser && $0.canCall }
     }
 
-    /// Matches the APNs badge count: only owned, waiting sessions with unseen attention.
     static func unseenWaits(_ sessions: [RuntimeSession]) -> Int {
         sessions.count { $0.isOwner && $0.needsUser && $0.attention }
     }

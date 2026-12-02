@@ -196,7 +196,6 @@ trap 'cleanup_vendor_stage; cleanup' EXIT
     "$VENDOR_STAGE/GhosttyVt/macos-arm64" \
     "$VENDOR_STAGE/symbols"
 
-# Preserve existing non-Apple VT artifacts since VENDOR_STAGE replaces Vendor atomically.
 for layout in linux-x86_64 windows-x86_64 windows-arm64 android-arm64; do
     artifact="$ROOT_DIR/Vendor/GhosttyVt/$layout"
     if [ -e "$artifact" ] || [ -e "$artifact.version" ]; then
@@ -287,9 +286,6 @@ if [ "$SKIP_TESTS" -eq 0 ]; then
     "$ROOT_DIR/scripts/verify-vendored-artifact.sh" --vendor "$VENDOR_STAGE"
     "$ROOT_DIR/scripts/sanitize-native-boundary.sh" --vendor "$VENDOR_STAGE"
 
-    # Upstream's whole suite takes long, so this runs the tests that the patches add, in
-    # Ghostty's tests and in libghostty-vt's. One process per binary keeps their logs out of
-    # the output, which Zig shows for a passing shard.
     PATCH_TESTS=()
     PATCH_TEST_FILTERS=()
     while IFS= read -r test_name; do
@@ -310,8 +306,7 @@ if [ "$SKIP_TESTS" -eq 0 ]; then
                 -Demit-test-exe=true -Dtest-shards=1 "${PATCH_TEST_FILTERS[@]}"
         )
 
-        # A filter that matches no test passes, and Zig counts the tests that ran without
-        # naming them, so the installed binaries run again for their runner to name each test.
+        # A filter that matches no test passes and Zig names no test, so the binaries run again to name each one.
         for test_binary in ghostty-test ghostty-vt-c-test; do
             test_log="$PATCH_TEST_DIR/$test_binary.log"
             if ! (cd "$SOURCE_DIR" && "$PATCH_TEST_DIR/bin/$test_binary") > "$test_log" 2>&1 ||

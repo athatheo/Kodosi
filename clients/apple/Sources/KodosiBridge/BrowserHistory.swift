@@ -1,6 +1,5 @@
 import Foundation
 
-/// Device-local browsing history; not synced across devices.
 public struct BrowserHistory: Equatable, Sendable {
     public static let storageKey = "browserHistory"
     private static let most = 300
@@ -87,8 +86,6 @@ extension BrowserHistory: Codable {
     }
 }
 
-/// `@AppStorage` persists history as JSON via `RawRepresentable`. Explicit `==` avoids comparing
-/// re-encoded JSON strings (which `RawRepresentable` would otherwise provide).
 extension BrowserHistory: RawRepresentable {
     // swiftformat:disable:next redundantEquatable
     public static func == (lhs: Self, rhs: Self) -> Bool {

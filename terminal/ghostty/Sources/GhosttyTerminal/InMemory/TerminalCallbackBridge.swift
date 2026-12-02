@@ -27,7 +27,6 @@ final class TerminalCallbackBridge {
     var onAppWakeup: (() -> Void)?
     var canProcessAppWakeup: (() -> Bool)?
     var surfaceConfig: ghostty_config_t?
-    /// URL under the pointer, updated synchronously on the main thread by Ghostty's callback.
     var hoverLink: String?
     var managedConfigURL: URL?
 

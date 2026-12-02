@@ -178,8 +178,7 @@ public struct TerminalConfiguration: Sendable, Hashable {
         builder.withCursorStyleBlink(true)
         builder.withFontSize(14)
         builder.withFontThicken(true)
-        // Ghostty copies each selection to a selection pasteboard by default on macOS. The views
-        // have none, so the copy would replace the system clipboard.
+        // The views have no selection pasteboard, so Ghostty's default copy-on-select would replace the clipboard.
         builder.withCustom("copy-on-select", "none")
     }
 
@@ -187,7 +186,6 @@ public struct TerminalConfiguration: Sendable, Hashable {
         commands.map(\.renderedLine).joined(separator: "\n")
     }
 
-    /// Per-side window padding in Ghostty points (defaults to 2).
     var windowPadding: (x: Int, y: Int) {
         commands.reduce(into: (x: 2, y: 2)) { padding, command in
             switch command {

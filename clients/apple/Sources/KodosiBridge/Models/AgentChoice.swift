@@ -3,7 +3,6 @@ import Foundation
 public struct AgentChoice: Decodable, Equatable, Sendable {
     public var agent: String?
     public var picks: [AgentPick]
-    /// The person chose whether the agents that have a chat open in it or in their terminal.
     public var viewChosen: Bool
 
     public init(agent: String? = nil, picks: [AgentPick] = [], viewChosen: Bool = false) {
@@ -76,7 +75,6 @@ public enum AgentOutput: String, CaseIterable, Decodable, Sendable {
 public enum AgentChoiceChange: Equatable, Sendable {
     case tab(String?)
     case pick(AgentPick)
-    /// Every agent that has a chat opens in it, or in its terminal.
     case view(chat: Bool)
 
     public var json: JSONValue {

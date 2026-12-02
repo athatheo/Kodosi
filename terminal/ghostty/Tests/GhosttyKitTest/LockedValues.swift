@@ -13,8 +13,6 @@ final class LockedValues<Value: Sendable>: Sendable {
 }
 
 extension LockedValues where Value: Equatable {
-    /// The value appended last after the first `count`, once it is `expected` or after a few
-    /// seconds, for values that another thread appends later.
     func last(after count: Int, awaiting expected: Value) async -> Value? {
         var latest: Value?
         for _ in 0 ..< 250 {

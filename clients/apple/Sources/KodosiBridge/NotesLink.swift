@@ -1,6 +1,5 @@
 import Foundation
 
-/// Carries the messages between the views of the person's notes and their notebook in the runtime.
 @MainActor
 public final class NotesLink {
     private let commands: CommandSink

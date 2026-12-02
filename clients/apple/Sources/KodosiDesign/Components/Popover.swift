@@ -88,8 +88,6 @@ public extension View {
             }
         }
 
-        /// A list that drops from its key inside a popover, which itself opens no popover. A click
-        /// outside the list closes it.
         func kodosiDropdown(isPresented: Binding<Bool>, @ContentBuilder content: @escaping () -> some View) -> some View {
             anchorPreference(key: KodosiFlyoutKey.self, value: .bounds) { anchor in
                 guard isPresented.wrappedValue else { return [] }
@@ -97,8 +95,6 @@ public extension View {
             }
         }
 
-        /// The popover leaves Escape to its content, as a search field with text clears it first; the
-        /// next Escape closes the popover.
         func takesPopoverEscape(_ takes: Bool) -> some View {
             preference(key: KodosiPopoverEscapeKey.self, value: takes)
         }
@@ -117,7 +113,6 @@ public extension View {
     struct KodosiFlyoutItem {
         let anchor: Anchor<CGRect>
         let content: AnyView
-        /// Closes a list that drops from its key; a list beside the popover has none.
         var close: (() -> Void)?
     }
 
@@ -199,7 +194,6 @@ public extension View {
 
     @MainActor
     public extension NSEvent {
-        /// A key for a sheet or a modal alert, which answers it before anything behind it may.
         var goesToSheetOrAlert: Bool {
             window?.isSheet == true || NSApp.modalWindow != nil
         }
@@ -291,11 +285,9 @@ public extension View {
         private struct KodosiFlyoutSurface: View {
             @Environment(\.theme) private var theme
             let content: AnyView
-            /// The row or the key that the list belongs to.
             let row: CGRect
             let popover: CGRect
             let bounds: CGSize
-            /// The list drops from its key, where it otherwise stands beside the popover.
             let drops: Bool
             @State private var size = CGSize.zero
             @State private var shown = false
@@ -318,7 +310,6 @@ public extension View {
                     }
             }
 
-            /// Where the list stands, and from which side it arrives.
             private var place: (x: CGFloat, y: CGFloat, from: CGSize) {
                 let (gap, margin) = (KodosiPopoverSurface.gap, KodosiPopoverSurface.margin)
                 if drops {

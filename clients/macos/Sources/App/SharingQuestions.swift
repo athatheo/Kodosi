@@ -3,9 +3,6 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// Asks the runtime's sharing questions one at a time in a sheet on the frontmost Kodosi window,
-/// or app-modal while no window is open and Kodosi is in front. In the background it bounces the
-/// Dock icon and never brings a window forward, so it does not take the focus from another app.
 final class SharingQuestions {
     private struct Shown {
         let approval: SharingApproval
@@ -20,8 +17,6 @@ final class SharingQuestions {
         didSet { dimmed(shown?.window != nil) }
     }
 
-    /// The sheet of the question just answered, which can still be on its way out. The next
-    /// question waits behind it on the same window.
     private weak var leaving: NSWindow?
     private var attention: (approvalId: String, request: Int)?
     private var watching: [Task<Void, Never>] = []
@@ -78,13 +73,11 @@ final class SharingQuestions {
         window.beginSheet(sheet) { [weak self] response in
             self?.answered(approval, response)
         }
-        // AppKit puts its sheet material behind the content of a sheet; the panel draws its own surface.
         for backdrop in sheet.contentView?.superview?.subviews ?? [] where backdrop is NSVisualEffectView {
             backdrop.isHidden = true
         }
     }
 
-    /// The modal loop runs in a task of its own, so that the question can still close while it waits.
     private func askAppModal(_ approval: SharingApproval) {
         let sheet = sheet(asking: approval)
         shown = Shown(approval: approval, sheet: sheet, window: nil)
@@ -152,7 +145,6 @@ final class SharingQuestions {
         }
     }
 
-    /// The panel draws its own shadow, which needs room inside the see-through sheet.
     private static let shadowRoom: CGFloat = 36
 
     private static var frontWindow: NSWindow? {
@@ -163,7 +155,6 @@ final class SharingQuestions {
     }
 }
 
-/// A borderless window takes no keys unless it says so, and the question answers Escape.
 private final class QuestionWindow: NSWindow {
     override var canBecomeKey: Bool {
         true

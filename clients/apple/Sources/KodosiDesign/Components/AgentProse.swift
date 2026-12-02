@@ -20,7 +20,6 @@ struct AgentProse: View {
                     live: live && index == blocks.count - 1,
                 )
             }
-            // A table or code that the agent still writes has no words for the cursor to follow.
             if live, let last = blocks.last, !last.holdsCursor {
                 CursorBlock(width: 6, height: 14, blink: .typing).padding(.top, 8).transition(.opacity)
             }
@@ -30,8 +29,6 @@ struct AgentProse: View {
     }
 }
 
-/// An agent's words in a few lines of small text, as the runtime reads them, such as what a helper
-/// said.
 struct AgentLines: View {
     @Environment(\.theme) private var theme
     @Environment(\.proseFolder) private var folder
@@ -47,9 +44,6 @@ struct AgentLines: View {
     }
 }
 
-/// The blocks of the words that a view shows, read once and not each time that the view draws.
-/// Long words that change, as an answer that streams, read again off the main thread, and the
-/// blocks of their last reading show meanwhile.
 @MainActor @Observable
 final class ProseReading {
     struct Words: Equatable, Sendable {
@@ -87,7 +81,6 @@ final class ProseReading {
 }
 
 extension [ProseBlock] {
-    /// The words of the blocks as the lines of one text, each item of a list with its sign.
     func lines(code: Color) -> AttributedString {
         var lines = AttributedString()
         for block in self {
@@ -117,7 +110,6 @@ extension [ProseBlock] {
         return lines
     }
 
-    /// The words as a voice reads them, without the signs of their Markdown.
     var spoken: String {
         map { block in
             switch block.body {
@@ -133,8 +125,6 @@ extension [ProseBlock] {
 }
 
 extension ProseRun {
-    /// A path names a file of the session's computer. A path from its home stays as written, as only
-    /// the runtime knows the home of the session's computer.
     var target: URL? {
         if let link {
             return URL(string: link)
@@ -144,7 +134,6 @@ extension ProseRun {
 }
 
 extension [ProseRun] {
-    /// Inline code stands out as it does in the agent's terminal.
     func marked(code: Color) -> AttributedString {
         var marked = AttributedString()
         for run in self {
@@ -176,7 +165,6 @@ extension [ProseRun] {
 private enum ProseSpace {
     static let quote: CGFloat = 14
 
-    /// A heading starts a part, the items of a list stay together, and other blocks stand apart.
     static func above(_ block: ProseBlock, after before: ProseBlock?) -> CGFloat {
         guard let before else { return 0 }
         if case let .heading(level, _) = block.body {
@@ -197,7 +185,6 @@ private extension ProseBlock {
         return false
     }
 
-    /// A list of numbers that follows a list of bullets is another list.
     func continues(_ before: ProseBlock) -> Bool {
         guard let list = lists.first, let listBefore = before.lists.first else { return false }
         return (list > 0) == (listBefore > 0)
@@ -225,7 +212,6 @@ private struct ProseRow: View {
         .overlay(alignment: .topLeading) {
             HStack(spacing: ProseSpace.quote - 2) {
                 ForEach(0 ..< block.quote, id: \.self) { level in
-                    // The bar of a quote goes on through the space between its blocks.
                     Capsule().fill(theme.colors.hairline).frame(width: 2)
                         .padding(.top, (before?.quote ?? 0) > level ? 0 : above)
                 }
@@ -281,8 +267,6 @@ private extension View {
     }
 }
 
-/// The sign of an item, in a column as wide as the longest number of its list, so that the words
-/// of every item start at one line.
 private struct ProseMark: View {
     @Environment(\.theme) private var theme
     let mark: ProseBlock.Mark?
@@ -347,7 +331,6 @@ private struct ProseCode: View {
 private struct ProseTableView: View {
     @Environment(\.theme) private var theme
     let table: ProseTable
-    /// The width that the table has in the message.
     @State private var room: CGFloat = 0
 
     var body: some View {
@@ -388,10 +371,6 @@ private struct ProseTableView: View {
     }
 }
 
-/// Gives each column the width of its widest cell while the table fits in the message. A wider
-/// table first wraps the words of its wide columns, and scrolls sideways only when its columns
-/// would get too narrow to read. Its views are the band of the titles, a line for each later row,
-/// and then the cells row by row.
 private struct ProseTableLayout: Layout {
     private static let widest: CGFloat = 420
     private static let narrowest: CGFloat = 96
@@ -417,7 +396,6 @@ private struct ProseTableLayout: Layout {
         var marks = subviews.prefix(subviews.count - cells.count)
         var y = bounds.minY
         for (row, height) in frames.heights.enumerated() {
-            // The band is as high as the row of titles, and each later row has a line above it.
             marks.popFirst()?.place(
                 at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: width, height: row == 0 ? height : 0.5),
             )
@@ -461,7 +439,6 @@ private struct ProseTableLayout: Layout {
         var widths = ideal
         var left = room
         var waiting = ideal.count
-        // The narrow columns keep their width, and the wide ones share what is left.
         for column in ideal.indices.sorted(by: { ideal[$0] < ideal[$1] }) {
             widths[column] = min(ideal[column], (left / CGFloat(waiting)).rounded(.down))
             left -= widths[column]

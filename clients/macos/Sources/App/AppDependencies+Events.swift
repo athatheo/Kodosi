@@ -7,8 +7,6 @@ import KodosiTerminalSessions
 struct VisibleReport: Equatable {
     var sessionIds: [String]
     var watching: Bool
-    /// The window is on the screen, also behind another app, so its sidebar shows what the
-    /// sessions of other computers do.
     var onScreen: Bool
 }
 
@@ -148,8 +146,6 @@ extension AppDependencies {
         bringToFront()
     }
 
-    /// An agent can ask Kodosi to show something while the person works in another app, so Kodosi
-    /// comes forward only when it is already in front, and otherwise bounces its Dock icon.
     private func showAsked() {
         if isFront() {
             showWindow()
@@ -174,8 +170,6 @@ extension AppDependencies {
         showNotifiedSession()
     }
 
-    /// Keeps a clicked notification pending briefly because cold-launch clicks arrive before
-    /// `sessions.snapshot` and restored sessions come back under a new ID.
     private func showNotifiedSession() {
         guard let notified else { return }
         guard ContinuousClock.now < notified.until else {
@@ -358,15 +352,12 @@ extension AppDependencies {
             case .changed: !open && settings.opensCanvas && !canvas.isShut(id)
             }
             guard opens else { continue }
-            // Agent-triggered reveals are not local user actions, so call `reveal` (not `open`)
-            // to avoid taking browser viewport sizing from whichever device is actively using it.
             canvas.reveal(news.shown, in: session)
             showCanvas(id)
             open = true
         }
     }
 
-    /// A person asked for something that the canvas of a terminal shows, as with a link in its chat.
     func openCanvas(_ shown: CanvasShown, of session: RuntimeSession) {
         canvas.open(shown, in: session)
         showCanvas(session.id)

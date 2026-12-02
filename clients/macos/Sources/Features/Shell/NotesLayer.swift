@@ -2,11 +2,8 @@ import AppKit
 import KodosiDesign
 import SwiftUI
 
-/// The page of My notes over the whole window. The page draws its own sheet, with its tabs beside
-/// it, so it lies in no sheet of the app.
 struct NotesLayer: View {
     @Environment(AppDependencies.self) private var deps
-    /// A sheet or Go to comes over the window, and the page gives way to it.
     let yields: Bool
     @State private var monitor: Any?
 
@@ -34,8 +31,6 @@ struct NotesLayer: View {
         .onDisappear(perform: stopWatching)
     }
 
-    /// While the page has the keyboard, Escape is its own: it first closes the page's menu, or ends
-    /// the writing of a character that takes several keys.
     private func watchEscape() {
         guard monitor == nil else { return }
         let notes = deps.notes

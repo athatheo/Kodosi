@@ -7,8 +7,6 @@ import KodosiBridge
 import SwiftUI
 import WebKit
 
-/// Hosts the bundled page of My notes in a sandboxed WebView that talks only with the person's
-/// notebook.
 @MainActor
 @Observable
 final class NotesPage {
@@ -45,7 +43,6 @@ final class NotesPage {
     @ObservationIgnored private var calls: AsyncStream<Call>.Continuation?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var booted = false
-    /// The page takes keys and presses.
     private(set) var ready = false
 
     init(frame: MyNotes.Frame, look: [String: String], scale: Double, post: @escaping (String) -> Void, close: @escaping () -> Void) {
@@ -76,8 +73,7 @@ final class NotesPage {
         ]
     }
 
-    /// WebKit retains `WKUserContentController` and its script message handlers past `WebPage`
-    /// teardown unless explicitly removed.
+    /// WebKit retains the script message handlers past `WebPage` teardown unless they are removed.
     isolated deinit {
         scripts.removeAllScriptMessageHandlers()
     }
@@ -98,7 +94,6 @@ final class NotesPage {
         ask(.hide)
     }
 
-    /// Answers of the notebook to this page may be lost, so the page asks for the notebook again.
     func reopen() {
         if pause.watched {
             ask(.reopen)
@@ -124,15 +119,12 @@ final class NotesPage {
         calls = nil
     }
 
-    /// A page that has not started yet has nothing to call. It starts with the look and the scale
-    /// of that moment, and comes into sight then.
     private func ask(_ call: Call) {
         if booted {
             calls?.yield(call)
         }
     }
 
-    /// Consumed sequentially from one `AsyncStream` so the calls reach JS in order.
     private func make(_ call: Call) async {
         switch call {
         case let .deliver(frame):
@@ -150,7 +142,6 @@ final class NotesPage {
         }
     }
 
-    /// Reloads the page if the OS terminates the WebKit process (common on iOS).
     private func stayOpen() async {
         let start = URL(string: "\(Self.scheme)://view/index.html")!
         var failures = 0
@@ -227,8 +218,6 @@ private struct NotesNavigation: WebPage.NavigationDeciding {
 
 #if os(macOS)
     extension NSView {
-        /// `WebPage` keeps its web view to itself, so the page of My notes is found in the window
-        /// by what it shows.
         var notesWebView: WKWebView? {
             if let view = self as? WKWebView, view.url?.scheme == NotesPage.scheme {
                 return view

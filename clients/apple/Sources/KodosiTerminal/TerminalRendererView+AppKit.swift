@@ -170,8 +170,7 @@
         }
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            // AppKit dispatches key equivalents to every view in the window, including hidden
-            // SwiftUI terminals; only handle them when this view is first responder.
+            // AppKit offers key equivalents to every view in the window, hidden SwiftUI terminals too.
             guard window?.firstResponder === self else { return false }
             let modifiers = event.modifierFlags
                 .intersection(.deviceIndependentFlagsMask)
@@ -181,8 +180,6 @@
                 shareShortcut?()
                 return true
             }
-            // Let the app's main menu claim Command shortcuts before Ghostty's default bindings
-            // (such as Cmd+N and Cmd+K) intercept them.
             if modifiers.contains(.command) {
                 keyOfferedToMenu = event
                 defer { keyOfferedToMenu = nil }
@@ -193,8 +190,6 @@
             return super.performKeyEquivalent(with: event)
         }
 
-        /// Programs that select text themselves, such as agent CLIs that take the mouse, copy on
-        /// Cmd+C. With nothing selected in the terminal, the key goes on to the program, as in Ghostty.
         override func copy(_: Any?) {
             if !copySelectedTextToPasteboard(), let keyOfferedToMenu {
                 keyDown(with: keyOfferedToMenu)

@@ -143,7 +143,6 @@ public final class TerminalRendererSession: ObservableObject {
         public let cursor = TerminalCursor()
     #endif
 
-    /// Sends the files that a person pastes or drops into the terminal.
     public var pasteFiles: ((TerminalFiles) -> Void)?
     public var pastePicture: ((Data) -> Void)?
     private let backend: InMemoryTerminalSession

@@ -49,7 +49,6 @@ struct ChatLine: Identifiable, Equatable {
 }
 
 extension ChatRow {
-    /// Rows emitted before the agent connection reports timestamps have `at == 0`.
     var date: Date? {
         at > 0 ? Date(timeIntervalSince1970: TimeInterval(at) / 1000) : nil
     }
@@ -63,18 +62,13 @@ extension ChatRow {
     }
 }
 
-/// Gives the latest user message and everything after it a minimum height equal to the viewport,
-/// so sending a message scrolls it to the top and lets the response grow below it.
 struct ChatThread: View {
     @Environment(\.theme) private var theme
     let chat: SessionChat
     let agent: AgentKind
     let me: String?
-    /// Incremented on each local send to trigger scrolling to the bottom.
     let sent: Int
     @State private var following = true
-    /// Tracks whether the last actual row is visible, separate from `following` because the
-    /// viewport-tall trailing section can leave empty space below it.
     @State private var endShown = true
     @State private var viewport: CGFloat = 0
     @State private var position = ScrollPosition(edge: .bottom)
@@ -132,7 +126,6 @@ struct ChatThread: View {
                 .animation(theme.motion.spring, value: !following && !endShown)
             }
             .onChange(of: sent) { _, _ in toEnd(proxy) }
-            // Scroll queued or cross-device user messages to the top if the user is at the end.
             .onChange(of: newest) { _, _ in
                 if following || endShown {
                     toEnd(proxy)
@@ -174,7 +167,6 @@ struct ChatThread: View {
         withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
     }
 
-    /// Stops auto-scrolling when the user expands a step so the viewport stays anchored.
     private func hold() {
         following = false
     }
@@ -346,13 +338,10 @@ struct ChatNowLine: View {
     }
 }
 
-/// What closes a turn under its last words: the keys that copy the words or read them aloud, how
-/// the turn ended when it did not just end, and how long it took when that was long.
 struct ChatTurnFoot: View {
     @Environment(\.theme) private var theme
     let end: ChatRow.End
     let row: String
-    /// The last words of the turn, which the keys take.
     var words: String?
 
     var body: some View {
@@ -437,7 +426,6 @@ extension View {
     }
 }
 
-/// A message that handed the agent the work of the agent of another terminal.
 struct ChatHandOffLine: View {
     @Environment(\.theme) private var theme
     let handoff: ChatMention
@@ -454,8 +442,6 @@ struct ChatHandOffLine: View {
 }
 
 extension ChatSaid {
-    /// The agents that the words name, as chips; a chip opens its terminal while the chat reaches
-    /// that agent.
     func targets(in peers: [ChatPeer]) -> [ProjectMention] {
         mentions.map { mention in
             ProjectMention(

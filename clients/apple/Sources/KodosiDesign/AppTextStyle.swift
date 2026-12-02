@@ -82,7 +82,6 @@ private struct AppTextStyleFont: ViewModifier {
     let style: AppTextStyle
 
     func body(content: Content) -> some View {
-        // The tracking suits the system font; Kodosi NF is spaced for its sizes.
         content.font(style.font(theme)).tracking(theme.appFont == .kodosi ? 0 : style.tracking * theme.textScale)
     }
 }
@@ -126,19 +125,14 @@ public extension View {
         modifier(AppTextStyleFont(style: style))
     }
 
-    /// `size` points at the person's text size on a Mac, and the same points on iPhone and iPad.
     func font(scaled size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
         modifier(ScaledFont(size: size, style: nil, weight: weight, design: design))
     }
 
-    /// `size` points at the person's text size on a Mac, and the text style `style` on iPhone and
-    /// iPad, where it grows with Dynamic Type.
     func font(mac size: CGFloat, ios style: Font.TextStyle, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
         modifier(ScaledFont(size: size, style: style, weight: weight, design: design))
     }
 
-    /// On macOS the height is exact, and it follows the text size when the control contains text.
-    /// On iPhone and iPad it's a minimum, because Dynamic Type can make the text taller.
     func controlHeight(_ height: CGFloat, holdsWords: Bool = true) -> some View {
         modifier(ControlHeight(height: height, holdsWords: holdsWords))
     }

@@ -1,8 +1,6 @@
 import KodosiBridge
 import SwiftUI
 
-/// A turn's steps as one line: what they did, and the steps that didn't go as the agent wanted.
-/// The line appears with the first step, so a person can open a step while it is running.
 struct ChatWork: View {
     @Environment(\.theme) private var theme
     let items: [ChatItem]
@@ -277,7 +275,6 @@ struct CodeTile: View {
             .appTextStyle(.monoCaption).textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading).padding(10)
         }
-        // Anchor command output at the bottom so results and errors appear first.
         .defaultScrollAnchor(output.isEmpty ? .top : .bottom)
         .frame(maxHeight: most).fixedSize(horizontal: false, vertical: true)
         .well(Radius.md)

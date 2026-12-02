@@ -31,7 +31,6 @@ public struct ChatSnapshot: Decodable, Equatable, Sendable {
     public var tasks: [ChatTask]
     public var commands: [ChatCommand]
     public var settings: [ChatSetting]
-    /// The agents of other terminals that this terminal's agent can reach, in the order to show.
     public var peers: [ChatPeer]
 
     private enum Key: String, CodingKey {
@@ -65,13 +64,9 @@ public enum ChatChange: Decodable, Equatable, Sendable {
     case remove(id: String)
     case asks([ChatAsk])
     case queued([ChatQueued])
-    /// The agent's task list, whole.
     case tasks([ChatTask])
-    /// The agent's slash commands, whole.
     case commands([ChatCommand])
-    /// The agent's own settings, whole.
     case settings([ChatSetting])
-    /// The agents that this terminal's agent can reach, whole.
     case peers([ChatPeer])
     case facts(ChatFacts)
     case state(ChatState, now: ChatNow?)
@@ -117,7 +112,6 @@ public enum TaskState: String, Decodable, Sendable {
 }
 
 public enum ChatState: String, Decodable, Sendable {
-    /// No agent is currently attached to the terminal chat.
     case away
     case idle
     case working
@@ -149,19 +143,14 @@ public enum ChatNow: Decodable, Equatable, Sendable {
 
 public struct ChatItem: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
-    /// Unix timestamp in milliseconds from the terminal host's clock.
     public let at: UInt64
     public var body: ChatBody
 }
 
 public enum ChatBody: Decodable, Equatable, Sendable {
-    /// The person's own words, without what Kodosi added for the agent. `by` is `nil` when the
-    /// message was typed directly in the terminal.
     case person(ChatSaid, by: ChatPerson?)
     case text(String, live: Bool)
     case tool(ChatTool)
-    /// Pictures that the agent made or showed for the people of the chat, apart from those that it
-    /// only looked at, with what it said that they show.
     case pictures([ChatPicture], text: String)
     case turn(TurnEnd, ms: UInt64)
     case note(ChatNote)
@@ -194,9 +183,7 @@ public enum TurnEnd: String, Decodable, Sendable {
 public enum ChatNote: Decodable, Equatable, Sendable {
     case compacted
     case signedOut
-    /// What the agent says happened while the person was away.
     case recap(String)
-    /// `error` is the agent's cause string; `text` carries any additional detail.
     case failed(error: String, text: String)
 
     private enum Key: String, CodingKey {
@@ -221,10 +208,8 @@ public struct ChatTool: Decodable, Equatable, Sendable {
     public let name: String
     public let kind: ChatToolKind
     public let state: ChatToolState
-    /// Short summary of what the tool operates on (command, file path, pattern, or URL).
     public let target: String
     public let detail: ChatToolDetail?
-    /// The pictures that the call gave the agent, such as a screenshot that it looked at.
     public let pictures: [ChatPicture]
 
     private enum Key: String, CodingKey {
@@ -258,7 +243,6 @@ public enum ChatToolKind: String, Decodable, Sendable, CaseIterable {
 }
 
 public enum ChatToolState: String, Decodable, Sendable {
-    /// Tool call arguments are still streaming.
     case preparing
     case asking
     case running, done, failed, denied, stopped
@@ -272,10 +256,8 @@ public enum ChatToolDetail: Decodable, Equatable, Sendable {
     case command(command: String, output: String, background: Bool)
     case change(path: String, added: Int, removed: Int, lines: [ChangeLine])
     case output(String)
-    /// `answers` aligns with `questions` by index.
     case question([ChatQuestion], answers: [String])
     case plan(String)
-    /// Subagent progress: role name, step count, latest step, and a prefix of its last output.
     case agent(name: String, steps: Int, doing: ChatStep?, said: String)
 
     private enum Key: String, CodingKey {
@@ -333,13 +315,8 @@ public enum ChangeSign: String, Decodable, Sendable {
 public struct ChatQueued: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
     public let said: ChatSaid
-    /// Provider's rejection reason if the agent declined the message. The entry stays queued until
-    /// removed or superseded by another chat or terminal message.
     public let refused: String?
-    /// The command needs the agent's terminal: the agent shows it there, where a person finishes
-    /// it, or only the terminal has it.
     public let terminal: Bool
-    /// The agent has this message, so it can no longer be removed, and when it reads it.
     public let given: ChatGiven?
 
     private enum Key: String, CodingKey {
@@ -357,21 +334,14 @@ public struct ChatQueued: Decodable, Equatable, Identifiable, Sendable {
 }
 
 public enum ChatGiven: String, Decodable, Sendable {
-    /// The turn that runs reads it before its next step.
     case step
-    /// The agent keeps it for its next turn, which starts when the one that runs ends, or its
-    /// terminal shows the command.
     case turn
 }
 
-/// A slash command of the agent, as its own menu lists it.
 public struct ChatCommand: Decodable, Equatable, Identifiable, Sendable {
     public let name: String
     public let description: String
-    /// The control of the chat that does what the command does, in place of the agent's own view
-    /// in its terminal.
     public let opens: ChatControl?
-    /// The command shows its own view in the agent's terminal, where a person uses it.
     public let terminal: Bool
 
     public var id: String {
@@ -392,27 +362,19 @@ public struct ChatCommand: Decodable, Equatable, Identifiable, Sendable {
 }
 
 public enum ChatControl: String, Decodable, Sendable {
-    /// The agent's model, effort and fast mode.
     case model
-    /// The limits of the agent's plan, its context and the cost of the conversation.
     case usage
-    /// The agent's own settings.
     case settings
 }
 
-/// A setting of the agent, as its own settings view lists it.
 public struct ChatSetting: Decodable, Equatable, Identifiable, Sendable {
     public let key: String
     public let label: String
     public let description: String
     public let kind: ChatSettingKind
-    /// The value as words: `true` or `false` for a toggle, the digits of a number.
     public internal(set) var value: String
-    /// The values that a choice takes.
     public let options: [String]
-    /// Only the agent's own view or the policy of an organization changes the setting.
     public let locked: Bool
-    /// Why the agent did not take the last change, in its words.
     public internal(set) var refusal: String?
 
     public var id: String {
@@ -440,26 +402,21 @@ public enum ChatSettingKind: String, Decodable, Sendable {
     case toggle, choice, text, number
 }
 
-/// Sender of a chat message: either a signed-in user or an anonymous viewer.
 public struct ChatPerson: Decodable, Equatable, Sendable {
     public let id: String
     public let name: String
 }
 
 public struct ChatFacts: Decodable, Equatable, Sendable {
-    /// The agent of the conversation, by the name of its program. It stays after the agent ends.
     public var agent: String?
     public var model: String?
-    /// The folder that the agent works in, on the terminal's computer.
     public var folder: String?
     public var effort: String?
     public var mode: ChatMode?
     public var context: ChatContext?
     public var limits: [UsageLimit]
-    /// Estimated conversation cost in USD.
     public var cost: Double?
     public var credits: ChatCredits?
-    /// Running background command count.
     public var background: Int
 
     private enum Key: String, CodingKey {
@@ -489,18 +446,13 @@ public struct ChatFacts: Decodable, Equatable, Sendable {
 public struct ChatContext: Decodable, Equatable, Sendable {
     public let tokens: UInt64
     public let window: UInt64
-    /// The share of the window that the tokens fill, in percent.
     public let used: Int
     public let level: UsageLevel
 }
 
-/// The AI credits that the conversation used, for an agent that bills by them.
 public struct ChatCredits: Decodable, Equatable, Sendable {
     public let used: Double
-    /// The person's own limit for the conversation. The agent checks it after each call of its
-    /// model, so the use can pass it.
     public let limit: Double?
-    /// The share of the limit that the conversation used, in percent, at most all of it.
     public let share: Int?
     public let level: UsageLevel
 }

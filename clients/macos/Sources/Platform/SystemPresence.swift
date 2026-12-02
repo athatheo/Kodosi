@@ -24,9 +24,6 @@ private func secondsSinceSystemInput() -> TimeInterval {
     CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0) ?? .null)
 }
 
-/// Detects user return via event monitors, app activation, and periodic idle-time polling.
-/// Without Accessibility permission, macOS omits keystrokes in other apps from global monitors,
-/// so polling `secondsSinceSystemInput()` catches keyboard-only activity elsewhere.
 private final class InputWatch {
     private static let input: NSEvent.EventTypeMask = [
         .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown, .flagsChanged,
@@ -53,7 +50,6 @@ private final class InputWatch {
         activation = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
         ) { _ in MainActor.assumeIsolated(fire) }
-        // Use `.strict` so macOS App Nap timer coalescing does not delay idle-time checks.
         let reading = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
         reading.schedule(deadline: .now() + Self.readAgain, repeating: Self.readAgain, leeway: .seconds(1))
         reading.setEventHandler {
@@ -79,8 +75,6 @@ private final class InputWatch {
     }
 }
 
-/// macOS has no public screen-lock API, so combine protected-data notifications with the
-/// loginwindow distributed notifications and `CGSSessionScreenIsLocked` session key.
 enum SystemPresenceSignals {
     static func observe(_ reporter: PresenceReporter) {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
@@ -101,8 +95,7 @@ enum SystemPresenceSignals {
         observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification, reporter) { $0.returned(.switchedOut) }
     }
 
-    /// Delivers notifications synchronously on the main queue rather than through an async task
-    /// so `away` reaches the runtime before the Mac completes sleep.
+    /// Synchronous on the main queue, not in an async task, so `away` reaches the runtime before the Mac sleeps.
     private static func observe(
         _ center: NotificationCenter, _ name: Notification.Name, _ reporter: PresenceReporter,
         _ change: @escaping @MainActor (PresenceReporter) -> Void,

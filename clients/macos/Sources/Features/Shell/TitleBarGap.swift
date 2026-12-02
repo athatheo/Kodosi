@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 
 extension View {
-    /// Marks empty space in the custom title bar band so double-clicking it honors the system
-    /// title-bar double-click action (zoom, minimize, or none).
     func titleBarGap() -> some View {
         modifier(TitleBarGap())
     }
@@ -32,7 +30,6 @@ private enum TitleBarGaps {
         }
     }
 
-    /// Only handle double-clicks hitting `contentView`; native title-bar chrome handles its own.
     private static func doubleClick(_ event: NSEvent) {
         guard event.clickCount == 2, let window = event.window, window === MainWindowLocator.mainWindow(),
               let content = window.contentView, let hit = content.superview?.hitTest(event.locationInWindow),

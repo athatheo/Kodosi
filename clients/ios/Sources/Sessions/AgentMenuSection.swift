@@ -6,8 +6,7 @@ struct AgentMenuSection: View {
     @Environment(AppModel.self) private var model
     let session: RuntimeSession
     let live: AgentLive
-    /// Folds the settings into one submenu, because iOS caps a menu's height well below the
-    /// iPhone screen and would otherwise cut off the terminal's menu.
+    /// Folds the settings into a submenu, as iOS caps a menu's height well below the iPhone screen.
     var nested = false
 
     private var agent: AgentKind {
@@ -196,8 +195,7 @@ struct AgentMenuSection: View {
 }
 
 extension View {
-    /// Preloads agent models on the menu trigger because SwiftUI evaluates `Menu` content lazily
-    /// only when opened.
+    /// Preloads agent models on the menu trigger because SwiftUI evaluates `Menu` content only when opened.
     func loadsAgentModels(of session: RuntimeSession) -> some View {
         modifier(AgentModelsLoader(session: session))
     }

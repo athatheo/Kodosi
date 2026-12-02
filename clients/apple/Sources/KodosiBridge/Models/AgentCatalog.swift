@@ -18,11 +18,8 @@ public struct AgentInfo: Decodable, Equatable, Identifiable, Sendable {
     public var defaultPermissions: AgentPermissions
     public var defaultOutput: AgentOutput
     public var fast: Bool
-    /// A session of the agent can open in its chat.
     public var chat: Bool
-    /// The agent works in its chat in a conversation of its own, instead of its app in the terminal.
     public var ownChat: Bool
-    /// Dosi can run on the agent.
     public var dosi: Bool
 
     public init(
@@ -93,8 +90,6 @@ public struct AgentModels: Decodable, Equatable, Sendable {
         self.efforts = efforts
     }
 
-    /// The efforts that a listed model takes, none when it lists none, and every effort of the agent
-    /// for a model that the catalog does not list or for the agent's own choice of model.
     public func efforts(for model: String?) -> [AgentOption] {
         guard let allowed = models.first(where: { $0.id == model })?.efforts else { return efforts }
         return efforts.filter { allowed.contains($0.id) }
@@ -109,7 +104,6 @@ public struct AgentModel: Decodable, Equatable, Identifiable, Sendable {
     public var id: String
     public var label: String
     public var efforts: [String]
-    /// The context windows that the model can start with, when it has more than one.
     public var contexts: [ModelContext]
 
     public init(id: String, label: String, efforts: [String], contexts: [ModelContext] = []) {
@@ -122,7 +116,6 @@ public struct AgentModel: Decodable, Equatable, Identifiable, Sendable {
 
 public struct ModelContext: Decodable, Equatable, Identifiable, Sendable {
     public var id: String
-    /// The window's size in every language, such as 200K or 1M.
     public var label: String
     public var costsMore: Bool
 }
@@ -244,7 +237,6 @@ public struct AgentStart: Equatable, Sendable {
     public var permissions: AgentPermissions?
     public var output: AgentOutput?
     public var fast: Bool?
-    /// This session opens in the agent's chat, whatever the agent's saved choice says.
     public var chat: Bool?
 
     public init(
@@ -360,7 +352,6 @@ public struct LaunchPlan {
         return saved
     }
 
-    /// The verbosities to choose from, none while the agent works in its own chat without its app.
     public var outputs: [AgentOutput] {
         guard let info, !(chat && info.ownChat) else { return [] }
         return info.outputs
@@ -374,8 +365,6 @@ public struct LaunchPlan {
         pick?.chat == true && info?.chat == true
     }
 
-    /// A start asks first whether the agent opens in its terminal or its chat, as long as the
-    /// person has not chosen that for every agent.
     public var asksView: Bool {
         info?.installed == true && info?.chat == true && !viewChosen
     }

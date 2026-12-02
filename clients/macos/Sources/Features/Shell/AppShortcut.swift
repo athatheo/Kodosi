@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// `key` is the key's character without modifiers, or its symbol.
 struct KeyChord: Codable, Hashable {
     struct Modifiers: OptionSet, Codable, Hashable {
         let rawValue: Int
@@ -43,8 +42,6 @@ struct KeyChord: Codable, Hashable {
         }
     }
 
-    /// Requires Command, Control, or Option (unless it is a function key) so plain typing always
-    /// reaches the terminal.
     var canBeShortcut: Bool {
         !modifiers.isDisjoint(with: [.command, .control, .option]) || key.count > 1 && key.hasPrefix("F")
     }
@@ -178,7 +175,6 @@ struct ShortcutTable: Codable, Equatable {
         return (.numberedTerminal, number)
     }
 
-    /// Rebinds `chord` to `action`, returning any other action that previously owned `chord`.
     @discardableResult
     mutating func bind(_ chord: KeyChord, to action: AppShortcut, replacing old: KeyChord? = nil) -> AppShortcut? {
         var chord = chord

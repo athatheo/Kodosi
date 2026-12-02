@@ -1,8 +1,6 @@
 import Foundation
 import KodosiKit
 
-/// A block of an agent's words. The runtime reads the agent's Markdown into the same blocks for
-/// every app, in the order that the app draws them.
 public struct ProseBlock: Equatable, Sendable {
     public enum Body: Equatable, Sendable {
         case text([ProseRun])
@@ -20,16 +18,10 @@ public struct ProseBlock: Equatable, Sendable {
     }
 
     public let body: Body
-    /// The lists that the block is in, from the outer one: the length of the longest number of
-    /// each, and 0 for a list of bullets.
     public let lists: [Int]
     public let quote: Int
-    /// The sign of an item of a list, on the first block of the item.
     public let mark: Mark?
 
-    /// `folder` is the folder of the agent's terminal, from which a path in the words names a file.
-    /// `shown` are the paths of the files that the terminal's canvas shows: the name of one of them
-    /// in the words leads to it.
     public static func blocks(of text: String, folder: String? = nil, shown: [String] = []) -> [ProseBlock] {
         let text = Array(text.utf8)
         let folder = Array((folder ?? "").utf8)
@@ -56,17 +48,10 @@ public struct ProseRun: Equatable, Sendable {
     public let emphasis: Bool
     public let code: Bool
     public let struck: Bool
-    /// The web or mail address that the words lead to.
     public let link: String?
-    /// The file that the words name, from the root or from the person's home (`~/`).
     public let file: String?
-    /// The place of the name that the words mention with `@` in the names that the person can
-    /// mention.
     public let mention: Int?
 
-    /// The runs of a person's words, as people write to each other: Markdown within lines only,
-    /// with each space and line as written. `names` are the names that the person can mention with
-    /// `@`.
     public static func runs(of text: String, names: [String] = []) -> [ProseRun] {
         let words = Array(text.utf8)
         let names = (try? JSONEncoder().encode(names)).map(Array.init) ?? []

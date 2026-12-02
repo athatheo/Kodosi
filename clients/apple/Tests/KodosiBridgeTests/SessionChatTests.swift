@@ -278,12 +278,10 @@ private final class ChatRuntime {
         try await log.next(type)
     }
 
-    /// A command of `type` that the chat sent and no step of the test took yet.
     func waiting(_ type: String) -> [String: Any]? {
         log.take(type)
     }
 
-    /// Answers `command` as the runtime does, and waits until the chat has heard the answer.
     func answer(_ command: [String: Any], failure: String? = nil, file: URL? = nil) async throws {
         var fields: [String: Any] = ["requestId": command["requestId"] ?? "", "operation": command["type"] ?? ""]
         fields["message"] = failure
@@ -317,7 +315,6 @@ private extension ChatPicture {
     }
 }
 
-/// A JPEG of `width` by `height` pixels whose orientation turns it on its side.
 private func turnedPicture(width: Int, height: Int) throws -> URL {
     let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))

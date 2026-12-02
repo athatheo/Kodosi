@@ -4,8 +4,6 @@
 import SwiftUI
 import WebKit
 
-/// Shows the page of My notes with nothing behind it. The host puts there what the frame asks for:
-/// the app for `desk`, the paper of a sheet for `fill`.
 public struct NotesView: View {
     @Environment(\.theme) private var theme
     @Environment(\.self) private var environment
@@ -34,8 +32,7 @@ public struct NotesView: View {
                 #endif
                     .allowsHitTesting(takesInput)
                 #if os(iOS)
-                    // The page keeps clear of the keyboard and scrolls inside itself. WebKit also moves the
-                    // whole page up to bring the caret above the keyboard, which hides the top of the page.
+                    // WebKit moves the whole page up to bring the caret above the keyboard, which hides the top of the page.
                     .webViewScrollPosition($document)
                     .webViewOnScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > -$0.contentInsets.top } action: { _, moved in
                         if moved {
@@ -64,7 +61,6 @@ public struct NotesView: View {
         theme.look(in: environment)
     }
 
-    /// The person's text size, as the app's own text follows it.
     private var scale: Double {
         #if os(iOS)
             Double(textSize) / 100
@@ -74,8 +70,6 @@ public struct NotesView: View {
     }
 }
 
-/// The page of My notes over the app, which dims behind it. A press beside the page lowers it: the
-/// page hears it once it has started, and the dim until then.
 public struct NotesDesk: View {
     @Environment(\.theme) private var theme
     let notes: MyNotes
@@ -104,8 +98,6 @@ public struct NotesDesk: View {
 }
 
 #if os(macOS)
-    /// Gives the keyboard to the page while it takes input, and gives it back to what had it before
-    /// when the page goes down.
     private struct NotesKeyboard: NSViewRepresentable {
         let given: Bool
 
@@ -137,7 +129,6 @@ public struct NotesDesk: View {
                 settleSoon()
             }
 
-            /// The web view of the page comes into the window in the same pass as this view.
             private func settleSoon() {
                 Task { [weak self] in
                     await Task.yield()
@@ -155,8 +146,6 @@ public struct NotesDesk: View {
                 }
             }
 
-            /// A text field types through an editor that the window lends to whichever field has the
-            /// keyboard, so the field itself is remembered, with its caret.
             private func remember(_ holder: NSResponder?, besides page: NSView) {
                 guard let holder = holder as? NSView, !holder.isDescendant(of: page) else { return }
                 if let editor = holder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSTextField {

@@ -106,7 +106,6 @@ struct PickerList: View {
         rows.contains { $0.subtitle != nil } ? 44 : 32
     }
 
-    /// A short list shows its filter only once a person types.
     private var filters: Bool {
         typed || rows.count > Self.visibleRows
     }
@@ -180,8 +179,7 @@ struct PickerList: View {
             case nil:
                 close()
             case .filter:
-                // AppKit selects the whole text of a field that it focuses, and the next key would
-                // replace what the person typed so far.
+                // AppKit selects all the text of a field that it focuses, so the next key would replace it.
                 Task { caret = TextSelection(insertionPoint: filter.endIndex) }
             case .list:
                 break

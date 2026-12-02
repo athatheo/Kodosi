@@ -2,8 +2,6 @@ import KodosiBridge
 import QuartzCore
 import SwiftUI
 
-/// A feed whose frames a `VideoSurface` shows. Its still picture outlives the surface, so that
-/// the next view of the feed shows it until the feed is live again.
 @MainActor
 protocol VideoFeed: AnyObject {
     var still: VideoStill? { get set }
@@ -15,7 +13,6 @@ extension BrowserFeed: VideoFeed {}
 extension ScreenFeed: VideoFeed {}
 
 #if os(macOS)
-    /// A feed's video over the whole view. Without a placement, each picture fits the view whole.
     struct VideoView: NSViewRepresentable {
         let feed: any VideoFeed
         var placement: VideoPlacement?
@@ -72,7 +69,6 @@ extension ScreenFeed: VideoFeed {}
             player.rest(resting)
         }
 
-        /// The feed keeps the picture on screen when this view goes.
         func leave() {
             if feed?.hide(from: self) == true, let still = player.still() {
                 feed?.still = still
@@ -85,7 +81,6 @@ extension ScreenFeed: VideoFeed {}
     }
 
 #else
-    /// A feed's video over the whole view. Without a placement, each picture fits the view whole.
     struct VideoView: UIViewRepresentable {
         let feed: any VideoFeed
         var placement: VideoPlacement?
@@ -140,7 +135,6 @@ extension ScreenFeed: VideoFeed {}
             player.rest(resting)
         }
 
-        /// The feed keeps the picture on screen when this view goes.
         func leave() {
             if feed?.hide(from: self) == true, let still = player.still() {
                 feed?.still = still

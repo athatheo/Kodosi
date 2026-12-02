@@ -3,8 +3,6 @@ import KodosiBridge
 import KodosiDesign
 
 extension AppDependencies {
-    /// Intercepts app shortcuts via a local event monitor before the terminal surface receives
-    /// them, preventing configured shortcuts from leaking to programs inside the terminal.
     func startShortcuts() {
         guard shortcutMonitor == nil else { return }
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -108,7 +106,6 @@ extension AppDependencies {
         }
     }
 
-    /// Matches Ghostty: shortcut 9 always jumps to the last staged session.
     private func selectSession(number: Int) {
         let staged = workbench.stagedSessionIds
         guard !staged.isEmpty else { return }

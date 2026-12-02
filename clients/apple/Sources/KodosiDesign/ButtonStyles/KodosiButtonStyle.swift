@@ -132,8 +132,6 @@ public extension ButtonStyle where Self == KodosiButtonStyle {
     }
 }
 
-/// A key among the facts in a chat's composer: quiet words on the composer's own face, which rise
-/// as a key under the pointer, under a press and while what the key opens shows.
 public struct FactKeyStyle: ButtonStyle {
     @Environment(\.theme) private var theme
     @State private var hovered = false
@@ -164,8 +162,6 @@ public extension ButtonStyle where Self == FactKeyStyle {
 }
 
 public extension View {
-    /// The room of a fact in a chat's composer, as high as the composer's round keys, also for a
-    /// fact that opens nothing.
     func factKey() -> some View {
         padding(.horizontal, 10).frame(minHeight: 30)
     }
@@ -335,8 +331,6 @@ public extension View {
         modifier(HoverRow(radius: radius, selected: selected))
     }
 
-    /// The face of a menu's row that is `lit`, by the pointer or by what the row opens: the row
-    /// rises as a key.
     func menuRowFace(lit: Bool, radius: CGFloat = Radius.sm) -> some View {
         modifier(MenuRowFace(lit: lit, radius: radius))
     }

@@ -6,7 +6,6 @@ import SwiftUI
     import UniformTypeIdentifiers
 #endif
 
-/// How far a picture is zoomed, and where it moved to while zoomed.
 private struct PictureZoom: Equatable {
     var scale: CGFloat = 1
     var offset: CGSize = .zero
@@ -16,55 +15,41 @@ private struct PictureZoom: Equatable {
     }
 }
 
-/// Where a picture lies unzoomed: its room between the viewer's keys, and its size there.
 private struct PicturePlace {
     let room: CGRect
     let fitted: CGSize
 
-    /// How far the picture zoomed to `scale` moves each way, so that its edges stop at its room's.
     func reach(at scale: CGFloat) -> CGSize {
         CGSize(width: max(0, (fitted.width * scale - room.width) / 2), height: max(0, (fitted.height * scale - room.height) / 2))
     }
 }
 
-/// The whole picture that the viewer shows, for the name that it came for.
 private struct WholePicture {
     let name: String
     let image: CGImage
 }
 
-/// The pictures of a chat large, over the window on a Mac and over the whole screen on an iPhone or
-/// iPad, from the one that a person opened through all of the chat's pictures. A pinch, a double
-/// click or a scroll with Command zooms a picture, and a drag or a scroll moves a zoomed one. Each
-/// picture shows its small copy until the whole picture takes its place.
 struct ChatPictureViewer: View {
     @Environment(\.theme) private var theme
     @Environment(\.displayScale) private var scale
     let chat: SessionChat
     let close: () -> Void
     @State private var current: String
-    /// The picture that the viewer shows, which it keeps showing once the chat no longer lists it.
     @State private var held: ViewerPicture?
     @State private var shown = false
     @State private var leaving = false
     @State private var frame = CGRect.zero
     @State private var zoom = PictureZoom()
-    /// The zoom when a pinch started, and where a zoomed picture would be without the drag that
-    /// moves it, so that a drag that goes on after a pinch takes up from there.
     @State private var pinch: PictureZoom?
     @State private var pan: CGSize?
-    /// The small copies of the current picture and of those beside it.
     @State private var small: [String: CGImage] = [:]
     @State private var whole: WholePicture?
     @State private var lost: Set<String> = []
-    /// A swipe between pictures, and one down that closes the viewer.
     @State private var slide: CGFloat = 0
     @State private var fall = CGSize.zero
     @State private var swiping: Axis?
     #if os(iOS)
-        /// The file of the current picture, which Share gives.
         @State private var file: URL?
-        /// The viewer takes the arrow keys of an iPad's keyboard.
         @FocusState private var focused: Bool
     #else
         @State private var copied = false
@@ -75,11 +60,8 @@ struct ChatPictureViewer: View {
     private static let gap: CGFloat = 32
     private static let mostZoom: CGFloat = 4
     private static let doubleZoom: CGFloat = 2.5
-    /// A picture shows at most this many times its own size before a person zooms it.
     private static let mostStretch: CGFloat = 2
-    /// The room that a caption takes under the picture.
     private static let captionRoom: CGFloat = 76
-    /// How far a swipe down goes, with its speed, to close the viewer.
     private static let fallsAway: CGFloat = 180
     #if os(iOS)
         private static let key: CGFloat = 36
@@ -147,14 +129,11 @@ struct ChatPictureViewer: View {
         .accessibilityIdentifier("chat.picture.viewer")
     }
 
-    /// The chat's pictures in the order that the viewer goes through them, or only the one that it
-    /// shows once the chat no longer lists that one.
     private var pictures: [ViewerPicture] {
         let listed = chat.viewerPictures
         return listed.contains { $0.id == current } ? listed : held.map { [$0] } ?? []
     }
 
-    /// How far a swipe down has taken the picture towards closing the viewer.
     private var falling: CGFloat {
         min(1, max(0, fall.height) / max(frame.height * 0.5, 1))
     }
@@ -171,8 +150,6 @@ struct ChatPictureViewer: View {
             .accessibilityHidden(true)
     }
 
-    /// The viewer dims the window behind it on a Mac, as a sheet does, and covers the screen with
-    /// the app's ground on an iPhone or iPad.
     private var backdropFill: Color {
         #if os(iOS)
             theme.colors.ground
@@ -180,8 +157,6 @@ struct ChatPictureViewer: View {
             theme.dim
         #endif
     }
-
-    // MARK: - Pictures
 
     private func pages(_ pictures: [ViewerPicture], index: Int) -> some View {
         let near = Array(pictures.enumerated())[max(0, index - 1) ... min(pictures.count - 1, index + 1)]
@@ -204,7 +179,6 @@ struct ChatPictureViewer: View {
         let zoom = current ? zoom : PictureZoom()
         let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
         return ZStack {
-            // The whole picture takes the place of its small copy at once: the same picture, sharper.
             if let image {
                 Image(decorative: image, scale: 1).resizable().interpolation(.high).transition(.opacity)
             } else if lost.contains(entry.id) {
@@ -238,7 +212,6 @@ struct ChatPictureViewer: View {
         .accessibilityHidden(!current)
     }
 
-    /// The sharpest picture that the viewer has for `entry`: the whole picture, else its small copy.
     private func image(of entry: ViewerPicture) -> CGImage? {
         if let whole, whole.name == entry.id {
             return whole.image
@@ -246,9 +219,6 @@ struct ChatPictureViewer: View {
         return chat.keptPicture(entry.picture, small: false) ?? small[entry.id] ?? chat.keptPicture(entry.picture, small: true)
     }
 
-    /// Where `entry` lies unzoomed: in the part of the viewer between the keys and above its caption,
-    /// whole, at most a few times its own size, and a square while neither the chat nor a copy of it
-    /// says its shape.
     private func place(of entry: ViewerPicture, several: Bool) -> PicturePlace {
         #if os(iOS)
             var insets = EdgeInsets(top: 56, leading: 8, bottom: 16, trailing: 8)
@@ -272,14 +242,11 @@ struct ChatPictureViewer: View {
         return PicturePlace(room: room, fitted: CGSize(width: shape.width * fit, height: shape.height * fit))
     }
 
-    /// Where the current picture lies unzoomed.
     private var place: PicturePlace? {
         let pictures = pictures
         return pictures.first { $0.id == current }.map { place(of: $0, several: pictures.count > 1) }
     }
 
-    /// Loads the whole current picture after its small copy, then the small copies of the pictures
-    /// beside it, and lets go of the others.
     private func load(around name: String) async {
         let pictures = pictures
         guard let index = pictures.firstIndex(where: { $0.id == name }) else { return }
@@ -309,8 +276,6 @@ struct ChatPictureViewer: View {
         guard small[entry.id] == nil, let image = await chat.picture(entry.picture, small: true) else { return }
         small[entry.id] = image
     }
-
-    // MARK: - Keys
 
     private func chrome(_ pictures: [ViewerPicture], index: Int?, place: PicturePlace?) -> some View {
         let several = pictures.count > 1
@@ -363,12 +328,10 @@ struct ChatPictureViewer: View {
             .raisedCapsule(fill: theme.colors.raised, elevation: .lifted)
     }
 
-    /// Where the picture is among the chat's pictures, which accessibility says with the picture.
     private func counter(_ place: Int, of count: Int) -> some View {
         Text("\(place) of \(count)", bundle: .module)
             .appTextStyle(.footnote).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
         #if os(macOS)
-            // The dimmed window behind the viewer shows through, so its words stand on a surface.
             .padding(.horizontal, 12).frame(height: Self.key + 6)
             .raisedCapsule(fill: theme.colors.raised, elevation: .lifted)
         #else
@@ -377,7 +340,6 @@ struct ChatPictureViewer: View {
             .accessibilityHidden(true)
     }
 
-    /// What the agent said that the picture shows, which accessibility says with the picture.
     private func caption(_ text: String) -> some View {
         Text(verbatim: text).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
             .lineLimit(3).multilineTextAlignment(.center)
@@ -445,8 +407,6 @@ struct ChatPictureViewer: View {
             .disabled(whole?.name != current)
         }
     #endif
-
-    // MARK: - Moves
 
     private func go(_ step: Int) {
         let pictures = pictures
@@ -545,8 +505,6 @@ struct ChatPictureViewer: View {
     }
 
     #if os(iOS)
-        /// A swipe across goes to the picture beside, and resists at the first and the last one; a
-        /// swipe down takes the picture with it, and resists upwards.
         private func swipe(_ translation: CGSize) {
             if swiping == nil {
                 swiping = abs(translation.width) > abs(translation.height) ? .horizontal : .vertical
@@ -578,7 +536,6 @@ struct ChatPictureViewer: View {
                              height: Self.clamp(base.height + translation.height, reach.height))
     }
 
-    /// Zooms in to `point`, or back to the whole picture.
     private func toggleZoom(at point: CGPoint) {
         if zoom.zoomed {
             zoom = PictureZoom()
@@ -599,7 +556,6 @@ struct ChatPictureViewer: View {
         ))
     }
 
-    /// Brings a zoom that a pinch took too far back within its limits.
     private func settle() {
         guard let place, zoom.zoomed else {
             zoom = PictureZoom()
@@ -615,7 +571,6 @@ struct ChatPictureViewer: View {
         min(max(value, -limit), limit)
     }
 
-    /// `value` past `limit` on either side follows less the further it goes, within `dimension`.
     private static func rubber(_ value: CGFloat, _ limit: CGFloat, _ dimension: CGFloat) -> CGFloat {
         let over = abs(value) - limit
         guard over > 0 else { return value }
@@ -623,7 +578,6 @@ struct ChatPictureViewer: View {
         return (limit + eased) * (value < 0 ? -1 : 1)
     }
 
-    /// A pinch past the whole picture or past the most zoom follows less.
     private static func resisted(_ scale: CGFloat) -> CGFloat {
         if scale < 1 {
             return 1 - (1 - scale) * 0.4
@@ -637,10 +591,6 @@ struct ChatPictureViewer: View {
 
 #if os(macOS)
     extension ChatPictureViewer {
-        /// Escape closes the viewer, the arrow keys go through the pictures and ⌘C copies one. A scroll
-        /// moves a zoomed picture, a scroll with Command or Option zooms, and a double tap with two
-        /// fingers zooms in or back. The viewer gives way to a sheet, a popover or a field that has the
-        /// keyboard, such as the one of Go to.
         private func listen() {
             guard input == nil, let home = NSApp.keyWindow else { return }
             if home.firstResponder is NSText {
@@ -661,7 +611,6 @@ struct ChatPictureViewer: View {
             input = nil
         }
 
-        /// The key of C on a US keyboard, where macOS takes ⌘C from a layout that writes no Latin letters.
         private static let keyOfC: UInt16 = 8
 
         private func hear(_ event: NSEvent) -> Bool {
@@ -701,7 +650,6 @@ struct ChatPictureViewer: View {
             }
         }
 
-        /// Where `event` happened in the viewer.
         private func point(of event: NSEvent) -> CGPoint {
             guard let view = event.window?.contentView else { return CGPoint(x: frame.width / 2, y: frame.height / 2) }
             let local = view.convert(event.locationInWindow, from: nil)
@@ -709,7 +657,6 @@ struct ChatPictureViewer: View {
             return CGPoint(x: local.x - frame.minX, y: top - frame.minY)
         }
 
-        /// Puts the picture on the pasteboard as its file has it, and as a PNG, which every app pastes.
         private func copy() {
             guard let whole, whole.name == current, let entry = pictures.first(where: { $0.id == current }) else { return }
             Task {
@@ -742,10 +689,7 @@ struct ChatPictureViewer: View {
         }
     }
 
-    /// Reads and writes the files of pictures off the main thread.
     private enum ChatPictureFile {
-        /// The bytes of the file by the type of their picture, and a PNG of `image` when the file is
-        /// not one.
         @concurrent
         static func copies(of file: URL, image: CGImage) async -> [(type: String, data: Data)] {
             var copies: [(type: String, data: Data)] = []

@@ -233,8 +233,7 @@ final class TerminalSurfaceCoordinator {
             return false
         }
 
-        // surface.size() reports the host's grid rather than what fits the view, so recompute
-        // the grid from the view dimensions using only the reported cell size.
+        // surface.size() reports the host's grid, not what fits the view, so only its cell size is used.
         let surfaceSize = (configuration?.terminalConfiguration ?? TerminalConfiguration()).grid(
             widthPixels: pixelWidth,
             heightPixels: pixelHeight,
@@ -434,7 +433,6 @@ final class TerminalSurfaceCoordinator {
         isDisplayVisible && isApplicationActive
     }
 
-    /// Ghostty still blinks the cursor on a focused surface while occluded.
     private var effectiveSurfaceFocused: Bool {
         isSurfaceFocused && effectiveSurfaceVisible
     }

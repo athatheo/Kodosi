@@ -2,8 +2,6 @@ import Foundation
 import KodosiKit
 import os
 
-/// Logs undecodable or dropped runtime events to both `os.Logger` and the runtime log so
-/// diagnostic reports include them while the app continues running.
 public struct RuntimeEventFaults {
     private var last: String?
 

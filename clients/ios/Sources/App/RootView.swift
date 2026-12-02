@@ -43,7 +43,6 @@ struct RootView: View {
             case .onboarding:
                 OnboardingView().transition(.opacity.combined(with: .scale(scale: 0.98)))
             case .main:
-                // The lock cover's own window hides this one without taking it off the screen.
                 MainTabView()
                     .environment(\.onScreen, onScreen && !model.lock.locked)
                     .transition(.opacity)

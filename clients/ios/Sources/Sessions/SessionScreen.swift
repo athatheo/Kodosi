@@ -77,8 +77,6 @@ private struct SessionScreenContent: View {
         controller.session?.shownFace == .chat
     }
 
-    /// The chat takes the keyboard where the terminal takes it by itself: with a hardware keyboard,
-    /// so that no keyboard comes up on the screen.
     private var chatKeys: Int? {
         keyboard.focusesTerminal(composing: composing) && keyboardAllowed ? 0 : nil
     }
@@ -236,7 +234,6 @@ private struct SessionScreenContent: View {
         .sensoryFeedback(.warning, trigger: session?.needsUser == true) { old, new in !old && new }
     }
 
-    /// Opens the session of an agent that a message of the chat names.
     private func open(_ id: String) {
         if model.sessions.session(id) != nil {
             openRoute(SessionRoute(sessionId: id))
@@ -330,7 +327,6 @@ private struct SessionScreenContent: View {
             .animation(theme.motion.spring, value: arrival)
     }
 
-    /// Full-screen chat follows the app theme instead of the terminal's light/dark look.
     private func look(of session: RuntimeSession?) -> TerminalLook {
         guard let session, !(chatting && session.isConnected) else { return theme.isDark ? .dark : .light }
         return session.terminalLook
@@ -406,8 +402,6 @@ private struct SessionScreenContent: View {
     }
 }
 
-/// The model shown in a chat's facts opens a sheet with the agent's model, effort, and fast mode;
-/// `/model` opens the same sheet.
 private struct ChatModelMenu: View {
     @Environment(AppModel.self) private var model
     let session: RuntimeSession

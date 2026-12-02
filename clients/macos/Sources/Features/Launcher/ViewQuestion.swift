@@ -2,8 +2,6 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// Asks whether an agent opens in its terminal or its chat before it starts. Picking a view
-/// starts it there.
 struct ViewQuestion: View {
     @Environment(\.theme) private var theme
     @Environment(\.closePanel) private var closePanel
@@ -13,7 +11,6 @@ struct ViewQuestion: View {
     @State private var face: SessionFace
     @State private var always = true
     @State private var onTick = false
-    /// A key meant for the prompt a moment ago, such as a repeated Return, does not answer.
     @State private var settled = false
     @FocusState private var focused: Bool
 

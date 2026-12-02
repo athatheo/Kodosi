@@ -6,7 +6,6 @@ import SwiftUI
     import UIKit
 #endif
 
-/// The letters in the circle of a person: Kodosi NF, or the rounded system font for letters that Kodosi NF does not have.
 public struct AvatarLetters: View {
     let setting: Setting
 
@@ -29,7 +28,6 @@ extension AvatarLetters {
         let letters: String
         let font: CTFont
         let inkWidth: CGFloat
-        /// A line centers its letters by their advance. This moves their ink to the middle.
         let shift: CGFloat
 
         init(_ letters: String, in size: CGFloat) {
@@ -52,7 +50,6 @@ extension AvatarLetters {
             shift = ink.advance / 2 - ink.middle
         }
 
-        /// Initials are plain capitals: a capital in Greek drops its accent, and Latin initials do the same.
         private static func capitals(_ letters: String) -> String {
             let marks: Set<Unicode.GeneralCategory> = [.nonspacingMark, .spacingMark, .enclosingMark]
             let plain = letters.decomposedStringWithCanonicalMapping.unicodeScalars.filter { !marks.contains($0.properties.generalCategory) }
@@ -71,7 +68,6 @@ extension AvatarLetters {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: letters, attributes: [.font: font]))
             let advance = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
             let bounds = CTLineGetImageBounds(line, nil)
-            // Letters with no ink, such as a space, have no bounds.
             return bounds.isNull || bounds.isInfinite ? (0, advance / 2, advance) : (bounds.width, bounds.midX, advance)
         }
 

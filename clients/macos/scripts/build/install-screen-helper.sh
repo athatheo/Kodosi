@@ -6,7 +6,6 @@ if [[ $# -ne 3 ]]; then
     exit 64
 fi
 repository=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
-# Xcode build phases run with a minimal PATH that excludes Cargo/Rust tools.
 export PATH="$HOME/.cargo/bin:$PATH"
 options=()
 if [[ $1 == Debug ]]; then
@@ -27,8 +26,6 @@ timestamp=--timestamp=none
 if [[ $1 != Debug ]]; then
     timestamp=--timestamp
 fi
-# Xcode's export of an archive gives a nested app a provisioning profile only when the profile names
-# that app's identifier, so the release's export.sh gives Kodosi Screen its profile after the export.
 if [[ $EXPANDED_CODE_SIGN_IDENTITY == - || -z ${DEVELOPMENT_TEAM:-} || ${ACTION:-} == install ]]; then
     /usr/bin/codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime "$timestamp" "$app"
     exit 0

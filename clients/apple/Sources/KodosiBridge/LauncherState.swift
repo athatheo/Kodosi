@@ -79,8 +79,6 @@ public final class LauncherState {
         usage[AccountUsage.key(agent, account)]
     }
 
-    /// True only during the initial usage fetch, which can take several seconds while the host
-    /// queries each provider CLI.
     public var loadingUsage: Bool {
         readingUsage && !usageRead
     }
@@ -130,8 +128,6 @@ public final class LauncherState {
         }
     }
 
-    /// The start of `plan` in the view that the person answered when asked; `always` keeps that view
-    /// for every agent that has a chat.
     public func answerView(chat: Bool, always: Bool, for plan: LaunchPlan) -> AgentStart? {
         if always {
             choose(.view(chat: chat))

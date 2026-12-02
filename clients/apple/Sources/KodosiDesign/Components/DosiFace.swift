@@ -96,7 +96,6 @@ public struct DosiHead: InsettableShape {
     }
 }
 
-/// The shapes of clients/icons/svg/dosi.svg on the 24-point grid of the icons.
 private enum DosiGrid {
     static let head = CGSize(width: 14.8, height: 17.8)
     static let corner: CGFloat = 7.04

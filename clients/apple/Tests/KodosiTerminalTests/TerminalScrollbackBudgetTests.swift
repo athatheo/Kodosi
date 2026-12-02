@@ -37,7 +37,6 @@
             while ContinuousClock.now < busy {}
             return true
         }
-        // A busy computer slows each beat, so the rate with output counts against the rate without it.
         let quiet = await beatsEachSecond(for: .milliseconds(200))
         let output = Task.detached {
             let end = ContinuousClock.now + .milliseconds(500)

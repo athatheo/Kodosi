@@ -11,8 +11,7 @@ source "$scripts/apple-platform.sh"
 kodosi_apple_platform "$1"
 archive="$2/libkodosi_ffi_c.a"
 
-# C code built by Rust crates defaults to the SDK version if the deployment target is not passed
-# through, breaking startup on older OS versions we claim to support.
+# C code that Rust crates build targets the SDK version unless the deployment target is passed through.
 later=$(kodosi_later_deployment_targets "$archive")
 if [[ -n "$later" ]]; then
     echo "The $1 runtime library $archive needs $1 $(xargs <<<"$later"). The deployment target is $KODOSI_DEPLOYMENT_TARGET." >&2

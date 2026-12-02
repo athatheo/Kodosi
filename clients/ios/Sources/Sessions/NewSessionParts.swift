@@ -118,7 +118,6 @@ extension SheetRow where Trailing == EmptyView {
     }
 }
 
-/// An action that a `ChoiceRow` offers below its choices.
 struct ChoiceAction: Identifiable {
     let id: String
     let title: String

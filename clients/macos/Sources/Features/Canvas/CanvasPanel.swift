@@ -35,8 +35,6 @@ struct CanvasPair {
     }
 }
 
-/// Set `always` to keep the `CanvasBody` shell rendered even when no canvas is open; `tab` is the
-/// tab that the body flows out of. Set `chat` when the terminal shows its chat.
 struct CanvasStage<Terminal: View>: View {
     static var corner: CGFloat {
         16
@@ -245,7 +243,6 @@ struct CanvasPanel: View {
     private func actions(_ item: CanvasItem) -> some View {
         if !item.missing {
             Button("Save a Copy…", icon: .save) { save(item) }
-            // For canvas files, `item.key` is the path on the host machine, so it is local here.
             if session.kind == .local {
                 Button("Show in Finder", icon: .folder) {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: item.key)])

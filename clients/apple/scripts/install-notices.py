@@ -89,7 +89,6 @@ def rust_notices(platform: str, output: Path) -> dict[str, Path]:
         "--output-dir",
         str(output),
     ]
-    # Xcode build phases run with a minimal PATH that excludes ~/.cargo/bin.
     path = f"{Path.home() / '.cargo/bin'}{os.pathsep}{os.environ.get('PATH', '')}"
     if subprocess.run(inventory, stdout=subprocess.DEVNULL, env={**os.environ, "PATH": path}).returncode != 0:
         raise SystemExit("[!] notices: the licenses of the Rust crates could not be collected")

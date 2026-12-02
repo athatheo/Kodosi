@@ -48,8 +48,6 @@ struct SessionTileView: View {
         deps.workbench.showsChat(session)
     }
 
-    /// The chat of the picked terminal takes the keyboard as its terminal screen does, also when a
-    /// person picks the terminal again, unless a sheet or the name field has the keyboard.
     private var chatKeys: Int? {
         isSelected && showsChat && !renaming && interactionEnabled && stageVisible && tileVisible
             ? deps.workbench.picks : nil
@@ -194,7 +192,6 @@ struct SessionTileView: View {
         }
     }
 
-    /// Opens the session of an agent that a message of the chat names.
     private func openSession(_ id: String) {
         deps.activateSession(id)
     }
@@ -345,7 +342,6 @@ struct SessionTileView: View {
     }
 }
 
-/// A terminal of this computer connects within a few frames, so this waits before it shows.
 private struct ConnectingCard: View {
     @Environment(\.theme) private var theme
     @State private var late = false

@@ -6,8 +6,6 @@ import SwiftUI
     import UIKit
 #endif
 
-/// Kodosi NF in its five weights. The fonts come with KodosiDesign, and Core Text knows them once they
-/// are registered for this process.
 public enum KodosiFont {
     #if os(macOS)
         public typealias Native = NSFont
@@ -45,14 +43,11 @@ public enum KodosiFont {
         return face.rawValue
     }
 
-    /// The face of `weight` at `size`, or nil when Core Text does not have it.
     static func ctFont(_ face: Face, size: CGFloat) -> CTFont? {
         let font = CTFontCreateWithName(name(face) as CFString, size, nil)
-        // Core Text gives another font for a name that it does not know.
         return CTFontCopyPostScriptName(font) as String == face.rawValue ? font : nil
     }
 
-    /// The app's font for text that AppKit or UIKit measures or draws.
     public static func native(_ font: AppFont, size: CGFloat, weight: Native.Weight) -> Native {
         if font == .kodosi, let kodosi = Native(name: name(Face(Font.Weight(weight))), size: size) {
             return kodosi
@@ -75,8 +70,6 @@ private extension Font.Weight {
 }
 
 public extension AppTheme {
-    /// The app's font at `points`, the same on every text size: Kodosi NF when the person chose it.
-    /// Monospaced text keeps the system's monospaced font.
     func font(_ points: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
         if appFont == .kodosi, design != .monospaced {
             return .custom(KodosiFont.name(KodosiFont.Face(weight)), fixedSize: points)
@@ -85,7 +78,6 @@ public extension AppTheme {
     }
 
     #if os(iOS)
-        /// The app's font for a text style, which grows with Dynamic Type.
         func font(_ style: Font.TextStyle, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
             if appFont == .kodosi, design != .monospaced {
                 return .custom(KodosiFont.name(KodosiFont.Face(weight)), size: style.points, relativeTo: style)
@@ -94,7 +86,6 @@ public extension AppTheme {
         }
     #endif
 
-    /// The font of text that sets none of its own. Nil keeps the system's.
     var defaultFont: Font? {
         guard appFont == .kodosi else { return nil }
         #if os(iOS)
@@ -107,7 +98,6 @@ public extension AppTheme {
 
 #if os(iOS)
     private extension Font.TextStyle {
-        /// The style's size at the standard Dynamic Type size.
         var points: CGFloat {
             switch self {
             case .largeTitle: 34

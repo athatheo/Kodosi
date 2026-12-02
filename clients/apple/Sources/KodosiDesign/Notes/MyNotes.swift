@@ -4,20 +4,15 @@
 import KodosiBridge
 import SwiftUI
 
-/// The person's page of notes in this app. The page stays for a while after it is lowered, so that
-/// it is back at once, and then goes, because it owns a WebKit process.
 @MainActor
 @Observable
 public final class MyNotes {
     public enum Frame: String, Sendable {
-        /// The page lies over the app, which shows around it.
         case desk
-        /// The page is the whole view.
         case fill
     }
 
     private static let kept = Duration.seconds(300)
-    /// The page goes down by itself, in this time.
     private static let fall = Duration.milliseconds(200)
 
     public private(set) var raised = false
@@ -25,7 +20,7 @@ public final class MyNotes {
     public private(set) var frame = Frame.desk
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
-    /// A view shows the page. A `WebPage` attaches to one view at a time.
+    /// A `WebPage` attaches to one view at a time.
     @ObservationIgnored private var held = false
     @ObservationIgnored private var leaving: Task<Void, Never>?
 
@@ -79,7 +74,6 @@ public final class MyNotes {
         page = nil
     }
 
-    /// Events of the runtime were lost, and answers of the notebook may be among them.
     public func renewAfterLoss() {
         page?.reopen()
     }
@@ -111,7 +105,6 @@ public final class MyNotes {
 
 #if os(macOS)
     public extension MyNotes {
-        /// The page has the keyboard, so it takes the key itself.
         func hears(_ event: NSEvent) -> Bool {
             guard raised, page?.ready == true, let window = event.window, let view = window.contentView?.notesWebView,
                   let holder = window.firstResponder as? NSView

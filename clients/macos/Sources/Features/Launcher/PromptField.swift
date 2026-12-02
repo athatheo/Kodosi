@@ -40,7 +40,6 @@ struct PromptField: NSViewRepresentable {
         context.coordinator.parent = self
         if view.string != text {
             view.string = text
-            // The steps recorded for the old text point past the end of a shorter one.
             context.coordinator.undo.removeAllActions()
         }
         view.fit(theme)
@@ -67,8 +66,7 @@ struct PromptField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PromptField
         var focus = 0
-        /// A text view on the window's undo manager leaves its typing there when the view is freed,
-        /// and Undo in the window then messages the freed view and crashes the app.
+        /// The window's undo manager keeps a freed text view's typing, and Undo then crashes the app.
         let undo = UndoManager()
 
         init(_ parent: PromptField) {
@@ -79,8 +77,6 @@ struct PromptField: NSViewRepresentable {
             undo
         }
 
-        /// The prompt is one line, so line breaks and tabs become one space here, before they reach
-        /// the text: changing the text after an edit leaves Undo with steps that no longer fit it.
         func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
             guard let text, text.contains(/[\v\t]/) else { return true }
             view.breakUndoCoalescing()

@@ -70,7 +70,6 @@
         private let alongside = TapAlongside()
         private var clipboardPromptOpen = false
 
-        /// Reports user taps even when the terminal is already first responder.
         func hearTaps() {
             let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
             tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -117,8 +116,7 @@
         }
     }
 
-    /// Shares touches with the terminal's own recognizers while ignoring long-press text
-    /// selections, which UIKit otherwise also delivers as taps if released within ~1.5s.
+    /// UIKit would also deliver a long-press text selection released within ~1.5s as a tap.
     @MainActor
     private final class TapAlongside: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
