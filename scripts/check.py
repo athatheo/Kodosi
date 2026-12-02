@@ -24,6 +24,8 @@ WORKFLOWS = ROOT / ".github/workflows"
 SYSTEM = platform.system()
 # Each check uses these, so a workflow that starts on them says nothing about what a change of them needs.
 EVERY_CHECK = ("justfile", "scripts/worktree.py", ".github/workflows/")
+# The viewer build repeats the tests of the full build without the host, so only pull requests run them.
+PULL_REQUEST_ONLY = ("rust-viewer-test",)
 
 # Every app draws these icons and sets initials in this font.
 SHARED_CLIENT_FILES = ("clients/icons/**", "clients/fonts/**")
@@ -416,7 +418,12 @@ def workflow_checks() -> list[tuple[str, list[str], str | None]]:
             break
         patterns = [pattern for pattern in patterns if not pattern.startswith(EVERY_CHECK)]
         if recipes and patterns:
-            checks.extend((name, patterns, None) for recipe in recipes for name in recipe.split())
+            checks.extend(
+                (name, patterns, None)
+                for recipe in recipes
+                for name in recipe.split()
+                if name not in PULL_REQUEST_ONLY
+            )
     if not checks:
         raise SystemExit("No workflow names the files of its checks; scripts/check.py cannot read them.")
     return checks

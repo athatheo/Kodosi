@@ -151,9 +151,26 @@ inherits = "release"
 codegen-units = 1
 lto = "fat"
 
-[profile.dev.package."*"]
-debug = false
-opt-level = 1
+[profile.dev.package]
+"*" = { debug = false, opt-level = 1 }
+# The spreadsheet engine takes most of the optimization time of a debug build, and only the
+# calculation of formulas waits for it.
+arrow-arith.opt-level = 0
+arrow-array.opt-level = 0
+arrow-buffer.opt-level = 0
+arrow-cast.opt-level = 0
+arrow-cmp.opt-level = 0
+arrow-data.opt-level = 0
+arrow-ord.opt-level = 0
+arrow-schema.opt-level = 0
+arrow-select.opt-level = 0
+arrow-string.opt-level = 0
+formualizer.opt-level = 0
+formualizer-common.opt-level = 0
+formualizer-eval.opt-level = 0
+formualizer-parse.opt-level = 0
+formualizer-sheetport.opt-level = 0
+formualizer-workbook.opt-level = 0
 
 [[bin]]
 name = "kodosi"

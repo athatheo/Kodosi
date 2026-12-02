@@ -66,3 +66,4 @@ jobs:
           workspaces: runtime
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rust-check
+      - run: just rust-viewer-test

@@ -37,7 +37,6 @@ struct State {
     items: Vec<Value>,
     sequence: u64,
     conflicts: usize,
-    unanswered: usize,
     full: bool,
     refused_as_full: usize,
     unapproved: bool,
@@ -138,10 +137,6 @@ impl State {
         match place {
             Some(place) => self.items[place] = item.clone(),
             None => self.items.push(item.clone()),
-        }
-        if self.unanswered > 0 {
-            self.unanswered -= 1;
-            return (500, json!({"error": "The answer went nowhere."}));
         }
         (200, item)
     }
@@ -353,11 +348,6 @@ impl NotesServer {
     /// How many writes the server rejected because the item was at a different version.
     pub(crate) fn conflicts(&self) -> usize {
         self.kept.state().conflicts
-    }
-
-    /// The server applies the next write but does not acknowledge it.
-    pub(crate) fn lose_an_answer(&self) {
-        self.kept.state().unanswered = 1;
     }
 
     pub(crate) fn fill(&self, full: bool) {

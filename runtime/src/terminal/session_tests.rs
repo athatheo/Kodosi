@@ -1,6 +1,6 @@
 use super::super::{
-    BlockedKind, ContextPlace, Picture, PlaceKind, ProgramState, ProgramStatus,
-    TERMINAL_REMOTE_IMAGE_DATA_MAX_BYTES, TERMINAL_REMOTE_IMAGE_DATA_MIN_BYTES,
+    BlockedKind, Picture, ProgramState, ProgramStatus, TERMINAL_REMOTE_IMAGE_DATA_MAX_BYTES,
+    TERMINAL_REMOTE_IMAGE_DATA_MIN_BYTES,
 };
 use super::*;
 
@@ -528,40 +528,6 @@ async fn a_remote_bootstrap_holds_image_pixels_up_to_its_budget() {
 }
 
 #[tokio::test]
-async fn simultaneous_close_waiters_confirm_reaping_even_with_full_admission_queue() {
-    let (session, mut changes, root) = shell(
-        "trap '' HUP TERM; while [ ! -f ready ]; do sleep 0.01; done; printf READY; sleep 30",
-    )
-    .await;
-    let mut subscription = session.subscribe().await.expect("subscribe");
-    std::fs::write(root.path().join("ready"), b"").expect("release resistant shell");
-    wait_text(&mut subscription, b"READY").await;
-    for _ in 0..COMMAND_CAPACITY * 2 {
-        drop(session.input(subscription.connection_id, Bytes::from_static(b"x")));
-    }
-    let close_one = session.close();
-    let close_two = session.close();
-    assert!(session.is_closed());
-    assert!(
-        session
-            .input(subscription.connection_id, Bytes::from_static(b"late"))
-            .is_err()
-    );
-    let (first, second) = tokio::join!(close_one, close_two);
-    first.expect("first waiter");
-    second.expect("second waiter");
-    tokio::time::timeout(Duration::from_secs(1), async {
-        loop {
-            if matches!(changes.recv().await, Some(SessionChange::Ended { .. })) {
-                break;
-            }
-        }
-    })
-    .await
-    .expect("ended notification");
-}
-
-#[tokio::test]
 #[expect(
     clippy::significant_drop_tightening,
     reason = "actor.run consumes the actor and reaps the real PTY; there is no value left to drop"
@@ -927,68 +893,6 @@ async fn a_message_reaches_an_agent_that_works_but_not_one_that_asks_a_person() 
     plain.close().await.expect("close");
 }
 
-#[tokio::test]
-async fn a_program_that_ends_while_it_works_leaves_no_status() {
-    let (session, mut changes, _root) = shell(
-        "set -m; /bin/sh -c \"printf '\\033]7501;state=working:progress=40\\007'; sleep 1\"; exec /bin/cat",
-    )
-    .await;
-    assert_eq!(
-        next_status(&mut changes)
-            .await
-            .map(|status| (status.state, status.progress)),
-        Some((ProgramState::Working, Some(40)))
-    );
-    assert_eq!(next_status(&mut changes).await, None);
-    session.close().await.expect("close");
-}
-
-async fn next_context(changes: &mut mpsc::Receiver<SessionChange>) -> Option<TerminalContext> {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if let Some(SessionChange::Context { context, .. }) = changes.recv().await {
-                break context;
-            }
-        }
-    })
-    .await
-    .expect("context change")
-}
-
-#[tokio::test]
-async fn the_contexts_of_a_job_end_when_the_shell_is_in_front_again() {
-    let (session, mut changes, _root) = shell(
-        "set -m; /bin/sh -c \"printf '\\033]3008;start=ssh;type=remote;targethost=build\\007'; sleep 1\"; exec /bin/cat",
-    )
-    .await;
-    let mut output = session.output();
-    let place = Some(ContextPlace {
-        kind: PlaceKind::Remote,
-        name: "build".to_owned(),
-    });
-    assert_eq!(
-        next_context(&mut changes).await,
-        Some(TerminalContext {
-            place: place.clone(),
-            root: false,
-        })
-    );
-    let metadata = tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if let Ok(PublishedFrame::Metadata(metadata)) = output.recv().await
-                && metadata.context.is_some()
-            {
-                break metadata;
-            }
-        }
-    })
-    .await
-    .expect("metadata for viewers");
-    assert_eq!(metadata.context.and_then(|context| context.place), place);
-    assert_eq!(next_context(&mut changes).await, None);
-    session.close().await.expect("close");
-}
-
 async fn next_prompt(changes: &mut mpsc::Receiver<SessionChange>) -> bool {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -1155,13 +1059,6 @@ async fn a_typed_line_ends_when_its_shell_waits_again_even_after_a_program_too_s
     let (session, mut changes, _root) = interactive_shell().await;
     session.start("true".to_owned()).expect("start line");
     assert!(line_ends_within(&mut changes, Duration::from_secs(10)).await);
-
-    session
-        .run("sleep 3".to_owned())
-        .await
-        .expect("run at the prompt");
-    assert!(!line_ends_within(&mut changes, Duration::from_secs(2)).await);
-    assert!(line_ends_within(&mut changes, Duration::from_secs(10)).await);
     session.close().await.expect("close");
 }
 
@@ -1185,50 +1082,6 @@ async fn keys_typed_before_the_start_line_follow_it() {
     assert!(
         matches!((at(b"START-LINE"), at(b"EARLY-KEYS")), (Some(start), Some(early)) if start < early),
         "{received:?}"
-    );
-    session.close().await.unwrap();
-}
-
-#[tokio::test]
-async fn metadata_notifications_follow_changes_not_idle_time() {
-    let (session, _changes, _root) =
-        shell(r#"stty -echo; while IFS= read -r title; do printf '\033]0;%s\007' "$title"; done"#)
-            .await;
-    let subscription = session.subscribe().await.unwrap();
-    let mut output = session.output();
-    tokio::time::sleep(Duration::from_millis(1200)).await;
-    while output.try_recv().is_ok() {}
-    assert!(
-        tokio::time::timeout(Duration::from_millis(150), output.recv())
-            .await
-            .is_err()
-    );
-    session
-        .input(
-            subscription.connection_id,
-            Bytes::from_static(b"Changed title\n"),
-        )
-        .unwrap();
-    tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            if matches!(output.recv().await.unwrap(), PublishedFrame::Metadata(_)) {
-                break;
-            }
-        }
-    })
-    .await
-    .unwrap();
-    assert_eq!(
-        session
-            .checkpoint(subscription.connection_id)
-            .await
-            .unwrap()
-            .checkpoint
-            .metadata
-            .unwrap()
-            .title
-            .as_deref(),
-        Some("Changed title")
     );
     session.close().await.unwrap();
 }

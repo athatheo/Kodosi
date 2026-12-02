@@ -84,11 +84,11 @@ agent-browser-build:
 rust-format-check:
     cargo fmt --manifest-path runtime/Cargo.toml --all -- --check
 
-# Lint both the full and viewer Rust workspace builds with Clippy.
+# Lint the full Rust workspace build and the viewer library with Clippy.
 [group('rust')]
 rust-lint:
     CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --all-targets -- -D warnings
-    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --all-targets -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib -- -D warnings
 
 # Check Rust dependency licenses and sources with cargo-deny.
 [group('rust')]
@@ -142,10 +142,19 @@ conpty-install:
 [unix]
 conpty-install:
 
-# Run Rust tests for both the full and viewer builds.
+# Run the Rust tests of the full build.
 [group('rust')]
 rust-test: conpty-install
     cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests
+
+# Lint and run the tests of the viewer build. They repeat the tests of the full build without the
+# host, so pull requests run them and `just check` does not.
+[group('rust')]
+rust-viewer-test: (turn "rust-viewer-test-steps")
+
+[private]
+rust-viewer-test-steps:
+    CARGO_BUILD_WARNINGS=deny cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --tests -- -D warnings
     cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --tests
 
 # Generate protocol/desktop-runtime.json from Rust definitions (verified by tests).

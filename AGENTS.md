@@ -43,6 +43,14 @@ changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
 - Verify changes locally before opening a pull request
   ([Before a pull request](docs/DEVELOPMENT.md#before-a-pull-request)). Don't rely on CI to catch
   what your machine can check.
+- While you work, run the check of the part you change, and run `just check` once before the pull
+  request. When a check fails, read its whole output and fix every failure before you run it again.
+- Give each check its own turn: don't run a sequence of checks, a script, or a server inside
+  `scripts/worktree.py turn`, and don't start a helper agent only to run a check.
+- When `git config kodosi.linux-check` or `kodosi.windows-check` names a computer, run Linux or
+  Windows builds and test rigs there, not on the computer that runs the agents.
+- Stop the emulators, simulators, containers, and servers you start, and remove your worktree once
+  its pull request merges.
 - Translate every new user-facing string into all supported languages
   ([Texts and languages](docs/DEVELOPMENT.md#texts-and-languages)).
 - Validate real workflows with native or boundary tools. Don't add automated smoke drivers.
@@ -59,9 +67,9 @@ changing any client's UI, also read that client's `PRODUCT.md` and `DESIGN.md`.
   depend on. Don't test constants, defaults, generated code, mocks, language/framework behavior,
   or things the test itself set up.
 - Run each check where it catches bugs earliest: on the developer's machine. Pull requests only
-  repeat the fast checks, while the nightly run on `main` builds the Linux/Windows apps and
-  Windows package. Don't add redundant checks for things a build, test, or existing check already
-  catches.
+  repeat the fast checks and run the viewer build's tests, which repeat the full build's, while the
+  nightly run on `main` builds the Linux/Windows apps and Windows package. Don't add redundant
+  checks for things a build, test, or existing check already catches.
 - One job, one implementation. When a change makes code unused, delete it along with its settings,
   strings, assets, scripts, and tests.
 

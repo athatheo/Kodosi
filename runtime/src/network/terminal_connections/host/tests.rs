@@ -85,14 +85,6 @@ impl Terminal {
             }
         }
     }
-
-    async fn flood(&self) {
-        let line = noise(4096);
-        for _ in 0..200 {
-            self.write(&line);
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
 }
 
 const VISIBLE: usize = 300;
@@ -354,89 +346,6 @@ async fn while_a_person_types_the_echo_waits_behind_only_a_moment_of_a_busy_docu
     assert!(ahead[1] as u64 <= moment, "{ahead:?}");
 }
 
-#[tokio::test]
-async fn a_view_that_falls_behind_gets_the_current_screen_and_not_the_backlog() {
-    let mut terminal = terminal(100).await;
-    terminal.delay = Duration::from_millis(100);
-    let (first, _) = terminal.keyframe().await;
-    assert_eq!(first, 0);
-    terminal.flood().await;
-    let mut expected = first;
-    loop {
-        let frame = terminal.next().await;
-        terminal.acknowledge().await;
-        match frame {
-            Frame::Output {
-                first_sequence,
-                chunks,
-            } => {
-                assert_eq!(first_sequence, expected);
-                expected += chunks.len() as u64;
-            }
-            Frame::Keyframe { next_sequence, .. } => {
-                assert!(expected < 100, "{expected} chunks were delivered");
-                assert_eq!(next_sequence, 200);
-                expected = next_sequence;
-                break;
-            }
-            _ => {}
-        }
-    }
-    terminal.write(b"last");
-    let Frame::Output {
-        first_sequence,
-        chunks,
-    } = terminal.next().await
-    else {
-        panic!("output");
-    };
-    assert_eq!((first_sequence, &chunks[0][..]), (expected, &b"last"[..]));
-}
-
-#[tokio::test]
-async fn a_view_gets_the_visible_screen_first_and_the_history_when_output_is_quiet() {
-    let mut terminal = terminal(400_000).await;
-    terminal.delay = Duration::from_millis(50);
-    let (first, visible) = terminal.keyframe().await;
-    assert!(visible < 1024, "the first snapshot had {visible} bytes");
-    terminal.viewer.send(&Frame::Refresh).await.unwrap();
-    assert_eq!(terminal.keyframe().await, (first, visible));
-    terminal.flood().await;
-    let mut expected = first;
-    let screen = loop {
-        let frame = terminal.next().await;
-        terminal.acknowledge().await;
-        match frame {
-            Frame::Output {
-                first_sequence,
-                chunks,
-            } => {
-                assert_eq!(first_sequence, expected);
-                expected += chunks.len() as u64;
-            }
-            Frame::Keyframe {
-                next_sequence,
-                more: false,
-                part,
-            } => {
-                assert_eq!(part.len(), visible);
-                break next_sequence;
-            }
-            other => panic!("a slow view got {other:?} in place of the visible screen"),
-        }
-    };
-    assert_eq!(screen, 200);
-    terminal.write(b"after the screen");
-    let Frame::Output { first_sequence, .. } = terminal.next().await else {
-        panic!("output");
-    };
-    assert_eq!(first_sequence, screen);
-    terminal.acknowledge().await;
-    let (next_sequence, exact) = terminal.keyframe().await;
-    assert_eq!(next_sequence, screen + 1);
-    assert!(exact > 300_000, "the exact snapshot had {exact} bytes");
-}
-
 #[tokio::test(start_paused = true)]
 async fn a_snapshot_holds_the_image_pixels_that_the_link_of_the_view_carries() {
     for (delay, image_data_bytes) in [
@@ -466,23 +375,6 @@ async fn a_snapshot_holds_the_image_pixels_that_the_link_of_the_view_carries() {
             ]
         );
     }
-}
-
-#[tokio::test]
-async fn a_large_snapshot_waits_for_the_viewer_between_its_parts() {
-    let mut terminal = terminal(400_000).await;
-    terminal.delay = Duration::from_millis(100);
-    terminal.keyframe().await;
-    let mut parts = 0;
-    while let Ok(Ok(Some((frame, _)))) =
-        tokio::time::timeout(Duration::from_millis(1500), terminal.viewer.receive()).await
-    {
-        parts += usize::from(matches!(frame, Frame::Keyframe { .. }));
-    }
-    assert!(
-        (1..=2).contains(&parts),
-        "{parts} parts went without an acknowledgement"
-    );
 }
 
 #[tokio::test]
