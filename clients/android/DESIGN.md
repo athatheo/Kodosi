@@ -7,8 +7,9 @@ and ergonomics:
   wallpaper colors are not used). Material surfaces adopt Kodosi color and text roles without
   tonal elevation tinting. System-bar icon contrast follows the app's active theme even when it
   differs from the OS theme, while preserving Android's navigation bar contrast handling.
-- UI text uses the system font at the [iOS type scale](../ios/DESIGN.md) in `sp` so it honors
-  user font scaling. Touch targets are at least 48 dp.
+- UI text uses the app font of Settings, the system font or Kodosi NF, at the
+  [iOS type scale](../ios/DESIGN.md) in `sp` so it honors user font scaling. Touch targets are at
+  least 48 dp.
 - Screens use shared Kodosi components throughout: raised cards, solid-bezel buttons with pressed
   states, and recessed fields with copper focus rings. Standard buttons and fields use a 13 dp
   corner radius (matching iOS) instead of Material capsules. User avatars are circles, and project

@@ -330,6 +330,19 @@ internal fun SettingsScreen(
                             model.preferences.update { it.copy(appearance = listOf("system", "light", "dark")[index]) }
                         }
                     }
+                    ListLine(stringResource(R.string.app_font), leading = {
+                        IconTile(AppSymbol.TEXT_FORMAT, TileTint.graphite)
+                    }) {
+                        SegmentedPill(
+                            listOf(
+                                SegmentOption(stringResource(R.string.system_font)),
+                                SegmentOption(stringResource(R.string.app_name))
+                            ),
+                            if (preferences.appFont == "kodosi") 1 else 0
+                        ) { index ->
+                            model.preferences.update { it.copy(appFont = listOf("system", "kodosi")[index]) }
+                        }
+                    }
                     ListLine(
                         stringResource(R.string.epaper_display),
                         subtitle = EpaperMaker.device?.takeIf { preferences.epaper == "automatic" }?.let {

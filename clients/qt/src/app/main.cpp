@@ -202,7 +202,27 @@ int main(int argc, char* argv[])
     kodosi::ProviderFilesModel providerFiles(runtime);
     kodosi::AgentLauncherModel launcher(runtime);
     kodosi::AppearanceModel appearance(settings());
-    appearance.setInitialsFamily(loadFont(QStringLiteral(":/kodosi/fonts/KodosiNF-Heavy.otf")));
+    // Kodosi NF sets people's initials in its heaviest weight, and the app's text when the person
+    // chooses it. Text and controls take the family from the app's default font.
+    QString kodosiFamily;
+    const QStringList weights { QStringLiteral("Regular"), QStringLiteral("Medium"), QStringLiteral("SemiBold"),
+        QStringLiteral("Bold"), QStringLiteral("Heavy") };
+    for (const auto& weight : weights) {
+        const auto family = loadFont(QStringLiteral(":/kodosi/fonts/KodosiNF-%1.otf").arg(weight));
+        if (kodosiFamily.isEmpty())
+            kodosiFamily = family;
+        if (weight == weights.last())
+            appearance.setInitialsFamily(family);
+    }
+    const auto systemFont = QGuiApplication::font();
+    appearance.setFontFamilies(systemFont.family(), kodosiFamily);
+    const auto applyAppFont = [&appearance, systemFont] {
+        auto font = systemFont;
+        font.setFamily(appearance.fontFamily());
+        QGuiApplication::setFont(font);
+    };
+    applyAppFont();
+    QObject::connect(&appearance, &kodosi::AppearanceModel::appFontChanged, &appearance, applyAppFont);
     workspace.setTerminalLook(appearance.terminalLook());
     QObject::connect(&appearance, &kodosi::AppearanceModel::terminalLookChanged, &workspace,
         [&] { workspace.setTerminalLook(appearance.terminalLook()); });

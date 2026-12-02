@@ -186,6 +186,7 @@ private slots:
     void leavingTerminalsLeavesNoDeferredWork();
     void messageTextKeepsSpacesEscapesMarkupAndSkipsYourself();
     void aChosenTextSizeGrowsTheThemeAndStaysAfterARestart();
+    void aChosenAppFontReachesTheThemeAndStaysAfterARestart();
     void theSharedBrowserComesBackWithoutThePageAndRefusesAFrameThatItsDecoderCannotTake();
     void aPersonWhoChoosesAWatchedBrowserGivesThePageToItAtOnce();
     void aPersonWhoLeavesTheBrowserLeavesNoChoiceForALaterView();
@@ -304,6 +305,34 @@ void ControlsTest::aChosenTextSizeGrowsTheThemeAndStaysAfterARestart()
     }
     kodosi::AppearanceModel restarted(std::make_unique<QSettings>(path, QSettings::IniFormat), hooks);
     QCOMPARE(restarted.textSize(), kodosi::AppearanceModel::TextSize::Larger);
+}
+
+void ControlsTest::aChosenAppFontReachesTheThemeAndStaysAfterARestart()
+{
+    QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("appearance.ini"));
+    const kodosi::AppearanceModel::StyleHooks hooks {
+        [] { return Qt::ColorScheme::Dark; }, [](Qt::ColorScheme) {}, [] {} };
+    {
+        kodosi::AppearanceModel appearance(std::make_unique<QSettings>(path, QSettings::IniFormat), hooks);
+        appearance.setFontFamilies(QStringLiteral("System Sans"), QStringLiteral("Kodosi NF"));
+        QQmlEngine engine;
+        kodosi::qml::provide<kodosi::qml::AppearanceModelForeign>(engine, appearance);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import Kodosi 1.0
+            QtObject { readonly property string family: KodosiTheme.fontFamily }
+        )", {});
+        std::unique_ptr<QObject> theme(component.create());
+        QVERIFY2(theme, qPrintable(component.errorString()));
+        QCOMPARE(theme->property("family").toString(), QStringLiteral("System Sans"));
+
+        QVERIFY(appearance.setAppFont(static_cast<int>(kodosi::AppearanceModel::AppFont::KodosiFont)));
+        QCOMPARE(theme->property("family").toString(), QStringLiteral("Kodosi NF"));
+    }
+    kodosi::AppearanceModel restarted(std::make_unique<QSettings>(path, QSettings::IniFormat), hooks);
+    QCOMPARE(restarted.appFont(), kodosi::AppearanceModel::AppFont::KodosiFont);
 }
 
 void ControlsTest::messageTextKeepsSpacesEscapesMarkupAndSkipsYourself()

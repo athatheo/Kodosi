@@ -68,6 +68,7 @@ SYMBOLS = {
     "LANGUAGE": "language",
     "NOTIFICATIONS": "bell",
     "TEXT_SIZE": "text-size",
+    "TEXT_FORMAT": "text-format",
     "SHEET": "sheet",
     "PRESENTATION": "presentation",
     "CHEVRONS": "chevrons",

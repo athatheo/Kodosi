@@ -250,6 +250,8 @@
     <string name="stop_reset">Interrompi richiesta</string>
     <string name="appearance">Aspetto</string>
     <string name="automatic">Auto</string>
+    <string name="app_font">Font dell\'app</string>
+    <string name="system_font">Sistema</string>
     <string name="light">Chiaro</string>
     <string name="dark">Scuro</string>
     <string name="epaper_display">Schermo a inchiostro elettronico</string>

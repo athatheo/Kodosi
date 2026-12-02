@@ -86,6 +86,7 @@ Item {
                             id: handle
                             Layout.fillWidth: true
                             color: KodosiTheme.ink
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: KodosiTheme.fontBody
                             selectionColor: KodosiTheme.accent
                             selectedTextColor: KodosiTheme.accentInk

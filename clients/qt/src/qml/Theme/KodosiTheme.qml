@@ -8,6 +8,8 @@ QtObject {
     readonly property bool isDark: Models.Appearance.dark
     readonly property bool reduceMotion: Models.Appearance.reduceMotion
     readonly property real textScale: Models.Appearance.textScale
+    // The family of the app's own text. A text keeps the family that it starts with, so each one takes it from here.
+    readonly property string fontFamily: Models.Appearance.fontFamily
 
     function scaled(size: real): real {
         return Math.round(size * textScale)

@@ -171,6 +171,7 @@ Item {
                         color: KodosiTheme.ink
                         selectionColor: KodosiTheme.accent
                         selectedTextColor: KodosiTheme.accentInk
+                        font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontCallout
                         wrapMode: TextEdit.Wrap
                         topPadding: 6

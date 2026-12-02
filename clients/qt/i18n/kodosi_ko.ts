@@ -4913,6 +4913,14 @@
         <translation>더 크게</translation>
     </message>
     <message>
+        <source>App font</source>
+        <translation>앱 글꼴</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>시스템</translation>
+    </message>
+    <message>
         <source>Keep terminals dark</source>
         <translation>터미널 항상 다크로 유지</translation>
     </message>
@@ -5281,6 +5289,10 @@
     <message>
         <source>Text size settings could not be written. The previous choice remains active.</source>
         <translation>텍스트 크기 설정을 저장하지 못했어요. 이전 선택이 그대로 적용돼요.</translation>
+    </message>
+    <message>
+        <source>App font settings could not be written. The previous choice remains active.</source>
+        <translation>앱 글꼴 설정을 저장하지 못했어요. 이전 선택이 그대로 적용돼요.</translation>
     </message>
     <message>
         <source>Title settings could not be written. The previous choice remains active.</source>

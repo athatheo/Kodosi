@@ -437,6 +437,7 @@ KDialog {
                         text: String(Math.ceil(root.readLeft * root.readSeconds))
                         textFormat: Text.PlainText
                         color: KodosiTheme.inkMuted
+                        font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontCaption
                         font.weight: Font.DemiBold
                         font.features: { "tnum": 1 }

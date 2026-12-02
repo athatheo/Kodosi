@@ -250,6 +250,8 @@
     <string name="stop_reset">요청 중지</string>
     <string name="appearance">모양</string>
     <string name="automatic">자동</string>
+    <string name="app_font">앱 글꼴</string>
+    <string name="system_font">시스템</string>
     <string name="light">라이트</string>
     <string name="dark">다크</string>
     <string name="epaper_display">전자 종이 디스플레이</string>

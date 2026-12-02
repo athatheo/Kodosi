@@ -31,6 +31,7 @@ Item {
     TextMetrics {
         id: autoMetrics
         text: qsTr("Auto")
+        font.family: KodosiTheme.fontFamily
         font.pixelSize: KodosiTheme.fontCaption
         font.weight: Font.DemiBold
     }

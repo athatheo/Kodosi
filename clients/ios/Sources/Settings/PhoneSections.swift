@@ -5,6 +5,7 @@ import SwiftUI
 struct TerminalSection: View {
     @Environment(AppModel.self) private var model
     @AppStorage(ThemePreference.storageKey) private var themePreference = ThemePreference.system.rawValue
+    @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
     @AppStorage(TerminalAppearance.TextSize.storageKey) private var textSize = TerminalAppearance.TextSize.standard.rawValue
     @AppStorage(SummaryFirst.storageKey) private var summaryFirst = false
     @AppStorage(ScreenAwake.storageKey) private var keepScreenOn = false
@@ -24,6 +25,12 @@ struct TerminalSection: View {
                         SegmentOption(value: ThemePreference.dark.rawValue, title: String(localized: "Dark"), symbol: .moon),
                     ], compact: true, identifier: "settings.appearance")
                 }
+                ListRow(String(localized: "App font"), symbol: .textFormat, tint: TileTint.graphite) {
+                    SegmentedPill(selection: $appFont, options: [
+                        SegmentOption(value: AppFont.system.rawValue, title: String(localized: "System")),
+                        SegmentOption(value: AppFont.kodosi.rawValue, title: "Kodosi"),
+                    ], compact: true, identifier: "settings.appFont")
+                }
                 ListRow(String(localized: "Size"), symbol: .textSize, tint: TileTint.teal) {
                     SegmentedPill(selection: $textSize, options: TerminalAppearance.TextSize.allCases.map {
                         SegmentOption(value: $0.rawValue, title: $0.title)
@@ -41,6 +48,7 @@ struct TerminalSection: View {
             }
         }
         .sensoryFeedback(.selection, trigger: themePreference)
+        .sensoryFeedback(.selection, trigger: appFont)
         .sensoryFeedback(.selection, trigger: textSize)
         .sensoryFeedback(.selection, trigger: summaryFirst)
         .onChange(of: textSize) { _, _ in model.sessions.live.restyle() }

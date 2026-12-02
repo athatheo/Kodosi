@@ -258,6 +258,8 @@
     <string name="stop_reset">Stop request</string>
     <string name="appearance">Appearance</string>
     <string name="automatic">Auto</string>
+    <string name="app_font">App font</string>
+    <string name="system_font">System</string>
     <string name="light">Light</string>
     <string name="dark">Dark</string>
     <string name="epaper_display">E-paper display</string>

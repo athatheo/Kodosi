@@ -4943,6 +4943,14 @@
         <translation>Más grande</translation>
     </message>
     <message>
+        <source>App font</source>
+        <translation>Fuente de la app</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistema</translation>
+    </message>
+    <message>
         <source>Keep terminals dark</source>
         <translation>Mantener los terminales oscuros</translation>
     </message>
@@ -5318,6 +5326,10 @@
     <message>
         <source>Text size settings could not be written. The previous choice remains active.</source>
         <translation>No se ha podido guardar el ajuste del tamaño del texto. La opción anterior sigue activa.</translation>
+    </message>
+    <message>
+        <source>App font settings could not be written. The previous choice remains active.</source>
+        <translation>No se ha podido guardar el ajuste de la fuente de la app. La opción anterior sigue activa.</translation>
     </message>
     <message>
         <source>Title settings could not be written. The previous choice remains active.</source>

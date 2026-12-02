@@ -518,6 +518,7 @@ Item {
                                         elide: Text.ElideRight
                                         color: root.look.inkMuted
                                         linkColor: root.look.accentStrong
+                                        font.family: KodosiTheme.fontFamily
                                         font.pixelSize: KodosiTheme.fontFootnote
                                         onLinkActivated: link => root.linkActivated(link)
                                     }
@@ -1104,6 +1105,7 @@ Item {
                     color: root.look.ink
                     selectionColor: root.look.accent
                     selectedTextColor: root.look.accentInk
+                    font.family: KodosiTheme.fontFamily
                     font.pixelSize: KodosiTheme.fontBody
                     wrapMode: TextEdit.Wrap
                     topPadding: 7

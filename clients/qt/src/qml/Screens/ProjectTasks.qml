@@ -277,6 +277,7 @@ Item {
                         placeholderText: qsTr("Result or pull request link")
                         color: KodosiTheme.ink
                         placeholderTextColor: KodosiTheme.inkFaint
+                        font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontBody
                         background: null
                         Accessible.name: qsTr("Result or pull request link")
@@ -365,6 +366,7 @@ Item {
                             text: root.presentation.taskTitle || ""
                             onTextEdited: Models.Projects.setPresentation("taskTitle", text)
                             color: KodosiTheme.ink
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: KodosiTheme.fontCallout
                             selectionColor: KodosiTheme.accent
                             selectedTextColor: KodosiTheme.accentInk
@@ -469,6 +471,7 @@ Item {
                             placeholderTextColor: KodosiTheme.inkFaint
                             selectionColor: KodosiTheme.accent
                             selectedTextColor: KodosiTheme.accentInk
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: KodosiTheme.fontBody
                             background: null
                             objectName: "project.task.description"

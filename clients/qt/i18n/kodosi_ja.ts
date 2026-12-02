@@ -4913,6 +4913,14 @@
         <translation>特大</translation>
     </message>
     <message>
+        <source>App font</source>
+        <translation>アプリのフォント</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>システム</translation>
+    </message>
+    <message>
         <source>Keep terminals dark</source>
         <translation>ターミナルを常にダークにする</translation>
     </message>
@@ -5281,6 +5289,10 @@
     <message>
         <source>Text size settings could not be written. The previous choice remains active.</source>
         <translation>テキストサイズの設定を保存できませんでした。以前の設定のままです。</translation>
+    </message>
+    <message>
+        <source>App font settings could not be written. The previous choice remains active.</source>
+        <translation>アプリのフォントの設定を保存できませんでした。以前の設定のままです。</translation>
     </message>
     <message>
         <source>Title settings could not be written. The previous choice remains active.</source>

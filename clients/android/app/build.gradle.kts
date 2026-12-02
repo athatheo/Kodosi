@@ -217,9 +217,9 @@ abstract class CollectNotices @Inject constructor(private val files: FileSystemO
 
 /** Gives the build the fonts of clients/fonts under the names that Android resources take. */
 abstract class CollectFonts @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val letters: RegularFileProperty
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val letters: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val output: DirectoryProperty
@@ -228,7 +228,12 @@ abstract class CollectFonts @Inject constructor(private val files: FileSystemOpe
     fun collect() {
         files.sync {
             into(output.dir("font"))
-            from(letters) { rename { "kodosi_nf_heavy.otf" } }
+            from(letters) {
+                rename {
+                    "kodosi_nf_" + it.removePrefix("KodosiNF-").removeSuffix(".otf").lowercase() +
+                        ".otf"
+                }
+            }
         }
     }
 }
@@ -419,7 +424,12 @@ val collectNotices = tasks.register<CollectNotices>("collectNotices") {
 }
 
 val collectFonts = tasks.register<CollectFonts>("collectFonts") {
-    letters = rootDir.resolve("../fonts/KodosiNF-Heavy.otf")
+    letters.from(
+        rootDir.resolve("../fonts").listFiles { file ->
+            file.name.startsWith("KodosiNF-") &&
+                file.extension == "otf"
+        }
+    )
     output = layout.buildDirectory.dir("generated/fonts")
 }
 

@@ -4943,6 +4943,14 @@
         <translation>Μεγαλύτερο</translation>
     </message>
     <message>
+        <source>App font</source>
+        <translation>Γραμματοσειρά εφαρμογής</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Σύστημα</translation>
+    </message>
+    <message>
         <source>Keep terminals dark</source>
         <translation>Τερματικά πάντα σκουρόχρωμα</translation>
     </message>
@@ -5318,6 +5326,10 @@
     <message>
         <source>Text size settings could not be written. The previous choice remains active.</source>
         <translation>Η ρύθμιση μεγέθους κειμένου δεν αποθηκεύτηκε. Η προηγούμενη επιλογή παραμένει ενεργή.</translation>
+    </message>
+    <message>
+        <source>App font settings could not be written. The previous choice remains active.</source>
+        <translation>Η ρύθμιση γραμματοσειράς της εφαρμογής δεν αποθηκεύτηκε. Η προηγούμενη επιλογή παραμένει ενεργή.</translation>
     </message>
     <message>
         <source>Title settings could not be written. The previous choice remains active.</source>

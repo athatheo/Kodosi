@@ -50,6 +50,7 @@ Column {
     FontMetrics {
         id: body
 
+        font.family: KodosiTheme.fontFamily
         font.pixelSize: KodosiTheme.fontBody
     }
     Models.KeyedList {
@@ -117,6 +118,7 @@ Column {
                         TextMetrics {
                             id: digits
 
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: KodosiTheme.fontBody
                             font.features: { "tnum": 1 }
                             text: "0".repeat(Math.max(listColumn.modelData, 1)) + "."
@@ -128,6 +130,7 @@ Column {
                             visible: listColumn.marked && (block.mark === "bullet" || block.mark === "number")
                             text: block.mark === "number" ? block.modelData.number + "." : listColumn.index % 2 === 0 ? "•" : "◦"
                             color: block.mark === "number" ? root.look.inkMuted : root.look.inkFaint
+                            font.family: KodosiTheme.fontFamily
                             font.pixelSize: KodosiTheme.fontBody
                             font.features: { "tnum": 1 }
                             Accessible.ignored: block.mark !== "number"
@@ -177,6 +180,7 @@ Column {
                         selectByMouse: true
                         wrapMode: TextEdit.Wrap
                         color: block.quote > 0 ? root.look.inkMuted : root.look.ink
+                        font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontBody
                         selectionColor: root.look.accent
                         selectedTextColor: root.look.accentInk
@@ -212,6 +216,7 @@ Column {
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap
                     color: root.look.ink
+                    font.family: KodosiTheme.fontFamily
                     font.pixelSize: title.level === 1 ? KodosiTheme.scaled(17) : title.level === 2 ? KodosiTheme.fontHeadline : KodosiTheme.fontBody
                     font.weight: Font.DemiBold
                     selectionColor: root.look.accent
@@ -472,6 +477,7 @@ Column {
         horizontalAlignment: side === "end" ? Text.AlignRight : side === "center" ? Text.AlignHCenter : Text.AlignLeft
         color: look.ink
         linkColor: look.accentStrong
+        font.family: KodosiTheme.fontFamily
         font.pixelSize: KodosiTheme.fontBody
         font.weight: title ? Font.DemiBold : Font.Normal
 

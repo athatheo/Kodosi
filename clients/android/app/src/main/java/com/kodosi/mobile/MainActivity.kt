@@ -11,6 +11,7 @@ import androidx.browser.auth.AuthTabIntent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.MotionDurationScale
@@ -24,8 +25,10 @@ import com.kodosi.mobile.account.SignInStage
 import com.kodosi.mobile.people.PeopleStore
 import com.kodosi.mobile.sessions.SessionNotifications
 import com.kodosi.mobile.ui.KodosiTheme
+import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LocalEpaper
 import com.kodosi.mobile.ui.ScreenRefresh
+import com.kodosi.mobile.ui.appFamily
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -57,10 +60,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             receive(intent)
         }
+        KodosiType.family = appFamily(model.preferences.state.value.appFont)
         val epaper = model.preferences.state.value.drawsForEpaper()
         model.video.paced = epaper
         val content: @Composable () -> Unit = {
             val preferences by model.preferences.state.collectAsStateWithLifecycle()
+            LaunchedEffect(preferences.appFont) { KodosiType.family = appFamily(preferences.appFont) }
             val dark = when (preferences.appearance) {
                 "dark" -> true
                 "light" -> false

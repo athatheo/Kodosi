@@ -6,12 +6,14 @@ public struct AppTheme: Sendable {
     public let motion: Motion
     public let isDark: Bool
     public let textScale: CGFloat
+    public let appFont: AppFont
 
-    public init(colors: Colors, motion: Motion, isDark: Bool, textScale: CGFloat = 1) {
+    public init(colors: Colors, motion: Motion, isDark: Bool, textScale: CGFloat = 1, appFont: AppFont = .system) {
         self.colors = colors
         self.motion = motion
         self.isDark = isDark
         self.textScale = textScale
+        self.appFont = appFont
     }
 
     public static let dark = AppTheme(colors: .dark, motion: Motion(reduced: false), isDark: true)
@@ -25,16 +27,20 @@ public struct AppTheme: Sendable {
     }
 
     public func reducingMotion(_ reduced: Bool) -> AppTheme {
-        AppTheme(colors: colors, motion: Motion(reduced: reduced), isDark: isDark, textScale: textScale)
+        AppTheme(colors: colors, motion: Motion(reduced: reduced), isDark: isDark, textScale: textScale, appFont: appFont)
     }
 
     public func scalingText(_ scale: CGFloat) -> AppTheme {
-        AppTheme(colors: colors, motion: motion, isDark: isDark, textScale: scale)
+        AppTheme(colors: colors, motion: motion, isDark: isDark, textScale: scale, appFont: appFont)
+    }
+
+    public func usingFont(_ font: AppFont) -> AppTheme {
+        AppTheme(colors: colors, motion: motion, isDark: isDark, textScale: textScale, appFont: font)
     }
 
     public func looking(_ look: TerminalLook) -> AppTheme {
         let colored = AppTheme(look: look)
-        return AppTheme(colors: colored.colors, motion: motion, isDark: colored.isDark, textScale: textScale)
+        return AppTheme(colors: colored.colors, motion: motion, isDark: colored.isDark, textScale: textScale, appFont: appFont)
     }
 
     public func scaled(_ points: CGFloat) -> CGFloat {

@@ -99,6 +99,22 @@ ColumnLayout {
             }
         }
         ListRow {
+            iconName: "text-format"
+            tint: "#54433a"
+            title: qsTr("App font")
+
+            SegmentedPill {
+                compact: true
+                identifier: "settings.appFont"
+                options: [
+                    { value: Models.Appearance.SystemFont, label: qsTr("System") },
+                    { value: Models.Appearance.KodosiFont, label: "Kodosi" }
+                ]
+                currentValue: Models.Appearance.appFont
+                onActivated: value => Models.Appearance.setAppFont(value)
+            }
+        }
+        ListRow {
             iconName: "moon"
             tint: "#8a6fc2"
             title: qsTr("Keep terminals dark")

@@ -16,6 +16,7 @@ SpinBox {
         color: root.enabled ? KodosiTheme.ink : KodosiTheme.inkFaint
         selectionColor: KodosiTheme.accent
         selectedTextColor: KodosiTheme.accentInk
+        font.family: KodosiTheme.fontFamily
         font.pixelSize: KodosiTheme.fontBody
         font.weight: Font.DemiBold
         horizontalAlignment: Qt.AlignHCenter

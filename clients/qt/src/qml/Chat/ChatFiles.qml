@@ -28,6 +28,7 @@ Flow {
     FontMetrics {
         id: names
 
+        font.family: KodosiTheme.fontFamily
         font.pixelSize: root.size >= 20 ? KodosiTheme.fontFootnote : KodosiTheme.fontCaption2
     }
     Repeater {

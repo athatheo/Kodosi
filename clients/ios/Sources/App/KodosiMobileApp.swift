@@ -7,9 +7,10 @@ struct KodosiMobileApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppFont.storageKey) private var appFont = AppFont.system.rawValue
 
     init() {
-        BarAppearance.apply()
+        BarAppearance.apply(AppFont(rawValue: appFont) ?? .system)
         FileCopy.removeLeft()
     }
 
@@ -22,6 +23,9 @@ struct KodosiMobileApp: App {
                 .textFieldStyle(WellTextFieldStyle())
                 .toggleStyle(KodosiSwitchStyle())
                 .kodosiTheme()
+                .onChange(of: appFont) { _, font in
+                    BarAppearance.apply(AppFont(rawValue: font) ?? .system)
+                }
                 .task {
                     AppDelegate.push = model.push
                     model.start()
