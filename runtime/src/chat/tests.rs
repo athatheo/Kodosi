@@ -1700,7 +1700,8 @@ async fn the_next_host_ends_a_server_of_codex_that_the_host_before_left() {
         std::thread::sleep(Duration::from_secs(60));
         return;
     }
-    let folder = tempfile::tempdir().expect("a folder");
+    // A socket path has room for about 100 bytes, and the temporary folder of a session can be longer.
+    let folder = tempfile::tempdir_in("/tmp").expect("a folder");
     let server = folder.path().join("codex-0123456789abcdef-s.sock");
     let closed = folder.path().join("codex-0123456789abcdef.sock");
     let other = folder.path().join("agents.sock");

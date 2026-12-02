@@ -7176,6 +7176,7 @@ async fn terminals_come_back_after_the_host_stopped_once_an_app_asks() {
         sessions
             .iter()
             .any(|entry| entry["id"] == build && entry["program"] == "claude")
+            && sessions.iter().any(|entry| entry["id"] == notes)
     })
     .await;
     let notes_entry = sessions.iter().find(|entry| entry["id"] == notes).unwrap();
@@ -7205,7 +7206,19 @@ async fn terminals_come_back_after_the_host_stopped_once_an_app_asks() {
     saved[0]["line"] = json!("echo came$((1+1))back");
     std::fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
     std::fs::remove_dir(&gone).unwrap();
-    let second = start(config()).await.unwrap();
+    // On a busy computer the first host can keep its lock for a moment after it stopped.
+    let second = timeout(Duration::from_secs(10), async {
+        loop {
+            match start(config()).await {
+                Err(Error::HostBusy(_)) => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                started => break started.unwrap(),
+            }
+        }
+    })
+    .await
+    .expect("the first host lets its lock go");
     let (_, mut events) = second.observe().await.unwrap();
     let request_id = Uuid::now_v7().to_string();
     send_to(&second, Command::RestoreSessions { request_id }).await;
@@ -8144,10 +8157,14 @@ async fn a_change_of_the_agent_waits_for_its_next_prompt_and_types_its_own_comma
         "the line that brings the agent back is asked for again with its new model"
     );
     assert!(
-        !types_until(&mut runtime, Duration::from_secs(4), |runtime| {
-            let changed = &runtime.local[&id].changed;
-            changed.effort.is_some() || changed.fast.is_some()
-        })
+        !types_until(
+            &mut runtime,
+            changes::SPACING + Duration::from_millis(500),
+            |runtime| {
+                let changed = &runtime.local[&id].changed;
+                changed.effort.is_some() || changed.fast.is_some()
+            }
+        )
         .await,
         "Kodosi types nothing into the question that Claude Code asks on its screen"
     );

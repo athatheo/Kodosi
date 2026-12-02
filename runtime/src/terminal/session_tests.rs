@@ -1157,10 +1157,10 @@ async fn a_typed_line_ends_when_its_shell_waits_again_even_after_a_program_too_s
     assert!(line_ends_within(&mut changes, Duration::from_secs(10)).await);
 
     session
-        .run("sleep 3".to_owned())
+        .run("sleep 2".to_owned())
         .await
         .expect("run at the prompt");
-    assert!(!line_ends_within(&mut changes, Duration::from_secs(2)).await);
+    assert!(!line_ends_within(&mut changes, Duration::from_millis(1200)).await);
     assert!(line_ends_within(&mut changes, Duration::from_secs(10)).await);
     session.close().await.expect("close");
 }

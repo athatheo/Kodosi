@@ -55,7 +55,8 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just stream-check` | Format-check, lint, and test the stream crates and encoders |
 | `just screen-check` | Format-check, lint, and test the screen crates and the Kodosi Screen helper |
 | `just browser-engine-build` | Build Kodosi Browser for development into `.tools/kodosi-browser/` |
-| `just rust-check` | Run all Rust formatting, Clippy, dependency, Ghostty, and test checks |
+| `just rust-check` | Run the Rust formatting, Clippy, dependency, Ghostty, and test checks |
+| `just rust-viewer-test` | Lint and test the viewer build; pull requests run it for you |
 | `just backend-check` | Verify the .NET SDK pin, build, and run backend tests (DB tests require Docker) |
 | `just check-all` | Run Rust, documents, notes, browser, stream, screen, backend, and translation checks |
 | `just mac-build`, `just mac-check` | Build or check the macOS app |
@@ -116,8 +117,10 @@ checks that run together slow each other and fail tests that have time limits.
   gh workflow run "Linux app" --ref <branch>
   ```
 
-Pull request CI repeats only the checks of its workflows and does not build client apps. Nightly
-builds on `main` build the Linux app, Windows app, and Windows package.
+Pull request CI repeats the checks of its workflows and does not build client apps. It also runs
+`just rust-viewer-test`, whose tests repeat those of the full build without the host, so
+`just check` leaves it out. Nightly builds on `main` build the Linux app, Windows app, and
+Windows package.
 
 ## Run the backend
 
