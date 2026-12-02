@@ -57,7 +57,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -316,7 +315,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                 item {
                                     // All terminals on a host share that host's theme.
                                     val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
-                                    FirstPrompt(agent, prompt, !busy, shownLook(known?.look ?: TerminalLook.DARK))
+                                    FirstPrompt(prompt, !busy, shownLook(known?.look ?: TerminalLook.DARK))
                                 }
                             }
                             failure?.let { error ->
@@ -483,26 +482,17 @@ private fun ViewChoice(symbol: AppSymbol, title: String, detail: String, suggest
 }
 
 @Composable
-internal fun FirstPrompt(agent: AgentInfo, prompt: TextFieldState, enabled: Boolean, look: TerminalLook) {
+internal fun FirstPrompt(prompt: TextFieldState, enabled: Boolean, look: TerminalLook) {
     val ground = KodosiTheme.colors
     KodosiTheme(dark = look == TerminalLook.DARK) {
         val colors = KodosiTheme.colors
         val focus = LocalFocusManager.current
         val label = stringResource(R.string.first_prompt)
-        val stacked = LocalConfiguration.current.fontScale >= 1.5f
-        FlowRow(
+        Row(
             Modifier.fillMaxWidth().terminalTile(ground, Radius.lg, look = colors).padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("\u276f", style = KodosiType.mono, color = colors.accent)
-                Text(
-                    agent.program,
-                    style = KodosiType.mono,
-                    color = lerp(AgentKind.of(agent.agent).tint(), colors.ink, 0.35f)
-                )
-            }
+            Text("\u276f", style = KodosiType.mono, color = colors.accent)
             BasicTextField(
                 prompt,
                 enabled = enabled,
@@ -512,7 +502,7 @@ internal fun FirstPrompt(agent: AgentInfo, prompt: TextFieldState, enabled: Bool
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
                 onKeyboardAction = { focus.clearFocus() },
-                modifier = (if (stacked) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                modifier = Modifier.weight(1f)
                     .onPreviewKeyEvent { event ->
                         val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
                         if (enter && event.type == KeyEventType.KeyDown) focus.clearFocus()

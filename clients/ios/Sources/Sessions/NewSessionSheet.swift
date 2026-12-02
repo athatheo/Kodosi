@@ -135,10 +135,6 @@ struct NewSessionSheet: View {
                         agentRows(agent, plan: plan, launcher: launcher)
                     }
                 }
-                if let agent {
-                    FirstPrompt(agent: agent, prompt: $draft.prompt, typing: $typing)
-                        .transition(.opacity)
-                }
                 if let projectId = draft.projectId, let project = model.projects.project(projectId) {
                     HStack(spacing: 8) {
                         ProjectSigil(key: projectId, size: 18)
@@ -374,17 +370,25 @@ struct NewSessionSheet: View {
         launcher.choose(.pick(pick))
     }
 
+    /// The first prompt sits with the start key above the keyboard: in the page, SwiftUI lets the lines that a growing
+    /// text field adds go under the keyboard.
     private func startBar(_ launcher: LauncherState, agent: AgentInfo?) -> some View {
-        Button { start(launcher) } label: {
-            Text(draft.starting ? "Starting…" : startTitle(agent))
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .shimmer(draft.starting)
+        VStack(spacing: 12) {
+            if agent != nil {
+                FirstPrompt(prompt: $draft.prompt, typing: $typing)
+                    .transition(.opacity)
+            }
+            Button { start(launcher) } label: {
+                Text(draft.starting ? "Starting…" : startTitle(agent))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .shimmer(draft.starting)
+            }
+            .buttonStyle(.kodosi(.primary, size: .large))
+            .disabled(draft.starting || !draft.ready(in: launcher))
+            .accessibilityIdentifier("terminals.new.start")
         }
-        .buttonStyle(.kodosi(.primary, size: .large))
-        .disabled(draft.starting || !draft.ready(in: launcher))
-        .accessibilityIdentifier("terminals.new.start")
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 12)

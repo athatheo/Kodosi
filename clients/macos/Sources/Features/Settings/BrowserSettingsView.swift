@@ -39,15 +39,15 @@ struct BrowserSettingsView: View {
                     }
                 }
             }
-            ListGroup(footer: "Kodosi Browser starts again when you change one of these, and its open pages load again.") {
-                privacyChoice("Form predictions from Google", "Sends Google a code of each form to learn what its fields are for",
+            ListGroup(footer: "Changing these restarts Kodosi Browser and reloads its pages.") {
+                privacyChoice("Form predictions from Google", "Sends Google a code for each form to help fill it in",
                               symbol: .form, tint: TileTint.green, isOn: privacy(\.formPredictions))
                     .accessibilityIdentifier("settings.browser.formPredictions")
-                privacyChoice("Cross-site cookies", "Sites shown inside a page, such as YouTube or Google, know you there",
+                privacyChoice("Cross-site cookies", "Sites inside a page, like a YouTube video, recognize you",
                               symbol: .eye, tint: TileTint.purple, isOn: privacy(\.crossSiteCookies))
                     .accessibilityIdentifier("settings.browser.crossSiteCookies")
             }
-            ListGroup(footer: "Sites then know you in your private sessions on this Mac. Passkeys and sign-ins bound to a device stay in their own browser.") {
+            ListGroup(footer: "After you copy, sites recognize you in your private sessions on this Mac. Passkeys stay in their own browser.") {
                 if let status, status.sources.isEmpty {
                     ListRow(String(localized: "No other browser on this Mac"), symbol: .web, tint: TileTint.graphite)
                 }
@@ -96,7 +96,7 @@ struct BrowserSettingsView: View {
         .animation(theme.motion.spring, value: status)
         .confirmationDialog("Remove all browsing data?", isPresented: $clearing, titleVisibility: .visible) {
             Button("Remove All", role: .destructive) { clear() }
-        } message: { Text("Sites forget you in your private sessions on this Mac. Their open pages load again.") }
+        } message: { Text("Sites forget you in your private sessions on this Mac, and open pages reload.") }
         .task(id: deps.accountEpoch) { await load() }
         .task(id: getting) {
             while getting {

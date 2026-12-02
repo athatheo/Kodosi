@@ -14,38 +14,38 @@ struct GeneralSettingsView: View {
             return "This build of Kodosi does not update itself."
         }
         return deps.updater.automatic
-            ? "Kodosi downloads updates and installs them while nobody uses it."
+            ? "Kodosi installs updates while nobody is using it."
             : "Kodosi asks before it downloads an update."
     }
 
     private var closeFooter: LocalizedStringKey {
         deps.settings.keepRunning
             ? "Your sessions keep running, and Kodosi stays in the menu bar."
-            : "Closing the window quits Kodosi. Your sessions stop, and start again when Kodosi opens."
+            : "Closing the window quits Kodosi and stops your sessions until it opens again."
     }
 
     private var canvasFooter: LocalizedStringKey {
         deps.settings.opensCanvas
-            ? "The canvas opens when the agent shows something on it. A change of a file or the browser on it opens it too, unless you closed it."
-            : "The canvas opens only when you open it. Its keys show what is new."
+            ? "The canvas opens when an agent shows or changes something on it, unless you closed it."
+            : "You open the canvas yourself. Its keys show what is new."
     }
 
     private var languageFooter: LocalizedStringKey {
         let next = deps.settings.nextLanguage
         guard next != AppLanguage.current else {
-            return "Kodosi shows the language of macOS, or the one that you choose here."
+            return "Kodosi uses the language of macOS unless you choose another."
         }
-        return "Quit Kodosi and open it again to show \(AppLanguage.name(of: next))."
+        return "Quit and reopen Kodosi to switch to \(AppLanguage.name(of: next))."
     }
 
     private var commandFooter: LocalizedStringKey {
         guard let link = deps.commandLink else {
-            return "Agents in Kodosi terminals always find the kodosi command."
+            return "Agents in Kodosi terminals can always use the kodosi command."
         }
         if deps.launcher.catalog != nil, deps.launcher.catalog?.kodosi == nil {
-            return "Add \((link as NSString).deletingLastPathComponent) to PATH in your shell to use kodosi in other terminals."
+            return "To use kodosi in other terminals, add \((link as NSString).deletingLastPathComponent) to your PATH."
         }
-        return "Agents in Kodosi terminals and in other terminals find the kodosi command."
+        return "Agents can use the kodosi command in any terminal."
     }
 
     var body: some View {

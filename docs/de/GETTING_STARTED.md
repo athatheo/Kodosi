@@ -217,7 +217,8 @@ und es meldet sich mit seinen eigenen Schritten im Terminal an.
 Wenn du einen dieser Agents zum ersten Mal startest, fragt Kodosi, ob er in seinem Terminal oder in
 seinem Chat geöffnet wird. Lass **Für alle Agents als Standard verwenden** angehakt, um deine
 Antwort zu behalten. Ändern kannst du sie später unter **Öffnet in**, wenn du eine Session startest,
-oder auf einem Computer unter **Einstellungen › Agents**.
+auf einem Computer unter **Einstellungen › Agents** oder auf einem Smartphone oder Tablet in den
+Einstellungen unter **Agents öffnen in**.
 
 Um Bilder oder andere Dateien mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein,
 ziehe sie auf den Chat oder wähle sie auf dem iPhone, iPad und Android mit der Anhängen-Taste aus.

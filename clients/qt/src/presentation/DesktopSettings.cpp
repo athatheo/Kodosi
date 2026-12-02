@@ -127,9 +127,9 @@ QString DesktopSettings::effortLabel(const QString& effort)
 QString DesktopSettings::opening(bool ownChat, bool chat)
 {
     if (ownChat)
-        return chat ? tr("It works in the chat, in a conversation of its own.") : tr("Its own app runs in the terminal.");
-    return chat ? tr("Its chat shows first. Its own app keeps running in the terminal.")
-                : tr("Its own app shows first. You can switch to its chat at any time.");
+        return chat ? tr("Works in the chat, in a separate conversation.") : tr("Its own app runs in the terminal.");
+    return chat ? tr("You can switch to the terminal at any time.")
+                : tr("You can switch to the chat at any time.");
 }
 QString DesktopSettings::homeDirectory() const
 {

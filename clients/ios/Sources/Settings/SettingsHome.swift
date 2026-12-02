@@ -27,6 +27,7 @@ struct SettingsHome: View {
                     RecoverySection()
                 }
                 TerminalSection()
+                AgentsSection()
                 DocumentsSection()
                 NotificationsSection()
                 PrivacySection()
@@ -56,6 +57,7 @@ struct SettingsHome: View {
         .animation(theme.motion.snappy, value: account.creatingRecoveryKey)
         .refreshable { await account.refreshDevices() }
         .task { await account.refreshDevices() }
+        .task(id: account.computers.map(\.deviceId)) { await model.refreshLaunchers() }
     }
 }
 

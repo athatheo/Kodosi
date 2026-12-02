@@ -193,7 +193,8 @@ with its own steps in the terminal.
 
 The first time you start one of these agents, Kodosi asks whether it opens in its terminal or in
 its chat. Leave **Make this my default for every agent** ticked to keep your answer. You can change
-it later under **Opens in** when you start a session, or in **Settings › Agents** on a computer.
+it later under **Opens in** when you start a session, in **Settings › Agents** on a computer, or under
+**Agents open in** in Settings on a phone or tablet.
 
 To send pictures or other files with your message, paste them into the message field, drop them on
 the chat, or pick them with the attach button on iPhone, iPad and Android. Kodosi compresses

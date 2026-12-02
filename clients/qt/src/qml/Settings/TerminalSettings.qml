@@ -311,7 +311,7 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
-        footer: qsTr("A session on a new branch gets its own folder. Kodosi removes a folder with no changes when its session ends.")
+        footer: qsTr("A session on a new branch gets its own folder. When the session ends, Kodosi deletes it if nothing changed.")
 
         ListRow {
             iconName: "branch"

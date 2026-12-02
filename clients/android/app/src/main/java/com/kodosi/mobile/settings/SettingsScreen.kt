@@ -30,8 +30,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,6 +88,7 @@ import com.kodosi.mobile.ui.TextEntryDialog
 import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.canScanCodes
 import com.kodosi.mobile.ui.raised
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -106,6 +109,10 @@ internal fun SettingsScreen(
     val people by model.people.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val notificationIssue by model.push.issue.collectAsStateWithLifecycle()
+    val launchers = account.computers.map { model.launcher(it.deviceId) }
+    val launched = launchers.map { launcher ->
+        key(launcher.computer) { launcher.state.collectAsStateWithLifecycle().value }
+    }
     val colors = KodosiTheme.colors
     val context = LocalContext.current
     val activity = LocalActivity.current ?: return
@@ -122,6 +129,19 @@ internal fun SettingsScreen(
     val links = LocalLinkOpener.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         model.updatePush(force = true)
+    }
+    LaunchedEffect(launchers) {
+        launchers.forEach { launcher ->
+            launch {
+                try {
+                    launcher.agents()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Without an answer the page shows nothing of that computer's agents.
+                }
+            }
+        }
     }
     SideEffect(account.deletionPage) {
         account.deletionPage?.let {
@@ -413,6 +433,9 @@ internal fun SettingsScreen(
                         subtitle = stringResource(R.string.while_session_open)
                     )
                 }
+            }
+            if (launched.any { state -> state.agents.any { it.chat } }) {
+                item { AgentViews(model, launchers, launched) }
             }
             item {
                 val canLock = AppLock.canLock(activity)

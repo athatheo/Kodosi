@@ -106,7 +106,7 @@ ColumnLayout {
             iconName: "dosi"
             tint: "#d97757"
             title: qsTr("Use Dosi")
-            subtitle: qsTr("Off removes Dosi from this computer.")
+            subtitle: qsTr("On this computer")
 
             KSwitch {
                 Accessible.id: objectName
@@ -397,7 +397,7 @@ ColumnLayout {
         }
         ListRow {
             title: qsTr("Full access")
-            subtitle: qsTr("Dosi uses every tool of its agent and does not ask first.")
+            subtitle: qsTr("Dosi uses all its agent's tools without asking.")
             iconName: "check"
             tint: "#2f7d54"
         }
