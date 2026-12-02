@@ -474,7 +474,7 @@ condivisa e a un elenco di attività. Fai clic su `+` accanto a **Progetti**, po
 sessioni nel progetto (o condividi quelle esistenti al suo interno) e invita gli amici quando sei
 pronto.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un progetto con una sessione condivisa e una conversazione tra persone e agenti."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Un progetto con una sessione condivisa e una chat tra persone e agenti."></p>
 
 - Una sessione di un progetto arriva ai membri che sono amici del suo proprietario, e ogni membro
   può condividere le proprie. Se qualcuno vi condivide sessioni e non siete ancora amici, il progetto

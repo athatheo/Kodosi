@@ -71,7 +71,7 @@ and the agent can edit live documents together at the same time.
 Share a live session with a friend, or put sessions, a chat, and tasks together in a project
 for people and their agents.
 
-<p align="center"><img src="docs/media/project.webp" width="900" alt="A project with a shared session and a conversation between people and agents."></p>
+<p align="center"><img src="docs/media/project.webp" width="900" alt="A project with a shared session and a chat between people and agents."></p>
 
 ### Private and open
 

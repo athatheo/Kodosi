@@ -428,7 +428,7 @@ A project pulls together sessions from any folder or computer alongside a shared
 list. Click `+` next to **Projects**, then start sessions inside the project (or share existing
 ones into it) and invite friends when ready.
 
-<p align="center"><img src="media/project.webp" width="900" alt="A project with a shared session and a conversation between people and agents."></p>
+<p align="center"><img src="media/project.webp" width="900" alt="A project with a shared session and a chat between people and agents."></p>
 
 - A session in a project goes to the members who are friends of its owner, and each member can
   share their own. If someone shares sessions there and you are not friends yet, the project says

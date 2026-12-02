@@ -64,7 +64,7 @@ Dosi 是专门统筹其他 Agent 的 Agent。它会检查你的各个会话，�
 
 你可以将正在运行的会话共享给好友，也可以把会话、聊天和任务整合到同一个项目中，供大家和各自的 Agent 一起协作。
 
-<p align="center"><img src="../media/project.webp" width="900" alt="一个包含共享会话以及人与 Agent 对话的项目。"></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="一个包含共享会话以及人与 Agent 聊天的项目。"></p>
 
 ### 私密且开放
 

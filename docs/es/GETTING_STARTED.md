@@ -473,7 +473,7 @@ Un proyecto reúne sesiones de cualquier carpeta u ordenador junto con un chat c
 lista de tareas. Haz clic en `+` junto a **Proyectos**, empieza sesiones dentro del proyecto (o
 comparte en él sesiones que ya tengas abiertas) e invita a tus amigos cuando estés listo.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con una sesión compartida y una conversación entre personas y agentes."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Un proyecto con una sesión compartida y un chat entre personas y agentes."></p>
 
 - Una sesión de un proyecto llega a los miembros que son amigos de su propietario, y cada miembro
   puede compartir las suyas. Si alguien comparte sesiones allí y aún no sois amigos, el proyecto

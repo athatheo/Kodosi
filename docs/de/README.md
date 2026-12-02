@@ -71,7 +71,7 @@ Freunde und der Agent könnt Live-Dokumente gleichzeitig gemeinsam bearbeiten.
 Teile eine laufende Session mit einem Freund, oder bündle Sessions, einen Chat und Aufgaben in
 einem Projekt für Menschen und ihre Agents.
 
-<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einer geteilten Session und einer Unterhaltung zwischen Menschen und Agents."></p>
+<p align="center"><img src="../media/project.webp" width="900" alt="Ein Projekt mit einer geteilten Session und einem Chat zwischen Menschen und Agents."></p>
 
 ### Privat und offen
 
