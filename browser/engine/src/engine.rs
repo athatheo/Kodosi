@@ -25,20 +25,12 @@ use crate::{
 };
 
 const REPORT_DELAY_MS: i64 = 50;
-/// Graceful shutdown deadline for open browsers; kept shorter than the host's exit timeout.
 const QUIT_LIMIT_MS: i64 = 3000;
-/// Maximum time to suppress mismatched-size or placeholder frames after a resize. If Chromium
-/// paints the real resized frame without a software placeholder first, this timeout releases
-/// settling and triggers a repaint.
 const SETTLE_LIMIT_MS: i64 = 1000;
 const PAGE_SCALE: f32 = 1.0;
-/// Minimum interval between automatic reloads after a renderer crash, to avoid reload loops.
 const RELOAD_WAIT: Duration = Duration::from_mins(1);
-/// Opaque white default so pages with no background do not render transparent in OSR mode.
 pub(crate) const OPAQUE_WHITE: u32 = 0xFFFF_FFFF;
 const SEEN_FRAME_RATE: c_int = 60;
-/// A page that no device shows stays visible to its scripts, as an agent can still work in it,
-/// and draws only a few times a second.
 const UNSEEN_FRAME_RATE: c_int = 4;
 
 thread_local! {
@@ -184,8 +176,7 @@ wrap_task! {
     }
 }
 
-/// Borrows the engine state, returning `None` on reentrant access. Never call into CEF inside
-/// `work`, because CEF may synchronously invoke handlers that call `with` again.
+/// Never call into CEF inside `work`, as CEF may run handlers that call `with` again.
 pub(crate) fn with<R>(work: impl FnOnce(&mut Engine) -> R) -> Option<R> {
     ENGINE.with(|engine| {
         let mut engine = engine.try_borrow_mut().ok()?;
@@ -193,8 +184,6 @@ pub(crate) fn with<R>(work: impl FnOnce(&mut Engine) -> R) -> Option<R> {
     })
 }
 
-/// Window state shared with each tab's CEF client so render callbacks can access it directly
-/// without borrowing `Engine`.
 #[derive(Clone)]
 pub(crate) struct Shared {
     pub size: Rc<Cell<Size>>,
@@ -240,21 +229,14 @@ pub(crate) struct Settling {
     drawn: bool,
 }
 
-/// CEF offscreen paint mode, which determines what transient frames Chromium emits during a
-/// resize. Both modes may also emit the new layout squeezed into a frame of the old size.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Painting {
-    /// Software paint: emits one placeholder frame at the new size (padded or cropped from
-    /// the old frame) before the actual resized frame.
     Memory,
-    /// GPU shared-texture paint: does not emit a placeholder frame at the new size.
     #[cfg(target_os = "macos")]
     Surface,
 }
 
 impl Capture {
-    /// Drops mismatched-size frames and software placeholders during a resize so viewers keep
-    /// the previous frame (and pending keyframes wait) until the real resized frame arrives.
     pub(crate) fn takes(&mut self, width: usize, height: usize, painting: Painting) -> bool {
         let Some(settling) = self.settling.as_mut() else {
             return true;
@@ -270,8 +252,6 @@ impl Capture {
         true
     }
 
-    /// True while waiting for the first real frame after a resize; invalidating before then
-    /// would re-emit a placeholder frame.
     fn waits_for_page(&self) -> bool {
         self.settling.is_some_and(|settling| !settling.drawn)
     }
@@ -326,7 +306,6 @@ wrap_task! {
     }
 }
 
-/// Creation metadata carried into `on_after_created`, since CEF assigns browser IDs there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Origin {
     Tab {
@@ -342,7 +321,6 @@ pub(crate) enum Origin {
 struct Window {
     shared: Shared,
     active: Option<i64>,
-    /// Activates the next tab created in this window (initial tab, new tab, or foreground popup).
     wanted: bool,
     closing: bool,
 }
@@ -351,7 +329,6 @@ struct Tab {
     browser: Browser,
     window: i64,
     opener: Option<i64>,
-    /// Host request ID for `NewTab`, cleared once `TabOpened` is sent with the `DevTools` target.
     ask: Option<i64>,
     ended: Option<Instant>,
     dialog: Option<JsdialogCallback>,
@@ -360,7 +337,6 @@ struct Tab {
     address: String,
     loading: bool,
     shape: String,
-    /// Current favicon URL, used to deduplicate and ignore stale icon downloads.
     icon: String,
     observer: Option<Registration>,
 }
@@ -486,8 +462,6 @@ impl Engine {
         ))
     }
 
-    /// Registers a newly created browser and returns a `DevTools` message ID for `getTargetInfo`,
-    /// or `None` if its window/page already closed or the engine is quitting.
     pub(crate) fn created(&mut self, browser: &Browser, origin: Origin) -> Option<c_int> {
         let id = i64::from(browser.identifier());
         let quitting = self.quitting;
@@ -645,7 +619,6 @@ impl Engine {
         browsers
     }
 
-    /// Marks the page closing; if CEF is still creating it, `after_created` closes it immediately.
     fn close_page(&mut self, page: i64) -> Option<Browser> {
         let known = self.pages.get_mut(&page)?;
         known.closing = true;
@@ -693,8 +666,6 @@ impl Engine {
             .get(&browser)
             .is_some_and(|tab| tab.icon == address)
         {
-            // Flush pending tab reports first so the host knows which window owns this tab
-            // before receiving its icon.
             if self.report_waiting {
                 self.report();
             }
@@ -934,8 +905,6 @@ fn resize(window: i64, size: Size) {
     }
 }
 
-/// Invalidates the view on capture start, format change, keyframe, or recovery requests so static
-/// pages emit a frame immediately.
 fn capture(command: &ToEngine) {
     let repaint_tab = with(|engine| match *command {
         ToEngine::Capture {
@@ -1047,8 +1016,6 @@ fn draw_rate(window: i64) {
     }
 }
 
-/// Binds a tab to the window's Core Animation layer while a view hosts it (retaining the last
-/// surface when unbound) and invalidates the view so a static page paints immediately.
 #[cfg(target_os = "macos")]
 fn layer(window: i64, tab: Option<i64>) {
     let repaint_tab = with(|engine| {
@@ -1199,8 +1166,6 @@ fn page_size(width: u32, height: u32) -> Size {
     }
 }
 
-/// Uses a separate in-memory `RequestContext` (default empty `cache_path`) so host pages do not
-/// share profile storage or cookies with user tabs.
 fn open_page(page: i64, width: u32, height: u32) {
     let shared = Shared::new(page_size(width, height));
     let context = with(|engine| {

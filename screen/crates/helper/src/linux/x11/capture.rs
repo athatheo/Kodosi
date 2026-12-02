@@ -1,9 +1,3 @@
-//! The shown display's pictures, on a thread of its own with a connection of its own. The X server
-//! copies what DAMAGE says changed on its screen into a pixmap in shared memory, at most as often
-//! as viewers show pictures, and the thread crops and scales that memory to the size that the
-//! host asks for, then encodes it. The pointer goes apart from the pictures, as XFIXES tells its
-//! shape, so that viewers draw it.
-
 use std::{
     collections::HashSet,
     ffi::c_void,
@@ -57,25 +51,19 @@ use crate::{
     },
 };
 
-/// The shortest time between two encoded pictures: viewers show 60 a second.
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
-/// How often the capture looks where the pointer is, which X11 tells only when asked.
 const POINTER_EVERY: Duration = Duration::from_millis(16);
 
-/// What the host asks the capture to show.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Wanted {
     pub(super) monitor: Monitor,
-    /// The part of the display to capture, in its points, or `None` for all of it.
     pub(super) region: Option<Region>,
     pub(super) width: u32,
     pub(super) height: u32,
 }
 
-/// What the session and the capture's thread share.
 struct Shared {
     wanted: Mutex<Wanted>,
-    /// The next picture shows anew, as what is wanted changed or the encoder needs it.
     fresh: AtomicBool,
     stopping: AtomicBool,
 }
@@ -91,7 +79,6 @@ impl Shared {
 }
 
 pub(super) struct Capture {
-    /// The id of the shown display.
     pub(super) display: u32,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
@@ -138,7 +125,6 @@ impl Capture {
         })
     }
 
-    /// Changes the size or the region of the same display, or its place on the screen.
     pub(super) fn update(&self, wanted: Wanted) {
         *self
             .shared
@@ -148,12 +134,10 @@ impl Capture {
         self.redraw();
     }
 
-    /// Encodes the newest picture again, as all new.
     pub(super) fn redraw(&self) {
         self.shared.fresh.store(true, Ordering::Relaxed);
     }
 
-    /// Returns once no more pictures come.
     pub(super) async fn stop(mut self) {
         self.shared.stopping.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
@@ -168,7 +152,6 @@ impl Drop for Capture {
     }
 }
 
-/// Whether the capture takes the screen of `server`, and why not.
 pub(super) fn check(server: Server) -> Result<(), String> {
     let (x, screen) = server
         .connect()
@@ -176,17 +159,13 @@ pub(super) fn check(server: Server) -> Result<(), String> {
     Capturable::of(&x, screen).map(drop)
 }
 
-/// The X server's screen as the capture takes it.
 struct Capturable {
     root: Window,
     depth: u8,
-    /// The X server draws into a pixmap in shared memory, so it copies only what changed.
     shared_pixmaps: bool,
 }
 
 impl Capturable {
-    /// The screen, unless the server keeps its pixels in another way than four bytes each, blue
-    /// first, or lacks what the capture uses: MIT-SHM 1.2, DAMAGE and XFIXES.
     fn of(x: &RustConnection, screen: usize) -> Result<Self, String> {
         let setup = x.setup();
         let shown = setup
@@ -238,14 +217,11 @@ impl Capturable {
     }
 }
 
-/// The capture's connection to the X server, with what it needs there.
 struct Screen {
     x: RustConnection,
     root: Window,
     depth: u8,
-    /// What changed on the screen since the capture last took it.
     damage: damage::Damage,
-    /// Where the damage goes when the capture takes it.
     region: xfixes::Region,
     shared_pixmaps: bool,
 }
@@ -267,7 +243,6 @@ impl Screen {
         x.xfixes_create_region(region, &[]).map_err(problem)?;
         x.xfixes_select_cursor_input(root, xfixes::CursorNotifyMask::DISPLAY_CURSOR)
             .map_err(problem)?;
-        // Opening the screen wakes it, and it stays awake while someone watches.
         drop(x.force_screen_saver(ScreenSaver::RESET));
         if x.screensaver_query_version(1, 1)
             .ok()
@@ -287,7 +262,6 @@ impl Screen {
         })
     }
 
-    /// The rectangles of the screen that changed since the capture last asked.
     fn damaged(&self) -> Result<Vec<Rectangle>, String> {
         self.x
             .damage_subtract(self.damage, NONE, self.region)
@@ -302,7 +276,6 @@ impl Screen {
     }
 }
 
-/// A shared mapping of a memory file, which goes once dropped.
 struct Mapping {
     map: NonNull<c_void>,
     length: usize,
@@ -329,9 +302,7 @@ impl Mapping {
     }
 
     fn bytes(&self) -> &[u8] {
-        // SAFETY: the mapping holds `length` bytes while `self` lives. The X server writes them
-        // while the capture waits in `take`, and another client of the server could draw into
-        // the shared pixmap at any time, which only changes which colors the capture reads.
+        // SAFETY: the mapping holds `length` bytes while `self` lives.
         unsafe { std::slice::from_raw_parts(self.map.as_ptr().cast::<u8>(), self.length) }
     }
 }
@@ -343,11 +314,9 @@ impl Drop for Mapping {
     }
 }
 
-/// Shared memory that holds the shown display's pixels in rows of four bytes each, blue first.
 struct Copied {
     monitor: Monitor,
     segment: shm::Seg,
-    /// The pixmap over the memory and how it is drawn into, where the X server shares pixmaps.
     pixmap: Option<(xproto::Pixmap, xproto::Gcontext)>,
     mapping: Mapping,
     _memory: OwnedFd,
@@ -412,8 +381,6 @@ impl Copied {
         Ok(copied)
     }
 
-    /// Has the X server copy the parts of `changed` on the display into the memory, and returns
-    /// once it did.
     fn take(&self, screen: &Screen, changed: &[Rectangle]) -> Result<(), String> {
         let x = &screen.x;
         let parts: Vec<Rectangle> = changed
@@ -444,7 +411,6 @@ impl Copied {
                 .map_err(problem)?;
             return Ok(());
         }
-        // Whole rows keep the memory's layout, as the image comes in rows as wide as its own.
         let top = parts.iter().map(|part| part.y).min().unwrap_or_default();
         let bottom = parts
             .iter()
@@ -484,7 +450,6 @@ impl Copied {
     }
 }
 
-/// The part of a changed rectangle of the screen that lies on the display.
 fn within(changed: Rectangle, monitor: Monitor) -> Option<Rectangle> {
     let left = i32::from(changed.x).max(i32::from(monitor.x));
     let top = i32::from(changed.y).max(i32::from(monitor.y));
@@ -504,7 +469,6 @@ fn within(changed: Rectangle, monitor: Monitor) -> Option<Rectangle> {
     })
 }
 
-/// The capture's thread.
 struct Taking {
     screen: Screen,
     copied: Copied,
@@ -512,11 +476,8 @@ struct Taking {
     wanted: Wanted,
     resizer: Resizer,
     scaled: Vec<u8>,
-    /// The screen changed since the capture last took it.
     damaged: bool,
-    /// The share of the shown part that changed since the last encoded picture.
     changed: f64,
-    /// A change waits for its turn to be encoded.
     waiting: bool,
     encoded_at: Option<Instant>,
 }
@@ -558,8 +519,6 @@ impl Taking {
                 match self.screen.x.poll_for_event() {
                     Ok(Some(Happened::DamageNotify(_))) => self.damaged = true,
                     Ok(Some(Happened::XfixesCursorNotify(_))) => pointing.learn(&self.screen.x),
-                    // What the capture asked without waiting for an answer, as copying into the
-                    // shared pixmap, fails only here.
                     Ok(Some(Happened::Error(error))) => break Some(format!("{error:?}")),
                     Ok(Some(_)) => {}
                     Ok(None) => break None,
@@ -604,8 +563,6 @@ impl Taking {
         }
     }
 
-    /// Follows what the host wants now, which shows anew: another display takes memory of its
-    /// own size.
     fn follow(&mut self) -> Result<(), String> {
         let wanted = self.shared.wanted();
         if wanted.monitor != self.copied.monitor {
@@ -618,15 +575,12 @@ impl Taking {
         Ok(())
     }
 
-    /// How long until the next picture may be encoded.
     fn due(&self) -> Duration {
         self.encoded_at.map_or(Duration::ZERO, |at| {
             FRAME_INTERVAL.saturating_sub(at.elapsed())
         })
     }
 
-    /// Takes what changed on the screen into the memory, and learns how much of the shown part
-    /// it was.
     fn take(&mut self) -> Result<(), String> {
         self.damaged = false;
         let changed = self.screen.damaged()?;
@@ -658,8 +612,6 @@ impl Taking {
         Ok(())
     }
 
-    /// Encodes the wanted part of the display at the wanted size. A picture that does not come
-    /// out waits for the next turn.
     fn encode(&mut self, frames: &Frames) {
         self.encoded_at = Some(Instant::now());
         let monitor = self.copied.monitor;
@@ -708,21 +660,17 @@ fn overlap(one: &Crop, other: &Crop) -> Option<Crop> {
     })
 }
 
-/// What the host knows of the pointer.
 #[derive(Clone, Copy, PartialEq)]
 enum Known {
     Nothing,
     Where(Option<Pointer>),
 }
 
-/// Where the pointer is over the shown display and what it looks like, as the host knows it.
 struct Pointing {
     say: mpsc::Sender<Bytes>,
     hand: Arc<Hand>,
     told: Known,
-    /// The shapes that the host has.
     shapes: HashSet<u64>,
-    /// The pointer's shape now, and its picture until the host has it.
     shape: Option<u64>,
     untold: Option<Shape>,
 }
@@ -739,7 +687,6 @@ impl Pointing {
         }
     }
 
-    /// Learns the pointer's shape, which XFIXES tells after each change.
     fn learn(&mut self, x: &RustConnection) {
         let Some(image) = x
             .xfixes_get_cursor_image()
@@ -753,7 +700,6 @@ impl Pointing {
             self.shape = None;
             return;
         }
-        // XFIXES gives each pixel as one number, alpha first, with the colors multiplied by it.
         let rgba: Vec<u8> = image
             .cursor_image
             .iter()
@@ -785,7 +731,6 @@ impl Pointing {
         };
     }
 
-    /// Looks where the pointer is, and tells the host when it moved over the display or left it.
     fn look(&mut self, x: &RustConnection, root: Window, monitor: Monitor) {
         if let Some(shape) = self.untold.take() {
             let id = shape.id;

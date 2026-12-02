@@ -1,7 +1,3 @@
-//! The main thread: a hidden window that shows the notice in the notification area while people
-//! watch, and hears when the session locks or changes hands, the displays sleep or change, and
-//! something is copied.
-
 use std::{
     cell::{OnceCell, RefCell},
     ffi::c_void,
@@ -51,13 +47,9 @@ use super::{
     session::{self, Event},
 };
 
-/// A notice for the window, boxed in the message's `LPARAM`.
 const NOTICE: u32 = WM_APP + 1;
-/// What the person did with the notice's icon.
 const NOTIFIED: u32 = WM_APP + 2;
-/// Text for the clipboard, borrowed in the message's `LPARAM` while the sender waits.
 const PUT_CLIPBOARD: u32 = WM_APP + 3;
-/// The notice's icon chosen with the keyboard.
 const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 const STOP: usize = 1;
 const ICON: u32 = 1;
@@ -67,17 +59,14 @@ thread_local! {
     static SHELL: OnceCell<Shell> = const { OnceCell::new() };
 }
 
-/// What the main thread keeps.
 struct Shell {
     window: HWND,
     events: mpsc::UnboundedSender<Event>,
     notice: RefCell<Option<Notice>>,
     icon: RefCell<Option<Icon>>,
-    /// Explorer's message when it starts again, which drops the icons it showed.
     taskbar_created: u32,
 }
 
-/// The helper's window, which other threads reach through its messages.
 #[derive(Clone, Copy)]
 pub(super) struct Window(usize);
 
@@ -86,11 +75,9 @@ impl Window {
         HWND(self.0 as *mut c_void)
     }
 
-    /// Shows who watches, or hides the notice once nobody does.
     pub(super) fn notice(self, notice: Option<Notice>) {
         let notice = Box::into_raw(Box::new(notice));
-        // SAFETY: the window takes the box back from the message, and when the message does not
-        // go, it comes back here.
+        // SAFETY: the window takes the box back from the message.
         unsafe {
             if PostMessageW(
                 Some(self.handle()),
@@ -105,8 +92,6 @@ impl Window {
         }
     }
 
-    /// Puts text on the clipboard from the main thread, whose window then owns it, and returns
-    /// once it is there.
     pub(super) fn put_clipboard(self, text: &str) {
         // SAFETY: the window reads the text during the call, which waits for it.
         unsafe {
@@ -139,8 +124,7 @@ pub(super) fn run(token: String) {
         });
     if linked.is_ok() {
         let mut message = MSG::default();
-        // SAFETY: `message` is valid to write; `GetMessageW` returns 0 for `WM_QUIT` and -1 for
-        // a failure.
+        // SAFETY: `message` is valid to write.
         while unsafe { GetMessageW(&raw mut message, None, 0, 0) }.0 > 0 {
             // SAFETY: the message that came above.
             unsafe {
@@ -328,7 +312,6 @@ impl Shell {
         data
     }
 
-    /// An eye, as on a Mac, in the colour that shows on the taskbar.
     fn icon(&self) -> HICON {
         let light = light_taskbar();
         let mut icon = self.icon.borrow_mut();
@@ -339,16 +322,13 @@ impl Shell {
             .map_or_else(HICON::default, |icon| icon.handle)
     }
 
-    /// Shows who watches and the button that ends the sharing. The menu opens a loop of its own,
-    /// in which this window's messages go on.
     fn menu(&self, x: i32, y: i32) {
         let Some(notice) = self.notice.borrow().clone() else {
             return;
         };
         let watching = wide(&notice.watching);
         let stop = wide(&notice.stop);
-        // SAFETY: a menu of the helper's own, which it destroys after use, with texts that
-        // outlive it.
+        // SAFETY: a menu of the helper's own, which it destroys after use.
         unsafe {
             let Ok(menu) = CreatePopupMenu() else {
                 return;
@@ -361,8 +341,7 @@ impl Shell {
             ));
             drop(AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()));
             drop(AppendMenuW(menu, MF_STRING, STOP, PCWSTR(stop.as_ptr())));
-            // Windows closes the menu when the person clicks elsewhere only while the menu's
-            // window is in front.
+            // Windows closes the menu on a click elsewhere only while its window is in front.
             let _ = SetForegroundWindow(self.window);
             let _ = TrackPopupMenuEx(
                 menu,
@@ -395,7 +374,6 @@ impl Shell {
         drop(self.events.send(Event::ClipboardChanged));
     }
 
-    /// The taskbar may have turned light or dark.
     fn repaint(&self) {
         let notice = self.notice.borrow().clone();
         if notice.is_some() {
@@ -403,7 +381,6 @@ impl Shell {
         }
     }
 
-    /// Explorer started again and lost the icon, which comes back.
     fn show_again(&self) {
         let notice = self.notice.borrow_mut().take();
         if notice.is_some() {
@@ -412,7 +389,6 @@ impl Shell {
     }
 }
 
-/// The notice's picture, drawn for the taskbar's colour.
 struct Icon {
     handle: HICON,
     light: bool,
@@ -451,8 +427,7 @@ impl Icon {
             .ok()?;
             bits.cast::<u8>()
                 .copy_from_nonoverlapping(pixels.as_ptr(), pixels.len());
-            // The alpha above says what shows; a mask of zeros leaves it to the alpha. Its rows
-            // are whole 16-bit words.
+            // A mask of zeros leaves what shows to the alpha; its rows are whole 16-bit words.
             let rows = usize::try_from(size).ok()?;
             let clear = vec![0_u8; rows.div_ceil(16) * 2 * rows];
             let mask = CreateBitmap(size, size, 1, 1, Some(clear.as_ptr().cast()));
@@ -480,10 +455,8 @@ impl Drop for Icon {
     }
 }
 
-/// An eye of `size` pixels in BGRA rows, its outline and pupil in `ink` with soft edges.
 fn eye(size: usize, ink: u8) -> Vec<u8> {
     let half = number(size) / 2.0;
-    // Two circles whose overlap is the eye: as wide as 90 % of the icon, half as high.
     let (radius, offset) = (1.06, 0.56);
     let stroke = (1.4 / half).max(0.12);
     let pupil = 0.3;
@@ -507,7 +480,6 @@ fn eye(size: usize, ink: u8) -> Vec<u8> {
     pixels
 }
 
-/// True when the taskbar is light, which a dark eye shows on.
 fn light_taskbar() -> bool {
     let mut light = 0_u32;
     let mut size = u32::try_from(size_of::<u32>()).unwrap_or_default();
@@ -534,7 +506,6 @@ fn number(count: usize) -> f64 {
     f64::from(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
-/// The signed 16-bit halves of a message's parameter, as `GET_X_LPARAM` and `GET_Y_LPARAM` read.
 fn low(parameter: usize) -> i32 {
     i32::from(i16::from_le_bytes([
         parameter.to_le_bytes()[0],

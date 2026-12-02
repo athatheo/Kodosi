@@ -1,7 +1,3 @@
-//! The computer's keyboard layout, from the keymap that the desktop's libei server sends: the
-//! key, and whether Shift or `AltGr` goes with it, that types each character, so that a viewer's
-//! text comes out the same whatever the two layouts are.
-
 use std::{
     collections::HashMap,
     ffi::c_char,
@@ -14,18 +10,13 @@ use xkbcommon_dl::{
 };
 use xkeysym::Keysym;
 
-/// xkb numbers keys 8 higher than the kernel does.
 const KERNEL_OFFSET: u32 = 8;
-/// The largest keymap that the helper reads.
 const MOST_KEYMAP: u32 = 1024 * 1024;
 
-/// A key press that types a character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Stroke {
-    /// The kernel's key code.
     pub(super) key: u32,
     pub(super) shift: bool,
-    /// `AltGr`, which xkb calls the third level.
     pub(super) third: bool,
 }
 
@@ -51,7 +42,6 @@ impl Keymap {
         })
     }
 
-    /// Follows the computer's current layout among the keymap's layouts.
     pub(super) fn follow(&mut self, group: u32) {
         if group != self.group
             && let Some(strokes) = strokes(&self.text, group)
@@ -70,7 +60,6 @@ impl Keymap {
         self.strokes.get(&keysym.raw()).copied()
     }
 
-    /// The key that holds `AltGr` down, which differs between layouts.
     pub(super) fn third_level(&self) -> Option<u32> {
         self.strokes
             .get(&Keysym::ISO_Level3_Shift.raw())
@@ -78,11 +67,9 @@ impl Keymap {
     }
 }
 
-/// The first stroke that types each keysym, with the fewest modifiers.
 fn strokes(text: &[u8], group: u32) -> Option<HashMap<u32, Stroke>> {
     let xkb = xkbcommon_option()?;
-    // SAFETY: libxkbcommon's calls take the objects that it made, each released once, and the
-    // keymap's text with its length.
+    // SAFETY: libxkbcommon's calls take the objects that it made, each released once.
     unsafe {
         let context = (xkb.xkb_context_new)(xkb_context_flags::XKB_CONTEXT_NO_FLAGS);
         if context.is_null() {

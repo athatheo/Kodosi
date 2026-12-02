@@ -2,8 +2,7 @@ use std::path::PathBuf;
 
 use shared_browser::link::Address;
 
-/// The host auth token is passed via the `link` file rather than a CLI flag because process
-/// arguments are readable by other local users.
+/// The host's token comes in the `link` file, as other local users can read process arguments.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Options {
     pub profile: PathBuf,
@@ -32,8 +31,6 @@ impl Options {
         })
     }
 
-    /// Reads the host address and immediately unlinks the file to limit how long the token
-    /// stays on disk.
     pub(crate) fn take_address(&self) -> Result<Address, String> {
         let text = std::fs::read_to_string(&self.link)
             .map_err(|problem| format!("no link file: {problem}"))?;

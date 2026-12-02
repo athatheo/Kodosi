@@ -1,7 +1,3 @@
-//! Whether the screen can be seen: the lock and the account in front of the display, from logind
-//! and from the desktop's screen saver, whichever says so first. The screen saver also wakes the
-//! display.
-
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_util::StreamExt as _;
@@ -13,14 +9,10 @@ use super::{Told, portal::CALL_LIMIT};
 
 const LOGIN: &str = "org.freedesktop.login1";
 const LOGIN_PATH: &str = "/org/freedesktop/login1";
-/// The caller's session, or the user's graphical one when the caller runs outside of a session.
 const AUTO_SESSION: &str = "/org/freedesktop/login1/session/auto";
-/// The login session of the desktop, which the host names when it found the desktop in another
-/// program, as for a host that an SSH login started.
 const DESKTOP_SESSION: &str = "XDG_SESSION_ID";
 const LOGIN_MANAGER: &str = "org.freedesktop.login1.Manager";
 const LOGIN_SESSION: &str = "org.freedesktop.login1.Session";
-/// KDE's screen saver, which is its lock, and GNOME's.
 const SCREEN_SAVERS: [(&str, &str); 2] = [
     (
         "org.freedesktop.ScreenSaver",
@@ -31,7 +23,6 @@ const SCREEN_SAVERS: [(&str, &str); 2] = [
 
 #[derive(Debug, Default, Clone, Copy)]
 struct Seen {
-    /// Another session has the display, as when another account is in front of it.
     inactive: bool,
     locked: bool,
     saver: bool,
@@ -39,7 +30,6 @@ struct Seen {
 
 pub(super) struct Watch {
     seen: Arc<Mutex<Seen>>,
-    /// The desktop's screen savers that answered.
     savers: Vec<Proxy<'static>>,
     tasks: Vec<JoinHandle<()>>,
 }
@@ -86,8 +76,6 @@ impl Watch {
         }
     }
 
-    /// Turns the display on, as a touch of the computer's mouse would, where the desktop lets
-    /// the helper: KDE does.
     pub(super) fn wake(&self) {
         for saver in self.savers.clone() {
             tokio::spawn(async move { drop(saver.call_method("SimulateUserActivity", &()).await) });

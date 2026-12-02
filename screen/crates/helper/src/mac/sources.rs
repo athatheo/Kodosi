@@ -1,6 +1,3 @@
-//! The displays and windows that viewers can watch, as `ScreenCaptureKit` lists them, and where
-//! each one is on the screens.
-
 use std::sync::{Mutex, PoisonError};
 
 use block2::RcBlock;
@@ -18,9 +15,7 @@ use tokio::sync::oneshot;
 
 use super::{item, rect, value};
 
-/// Windows smaller than this, in points, are palettes and badges rather than something to watch.
 const SMALLEST_WINDOW: f64 = 64.0;
-/// The layer of ordinary app windows, below menus, the Dock and overlays.
 const APP_LAYER: isize = 0;
 
 pub(super) struct Content(Retained<SCShareableContent>);
@@ -62,7 +57,6 @@ impl Content {
             .unwrap_or_else(|_| Err("macOS did not answer".to_owned()))
     }
 
-    /// The main display comes first.
     pub(super) fn sources(&self) -> Sources {
         let main = CGMainDisplayID();
         // SAFETY: getters of a snapshot.
@@ -150,7 +144,6 @@ fn listed(window: &SCWindow, displays: &[(Display, CGRect)]) -> Option<Window> {
     })
 }
 
-/// Pixels per point of a display in its current mode.
 fn scale(display: u32) -> f64 {
     let mode = CGDisplayCopyDisplayMode(display);
     let (pixels, points) = (
@@ -175,7 +168,6 @@ pub(super) fn contains(rect: CGRect, point: CGPoint) -> bool {
         && point.y < rect.origin.y + rect.size.height
 }
 
-/// Where a source is now, in global points from the top left of the main display.
 pub(super) fn bounds(source: Source) -> Option<CGRect> {
     match source {
         Source::Display { id } => Some(CGDisplayBounds(id)),
@@ -183,7 +175,6 @@ pub(super) fn bounds(source: Source) -> Option<CGRect> {
     }
 }
 
-/// A window as the window server places it now.
 pub(super) struct Placed {
     pub(super) id: u32,
     pub(super) owner: i32,
@@ -196,7 +187,6 @@ pub(super) fn placed_window(id: u32) -> Option<Placed> {
     placed(&windows).into_iter().find(|window| window.id == id)
 }
 
-/// The app window in front at a point, which a click there reaches.
 pub(super) fn front_window_at(at: CGPoint) -> Option<u32> {
     let windows = CGWindowListCopyWindowInfo(
         CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
@@ -208,7 +198,6 @@ pub(super) fn front_window_at(at: CGPoint) -> Option<u32> {
         .map(|window| window.id)
 }
 
-/// The window server's descriptions of windows, front to back.
 fn placed(windows: &CFArray) -> Vec<Placed> {
     (0..windows.count())
         .filter_map(|index| {

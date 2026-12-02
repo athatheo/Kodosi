@@ -1,6 +1,3 @@
-//! The main thread: `AppKit`'s run loop, the notice in the menu bar while people watch, and the
-//! pointer that viewers see.
-
 use std::cell::{OnceCell, RefCell};
 
 use dispatch2::DispatchQueue;
@@ -32,14 +29,12 @@ thread_local! {
     static SHELL: OnceCell<Shell> = const { OnceCell::new() };
 }
 
-/// What the main thread keeps.
 struct Shell {
     main: MainThreadMarker,
     stop: Retained<StopButton>,
     _changes: Retained<Changes>,
     notice: RefCell<Option<Retained<NSStatusItem>>>,
     pointer: RefCell<Pointing>,
-    /// Hears the person at the computer while the screen is captured.
     hand: RefCell<Option<Tap>>,
 }
 
@@ -71,13 +66,10 @@ pub(super) fn run(main: MainThreadMarker, link: String, token: String) {
     }
 }
 
-/// Shows who watches, or hides the notice once nobody does. Called from any thread.
 pub(super) fn notice(notice: Option<Notice>) {
     DispatchQueue::main().exec_async(move || with(|shell| shell.notice(notice.as_ref())));
 }
 
-/// Follows the pointer over the shown source and hears the person at the computer, or stops.
-/// Called from any thread.
 pub(super) fn follow(source: Option<Source>) {
     DispatchQueue::main().exec_async(move || {
         with(|shell| {
@@ -168,7 +160,6 @@ impl Shell {
 }
 
 define_class!(
-    /// The target of the notice's stop item.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "KodosiScreenStop"]
@@ -195,8 +186,6 @@ impl StopButton {
 }
 
 define_class!(
-    /// Hears when the screen locks or unlocks, the displays sleep or wake, or the account on
-    /// the display changes, so that viewers learn it at once.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "KodosiScreenChanges"]

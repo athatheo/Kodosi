@@ -1,6 +1,3 @@
-//! The link to the host on X11: what it asks of the capture, the input that it passes on, and what
-//! the helper tells it back.
-
 use std::sync::Arc;
 
 use bytes::Bytes;
@@ -29,21 +26,13 @@ use crate::{
 };
 
 pub(super) enum Event {
-    /// The person at the computer stopped the sharing in the notice.
     Stopped,
-    /// The lock, the account in front of the display, or the displays changed.
     Changed,
-    /// The capture or its encoder failed.
     Failed(String),
-    /// The encoder needs the newest picture again.
     Redraw,
-    /// Text copied on the computer.
     Copied(String),
-    /// The desk opened again after its connection broke, or did not.
     Desk(Result<Desk, String>),
-    /// Nothing on the computer says who watches.
     Unnoticed,
-    /// The X server of the desktop left its display.
     Gone,
 }
 
@@ -65,10 +54,6 @@ impl Told for Event {
     }
 }
 
-/// Serves the host on standard input and output until it quits or goes away, or `server`, which
-/// the host found the desktop on, leaves the display. A screen that the capture does not take gets
-/// no hello, only the reason. On a virtual screen nobody sits at the computer, so the helper
-/// watches no lock there and shows nobody who watches.
 pub(in crate::linux) async fn serve(token: String, server: Server, virtual_screen: bool) {
     let (say, saying) = mpsc::channel(MESSAGES);
     let writing = tokio::spawn(write(saying));
@@ -129,31 +114,22 @@ struct Session {
     server: Server,
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<Event>,
-    /// Viewers' hands at the X server, while its connection holds.
     desk: Option<Desk>,
-    /// The desk opens again.
     opening: bool,
     watch: Option<Watch>,
     tray: Option<Tray>,
     hand: Arc<Hand>,
-    /// What the host heard that the helper may do.
     access: Access,
     away: Option<Away>,
     watched: bool,
-    /// The displays as the helper last looked, the main one first.
     monitors: Vec<Monitor>,
     sources: Sources,
     capture: Option<Capture>,
-    /// The encoder, from the first capture until the host stops it.
     frames: Option<Arc<Frames>>,
-    /// The text that last went between the computer and a viewer, which a viewer's device or a
-    /// clipboard shared between devices brings back.
     copied: Option<String>,
 }
 
 impl Session {
-    /// X11 asks nothing of the person at the computer before a program records the screen or
-    /// plays input, which an X server without test devices does not take.
     async fn hello(&mut self, token: String) {
         self.away = self.watch.as_ref().and_then(Watch::away);
         self.access = self.granted();
@@ -205,7 +181,6 @@ impl Session {
         }
     }
 
-    /// Returns false when the host wants the helper to quit.
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
             ToHelper::Capture {
@@ -257,9 +232,6 @@ impl Session {
         true
     }
 
-    /// Captures `region` of a display whose size in points is `size`, scaled to `pixels`. The
-    /// host asked before it heard that the display took another size when `size` is not the
-    /// display's: it asks again for the new size.
     async fn capture(
         &mut self,
         source: Source,
@@ -324,7 +296,6 @@ impl Session {
         self.frames = None;
     }
 
-    /// Stops the capture after it failed; the host asks again, maybe for another display.
     async fn fail(&mut self, problem: String) {
         self.stop().await;
         self.tell(FromHelper::Failed { problem }).await;
@@ -363,13 +334,11 @@ impl Session {
             self.stop().await;
             return;
         }
-        // Opening the screen wakes its display.
         if first && let Some(watch) = &self.watch {
             watch.wake();
         }
     }
 
-    /// Returns false when the helper quits.
     async fn event(&mut self, event: Event) -> bool {
         match event {
             Event::Stopped => {
@@ -413,9 +382,6 @@ impl Session {
         true
     }
 
-    /// Tells the host what changed, the sources before the screen comes back, so that it
-    /// captures what is there now. A desk whose connection broke opens again, and until then
-    /// viewers' input goes nowhere.
     async fn look(&mut self) {
         if self.desk.as_ref().is_some_and(|desk| !desk.serves()) {
             self.desk = None;
@@ -473,7 +439,6 @@ fn sources(monitors: &[Monitor]) -> Sources {
     }
 }
 
-/// Displays have the ids 1, 2, … in `RandR`'s order, the main one first.
 fn display(monitors: &[Monitor], id: u32) -> Option<Monitor> {
     monitors
         .get(usize::try_from(id.checked_sub(1)?).ok()?)

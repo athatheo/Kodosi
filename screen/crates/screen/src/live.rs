@@ -1,5 +1,3 @@
-//! One helper's capture and the viewers that share it.
-
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{Arc, PoisonError},
@@ -28,17 +26,12 @@ use crate::{
 const TICK: Duration = Duration::from_millis(100);
 const HELPER_MESSAGES: usize = 256;
 const RETRY_CAPTURE: Duration = Duration::from_secs(1);
-/// How long the helper stays after the last viewer left, for a quick return.
 const IDLE: Duration = Duration::from_mins(1);
-/// How long a helper that runs as the host's child has to quit before it is ended.
 const QUIT_LIMIT: Duration = Duration::from_secs(2);
-/// The smallest region a viewer zooms into, in points.
 const SMALLEST_REGION: f64 = 32.0;
-/// Modifier bits of viewer input.
 const CONTROL: u8 = 2;
 const META: u8 = 4;
 
-/// Tokio's clock, which a test can stop and move on.
 fn tokio_now() -> Instant {
     tokio::time::Instant::now().into_std()
 }
@@ -66,19 +59,16 @@ pub(crate) enum Event {
         vouch: Option<String>,
         reply: oneshot::Sender<Result<bool, Error>>,
     },
-    /// Ends the screen after the helper forgot every account.
     Forget,
     Stop,
 }
 
-/// What an agent showed: the main display, or the window whose app or title holds the words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wanted {
     Screen,
     Window(String),
 }
 
-/// The newest state for one viewer. Replacing an unread state keeps what it carried once.
 #[derive(Default)]
 pub(crate) struct Mailbox {
     state: std::sync::Mutex<Option<State>>,
@@ -119,21 +109,17 @@ struct Seat {
     anchors: bool,
     command_key: bool,
     watching: bool,
-    /// The part of the source that the view shows, when only a part.
     look: Option<Region>,
     has_sources: bool,
     shapes: HashSet<u64>,
     pressed: Pressed,
 }
 
-/// The button and keys that a viewer holds down on the computer, which the computer would go on
-/// holding if the viewer went away before letting go.
 #[derive(Default)]
 struct Pressed {
     button: MouseButton,
     clicks: u8,
     at: (f64, f64),
-    /// `key`, `code` and `key_code` of each key down, in the order pressed.
     keys: Vec<(String, String, u32)>,
 }
 
@@ -171,7 +157,6 @@ impl Pressed {
         }
     }
 
-    /// The input that lets go of the button, then of the keys, the last pressed first.
     fn released(self) -> impl Iterator<Item = Input> {
         let (x, y) = self.at;
         let button = (self.button != MouseButton::None).then_some(Input::Mouse {
@@ -212,7 +197,6 @@ impl Seat {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Capture {
     source: Source,
-    /// The source's size in points.
     size: (f64, f64),
     region: Option<Region>,
     width: u32,
@@ -220,7 +204,6 @@ struct Capture {
     format: Format,
 }
 
-/// What the host gives a screen to tell the computer's owner about it.
 pub(crate) struct Calls {
     pub(crate) notice: Arc<dyn Fn(&[String]) -> Notice + Send + Sync>,
     pub(crate) stopped: Arc<dyn Fn() + Send + Sync>,
@@ -229,24 +212,16 @@ pub(crate) struct Calls {
 
 pub(crate) struct Live {
     helper: mpsc::Sender<Bytes>,
-    /// The account that this screen serves, which ends it when another one signs in.
     owner: Option<String>,
     owners: watch::Receiver<Option<String>>,
-    /// The helper said whether it serves the account, or the host named none. Until then what
-    /// the helper may do waits, so that the sharing that it turns off reads off.
     owned: bool,
     waiting_for_owner: Vec<oneshot::Sender<Access>>,
-    /// The switch's asks, in order, until the helper answers each.
     asking: VecDeque<oneshot::Sender<Result<bool, Error>>>,
-    /// The helper where it runs as the host's child.
     child: Option<tokio::process::Child>,
-    /// The virtual screen that the helper shows, which this ends with.
     showing: Option<Showing>,
     encodable: Vec<Codec>,
-    /// The largest picture that the helper encodes in real time, long side by short side.
     largest: (f64, f64),
     access: Access,
-    /// While nobody can see the screen, nothing captures it.
     away: Option<Away>,
     calls: Calls,
     flow: Flow,
@@ -255,21 +230,14 @@ pub(crate) struct Live {
     sources: Sources,
     source: Option<Source>,
     wanted: Wanted,
-    /// A viewer chose the shown source, so an agent's window no longer comes back over it.
     chosen: bool,
     pointer: Option<Pointer>,
-    /// Text copied on the computer, for the viewer in control.
     copied: Option<String>,
     shapes: HashMap<u64, Shape>,
-    /// The viewer whose view the capture's size follows: the last to act, or the first to come.
     control: Option<String>,
     capture: Option<Capture>,
     capture_failed_at: Option<Instant>,
-    /// Why the capture failed last, which the log heard.
     failure: Option<String>,
-    /// The size that viewers keep after the captured source took another shape, until the first
-    /// keyframe of the new shape, which goes right after the new size: so no picture shows in
-    /// the other's place.
     resizing: Option<(f64, f64)>,
     next_frame: u32,
     dirty: bool,
@@ -370,7 +338,6 @@ impl Live {
         }
     }
 
-    /// Returns false when the screen ends.
     fn handle(&mut self, event: Event) -> bool {
         match event {
             Event::Join {
@@ -537,9 +504,6 @@ impl Live {
         }
     }
 
-    /// Passes a viewer's input on to the computer. Hovering, letting go and lifting a key follow
-    /// what the viewer did before, so only acting takes the capture over, as in the shared
-    /// browser.
     fn input(&mut self, viewer: &str, input: Input) {
         let acts = !matches!(
             input,
@@ -566,7 +530,6 @@ impl Live {
         self.say(&ToHelper::Input { input });
     }
 
-    /// Looks were parts of the source that was shown, so each view starts whole on another one.
     fn show(&mut self, source: Option<Source>) {
         if source != self.source {
             self.source = source;
@@ -599,7 +562,6 @@ impl Live {
         }
     }
 
-    /// Returns false when the screen ends.
     fn hear(&mut self, message: Message<FromHelper>) -> bool {
         match message {
             Message::Frame(picture) => self.frame(picture),
@@ -624,7 +586,6 @@ impl Live {
                 }
                 FromHelper::Away { away } => {
                     self.away = away;
-                    // A capture that failed while the screen was away starts again at once.
                     self.capture_failed_at = None;
                     self.update_capture();
                     self.dirty = true;
@@ -678,7 +639,6 @@ impl Live {
         true
     }
 
-    /// Returns false when the screen ends.
     fn tick(&mut self) -> bool {
         let now = tokio_now();
         if self
@@ -813,7 +773,6 @@ impl Live {
         self.wanted_window().or_else(|| self.sources.main())
     }
 
-    /// The window that an agent showed, when it is there.
     fn wanted_window(&self) -> Option<Source> {
         self.sources
             .windows
@@ -830,8 +789,6 @@ impl Live {
         window.app.to_lowercase().contains(&words) || window.title.to_lowercase().contains(&words)
     }
 
-    /// Keeps the shown source while it is there. An agent's window that went comes back once
-    /// it is there again, unless a viewer chose what to show.
     fn next_source(&self) -> Option<Source> {
         let shown = self
             .source
@@ -850,7 +807,6 @@ impl Live {
         }
     }
 
-    /// Keeps a region inside the shown source and no smaller than a viewer zooms.
     fn within(&self, region: Region) -> Option<Region> {
         let (width, height, _) = self.sources.size(self.source?)?;
         let fit = |offset: f64, length: f64, whole: f64| {
@@ -892,8 +848,6 @@ impl Live {
         }
     }
 
-    /// Nothing captures a screen that nobody can see or that macOS does not let the helper
-    /// record, until that changes.
     fn wanted_capture(&self) -> Option<Capture> {
         if self.away.is_some() || !self.access.screen {
             return None;
@@ -984,10 +938,7 @@ impl Live {
     }
 }
 
-/// A Command key takes Control's place on a computer that is not a Mac, so that ⌘C copies there
-/// too; such a computer has no other use for the key in shortcuts.
 fn command_as_control(input: Input) -> Input {
-    /// Windows' virtual key of Control, which viewers send as `key_code`.
     const CONTROL_KEY_CODE: u32 = 0x11;
     let swap = |modifiers: u8| {
         if modifiers & META == 0 {
@@ -1050,8 +1001,6 @@ fn command_as_control(input: Input) -> Input {
     }
 }
 
-/// Whether the captured source took another size, so that its pictures take another number of
-/// pixels, which the encoder starts with a keyframe.
 fn reshaped(before: Option<Capture>, after: Option<Capture>) -> bool {
     let pixels = |capture: Capture| (capture.width, capture.height);
     before.zip(after).is_some_and(|(before, after)| {
@@ -1067,9 +1016,6 @@ fn queued(seats: &HashMap<String, Seat>, viewer: &str) -> usize {
     })
 }
 
-/// The pixels to capture of `captured` so that `looked`, the part the view shows, has as many
-/// as the view, never more than the source has nor than `largest` that the encoder takes, in even
-/// numbers.
 fn capture_size(
     view: Size,
     looked: Region,
@@ -1123,7 +1069,6 @@ mod tests {
         helper: DuplexStream,
         events: mpsc::Sender<Event>,
         owner: watch::Sender<Option<String>>,
-        /// How often the host heard that the sharing ended at the computer.
         stopped: Arc<std::sync::atomic::AtomicUsize>,
     }
 
@@ -1132,7 +1077,6 @@ mod tests {
             Self::serving(None).await
         }
 
-        /// A screen of the account that `owner` names.
         async fn serving(owner: Option<&str>) -> Self {
             let (host, mut helper) = tokio::io::duplex(1 << 20);
             let (reader, writer) = tokio::io::split(host);
@@ -1206,7 +1150,6 @@ mod tests {
             self.watch_with(id, size, decoders, opened, outgoing).await
         }
 
-        /// Watches, with the frames for the viewer going to `outgoing`.
         async fn watch_with(
             &self,
             id: &str,
@@ -1269,7 +1212,6 @@ mod tests {
                 .unwrap();
         }
 
-        /// The next message to the helper that `wanted` picks.
         async fn next<T>(&mut self, wanted: impl Fn(ToHelper) -> Option<T>) -> T {
             loop {
                 let heard = link::read::<ToHelper>(&mut self.helper).await.unwrap();
@@ -1289,7 +1231,6 @@ mod tests {
             .await
         }
 
-        /// The next pace that the helper hears, within the hold after the last change.
         async fn pace(&mut self) -> Pace {
             let pace = self.next(|said| match said {
                 ToHelper::Pace { pace } => Some(pace),

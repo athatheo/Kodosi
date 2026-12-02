@@ -1,7 +1,3 @@
-//! Viewers' hands at the X server, on one connection on a thread of its own: its test devices play
-//! their input as the computer's own pointer and keyboard, its clipboard takes their text and
-//! gives them what the person at the computer copies, and `RandR` lists its displays.
-
 use std::{
     collections::HashMap,
     os::fd::{AsFd as _, OwnedFd},
@@ -41,24 +37,18 @@ const ALT: u8 = 1;
 const CONTROL: u8 = 2;
 const META: u8 = 4;
 const SHIFT: u8 = 8;
-/// The viewer's modifier bits, with the keysym that the X server's keymap holds for each.
 const MODIFIERS: [(u8, Keysym); 4] = [
     (SHIFT, Keysym::Shift_L),
     (CONTROL, Keysym::Control_L),
     (ALT, Keysym::Alt_L),
     (META, Keysym::Super_L),
 ];
-/// Browsers scroll about this many pixels for one notch of a wheel, which X11 turns as a click of
-/// a button.
 const WHEEL_STEP: f64 = 100.0;
-/// The most notches that one turn of a viewer's wheel clicks.
 const MOST_NOTCHES: f64 = 20.0;
 const WHEEL_UP: u8 = 4;
 const WHEEL_DOWN: u8 = 5;
 const WHEEL_LEFT: u8 = 6;
 const WHEEL_RIGHT: u8 = 7;
-/// Where the core keyboard mapping puts the levels of the first group: plain, with Shift, with
-/// `AltGr`, which xkb calls the third level, and with both.
 const LEVELS: [Level; 4] = [
     Level {
         index: 0,
@@ -83,23 +73,17 @@ const LEVELS: [Level; 4] = [
 ];
 
 enum Order {
-    /// Input whose pointer is in the points of a display whose top left is at the origin.
     Play(Input, (f64, f64)),
-    /// Lets go of what viewers hold down.
     LetGo,
-    /// Puts a viewer's text on the clipboard, and answers once the helper holds it there.
     Put(String, oneshot::Sender<()>),
-    /// Whether the session wants what the person at the computer copies.
     Copies(bool),
     Monitors(oneshot::Sender<Vec<Monitor>>),
 }
 
 pub(super) struct Desk {
     orders: orders::Sender<Order>,
-    /// Wakes the thread, which waits for the X server otherwise.
     wake: Arc<OwnedFd>,
     thread: Option<JoinHandle<()>>,
-    /// The X server takes input from its test devices.
     takes_input: bool,
 }
 
@@ -122,7 +106,6 @@ impl Desk {
                     drop(ready.send(Ok(desked.takes_input)));
                     desked.run(&taken, &woken);
                     desked.end();
-                    // The session opens the desk again, as the X server may be back.
                     drop(events.send(Event::Changed));
                 }
                 Err(problem) => drop(ready.send(Err(problem))),
@@ -139,13 +122,10 @@ impl Desk {
         })
     }
 
-    /// Whether viewers' input reaches the X server: the desk still has its connection, and the
-    /// server has test devices.
     pub(super) fn takes_input(&self) -> bool {
         self.takes_input && self.serves()
     }
 
-    /// Whether the desk still has its connection to the X server.
     pub(super) fn serves(&self) -> bool {
         self.thread
             .as_ref()
@@ -164,14 +144,12 @@ impl Desk {
         self.order(Order::Copies(wanted));
     }
 
-    /// Returns once the text is on the clipboard, so that the paste that follows takes it.
     pub(super) async fn put(&self, text: String) {
         let (reply, put) = oneshot::channel();
         self.order(Order::Put(text, reply));
         drop(put.await);
     }
 
-    /// The displays, the main one first.
     pub(super) async fn monitors(&self) -> Vec<Monitor> {
         let (reply, listed) = oneshot::channel();
         self.order(Order::Monitors(reply));
@@ -187,7 +165,6 @@ impl Desk {
 
 impl Drop for Desk {
     fn drop(&mut self) {
-        // The thread ends once it finds no more orders can come.
         drop(std::mem::replace(&mut self.orders, orders::channel().0));
         wake(&self.wake);
         if let Some(thread) = self.thread.take() {
@@ -213,9 +190,7 @@ struct Atoms {
     targets: Atom,
     text: Atom,
     incr: Atom,
-    /// What password managers list among the forms of what they copy, which stays on the computer.
     private: Atom,
-    /// Where the clipboard's text comes to the helper's window.
     landing: Atom,
 }
 
@@ -240,15 +215,12 @@ impl Atoms {
     }
 }
 
-/// The X server's keymap as the core protocol tells it: the keysyms of each key, by level.
 struct Keyboard {
     first: u8,
     per: usize,
     keysyms: Vec<u32>,
-    /// Keys without any keysym, which type a character that the keymap lacks, in turn.
     spares: Vec<u8>,
     next_spare: usize,
-    /// Spares that hold a character for now, which go back to holding none at the end.
     lent: Vec<u8>,
 }
 
@@ -279,7 +251,6 @@ impl Keyboard {
         })
     }
 
-    /// Reads the keymap again after it changed, keeping the spares that hold a character.
     fn reread(&mut self, x: &RustConnection) {
         if let Ok(mut read) = Self::read(x) {
             read.spares.retain(|spare| !self.lent.contains(spare));
@@ -290,7 +261,6 @@ impl Keyboard {
         }
     }
 
-    /// The key and level that type `keysym` in the first group.
     fn find(&self, keysym: Keysym) -> Option<(u8, Level)> {
         let keysym = keysym.raw();
         if keysym == 0 {
@@ -305,7 +275,6 @@ impl Keyboard {
         })
     }
 
-    /// The key that holds `keysym` plainly, or at any level.
     fn key(&self, keysym: Keysym) -> Option<u8> {
         self.find(keysym).map(|(key, _)| key).or_else(|| {
             let place = self
@@ -316,13 +285,11 @@ impl Keyboard {
         })
     }
 
-    /// The key that switches to the third level, if the keymap has one.
     fn third(&self) -> Option<u8> {
         self.key(Keysym::ISO_Level3_Shift)
             .or_else(|| self.key(Keysym::Mode_switch))
     }
 
-    /// Puts `keysym` on the next spare key at every level, which then types it.
     fn lend(&mut self, x: &RustConnection, keysym: Keysym) -> Option<u8> {
         if self.spares.is_empty() {
             return None;
@@ -341,7 +308,6 @@ impl Keyboard {
         Some(spare)
     }
 
-    /// Empties the spares that held a character.
     fn give_back(&mut self, x: &RustConnection) {
         let Ok(per) = u8::try_from(self.per) else {
             return;
@@ -353,28 +319,21 @@ impl Keyboard {
     }
 }
 
-/// The thread's side: the connection and what viewers hold.
 struct Desked {
     x: RustConnection,
     takes_input: bool,
     root: Window,
-    /// The window that holds a viewer's text on the clipboard and takes the computer's.
     window: Window,
     atoms: Atoms,
     keyboard: Keyboard,
     events: mpsc::UnboundedSender<Event>,
     hand: Arc<Hand>,
-    /// The X key that each viewer key holds down, by DOM code, which lets go of the same key.
     held: HashMap<String, u8>,
-    /// The buttons that viewers hold down.
     pressed: Vec<u8>,
     at: Option<(i16, i16)>,
-    /// Wheel pixels that did not add up to a notch yet, across and down.
     wheel: (f64, f64),
-    /// A viewer's text, while the clipboard holds it.
     put: Option<String>,
     copies: bool,
-    /// The computer's clipboard text that comes in parts, while it does.
     incoming: Option<Vec<u8>>,
 }
 
@@ -453,8 +412,6 @@ impl Desked {
         })
     }
 
-    /// Serves orders and the X server's events until no more orders can come or the X server
-    /// goes away.
     fn run(&mut self, taken: &orders::Receiver<Order>, wake: &OwnedFd) {
         loop {
             let mut busy = false;
@@ -497,7 +454,6 @@ impl Desked {
         }
     }
 
-    /// Leaves the computer as viewers found it: nothing held down, and no spare key that types.
     fn end(&mut self) {
         self.let_go();
         self.keyboard.give_back(&self.x);
@@ -660,7 +616,6 @@ impl Desked {
             x.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16,
             y.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16,
         );
-        // The person at the computer may have moved the pointer since the helper put it there.
         if self.at == Some(at) && self.hand.showed((f64::from(at.0), f64::from(at.1))) {
             return;
         }
@@ -703,7 +658,6 @@ impl Desked {
         );
     }
 
-    /// DOM wheel deltas grow as the page moves up, which the wheel's down button does in X11.
     fn scroll(&mut self, delta_x: f64, delta_y: f64) {
         self.wheel.0 += delta_x;
         self.wheel.1 += delta_y;
@@ -720,10 +674,6 @@ impl Desked {
         }
     }
 
-    /// A shortcut goes by the character that its key types on the viewer's keyboard, so that it
-    /// means the same with the computer's own layout, and by the key's US character when the
-    /// layout has no such character. Other keys type the text that they typed on the viewer's
-    /// keyboard.
     fn key(&mut self, down: bool, character: &str, code: &str, text: Option<&str>, modifiers: u8) {
         if !down {
             if let Some(key) = self.held.remove(code) {
@@ -757,8 +707,6 @@ impl Desked {
         }
     }
 
-    /// Plays `act` with `modifiers` down: presses those that the viewer does not hold down, as
-    /// when the key down of the viewer's own modifier never came, and lets go of them after.
     fn holding(&mut self, modifiers: u8, act: impl FnOnce(&mut Self)) {
         let added: Vec<u8> = MODIFIERS
             .into_iter()
@@ -791,13 +739,10 @@ impl Desked {
         );
     }
 
-    /// Types text with the keys of the computer's layout, and a character that the layout lacks
-    /// with a spare key that the helper gives it.
     fn type_text(&mut self, text: &str) {
         let mut characters = text.chars().peekable();
         while let Some(character) = characters.next() {
             let keysym = match character {
-                // A line that ends in both, as on Windows, takes one Return.
                 '\r' if characters.peek() == Some(&'\n') => continue,
                 '\n' | '\r' => Keysym::Return,
                 '\t' => Keysym::Tab,
@@ -813,8 +758,6 @@ impl Desked {
         }
     }
 
-    /// Presses a key at a level, with the modifiers that it needs and with no other ones that the
-    /// viewer holds down, then leaves the modifiers as they were.
     fn stroke(&self, key: u8, level: Level) {
         let third = self.keyboard.third();
         let held = |key: &u8| self.holds(*key);
@@ -838,7 +781,6 @@ impl Desked {
                 _ => {}
             }
         }
-        // Alt would make the character a shortcut.
         lifted.extend(
             [Keysym::Alt_L, Keysym::Alt_R]
                 .into_iter()
@@ -871,7 +813,6 @@ impl Desked {
         self.wheel = (0.0, 0.0);
     }
 
-    /// Holds a viewer's text on the clipboard, until someone else copies something.
     fn take_clipboard(&mut self, text: String) {
         drop(
             self.x
@@ -886,7 +827,6 @@ impl Desked {
         self.put = (owner == Some(self.window)).then_some(text);
     }
 
-    /// Gives a program that pastes the viewer's text, in the form that it asks for.
     fn give_clipboard(&self, request: &SelectionRequestEvent) {
         let property = if request.property == NONE {
             request.target
@@ -944,8 +884,6 @@ impl Desked {
         );
     }
 
-    /// Asks the owner of the clipboard for what it holds in the form `target`, onto the helper's
-    /// window.
     fn convert(&self, target: Atom, time: xproto::Timestamp) {
         drop(self.x.convert_selection(
             self.window,
@@ -956,9 +894,6 @@ impl Desked {
         ));
     }
 
-    /// The forms of what the computer's clipboard holds came: the helper asks for the text unless
-    /// a password manager marked it as private. An owner that lists no forms is no password
-    /// manager.
     fn forms_arrive(&self, converted: &SelectionNotifyEvent) {
         let private = converted.property != NONE
             && self.landed().is_some_and(|landed| {
@@ -971,7 +906,6 @@ impl Desked {
         }
     }
 
-    /// The computer's clipboard text came, whole or as the start of parts.
     fn copied_arrives(&mut self) {
         let Some(landed) = self.landed() else {
             return;
@@ -999,8 +933,6 @@ impl Desked {
         }
     }
 
-    /// Takes what landed on the helper's window, which tells the owner of the clipboard to send
-    /// the next part.
     fn landed(&self) -> Option<xproto::GetPropertyReply> {
         let longest = u32::try_from(MOST_CLIPBOARD.div_ceil(4)).ok()?;
         self.x
@@ -1028,8 +960,6 @@ impl Desked {
     }
 }
 
-/// Takes the whole notches of the wheel's pixels, and leaves the rest for later. A turn of more
-/// notches than a wheel clicks at once takes the most, and leaves nothing.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the notches are whole ones of at most MOST_NOTCHES"

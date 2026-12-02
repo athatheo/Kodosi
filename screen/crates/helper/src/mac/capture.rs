@@ -1,6 +1,3 @@
-//! One `ScreenCaptureKit` stream of a display or a window, whose frames go to the encoder as they
-//! come.
-
 use std::{
     ptr,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -34,14 +31,10 @@ use tokio::sync::mpsc;
 
 use super::{completed, describe, item, rect, session::Event, sources::Content, value};
 
-/// Frames that `ScreenCaptureKit` keeps for us: one it draws, one waiting for the encoder, two in
-/// the encoder and the last one, which the encoder holds to sharpen it.
 const QUEUE_DEPTH: isize = 6;
 const FRAME_RATE: i32 = 60;
-/// A frame whose region is this close to the whole display shows all of it.
 const WHOLE: f64 = 0.5;
 
-/// What the host asks a capture to show.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Wanted {
     pub(super) source: Source,
@@ -72,8 +65,7 @@ impl Capture {
         frames.shows(display);
         let taker = Taker::new(Arc::clone(&frames));
         let queue = DispatchQueue::new("com.kodosi.screen.frames", None);
-        // SAFETY: the filter and configuration are valid, and the delegate lives as long as the
-        // stream.
+        // SAFETY: the filter and configuration are valid.
         let stream = unsafe {
             SCStream::initWithFilter_configuration_delegate(
                 SCStream::alloc(),
@@ -82,8 +74,7 @@ impl Capture {
                 Some(ProtocolObject::from_ref(&*taker)),
             )
         };
-        // SAFETY: the output lives as long as the stream, and the queue is serial, so frames come
-        // one at a time.
+        // SAFETY: the output lives as long as the stream, and the queue is serial.
         unsafe {
             stream.addStreamOutput_type_sampleHandlerQueue_error(
                 ProtocolObject::from_ref(&*taker),
@@ -104,7 +95,6 @@ impl Capture {
         })
     }
 
-    /// Changes the size or the region of the same source.
     pub(super) async fn update(&self, content: &Content, wanted: Wanted) -> Result<(), String> {
         let display = match wanted.source {
             // SAFETY: a getter of a snapshot.
@@ -117,8 +107,7 @@ impl Capture {
             Source::Window { .. } => None,
         };
         configure(&self.configuration, wanted, display);
-        // SAFETY: the configuration is valid, and the completion block takes the error that it
-        // is given.
+        // SAFETY: the configuration is valid, and the completion block takes the error.
         completed(|done| unsafe {
             self.stream
                 .updateConfiguration_completionHandler(&self.configuration, Some(done));
@@ -166,7 +155,6 @@ fn filter(
     }
 }
 
-/// `ScreenCaptureKit` captures a window whole, so only a display's capture takes a region.
 fn configure(configuration: &SCStreamConfiguration, wanted: Wanted, display: Option<CGRect>) {
     let area = display.map(|display| {
         wanted.region.map_or_else(
@@ -185,8 +173,7 @@ fn configure(configuration: &SCStreamConfiguration, wanted: Wanted, display: Opt
         flags: CMTimeFlags::Valid,
         epoch: 0,
     };
-    // SAFETY: setters with values in their documented ranges; the colour constants are Core
-    // Graphics strings.
+    // SAFETY: setters with values in their documented ranges.
     unsafe {
         configuration.setWidth(wanted.width as usize);
         configuration.setHeight(wanted.height as usize);
@@ -205,7 +192,6 @@ fn configure(configuration: &SCStreamConfiguration, wanted: Wanted, display: Opt
     }
 }
 
-/// The encoder, and what the capture's queue and the session share about the frames.
 pub(super) struct Frames {
     encoding: Mutex<Encoding>,
     events: mpsc::UnboundedSender<Event>,
@@ -214,10 +200,7 @@ pub(super) struct Frames {
 struct Encoding {
     encoder: Encoder,
     settings: Settings,
-    /// The shown display's frame in global points, or `None` for a window, which frames show
-    /// whole.
     display: Option<CGRect>,
-    /// The next frame starts a capture, which changes all of the picture.
     fresh: bool,
 }
 
@@ -270,7 +253,6 @@ impl Frames {
         encoding.fresh = true;
     }
 
-    /// Runs on the capture's queue for each frame.
     fn took(&self, sample: &CMSampleBuffer) {
         let Some(info) = info(sample) else {
             return;
@@ -308,7 +290,6 @@ impl Frames {
     }
 }
 
-/// Sends encoded frames to the host. A full link drops a frame, which the encoder repairs.
 struct Sent {
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<Event>,
@@ -325,7 +306,6 @@ impl Output for Sent {
 }
 
 define_class!(
-    /// Takes the stream's frames on its queue, and hears when it stops.
     #[unsafe(super(NSObject))]
     #[name = "KodosiScreenFrames"]
     #[ivars = Arc<Frames>]
@@ -377,7 +357,6 @@ fn frame_info(key: Key) -> &'static CFString {
     }
 }
 
-/// What `ScreenCaptureKit` says about a frame.
 fn info(sample: &CMSampleBuffer) -> Option<CFRetained<CFDictionary>> {
     // SAFETY: the sample is valid during the call.
     let attachments = unsafe { sample.sample_attachments_array(false) }?;
@@ -391,7 +370,6 @@ fn status(info: &CFDictionary) -> Option<SCFrameStatus> {
         .map(SCFrameStatus)
 }
 
-/// The area that changed since the last frame, in pixels, if `ScreenCaptureKit` says.
 fn dirty(info: &CFDictionary) -> Option<f64> {
     let rects = value::<CFArray>(info, frame_info(Key::DirtyRects))?;
     Some(
@@ -402,7 +380,6 @@ fn dirty(info: &CFDictionary) -> Option<f64> {
     )
 }
 
-/// The part of the display that a frame shows, or `None` when it shows all of it.
 fn region(display: CGRect, shown: CGRect) -> Option<Region> {
     let region = Region {
         x: shown.origin.x - display.origin.x,

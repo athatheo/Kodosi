@@ -1,6 +1,3 @@
-//! Whether the screen can be seen: the account on the display, the lock and the display's sleep,
-//! and the request that keeps the display awake while it is captured.
-
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use screen::link::Away;
@@ -32,13 +29,10 @@ use windows::{
     core::{PWSTR, w},
 };
 
-/// `GUID_CONSOLE_DISPLAY_STATE`'s values.
 const DISPLAY_OFF: u32 = 0;
 const DISPLAY_ON: u32 = 1;
-/// The lock in `WTSINFOEX_LEVEL1_W::SessionFlags`.
 const SESSION_LOCKED: i32 = 0;
 
-/// The display's state as Windows last told the helper's window.
 static DISPLAY: AtomicU32 = AtomicU32::new(DISPLAY_ON);
 
 pub(super) fn display_changed(state: u32) {
@@ -49,8 +43,6 @@ pub(super) fn display_asleep() -> bool {
     DISPLAY.load(Ordering::Relaxed) == DISPLAY_OFF
 }
 
-/// Why this account's session shows nothing: another account has the display, or the session is
-/// locked, or Windows shows another desktop, as for an administrator's prompt.
 pub(super) fn session_away() -> Option<Away> {
     let mut session = 0;
     // SAFETY: `session` is valid to write.
@@ -91,8 +83,6 @@ pub(super) fn session_away() -> Option<Away> {
     }
 }
 
-/// True while the session's own desktop takes the input, rather than the lock screen's or an
-/// administrator's prompt's, which only Windows itself may see.
 fn shows_default_desktop() -> bool {
     // SAFETY: the desktop is closed below.
     let Ok(desktop) =
@@ -121,7 +111,6 @@ fn shows_default_desktop() -> bool {
     read.is_ok() && String::from_utf16_lossy(&name[..end]).eq_ignore_ascii_case("Default")
 }
 
-/// Turns the display on, as a touch of the computer's mouse would.
 pub(super) fn wake() {
     let nudge = INPUT {
         r#type: INPUT_MOUSE,
@@ -141,7 +130,6 @@ pub(super) fn wake() {
     };
 }
 
-/// The helper's request that keeps the display awake, which ends with it.
 #[derive(Default)]
 pub(super) struct Power {
     awake: Option<HANDLE>,

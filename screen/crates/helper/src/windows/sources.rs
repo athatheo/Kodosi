@@ -1,5 +1,3 @@
-//! The displays that viewers can watch, as DXGI lists them, and where each one is on the desktop.
-
 use screen::link::{Display, Sources};
 use windows::Win32::{
     Foundation::RECT,
@@ -13,24 +11,18 @@ use windows::Win32::{
     },
 };
 
-/// Windows' dots per inch at a scale of 100 %, where a pixel is a point.
 const POINT_DPI: f64 = 96.0;
 
-/// A display and where it is.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Screen {
     pub(super) id: u32,
-    /// Windows' name of the display, by which the capture finds it again.
     pub(super) device: String,
-    /// Where the display is on the desktop, in pixels.
     pub(super) bounds: RECT,
-    /// Pixels per point, from the scale that the person chose for the display.
     pub(super) scale: f64,
     primary: bool,
 }
 
 impl Screen {
-    /// The desktop pixel at a point of the display, kept on the display.
     pub(super) fn pixel(&self, x: f64, y: f64) -> (f64, f64) {
         let bounds = self.bounds;
         let place = |start: i32, end: i32, at: f64| {
@@ -44,7 +36,6 @@ impl Screen {
     }
 }
 
-/// The displays on the desktop now, the main one first.
 pub(super) fn screens() -> Vec<Screen> {
     let mut screens: Vec<Screen> = outputs()
         .iter()
@@ -69,7 +60,6 @@ pub(super) fn sources(screens: &[Screen]) -> Sources {
     }
 }
 
-/// The outputs that show part of the desktop, with the adapter that each one is on.
 pub(super) fn outputs() -> Vec<(IDXGIAdapter1, IDXGIOutput)> {
     // SAFETY: a factory of the helper's own.
     let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
@@ -102,7 +92,6 @@ pub(super) fn device(described: &DXGI_OUTPUT_DESC) -> String {
     String::from_utf16_lossy(&name[..end])
 }
 
-/// Pixels per point of a display.
 pub(super) fn scale(monitor: HMONITOR) -> f64 {
     let (mut across, mut down) = (0, 0);
     // SAFETY: both pointers are valid to write.
@@ -131,7 +120,6 @@ fn screen(output: &IDXGIOutput) -> Option<Screen> {
     })
 }
 
-/// `\\.\DISPLAY2` is display 2, which stays its number while the displays change around it.
 fn number(device: &str) -> Option<u32> {
     let digits = device.len() - device.trim_end_matches(|c: char| c.is_ascii_digit()).len();
     device[device.len() - digits..].parse().ok()

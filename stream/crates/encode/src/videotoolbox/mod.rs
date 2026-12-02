@@ -1,8 +1,3 @@
-//! `VideoToolbox` on Apple silicon's media engine. Metal converts each picture to NV12 on the
-//! caller's thread; a worker thread feeds the encoder, because low-latency mode blocks while it
-//! encodes. The worker chooses each frame's quantizer, and sharpens a picture that settles with
-//! passes that encode it again.
-
 mod convert;
 mod session;
 
@@ -29,12 +24,9 @@ use crate::{
     retry_after,
 };
 
-/// Pictures in the encoder at once; more only add latency.
 const MOST_WAITING: usize = 2;
-/// A marker's low bit holds `RECOVERY`; the bits above number the picture.
 const NUMBER_SHIFT: u32 = 1;
 
-/// An NV12 picture and the part of the source that it shows.
 #[derive(Clone)]
 struct Buffer {
     picture: CFRetained<CVPixelBuffer>,
@@ -45,8 +37,7 @@ struct Buffer {
     clippy::non_send_fields_in_send_ty,
     reason = "Core Foundation types are thread safe, but objc2 marks them all as !Send"
 )]
-// SAFETY: Core Video retains and releases pixel buffers atomically, and nothing writes to a
-// picture once the encoder has it.
+// SAFETY: Core Video retains buffers atomically, and nothing writes a picture the encoder has.
 unsafe impl Send for Buffer {}
 
 pub(crate) fn encodable() -> Vec<Codec> {
@@ -62,7 +53,6 @@ pub(crate) fn encodable() -> Vec<Codec> {
         .clone()
 }
 
-/// How the next picture repairs the stream; a keyframe repairs more than an anchor.
 #[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Repair {
     #[default]
@@ -71,7 +61,6 @@ enum Repair {
     Key,
 }
 
-/// What the encoder was asked to make of a picture.
 struct Asked {
     number: usize,
     region: Option<Region>,
@@ -80,11 +69,8 @@ struct Asked {
 
 struct Slot {
     picture: Option<Buffer>,
-    /// The share of the source that changed since the worker last took a picture.
     changed: f64,
-    /// When the last picture came.
     drawn_at: Instant,
-    /// What the encoder was asked for each picture in it, in order.
     asked: VecDeque<Asked>,
     repair: Repair,
     held: Vec<u64>,
@@ -97,12 +83,10 @@ struct Slot {
     stop: bool,
 }
 
-/// What the caller, the worker and the encoder's callback share.
 struct Gate {
     slot: Mutex<Slot>,
     ready: Condvar,
     output: Arc<dyn Output>,
-    /// Makes each picture a sharp keyframe, with no passes.
     stills: bool,
 }
 
@@ -124,7 +108,6 @@ impl Gate {
         }
     }
 
-    /// Runs on the encoder's thread for each submitted picture.
     fn encoded(
         &self,
         marker: usize,
@@ -184,8 +167,6 @@ impl Gate {
         self.ready.notify_one();
     }
 
-    /// Takes what the encoder was asked for a picture; the pictures before it, which the encoder
-    /// skipped, cost nothing.
     fn answered(&self, number: usize) -> (Option<Region>, Option<Choice>) {
         let mut guard = self.lock();
         let slot = &mut *guard;
@@ -205,7 +186,6 @@ impl Gate {
 
 pub(crate) struct Encoder {
     gate: Arc<Gate>,
-    /// Made with the first BGRA picture, since NV12 pictures need none.
     converter: Option<Converter>,
     worker: Option<JoinHandle<()>>,
 }
@@ -359,13 +339,10 @@ impl Drop for Encoder {
 }
 
 enum Job {
-    /// A new picture, which becomes the last one.
     Encode(Buffer),
-    /// The last picture again, to repair the stream or to sharpen it.
     Again(Buffer),
 }
 
-/// What a frame makes of its picture.
 enum Making {
     New,
     Repair,
@@ -374,7 +351,6 @@ enum Making {
 
 struct Submission {
     job: Job,
-    /// The picture's size or the stream's format differs from the session's.
     restart: bool,
     key: bool,
     recover: bool,
@@ -414,9 +390,6 @@ fn next(gate: &Gate, last: Option<&Buffer>, shape: Option<Shape>) -> Option<Subm
     }
 }
 
-/// Plans the next frame: a new picture when the link has room for it, else the last picture
-/// again to repair the stream, else a pass once the picture settles. Otherwise tells when to
-/// look again, or `None` to wait for a change.
 fn plan(
     slot: &mut Slot,
     stills: bool,
@@ -661,7 +634,6 @@ mod tests {
         }
     }
 
-    /// Waits until the encoder has sent nothing for a while.
     fn quiet(frames: &Frames) {
         let until = Instant::now() + Duration::from_secs(5);
         let mut seen = frames.count();
@@ -790,7 +762,6 @@ mod tests {
         assert_eq!(frames.0.lock().unwrap()[sent].kind, FrameKind::Key);
     }
 
-    /// Refuses the first frame, as a full link does.
     #[derive(Default)]
     struct Refusing(Mutex<Vec<FrameKind>>);
 
@@ -830,7 +801,6 @@ mod tests {
         );
     }
 
-    /// Refuses every frame, as a link that stays full does.
     #[derive(Default)]
     struct Full(Mutex<Vec<Instant>>);
 

@@ -7,8 +7,6 @@ const CONTROL: u8 = 2;
 const SHIFT: u8 = 8;
 const SEARCH: &str = "https://www.google.com/search?q=";
 
-/// Resolves omnibox input to a URL: local hosts default to `http`, domains to `https`, and
-/// non-URL queries to a search URL.
 pub(crate) fn address(typed: &str) -> String {
     let typed = typed.trim();
     if typed.contains("://") || typed.starts_with("about:") || typed.starts_with("data:") {
@@ -65,7 +63,6 @@ fn search(words: &str) -> String {
     address
 }
 
-/// Maps macOS Command (`META`) to `CONTROL` when the browser host is not macOS.
 fn host_modifiers(modifiers: u8, mac: bool) -> u8 {
     if mac || modifiers & META == 0 {
         modifiers
@@ -165,8 +162,7 @@ pub(crate) fn key(event: Key<'_>, mac: bool) -> Value {
     value
 }
 
-/// macOS normally dispatches Cmd editing shortcuts through the app menu bar, which a windowless
-/// browser lacks, so we pass explicit CDP editing commands instead.
+/// macOS sends Cmd editing shortcuts through the app's menu bar, which a windowless browser lacks.
 fn editing_command(key: &str, modifiers: u8) -> Option<&'static str> {
     if modifiers & META == 0 {
         return None;

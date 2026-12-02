@@ -1,7 +1,3 @@
-//! Live video streams: codecs, encoded frames, the messages between a stream and its viewers, the
-//! flow control that decides which viewer takes which frame, and the pace that follows what the
-//! viewers do.
-
 #![forbid(unsafe_code)]
 
 mod codec;

@@ -1,6 +1,3 @@
-//! Whether the screen can be seen: the lock, the account on the display and the display's sleep,
-//! and the power assertions that wake the display and keep it awake while it is captured.
-
 use objc2_core_foundation::{CFBoolean, CFString};
 use objc2_core_graphics::{CGDisplayIsAsleep, CGMainDisplayID, CGSessionCopyCurrentDictionary};
 use screen::link::Away;
@@ -11,7 +8,6 @@ type AssertionId = u32;
 
 const SUCCESS: i32 = 0;
 const ON: u32 = 255;
-/// Someone at the computer, which turns the display on; a remote user would leave it off.
 const USER_ACTIVE_LOCAL: u32 = 0;
 const ASSERTION_NAME: &str = "Kodosi shows this screen";
 
@@ -27,7 +23,6 @@ unsafe extern "C" {
     fn IOPMAssertionRelease(id: AssertionId) -> i32;
 }
 
-/// Why this account's session shows nothing: it is locked, or another account has the display.
 pub(super) fn session_away() -> Option<Away> {
     let session = CGSessionCopyCurrentDictionary()?;
     let says = |key: &'static str| {
@@ -47,17 +42,13 @@ pub(super) fn display_asleep() -> bool {
     CGDisplayIsAsleep(CGMainDisplayID())
 }
 
-/// The helper's power assertions, which end with it.
 #[derive(Default)]
 pub(super) struct Power {
-    /// Keeps the display from sleeping while it is captured.
     awake: Option<AssertionId>,
-    /// The last time the helper turned the display on.
     woken: Option<AssertionId>,
 }
 
 impl Power {
-    /// Turns the display on, as a touch of the computer's mouse would.
     pub(super) fn wake(&mut self) {
         release(self.woken.take());
         let mut id = 0;

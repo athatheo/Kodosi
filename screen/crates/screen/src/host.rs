@@ -1,5 +1,3 @@
-//! The host side: starts the helper when the first viewer comes and gives each viewer a pipe.
-
 use std::{
     ffi::OsString,
     fmt,
@@ -33,26 +31,15 @@ const EVENTS: usize = 1024;
 const VIEWER_QUEUE: usize = 1024;
 #[cfg(target_os = "macos")]
 const CONNECT_LIMIT: Duration = Duration::from_secs(30);
-/// A helper that runs as the host's child says hello once it reached the desktop, which takes
-/// a while on a busy computer.
 const HELLO_LIMIT: Duration = Duration::from_secs(15);
-/// Join number, so that a closing pipe only removes its own seat and not a reconnected one.
 static SEATS: AtomicU64 = AtomicU64::new(1);
 
 pub struct Settings {
-    /// The `Kodosi Screen` app on a Mac, its program elsewhere.
     pub helper: PathBuf,
-    /// Passed on to the helper.
     pub arguments: Vec<OsString>,
-    /// Tells the person at the computer who watches.
     pub notice: Arc<dyn Fn(&[String]) -> Notice + Send + Sync>,
-    /// Called when the sharing ends at the computer: the person stopped it there, or the helper
-    /// does not serve the host's account.
     pub stopped: Arc<dyn Fn() + Send + Sync>,
-    /// Tells the host's log what went wrong with the screen.
     pub problem: Arc<dyn Fn(&str) + Send + Sync>,
-    /// The key of the account that the host serves, `None` while nobody is signed in. A helper
-    /// that guards the computer serves it only once the person at the computer allowed it.
     pub owner: watch::Receiver<Option<String>>,
 }
 
@@ -81,8 +68,6 @@ impl From<io::Error> for Error {
     }
 }
 
-/// The computer's screen for every terminal on it: one helper and one capture, which all
-/// viewers share.
 #[derive(Clone)]
 pub struct Screens {
     shared: Arc<Shared>,
@@ -94,25 +79,18 @@ struct Shared {
     wanted: std::sync::Mutex<Wanted>,
 }
 
-/// What a request starts where no helper runs. Only a viewer starts the desktop of a virtual
-/// screen, which costs a whole desktop.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Start {
-    /// The helper, and the desktop of a virtual screen where none runs.
     Desktop,
-    /// The helper alone.
     Helper,
 }
 
 #[derive(Default)]
 struct Running {
     linked: Option<Linked>,
-    /// The virtual screen that helpers show, which stays between them, and the account that it
-    /// served.
     kept: Option<(Kept, Option<String>)>,
 }
 
-/// A running screen and the account that it serves.
 struct Linked {
     events: mpsc::Sender<Event>,
     owner: Option<String>,
@@ -153,8 +131,6 @@ impl Screens {
         })
     }
 
-    /// Shows a window whose app or title holds `wanted`'s words on every view, or the main
-    /// display.
     pub async fn show(&self, wanted: Wanted) {
         *self
             .shared
@@ -174,7 +150,6 @@ impl Screens {
         }
     }
 
-    /// What macOS lets the helper do, which starts it when it is not running.
     pub async fn access(&self) -> Result<Access, Error> {
         let events = self.live(Start::Helper).await?;
         let (reply, access) = oneshot::channel();
@@ -185,16 +160,11 @@ impl Screens {
         access.await.map_err(|_| Error::Stopped)
     }
 
-    /// Shows the person at the computer macOS's prompts for what the helper may not do yet.
     pub async fn ask(&self) -> Result<(), Error> {
         let events = self.live(Start::Helper).await?;
         events.send(Event::Ask).await.map_err(|_| Error::Stopped)
     }
 
-    /// Whether the person at the computer lets the devices of the host's account see and control
-    /// it. A helper that guards the computer asks them in `question`'s words unless they allowed
-    /// the account before, only with the `vouch` of Kodosi's app for their click, and this waits
-    /// for their answer as long as they take.
     pub async fn allow(&self, question: Question, vouch: Option<String>) -> Result<bool, Error> {
         let events = self.live(Start::Helper).await?;
         let (reply, answer) = oneshot::channel();
@@ -209,8 +179,6 @@ impl Screens {
         answer.await.map_err(|_| Error::Stopped)?
     }
 
-    /// Ends every view, has the helper forget every account that the person at the computer
-    /// allowed, and quits it. Only a Mac's helper keeps answers, which it is started for.
     pub async fn forget(&self) -> Result<(), Error> {
         if !cfg!(target_os = "macos") {
             self.stop().await;
@@ -221,7 +189,6 @@ impl Screens {
         events.send(Event::Forget).await.map_err(|_| Error::Stopped)
     }
 
-    /// Ends every view, quits the helper and ends a virtual screen.
     pub async fn stop(&self) {
         let (linked, kept) = {
             let mut running = self.shared.live.lock().await;
@@ -233,7 +200,6 @@ impl Screens {
         drop(kept);
     }
 
-    /// Whether a desktop runs on a virtual screen, whose apps would close with the host.
     pub fn keeps_a_desktop(&self) -> bool {
         self.shared
             .live
@@ -241,7 +207,6 @@ impl Screens {
             .map_or(true, |running| running.keeps_a_desktop())
     }
 
-    /// The screen of the account that the host serves now, which starts the helper for it.
     async fn live(&self, starting: Start) -> Result<mpsc::Sender<Event>, Error> {
         let mut running = self.shared.live.lock().await;
         let owner = self.shared.settings.owner.borrow().clone();
@@ -255,7 +220,6 @@ impl Screens {
         if let Some(earlier) = running.linked.take() {
             drop(earlier.events.send(Event::Stop).await);
         }
-        // The apps on a virtual screen are the last account's.
         if running
             .kept
             .as_ref()
@@ -310,14 +274,11 @@ impl Screens {
 use crate::desktop::Kept;
 #[cfg(target_os = "linux")]
 pub(crate) use crate::desktop::Showing;
-/// Only Linux starts a desktop on a virtual screen.
 #[cfg(not(target_os = "linux"))]
 type Kept = std::convert::Infallible;
 #[cfg(not(target_os = "linux"))]
 pub(crate) type Showing = std::convert::Infallible;
 
-/// Waits until the desktop on the virtual screen that the helper shows ends, as when the person
-/// logs out of it.
 #[cfg(target_os = "linux")]
 pub(crate) async fn desktop_ended(showing: &mut Option<Showing>) {
     match showing {
@@ -344,9 +305,6 @@ impl Running {
         self.kept.as_ref().is_some_and(|(kept, _)| kept.runs())
     }
 
-    /// Brings `helper` into the screen of the account: its display, else the virtual screen that
-    /// keeps its desktop, which starts when none runs. An account that gets a display ends its
-    /// virtual screen.
     async fn enter(
         &mut self,
         settings: &Settings,
@@ -389,17 +347,13 @@ impl Running {
     }
 }
 
-/// The helper's end of the link: a socket on a Mac, the helper's own pipes elsewhere.
 pub(crate) type Reading = Box<dyn AsyncRead + Send + Unpin>;
 pub(crate) type Writing = Box<dyn AsyncWrite + Send + Unpin>;
 
-/// A connected helper and what it said first.
 pub(crate) struct Started {
     pub(crate) reader: Reading,
     pub(crate) writer: Writing,
-    /// The helper where the host runs it as its child, which ends with the screen.
     pub(crate) child: Option<tokio::process::Child>,
-    /// The helper's hold on the virtual screen that it shows.
     pub(crate) showing: Option<Showing>,
     pub(crate) encodable: Vec<stream::Codec>,
     pub(crate) largest: (u32, u32),
@@ -407,8 +361,7 @@ pub(crate) struct Started {
     pub(crate) away: Option<Away>,
 }
 
-/// Opens the helper through Launch Services, so that macOS asks for its permissions in its own
-/// name rather than in the name of the app that started the host, and hands it the link.
+/// Launch Services opens the helper, so that macOS asks for its permissions in its own name.
 #[cfg(target_os = "macos")]
 async fn start(
     settings: &Settings,
@@ -451,7 +404,6 @@ async fn start(
     hello(Box::new(reader), Box::new(writer), None, None, &token).await
 }
 
-/// Runs the helper as the host's child, linked through its standard input and output.
 #[cfg(not(target_os = "macos"))]
 async fn start(
     settings: &Settings,
@@ -554,7 +506,6 @@ impl Pipe {
             .map_err(|_| Error::Stopped)
     }
 
-    /// Returns the next message for the viewer, the newest state before waiting frames.
     pub async fn receive(&mut self) -> Option<Bytes> {
         loop {
             if let Some(state) = self.mailbox.take() {
@@ -575,7 +526,6 @@ impl Drop for Pipe {
             viewer: std::mem::take(&mut self.viewer),
             seat: self.seat,
         };
-        // A lost leave would keep the screen captured and encoded for a viewer who is gone.
         if let Err(mpsc::error::TrySendError::Full(leave)) = self.events.try_send(leave) {
             let events = self.events.clone();
             tokio::spawn(async move { drop(events.send(leave).await) });

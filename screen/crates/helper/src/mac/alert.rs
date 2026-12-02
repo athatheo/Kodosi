@@ -1,9 +1,4 @@
-//! Kodosi Screen's own alert, in which the person at the Mac allows an account or does not.
-//!
-//! Only this program's click counts, so a look-alike alert of another program gains nothing. A
-//! copy of the bundle with a changed file in its resources still runs with the team's signature,
-//! so the alert takes its words from the host and nothing from the bundle but the icon, and shows
-//! only while the bundle on the disk is whole.
+//! A bundle with changed resources still runs signed, so the alert's words come from the host.
 
 use std::{cell::Cell, ptr, ptr::NonNull};
 
@@ -26,8 +21,7 @@ use tokio::sync::mpsc;
 
 use super::session::Event;
 
-/// How long "Allow" stays off after the alert shows, so that a click or a key meant for another
-/// program cannot allow.
+/// "Allow" stays off this long, so that a click or a key meant for another program cannot allow.
 const WAKING: f64 = 1.0;
 const ESCAPE: u16 = 53;
 
@@ -39,11 +33,9 @@ thread_local! {
 enum Showing {
     No,
     Yes,
-    /// The helper quits once the alert is gone.
     Quitting,
 }
 
-/// Whether this program's bundle on the disk is as its team signed it, resources included.
 pub(super) fn intact() -> Result<(), String> {
     let mut code = ptr::null_mut();
     // SAFETY: `code` is valid to write.
@@ -69,21 +61,18 @@ pub(super) fn intact() -> Result<(), String> {
     })
 }
 
-/// Shows alert number `alert` on the main thread, which answers through `events`.
 pub(super) fn show(question: Question, alert: u64, events: mpsc::UnboundedSender<Event>) {
     let asking = Asking::new(Ask {
         question,
         alert,
         events,
     });
-    // SAFETY: `show` takes nothing. Not a block of the main dispatch queue, so that the queue
-    // still runs while the alert shows, and the helper can quit then.
+    // SAFETY: `show` takes nothing.
     unsafe {
         asking.performSelectorOnMainThread_withObject_waitUntilDone(sel!(show), None, false);
     }
 }
 
-/// Ends the alert that shows, and returns whether one did, after which the helper quits.
 pub(super) fn quit_after() -> bool {
     let showing = SHOWING.get() != Showing::No;
     if showing && let Some(main) = MainThreadMarker::new() {
@@ -100,7 +89,6 @@ struct Ask {
 }
 
 define_class!(
-    /// An alert that the link's thread asks for, which shows on the main thread.
     #[unsafe(super(NSObject))]
     #[name = "KodosiScreenAsking"]
     #[ivars = Ask]
@@ -133,7 +121,6 @@ impl Asking {
     }
 }
 
-/// "Don't Allow" is the default and takes Return and Escape.
 fn ask_in(main: MainThreadMarker, question: &Question) -> bool {
     let app = NSApplication::sharedApplication(main);
     let alert = NSAlert::new(main);

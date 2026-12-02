@@ -1,6 +1,3 @@
-//! Viewers' mouse and keys, played through the desktop's libei server as the computer's own
-//! pointer and keyboard.
-
 use std::{
     collections::HashMap,
     io,
@@ -34,9 +31,7 @@ const ALT: u8 = 1;
 const CONTROL: u8 = 2;
 const META: u8 = 4;
 const SHIFT: u8 = 8;
-/// Long text goes in parts of this many characters, each sent before the next is played.
 const TEXT_PART: usize = 64;
-/// The viewer's modifier bits, with the computer's keys for each, the one to press first.
 const MODIFIERS: [(u8, [u32; 2]); 4] = [
     (SHIFT, [keys::LEFT_SHIFT, keys::RIGHT_SHIFT]),
     (CONTROL, [keys::LEFT_CONTROL, keys::RIGHT_CONTROL]),
@@ -44,15 +39,12 @@ const MODIFIERS: [(u8, [u32; 2]); 4] = [
     (META, [keys::LEFT_META, keys::RIGHT_META]),
 ];
 
-/// The input task of one portal session.
 pub(super) struct Hands {
     orders: mpsc::UnboundedSender<(Input, (f64, f64))>,
     task: tokio::task::JoinHandle<()>,
 }
 
 impl Hands {
-    /// Plays input on the desktop's libei server, and tells the session where the server places
-    /// the displays, first and after each change of them.
     pub(super) fn start(
         eis: OwnedFd,
         hand: Arc<Hand>,
@@ -65,8 +57,6 @@ impl Hands {
         }
     }
 
-    /// Plays input whose pointer is in the points of a display whose top left is at `origin`
-    /// on the desktop.
     pub(super) fn play(&self, input: Input, origin: (f64, f64)) {
         let Input::Text { text } = input else {
             drop(self.orders.send((input, origin)));
@@ -105,8 +95,7 @@ async fn run(
     else {
         return;
     };
-    // reis already watches this socket for the server's events, so the helper watches a copy of
-    // it to learn when the socket can take more.
+    // reis already watches this socket, so the helper watches a copy for room to write.
     let Ok(socket) = context
         .as_fd()
         .try_clone_to_owned()
@@ -132,8 +121,6 @@ async fn run(
     }
 }
 
-/// Sends what the helper played, waiting while the desktop's libei server has yet to read what
-/// came before. Returns false once the connection is lost.
 async fn sent(connection: &Connection, socket: &tokio::net::UnixStream) -> bool {
     loop {
         if socket.writable().await.is_err() {
@@ -147,17 +134,14 @@ async fn sent(connection: &Connection, socket: &tokio::net::UnixStream) -> bool 
     }
 }
 
-/// The devices that the libei server lends, and what the helper holds down on them.
 struct Played {
     connection: Connection,
     hand: Arc<Hand>,
     session: mpsc::UnboundedSender<Event>,
     sequence: u32,
-    /// The devices that take input now.
     devices: Vec<Device>,
     keymap: Option<Keymap>,
     at: Option<(f32, f32)>,
-    /// The kernel's key that each viewer key holds down, which lets go of the same key.
     held: HashMap<String, u32>,
 }
 
@@ -191,7 +175,6 @@ impl Played {
                 {
                     self.keymap = Some(keymap);
                 }
-                // A desktop lends a new absolute pointer when its displays change.
                 if added
                     .device
                     .has_capability(DeviceCapability::PointerAbsolute)
@@ -285,11 +268,9 @@ impl Played {
     )]
     fn point(&mut self, x: f64, y: f64) {
         let at = (x as f32, y as f32);
-        // The person at the computer may have moved the pointer since the helper put it there.
         if self.at == Some(at) && self.hand.showed((x, y)) {
             return;
         }
-        // A desktop may give each display an absolute pointer of its own.
         let pointers = || {
             self.devices
                 .iter()
@@ -332,7 +313,6 @@ impl Played {
         }
     }
 
-    /// DOM wheel deltas, like libei's, grow as the page moves up.
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a scroll's pixels fit a 32-bit float"
@@ -347,9 +327,6 @@ impl Played {
         }
     }
 
-    /// A shortcut goes by the character that its key types on the viewer's keyboard, so that it
-    /// means the same with the computer's own layout, and by the key's place when the layout has
-    /// no such character. Other keys type the text that they typed on the viewer's keyboard.
     fn key(&mut self, down: bool, character: &str, code: &str, text: Option<&str>, modifiers: u8) {
         let shortcut = modifiers & (CONTROL | META) != 0 && !is_modifier(code);
         if !down {
@@ -381,8 +358,6 @@ impl Played {
         }
     }
 
-    /// Plays `act` with `modifiers` down: presses those that the viewer does not hold down, as
-    /// when the key down of the viewer's own modifier never came, and lets go of them after.
     fn holding(&self, modifiers: u8, act: impl FnOnce(&Self)) {
         let added: Vec<u32> = MODIFIERS
             .into_iter()
@@ -421,8 +396,6 @@ impl Played {
         }
     }
 
-    /// Types text with the keys of the computer's layout, or as text where the desktop takes it
-    /// and the layout has no key for a character. Returns false when it cannot type all of it.
     fn type_text(&self, text: &str) -> bool {
         let strokes: Vec<Option<Stroke>> = text
             .chars()
@@ -446,8 +419,6 @@ impl Played {
         true
     }
 
-    /// Presses a key with the modifiers that its character needs, and with no other ones that
-    /// the viewer holds down, then leaves the modifiers as they were.
     fn stroke(&self, stroke: Stroke) {
         let third = self.keymap.as_ref().and_then(Keymap::third_level);
         let held = |key: &u32| self.holds(*key);
@@ -466,7 +437,6 @@ impl Played {
                 _ => {}
             }
         }
-        // Alt would make the character a shortcut.
         lifted.extend(
             [keys::LEFT_ALT, keys::RIGHT_ALT]
                 .into_iter()
@@ -489,7 +459,6 @@ impl Played {
     }
 }
 
-/// Where the desktop's libei server places a display, in logical pixels, and its pixels per point.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Placed {
     pub(super) x: f64,
@@ -517,7 +486,6 @@ fn holds(region: &reis::event::Region, x: f64, y: f64) -> bool {
         && (top..top + f64::from(region.height)).contains(&y)
 }
 
-/// libei's time: microseconds of the monotonic clock.
 fn now() -> u64 {
     let time = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
     u64::try_from(time.tv_sec).unwrap_or_default() * 1_000_000

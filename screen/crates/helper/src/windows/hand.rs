@@ -1,6 +1,3 @@
-//! The person at the computer comes first: while they use its own mouse or keyboard, viewers'
-//! input waits a moment, so that two hands never fight over the pointer.
-
 use std::{
     sync::{
         OnceLock,
@@ -21,14 +18,11 @@ use windows::Win32::{
     },
 };
 
-/// How long the person's own input keeps viewers' input away.
 const FIRST: Duration = Duration::from_secs(1);
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
-/// When the person last used the computer, in milliseconds after `STARTED`, or 0 for never.
 static LOCAL: AtomicU64 = AtomicU64::new(0);
 
-/// True while the person at the computer uses it or just did.
 pub(super) fn busy() -> bool {
     let at = LOCAL.load(Ordering::Relaxed);
     at != 0 && Duration::from_millis(now().saturating_sub(at)) < FIRST
@@ -38,9 +32,7 @@ fn now() -> u64 {
     u64::try_from(STARTED.get_or_init(Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-/// Hears the computer's own mouse and keyboard on a thread of its own, while the screen is
-/// captured. Windows waits for these hooks before it moves the pointer or types, so they only
-/// note the time and return.
+/// Windows waits for these hooks before it moves the pointer or types, so they only note the time.
 pub(super) struct Listening {
     thread: u32,
     listener: Option<JoinHandle<()>>,
@@ -74,11 +66,9 @@ impl Drop for Listening {
 
 fn listen(ready: &mpsc::Sender<Option<u32>>) {
     let mut message = MSG::default();
-    // SAFETY: `message` is valid to write; peeking makes the thread's queue, which the stop
-    // message needs.
+    // SAFETY: `message` is valid to write; peeking makes the thread's queue.
     let _ = unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_NOREMOVE) };
-    // SAFETY: the helper's own module, whose procedures only read what they are given; the hooks
-    // end with the thread.
+    // SAFETY: the helper's own module, whose procedures only read what they are given.
     let hooks = unsafe {
         let module = GetModuleHandleW(None).ok().map(HINSTANCE::from);
         (
@@ -101,7 +91,6 @@ fn listen(ready: &mpsc::Sender<Option<u32>>) {
     }
 }
 
-/// Input that a program sent, such as the helper itself, is not the person's.
 unsafe extern "system" fn mouse(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == i32::try_from(HC_ACTION).unwrap_or_default() {
         // SAFETY: a mouse hook's action comes with the mouse's input.

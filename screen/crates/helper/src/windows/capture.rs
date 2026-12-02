@@ -1,6 +1,3 @@
-//! The desktop duplication of one display on a thread of its own, whose frames go to the encoder
-//! as they come, at most as often as viewers show them.
-
 use std::{
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -50,17 +47,11 @@ use super::{
     sources::{self, Screen},
 };
 
-/// The shortest time between two encoded pictures: viewers show 60 a second.
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
-/// How long the capture waits for the desktop to change before it looks at what is wanted.
 const WAIT: u32 = 100;
-/// How long the capture waits before it duplicates the desktop again after Windows took it away.
 const AGAIN: Duration = Duration::from_millis(250);
-/// How long Windows may take the desktop away while it shows the same one, as for a new display
-/// mode, before the capture fails.
 const LOST_LIMIT: Duration = Duration::from_secs(5);
 
-/// What the host asks a capture to show.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Wanted {
     pub(super) source: Source,
@@ -69,10 +60,8 @@ pub(super) struct Wanted {
     pub(super) height: u32,
 }
 
-/// What the session and the capture's thread share.
 struct Shared {
     wanted: Mutex<Wanted>,
-    /// What is wanted changed, so the picture shows anew.
     changed: AtomicBool,
     stopping: AtomicBool,
 }
@@ -128,7 +117,6 @@ impl Capture {
         })
     }
 
-    /// Changes the size or the region of the same display.
     pub(super) fn update(&self, wanted: Wanted) {
         *self
             .shared
@@ -138,7 +126,6 @@ impl Capture {
         self.shared.changed.store(true, Ordering::Relaxed);
     }
 
-    /// Returns once no more frames come.
     pub(super) async fn stop(mut self) {
         self.shared.stopping.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
@@ -153,17 +140,14 @@ impl Drop for Capture {
     }
 }
 
-/// A display's desktop as DXGI duplicates it, and the device that copies its pictures.
 struct Duplicated {
-    /// Windows' name of the display.
     name: String,
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     output: IDXGIOutput5,
     duplication: Option<IDXGIOutputDuplication>,
-    /// How the display turns the desktop; DXGI's pictures come unturned.
+    /// DXGI's pictures come unturned.
     rotation: DXGI_MODE_ROTATION,
-    /// The desktop's size as it shows, in pixels.
     width: u32,
     height: u32,
     scale: f64,
@@ -212,7 +196,6 @@ impl Duplicated {
         Ok(duplicated)
     }
 
-    /// Duplicates the desktop anew, which comes whole in the first frame.
     fn duplicate(&mut self) -> windows::core::Result<()> {
         self.duplication = None;
         // SAFETY: the device outlives the duplication, which is dropped first.
@@ -231,7 +214,6 @@ impl Duplicated {
         Ok(())
     }
 
-    /// The next picture of the desktop, or `None` when it did not change for `wait` milliseconds.
     fn next(
         &self,
         wait: u32,
@@ -261,7 +243,6 @@ impl Duplicated {
         }
     }
 
-    /// The desktop's rectangle `shown` in the pixels of DXGI's unturned pictures.
     fn unturned(&self, shown: RECT) -> RECT {
         let (width, height) = (signed(self.width), signed(self.height));
         match self.rotation {
@@ -287,7 +268,6 @@ impl Duplicated {
         }
     }
 
-    /// The rectangle `taken` of DXGI's unturned pictures as the desktop shows it.
     fn turned(&self, taken: RECT) -> RECT {
         let (width, height) = (signed(self.width), signed(self.height));
         match self.rotation {
@@ -314,26 +294,20 @@ impl Duplicated {
     }
 }
 
-/// The capture's thread.
 struct Taking {
     duplicated: Duplicated,
     shared: Arc<Shared>,
     frames: Arc<Frames>,
     events: mpsc::UnboundedSender<Event>,
     pointing: Pointing,
-    /// The desktop's last picture, which a new size or region shows again without a change on
-    /// the desktop.
     desktop: Option<ID3D11Texture2D>,
-    /// Where the shown part goes from the graphics card to the processor, and its size.
     staging: Option<(ID3D11Texture2D, u32, u32)>,
     resizer: Resizer,
     turned: Vec<u8>,
     scaled: Vec<u8>,
     moved: Vec<DXGI_OUTDUPL_MOVE_RECT>,
     dirty: Vec<RECT>,
-    /// The share of the shown part that changed since the last encoded picture.
     changed: f64,
-    /// A change waits for its turn to be encoded.
     waiting: bool,
     encoded_at: Option<Instant>,
 }
@@ -392,8 +366,6 @@ impl Taking {
         }
     }
 
-    /// Milliseconds until the next picture may be encoded while a change waits, or until the
-    /// capture looks again.
     fn wait(&self) -> u32 {
         if !self.waiting || self.desktop.is_none() {
             return WAIT;
@@ -424,7 +396,6 @@ impl Taking {
         }
     }
 
-    /// Keeps the desktop's picture, so that DXGI can draw the next one.
     fn copy(&mut self, picture: &ID3D11Texture2D) -> bool {
         let mut described = D3D11_TEXTURE2D_DESC::default();
         // SAFETY: `described` is valid to write.
@@ -457,8 +428,6 @@ impl Taking {
         true
     }
 
-    /// The share of the shown part that a frame changed, from the rectangles that DXGI says it
-    /// moved and drew.
     fn dirty(&mut self, info: &DXGI_OUTDUPL_FRAME_INFO) -> f64 {
         let Some(duplication) = &self.duplicated.duplication else {
             return 1.0;
@@ -502,8 +471,6 @@ impl Taking {
         (changed / area(shown).max(1.0)).min(1.0)
     }
 
-    /// Encodes the wanted part of the desktop's last picture at the wanted size. A picture that
-    /// does not come out waits for the next turn.
     fn encode(&mut self) {
         self.encoded_at = Some(Instant::now());
         let wanted = self.shared.wanted();
@@ -530,8 +497,7 @@ impl Taking {
             back: 1,
         };
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        // SAFETY: the box lies within the desktop's picture and fits the staging texture, which
-        // the processor may read.
+        // SAFETY: the box lies within the desktop's picture and fits the staging texture.
         let read = unsafe {
             context.CopySubresourceRegion(
                 &staging,
@@ -613,10 +579,6 @@ impl Taking {
         Some(staging)
     }
 
-    /// Duplicates the desktop again after Windows took it away: for another desktop, such as the
-    /// lock screen or an administrator's prompt, a new display mode or arrangement, a program that
-    /// took the whole display, or a graphics driver that started again. Returns false once the
-    /// capture ends.
     fn recover(&mut self, error: &windows::core::Error, lost_at: &mut Option<Instant>) -> bool {
         if ![
             DXGI_ERROR_ACCESS_LOST,
@@ -638,7 +600,6 @@ impl Taking {
                     self.waiting = true;
                     return true;
                 }
-                // Another desktop or account shows, which the session tells the host.
                 Err(error) if denied(&error) => {
                     if !std::mem::replace(&mut told, true) {
                         drop(self.events.send(Event::Changed));
@@ -655,8 +616,6 @@ impl Taking {
         false
     }
 
-    /// Duplicates the display again, through a new device when its output or its device is gone,
-    /// as after the displays changed or the driver started again.
     fn duplicate_again(&mut self) -> windows::core::Result<()> {
         let error = match self.duplicated.duplicate() {
             Ok(()) => return Ok(()),
@@ -674,7 +633,6 @@ impl Taking {
     }
 }
 
-/// The part of the desktop that a capture shows, in its pixels.
 #[derive(Debug, Clone, Copy)]
 struct Crop {
     left: f64,
@@ -708,7 +666,6 @@ impl Crop {
         }
     }
 
-    /// The whole pixels of the desktop that hold the part.
     #[expect(
         clippy::cast_possible_truncation,
         reason = "the part lies on a display, whose pixels fit an i32"
@@ -726,7 +683,6 @@ impl Crop {
         }
     }
 
-    /// The part within `bounds`, which start at its corner.
     fn within(self, bounds: RECT) -> Self {
         Self {
             left: self.left - f64::from(bounds.left),
@@ -736,7 +692,6 @@ impl Crop {
     }
 }
 
-/// Rows of BGRA pixels.
 struct Shows<'a> {
     pixels: &'a [u8],
     pitch: usize,
@@ -744,7 +699,6 @@ struct Shows<'a> {
     height: u32,
 }
 
-/// Turns DXGI's unturned pixels the way the display shows them.
 fn turn<'a>(shows: &Shows<'_>, rotation: DXGI_MODE_ROTATION, turned: &'a mut Vec<u8>) -> Shows<'a> {
     let (across, down) = (
         usize::try_from(shows.width).unwrap_or_default(),
@@ -777,7 +731,6 @@ fn turn<'a>(shows: &Shows<'_>, rotation: DXGI_MODE_ROTATION, turned: &'a mut Vec
     }
 }
 
-/// The part `inside` of the pixels at `size`, in rows without padding.
 fn scale<'a>(
     shows: &'a Shows<'_>,
     inside: Crop,
@@ -819,7 +772,6 @@ fn scale<'a>(
     Some(scaled)
 }
 
-/// Windows shows a desktop that only it may see, or another account's session.
 fn denied(error: &windows::core::Error) -> bool {
     error.code() == E_ACCESSDENIED || error.code() == DXGI_ERROR_SESSION_DISCONNECTED
 }
@@ -841,7 +793,6 @@ fn texture(device: &ID3D11Device, described: D3D11_TEXTURE2D_DESC) -> Option<ID3
     texture
 }
 
-/// A texture of one picture that only copies use.
 fn plain() -> D3D11_TEXTURE2D_DESC {
     D3D11_TEXTURE2D_DESC {
         MipLevels: 1,
@@ -862,7 +813,6 @@ fn unsigned(pixel: i32) -> u32 {
     u32::try_from(pixel).unwrap_or_default()
 }
 
-/// The encoder, which the session and the capture's thread share.
 pub(super) struct Frames {
     encoding: Mutex<Encoding>,
 }
@@ -913,7 +863,6 @@ impl Frames {
     }
 }
 
-/// Sends encoded frames to the host. A full link drops a frame, which the encoder repairs.
 struct Sent {
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<Event>,

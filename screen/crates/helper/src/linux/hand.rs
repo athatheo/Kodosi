@@ -1,31 +1,20 @@
-//! The person at the computer comes first: while they move its own pointer, viewers' input waits a
-//! moment, so that two hands never fight over it. The desktop lets the helper see only where the
-//! pointer is, with the frames, so the pointer showing where the helper did not put it is the
-//! person's hand; their keys stay unseen.
-
 use std::{
     collections::VecDeque,
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
-/// How long the person's own input keeps viewers' input away.
 const FIRST: Duration = Duration::from_secs(1);
-/// How long the desktop may take to show the pointer where the helper put it.
 const SHOWING: Duration = Duration::from_secs(1);
-/// How far, in points, the desktop may show the pointer from where the helper put it.
 const NEAR: f64 = 2.0;
 
 #[derive(Default)]
 pub(super) struct Hand(Mutex<Seen>);
 
-/// Positions are in the desktop's points.
 #[derive(Default)]
 struct Seen {
-    /// Where the helper put the pointer lately, the newest last.
     put: VecDeque<(Instant, (f64, f64))>,
     shown: Option<(f64, f64)>,
-    /// When the person at the computer last moved the pointer.
     moved: Option<Instant>,
 }
 
@@ -43,7 +32,6 @@ impl Hand {
         seen.put.push_back((now, at));
     }
 
-    /// The desktop shows the pointer `at`.
     pub(super) fn shown(&self, at: (f64, f64)) {
         let now = Instant::now();
         let mut seen = self.lock();
@@ -61,12 +49,10 @@ impl Hand {
         }
     }
 
-    /// Whether the desktop last showed the pointer `at`.
     pub(super) fn showed(&self, at: (f64, f64)) -> bool {
         self.lock().shown.is_some_and(|shown| near(shown, at))
     }
 
-    /// True while the person at the computer moves its pointer or just did.
     pub(super) fn busy(&self) -> bool {
         self.lock().moved.is_some_and(|at| at.elapsed() < FIRST)
     }

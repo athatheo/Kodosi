@@ -1,5 +1,3 @@
-//! DOM `KeyboardEvent.code` names with the Mac's virtual key codes for the same physical keys.
-
 pub(super) fn virtual_key(code: &str) -> Option<u16> {
     KEYS.iter()
         .find(|(name, _)| *name == code)

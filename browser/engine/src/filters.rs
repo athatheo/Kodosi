@@ -9,8 +9,7 @@ use cef::*;
 
 static FILTERS: OnceLock<Engine> = OnceLock::new();
 
-/// Maps CEF resource types to adblock filter types. `MAIN_FRAME` is intentionally omitted so
-/// top-level page navigations are never blocked.
+/// `MAIN_FRAME` is left out so that top-level navigations are never blocked.
 const KINDS: [(ResourceType, &str); 18] = [
     (ResourceType::SUB_FRAME, "subdocument"),
     (ResourceType::NAVIGATION_PRELOAD_SUB_FRAME, "subdocument"),

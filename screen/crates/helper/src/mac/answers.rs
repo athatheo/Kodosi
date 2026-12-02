@@ -1,7 +1,3 @@
-//! The accounts that the person at the Mac allowed, one item each in the data protection keychain
-//! under Kodosi Screen's own access group. macOS lets only a program that Kodosi's team signed
-//! with a profile for that group read, add, change or delete them, also before the first answer.
-
 use std::ptr;
 
 use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFRetained, CFString, CFType};
@@ -42,7 +38,6 @@ impl Answers {
         unsafe { SecItemCopyMatching(query.as_opaque(), ptr::null_mut()) == errSecSuccess }
     }
 
-    /// Keeps that the person allowed the account that `key` names, on this Mac only.
     pub(super) fn keep(&self, key: &str) -> Result<(), String> {
         let account = CFString::from_str(key);
         let nothing = CFData::from_bytes(&[]);
@@ -65,7 +60,6 @@ impl Answers {
             .ok_or_else(|| refused("kept no answer", status))
     }
 
-    /// Forgets every account that the person allowed.
     pub(super) fn forget(&self) -> Result<(), String> {
         let query = self.query(&[]);
         // SAFETY: the query maps keychain keys to values of their types.
@@ -74,8 +68,7 @@ impl Answers {
             .ok_or_else(|| refused("forgot no answer", status))
     }
 
-    /// Every call names the data protection keychain and the group, so that it never reaches
-    /// the login keychain or another group of the team.
+    /// Every call names the data protection keychain and the group, so it reaches nothing else.
     fn query(&self, more: &[(&CFString, &CFType)]) -> CFRetained<CFDictionary<CFString, CFType>> {
         // SAFETY: keys and values of the Security framework, which live as long as the program.
         let mut pairs: Vec<(&CFString, &CFType)> = unsafe {

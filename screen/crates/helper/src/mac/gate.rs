@@ -1,30 +1,19 @@
-//! Whom Kodosi Screen serves. A host of Kodosi's team can run with any data folder and sign in to
-//! any account, so a Kodosi Screen of the team serves the host's account only after the person at
-//! the Mac allowed that account in Kodosi Screen's own alert. Any program can start such a host
-//! and have it ask, but no program can click for the person, so the alert shows only when
-//! Kodosi's app vouches for their click on its switch. Without a team macOS grants Kodosi Screen
-//! nothing of a released helper, so it serves every account.
+//! Any program can run a host of the team signed in to any account, so the person allows each one.
 
 use screen::link::ToHelper;
 
 pub(super) struct Gate {
     guarded: bool,
-    /// The key of the host's account, once the host named it.
     owner: Option<String>,
     allowed: bool,
-    /// The host's asks that wait for the alert that shows.
     waiting: usize,
-    /// Numbers the alerts, so that the answer to one that the sharing's end overtook allows
-    /// nothing.
     alert: u64,
 }
 
-/// What the helper does with an ask of the host.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Step {
     Answer(bool),
     Show(u64),
-    /// The alert that shows answers this ask too.
     Join,
 }
 
@@ -43,9 +32,6 @@ impl Gate {
         !self.guarded || self.allowed
     }
 
-    /// Until it serves the host, the helper only says what macOS lets it do and whether the
-    /// display is away: it lists no screens or windows, captures nothing, plays no input, leaves
-    /// the clipboard alone and asks macOS for nothing.
     pub(super) const fn admits(&self, said: &ToHelper) -> bool {
         self.serves()
             || matches!(
@@ -58,8 +44,6 @@ impl Gate {
             )
     }
 
-    /// Takes the host's account, which `known` says whether the person allowed before, and
-    /// returns that answer for the host. A link has one account, so a second one changes nothing.
     pub(super) fn own(&mut self, key: String, known: impl FnOnce(&str) -> bool) -> Option<bool> {
         if self.owner.is_some() {
             return None;
@@ -69,9 +53,6 @@ impl Gate {
         Some(self.allowed)
     }
 
-    /// One alert at a time: an ask while it shows waits for its answer. An alert shows only when
-    /// `vouched` took the vouch of Kodosi's app for the person's click; without it the answer is
-    /// no. An account that the person allowed before needs none.
     pub(super) fn ask(&mut self, vouched: impl FnOnce() -> bool) -> Step {
         if self.serves() {
             Step::Answer(true)
@@ -89,14 +70,12 @@ impl Gate {
         }
     }
 
-    /// The account that alert `alert` asks about, while its answer still counts.
     pub(super) fn standing(&self, alert: u64) -> Option<&str> {
         self.owner
             .as_deref()
             .filter(|_| alert == self.alert && self.waiting > 0)
     }
 
-    /// Takes the answer to the alert that stands, and returns how many asks it answers.
     pub(super) const fn settle(&mut self, allowed: bool) -> usize {
         self.allowed = allowed || !self.guarded;
         let waiting = self.waiting;
@@ -104,8 +83,6 @@ impl Gate {
         waiting
     }
 
-    /// The sharing went off, so no account is allowed and the asks that wait hear no. Returns how
-    /// many asks that answers.
     pub(super) const fn forget(&mut self) -> usize {
         self.allowed = !self.guarded;
         self.alert += 1;

@@ -1,6 +1,3 @@
-//! The keys of the computer's own keyboard layout by the characters they type, so that a shortcut
-//! means the same on it whatever the viewer's layout is: ⌘A selects all.
-
 use std::{
     collections::HashMap,
     ffi::c_void,
@@ -10,11 +7,8 @@ use std::{
 
 use objc2_core_foundation::{CFData, CFRetained, CFString, CFType};
 
-/// `kUCKeyActionDisplay`: the character a key shows, without pressing it.
 const DISPLAY: u16 = 3;
-/// `kUCKeyTranslateNoDeadKeysMask`.
 const NO_DEAD_KEYS: u32 = 1;
-/// The virtual keys of a Mac keyboard.
 const KEYS: u16 = 128;
 
 #[link(name = "Carbon", kind = "framework")]
@@ -39,14 +33,12 @@ unsafe extern "C" {
 
 static LETTERS: Mutex<Option<HashMap<char, u16>>> = Mutex::new(None);
 
-/// Reads the layout that shortcuts use, which is the current one unless it does not type Latin
-/// letters. macOS reads input sources on the main thread only.
+/// macOS reads input sources on the main thread only.
 pub(super) fn learn() {
     let letters = read();
     *LETTERS.lock().unwrap_or_else(PoisonError::into_inner) = letters;
 }
 
-/// The key that types `letter` on the computer's layout.
 pub(super) fn key_for(letter: char) -> Option<u16> {
     LETTERS
         .lock()
@@ -61,8 +53,7 @@ fn read() -> Option<HashMap<char, u16>> {
     let source = unsafe { TISCopyCurrentASCIICapableKeyboardLayoutInputSource() }?;
     // SAFETY: the input source is a Core Foundation object that the caller releases.
     let source: CFRetained<CFType> = unsafe { CFRetained::from_raw(source.cast()) };
-    // SAFETY: the source is valid, and the property of a keyboard layout is its data, which
-    // lives as long as the source.
+    // SAFETY: the source is valid, and the property of a keyboard layout is its data.
     let data = unsafe {
         TISGetInputSourceProperty(
             CFRetained::as_ptr(&source).cast(),
@@ -77,8 +68,7 @@ fn read() -> Option<HashMap<char, u16>> {
         let mut dead_keys = 0;
         let mut length = 0;
         let mut text = [0_u16; 4];
-        // SAFETY: the layout data lives as long as `source`, and the buffers are as long as
-        // the call is told.
+        // SAFETY: the layout data lives as long as `source`.
         let status = unsafe {
             UCKeyTranslate(
                 layout,

@@ -27,11 +27,9 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copied: Option<String>,
     pub downloads: Vec<Download>,
-    /// Newly updated tab favicons (base64 PNG) not yet sent to this viewer; empty string clears.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub icons: BTreeMap<String, String>,
-    /// Core Animation context ID, sent only to a local view that hosts the layer, since any
-    /// process in the user's session that knows it can show the page.
+    /// Sent only to a local view hosting the layer, as any process that knows it can show the page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layer: Option<u32>,
 }
@@ -56,7 +54,6 @@ pub struct Pointer {
     pub y: f64,
 }
 
-/// Popup `<select>` list or right-click context menu, positioned in page CSS pixels.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Menu {
@@ -69,12 +66,9 @@ pub struct Menu {
     pub context: Option<MenuContext>,
 }
 
-/// Right-click target metadata. Clients build localized menu items for it: choice 0 copies the
-/// selection and choice 1 copies the link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MenuContext {
-    /// Truncated start of the selection, long enough to ask about it.
     pub selection: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,

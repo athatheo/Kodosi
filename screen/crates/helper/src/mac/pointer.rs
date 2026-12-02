@@ -1,6 +1,3 @@
-//! Where the pointer is over the shown source and what it looks like, read on the main thread,
-//! where `AppKit` keeps the cursor.
-
 use std::{
     collections::HashSet,
     hash::{DefaultHasher, Hash, Hasher},
@@ -20,12 +17,9 @@ use tokio::sync::mpsc;
 
 use super::{app, sources};
 
-/// Seconds between two looks at the pointer: as often as frames come.
 const EVERY: f64 = 1.0 / 60.0;
-/// Pixels per point of the pointer pictures, at most, for viewers that zoom in on them.
 const SHARPEST: f64 = 6.0;
 
-/// What the host knows of the pointer.
 #[derive(Clone, Copy, PartialEq)]
 enum Known {
     Nothing,
@@ -37,9 +31,7 @@ pub(super) struct Pointing {
     source: Option<Source>,
     timer: Option<Retained<NSTimer>>,
     told: Known,
-    /// The shapes that the host has.
     shapes: HashSet<u64>,
-    /// The last cursor picture and its shape, to know it again without reading its pixels.
     last: Option<(Retained<NSImage>, u64)>,
 }
 
@@ -55,7 +47,6 @@ impl Pointing {
         }
     }
 
-    /// Follows the pointer over a source, or stops when there is none.
     pub(super) fn follow(&mut self, source: Option<Source>) {
         self.source = source;
         self.told = Known::Nothing;
@@ -105,7 +96,6 @@ impl Pointing {
         }
     }
 
-    /// The current cursor's shape, once the host has its picture.
     fn shape(&mut self) -> Option<u64> {
         #[expect(
             deprecated,
@@ -134,7 +124,6 @@ impl Pointing {
     }
 }
 
-/// Names a cursor by its pixels and hotspot, so that the same shape keeps its number.
 fn identity(image: &NSImage, hotspot: CGPoint) -> Option<u64> {
     // SAFETY: without a rectangle, context or hints, the image draws at its own size.
     let picture =
@@ -148,7 +137,6 @@ fn identity(image: &NSImage, hotspot: CGPoint) -> Option<u64> {
     Some(hasher.finish())
 }
 
-/// The cursor's sharpest picture up to `SHARPEST`, as a PNG with its size and hotspot in points.
 fn picture(image: &NSImage, hotspot: CGPoint, id: u64) -> Option<Shape> {
     let size = image.size();
     let mut pictures = image.representations().to_vec();

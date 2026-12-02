@@ -51,8 +51,6 @@ struct ReplyError {
 }
 
 impl Devtools {
-    /// Command responses are dispatched immediately while events use an unbounded queue, so a
-    /// slow event consumer cannot stall or deadlock callers waiting for a response.
     pub(crate) async fn connect(
         address: &str,
     ) -> Result<(Self, mpsc::UnboundedReceiver<Event>), Error> {
@@ -145,7 +143,6 @@ impl Devtools {
             .map_err(|_| Error::Stopped)?
     }
 
-    /// Enqueues a fire-and-forget command so user input does not block on prior event replies.
     pub(crate) fn send(&self, method: &str, params: &Value, session: Option<&str>) {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let message = command(method, params, session, id);
@@ -154,8 +151,6 @@ impl Devtools {
         }
     }
 
-    /// Enqueues a command without blocking (preserving order with `send`) and returns a handle
-    /// for the response.
     pub(crate) fn ask(
         &self,
         method: &str,

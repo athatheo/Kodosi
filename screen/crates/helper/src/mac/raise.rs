@@ -1,6 +1,3 @@
-//! Brings a watched window to the front before a viewer clicks into it, so that the click lands
-//! on it rather than on a window above it.
-
 use std::ptr::{self, NonNull};
 
 use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
@@ -10,10 +7,8 @@ use objc2_core_foundation::{
 
 use super::{item, sources};
 
-/// A window's accessibility frame lies within this many points of where the window server has it.
 const NEAR: f64 = 1.0;
 
-/// Raises the window when another one is in front at `at`; returns whether it did.
 pub(super) fn raise(window: u32, at: CGPoint) -> bool {
     if sources::front_window_at(at) == Some(window) {
         return false;

@@ -1,9 +1,3 @@
-//! The helper on X11, with every desktop there, also one on a server that people reach over RDP or
-//! VNC. The X server shows the screen through a pixmap in shared memory, which it fills only where
-//! the screen changed, and plays viewers' input as its test devices. X11 asks nobody first, so the
-//! switch in Kodosi on the computer is the person's word, as on Windows. One connection captures
-//! on a thread of its own; another one plays input, keeps the clipboard and lists the displays.
-
 mod capture;
 mod desk;
 mod keys;
@@ -31,11 +25,9 @@ use x11rb::{
 
 use self::session::Event;
 
-/// How long the X server has to take a new connection.
 const SETUP_LIMIT: Duration = Duration::from_secs(5);
 
-/// The X server that the host found the desktop on, as `<pid>:<uid>`. The helper connects to it
-/// alone: a server that answers on the display after it went may be another account's.
+/// Once this server goes, another account's server may answer on the same display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Server {
     pid: i32,
@@ -51,7 +43,6 @@ impl Server {
         })
     }
 
-    /// A connection to the server through the socket of `DISPLAY`, and the number of its screen.
     fn connect(self) -> Result<(RustConnection, usize), Unreached> {
         let display = parse_display(None).map_err(|error| Unreached::Refused(problem(error)))?;
         let socket = self.reach(Path::new(&format!("/tmp/.X11-unix/X{}", display.display)))?;
@@ -105,8 +96,6 @@ impl Server {
         Ok((x, screen))
     }
 
-    /// The socket at `path`, when this server listens there. The connection does not wait, as
-    /// one that a listener never takes would wait forever.
     fn reach(self, path: &Path) -> Result<UnixStream, Unreached> {
         let socket = rustix::net::socket_with(
             AddressFamily::UNIX,
@@ -127,25 +116,18 @@ impl Server {
         Ok(socket)
     }
 
-    /// Whether this server is the peer of `socket`.
     fn listens(self, socket: impl AsFd) -> bool {
         rustix::net::sockopt::socket_peercred(socket)
             .is_ok_and(|peer| peer.pid.as_raw_pid() == self.pid && peer.uid.as_raw() == self.uid)
     }
 }
 
-/// Why the helper has no connection to the X server.
 pub(super) enum Unreached {
-    /// Neither the server that the host found nor any other answers on the display, or another
-    /// server does.
     Gone,
-    /// The server did not take the connection.
     Refused(String),
 }
 
 impl Unreached {
-    /// What went wrong, for the host. A server that is gone also tells the session, which quits
-    /// so that the host finds the account's screen again.
     fn report(self, events: &mpsc::UnboundedSender<Event>) -> String {
         if matches!(self, Self::Gone) {
             drop(events.send(Event::Gone));
@@ -163,8 +145,6 @@ impl fmt::Display for Unreached {
     }
 }
 
-/// A display as the X server places it on its screen, in pixels, which are its points: X11 knows
-/// no scale of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Monitor {
     pub(super) x: i16,
@@ -187,7 +167,6 @@ impl Monitor {
     }
 }
 
-/// What the X server said wrong, for the host.
 fn problem(error: impl fmt::Display) -> String {
     format!("the X server: {error}")
 }

@@ -44,7 +44,6 @@ def main() -> None:
     ]
     if not arguments.debug:
         command.append("--release")
-    # Run from ROOT so rustup picks up the pinned toolchain in rust-toolchain.toml.
     environment = os.environ.copy()
     if mac:
         minimum = (ROOT / "clients/macos/Config/macOSDeploymentTarget").read_text(encoding="utf-8").strip()

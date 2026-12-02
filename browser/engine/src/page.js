@@ -37,14 +37,9 @@
     pickFrom(select);
   }
 
-  // Forward copied text to the host instead of writing to the host machine's clipboard. We
-  // attach a bubble listener to read text after page handlers run (which may override
-  // clipboardData) and cancel the native copy; the setTimeout fallback still forwards text if
-  // a page handler calls stopPropagation(), though the browser then also copies natively.
   function copied(event) {
     if (!event.isTrusted) return;
     const selected = String(selection() ?? "");
-    // Native cut is a no-op outside editable elements unless a page handler intercepts it.
     const cuts = event.type === "cut" && can("cut");
     let told = false;
     const words = () => {
@@ -61,8 +56,7 @@
       toHost({ type: "copied", text });
       event.clipboardData?.clearData();
       event.preventDefault();
-      // Cancelling cut prevents native deletion, and execCommand cannot run reentrantly inside
-      // the cut event, so defer the delete.
+      // A cancelled cut keeps its text, and execCommand cannot run inside the cut event.
       if (cuts && !own) soon(() => command("delete"), 0);
     };
     on(event.type, last);

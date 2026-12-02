@@ -15,7 +15,6 @@ use crate::{
     link::ToEngine,
 };
 
-/// Synthetic origin intercepted via CDP `Fetch` to serve local files without network access.
 const ORIGIN: &str = "https://kodosi.invalid/";
 const BINDING: &str = "kodosiHost";
 const MESSAGES: usize = 256;
@@ -87,8 +86,6 @@ impl HostPage {
         self.messages.recv().await
     }
 
-    /// Evaluates `script` synchronously. Scripts that load assets asynchronously must report
-    /// results through the `kodosiHost` binding instead, as fetches do not complete during `run`.
     pub async fn run(&self, script: &str) -> Result<Value, Error> {
         let answer = self
             .call(
@@ -106,8 +103,6 @@ impl HostPage {
         Ok(answer["result"]["value"].clone())
     }
 
-    /// Ensures the viewport is at least `width` x `height` (screenshots clip to the viewport).
-    /// Returns `true` if the viewport grew, which may reflow page layout.
     pub async fn hold(&mut self, width: f64, height: f64) -> Result<bool, Error> {
         let wanted = (side(width)?.max(self.width), side(height)?.max(self.height));
         if wanted == (self.width, self.height) {
@@ -138,8 +133,6 @@ impl HostPage {
         }
     }
 
-    /// Captures a PNG clip in CSS pixels from the document origin; `width` and `height` must fit
-    /// within the current viewport.
     pub async fn picture(&self, x: f64, y: f64, width: f64, height: f64) -> Result<Vec<u8>, Error> {
         if width > f64::from(self.width) || height > f64::from(self.height) {
             return Err(Error::Engine(
@@ -240,7 +233,6 @@ async fn answer_of(folder: &Path, params: &Value) -> Value {
     }
 }
 
-/// Maps a host page address to a file inside its folder and nowhere else.
 fn file_of(folder: &Path, address: &str) -> Option<PathBuf> {
     let path = address.strip_prefix(ORIGIN)?;
     let path = path.split(['?', '#']).next().unwrap_or_default();
