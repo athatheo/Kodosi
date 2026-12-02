@@ -19,7 +19,6 @@ use super::{Agent, Output};
 
 const FILE: &str = "quiet-settings.json";
 const SETTINGS: &str = "settings.json";
-/// Lockfile Copilot CLI acquires around writes to `settings.json`.
 const SETTINGS_LOCK: &str = "settings.json.lock";
 const MOST_BYTES: usize = 1024 * 1024;
 const LOCK_WAIT: Duration = Duration::from_secs(5);
@@ -62,8 +61,6 @@ struct Kept {
 }
 
 impl QuietSettings {
-    /// Restores any quiet settings left behind by a previous host process, since its terminals
-    /// have already exited.
     pub(super) fn load(data_root: &Path) -> Self {
         let file = data_root.join(FILE);
         let records = std::fs::read(&file)
@@ -103,8 +100,7 @@ impl QuietSettings {
         true
     }
 
-    /// Persist the backup record before modifying `settings.json` so a crash mid-write can still
-    /// restore the user's settings on next startup.
+    /// The backup record goes first, so a crash while writing `settings.json` can still restore it.
     fn apply(&self, settings: &Path) -> io::Result<()> {
         let _lock = lock_settings(settings)?;
         let (mut members, created) =
@@ -193,7 +189,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Skips restoring any key whose value no longer matches what Kodosi wrote (the user changed it).
 fn restore(settings: &Path, record: &Record) -> io::Result<()> {
     if record.keys.is_empty() {
         return Ok(());
@@ -231,7 +226,6 @@ fn lock_settings(settings: &Path) -> io::Result<File> {
     lock_beside(settings, SETTINGS_LOCK)
 }
 
-/// Acquires the sibling lockfile Copilot CLI uses to serialize edits to its config files.
 pub(super) fn lock_beside(file: &Path, name: &str) -> io::Result<File> {
     let lock = OpenOptions::new()
         .create(true)
@@ -280,8 +274,6 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
-/// Preserves key order and raw JSON values so updating a few keys leaves the rest of
-/// `settings.json` untouched.
 #[derive(Default)]
 struct Members(Vec<(String, Box<RawValue>)>);
 

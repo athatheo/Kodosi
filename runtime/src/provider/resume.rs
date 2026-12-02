@@ -105,8 +105,6 @@ pub(super) fn claude_job(state_root: &Path, id: &str) -> bool {
     })
 }
 
-/// A record that Claude Code keeps of one of its programs while it runs, in `sessions`: its
-/// process, its folder and the conversation that it holds.
 struct ClaudeRecord(serde_json::Value);
 
 impl ClaudeRecord {
@@ -127,9 +125,6 @@ impl ClaudeRecord {
     }
 }
 
-/// Claude Code's records of its programs. A check before a resume refuses when it cannot read
-/// every record, and a search for a conversation reads those that it can, so a record that cannot
-/// be read, or one past the most that Kodosi reads, comes as an error.
 fn claude_records(
     state_root: &Path,
 ) -> Result<impl Iterator<Item = Result<ClaudeRecord, String>>, String> {

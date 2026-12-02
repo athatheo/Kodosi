@@ -45,8 +45,6 @@ pub enum Medium {
     Radio,
 }
 
-/// Whether the operating system lets a packet from the network wake the computer through a card.
-/// The firmware has its own setting, which no system shows to a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wakes {
     On,
@@ -54,18 +52,13 @@ pub enum Wakes {
     Unknown,
 }
 
-/// A network card of this device that is connected now and has an IPv4 address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
-    /// The number that the system gives the card, or 0 when the system does not tell it.
     pub index: u32,
     pub medium: Medium,
-    /// A phone does not show the hardware address of its card to an app.
     pub hardware: Option<Hardware>,
     pub address: Ipv4Addr,
     pub prefix: u8,
-    /// The hardware address of the router, when this card has the route to the internet and the
-    /// system shows it.
     pub router: Option<Hardware>,
     pub wakes: Wakes,
 }
@@ -85,15 +78,11 @@ pub fn links() -> Vec<Link> {
     links
 }
 
-/// Windows with Fast Startup keeps a shut-down computer in a state from which no packet wakes it.
 pub fn fast_startup() -> bool {
     imp::fast_startup()
 }
 
-/// Sends the magic packet for each hardware address out of one card.
-///
-/// It goes to the network of the card and to the limited broadcast address, with and without an
-/// empty password: some cards wake only with the password field.
+// Each packet goes with and without an empty password: some cards wake only with that field.
 pub fn wake(from: &Link, sleepers: &[Hardware]) -> io::Result<()> {
     let socket = socket2::Socket::new(
         socket2::Domain::IPV4,
@@ -118,8 +107,6 @@ pub fn wake(from: &Link, sleepers: &[Hardware]) -> io::Result<()> {
             let packet = magic_packet(*sleeper);
             for form in [&packet[..], &packet[..PLAIN]] {
                 socket.send_to(form, network)?;
-                // A system can refuse this address on a card that is not its main one. The packet
-                // to the network of the card is enough then.
                 drop(socket.send_to(form, everywhere));
             }
         }
@@ -127,8 +114,6 @@ pub fn wake(from: &Link, sleepers: &[Hardware]) -> io::Result<()> {
     Ok(())
 }
 
-/// Whether the system refused a send because the person did not let this program onto the local
-/// network: macOS answers that the device is unreachable.
 pub fn refused_on_local_network(error: &io::Error) -> bool {
     cfg!(target_os = "macos") && error.kind() == io::ErrorKind::HostUnreachable
 }

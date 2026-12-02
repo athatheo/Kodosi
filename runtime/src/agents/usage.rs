@@ -29,7 +29,6 @@ pub(super) const fn reports(agent: Agent) -> bool {
     )
 }
 
-/// The limits that a group of models shares, with the names of its models.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UsageGroup {
     pub(crate) models: Vec<String>,
@@ -57,7 +56,6 @@ impl Readings {
             .iter()
             .filter(|info| info.installed && info.reports_usage)
             .flat_map(|info| {
-                // Antigravity CLI keeps one sign-in and reports its own state of it.
                 info.accounts
                     .iter()
                     .filter(|account| account.identity.is_some() || info.agent.home().is_none())
@@ -136,7 +134,6 @@ async fn read(agent: Agent, runner: &Runner, home: &Path) -> Result<Vec<UsageLim
     Ok(upcoming(limits, crate::identity::now_ms()))
 }
 
-/// The arguments that make each agent report its plan usage.
 fn arguments(agent: Agent) -> Result<&'static [&'static str], String> {
     Ok(match agent {
         Agent::Claude => &[
@@ -243,7 +240,6 @@ fn claude(report: &Value) -> Vec<UsageLimit> {
         .collect()
 }
 
-/// Parses the rate-limit windows reported live by a running Claude Code session.
 pub(crate) fn claude_limits(windows: &Value) -> Vec<UsageLimit> {
     let limits = windows
         .as_array()
@@ -272,7 +268,6 @@ pub(crate) fn claude_limits(windows: &Value) -> Vec<UsageLimit> {
     upcoming(limits, crate::identity::now_ms())
 }
 
-/// Parses Codex `rateLimits` snapshots from both account polling and live `app-server` events.
 pub(crate) fn codex(result: &Value) -> Vec<UsageLimit> {
     let Some(snapshot) = result.get("rateLimits") else {
         return Vec::new();
@@ -311,7 +306,6 @@ fn copilot(result: &Value) -> Vec<UsageLimit> {
         })
 }
 
-/// Parses the plan quota reported live by a running Copilot CLI session.
 pub(crate) fn copilot_limits(quota: &Value) -> Vec<UsageLimit> {
     let resets_at_ms = quota.get("resetDateEpochMs").and_then(Value::as_u64);
     upcoming(copilot_plan(quota, resets_at_ms), crate::identity::now_ms())
@@ -341,8 +335,6 @@ fn copilot_plan(quota: &Value, resets_at_ms: Option<u64>) -> Vec<UsageLimit> {
         .collect()
 }
 
-/// Parses the plan of `agy -p /usage --output-format json`: a weekly and a five-hour limit for
-/// each group of models, which names its models in its description.
 pub(crate) fn antigravity_plan(result: &Value, now_ms: u64) -> Vec<UsageGroup> {
     result
         .pointer("/command/data/groups")

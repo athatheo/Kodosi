@@ -9,7 +9,6 @@ pub const TERMINAL_SNAPSHOT_TEXT_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 pub const TERMINAL_IMAGE_STORAGE_MAX_BYTES: u64 = ghostty_vt::IMAGE_STORAGE_MAX_BYTES;
 
-/// Budget for text, primary+alt screen image storage and in-flight transfers (4x), plus metadata.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the image storage limit is 64 MiB"
@@ -119,8 +118,6 @@ impl TerminalPixelGeometry {
     }
 }
 
-/// Host cell dimensions in pixels (0 if unknown), shared across views so images span identical
-/// cells.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CellPixels {
     pub width: u32,
@@ -195,7 +192,6 @@ impl Default for TerminalSize {
     }
 }
 
-/// Host-determined color scheme; every viewer renders the terminal in its host's look.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum TerminalLook {
@@ -204,8 +200,6 @@ pub enum TerminalLook {
     Light,
 }
 
-/// Initial view shown by clients when a chat-reporting agent is active: the terminal itself, or
-/// the chat view for agents running in a dedicated chat session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum TerminalFace {
@@ -213,17 +207,14 @@ pub enum TerminalFace {
     Chat,
 }
 
-/// The agent that reports to a session's chat, as the session shows it.
 #[cfg(feature = "host")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ChatAgent {
     pub face: TerminalFace,
-    /// The agent's helpers that work now.
     pub helpers: u8,
     pub runs: Option<AgentRuns>,
 }
 
-/// The model and the context window that an agent told its chat it runs.
 #[cfg(feature = "host")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AgentRuns {
@@ -258,20 +249,15 @@ pub struct TerminalMetadata {
     pub context: Option<super::TerminalContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<Box<crate::canvas::Canvas>>,
-    /// The host's computer can share its screen, so its owner's other devices offer it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub screen_available: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<TerminalFace>,
-    /// The helpers of the agent that reports to the terminal's chat that work now.
     #[serde(default, skip_serializing_if = "no_helpers")]
     pub helpers: u8,
     pub look: TerminalLook,
-    /// The agent stopped in the middle of a task when its computer's Kodosi stopped, and goes on
-    /// when someone asks.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stopped: bool,
-    /// What the terminal's branch folder changed since its branch started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<crate::worktree::WorktreeChanges>,
 }
@@ -308,8 +294,6 @@ impl TerminalMetadata {
     }
 }
 
-/// Accepts POSIX (`/...`), Windows drive (`C:\...`), and UNC (`\\server\share`) paths because
-/// viewers validate folders reported by hosts on any OS.
 pub(crate) fn is_valid_folder(value: &str) -> bool {
     value.len() <= 4096
         && !value.chars().any(char::is_control)
@@ -327,10 +311,7 @@ pub struct Checkpoint {
     pub metadata: Option<Box<TerminalMetadata>>,
     size: TerminalSize,
     cell: CellPixels,
-    /// Ghostty binary snapshot (visible-only if it terminates at `READY` without history).
     snapshot: Vec<u8>,
-    /// True for Windows `ConPTY` hosts, where resizes do not reflow rows out of scrollback (not
-    /// encoded inside the Ghostty snapshot itself).
     pub console: bool,
 }
 
@@ -345,7 +326,6 @@ pub enum TerminalCheckpointError {
 }
 
 impl Checkpoint {
-    /// Validates dimensions from the header before full decoding to reject oversized grids.
     pub fn new(snapshot: Vec<u8>, console: bool) -> Result<Self, TerminalCheckpointError> {
         if snapshot.len() > TERMINAL_SNAPSHOT_MAX_BYTES {
             return Err(TerminalCheckpointError::SnapshotTooLarge {

@@ -1,6 +1,3 @@
-//! A session's conversation as text for another agent, such as one that takes over its work: the
-//! messages, the agent's answers and one line for each step, oldest first.
-
 use std::{
     fmt::Write as _,
     path::{Path, PathBuf},
@@ -11,14 +8,9 @@ use super::{
     TurnEnd,
 };
 
-/// The most of a conversation that an agent reads at once: its newest part.
 const MOST: usize = 64 * 1024;
-/// The most of a step's subject on its line.
 const MOST_TARGET: usize = 200;
 
-/// The conversation that the chat shows, or `None` when the chat has none. `folders` hold the
-/// session's pictures and files when the reader is on the session's computer: those that people
-/// sent it, and those that its chat shows.
 pub(crate) fn transcript(chat: &ChatSnapshot, folders: &[PathBuf]) -> Option<String> {
     let agent = chat
         .facts
@@ -105,7 +97,6 @@ pub(crate) fn transcript(chat: &ChatSnapshot, folders: &[PathBuf]) -> Option<Str
     ))
 }
 
-/// A line for each of `shown`, which someone `did`, with its file where the reader can open it.
 fn pictured(text: &mut String, shown: &[ChatPicture], folders: &[PathBuf], did: &str) {
     for picture in shown {
         match file_of(&picture.name, folders) {
@@ -115,7 +106,6 @@ fn pictured(text: &mut String, shown: &[ChatPicture], folders: &[PathBuf], did: 
     }
 }
 
-/// The file `name` in the first of `folders` that has it.
 fn file_of(name: &str, folders: &[PathBuf]) -> Option<PathBuf> {
     let name = Path::new(name);
     let own = name.file_name().filter(|own| *own == name.as_os_str())?;

@@ -66,8 +66,6 @@ pub(crate) use types::snapshot_limits;
 pub(crate) use types::{AgentRuns, ChatAgent};
 pub(crate) use types::{is_valid_folder, no_helpers};
 
-/// A part of a picture of a chat, as the chat's pipe gives it to this device: its bytes in base64
-/// from `offset` of its `total`, which is 0 when the chat no longer keeps it.
 pub(crate) struct PicturePart {
     pub(crate) name: String,
     pub(crate) small: bool,
@@ -121,7 +119,6 @@ pub(crate) enum SessionChange {
     Bell {
         id: Uuid,
     },
-    /// A device of the terminal's owner shows the terminal.
     #[cfg(feature = "host")]
     Seen {
         id: Uuid,
@@ -167,7 +164,6 @@ pub(crate) enum SessionChange {
         id: Uuid,
         stopped: bool,
     },
-    /// A view on another computer asks to see what the terminal's branch folder changed.
     #[cfg(feature = "host")]
     ShowChanges {
         id: Uuid,
@@ -200,13 +196,11 @@ pub(crate) enum SessionChange {
         attempt: Uuid,
         carried: bool,
     },
-    /// The chat of `pipe` took the message `id`, or did not for `refusal`.
     ChatSent {
         pipe: Uuid,
         id: String,
         refusal: Option<crate::text::Text>,
     },
-    /// A part of a picture that the chat of `pipe` gave this device through `attempt`.
     ChatPicture {
         pipe: Uuid,
         attempt: Option<Uuid>,
@@ -232,7 +226,6 @@ pub(crate) enum SessionChange {
         id: Uuid,
         incarnation: Uuid,
         instance_id: Uuid,
-        /// The file's name, or `None` for a pasted picture.
         name: Option<String>,
         state: crate::protocol::FileState,
         sent: u64,

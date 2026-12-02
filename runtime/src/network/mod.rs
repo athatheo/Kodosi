@@ -37,8 +37,6 @@ pub enum Error {
     },
     Text(Text),
     Trust(Text),
-    /// The owner did not allow the request in the app: they refused it, or did not answer in
-    /// time.
     NotAllowed(Text),
     SignedOut,
     AccountDeleted,
@@ -57,7 +55,6 @@ pub enum Error {
     Backend {
         status: u16,
         message: Text,
-        /// The limit of the person's plan that the server reached, as the server names it.
         limit: Option<String>,
     },
     UpdateRequired,
@@ -188,7 +185,6 @@ impl Error {
         ) || matches!(self, Self::Backend { status, .. } if *status == 429 || *status >= 500)
     }
 
-    /// The server will not accept this content on a retry either.
     pub(crate) const fn never_taken(&self) -> bool {
         matches!(
             self,
@@ -224,7 +220,6 @@ pub(crate) fn stagger(delay: Duration) -> Duration {
     delay.mul_f64(0.5 + f64::from(u32::from_le_bytes(random)) / f64::from(u32::MAX) / 2.0)
 }
 
-/// The retry delay of what a device does with the server: it grows after each failed attempt.
 pub(crate) struct Backoff {
     delay: Duration,
 }
@@ -250,8 +245,6 @@ impl Backoff {
 
 const SHORTEST_SLEEP: Duration = Duration::from_secs(5);
 
-/// Captures monotonic and wall time together to detect system sleep (wall time advances while
-/// monotonic time pauses).
 #[derive(Clone, Copy)]
 pub(crate) struct Moment {
     pub(crate) monotonic: tokio::time::Instant,
@@ -272,8 +265,7 @@ impl Moment {
         passed > awake + SHORTEST_SLEEP
     }
 
-    /// For a call that returns only after the sleep: on Windows the monotonic clock also counts
-    /// the time of a sleep.
+    /// On Windows the monotonic clock also counts the time of a sleep.
     #[cfg(feature = "host")]
     pub(crate) fn slept_through(self, later: Self) -> bool {
         later.wall.duration_since(self.wall).unwrap_or_default() > SHORTEST_SLEEP
@@ -358,11 +350,8 @@ pub(crate) struct TerminalStatus {
     pub state: Option<crate::terminal::ProgramState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<crate::terminal::BlockedKind>,
-    /// Number of the program's helpers that are working now.
     #[serde(default, skip_serializing_if = "crate::terminal::no_helpers")]
     pub helpers: u8,
-    /// True when the session's owner has not yet seen this state; relayed only to the owner's
-    /// devices.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attention: bool,
 }
@@ -384,7 +373,6 @@ impl TerminalStatus {
         }
     }
 
-    /// Ignores a stale attention mark if a newer state arrived before the runtime cleared it.
     #[cfg(feature = "host")]
     pub(crate) fn marked(mut self, marked: Option<crate::terminal::Waiting>) -> Self {
         self.attention = marked.is_some() && self.waiting() == marked;
@@ -445,7 +433,6 @@ pub(crate) enum TerminalControl {
         change: Box<crate::agents::AgentSettings>,
     },
     Seen,
-    /// Shows what the session's branch folder changed on its canvas.
     Changes,
 }
 
@@ -485,8 +472,6 @@ pub(crate) enum HostRequest {
         name: String,
         reply: oneshot::Sender<std::result::Result<crate::canvas::PipeEnds, Text>>,
     },
-    /// Answers `{}` for a pasted file, `{"key": path}` for a file that the canvas took, and
-    /// `{"missing": true}` for a `Known` file that the session does not keep.
     File {
         authorization: tokio_util::sync::CancellationToken,
         file: HostFile,
@@ -496,8 +481,6 @@ pub(crate) enum HostRequest {
     },
 }
 
-/// `Known` asks the host to paste a file that it kept already, so that the viewer uploads `Whole`
-/// only when the host does not have it.
 #[cfg(feature = "host")]
 pub(crate) enum HostFile {
     Known {
@@ -623,7 +606,6 @@ impl RemoteControl {
         ))
     }
 
-    /// Resolves once the host confirms all previously sent input has been written to the terminal.
     pub(crate) fn delivered(&self) -> impl Future<Output = Result<()>> + Send + use<> {
         let (reply, response) = oneshot::channel();
         let admission = if self.cancellation.is_cancelled() {
@@ -649,7 +631,6 @@ impl RemoteControl {
         }
     }
 
-    /// Sends `file` to the host, which answers with the path of a file that the canvas took.
     pub(crate) fn send_file(
         &self,
         file: crate::terminal::SentFile,
@@ -710,7 +691,6 @@ impl Drop for RemoteConnection {
 
 #[cfg(feature = "host")]
 pub(crate) type PublicationOutput = tokio::sync::broadcast::Receiver<PublishedFrame>;
-/// Unseen waiting state of a hosted session, published to the owner's devices.
 #[cfg(feature = "host")]
 pub(crate) type PublishedMark = tokio::sync::watch::Receiver<Option<crate::terminal::Waiting>>;
 

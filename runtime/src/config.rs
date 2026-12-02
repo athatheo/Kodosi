@@ -84,8 +84,6 @@ impl Config {
         })
     }
 
-    /// The server that the account comes from, as host and port, when it is not Kodosi's own: the
-    /// sign-in server, or else the Kodosi server. Anyone may run either and name any account there.
     #[cfg(feature = "host")]
     pub(crate) fn foreign_server(&self) -> Option<String> {
         let place = |url: &Url| {

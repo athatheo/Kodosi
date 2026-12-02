@@ -257,8 +257,7 @@ fn remove(path: &Path) -> Result<()> {
     }
 }
 
-/// Android builds before the Keystore kept secrets in private files. Each file moves into `keep`
-/// and is deleted only once `keep` holds its secret, so a failure leaves it for the next attempt.
+/// Deletes each file only once `keep` holds its secret, so a failure leaves it for the next try.
 fn move_files_into(root: &Path, mut keep: impl FnMut(&str, &str) -> io::Result<()>) -> Result<()> {
     let entries = match fs::read_dir(root) {
         Ok(entries) => entries,

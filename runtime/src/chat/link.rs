@@ -20,7 +20,7 @@ use super::{
 };
 
 const ROLE: &str = "agents";
-/// Long-poll timeout; kept below the agent link client's 30-second request timeout.
+/// Below the 30-second request timeout of the agents' link clients.
 const HOLD: Duration = Duration::from_secs(20);
 const MOST_CONNECTIONS: usize = 256;
 const MOST_EVENTS: usize = 4096;
@@ -32,7 +32,6 @@ type Variables = Vec<(&'static str, String)>;
 
 pub(crate) struct SessionChat {
     pub(crate) handle: ChatHandle,
-    /// Environment variables passed to the terminal so agents know where to report.
     pub(crate) variables: Variables,
 }
 
@@ -50,7 +49,6 @@ impl SessionChat {
 pub(crate) struct Links {
     rooms: Rooms,
     peers: Arc<watch::Sender<Peers>>,
-    /// The folder of the pictures that the chats of this computer's sessions show.
     pictures: Option<Arc<Path>>,
     addresses: Arc<[(&'static str, String)]>,
     codex: Option<CodexAddresses>,
@@ -105,7 +103,6 @@ impl Links {
         }
     }
 
-    /// The chat of `session`, which keeps the files of its messages in `files`.
     pub(crate) fn room(&self, session: Uuid, files: PathBuf) -> SessionChat {
         let pictures = self
             .pictures
@@ -133,8 +130,6 @@ impl Links {
         }
     }
 
-    /// Gives the chat of each session the agents that its agent can reach: those of the other
-    /// sessions that this computer lists.
     pub(crate) fn reach(&self, peers: Vec<Peer>) {
         self.peers.send_if_modified(|known| {
             let changed = **known != peers;
@@ -145,7 +140,6 @@ impl Links {
         });
     }
 
-    /// Returns the common address prefix shared by all per-session Codex servers.
     pub(crate) fn codex_servers(&self) -> Option<String> {
         let folder = kodosi_os::ipc::private_dir(&self.codex.as_ref()?.namespace).ok()?;
         super::codex_link::address(&folder.join(super::codex_link::NAME))
@@ -153,8 +147,6 @@ impl Links {
 }
 
 impl CodexAddresses {
-    /// Probes once with a dummy UUID to verify socket paths fit within OS path-length limits,
-    /// since every session produces endpoints of the same length.
     fn new(namespace: Arc<str>, stop: &CancellationToken) -> Option<Self> {
         Self::endpoints(&namespace, Uuid::max())?;
         Some(Self {
@@ -177,9 +169,7 @@ impl CodexAddresses {
         Some(address)
     }
 
-    /// Returns the proxy and server socket endpoints for a session's Codex server.
-    /// Uses the trailing 16 hex chars of the UUID v7 (the random suffix) to stay within
-    /// Unix socket path length limits.
+    /// A UUID v7's last 16 hex digits are random and keep socket paths within their length limit.
     fn endpoints(
         namespace: &str,
         session: Uuid,
@@ -220,8 +210,6 @@ async fn listen(
         ));
         addresses.push((variable, address));
     }
-    // Binding succeeded, so this host owns the namespace and any remaining Codex servers are
-    // orphans from a previous host.
     #[cfg(unix)]
     if let Ok(folder) = kodosi_os::ipc::private_dir(&namespace) {
         super::codex_link::end_left_servers(&folder).await;
@@ -229,8 +217,6 @@ async fn listen(
     Ok((addresses, namespace.into()))
 }
 
-/// Claude Code's link uses a Unix socket file, while Node-based links on Windows require
-/// a named pipe for local IPC.
 fn endpoints(namespace: &str) -> std::io::Result<Vec<(&'static str, kodosi_os::ipc::Endpoint)>> {
     let mut endpoints = vec![(
         super::LINK_VARIABLE,
@@ -296,7 +282,6 @@ async fn connection(mut stream: kodosi_os::ipc::Stream, rooms: Rooms, pictures: 
     }
 }
 
-/// Handles one HTTP request, returning `None` if the peer disconnected while waiting.
 async fn respond(
     stream: &mut kodosi_os::ipc::Stream,
     kept: &mut Vec<u8>,
@@ -406,8 +391,6 @@ async fn respond(
     })
 }
 
-/// Tells the session's chat which conversation the agent's terminal app shows, from a program of
-/// the terminal: `conversation` empty when it shows none yet.
 pub(crate) async fn report_shown(session: &str, conversation: &str) {
     const REPORT_TIME: Duration = Duration::from_secs(1);
     let Some(socket) = std::env::var_os(super::LINK_VARIABLE) else {
@@ -428,7 +411,6 @@ pub(crate) async fn report_shown(session: &str, conversation: &str) {
         let mut stream = kodosi_os::ipc::connect_file(Path::new(&socket)).await?;
         stream.write_all(request.as_bytes()).await?;
         stream.flush().await?;
-        // The answer comes once the chat holds the conversation.
         stream.read(&mut [0; 64]).await
     };
     drop(tokio::time::timeout(REPORT_TIME, sent).await);
@@ -444,8 +426,6 @@ const fn process_session_of(_pid: u32) -> Option<u32> {
     None
 }
 
-/// Attaches the peer process's launch arguments to its `hello` event. Some session settings,
-/// such as Claude Code's permission flags, appear only on the command line and nowhere else.
 fn started_with(events: &mut [Value], peer: Option<u32>) {
     let Some(hello) = events
         .iter_mut()
@@ -458,9 +438,6 @@ fn started_with(events: &mut [Value], peer: Option<u32>) {
     }
 }
 
-/// Waits up to `HOLD` for `answer` while monitoring `stream` for peer disconnect.
-/// Returns `Some(Some(val))` on reply, `Some(None)` on timeout or dropped channel,
-/// and `None` if the peer closed the connection or exceeded `MOST_KEPT`.
 async fn wait<T>(
     stream: &mut kodosi_os::ipc::Stream,
     kept: &mut Vec<u8>,

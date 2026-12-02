@@ -1,42 +1,5 @@
-//! `SCReAMv2` (draft-ietf-ccwg-rfc8298bis-screamv2-03) as the congestion controller of the QUIC
-//! connections between devices. It keeps the queue it builds short, which is what interactive video
-//! needs, and tells the video senders the bitrate that the path carries.
-//!
-//! Queue delay comes from round trips: each acknowledged packet's round trip minus the base round
-//! trip, the least one in the last half minute. Round trips need no clock in common, so the draft's
-//! clock drift remedy (section 4.5.1) does not apply: it would take a standing queue for a longer
-//! route. Classic ECN marks count as congestion; L4S marking needs per-acknowledgement mark counts
-//! that noq does not report.
-//!
-//! The draft also counts a loss as congestion once the loss rate passes a threshold, with or
-//! without a queue. A radio that loses packets by itself, or a policer that drops what exceeds its
-//! rate, would then hold the window at its floor, although the video's parity and resends repair
-//! such loss. Here only a loss while a queue builds takes the draft's cut. Without a queue, the
-//! window gives up only the share that the path loses beyond what repair carries: a radio that
-//! loses little costs nothing, and behind a policer, where that share is the overshoot, the window
-//! settles just above the policer's rate. Such a cut does not slow the growth that follows, as a
-//! cut for congestion does: it says what repair costs, not that the window reached what the path
-//! carries, and growth that slows after each one would hold a long path far below what it carries.
-//!
-//! A screen sends a burst and is then still, and even a video source that sends at its bitrate
-//! runs dry after each frame, as the pacer sends faster than that bitrate: noq then tells the
-//! controller that it has nothing to send at most acknowledgements. So the window grows by the
-//! acknowledged bytes whatever noq tells, as in the draft, and the draft's bound on bytes in flight
-//! keeps it near what the source showed: a still screen sends nothing and grows nothing. A packet
-//! that waited in a queue does not count: a burst builds a queue that the queue delay average reads
-//! low, and a packet that waited is no proof of room. Its own time on a slow link is no wait,
-//! though: the base round trip comes from the smallest packets. While noq has nothing to send, the
-//! round trip that the bitrate is published with falls only slowly, as in libwebrtc's `SCReAM` and
-//! the draft's section 6: a burst's acknowledgements come in as the queue that it built drains, and
-//! the window was measured against that queue, so a round trip that falls back at once would
-//! publish more than the path carried.
-//!
-//! The draft grows the window by a share of itself each round trip, so a long path needs as many
-//! round trips to start as a short one, and so far more time. Until the window first reacts, that
-//! share follows time instead, as on a path of `VIRTUAL_RTT`. Only until then: such growth at every
-//! round trip lets a queue stand on a long path and raises the loss behind a policer, and growth by
-//! time also of the window's fixed step, or again after each reaction, makes slow and lossy long
-//! paths overshoot.
+//! Implements `SCReAMv2` (draft-ietf-ccwg-rfc8298bis-screamv2-03), except on purpose: loss without
+//! a queue cuts only what parity and resends miss, and the window grows by time until it reacts.
 
 use std::{
     any::Any,
@@ -67,7 +30,6 @@ const BETA_ECN: f64 = 0.8;
 const POST_CONGESTION_DELAY_RTTS: f64 = 100.0;
 const MUL_INCREASE_FACTOR: f64 = 0.02;
 const VIRTUAL_RTT: f64 = 0.025;
-/// The longest round trip whose start grows as fast in time as a path of `VIRTUAL_RTT`.
 const START_RTT_MOST: f64 = 0.2;
 const REF_WND_I_UPDATE_MAX_HOLD_RTTS: f64 = 50.0;
 const REF_WND_OVERHEAD_MIN: f64 = 1.5;
@@ -78,32 +40,20 @@ const MAX_RELAXED_PACING_FACTOR: f64 = 4.0;
 const RELAXED_PACING_LIMIT_LOW: f64 = 0.8;
 const PACKET_OVERHEAD: f64 = 20.0;
 const LOSS_RATE_GAIN: f64 = 0.0025;
-/// The share of packets that a path may lose without a queue at no cost to the window: the
-/// video's parity and resends repair it.
 const LOSS_TOLERATED: f64 = 0.02;
 const ACKED_BITRATE_MARGIN: f64 = 0.8;
 const BACKOFF_SCALE_LOW_TARGET_RATE: f64 = 0.25;
-/// The bitrate that all video on one connection may reach, which bounds how far the window grows
-/// while the encoders send less than the path carries.
 const TARGET_BITRATE_MAX: f64 = 100_000_000.0;
-/// The first reference window: QUIC's usual initial window of ten packets.
 const FIRST_PACKETS: f64 = 10.0;
-/// Packets that the pacer may send at once.
 const QUANTUM_PACKETS: u64 = 4;
-/// Base round trips are the least of each ten seconds, for half a minute, so a longer route takes
-/// over within half a minute.
 const BASE_SPAN: Duration = Duration::from_secs(10);
 const BASE_SPANS: usize = 3;
-/// Queue delay samples for the competing-flows estimate (draft section 4.5.4).
 const NORM_EVERY: Duration = Duration::from_millis(50);
 const NORM_KEPT: usize = 200;
 const NORM_AVERAGED: usize = 50;
 const SMALLEST_RTT: f64 = 0.001;
-/// The share of the way to the path's smoothed round trip that the published one moves down at
-/// each acknowledgement while the connection has nothing to send.
 const IDLE_RTT_GAIN: f64 = 1.0 / 128.0;
 
-/// Builds one controller for each path of each connection.
 #[derive(Debug, Default)]
 pub(crate) struct Scream;
 
@@ -113,11 +63,6 @@ impl ControllerFactory for Scream {
     }
 }
 
-/// What a path's controller tells the video senders, in bits per second: the bitrate that the
-/// path carries for video before each sender takes off what its own queue and frame sizes need
-/// (draft section 4.4), and the rate at which the pacer sends. Shared by a controller and its
-/// clones, so a sender reads the live values from the clone that `Connection::congestion_state`
-/// returns.
 #[derive(Debug, Default)]
 pub(crate) struct Rates {
     carried: AtomicU64,
@@ -136,7 +81,6 @@ impl Rates {
     }
 }
 
-/// Finds the rates that a controller built by [`Scream`] publishes.
 #[cfg(feature = "host")]
 pub(crate) fn rates(controller: Box<dyn Controller>) -> Option<Arc<Rates>> {
     controller
@@ -146,23 +90,17 @@ pub(crate) fn rates(controller: Box<dyn Controller>) -> Option<Arc<Rates>> {
         .map(|window| window.rates)
 }
 
-/// Congestion signals since the window last reacted.
 #[derive(Debug, Clone, Copy, Default)]
 struct Seen {
     loss: bool,
     ecn: bool,
 }
 
-/// How the window answers the congestion signals of a round trip.
 #[derive(Debug, Clone, Copy)]
 enum Reaction {
-    /// A loss while a queue builds: the queue overflowed.
     Overflow,
-    /// Losses without a queue, more than the tolerated share: the window gives up the share
-    /// beyond it.
     PathLoss(f64),
     Ecn,
-    /// A queue that grows beyond half its target: the share of the way to halving the window.
     Queue(f64),
 }
 
@@ -176,11 +114,8 @@ struct Window {
     ref_wnd_i_update_time: Option<Instant>,
     ref_wnd_lowest: f64,
     ref_wnd_overhead: f64,
-    /// The round trip for the published bitrate and the reactions, from `path_rtt`, noq's
-    /// smoothed one, from its first sample on.
     s_rtt: f64,
     path_rtt: Option<f64>,
-    /// noq had nothing to send when it last could.
     idle: bool,
     base: VecDeque<(Instant, f64)>,
     qdelay: f64,
@@ -285,7 +220,6 @@ impl Window {
         LOSS_RATE_GAIN.min(self.mss / self.ref_wnd / 2.0)
     }
 
-    /// The acknowledged bitrate over the last two round trips.
     fn acked_bitrate(&mut self, now: Instant) -> f64 {
         let span = Duration::from_secs_f64((2.0 * self.s_rtt).max(0.04));
         while self
@@ -312,8 +246,6 @@ impl Window {
         self.qdelay_avg_at = Some(now);
     }
 
-    /// How much the queue delay varies, so that jitter from scheduling and link retransmissions
-    /// slows growth instead of cutting the window (draft section 4.2.1.4).
     fn update_latency_diff_avg(&mut self) {
         self.qdelay_short_avg = self.qdelay.mul_add(
             QDELAY_SHORT_AVG_G,
@@ -339,8 +271,6 @@ impl Window {
         }
     }
 
-    /// Raises the queue delay target while loss-based flows share the bottleneck, so video keeps a
-    /// share of it (draft section 4.5.4).
     fn adjust_qdelay_target(&mut self, now: Instant) {
         if self
             .norm_at
@@ -454,9 +384,6 @@ impl Window {
         self.grow(now, scl, latency_scale);
     }
 
-    /// Grows the window by the bytes acknowledged without marks, more while no congestion has been
-    /// seen for a while and less near the last window that met congestion (draft section 4.2.2.2),
-    /// and until it first reacts as fast in time on a long path as on a short one.
     fn grow(&mut self, now: Instant, scl: f64, latency_scale: f64) {
         let post_congestion = (Self::since(self.last_congestion_detected, now)
             / (POST_CONGESTION_DELAY_RTTS * VIRTUAL_RTT.max(self.s_rtt)))
@@ -535,8 +462,6 @@ impl Window {
         self.loss_rate *= 1.0 - self.loss_rate_gain();
     }
 
-    /// Follows the path's round trip, except that it falls only slowly while the connection has
-    /// nothing to send.
     fn follow_rtt(&mut self) {
         let Some(path) = self.path_rtt else {
             return;
@@ -685,17 +610,6 @@ mod tests {
         f64::from(u32::try_from(rate).unwrap())
     }
 
-    /// A video sender behind noq, through a bottleneck that serves `capacity` bits per second
-    /// from one queue, on a path with a round trip without queue of 20 ms or the one that a test
-    /// sets. The source makes a frame each sixtieth of a second at the published bitrate, or a
-    /// burst of several frame times at once. noq sends what waits at the published pacing rate
-    /// with its own pacer and tells the controller that it had nothing to send whenever nothing
-    /// waited and neither the window nor the pacer held a packet back.
-    ///
-    /// A test can also add a radio after the bottleneck that loses packets at random, a policer
-    /// before it that drops what exceeds its rate, and a limit on the time that a packet may wait
-    /// in the queue. As in noq, the controller hears of a lost packet once a packet sent three
-    /// later is acknowledged, or a later one is and the lost one left 9/8 of a round trip ago.
     struct Path {
         window: Window,
         start: Instant,
@@ -723,20 +637,15 @@ mod tests {
         number: u64,
         sent: Instant,
         bytes: u16,
-        /// `None` for a packet that the path dropped.
         acked: Option<Instant>,
     }
 
-    /// noq's pacer for a controller that sets a pacing rate: a bucket filled at that rate, which
-    /// holds 2 ms of it, at least 10 and at most 256 packets, and never more than 10 ms of it.
     struct Pacer {
         tokens: f64,
         at: Option<Instant>,
     }
 
     impl Pacer {
-        /// Takes a packet of `bytes` when the bucket has room for a whole one, at `rate` bytes
-        /// per second.
         fn take(&mut self, rate: f64, bytes: u16, now: Instant) -> bool {
             let packet = f64::from(MTU);
             let capacity = (rate * 0.002)
@@ -755,8 +664,6 @@ mod tests {
         }
     }
 
-    /// Drops each packet for which its bucket, filled at `rate` bits per second up to 20 ms of
-    /// that rate, has no room.
     struct Policer {
         rate: f64,
         tokens: f64,
@@ -778,7 +685,6 @@ mod tests {
         }
     }
 
-    /// What the path did from `from` on.
     #[derive(Default)]
     struct Measured {
         from: Duration,
@@ -839,7 +745,6 @@ mod tests {
             self
         }
 
-        /// The handshake measures the round trip before the source starts.
         fn handshake(&mut self) {
             if self.window.path_rtt.is_some() {
                 return;
@@ -870,7 +775,6 @@ mod tests {
             self
         }
 
-        /// Starts from the window's floor, as after cuts.
         fn at_the_floor(mut self) -> Self {
             self.handshake();
             self.window.ref_wnd = MIN_REF_WND;
@@ -890,7 +794,6 @@ mod tests {
             bits(self.window.rates.carried()) / 1.2
         }
 
-        /// A fixed pseudo-random sequence (xorshift), evenly between 0 and 1.
         fn chance(&mut self) -> f64 {
             self.random ^= self.random << 13;
             self.random ^= self.random >> 7;
@@ -898,18 +801,15 @@ mod tests {
             f64::from(u32::try_from(self.random >> 32).unwrap()) / f64::from(u32::MAX)
         }
 
-        /// The source makes a frame each sixtieth of a second.
         fn run(&mut self, from: Duration, to: Duration) {
             self.next_frame = self.next_frame.max(from);
             self.advance(from, to, true);
         }
 
-        /// The source makes nothing, while what waits still goes.
         fn still(&mut self, from: Duration, to: Duration) {
             self.advance(from, to, false);
         }
 
-        /// The source makes `frame_times` frames' worth of bitrate at once.
         fn burst(&mut self, frame_times: f64) {
             self.handshake();
             self.make(frame_times * self.published() / 60.0 / 8.0);
@@ -955,7 +855,6 @@ mod tests {
             }
         }
 
-        /// Sends what waits, as far as the window and the pacer let it go.
         fn transmit(&mut self, now: Instant, measuring: bool) {
             let rate = self.window.metrics().pacing_rate.unwrap() as f64;
             let mut held = false;
@@ -986,8 +885,6 @@ mod tests {
             self.app_limited = !held;
         }
 
-        /// When the acknowledgement of a packet sent at `now` arrives, or `None` when the path
-        /// drops it.
         fn carry(&mut self, now: Instant, bytes: u16, measuring: bool) -> Option<Instant> {
             let reaches = now + self.round_trip / 4;
             if let Some(policer) = &mut self.policer
@@ -1039,8 +936,6 @@ mod tests {
             self.detect_lost(now);
         }
 
-        /// Every packet before the largest acknowledged one that is still in flight was dropped,
-        /// and these come first in `flying`.
         fn detect_lost(&mut self, now: Instant) {
             let Some(largest) = self.largest_acked else {
                 return;
@@ -1103,9 +998,6 @@ mod tests {
         );
     }
 
-    /// A video source at the published bitrate runs dry after each frame, and noq then tells the
-    /// controller that it has nothing to send: from the floor, the window still grows to what the
-    /// path carries, on a slow link and on a short and a long path.
     #[test]
     fn a_source_at_its_bitrate_grows_from_the_floor_to_what_the_path_carries() {
         for (capacity, round_trip) in [(1e6, 50), (8e6, 20), (20e6, 120)] {
@@ -1123,8 +1015,6 @@ mod tests {
         }
     }
 
-    /// A long path starts in about as much time as a short one: until the window first reacts,
-    /// its growth follows time rather than round trips.
     #[test]
     fn a_long_path_reaches_most_of_the_capacity_within_seconds() {
         let capacity = 20e6;
@@ -1143,11 +1033,6 @@ mod tests {
         }
     }
 
-    /// A screen sends a frame of a few frame times of bitrate at once, which the pacer sends at
-    /// 1.5 times the bitrate, and is then still until the next change. Its bursts are its only
-    /// probes: the published bitrate must not settle above what the path carries, nor fall far
-    /// below it on a path that loses packets by itself, nor rise once the burst's
-    /// acknowledgements have come.
     #[test]
     fn a_source_that_sends_in_bursts_publishes_no_more_than_the_path_carries() {
         for (capacity, budgets, loss) in [
@@ -1188,8 +1073,6 @@ mod tests {
         }
     }
 
-    /// A radio loses packets by itself, without a queue, and the video's parity and resends
-    /// repair them: the bitrate stays near what the path carries and never falls to the floor.
     #[test]
     fn a_path_that_loses_packets_by_itself_keeps_the_bitrate() {
         for (capacity, round_trip, loss) in [
@@ -1219,8 +1102,6 @@ mod tests {
         }
     }
 
-    /// A policer drops what exceeds its rate at once, without a queue: the bitrate settles just
-    /// above that rate and loses little, instead of sawing below it.
     #[test]
     fn a_policer_holds_the_bitrate_near_its_rate() {
         let rate = 3e6;
@@ -1236,8 +1117,6 @@ mod tests {
         );
     }
 
-    /// A short queue that overflows before the queue delay reaches its target: losses with a
-    /// queue still cut the window, so they stay rare.
     #[test]
     fn a_queue_that_overflows_early_loses_little() {
         let mut path = Path::new(10e6).with_queue_limit(Duration::from_millis(15));

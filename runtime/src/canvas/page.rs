@@ -1,7 +1,5 @@
 use pulldown_cmark::{Options, Parser, html};
 
-/// GitHub Flavored Markdown options. Smart punctuation, math, sub/superscript, and wikilinks are
-/// excluded because they mangle CLI flags, prices, paths, and shell tests (`[[ ... ]]`).
 const MARKDOWN: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_FOOTNOTES)
     .union(Options::ENABLE_STRIKETHROUGH)
@@ -33,7 +31,6 @@ pub(super) fn page(name: &str, source: &[u8]) -> Vec<u8> {
     .into_bytes()
 }
 
-/// Marks added and removed lines with the page's own colors.
 fn diff(text: &str) -> String {
     let mut body = String::with_capacity(text.len() * 2);
     body.push_str("<pre><code>");

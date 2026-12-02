@@ -19,14 +19,11 @@ use crate::text::Text;
 
 const ENGINE_PROGRAM_VARIABLE: &str = "KODOSI_BROWSER_ENGINE";
 const LINK: u32 = shared_browser::link::VERSION;
-/// Base URL for browser update feeds; each `LINK` version uses `{FEEDS}/{LINK}/engine.json`.
 const FEEDS: &str = "https://updates.kodosi.com/browser";
-/// Base64 Ed25519 public key (shared with Kodosi app updates) that signs the browser feed.
 const FEED_KEY: &str = "6eh21KvaRNcq4kfPMxINLLm+OsMXLgIT6VWfYlU3fow=";
 const MOST_FEED: usize = 64 * 1024;
 const MOST_ARCHIVE: u64 = 1024 * 1024 * 1024;
 const LOOK_LIMIT: Duration = Duration::from_secs(30);
-/// Poll daily to pick up Chromium security releases promptly.
 const LOOK_EVERY: Duration = Duration::from_hours(24);
 fn no_engine() -> Text {
     text!("Kodosi could not get its browser. Check the network and open it again.")
@@ -72,15 +69,12 @@ pub(crate) struct BrowserStatus {
 #[derive(Clone)]
 pub(crate) struct BrowserHost {
     folder: PathBuf,
-    /// When true, avoid touching the OS keychain (used for isolated data roots and tests).
     isolated: bool,
     browsers: Arc<OnceCell<Browsers>>,
     updating: Arc<Once>,
-    /// Serializes engine downloads and cleanup so concurrent starts do not clobber each other.
     installing: Arc<tokio::sync::Mutex<()>>,
     getting: Arc<Mutex<Option<u8>>>,
     privacy: Arc<Mutex<Privacy>>,
-    /// Keeps the saved choice and the running engines in the order that people choose.
     choosing: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -119,7 +113,6 @@ impl BrowserHost {
                 }))
             })
             .await?;
-        // A choice made while the browsers were being set up must still reach them.
         browsers.use_privacy(self.privacy()).await;
         if on_disk().is_none() {
             self.updating.call_once(|| self.keep_current());
@@ -136,7 +129,6 @@ impl BrowserHost {
         self.download(progress).await
     }
 
-    /// Caller must hold `self.installing`.
     async fn download(&self, progress: impl Fn(u8) + Send) -> Result<PathBuf, Text> {
         let got = install(&self.engines(), move |part| {
             self.tell(Some(part));
@@ -248,8 +240,6 @@ impl BrowserHost {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Saves the choice before the browsers start again with it, so that a choice that turns
-    /// sharing off holds after a restart of Kodosi too.
     pub(crate) async fn use_privacy(&self, privacy: Privacy) -> Result<(), Text> {
         let _one = self.choosing.lock().await;
         let file = self.folder.join(SETTINGS);
@@ -270,8 +260,6 @@ impl BrowserHost {
         Ok(())
     }
 
-    /// Read cookies from the source browser before initializing Kodosi Browser so permission
-    /// failures do not trigger an unnecessary engine download.
     pub(crate) async fn copy_sign_ins(&self, name: &str) -> Result<usize, Text> {
         let sources = shared_browser::sign_in_sources();
         let source = sources
@@ -351,7 +339,6 @@ fn platform() -> String {
     format!("{system}-{machine}")
 }
 
-/// Suffix with `.noindex` so macOS Spotlight skips the bundled Chromium app.
 fn folder_of(version: &str) -> String {
     format!("{version}.noindex")
 }
@@ -416,8 +403,6 @@ fn newer(offered: &str, installed: &str) -> bool {
     order(offered) > order(installed)
 }
 
-/// Parses `<chromium>-<kodosi_browser>` with the Kodosi Browser version first, so a newer
-/// Kodosi Browser release wins even if it ships an earlier Chromium version.
 fn order(version: &str) -> Option<(Vec<u64>, Vec<u64>)> {
     let (chromium, browser) = version.split_once('-')?;
     let fields = |part: &str| {
@@ -447,7 +432,6 @@ fn read_feed(bytes: &[u8]) -> Result<Feed, Text> {
     }
 }
 
-/// Treat HTTP 404 as "no browser published yet" rather than a transient network error.
 async fn get(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, Text> {
     let response = client
         .get(url)
@@ -521,7 +505,6 @@ async fn unpack(archive: PathBuf, folder: PathBuf) -> Result<(), Text> {
         std::fs::create_dir_all(&unpacking)?;
         let file = std::fs::File::open(&archive)?;
         tar::Archive::new(flate2::read::GzDecoder::new(file)).unpack(&unpacking)?;
-        // Remove any existing dir with the same version name left by a different `LINK` version.
         drop(std::fs::remove_dir_all(&folder));
         std::fs::rename(&unpacking, &folder)
     })

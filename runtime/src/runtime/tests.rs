@@ -655,8 +655,6 @@ fn changes_of(runtime: &mut Runtime) -> mpsc::Receiver<SessionChange> {
     receiver
 }
 
-/// Initializes the network/account before starting the runtime loop so real-time disk I/O does
-/// not race with paused-clock tests.
 async fn loop_fixture() -> (Runtime, tempfile::TempDir, mpsc::Receiver<SessionChange>) {
     let (mut runtime, root) = registry_fixture();
     drop(runtime.network.initialize().await);
@@ -968,8 +966,6 @@ struct OpenDocument {
 
 pub(super) const ANA: Option<&str> = Some("ana");
 
-/// A session of ana on the computer `studio`, as the runtime lists it, with the given fields over
-/// it.
 pub(super) fn session(id: &str, fields: Value) -> SessionEntry {
     let mut entry = json!({
         "id": id, "kind": "remote", "connectionState": "connected", "ownerUserId": "ana",
@@ -981,7 +977,6 @@ pub(super) fn session(id: &str, fields: Value) -> SessionEntry {
     listed_session(entry)
 }
 
-/// A session that runs on this computer, as the runtime lists it, with the given fields over it.
 pub(super) fn listed_session(fields: Value) -> SessionEntry {
     let mut entry = json!({
         "id": Uuid::nil(), "incarnationId": Uuid::nil(), "kind": "local", "name": "Build",
@@ -1139,8 +1134,6 @@ async fn a_document_opens_again_as_soon_as_its_terminal_runs_again() {
     assert!(back.elapsed() < Duration::from_millis(100));
 }
 
-/// The chat pipe of a terminal on another computer, open, with what the computer hears and the
-/// frames that its chat sends.
 struct RemoteChat {
     pipe: OpenDocument,
     requests: mpsc::Receiver<crate::network::TestRemoteRequest>,
@@ -1166,8 +1159,6 @@ async fn open_chat(runtime: &mut Runtime) -> RemoteChat {
     }
 }
 
-/// Sends the message `id` with `picture` through `chat`, and gives its request, the id that its
-/// frame carries, and the bytes of the picture as they go.
 async fn send_message(
     runtime: &mut Runtime,
     chat: &OpenDocument,
@@ -1213,7 +1204,6 @@ fn sent(id: &str, refusal: Option<crate::text::Text>) -> Vec<u8> {
     .unwrap()
 }
 
-/// Asks for the picture `name` of `chat` as its app does, and gives the request's id.
 fn ask_for_picture(runtime: &mut Runtime, chat: &OpenDocument, name: &str) -> String {
     let request = Uuid::now_v7().to_string();
     let ask = Command::ChatPicture {
@@ -1231,7 +1221,6 @@ fn ask_for_picture(runtime: &mut Runtime, chat: &OpenDocument, name: &str) -> St
     request
 }
 
-/// The offset of the part of a picture that the runtime asks the chat for next.
 async fn part_asked(requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>) -> u64 {
     let mut frame = Vec::new();
     loop {
@@ -1715,7 +1704,6 @@ fn picture(id: u32, kind: stream::FrameKind) -> Vec<u8> {
     .to_vec()
 }
 
-/// The next message that the viewer sent the stream on its own.
 async fn said(requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>) -> Value {
     let part = pipe_part(requests).await;
     serde_json::from_slice(&part[1..]).unwrap()
@@ -3418,7 +3406,6 @@ fn wake_details(address: &str, tested: Option<bool>) -> crate::protocol::WakeDet
     .unwrap()
 }
 
-/// The answer of a computer to the question with this number, which carried `reported`.
 fn wake_answer(
     runtime: &Runtime,
     computer: &str,
@@ -3503,7 +3490,6 @@ async fn a_sleeping_computer_shows_wake_only_while_an_awake_device_is_on_its_net
         "Kodosi cannot wake it from outside its network."
     );
 
-    // Before the server says who is online, a computer that is not in the list is not asleep.
     runtime.wakes.forget_account();
     assert_eq!(wake_state(&runtime, "20")["problem"], Value::Null);
     assert_eq!(wake_state(&runtime, "20")["canWake"], false);
@@ -3662,7 +3648,6 @@ async fn the_result_of_a_wake_test_stays_until_the_computer_has_it() {
     let desk = wake_state(&runtime, "20");
     assert_eq!(desk["wakes"], "tested");
 
-    // An answer that the computer gave before the test knows nothing of the result.
     runtime.complete(wake_answer(&runtime, "20", before_the_test, None));
     assert_eq!(wake_state(&runtime, "20")["wakes"], "tested");
     runtime.jobs.shutdown().await;
@@ -3727,7 +3712,6 @@ async fn a_wake_that_the_computer_does_not_take_is_no_result() {
     runtime.wake_tested("20", &details, woke);
     assert_eq!(wake_state(&runtime, "20")["wakes"], "tested");
 
-    // A computer that did not really sleep also comes back, and refuses the wake.
     let number = runtime.wakes_asked();
     let reported = runtime.wakes.unreported("owner", "20");
     runtime.complete(Job {
@@ -4272,8 +4256,6 @@ fn know_friends(runtime: &mut Runtime, friends: &[(&str, &str, &str)]) {
     );
 }
 
-/// The friend list that this account's devices signed, with friends whose identity did not
-/// change.
 fn signed(friends: &[(&str, &str)]) -> sharing::Friends {
     let mut list = crate::identity::friends::FriendList::new("owner");
     for (user, handle) in friends {
@@ -4408,9 +4390,6 @@ struct Sharing {
     events: broadcast::Receiver<Event>,
 }
 
-/// An account whose terminal "Build" on the laptop Ana has, with Ben as another friend. The
-/// device is not approved, so that it asks its computers for no folders, and its server does not
-/// answer, so that this device reads nothing for its questions.
 fn sharing_fixture() -> Sharing {
     let (mut runtime, root) = registry_fixture();
     sign_in(&mut runtime, false);
@@ -5735,9 +5714,6 @@ async fn a_project_choice_asks_when_its_people_cannot_be_verified_and_counts_onl
     );
 }
 
-/// A server for an approved device of the owner that knows only the user name carl, lists carl in
-/// each project, and has carl's friend request to the owner when `asked`. It keeps the body of each
-/// friend request that it gets, and `{"accept":"carl"}` for an accepted one.
 async fn friend_server(carl: &str, asked: bool) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
     let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
     let (kept, carl) = (Arc::clone(&requests), carl.to_owned());
@@ -5786,7 +5762,6 @@ async fn friend_server(carl: &str, asked: bool) -> (String, Arc<std::sync::Mutex
     (address, requests)
 }
 
-/// Gives the runtime an approved device of the owner that reaches a server.
 fn reaching(runtime: &mut Runtime, address: &str, storage: &tempfile::TempDir) {
     let network = BackendClient::new(BackendConfig {
         api_url: format!("{address}/").parse().unwrap(),
@@ -5904,9 +5879,6 @@ async fn a_friend_request_asks_the_owner_only_about_a_user_name_that_can_get_it(
     );
 }
 
-/// Befriends carl, named by `username`, with the kodosi command and answers the owner's question
-/// in the app. Gives the question, the answer of the command, what went to the server after the
-/// checks of user names, and the friend list that this account signed then.
 async fn befriend_carl(
     carl: &str,
     username: &str,
@@ -7206,7 +7178,6 @@ async fn terminals_come_back_after_the_host_stopped_once_an_app_asks() {
     saved[0]["line"] = json!("echo came$((1+1))back");
     std::fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
     std::fs::remove_dir(&gone).unwrap();
-    // On a busy computer the first host can keep its lock for a moment after it stopped.
     let second = timeout(Duration::from_secs(10), async {
         loop {
             match start(config()).await {
@@ -8510,7 +8481,6 @@ async fn one_more_terminal_like_another_starts_its_agent_with_its_account_and_ch
     }
 }
 
-/// The next messages of the notebook for its views, which the runtime's loop would send.
 async fn notes_frames(runtime: &mut Runtime) -> Vec<Value> {
     timeout(Duration::from_secs(20), runtime.notes.said())
         .await

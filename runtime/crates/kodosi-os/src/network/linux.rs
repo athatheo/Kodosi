@@ -11,7 +11,6 @@ const GATEWAY: u32 = 0x2;
 const MANAGER: &str = "org.freedesktop.NetworkManager";
 const MANAGER_PATH: &str = "/org/freedesktop/NetworkManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-/// The flags of `802-3-ethernet.wake-on-lan`.
 const WAKE_BROADCAST: u32 = 0x10;
 const WAKE_MAGIC: u32 = 0x40;
 const WAKE_DEFAULT: u32 = 0x1;
@@ -26,7 +25,6 @@ pub(super) fn links() -> Vec<Link> {
         .filter_map(|(name, card)| {
             let folder = Path::new(CARDS).join(&name);
             let read = |file: &str| fs::read_to_string(folder.join(file)).ok();
-            // Software makes a card that has no device: a bridge, a tunnel, a container's pair.
             if !folder.join("device").exists() || read("type")?.trim() != ETHERNET {
                 return None;
             }
@@ -66,8 +64,6 @@ pub(super) const fn fast_startup() -> bool {
     false
 }
 
-/// The Wake-on-LAN flags of the connection that `NetworkManager` runs on each card. It sets them on
-/// the card each time it connects it, and any user may read them.
 fn network_manager(cards: Vec<String>) -> HashMap<String, u32> {
     bus::ask_system(async move |bus| {
         let mut managed = HashMap::new();
@@ -155,8 +151,6 @@ async fn path_property(
     OwnedObjectPath::try_from(value).ok()
 }
 
-/// What the flags of `NetworkManager` say about a magic packet. It leaves the card as its driver set
-/// it when the flags ask for the default or to be left alone.
 const fn decided(flags: u32) -> Option<Wakes> {
     if flags == WAKE_DEFAULT || flags & WAKE_IGNORE != 0 {
         None
@@ -167,7 +161,6 @@ const fn decided(flags: u32) -> Option<Wakes> {
     }
 }
 
-/// The card that has the route to the internet, and the hardware address of its router.
 fn router() -> Option<(String, Option<Hardware>)> {
     let (card, gateway) = default_route(&fs::read_to_string("/proc/net/route").ok()?)?;
     let known = fs::read_to_string("/proc/net/arp")

@@ -69,8 +69,6 @@ pub enum Error {
     Stale,
     Invalid(String),
     Refused(text::Text),
-    /// The owner did not allow the request in the app: they refused it, or did not answer in
-    /// time.
     NotAllowed(text::Text),
     Text(text::Text),
     Unsent(text::Text),

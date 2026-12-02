@@ -1,11 +1,3 @@
-//! What a click on a link does, for every app.
-//!
-//! The text of a link can come from anyone, so it opens by Ghostty's rules: web and mail links open
-//! in the browser of the device, a file or folder of this device opens, a link to another app asks
-//! first, and a malformed or disguised link does not open. A file or a local address of a session
-//! on another computer is on that computer, so it does not open here. Only whether opening a file
-//! runs a program stays with the app, because its system decides that.
-
 use std::path::{Component, Path, PathBuf};
 
 use percent_encoding::percent_decode_str;
@@ -15,7 +7,6 @@ use url::Url;
 
 const MOST_CHARACTERS: usize = 8_192;
 
-/// Schemes whose link runs code in the app that opens it, or opens a part of the device itself.
 const PROGRAM_SCHEMES: [&str; 7] = [
     "about",
     "blob",
@@ -30,14 +21,11 @@ const PROGRAM_SCHEMES: [&str; 7] = [
 #[serde(rename_all = "camelCase")]
 pub struct LinkDecision {
     pub action: LinkAction,
-    /// The address that opens or that the app asks about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
-    /// The target as a person reads it, on one line, with hidden characters written out.
     pub shown: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refusal: Option<LinkRefusal>,
-    /// The computer that has the file or the address.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
 }
@@ -61,8 +49,6 @@ pub enum LinkRefusal {
     AddressElsewhere,
 }
 
-/// Decides a link that a terminal shows. `other_computer` names the computer of a session that is
-/// not on this device.
 pub fn decide(value: &str, other_computer: Option<&str>) -> LinkDecision {
     let other = other_computer.filter(|name| !name.is_empty());
     if value.is_empty() || value.chars().nth(MOST_CHARACTERS).is_some() {
@@ -94,7 +80,6 @@ pub fn decide(value: &str, other_computer: Option<&str>) -> LinkDecision {
             {
                 return refuse(&target, LinkRefusal::AddressElsewhere, Some(computer));
             }
-            // A name before @ can make the address look like another server.
             let disguised = !url.username().is_empty() || url.password().is_some();
             decided(
                 if disguised {
@@ -114,13 +99,6 @@ pub fn decide(value: &str, other_computer: Option<&str>) -> LinkDecision {
     }
 }
 
-/// What a link in a session's chat opens on the session's canvas, for every app.
-///
-/// It is the key of the file that the canvas shows at the link's path, or the key of the browser
-/// while one of its tabs is at the link's address. `files` are the keys of the canvas's files,
-/// which are their paths on the session's computer, `tabs` the addresses of the browser's tabs,
-/// and `home` the home folder of the session's computer, from which a path that starts with `~`
-/// leads.
 pub fn on_canvas(link: &str, home: &str, files: &[&str], tabs: &[&str]) -> Option<String> {
     if let Ok(address) = Url::parse(link)
         && matches!(address.scheme(), "http" | "https")
@@ -164,9 +142,6 @@ pub fn on_canvas(link: &str, home: &str, files: &[&str], tabs: &[&str]) -> Optio
         .map(|file| (*file).to_owned())
 }
 
-/// A path of a session's computer, spelled one way whoever wrote it: with forward slashes, without
-/// `.` and `..`, and a Windows path, which starts with a drive, in small letters, as Windows does
-/// not tell them apart. A file link writes a drive after a slash.
 fn spelled(path: &str) -> Option<String> {
     let path = path.replace('\\', "/");
     let path = path
@@ -250,7 +225,6 @@ fn file_decision(url: &Url, target: &str, other: Option<&str>) -> LinkDecision {
     }
 }
 
-/// Ghostty also finds paths in the text. On this device a path opens as a file.
 fn local_target(value: &str) -> String {
     let path = if value == "~" || value.starts_with("~/") {
         kodosi_os::fs::home_dir()
@@ -289,13 +263,11 @@ pub(crate) fn normal(path: &Path) -> PathBuf {
     normal
 }
 
-/// Programs such as `ls --hyperlink` name the computer in a file link.
 fn is_this_computer(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost")
         || kodosi_os::process::host_name().is_some_and(|name| name.eq_ignore_ascii_case(host))
 }
 
-/// An address on the loopback interface names the computer that serves it.
 fn is_loopback(host: &str) -> bool {
     let name = host
         .trim_start_matches('[')
@@ -318,8 +290,6 @@ fn has_hidden_characters(value: &str) -> bool {
             .any(is_hidden)
 }
 
-/// Controls, line breaks, direction marks and invisible marks can make a link look like another
-/// one.
 pub(crate) fn is_hidden(letter: char) -> bool {
     matches!(
         letter.general_category(),

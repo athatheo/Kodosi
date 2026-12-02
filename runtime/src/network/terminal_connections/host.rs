@@ -34,11 +34,8 @@ type FileAnswer =
 
 static FILE_MEMORY: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4 * MOST_FILE_BYTES);
 
-/// What the session did with a file that a viewer offered.
 enum Taken {
-    /// It keeps no file of these bytes yet, so the viewer sends them.
     Missing,
-    /// With the path of the file that the canvas took.
     Done(Option<String>),
 }
 
@@ -261,9 +258,6 @@ async fn current_publication(
     }
 }
 
-/// The server's list can only take people away. A person also needs the owner's own choice: a
-/// share with them, or the project of the session and a friendship that the owner's devices
-/// signed, since the server's list of friends counts for nothing here.
 async fn allowed(
     network: &BackendClient,
     publication: &Publication,
@@ -480,7 +474,6 @@ async fn connect(
         host_device_id: credentials.keys.device_id.clone(),
     });
     if channel.version().is_err() {
-        // Send `Accept` anyway so an older viewer can read `protocol_version` and prompt an update.
         channel.send(&accept).await?;
         channel.close().await;
         return Ok(());
@@ -573,10 +566,6 @@ async fn admit(
     }
 }
 
-/// The key that the identity of `user` names for `device`. Another member of the session's project
-/// is known through the project's key state. Anyone else, the owner included, is known through
-/// their own identity, which is read again when the one kept does not name the device: it may have
-/// been approved since.
 async fn device_key(
     network: &BackendClient,
     publication: &Publication,
@@ -676,8 +665,6 @@ struct Stream<'a, T> {
     keyframe_bytes: usize,
     keyframe_at: Option<tokio::time::Instant>,
     metadata: Option<TerminalMetadata>,
-    /// The canvas of the newest metadata that showed something new, which goes to the view at
-    /// once while `show_now` holds.
     shown: Option<Box<crate::canvas::Canvas>>,
     show_now: bool,
     heartbeat: u32,
@@ -688,7 +675,6 @@ struct Stream<'a, T> {
     controls: Controls,
     pipes: HashMap<Uuid, PipeIn>,
     pipe_parts: VecDeque<Frame>,
-    /// The browser and screen pipes, with their flow of datagrams while the route is direct.
     videos: HashMap<Uuid, Option<media::Flow>>,
     link: watch::Receiver<Option<Media>>,
     leaving: mpsc::Receiver<Leaving>,
@@ -858,7 +844,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         Ok(end)
     }
 
-    /// Prioritizes terminal output; pipe frames only send within the remaining pacing headroom.
     async fn send_pipe_parts(&mut self) -> Result<()> {
         let typing = self
             .typed_at
@@ -910,8 +895,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         }
     }
 
-    /// Sends each video pipe's frames on the connection under the route's lane, or in the
-    /// channel while the route is on the relay.
     fn relink(&mut self) {
         let media = self.link.borrow_and_update().clone();
         let pipes: Vec<Uuid> = self.videos.keys().copied().collect();
@@ -933,8 +916,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         self.videos.insert(pipe, flow);
     }
 
-    /// Opens the pipe asynchronously so slow opens do not block terminal output; early viewer
-    /// frames wait in the pipe's queue until the pipe is ready.
     fn open_pipe(&mut self, pipe: Uuid, key: String, name: String) {
         if self.pipes.len() >= MOST_PIPES {
             self.pipe_parts.push_back(Frame::PipeClose { pipe });
@@ -1195,8 +1176,6 @@ impl<'a, T: Transport> Stream<'a, T> {
                     return None;
                 }
                 self.output_at = tokio::time::Instant::now();
-                // Only the output that already waits counts: one write of a program can be larger
-                // than the window, and if it never went out, the window could never grow past it.
                 if self.waiting_bytes > self.window() {
                     self.behind();
                     return None;
@@ -1347,8 +1326,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         Ok(())
     }
 
-    /// Replaces any in-flight file transfer; a viewer only sends a new offer after abandoning the
-    /// previous one.
     async fn offered(&mut self, offer: FileOffer) -> Result<()> {
         let digest = crate::hex::hash_from_hex(&offer.sha256)
             .filter(|_| {

@@ -1,9 +1,5 @@
-//! A page of a list of conversations: as many as fit in the bytes that the caller takes, and the
-//! cursor where the next page starts.
-
 use super::{ConversationListPage, ConversationRef, Provider, storage};
 
-/// The longest cursor: the provider's name, a colon and the ID of a conversation.
 const MOST_CURSOR_BYTES: usize = 128;
 
 pub(super) struct Page {
@@ -25,8 +21,6 @@ impl Page {
         self.items.len()
     }
 
-    /// Adds `item` while the page has room for it, and says whether it did. An item that no page
-    /// has room for is an error.
     pub(super) fn add(&mut self, item: ConversationRef) -> Result<bool, String> {
         let size = serde_json::to_vec(&item)
             .map_err(|error| error.to_string())?
@@ -43,7 +37,6 @@ impl Page {
         Ok(true)
     }
 
-    /// The page, which the next one follows after the conversation `last` when more come.
     pub(super) fn end(self, provider: Provider, last: Option<&str>) -> ConversationListPage {
         ConversationListPage {
             items: self.items,
@@ -53,7 +46,6 @@ impl Page {
     }
 }
 
-/// The ID of the conversation after which a page starts, from the cursor of the page before.
 pub(super) fn after(cursor: Option<&str>, provider: Provider) -> Result<Option<&str>, String> {
     let Some(cursor) = cursor else {
         return Ok(None);
@@ -77,7 +69,6 @@ pub(super) fn after(cursor: Option<&str>, provider: Provider) -> Result<Option<&
     Ok(Some(id))
 }
 
-/// Copilot's index can hold an ID that is no UUID, which a page skips but goes on after.
 pub(super) fn is_copilot_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() < MOST_CURSOR_BYTES - Provider::Copilot.executable().len()

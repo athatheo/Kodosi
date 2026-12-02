@@ -36,7 +36,6 @@ pub(crate) struct CanvasServices {
 }
 
 impl CanvasServices {
-    /// `screen_owner` names the account that owns the host, for Kodosi Screen.
     pub(crate) fn new(
         data_root: &Path,
         isolated: bool,
@@ -119,7 +118,6 @@ pub(crate) struct Show {
     pub(crate) browser_as_it_is: bool,
     pub(crate) screen: Option<ScreenShown>,
     pub(crate) folder: PathBuf,
-    /// The name of the session, for the lines that answer the agent.
     pub(crate) session: String,
     pub(crate) agent: Option<String>,
 }
@@ -185,8 +183,6 @@ impl CanvasHandle {
         }
     }
 
-    /// Shared sessions switch to an isolated browser profile so they do not expose the user's
-    /// saved sign-ins.
     pub(crate) fn set_shared(&self, shared: bool) {
         self.shared.send_if_modified(|current| {
             let changed = *current != shared;
@@ -203,7 +199,6 @@ impl CanvasHandle {
         self.state.clone()
     }
 
-    /// Whether this computer can share its screen, as the last check found.
     pub(crate) fn screen_availability(&self) -> watch::Receiver<bool> {
         self.screen.availability()
     }
@@ -368,8 +363,6 @@ impl CanvasHandle {
         self.ask(|reply| Job::Request { request, reply }).await
     }
 
-    /// Adds `file` to the session's folder and gives its path there. The canvas shows it, unless
-    /// it is for a `page` of the browser that asked for a file.
     pub(crate) async fn attach(&self, file: SentFile, page: bool) -> Result<String, Text> {
         self.ask(|reply| Job::Attach { file, page, reply }).await
     }
@@ -378,7 +371,6 @@ impl CanvasHandle {
         self.page.borrow().clone()
     }
 
-    /// Whether the canvas shows the screen, or shows it again once this computer can share it.
     pub(crate) fn holds_screen(&self) -> bool {
         *self.screen_kept.borrow()
     }
@@ -434,13 +426,9 @@ struct Actor {
     agent_browser: PathBuf,
     browser: Option<(Arc<Browser>, watch::Receiver<CanvasBrowser>)>,
     screen: ScreenHost,
-    /// Whether the owner's devices may watch the screen now.
     watchable: watch::Receiver<bool>,
-    /// Whether this computer can share its screen, as the last check found.
     available: watch::Receiver<bool>,
     screen_shown: bool,
-    /// The restored canvas showed the screen, which shows again once this computer can share it:
-    /// the desktop's portal can answer late after the computer starts.
     screen_back: bool,
     open: Option<CanvasOpen>,
     change: Option<CanvasOpen>,
@@ -588,8 +576,6 @@ impl Actor {
                     drop(reply.send(drawn));
                 });
             }
-            // Views reconnect their pipe after disconnects (including closing the last tab), so
-            // only attach to an already-open browser instead of starting a new one.
             Job::Watch { viewer, reply } => match self.existing() {
                 Some(browser) => {
                     tokio::spawn(async move { drop(reply.send(browser.watch(viewer).await)) });
@@ -798,7 +784,6 @@ impl Actor {
         }
     }
 
-    /// Remove the item and publish state before closing the document so client views detach first.
     async fn trash(&mut self, key: String) -> Result<CanvasAnswer, Text> {
         let (path, name) = self
             .files
@@ -854,7 +839,6 @@ impl Actor {
         }
     }
 
-    /// Opens the last page again in the browser that started again with other settings.
     fn restarted(&self, restarted: &Weak<Browser>) {
         if let Some(browser) = self
             .existing()
@@ -943,8 +927,6 @@ fn pictures(data_root: &Path, id: Uuid) -> PathBuf {
     data_root.join("render").join(id.to_string())
 }
 
-/// Opens the first address in the shared browser's tab and the others in new tabs, and answers
-/// with the lines so far and what each run said.
 async fn open_addresses(
     browser: &Arc<Browser>,
     addresses: Vec<String>,
@@ -1017,9 +999,6 @@ fn shown(showing: &Showing, session: &str) -> Vec<String> {
     lines
 }
 
-/// Deletes orphaned browser profiles and render directories on a background thread (profiles can
-/// contain thousands of files). Safe to run concurrently with startup because callers invoke it
-/// before sessions start and new sessions use fresh UUIDs.
 pub(crate) fn keep_profiles(data_root: &Path, returning: &HashSet<Uuid>) {
     let mut left = browser::left_profiles(data_root, returning);
     left.extend(

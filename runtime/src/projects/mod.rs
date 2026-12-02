@@ -79,7 +79,6 @@ pub struct Message {
     pub agent: Option<String>,
     pub terminal_id: Option<String>,
     pub text: String,
-    /// When true, only `id`, `position`, `author_id`, `agent`, and `created_at` are preserved.
     pub deleted: bool,
     pub created_at: String,
 }
@@ -179,10 +178,7 @@ pub struct Issue {
 pub struct Snapshot {
     pub project_id: String,
     pub messages: Vec<Message>,
-    /// Updates to older messages before `messages` (deletions). Clients replace any cached
-    /// message with a matching ID and ignore IDs they do not hold.
     pub replacements: Vec<Message>,
-    /// Highest message position cleared by the current user (per-user watermark).
     pub cleared_position: u64,
     pub tasks: Vec<Task>,
     pub repositories: Vec<Repository>,
@@ -217,8 +213,6 @@ pub(crate) enum Payload {
     DosiInstructions {
         text: Option<String>,
     },
-    /// One unit of the person's notebook as stored in their notes project. `data` is the unit's
-    /// bytes, base64-encoded.
     Note {
         unit: String,
         data: String,

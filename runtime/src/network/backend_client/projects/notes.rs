@@ -7,44 +7,30 @@ use super::{
 use crate::network::crypto;
 
 const UNIT_DOMAIN: &[u8] = b"kodosi-note-unit-v1";
-/// The limit that the server names when the project has no room for the write.
 const FULL: &str = "project-data";
 
-/// A unit of the person's notebook as stored in their notes project.
 pub(crate) struct NoteUnit {
     pub(crate) unit: String,
     pub(crate) version: u64,
     pub(crate) bytes: Vec<u8>,
 }
 
-/// One page of what the notes project holds beyond what a device has already read.
 pub(crate) struct NotesPage {
     pub(crate) project: Uuid,
-    /// The next read continues after this sequence.
     pub(crate) sequence: u64,
     pub(crate) units: Vec<NoteUnit>,
     pub(crate) more: bool,
-    /// The project holds less than the device has read, so this read returned nothing and the
-    /// next one starts from the beginning.
     pub(crate) lost: bool,
 }
 
 pub(crate) enum NoteWrite {
-    /// The project accepted the unit at this sequence.
     Taken(u64),
-    /// Conflict: the project holds a different version of the unit than the one the write
-    /// replaces.
     Changed,
-    /// The project has no room for the unit.
     Full,
-    /// The project will never accept the unit as it is.
     Refused,
-    /// The person's notes are in a different project now.
     Moved,
 }
 
-/// Each unit maps to exactly one item in a project. Two devices that create the same unit while
-/// apart therefore write the same item, and one of them learns of the other's.
 fn note_item(project: Uuid, unit: &str) -> Result<Uuid> {
     let named = crypto::signed_fields(UNIT_DOMAIN, &[project.as_bytes(), unit.as_bytes()])?;
     let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &named);
@@ -94,9 +80,6 @@ impl ProjectCache {
 }
 
 impl BackendClient {
-    /// Reads the next page of the person's notes project. `heard` is how far this device has
-    /// read: the project and the sequence it reached. A device that last read a different project
-    /// reads from the start.
     pub(crate) async fn notes_read(&self, heard: Option<(Uuid, u64)>) -> Result<NotesPage> {
         let credentials = self.enrolled_credentials()?;
         let project = self.own_hidden(&credentials, Hidden::Notes).await?;
@@ -150,7 +133,6 @@ impl BackendClient {
         })
     }
 
-    /// Writes a unit to the notes project `project`, replacing version `expected` of that unit.
     pub(crate) async fn notes_write(
         &self,
         project: Uuid,

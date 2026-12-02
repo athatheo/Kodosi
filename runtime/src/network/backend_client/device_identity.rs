@@ -166,7 +166,6 @@ impl BackendClient {
         Ok(enrolled)
     }
 
-    /// Tells Kodosi Screen which account owns this host, by the identity that it pinned.
     #[cfg(feature = "host")]
     async fn name_owner(&self, user: &str) -> Result<()> {
         let pins = Arc::clone(&self.inner.state.lock().await.pins);

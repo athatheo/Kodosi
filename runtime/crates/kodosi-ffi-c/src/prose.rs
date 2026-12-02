@@ -3,11 +3,6 @@ use std::panic::AssertUnwindSafe;
 use crate::instance::payload;
 use crate::{KODOSI_FFI_DESER_FAILED, KODOSI_FFI_PANIC};
 
-/// Reads an agent's words into the blocks that every app draws. `folder` is the folder of the
-/// agent's session, and is empty when the app does not know it. `shown` holds the paths of the
-/// files that the session's canvas shows, one in each line. Writes the blocks as JSON to `out`
-/// and returns their length in bytes, which is larger than `capacity` when `out` is too small, or
-/// a negative error code.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_prose(
     text: *const u8,
@@ -40,11 +35,6 @@ pub unsafe extern "C" fn kodosi_prose(
     .unwrap_or_else(|_| i64::from(KODOSI_FFI_PANIC))
 }
 
-/// Reads a person's words, as people write to each other in a project's chat, into the runs that
-/// every app draws: Markdown within lines only, with each space and line as written. `names` is a
-/// JSON array of the names that the person can mention with `@`, and a run that mentions one says
-/// its place in the array. Writes the runs as JSON to `out` and returns their length in bytes,
-/// which is larger than `capacity` when `out` is too small, or a negative error code.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_prose_inline(
     text: *const u8,

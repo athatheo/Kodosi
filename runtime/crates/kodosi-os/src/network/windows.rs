@@ -27,7 +27,6 @@ const NETWORK_CARDS: &str =
 const POWER: &str = r"SYSTEM\CurrentControlSet\Control\Power";
 const SESSION_POWER: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Power";
 const CONNECTOR_PRESENT: u8 = 0b100;
-/// The card's power management is off, or the card must not wake the computer.
 const NO_WAKE: u32 = 0x18;
 const FIRST_BUFFER: u32 = 16 * 1024;
 const MOST_CARDS: u32 = 256;
@@ -41,7 +40,6 @@ pub(super) fn links() -> Vec<Link> {
     let mut buffer = Vec::<u64>::new();
     for _ in 0..3 {
         buffer.resize((size as usize).div_ceil(8), 0);
-        // SAFETY: the buffer has at least `size` bytes and the alignment of the list's entries.
         let status = unsafe {
             GetAdaptersAddresses(
                 u32::from(AF_INET),
@@ -62,8 +60,6 @@ pub(super) fn links() -> Vec<Link> {
 
 fn read(mut adapter: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Link> {
     let mut links = Vec::new();
-    // SAFETY: Windows filled the buffer with a list that ends with a null pointer, and each
-    // pointer in it stays inside the buffer, which the caller keeps for this call.
     while let Some(card) = unsafe { adapter.as_ref() } {
         adapter = card.Next;
         let medium = match card.IfType {
@@ -71,7 +67,6 @@ fn read(mut adapter: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Link> {
             IF_TYPE_IEEE80211 => Medium::Radio,
             _ => continue,
         };
-        // SAFETY: both members of the union start with the length and the index.
         let index = unsafe { card.Anonymous1.Anonymous.IfIndex };
         if card.OperStatus != IfOperStatusUp
             || card.PhysicalAddressLength != 6
@@ -84,7 +79,6 @@ fn read(mut adapter: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Link> {
         };
         let mut hardware = [0; 6];
         hardware.copy_from_slice(&card.PhysicalAddress[..6]);
-        // SAFETY: the name is a string that ends with a zero byte, inside the buffer.
         let name = unsafe { CStr::from_ptr(card.AdapterName.cast()) }.to_string_lossy();
         links.push(Link {
             index,
@@ -99,31 +93,25 @@ fn read(mut adapter: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Link> {
     links
 }
 
-/// Software makes a card that has no connector: a virtual switch or a tunnel.
 fn has_connector(index: u32) -> bool {
     let mut row = MIB_IF_ROW2 {
         InterfaceIndex: index,
         ..Default::default()
     };
-    // SAFETY: the row is a valid place for the result and names its card by the index.
     let read = unsafe { GetIfEntry2(&raw mut row) } == ERROR_SUCCESS;
     read && row.InterfaceAndOperStatusFlags._bitfield & CONNECTOR_PRESENT != 0
 }
 
 fn internet(address: *const SOCKADDR) -> Option<Ipv4Addr> {
-    // SAFETY: the address is null or a socket address that Windows wrote into the buffer.
     let family = unsafe { address.as_ref() }?.sa_family;
     (family == AF_INET).then(|| {
-        // SAFETY: a socket address of this family has the IPv4 layout.
         let internet = unsafe { address.cast::<SOCKADDR_IN>().read_unaligned() };
-        // SAFETY: each form of the address is the same four bytes.
         Ipv4Addr::from(unsafe { internet.sin_addr.S_un.S_addr }.to_ne_bytes())
     })
 }
 
 fn unicast(card: &IP_ADAPTER_ADDRESSES_LH) -> Option<(Ipv4Addr, u8)> {
     let mut next = card.FirstUnicastAddress;
-    // SAFETY: the list ends with a null pointer, and its entries are inside the buffer.
     while let Some(entry) = unsafe { next.as_ref() } {
         next = entry.Next;
         if let Some(address) = internet(entry.Address.lpSockaddr)
@@ -137,7 +125,6 @@ fn unicast(card: &IP_ADAPTER_ADDRESSES_LH) -> Option<(Ipv4Addr, u8)> {
 
 fn gateway(card: &IP_ADAPTER_ADDRESSES_LH) -> Option<Ipv4Addr> {
     let mut next = card.FirstGatewayAddress;
-    // SAFETY: the list ends with a null pointer, and its entries are inside the buffer.
     while let Some(entry) = unsafe { next.as_ref() } {
         next = entry.Next;
         if let Some(address) = internet(entry.Address.lpSockaddr) {
@@ -150,7 +137,6 @@ fn gateway(card: &IP_ADAPTER_ADDRESSES_LH) -> Option<Ipv4Addr> {
 fn neighbor(address: Ipv4Addr) -> Option<Hardware> {
     let mut hardware = [0_u8; 8];
     let mut length = 8;
-    // SAFETY: the buffer has `length` bytes, and the call writes at most that many.
     let status = unsafe {
         SendARP(
             u32::from_ne_bytes(address.octets()),
@@ -175,8 +161,6 @@ struct Key(HKEY);
 impl Key {
     fn open(path: &str) -> Option<Self> {
         let mut key: HKEY = ptr::null_mut();
-        // SAFETY: the path is a string that ends with zero, and `key` is a valid place for the
-        // result.
         (unsafe {
             RegOpenKeyExW(
                 HKEY_LOCAL_MACHINE,
@@ -192,8 +176,6 @@ impl Key {
     fn folder(&self, index: u32) -> Option<String> {
         let mut name = [0_u16; 256];
         let mut length = 256;
-        // SAFETY: the name buffer has `length` characters, and the other results are not asked
-        // for.
         (unsafe {
             RegEnumKeyExW(
                 self.0,
@@ -212,7 +194,6 @@ impl Key {
     fn text(&self, folder: &str, value: &str) -> Option<String> {
         let mut text = [0_u16; 256];
         let mut bytes = 512;
-        // SAFETY: both names end with zero, and the buffer has `bytes` bytes.
         (unsafe {
             RegGetValueW(
                 self.0,
@@ -235,7 +216,6 @@ impl Key {
     fn number(&self, folder: &str, value: &str) -> Option<u32> {
         let mut number = 0_u32;
         let mut bytes = 4;
-        // SAFETY: both names end with zero, and the buffer is one number of four bytes.
         (unsafe {
             RegGetValueW(
                 self.0,
@@ -253,12 +233,10 @@ impl Key {
 
 impl Drop for Key {
     fn drop(&mut self) {
-        // SAFETY: the key is the open one that `open` made.
         unsafe { RegCloseKey(self.0) };
     }
 }
 
-/// The settings of the card's driver, which the Power Management page of the card shows.
 fn wakes(card: &str) -> Wakes {
     let Some(cards) = Key::open(NETWORK_CARDS) else {
         return Wakes::Unknown;
@@ -285,8 +263,6 @@ fn wakes(card: &str) -> Wakes {
     }
 }
 
-/// Fast Startup is a hibernation of the system at shutdown, so its setting counts only on a
-/// computer where hibernation is on.
 pub(super) fn fast_startup() -> bool {
     let on = |path, value| Key::open(path).is_some_and(|key| key.number("", value) == Some(1));
     on(SESSION_POWER, "HiberbootEnabled") && on(POWER, "HibernateEnabled")

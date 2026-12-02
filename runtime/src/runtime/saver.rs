@@ -3,13 +3,8 @@ use std::{io, path::PathBuf, sync::Arc};
 use bytes::Bytes;
 use tokio::sync::watch;
 
-/// Serializes blocking file writes off the runtime task (which also carries what people type),
-/// coalescing overlapping saves so only the latest bytes are written and an older write can never
-/// overwrite a newer one.
 pub(crate) struct Saver {
-    /// `(sequence, bytes)` of the latest requested save.
     newest: watch::Sender<(u64, Bytes)>,
-    /// `(sequence, failed)` of the most recently completed write.
     done: watch::Receiver<(u64, bool)>,
 }
 

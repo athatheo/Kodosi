@@ -139,7 +139,6 @@ workspace = true
 debug = "line-tables-only"
 split-debuginfo = "off"
 
-# Release builds check the app locally; shipped builds use dist.
 [profile.release]
 opt-level = 3
 overflow-checks = true
@@ -153,8 +152,6 @@ lto = "fat"
 
 [profile.dev.package]
 "*" = { debug = false, opt-level = 1 }
-# The spreadsheet engine takes most of the optimization time of a debug build, and only the
-# calculation of formulas waits for it.
 arrow-arith.opt-level = 0
 arrow-array.opt-level = 0
 arrow-buffer.opt-level = 0

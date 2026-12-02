@@ -15,8 +15,6 @@ use crate::{
     projects::crypto_tests::person,
 };
 
-/// A fake server for one person's devices. It implements only as much of their notes project as
-/// the devices use.
 pub(crate) struct NotesServer {
     address: std::net::SocketAddr,
     kept: Arc<Kept>,
@@ -274,8 +272,6 @@ impl NotesServer {
         Self { address, kept }
     }
 
-    /// One of the person's devices, signed in to this server and approved. All devices share the
-    /// same keys, which the notes do not tell apart.
     pub(crate) async fn device(&self) -> (tempfile::TempDir, BackendClient) {
         let (root, network) = self.device_without_account();
         self.sign_in(&network).await;
@@ -330,7 +326,6 @@ impl NotesServer {
         Uuid::parse_str(&self.kept.identity.user_id).unwrap()
     }
 
-    /// The version of each item in the notes project.
     pub(crate) fn versions(&self) -> Vec<u64> {
         let state = self.kept.state();
         state
@@ -340,12 +335,10 @@ impl NotesServer {
             .collect()
     }
 
-    /// How many times the devices asked the server to create a notes project.
     pub(crate) fn made(&self) -> usize {
         self.kept.state().made.len()
     }
 
-    /// How many writes the server rejected because the item was at a different version.
     pub(crate) fn conflicts(&self) -> usize {
         self.kept.state().conflicts
     }
@@ -358,12 +351,10 @@ impl NotesServer {
         self.kept.state().refused_as_full
     }
 
-    /// The server refuses the writes of the devices until they are approved again.
     fn unapprove(&self, unapproved: bool) {
         self.kept.state().unapproved = unapproved;
     }
 
-    /// Rolls the server back to a state before it had any notes.
     pub(crate) fn lose_the_notes(&self) {
         let mut state = self.kept.state();
         state.items.clear();
@@ -456,8 +447,6 @@ async fn a_write_is_full_only_when_the_server_says_that_the_notes_have_no_room()
     ));
 }
 
-/// A person's devices can find a unit written by an earlier Kodosi release only as long as its
-/// item stays the same.
 #[test]
 fn a_unit_keeps_its_item() {
     let project = Uuid::parse_str("44444444-4444-4444-8444-444444444444").unwrap();

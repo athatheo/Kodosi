@@ -34,11 +34,7 @@ use crate::{
 
 const COMMAND_CAPACITY: usize = 64;
 const MAX_PENDING_BYTES: usize = 4 * 1024 * 1024;
-/// The output of one read goes to the views as one frame.
 const READ_BYTES: usize = MAX_RAW_BYTES;
-/// A PTY hands a program's write over in pieces, and a view that drew between two of them would
-/// show half of a redraw. So the next piece is awaited this long, and the whole rest of the write
-/// at most `REST_OF_WRITE`, before the views get what came.
 const NEXT_PIECE: Duration = Duration::from_millis(1);
 const REST_OF_WRITE: Duration = Duration::from_millis(4);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -53,8 +49,6 @@ const LINE_STARTS_WITHIN: Duration = if kodosi_pty::CONSOLE_HOST {
     Duration::from_secs(2)
 };
 const PROMPT_QUIET: Duration = Duration::from_millis(300);
-/// The time that the program of a line that Kodosi typed takes to start, so its agent shows then
-/// and not only at the next look of each second.
 const PROGRAM_STARTS: Duration = Duration::from_millis(200);
 const BUSY_UPKEEP: Duration = Duration::from_millis(20);
 const IDLE_UPKEEP: Duration = Duration::from_millis(250);
@@ -339,8 +333,6 @@ impl TerminalSession {
         await_reply(admission, response)
     }
 
-    /// Pastes the path of `paste` as a person's input: of a picture, which the session keeps, or
-    /// of files of this computer.
     pub(crate) fn paste(&self, paste: Paste) -> impl Future<Output = Result<()>> + Send + use<> {
         let (reply, response) = oneshot::channel();
         await_reply(self.send(Request::Paste { paste, reply }), response)
@@ -455,8 +447,6 @@ impl TerminalSession {
         self.send(Request::Pending(pending))
     }
 
-    /// The agent stopped in the middle of a task, so the apps offer to let it go on until it
-    /// works again, someone types or it exits.
     pub(crate) fn offer_continue(&self) -> Result<()> {
         self.send(Request::OfferContinue)
     }
@@ -674,12 +664,10 @@ fn command_path() -> Option<String> {
     )
 }
 
-/// This computer's screen is the owner's alone, also in a terminal shared with friends.
 fn not_the_owner() -> Text {
     text!("Only the devices of this computer's owner watch its screen.")
 }
 
-/// A pipe of a terminal: its chat, or the shared browser, the screen or a document of its canvas.
 pub(crate) async fn pipe(
     canvas: &CanvasHandle,
     chat: &ChatHandle,
@@ -751,8 +739,6 @@ fn path_with_command(path: &std::ffi::OsStr, folder: &Path) -> Option<String> {
         .ok()
 }
 
-/// `PowerShell` and `cmd` cancel a line with Ctrl+C; Unix line editors clear it
-/// with Ctrl+E, Ctrl+U.
 fn clear_line_keys(shell: &Path) -> &'static str {
     let stem = shell
         .file_stem()
@@ -799,7 +785,6 @@ struct LocalActor {
     account: Option<u8>,
     agent: RunningAgent,
     clear_line: &'static str,
-    /// The name of the program that the session started, which decides how a paste types a path.
     shell: String,
     start: Option<StartLine>,
     typed_line: Option<TypedLine>,
@@ -819,10 +804,7 @@ struct LocalActor {
     published_context: Option<TerminalContext>,
     canvas: CanvasHandle,
     canvas_state: watch::Receiver<Canvas>,
-    /// A canvas change that the viewers did not get yet. Waiting for a change marks it as seen in
-    /// `canvas_state`, so this keeps it until the next upkeep publishes it.
     canvas_due: bool,
-    /// Whether this computer can share its screen, which the metadata tells the viewers.
     screen_available: watch::Receiver<bool>,
     chat: ChatHandle,
     chat_linked: watch::Receiver<Option<ChatAgent>>,
@@ -831,9 +813,7 @@ struct LocalActor {
     look: TerminalLook,
     files: PathBuf,
     saving: JoinSet<SavedFile>,
-    /// The agent stopped in the middle of a task when the last host stopped.
     stopped: bool,
-    /// The agent rested since it came back, so work it reports now is new work.
     rested: bool,
     branch_changes: Option<crate::worktree::WorktreeChanges>,
     metadata_dirty: bool,
@@ -841,8 +821,6 @@ struct LocalActor {
     next_refresh: tokio::time::Instant,
 }
 
-/// A file of a view on another computer is pasted only while that view may type. `None` is a file
-/// that the session does not keep, which the view then sends.
 struct SavedFile {
     authorization: Option<CancellationToken>,
     path: Result<Option<PathBuf>>,
@@ -948,8 +926,6 @@ impl LocalActor {
         }
     }
 
-    /// The face that the session opens in while its agent reports to the chat. An agent of the chat
-    /// waits for its sign-in in the terminal, where its own steps ask the person.
     fn face(&self) -> Option<TerminalFace> {
         let face = self.chat_linked.borrow().as_ref()?.face;
         let signs_in = face == TerminalFace::Chat
@@ -1040,8 +1016,6 @@ impl LocalActor {
         }
     }
 
-    /// A wait, a finish or a failure that a program reports tells its person once, so the
-    /// program's own notification about it would tell them again.
     fn reports_wait(&self) -> bool {
         self.status_program
             .is_some_and(|program| self.pty.foreground_process_group() == Some(program))
@@ -1091,8 +1065,6 @@ impl LocalActor {
         }
     }
 
-    /// Keys of a person go after the start line, which the shell would otherwise read after
-    /// them on the same line.
     fn type_keys(&mut self, write: PendingWrite) {
         self.typed_at = Some(tokio::time::Instant::now());
         self.set_stopped(false);
@@ -1265,9 +1237,6 @@ impl LocalActor {
         Ok(())
     }
 
-    /// A focus takes the size only as a person's act: a view that gives its focus back after its
-    /// connection came back takes none, and another device's runtime claims the size with the
-    /// resize of the view where its person acted.
     async fn focus_view(
         &mut self,
         controller: Controller,
@@ -1555,8 +1524,6 @@ impl LocalActor {
         }
     }
 
-    /// `writer` is the process group in front of the terminal when the output came, which the
-    /// reports in it belong to: a program can end while the rest of its write is awaited.
     async fn apply_output(
         &mut self,
         bytes: Bytes,
@@ -2175,7 +2142,6 @@ impl LocalActor {
         }
     }
 
-    /// Types `text` as a paste of a person, in the bracketed paste marks that the program asked for.
     async fn paste_text(
         &mut self,
         authorization: Option<CancellationToken>,
@@ -2204,7 +2170,6 @@ impl LocalActor {
         }
     }
 
-    /// Whether a connection comes from a device of this computer's owner.
     fn owns(&self, connection_id: Uuid) -> bool {
         self.owner.is_some() && self.viewers.get(&connection_id) == self.owner.as_ref()
     }
@@ -2408,8 +2373,6 @@ impl LocalActor {
                     false
                 },
                 Some(saved) = self.saving.join_next(), if !self.saving.is_empty() => { if let Ok(saved) = saved { self.paste_saved(saved).await; } false }
-                // A person waits for what they asked the canvas to show, so a change brings the
-                // next upkeep at the busy pace, not the idle one.
                 changed = self.canvas_state.changed(), if canvas_open => { if changed.is_ok() { self.canvas_due = true; } else { canvas_open = false; } false }
                 transfer = self.reader.transfer(&mut buffer, input.as_deref()) => match transfer {
                     Ok(Transfer::Read(0)) => break text!("The session ended."),

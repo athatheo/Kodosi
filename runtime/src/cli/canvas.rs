@@ -24,8 +24,6 @@ pub(super) enum CanvasAction {
     },
 }
 
-/// Verify the session still exists: a child process can outlive its session while keeping
-/// `KODOSI_SESSION_ID` in its environment.
 fn running_session(context: &Context) -> Result<Uuid> {
     super::this_session()
         .and_then(|id| Uuid::parse_str(&id).ok())
@@ -57,7 +55,6 @@ pub(super) async fn without_session(action: &Action, data_root: &Path) -> Result
     Ok(None)
 }
 
-/// `kodosi show window <words>` shows the window whose app or title holds the words.
 const WINDOW: &str = "window";
 
 pub(super) async fn show(

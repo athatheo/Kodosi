@@ -8,7 +8,6 @@ use super::{
     mention::{Message, picture},
 };
 
-/// The pictures whose size the chat remembers, more than its items show.
 const MOST_SIZES: usize = 1024;
 
 #[derive(Default)]
@@ -26,10 +25,7 @@ pub(super) struct Chat {
     peers: Vec<ChatPeer>,
     changes: Vec<ChatChange>,
     made: u64,
-    /// Used to shorten paths outside the agent's folder with `~`.
     home: Option<String>,
-    /// The sizes of the pictures that the session's computer keeps, by name, for the pictures that
-    /// an agent names only by their file.
     sizes: HashMap<String, (u32, u32)>,
 }
 
@@ -201,8 +197,6 @@ impl Chat {
         &self.items
     }
 
-    /// The helpers of the agent that work now: the calls of helpers that run, also after the turn
-    /// that started them.
     pub(super) fn helpers(&self) -> u8 {
         let working = self
             .items
@@ -257,7 +251,6 @@ impl Chat {
         self.queued.len() >= MOST_QUEUED
     }
 
-    /// Queues a message with the pictures of `pictured`, which the session's computer keeps.
     pub(super) fn queue(
         &mut self,
         message: impl Into<Message>,
@@ -291,7 +284,6 @@ impl Chat {
         Some(id)
     }
 
-    /// Remembers that the session's computer keeps the picture `name` of `size`.
     pub(super) fn know_size(&mut self, name: String, size: (u32, u32)) {
         if self.sizes.len() >= MOST_SIZES {
             self.sizes.clear();
@@ -310,7 +302,6 @@ impl Chat {
         }
     }
 
-    /// `body` with the size of each of its pictures that the chat knows only by name.
     fn sized(&self, mut body: ChatBody) -> ChatBody {
         let pictures = match &mut body {
             ChatBody::Person { pictures, .. } | ChatBody::Pictures { pictures, .. } => pictures,
@@ -412,8 +403,6 @@ impl Chat {
         &self.settings
     }
 
-    /// Takes the agent's settings whole. A setting keeps the reason why the agent refused its last
-    /// change until the person changes it again or opens the settings anew.
     pub(super) fn set_settings(&mut self, settings: impl IntoIterator<Item = ChatSetting>) {
         let settings = settings
             .into_iter()
@@ -491,8 +480,6 @@ impl Chat {
         self.changes.push(ChatChange::State { state, now });
     }
 
-    /// A new conversation: the items, the questions and the agent's list of its work go, and what
-    /// the person queued, the agent's commands and the agents that it reaches stay.
     pub(super) fn reset(&mut self) {
         self.items.clear();
         self.asks.clear();

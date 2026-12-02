@@ -1,7 +1,3 @@
-//! The Kodosi server's UDP relay, which forwards QUIC between two devices that reach no direct
-//! path. noq sees the other device at a stand-in address; the socket puts the relay's header on
-//! what goes there and takes it off what comes back.
-
 use std::{collections::HashMap, net::SocketAddr};
 
 use aws_lc_rs::hmac;
@@ -18,18 +14,13 @@ const HEADER: usize = 1 + ALLOCATION;
 const SECRET: usize = 32;
 const MAC: usize = 16;
 const BIND_BYTES: usize = HEADER + 1 + 8 + MAC;
-/// Binds go out this often until the relay answers one, a few times, and then as often as it
-/// takes to keep the router's mapping and the relay's slot on this device's address.
 const REBIND: Duration = Duration::from_secs(1);
 const QUICK_BINDS: u32 = 5;
 const KEEP_BOUND: Duration = Duration::from_secs(15);
-/// Stand-ins come from a unique local IPv6 prefix, or from 240.0.0.0/8, which IPv4 reserves.
 const STAND_IN_V6: [u16; 4] = [0xfd6b, 0x6f64, 0x6f73, 0x6900];
 const STAND_IN_V4: u8 = 240;
 const STAND_IN_PORT: u16 = 3478;
 
-/// The allocation that the server gave this device for another one, this device's slot in it,
-/// the slot's secret, and the server's time when it gave them, which times the binds.
 #[derive(Clone, Debug)]
 pub(crate) struct Grant {
     allocation: [u8; ALLOCATION],
@@ -75,7 +66,6 @@ impl Grant {
         self.bind_at(self.server_time.saturating_add(since))
     }
 
-    /// A bind signed with the slot's secret, for the server's `time`.
     fn bind_at(&self, time: i64) -> [u8; BIND_BYTES] {
         let mut packet = [0; BIND_BYTES];
         packet[0] = BIND;
@@ -99,7 +89,6 @@ struct Route {
     bound: bool,
 }
 
-/// The allocations that one socket relays, by the stand-in of the device at the other end.
 #[derive(Debug, Default)]
 pub(super) struct Routes {
     by_stand_in: HashMap<SocketAddr, Route>,
@@ -107,8 +96,6 @@ pub(super) struct Routes {
     made: u32,
 }
 
-/// Relayed segments of one received batch that belong to another allocation than those before
-/// them, for the next receive: one batch carries only one source address.
 #[derive(Debug)]
 pub(super) struct Leftover {
     data: Vec<u8>,
@@ -122,7 +109,6 @@ enum Segment {
 }
 
 impl Routes {
-    /// The stand-in for `grant`'s allocation, and whether it is new.
     fn add(&mut self, grant: &Grant, server: SocketAddr, dual: bool) -> (SocketAddr, bool) {
         if let Some(stand_in) = self.by_allocation.get(&grant.allocation) {
             return (*stand_in, false);
@@ -173,8 +159,6 @@ impl Routes {
         self.by_stand_in.get(&stand_in).map(|route| route.bound)
     }
 
-    /// Where a packet for `destination` goes and the header it takes, when `destination` is a
-    /// stand-in.
     pub(super) fn wrap(&self, destination: SocketAddr) -> Option<(SocketAddr, [u8; HEADER])> {
         let route = self.by_stand_in.get(&plain(destination))?;
         let mut header = [DATA; HEADER];
@@ -182,9 +166,6 @@ impl Routes {
         Some((route.server, header))
     }
 
-    /// Takes the relay's header off the received segments in `buffer`, as far as they belong to
-    /// one allocation, and gives their stand-in, length and stride; the segments after them are
-    /// left over.
     pub(super) fn unwrap(
         &mut self,
         buffer: &mut [u8],
@@ -245,7 +226,6 @@ impl Routes {
 }
 
 impl Leftover {
-    /// Moves the leftover segments into `buffer` for another unwrap.
     pub(super) fn into_buffer(self, buffer: &mut [u8]) -> Option<(SocketAddr, usize, usize)> {
         let target = buffer.get_mut(..self.data.len())?;
         target.copy_from_slice(&self.data);
@@ -253,7 +233,6 @@ impl Leftover {
     }
 }
 
-/// Wraps each segment of `contents` in the relay's header.
 pub(super) fn wrapped(header: [u8; HEADER], contents: &[u8], segment: Option<usize>) -> Vec<u8> {
     let size = segment.unwrap_or(contents.len()).max(1);
     let mut packet = Vec::with_capacity(contents.len() + contents.len().div_ceil(size) * HEADER);
@@ -271,7 +250,6 @@ pub(super) const fn wrapped_segment(segment: Option<usize>) -> Option<usize> {
     }
 }
 
-/// Whether QUIC reaches `address` through the relay.
 pub(super) fn is_stand_in(address: SocketAddr) -> bool {
     match plain(address).ip() {
         IpAddr::V6(ip) => ip.segments()[..4] == STAND_IN_V6,
@@ -279,8 +257,6 @@ pub(super) fn is_stand_in(address: SocketAddr) -> bool {
     }
 }
 
-/// An address as the socket compares it: IPv4 addresses that a dual-stack socket maps into IPv6
-/// count as IPv4.
 fn plain(address: SocketAddr) -> SocketAddr {
     match address {
         SocketAddr::V6(v6) => v6
@@ -292,15 +268,12 @@ fn plain(address: SocketAddr) -> SocketAddr {
 }
 
 impl Peers {
-    /// Waits for the allocation of `pipe`, which a route of this device meets the other device on.
     pub(crate) fn wanted(&self, pipe: Uuid) {
         if let Ok(mut grants) = self.grants.lock() {
             grants.entry(pipe).or_default();
         }
     }
 
-    /// Takes the allocation that the server gave for the devices of `pipe`, when a route waits
-    /// for it.
     pub(crate) fn relayed(&self, pipe: Uuid, grant: Grant) {
         if let Ok(mut grants) = self.grants.lock()
             && let Some(waiting) = grants.get_mut(&pipe)
@@ -309,8 +282,6 @@ impl Peers {
         }
     }
 
-    /// Forgets the allocation of `pipe`, and stops relaying it when no other pipe uses it. A
-    /// socket that is busy at the moment keeps the route until it closes.
     pub(crate) fn forget_relayed(&self, pipe: Uuid) {
         let Some(gone) = self
             .grants
@@ -342,7 +313,6 @@ impl Peers {
         }
     }
 
-    /// Whether the relay still carries the connection that `stand_in` reaches.
     pub(super) async fn routed(&self, stand_in: SocketAddr) -> bool {
         self.bound
             .lock()
@@ -355,14 +325,12 @@ impl Peers {
         self.relay.lock().is_ok_and(|relay| relay.is_some())
     }
 
-    /// Relays the other device of `pipe` through `bound`'s socket, and gives its stand-in.
     pub(super) async fn relay_route(&self, pipe: Uuid, bound: &Bound) -> Option<SocketAddr> {
         let grant = self.grants.lock().ok()?.get(&pipe).cloned().flatten()?;
         let server = self.relay_server().await?;
         Some(bound.socket.route(&grant, server))
     }
 
-    /// The stand-in of the other device of `pipe`, once the relay holds this device's slot.
     pub(super) async fn through_relay(&self, pipe: Uuid, bound: &Bound) -> Option<SocketAddr> {
         let stand_in = self.relay_route(pipe, bound).await?;
         let until = tokio::time::Instant::now() + REBIND * 2;
@@ -391,8 +359,6 @@ impl Peers {
 }
 
 impl Demux {
-    /// Relays `grant`'s allocation through this socket, binding its slot until the socket or
-    /// the route ends, and gives the stand-in of the device at the other end.
     fn route(&self, grant: &Grant, server: SocketAddr) -> SocketAddr {
         let Ok(mut routes) = self.0.relays.lock() else {
             return server;

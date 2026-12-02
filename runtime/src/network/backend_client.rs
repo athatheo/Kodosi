@@ -74,12 +74,10 @@ pub(crate) struct Inner {
     app_login: std::sync::Mutex<Option<AppLogin>>,
     sign_ins: std::sync::Mutex<Option<mpsc::Sender<SignIn>>>,
     projects: Mutex<projects::ProjectCache>,
-    /// The key of the account that owns this host, once its identity is known here.
     #[cfg(feature = "host")]
     owner: tokio::sync::watch::Sender<Option<String>>,
 }
 
-/// A sign-in that waits to hear whether its account may take the sessions of this computer.
 pub(crate) struct SignIn {
     pub(crate) user_id: String,
     pub(crate) handle: String,
@@ -111,7 +109,6 @@ pub(crate) struct State {
     deletion: Option<tokio::time::Instant>,
     friend_lists: FriendLists,
     changed_friends: BTreeSet<String>,
-    /// When a person whom the kept friend list does not have last made this device fetch it.
     #[cfg(feature = "host")]
     friend_misses: BTreeMap<String, tokio::time::Instant>,
 }
@@ -257,14 +254,11 @@ impl BackendClient {
         }
     }
 
-    /// The key of the account that owns this host for Kodosi Screen, `None` while nobody is signed
-    /// in or this device does not know the account's identity.
     #[cfg(feature = "host")]
     pub(crate) fn owner(&self) -> tokio::sync::watch::Receiver<Option<String>> {
         self.inner.owner.subscribe()
     }
 
-    /// The signed-in account as its friends see it: the name, and the user name that is its own.
     #[cfg(feature = "host")]
     pub(crate) fn account(&self) -> Option<String> {
         let (name, handle) = self
@@ -396,8 +390,6 @@ impl BackendClient {
         );
     }
 
-    /// The runtime hears of each sign-in that a person started before its account takes the
-    /// sessions of this computer.
     pub(crate) fn hear_sign_ins(&self) -> mpsc::Receiver<SignIn> {
         let (sender, receiver) = mpsc::channel(1);
         *self
@@ -971,7 +963,6 @@ impl BackendClient {
         Ok(current)
     }
 
-    /// The server then tells all devices of the person.
     pub(crate) async fn mark(&self, marked: Marked, unread: bool) -> Result<()> {
         let credentials = self.credentials()?;
         let path = match marked {
@@ -987,8 +978,6 @@ impl BackendClient {
         Ok(())
     }
 
-    /// The sessions of this account as the server lists them now, without changing what this
-    /// computer publishes.
     pub(crate) async fn listed_terminals(&self) -> Result<Vec<super::RemoteSession>> {
         let credentials = self.credentials()?;
         if !credentials.enrolled {
@@ -1528,7 +1517,6 @@ impl BackendClient {
         terminal_connections::ask_computer(self, device, request).await
     }
 
-    /// The address that the internet sees for this device.
     pub(crate) async fn public_ipv4(&self) -> Option<std::net::Ipv4Addr> {
         let credentials = self.credentials().ok()?;
         self.peers(&credentials).ok()?.public_ipv4().await
@@ -1553,7 +1541,6 @@ fn path_segment(value: &str) -> Result<String> {
 }
 
 /// Security invariant: the server can only narrow `shared_with`, never add recipients.
-/// Changing the session's project clears direct shares to match server behavior.
 #[cfg(feature = "host")]
 fn follow_sharing(
     info: &mut LocalPublication,
@@ -1614,8 +1601,6 @@ pub(crate) fn device_label() -> Option<String> {
         .and_then(|value| normalize_host_label(&value))
 }
 
-/// Device link proofs sign this label verbatim, so strip Unicode format characters (except
-/// ZWJ/ZWNJ) and cap at 128 bytes to match backend normalization.
 fn normalize_host_label(value: &str) -> Option<String> {
     use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
     let visible = value
@@ -1641,7 +1626,6 @@ fn sign_in_language(args: &Value) -> crate::text::Language {
         .map_or_default(crate::text::Language::of)
 }
 
-/// What a person marked unread on all of their devices.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Marked {
     Session(Uuid),
@@ -1652,8 +1636,6 @@ fn session_result(operation: &str, args: &Value) -> Value {
     json!({"type":"session.result","requestId":args["requestId"],"sessionId":args["sessionId"],"operation":operation})
 }
 
-/// The members of a project, each with the count of its sessions there that the person cannot
-/// use because the two are not friends.
 fn members_with_friend_only(detail: &Value) -> Value {
     let mut members = detail["members"].clone();
     for member in members.as_array_mut().into_iter().flatten() {

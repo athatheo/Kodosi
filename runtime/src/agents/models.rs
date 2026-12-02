@@ -21,8 +21,6 @@ const CLAUDE_MODELS: [(&str, &str); 4] = [
     ("haiku", "Haiku"),
 ];
 
-/// The Claude Code model that a model ID or name stands for, as `claude-opus-5-5` and `Opus 5.5`
-/// stand for `opus`.
 pub(super) fn claude_alias(name: &str) -> Option<&'static str> {
     name.split(|letter: char| !letter.is_alphanumeric())
         .find_map(|word| {
@@ -112,9 +110,6 @@ pub(super) async fn run(
     success.then(|| without_escapes(&String::from_utf8_lossy(&output)))
 }
 
-/// Asks Copilot's own server for the models of its signed-in account, the one that `copilot`
-/// uses in the person's shell. Copilot signs in by itself, and its server starts no conversation
-/// for this question.
 async fn copilot_server(facts: &Facts, program: Option<&Path>, home: &Path) -> Option<Value> {
     let (_, variable) = Agent::Copilot.home()?;
     let runner = Runner {
@@ -154,7 +149,6 @@ fn fixed(models: &[(&str, &str)], agent: Agent) -> Vec<AgentModel> {
         .collect()
 }
 
-/// An agent that lists its efforts only for all its models offers each of them with every model.
 fn with_every_effort(mut models: Vec<AgentModel>, efforts: &[AgentOption]) -> Vec<AgentModel> {
     for model in &mut models {
         model.efforts = efforts.iter().map(|effort| effort.id.clone()).collect();
@@ -279,7 +273,6 @@ pub(super) fn codex(catalog: Option<&str>) -> (Vec<AgentModel>, Vec<AgentOption>
     (models, efforts)
 }
 
-/// The models of Copilot's server, with the efforts and the context windows that each one takes.
 fn copilot_catalog(catalog: Option<&Value>) -> (Vec<AgentModel>, Vec<AgentOption>) {
     let mut levels: Vec<String> = Vec::new();
     let models = catalog
@@ -312,7 +305,6 @@ fn copilot_catalog(catalog: Option<&Value>) -> (Vec<AgentModel>, Vec<AgentOption
     (models, efforts)
 }
 
-/// Adds the levels of one model to all the levels, in the order that each model lists its own.
 fn merge_levels(levels: &mut Vec<String>, own: &[String]) {
     for (at, level) in own.iter().enumerate() {
         if levels.contains(level) {
@@ -325,8 +317,6 @@ fn merge_levels(levels: &mut Vec<String>, own: &[String]) {
     }
 }
 
-/// Copilot keeps the context windows of a model in its prices: the usual window, and a long one
-/// when the prices have one.
 fn copilot_contexts(prices: Option<&Value>) -> Vec<ModelContext> {
     let Some((usual, long)) = prices.and_then(|prices| Some((prices, prices.get("longContext")?)))
     else {
@@ -369,7 +359,6 @@ fn copilot_contexts(prices: Option<&Value>) -> Vec<ModelContext> {
     ]
 }
 
-/// A number of tokens as people read a context window: 200K, 1M or 1.05M.
 fn window_label(tokens: u64) -> String {
     let thousands = (tokens + 500) / 1000;
     if thousands < 1000 {
@@ -429,11 +418,8 @@ pub(super) fn opencode(list: Option<&str>) -> Vec<AgentModel> {
         .collect()
 }
 
-/// Thinking-level suffixes on Antigravity CLI model IDs, ordered lowest to highest.
 const ANTIGRAVITY_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
-/// Parses `agy models` output (`<id>\t<Display Name (Level)>`, e.g., `gemini-4-neon-high` and
-/// `Gemini 4 Neon (High)`), grouping thinking levels under each base model.
 pub(super) fn antigravity(list: Option<&str>) -> (Vec<AgentModel>, Vec<AgentOption>) {
     let mut models: Vec<AgentModel> = Vec::new();
     for line in list.into_iter().flat_map(str::lines) {

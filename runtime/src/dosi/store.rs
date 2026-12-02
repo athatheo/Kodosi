@@ -23,8 +23,6 @@ const MAX_MARKS: usize = 1024;
 const MAX_HELD_MARKS: usize = 4 * MAX_MARKS;
 const MAX_MARKS_BYTES: u64 = 256 * 1024;
 
-/// Local high-water marks persisted separately from the log to guard against server log loss or
-/// replay.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Marks {
@@ -34,8 +32,6 @@ pub(super) struct Marks {
     answered: Done,
 }
 
-/// Bounded set of processed time-ordered IDs. Evicted past IDs collapse into the `through`
-/// watermark, which never advances past a still-waiting ID.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Done {

@@ -17,8 +17,6 @@ pub(super) struct AgentChanges {
 }
 
 impl AgentChanges {
-    /// Moves queued effort-only changes after a new model change, since switching models resets
-    /// effort, and drops queued changes of the context window, which belongs to the earlier model.
     pub(super) fn add(&mut self, id: Uuid, lines: Vec<(String, AgentSettings)>) {
         let waiting = self.waiting.entry(id).or_default();
         for (line, part) in lines {

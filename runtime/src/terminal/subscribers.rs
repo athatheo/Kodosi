@@ -13,8 +13,6 @@ use super::{CellPixels, Checkpoint};
 use crate::{Error, Result, network::CheckpointCut};
 
 pub(super) const DATA_CAPACITY: usize = 512;
-/// A frame holds a whole write of a program, up to `MAX_RAW_BYTES`, so the output that waits for a
-/// view, and the output that a view can still join behind, is also bounded by its size.
 pub(super) const DATA_BYTES: usize = 2 * 1024 * 1024;
 const CONTROL_CAPACITY: usize = 16;
 const MAX_SUBSCRIBERS: usize = 32;
@@ -181,7 +179,6 @@ pub struct RefreshRetry {
 }
 
 impl RefreshRetry {
-    /// Returns the backoff delay before retrying, or `None` if the terminal or the view is gone.
     pub fn failed(&mut self, session: Uuid, error: &Error) -> Option<Duration> {
         let gone = matches!(error, Error::NotFound | Error::Stale | Error::Stopped);
         if self.failure.new_failure(error) {
@@ -205,8 +202,6 @@ impl RefreshRetry {
 
 struct Subscriber {
     data: mpsc::Sender<DataFrame>,
-    /// The sizes of the frames that the view has not read yet, oldest first: the channel counts
-    /// only frames.
     unread: VecDeque<usize>,
     unread_bytes: usize,
     control: mpsc::Sender<ControlFrame>,
@@ -396,8 +391,6 @@ impl Subscribers {
         self.entries.values().any(Subscriber::reading_behind)
     }
 
-    /// Resolves once any lagging subscriber empties its data queue (`reserve_many(max_capacity())`
-    /// completes only when empty, or immediately if another thread already drained it).
     pub(crate) async fn read_up(&self) {
         let mut reading = self
             .entries

@@ -11,27 +11,15 @@ mod metadata;
 #[cfg(feature = "host")]
 pub(crate) use kept::{part as picture_part, read as read_picture};
 
-/// The agents' own vision scales a larger picture down before it reads it.
 pub const MOST_PICTURE_SIDE: u32 = 2048;
-/// Keeps the most files of a message, as pictures, well within the bytes of one message.
 pub const MOST_KEPT_PICTURE_BYTES: u64 = 3 * 1024 * 1024;
-/// Out of 100, for a picture that an app encodes again as a JPEG.
 pub const PICTURE_QUALITY: u8 = 80;
-/// Enough of a picture's first bytes to reach its pixels past the metadata before them.
 pub const PICTURE_HEAD_BYTES: usize = 64 * 1024;
 const _: () = assert!(
     super::files::MOST_MESSAGE_FILES as u64 * MOST_KEPT_PICTURE_BYTES
         < super::files::MOST_MESSAGE_BYTES as u64
 );
 
-/// The longest side at which an app encodes a picture again before it goes to an agent.
-///
-/// `None` when the picture goes as it is, which the runtime then sends without its metadata.
-/// `head` holds the picture's first bytes, up to `PICTURE_HEAD_BYTES`, `width` and `height` its
-/// pixels, or 0 when the app cannot read them, and `bytes` its size. A picture that its EXIF turns
-/// to show it upright goes encoded again. The app encodes it upright, without the metadata
-/// of the original such as where a photo was taken, as a JPEG of `PICTURE_QUALITY`, or as a PNG
-/// when it has transparent pixels, and smaller until it holds at most `MOST_KEPT_PICTURE_BYTES`.
 pub fn picture_side(head: &[u8], width: u32, height: u32, bytes: u64) -> Option<u32> {
     let side = width.max(height);
     let kept = PictureFormat::of(head).is_some_and(|format| !metadata::may_turn(head, format))
@@ -47,7 +35,6 @@ pub(crate) fn unreadable_picture() -> Text {
     text!("Kodosi cannot read a picture of this message. Add it again.")
 }
 
-/// A picture of a chat message, as a message takes it: without its metadata.
 pub(crate) fn message_picture(bytes: Bytes) -> Result<Picture> {
     Picture::bare(bytes, unreadable_picture)
 }
@@ -118,8 +105,6 @@ impl Picture {
         })
     }
 
-    /// The picture as it leaves this computer for an agent: without its metadata, such as where a
-    /// photo was taken. `unreadable` says why not when its structure is broken.
     fn bare(bytes: Bytes, unreadable: fn() -> Text) -> Result<Self> {
         let picture = Self::new(bytes)?;
         metadata::without_metadata(&picture.bytes, picture.format)
@@ -127,13 +112,11 @@ impl Picture {
             .and_then(|bare| Self::new(bare.into()))
     }
 
-    /// The picture that an agent reported, as its chat keeps it: without its metadata.
     #[cfg(feature = "host")]
     pub(crate) fn reported(bytes: Bytes) -> Result<Self> {
         Self::bare(bytes, || text!("Kodosi cannot read this picture."))
     }
 
-    /// Reads the picture that a person pastes into a terminal.
     pub(crate) async fn read(path: String) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
             let bytes = read_most(std::path::Path::new(&path), MOST_FILE_BYTES)?;
@@ -145,7 +128,6 @@ impl Picture {
         .map_err(|error| Error::Other(format!("The picture could not be read: {error}")))?
     }
 
-    /// Its file's name, which its content gives it.
     pub(crate) fn name(&self) -> String {
         format!(
             "picture-{}.{}",
@@ -154,13 +136,11 @@ impl Picture {
         )
     }
 
-    /// Its upright size in pixels, or 0 by 0 when its header does not tell.
     #[cfg(feature = "host")]
     pub(crate) fn size(&self) -> (u32, u32) {
         kept::size_of(&self.bytes).unwrap_or_default()
     }
 
-    /// The picture as a file, named by its content.
     pub(crate) fn into_file(self) -> SentFile {
         SentFile {
             name: self.name(),
@@ -171,8 +151,6 @@ impl Picture {
 }
 
 impl SentFile {
-    /// The file as it leaves this computer for a terminal or an agent of another: a picture
-    /// without its metadata, as a picture that a person pastes, under the file's own name.
     pub(crate) fn bare(self) -> Result<Self> {
         if PictureFormat::of(&self.bytes).is_none() {
             return Ok(self);
@@ -183,8 +161,6 @@ impl SentFile {
     }
 }
 
-/// Whether `name` is the name of a picture's file as `Picture::name` makes it, which names no other
-/// file.
 pub(crate) fn is_picture_name(name: &str) -> bool {
     let Some((hash, extension)) = name
         .strip_prefix("picture-")
@@ -199,8 +175,6 @@ pub(crate) fn is_picture_name(name: &str) -> bool {
         && matches!(extension, "png" | "jpg" | "gif" | "webp")
 }
 
-/// Whether `file` is there, which it marks as used now, so that a folder of pictures that keeps
-/// within its room lets go of it last.
 pub(crate) fn mark_used(file: &std::path::Path) -> bool {
     std::fs::File::options()
         .append(true)
@@ -209,8 +183,6 @@ pub(crate) fn mark_used(file: &std::path::Path) -> bool {
         .is_ok()
 }
 
-/// Lets go of the files in `folders` that were used least lately until they take at most `most`
-/// bytes, but never of `kept`.
 pub(crate) fn keep_within(folders: &[std::path::PathBuf], most: u64, kept: &std::path::Path) {
     let mut files = folders
         .iter()
@@ -234,9 +206,6 @@ pub(crate) fn keep_within(folders: &[std::path::PathBuf], most: u64, kept: &std:
     }
 }
 
-/// The folder of the pictures that the chats of this computer's sessions show, which the host
-/// empties when it starts. Uses the short space-free IPC directory on Unix so the paths of these
-/// pictures rarely need quoting.
 #[cfg(feature = "host")]
 pub(crate) fn pictures_root(data_root: &std::path::Path) -> std::path::PathBuf {
     #[cfg(unix)]
@@ -257,31 +226,22 @@ pub(crate) fn save(folder: &std::path::Path, picture: &Picture) -> Result<std::p
     Ok(path)
 }
 
-/// Pictures with what cameras and apps keep beside their pixels, such as where a photo was taken.
 #[cfg(test)]
 pub(crate) mod fixtures {
     use super::{Picture, PictureFormat, metadata};
 
-    /// A photo on its side, with EXIF that turns it upright and says where it was taken.
     pub(crate) const PHOTO: &[u8] = include_bytes!("fixtures/photo.jpg");
-    /// A photo with where it was taken in its XMP only.
     pub(crate) const EXPORTED: &[u8] = include_bytes!("fixtures/exported.jpg");
-    /// A picture on its side, with EXIF that turns it upright and says where it was taken.
     pub(crate) const LOCATED: &[u8] = include_bytes!("fixtures/located.png");
-    /// A picture with where it was taken in its XMP only.
     pub(crate) const SCREENSHOT: &[u8] = include_bytes!("fixtures/screenshot.png");
-    /// A GIF with a comment, where it was taken in its XMP, and words after its end.
     pub(crate) const LOCATED_GIF: &[u8] = include_bytes!("fixtures/located.gif");
 
-    /// EXIF that only turns a picture on its side upright.
     const TURNED: &[u8] = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
 
     fn has(bytes: &[u8], part: &[u8]) -> bool {
         bytes.windows(part.len()).any(|window| window == part)
     }
 
-    /// Asserts that `sent` holds the pixels of the JPEG or PNG `picture` and turns as it does, and
-    /// keeps nothing else of what was beside them.
     pub(crate) fn assert_bare(picture: &[u8], sent: &Picture) {
         let turns = metadata::may_turn(picture, sent.format);
         for metadata in [&b"GPSLatitude"[..], b"iTXt", b"tEXt", b"zTXt"] {

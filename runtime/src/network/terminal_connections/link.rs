@@ -266,7 +266,6 @@ impl Link {
         )
     }
 
-    /// Asks the server for its UDP relay between this device and the other end of `pipe`.
     pub(super) fn relay(&self, pipe: Uuid) {
         if let Ok(shared) = self.shared.lock()
             && let Some(outgoing) = &shared.outgoing
@@ -307,7 +306,6 @@ impl Link {
         }
     }
 
-    /// Wakes early if the machine sleeps, since monotonic timers pause while suspended.
     pub(crate) async fn wait_to_reconnect(&self, delay: Duration, hurry: bool) -> Wait {
         let started = Moment::now();
         let mut check = tokio::time::interval(WAKE_CHECK);
@@ -383,7 +381,6 @@ impl Link {
         }
     }
 
-    /// Re-sends non-away presence before the server's presence TTL expires.
     fn refresh_presence(&self) {
         if let Ok(shared) = self.shared.lock()
             && shared.presence != Presence::Away
@@ -682,8 +679,6 @@ fn refusal(value: &Value) -> Error {
     }
 }
 
-/// Tracks link liveness. Because sleep or the network can silently drop a connection,
-/// triggers an immediate probe after wake or unanswered sends and enforces a short reply timeout.
 struct Hearing {
     heard: tokio::time::Instant,
     sent: Option<tokio::time::Instant>,

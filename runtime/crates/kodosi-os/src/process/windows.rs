@@ -105,7 +105,6 @@ pub(super) fn session_environment() -> Option<Vec<(OsString, OsString)>> {
     let mut variables = Vec::new();
     let mut entry = block.cast::<u16>().cast_const();
     loop {
-        // SAFETY: the block holds NUL-terminated entries and ends with an empty one.
         let text = unsafe {
             let mut length = 0;
             while *entry.add(length) != 0 {
@@ -152,13 +151,10 @@ impl EndRequest {
 
 pub(super) fn detach(command: &mut std::process::Command) {
     command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    // Clear inheritance on stdio handles so the detached child does not hold
-    // open pipes belonging to a caller reading this process's output.
+    // The detached child must not hold the pipes of a caller that reads this process's output.
     for kind in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-        // SAFETY: `GetStdHandle` has no pointer arguments.
         let handle = unsafe { GetStdHandle(kind) };
         if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
-            // SAFETY: the handle is this process's own; failure leaves it inheritable.
             unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
         }
     }
@@ -214,8 +210,6 @@ pub(super) fn allow_foreground(pid: u32) {
     unsafe { AllowSetForegroundWindow(pid) };
 }
 
-// Windows has no graceful termination signal for consoleless processes, so
-// `end` always terminates the job immediately regardless of `force`.
 pub(super) struct Group(OwnedHandle);
 
 impl Group {

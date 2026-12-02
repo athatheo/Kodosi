@@ -79,12 +79,10 @@ pub const KODOSI_APP_SECONDARY: i32 = 1;
 pub const KODOSI_APP_FORWARDED: i32 = 2;
 pub const KODOSI_APP_FAILED: i32 = 3;
 pub const KODOSI_ACTIVATION_MAX_BYTES: usize = 16_384;
-/// Room for what `kodosi_screen_vouch` writes.
 pub const KODOSI_SCREEN_VOUCH_BYTES: usize = 128;
 pub const KODOSI_LOG_INFO: i32 = 0;
 pub const KODOSI_LOG_WARNING: i32 = 1;
 pub const KODOSI_LOG_ERROR: i32 = 2;
-/// What `on_video_frame` returns: the decoder took the frame, or it cannot go on.
 pub const KODOSI_VIDEO_TAKEN: i32 = 0;
 pub const KODOSI_VIDEO_FAILED: i32 = 1;
 pub const KODOSI_VIDEO_H264: u8 = 0;
@@ -92,17 +90,11 @@ pub const KODOSI_VIDEO_HEVC: u8 = 1;
 pub const KODOSI_VIDEO_DELTA: u8 = 0;
 pub const KODOSI_VIDEO_KEY: u8 = 1;
 pub const KODOSI_VIDEO_ANCHOR: u8 = 2;
-/// The quality, out of 100, of a picture that `kodosi_picture_side` has an app encode as a JPEG.
 pub const KODOSI_PICTURE_QUALITY: u8 = 80;
-/// The first bytes of a picture that `kodosi_picture_side` reads at most.
 pub const KODOSI_PICTURE_HEAD_BYTES: usize = 65_536;
-/// The bytes that a picture that an app encodes again holds at most.
 pub const KODOSI_PICTURE_MAX_BYTES: u64 = 3_145_728;
-/// The bytes of a file that a person sends to a session at most.
 pub const KODOSI_FILE_MAX_BYTES: usize = 33_554_432;
-/// The files of one paste into a terminal.
 pub const KODOSI_PASTE_MAX_FILES: usize = 8;
-/// The files of one chat message, pictures among them, and their bytes together.
 pub const KODOSI_MESSAGE_MAX_FILES: usize = 8;
 pub const KODOSI_MESSAGE_MAX_BYTES: usize = 33_554_432;
 
@@ -158,7 +150,6 @@ type VideoFrameCb =
 type VideoMessageCb = Option<unsafe extern "C" fn(*const c_char, *const u8, usize, *mut c_void)>;
 type VideoStaleCb = Option<unsafe extern "C" fn(*const c_char, bool, *mut c_void)>;
 
-/// The part of a stream's source that a frame shows, in the source's points.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct KodosiVideoRegion {
@@ -168,8 +159,6 @@ pub struct KodosiVideoRegion {
     pub height: f32,
 }
 
-/// A frame for the app's decoder, valid during the call: `region` is null when the frame shows
-/// the whole source, and `data` is its Annex B picture.
 #[repr(C)]
 pub struct KodosiVideoFrame {
     pub codec: u8,
@@ -272,9 +261,6 @@ pub extern "C" fn kodosi_protocol_version() -> u32 {
     kodosi_runtime::protocol::VERSION
 }
 
-/// Sets the runtime's UI language using a language tag such as `de` or
-/// `zh-Hans`. Apps should call this before starting the runtime; the `kodosi`
-/// command never does.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_set_language(tag: *const c_char) -> i32 {
     caught(|| {

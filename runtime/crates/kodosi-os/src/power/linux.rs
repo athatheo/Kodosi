@@ -12,9 +12,7 @@ const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const PORTAL_SUSPEND: u32 = 4;
 const POWER_SUPPLIES: &str = "/sys/class/power_supply";
 
-/// logind's `idle` lock stops only the sleep that logind itself starts. A desktop starts its own
-/// sleep after idle time and reads only the inhibitors of its session, which the portal sets. A
-/// logind `sleep` lock is not used: since systemd 257 it also refuses the person's own Suspend.
+// A logind `sleep` lock is not used: since systemd 257 it also refuses the person's own Suspend.
 pub(super) struct Awake {
     _idle: Option<OwnedFd>,
     _desktop: Option<DesktopHold>,
@@ -103,7 +101,6 @@ fn desktop_hold(reason: &str) -> Option<DesktopHold> {
     })
 }
 
-/// The battery of a mouse or a headset has the scope `Device`, and it does not power the computer.
 pub(super) const fn sleeps_with_its_screen() -> bool {
     false
 }

@@ -1,55 +1,29 @@
-//! The viewer's side of a live video: the shared browser's or the screen's.
-//!
-//! It knows what the app's decoder holds, which frames it can take, when to ask the stream for a
-//! keyframe, and whether the app's picture is the stream's newest. The app gets the pipe's
-//! messages and the frames that it can decode as they come, and answers each frame (see `video`
-//! in `protocol/desktop-runtime.json`).
-
 use std::time::Duration;
 
 use bytes::Bytes;
 pub use stream::{Codec, FrameKind, viewer::Frame};
 use tokio::{sync::mpsc, time::Instant};
 
-/// How long the viewer waits for a repair before its app rests the picture.
 pub(crate) const MOMENT: Duration = Duration::from_millis(500);
-/// How long the stream may say nothing before the app rests its picture. The stream says that
-/// nothing changed several times as often, so a lost word does not dim a still picture.
 pub(crate) const SILENCE: Duration = Duration::from_secs(1);
-/// How long a viewer that waits for a keyframe, while frames keep coming, waits before it asks
-/// the stream for one again. The host makes a keyframe at most once a second.
 pub(crate) const ASK_AGAIN: Duration = Duration::from_secs(1);
-/// The messages that may wait for the app at once. A frame waits for the app's answer before
-/// the next message goes, so only JSON messages fill it.
 pub(crate) const SHOWN_QUEUE: usize = 8;
-/// The app answers at most one frame at a time; the rest is room for restarts.
 pub(crate) const TOOK_QUEUE: usize = 4;
 
-/// What the app of a watched video pipe gets, in pipe order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shown {
-    /// A JSON message of the pipe, with its tag byte, as the stream sent it.
     Message(Bytes),
-    /// A frame that the app's decoder can take, with its header, as the stream sent it.
     Frame(Bytes),
-    /// True: the picture is not the stream's newest any more, because a repair takes longer than
-    /// a moment or the stream said nothing for a while, so the app rests it. False: it is the
-    /// newest again. A frame ends a rest too.
     Stale(bool),
 }
 
-/// What the app says about its decoder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Took {
-    /// The decoder took the last frame.
     Taken,
-    /// The decoder cannot go on after the last frame.
     Failed,
-    /// The decoder started over on its own, so it needs a keyframe.
     Restart,
 }
 
-/// The app's ends of a watched video pipe.
 #[derive(Debug)]
 pub struct VideoWatch {
     pub shown: mpsc::Receiver<Shown>,
@@ -58,19 +32,14 @@ pub struct VideoWatch {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Holds {
-    /// The decoder has no picture to build on and waits for a keyframe.
     Nothing,
-    /// The decoder has each frame since the last keyframe or anchor.
     Stream,
-    /// The decoder missed a frame and waits for a keyframe or an anchor.
     Gap,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Arrival {
-    /// The decoder can take the frame.
     Hand,
-    /// The decoder cannot take it; `ask` says to ask the stream for a keyframe now.
     Drop { ask: bool },
 }
 
@@ -78,15 +47,9 @@ pub(crate) enum Arrival {
 pub(crate) struct Viewing {
     holds: Holds,
     last: Option<u32>,
-    /// Since when the decoder waits for a keyframe or an anchor.
     waiting_since: Option<Instant>,
-    /// The last time that someone asked for a keyframe: this viewer, or the host by itself.
     asked_at: Option<Instant>,
-    /// When the stream last sent a frame or said that nothing changed, or the app last took a
-    /// frame: a silence counts only while the viewer listens.
     heard_at: Option<Instant>,
-    /// The app heard that its picture is not the stream's newest, and nothing made it the newest
-    /// since.
     stale: bool,
 }
 
@@ -102,16 +65,12 @@ impl Viewing {
         }
     }
 
-    /// A new seat at the stream, or none for now: the host asks for a keyframe when the app
-    /// watches.
     pub(crate) fn opened(&mut self, now: Instant) {
         self.last = None;
         self.wait(Holds::Nothing, now);
         self.asked_at = Some(now);
     }
 
-    /// After a gap the host knows of the loss from the acknowledgements and repairs it by itself,
-    /// so the viewer asks only when the repair is late.
     pub(crate) fn arrived(&mut self, id: u32, kind: FrameKind, now: Instant) -> Arrival {
         self.heard_at = Some(now);
         if self.holds == Holds::Stream && self.last.map(|last| last.wrapping_add(1)) != Some(id) {
@@ -142,8 +101,6 @@ impl Viewing {
         self.stale = false;
     }
 
-    /// The stream said that nothing changed. Returns true when the app must hear that its picture
-    /// is the newest again: it rested only for a silence, and no repair is awaited.
     pub(crate) const fn unchanged(&mut self, now: Instant) -> bool {
         self.heard_at = Some(now);
         let newest = self.stale && matches!(self.holds, Holds::Stream);
@@ -153,8 +110,6 @@ impl Viewing {
         newest
     }
 
-    /// The app may not have got the frame that it had when its watch broke. The host counts that
-    /// frame as lost, so the viewer waits for a keyframe or an anchor too.
     pub(crate) fn missed(&mut self, now: Instant) {
         if self.holds == Holds::Stream {
             self.wait(Holds::Gap, now);
@@ -162,14 +117,11 @@ impl Viewing {
         }
     }
 
-    /// The decoder failed or started over, so the viewer asks for a keyframe at once.
     pub(crate) fn failed(&mut self, now: Instant) {
         self.wait(Holds::Nothing, now);
         self.asked_at = Some(now);
     }
 
-    /// When the app should hear that its picture is not the stream's newest: a moment into a wait
-    /// for a repair, or a silence after the last that the stream said.
     pub(crate) fn stale_due(&self) -> Option<Instant> {
         let repair = self.waiting_since.map(|since| since + MOMENT);
         let silence = self.heard_at.map(|at| at + SILENCE);
@@ -359,7 +311,6 @@ mod tests {
                 "live after {:?}",
                 period * step
             );
-            // A minute of frames, then a minute in which the stream only says that nothing changed.
             if step % 400 < 200 {
                 id += 1;
                 assert_eq!(viewing.arrived(id, FrameKind::Delta, now), Arrival::Hand);

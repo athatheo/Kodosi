@@ -716,8 +716,6 @@ async fn a_new_recovery_key_reaches_the_person_also_when_reading_the_devices_aft
     server.await.unwrap();
 }
 
-/// A server that answers its requests with `replies` in turn, and gives each request's line and
-/// body once all are answered.
 pub(super) fn scripted_backend(
     listener: tokio::net::TcpListener,
     replies: Vec<(u16, Value)>,

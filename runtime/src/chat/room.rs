@@ -26,16 +26,10 @@ use crate::{
 };
 
 const JOBS: usize = 256;
-/// The parts of pictures that one viewer waits for at once: more than a device asks for, so that
-/// its other requests never wait behind its pictures, and well within its queue of frames.
 const MOST_PICTURES_AT_ONCE: usize = 8;
-/// Disconnect timeout: an active link immediately re-issues long-poll requests (which return
-/// within `link::HOLD`), so 45 seconds of silence means the link is gone.
 const SILENCE: Duration = Duration::from_secs(45);
-/// Grace period for a link to reconnect after its active long-poll connection drops.
 const GRACE: Duration = Duration::from_secs(3);
 const MOST_DECISIONS: usize = 32;
-/// The messages whose ids the chat keeps once it took them, more than it queues.
 const MOST_TAKEN: usize = 64;
 
 pub(super) enum Job {
@@ -46,29 +40,22 @@ pub(super) enum Job {
     Request {
         viewer: u64,
         request: ChatRequest,
-        /// The pictures and files that came with a message, which the room saves once it takes
-        /// the message, or why the message cannot have them.
         attached: Result<Attached, Text>,
     },
     Detach {
         viewer: u64,
     },
-    /// Replies `false` if `link` is not the active link for this chat.
     Events {
         link: String,
-        /// Monotonic batch sequence number used to ignore retried batches.
         batch: u64,
         events: Vec<Value>,
-        /// The process session of the program that sent them.
         process_session: Option<u32>,
         reply: oneshot::Sender<bool>,
     },
-    /// The process session of the terminal's own program.
     #[cfg(unix)]
     Terminal {
         process_session: u32,
     },
-    /// The session opens in the chat of the agent with this name, once it reports.
     Opens {
         agent: Option<&'static str>,
     },
@@ -77,7 +64,6 @@ pub(super) enum Job {
         ask: String,
         reply: oneshot::Sender<Asked>,
     },
-    /// Replies `None` if `link` is not the active link for this chat.
     Next {
         link: String,
         reply: oneshot::Sender<Option<Vec<Value>>>,
@@ -88,8 +74,6 @@ pub(super) enum Job {
     Conversation {
         reply: oneshot::Sender<Option<String>>,
     },
-    /// The conversation that an agent's terminal app shows, as the program of the terminal reports
-    /// it, which has no chat.
     AppShows {
         conversation: Option<String>,
         process_session: Option<u32>,
@@ -115,9 +99,6 @@ pub(crate) struct ChatHandle {
 }
 
 impl ChatHandle {
-    /// The chat of the session `id`, whose agent can reach the agents of `peers` but its own,
-    /// which keeps the pictures and files of its messages in the folder `files`, and the pictures
-    /// that it shows in the folder `pictures`.
     pub(super) fn spawn(
         id: String,
         peers: Option<watch::Receiver<Peers>>,
@@ -167,41 +148,31 @@ impl ChatHandle {
         self.jobs.downgrade()
     }
 
-    /// Reports the agent linked to the chat, or `None` when no agent is linked.
     pub(crate) fn linked(&self) -> watch::Receiver<Option<ChatAgent>> {
         self.linked.clone()
     }
 
-    /// Returns the active conversation ID for agents whose session is tracked only by the chat
-    /// adapter (such as Codex and Antigravity).
     pub(crate) async fn conversation(&self) -> Option<String> {
         let (reply, conversation) = oneshot::channel();
         self.jobs.send(Job::Conversation { reply }).await.ok()?;
         conversation.await.ok().flatten()
     }
 
-    /// The conversation that the agent's terminal app shows, as the terminal's own program reported
-    /// it. Only a restart of that app reads it.
     pub(crate) async fn app_conversation(&self) -> Option<String> {
         let (reply, conversation) = oneshot::channel();
         self.jobs.send(Job::AppConversation { reply }).await.ok()?;
         conversation.await.ok().flatten()
     }
 
-    /// The terminal's own program started with this process session.
     #[cfg(unix)]
     pub(crate) async fn runs_in(&self, process_session: u32) {
         self.jobs.send(Job::Terminal { process_session }).await.ok();
     }
 
-    /// The session opens in the chat of `agent` once that agent reports to it, as the person
-    /// chose for the agent that the session starts. `None` leaves each agent's own face.
     pub(crate) async fn opens_in(&self, agent: Option<&'static str>) {
         self.jobs.send(Job::Opens { agent }).await.ok();
     }
 
-    /// Gives the link of the agent a change of its settings or of the name of its conversation,
-    /// as the agent's command line. False when no link that takes the change reports.
     pub(crate) async fn change(&self, line: String) -> bool {
         let (reply, taken) = oneshot::channel();
         if self.jobs.send(Job::Change { line, reply }).await.is_err() {
@@ -210,7 +181,6 @@ impl ChatHandle {
         taken.await.unwrap_or(false)
     }
 
-    /// Opens the chat for a view of `person`, who is named `name`.
     pub(crate) async fn attach(&self, person: String, name: String) -> Result<PipeEnds, Text> {
         let closed = || text!("The session of this chat closed.");
         let (reply, ends) = oneshot::channel();
@@ -229,7 +199,6 @@ struct Viewer {
 }
 
 struct Room {
-    /// The session's ID.
     id: String,
     peers: Option<watch::Receiver<Peers>>,
     files: Option<PathBuf>,
@@ -240,23 +209,18 @@ struct Room {
     chat: Chat,
     agent: Option<Box<dyn Agent>>,
     link: Option<String>,
-    /// The process session of the terminal's own program, where the session's agent runs.
     process_session: Option<u32>,
-    /// The agent whose chat the session opens in.
     opens: Option<&'static str>,
     shown: Option<String>,
-    /// Last processed batch sequence number for the active link.
     heard: u64,
     seen: Instant,
     gone: Option<Instant>,
     poll: Option<oneshot::Sender<Option<Vec<Value>>>>,
     commands: Vec<Value>,
     waits: HashMap<String, oneshot::Sender<Asked>>,
-    /// User decisions buffered until the agent's `/v1/ask` request arrives.
     decisions: HashMap<String, Value>,
     viewers: HashMap<u64, Viewer>,
     made: u64,
-    /// The ids of the messages that the chat took lately, so that one sent again is taken once.
     taken: VecDeque<String>,
 }
 
@@ -287,7 +251,6 @@ impl Room {
         }
     }
 
-    /// Shows the agents of other sessions that this session's agent can reach now.
     fn know_peers(&mut self) {
         let Some(peers) = &mut self.peers else {
             return;
@@ -341,9 +304,6 @@ impl Room {
                 let greeting = events
                     .iter()
                     .find(|event| event.get("k").and_then(Value::as_str) == Some("hello"));
-                // A program can move its process session into a background job that a daemon
-                // runs. The job keeps the terminal's environment, but the terminal no longer shows
-                // it.
                 let in_terminal = self
                     .process_session
                     .zip(process_session)
@@ -457,8 +417,6 @@ impl Room {
         self.agent.as_ref().is_some_and(|agent| agent.is_linked())
     }
 
-    /// Records activity from `link` and returns `true` if it is the active link.
-    /// Restores the agent via `back` in case it timed out while suspended rather than exiting.
     fn hears(&mut self, link: &str) -> bool {
         if self.link.as_deref() != Some(link) {
             return false;
@@ -519,8 +477,6 @@ impl Room {
         self.act(viewer, request);
     }
 
-    /// Queues the message of `viewer`, and saves its pictures and files in the session's folder
-    /// only once the chat takes the message.
     async fn message(&mut self, viewer: u64, text: &str, attached: Attached) -> Result<(), Text> {
         let full = || {
             text!(
@@ -572,7 +528,6 @@ impl Room {
         Ok(())
     }
 
-    /// Gives `frame` to `viewer` alone.
     fn reply(&self, viewer: u64, frame: &ChatFrame) {
         if let Some(viewer) = self.viewers.get(&viewer) {
             drop(viewer.frames.try_send(encoded(frame)));
@@ -721,8 +676,6 @@ impl Room {
         });
     }
 
-    /// Broadcasts pending updates, dropping any slow viewer whose queue is full so it
-    /// disconnects and resyncs via a fresh snapshot instead of blocking the room.
     fn publish(&mut self) {
         let Some(update) = self.chat.take() else {
             return;
@@ -780,9 +733,6 @@ fn encoded(frame: &ChatFrame) -> Vec<u8> {
     serde_json::to_vec(frame).unwrap_or_default()
 }
 
-/// The part of the picture `name` from `offset` that a viewer asked for, from the `folder` of the
-/// chat's pictures or the folder of the files that people `sent` the session; a part of no bytes in
-/// all when the chat no longer keeps it.
 async fn picture_frame(
     folder: Option<PathBuf>,
     sent: Option<PathBuf>,
@@ -818,8 +768,6 @@ async fn picture_frame(
     }
 }
 
-/// The request of a frame without the bytes of its pictures and files, and these as a message
-/// takes them or why it cannot have them, or `None` for a frame that is no request of a chat.
 fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
     let request = serde_json::from_slice::<ChatRequest>(frame).ok()?;
     let ChatRequest::Send {
@@ -861,15 +809,12 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
     Some((request, attached))
 }
 
-/// Where the session's computer keeps the pictures and the files of a message, and the size of
-/// each of its pictures by name.
 struct Kept {
     pictures: Vec<String>,
     files: Vec<String>,
     sizes: Vec<(String, (u32, u32))>,
 }
 
-/// Keeps the pictures and the files of a message in `folder`, or `None` when one was not kept.
 fn keep(folder: &std::path::Path, attached: Attached) -> Option<Kept> {
     let kept = |file: &crate::terminal::SentFile| match keep_file(folder, file)
         .map(|path| path.into_os_string().into_string())
@@ -902,7 +847,6 @@ fn keep(folder: &std::path::Path, attached: Attached) -> Option<Kept> {
     })
 }
 
-/// Whether the agents of `peers` changed; a room without them never hears of a change.
 async fn changed(peers: Option<&mut watch::Receiver<Peers>>) -> bool {
     match peers {
         Some(peers) => peers.changed().await.is_ok(),

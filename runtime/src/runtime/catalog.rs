@@ -7,7 +7,6 @@ use crate::{
     protocol::{EventBody, SessionEntry},
 };
 
-/// Minimum interval between catalog snapshots; throttles rapid title-spinner updates.
 pub(super) const PACE: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
@@ -26,8 +25,6 @@ pub(super) struct Listing {
 }
 
 impl Catalog {
-    /// Forces the next snapshot to emit even if unchanged, so explicit list requests always get
-    /// one.
     pub(super) fn ask(&mut self) {
         self.asked = true;
     }
@@ -64,7 +61,6 @@ impl Catalog {
         self.send(listing, now)
     }
 
-    /// Whether a canvas in `listing` shows something new, which a person waits for.
     fn shows_new(&self, listing: &Listing) -> bool {
         let Some(sent) = &self.sent else {
             return false;

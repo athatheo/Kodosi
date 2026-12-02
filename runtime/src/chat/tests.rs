@@ -1,15 +1,3 @@
-//! Replay tests driven by recorded JSONL sessions under `fixtures/`:
-//! - `claude/`: events emitted by the Claude Code link module.
-//! - `codex/`: relevant Codex app-server messages forwarded by the Codex link.
-//! - `copilot/`: events emitted by the Copilot extension (Copilot CLI 1.0.115).
-//! - `antigravity/`: `agy acp` messages via `kodosi acp`: 1.5.14 in sessions backed by a local
-//!   Gemini API mock via `GOOGLE_GEMINI_BASE_URL` (`allow`, `load`), and 1.5.21 signed in
-//!   (`form`, `steer`).
-//!
-//! Private paths in fixtures have been scrubbed. Synthetic harness directives in the JSONL
-//! (`answer`, `prompt`, `stop`) represent expected prompt decisions, chat messages, and
-//! user stops recorded during capture.
-
 use serde_json::{Value, json};
 
 use super::{
@@ -109,7 +97,6 @@ impl Play {
         play
     }
 
-    /// Mirrors `Room::hears` by marking the link active before replaying `record`.
     fn more(&mut self, record: &str, answers: &[ChatAnswer]) {
         self.agent.back(&mut self.chat);
         let mut answers = answers.iter();
@@ -263,7 +250,6 @@ fn line(sign: ChangeSign, text: &str) -> ChangeLine {
     }
 }
 
-/// The places of a chat whose agent reported `folder`, on a computer whose home folder is `home`.
 fn places(folder: Option<&str>, home: &str) -> Places {
     let mut chat = Chat::at_home(Some(home.to_owned()));
     chat.change_facts(|facts| facts.folder = folder.map(str::to_owned));
@@ -292,7 +278,6 @@ fn a_file_shows_its_name_in_the_agents_folder_and_its_place_elsewhere() {
     }
 }
 
-/// A file in another folder with the name of a file in Sam's shop.
 const OTHER_PRICES: &str = "/home/sam/Repos/Kodosi/prices.json";
 
 #[test]
@@ -865,7 +850,6 @@ fn events(record: &str) -> Vec<Value> {
         .collect()
 }
 
-/// A picture that the host kept, as an event carries it once it arrived, and as the chat shows it.
 fn kept(number: u64) -> (Value, ChatPicture) {
     let name = format!("picture-{number:016x}.png");
     (
@@ -1525,8 +1509,6 @@ fn codex_shows_its_first_turn_from_the_moment_its_server_lets_the_chat_follow() 
             .collect::<Vec<_>>(),
         [(Some(720), 12)]
     );
-    // The first `thread/resume` fails before the thread has a turn, so the adapter retries;
-    // Codex's internal title-generation thread is ignored.
     let followed = calls(&play, "thread/resume");
     assert_eq!(followed.len(), 2);
     assert!(
@@ -1563,7 +1545,6 @@ fn a_change_of_a_file_by_codex_shows_its_lines_and_is_allowed_once_or_for_the_se
         })
     );
 
-    // `Play::more` asserts that `Always` produces the recorded session-approval decision.
     Play::codex(&[codex!("first"), codex!("session")], &[ChatAnswer::Always]);
 }
 
@@ -1700,7 +1681,6 @@ async fn the_next_host_ends_a_server_of_codex_that_the_host_before_left() {
         std::thread::sleep(Duration::from_secs(60));
         return;
     }
-    // A socket path has room for about 100 bytes, and the temporary folder of a session can be longer.
     let folder = tempfile::tempdir_in("/tmp").expect("a folder");
     let server = folder.path().join("codex-0123456789abcdef-s.sock");
     let closed = folder.path().join("codex-0123456789abcdef.sock");
@@ -2200,7 +2180,6 @@ fn a_message_that_codex_took_into_its_turn_is_given() {
     assert_eq!(play.view.queued[0].given, Some(ChatGiven::Step));
 }
 
-/// The lines of a record before its first line with `mark`, and the lines from there.
 fn split_at(record: &str, mark: &str) -> (String, String) {
     let at = record
         .lines()
@@ -2488,8 +2467,6 @@ fn timber_elk() -> Peer {
     }
 }
 
-/// A chat of the terminal `a` with Claude Code linked and idle, which reaches the agent of
-/// Timber Elk, and a viewer of Sam that saw the chat as it is.
 async fn chat_that_reaches_timber_elk() -> (
     ChatHandle,
     tokio::sync::watch::Sender<mention::Peers>,
@@ -2522,7 +2499,6 @@ async fn chat_that_reaches_timber_elk() -> (
     (chat, peers, viewer)
 }
 
-/// A whole PNG of one pixel, without metadata.
 const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\x0bIDATx\x9cc`\0\x02\0\0\x05\0\x01z^\xab?\0\0\0\0IEND\xaeB`\x82";
 
 async fn send(viewer: &crate::canvas::PipeEnds, request: &ChatRequest) {
@@ -2530,7 +2506,6 @@ async fn send(viewer: &crate::canvas::PipeEnds, request: &ChatRequest) {
     viewer.sender.send(request).await.expect("the pipe is open");
 }
 
-/// The text of the prompt that the link takes next.
 async fn prompted(chat: &ChatHandle) -> String {
     let (reply, commands) = tokio::sync::oneshot::channel();
     let next = Job::Next {
@@ -2551,7 +2526,6 @@ async fn prompted(chat: &ChatHandle) -> String {
     command["text"].as_str().expect("the text").to_owned()
 }
 
-/// The person's message that the viewer sees once the agent recorded `text` as its prompt.
 async fn recorded(chat: &ChatHandle, viewer: &mut crate::canvas::PipeEnds, text: &str) -> ChatBody {
     let row = json!({
         "k": "row",
@@ -2739,7 +2713,6 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
         .await
         .expect("the chat opens");
     frame(&mut viewer).await;
-    // Claude Code takes the messages at once, but holds the command after them in the queue.
     for number in 1..MOST_QUEUED {
         let text = format!("Message {number}");
         send(
@@ -2797,8 +2770,6 @@ fn message(id: &str, text: &str) -> ChatRequest {
     }
 }
 
-/// The answers that `viewer` hears until it heard `answers` of them, and the messages that wait in
-/// the chat once `waiting` of them do.
 async fn answered_and_waiting(
     viewer: &mut crate::canvas::PipeEnds,
     answers: usize,
@@ -2828,7 +2799,6 @@ async fn answered_and_waiting(
     (heard, queued)
 }
 
-/// A chat whose agent is Claude Code, which holds the messages in its queue, with a viewer.
 async fn chat_with_a_queue() -> (ChatHandle, crate::canvas::PipeEnds) {
     let chat = ChatHandle::spawn("a".to_owned(), None, None, None);
     assert!(report(&chat, "one", 1, events(record!("text"))).await);

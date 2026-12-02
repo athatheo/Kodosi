@@ -1,7 +1,3 @@
-//! Files that a person sends to a session: pasted or dropped into its terminal, added to a message
-//! of its chat, or added to its canvas. A file goes to the session's computer as it is, under its
-//! own name, and a pasted picture under a name that its content gives it.
-
 use std::path::{Path, PathBuf};
 
 use aws_lc_rs::digest::{SHA256, digest};
@@ -11,22 +7,15 @@ use super::picture::{Picture, message_picture, unreadable_picture};
 use crate::{Error, Result, hex::hex, text::Text};
 
 pub const MOST_FILE_BYTES: usize = 32 * 1024 * 1024;
-/// The files that one paste sends to a session of another computer.
 pub const MOST_PASTED_FILES: usize = 8;
-/// The paths that one paste types into a session of this computer.
 pub const MOST_PASTED_PATHS: usize = 1024;
-/// The files of one chat message, pictures among them, and their bytes together.
 pub const MOST_MESSAGE_FILES: usize = 8;
 pub const MOST_MESSAGE_BYTES: usize = 32 * 1024 * 1024;
-/// The bytes of a name that most file systems take.
 const MOST_NAME_BYTES: usize = 255;
-/// Where more files of one name are kept, as `notes 2.txt` after `notes.txt`.
 #[cfg(feature = "host")]
 const MOST_NUMBER: u32 = 999;
-/// Characters that a name of a file cannot hold on at least one system that Kodosi runs on.
 const NOT_IN_NAMES: [char; 9] = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
 
-/// A file on its way to a session's computer.
 #[derive(Clone)]
 pub struct SentFile {
     pub bytes: Bytes,
@@ -70,9 +59,6 @@ impl SentFile {
         })
     }
 
-    /// Reads a file of this computer under its own name: as it is when `bare` is false, and else
-    /// as it leaves the computer for a terminal or an agent of another, a picture without its
-    /// metadata such as where a photo was taken.
     pub(crate) async fn read(path: PathBuf, bare: bool) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
             let file = Self::new(read_sent(&path, MOST_FILE_BYTES)?, name_of(&path))?;
@@ -87,8 +73,6 @@ impl SentFile {
     }
 }
 
-/// The bytes of the file at `path`, at most `most` of them and one more, which tells that the file
-/// holds more.
 pub(super) fn read_most(path: &Path, most: usize) -> std::io::Result<Vec<u8>> {
     use std::io::Read as _;
     let mut bytes = Vec::new();
@@ -98,7 +82,6 @@ pub(super) fn read_most(path: &Path, most: usize) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// The bytes of the file at `path` that a person sends, at most `most` of them and one more.
 fn read_sent(path: &Path, most: usize) -> Result<Bytes> {
     if path.is_dir() {
         return Err(Error::Text(text!(
@@ -111,9 +94,6 @@ fn read_sent(path: &Path, most: usize) -> Result<Bytes> {
         .map_err(|_| Error::Text(unreadable(&name_of(path))))
 }
 
-/// Fails as reading a file fails when one of `paths` is not there, so that a paste into a session
-/// of this computer does not type a path that leads nowhere, and when one has a character that a
-/// terminal drops from a paste, which would type another path.
 #[cfg(feature = "host")]
 pub(crate) async fn all_there(paths: Vec<PathBuf>) -> Result<()> {
     tokio::task::spawn_blocking(move || {
@@ -134,15 +114,11 @@ pub(crate) async fn all_there(paths: Vec<PathBuf>) -> Result<()> {
     .map_err(|error| Error::Other(format!("The files could not be found: {error}")))?
 }
 
-/// What a person pastes into a terminal: a picture, which goes to the session's computer, or files
-/// of this computer, which go there only when the session runs on another computer.
 pub(crate) enum Paste {
     Picture(Picture),
     Files(Vec<PathBuf>),
 }
 
-/// What a person's chat message brings beside its words: pictures, which agents see as pictures,
-/// and other files as they are.
 #[derive(Clone, Default)]
 pub(crate) struct Attached {
     pub(crate) pictures: Vec<Picture>,
@@ -150,8 +126,6 @@ pub(crate) struct Attached {
 }
 
 impl Attached {
-    /// The pictures without their metadata and the files under their names, as many and as large
-    /// as a message takes them.
     pub(crate) fn new(pictures: Vec<Bytes>, files: Vec<(String, Bytes)>) -> Result<Self> {
         let bytes = pictures
             .iter()
@@ -173,7 +147,6 @@ impl Attached {
         })
     }
 
-    /// Reads the pictures and the files of a message from their files on this computer.
     pub(crate) fn read(pictures: &[String], files: &[String]) -> Result<Self> {
         let mut left = MOST_MESSAGE_BYTES;
         let mut read = |path: &Path, picture: bool| {
@@ -210,8 +183,6 @@ pub(crate) fn is_file_name(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
-/// The name that the file at `path` keeps on the session's computer: its own, with each character
-/// that a system does not take in a name as `_`.
 pub(crate) fn name_of(path: &Path) -> String {
     let own = path.file_name().unwrap_or_default().to_string_lossy();
     let mut name: String = own
@@ -235,7 +206,6 @@ pub(crate) fn name_of(path: &Path) -> String {
     }
 }
 
-/// `name`, or the name of its `number`th file, as `notes 2.txt`.
 #[cfg(feature = "host")]
 pub(crate) fn numbered(name: &str, number: u32) -> String {
     match name.rsplit_once('.') {
@@ -250,15 +220,11 @@ pub(crate) fn numbers() -> std::ops::RangeInclusive<u32> {
     1..=MOST_NUMBER
 }
 
-/// The folder of the files that people sent to the sessions of this computer, which outlives
-/// restarts of the computer as the sessions do.
 #[cfg(feature = "host")]
 pub(crate) fn files_root(data_root: &Path) -> PathBuf {
     data_root.join("files")
 }
 
-/// Keeps `file` in the private `folder` and gives its path there: under its own name, else under
-/// the first numbered name that is free, unless a file of these names holds the same bytes.
 #[cfg(feature = "host")]
 pub(crate) fn keep(folder: &Path, file: &SentFile) -> Result<PathBuf> {
     kodosi_os::fs::create_private_dir(folder)?;
@@ -282,7 +248,6 @@ pub(crate) fn keep(folder: &Path, file: &SentFile) -> Result<PathBuf> {
     )))
 }
 
-/// The file of `folder` that `keep` gave a file of `name`, `size` and `digest`, if it is there.
 #[cfg(feature = "host")]
 pub(crate) fn kept(folder: &Path, name: &str, size: u64, digest: &[u8; 32]) -> Option<PathBuf> {
     numbers()
@@ -297,11 +262,6 @@ fn holds(path: &Path, size: u64, sha256: &[u8; 32]) -> bool {
         && std::fs::read(path).is_ok_and(|bytes| digest(&SHA256, &bytes).as_ref() == sha256)
 }
 
-/// The words that the session's `shell`, named as `agents::shell_name` names it, reads as each of
-/// `paths`, one after the other. PowerShell and cmd get each path in their quotes, since they read
-/// `$` and `%` in a word. Every other program gets it as Ghostty types the path of a file that a
-/// person drops on it, which agents know: escaped with backslashes on Unix, and in double quotes on
-/// Windows.
 #[cfg(feature = "host")]
 pub(crate) fn paste_text<'a>(shell: &str, paths: impl IntoIterator<Item = &'a Path>) -> String {
     paths

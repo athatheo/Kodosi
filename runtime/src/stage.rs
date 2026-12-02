@@ -1,15 +1,7 @@
-//! The stage of a desktop app: which sessions show, in which layout, and which one the person
-//! works in.
-//!
-//! The Mac app and the Linux and Windows app follow this one set of rules. An app gives its stage
-//! and one thing that happened, and gets the next stage, what it must do now, and what it saves.
-//! The app keeps the stage and draws it. Nothing here reads or writes anything.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-/// The most sessions that show at one time.
 pub const MOST: usize = 6;
 const MOST_DEPARTURES: usize = 64;
 const MOST_SAVED_SESSIONS: usize = 64;
@@ -18,51 +10,34 @@ const MOST_SAVED_PINS: usize = 32;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Layout {
-    /// One session fills the stage.
     #[default]
     Single,
-    /// Each session on the stage has a tile.
     Grid,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Stage {
-    /// The sessions on the stage, in the order of their tiles.
     pub staged: Vec<String>,
-    /// The session that the person works in.
     pub selected: Option<String>,
-    /// The session that stands alone: the one of the single view, or the one beside its canvas.
     pub focused: Option<String>,
-    /// The layout that the person chose.
     pub layout: Layout,
-    /// The session whose canvas is open beside it.
     pub canvas: Option<String>,
     pub pins: Vec<String>,
-    /// The sessions that the person looked at, the last one at the end.
     looks: Vec<String>,
-    /// The sessions of the saved stage that are not listed yet.
     waiting: Vec<String>,
-    /// The session of the saved stage that was selected, until it shows or the person picks another.
     waiting_selected: Option<String>,
     saved_order: Vec<String>,
-    /// The session that the single view shows in place of one that went away, until that one comes
-    /// back or the person picks another.
     stand_in: Option<String>,
-    /// The session whose canvas a person opened before it had anything to show.
     awaited_canvas: Option<String>,
-    /// The sessions whose canvas was open when the person went to another session.
     canvases_left_open: BTreeSet<String>,
     departures: Vec<Departure>,
-    /// The sessions that the person closes, so that a restart of one does not come back.
     closing: BTreeSet<String>,
     origins: BTreeMap<String, Origin>,
     pin_origins: BTreeMap<String, Origin>,
-    /// The sessions whose canvas has something to show.
     showing: BTreeSet<String>,
 }
 
-/// The person and the computer of a session. A restart of the session has both.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Origin {
@@ -79,18 +54,15 @@ struct Departure {
     selected: bool,
 }
 
-/// A session of the list, with what the stage needs of it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Listed {
     pub id: String,
     pub owner: Option<String>,
     pub host: Option<String>,
-    /// The session runs on this computer.
     pub local: bool,
     pub hidden: bool,
     pub restored_from: Option<String>,
-    /// Its canvas has something to show on this device.
     pub shows_canvas: bool,
 }
 
@@ -106,7 +78,6 @@ impl Listed {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
-    /// Another account signed in, or none: its saved stage waits for its sessions.
     #[serde(rename_all = "camelCase")]
     Account {
         #[serde(default)]
@@ -116,11 +87,9 @@ pub enum Action {
         #[serde(default)]
         pins: Vec<String>,
     },
-    /// The list of sessions changed, or what a canvas has to show.
     Sessions {
         sessions: Vec<Listed>,
     },
-    /// The person opens a session.
     #[serde(rename_all = "camelCase")]
     Show {
         id: String,
@@ -132,22 +101,18 @@ pub enum Action {
     Select {
         id: String,
     },
-    /// The person minimizes a session.
     Dismiss {
         id: String,
     },
-    /// The person goes to the next session, or to the one before with a negative step.
     Step {
         offset: i64,
     },
     Layout {
         layout: Layout,
     },
-    /// The person toggles the key that lets a tile stand alone.
     Focus {
         id: String,
     },
-    /// The canvas of a session opens beside it.
     #[serde(rename_all = "camelCase")]
     Canvas {
         id: String,
@@ -160,12 +125,9 @@ pub enum Action {
         #[serde(default)]
         origin: Origin,
     },
-    /// The person puts the pinned sessions that the sidebar shows in this order. They count as
-    /// the newest pins, so pins that it does not show are the first to go when there are too many.
     ArrangePins {
         ids: Vec<String>,
     },
-    /// The person drops the tile of a session on the tile of another.
     Move {
         id: String,
         target: String,
@@ -176,25 +138,18 @@ pub enum Action {
     NotClosing {
         id: String,
     },
-    /// The person uses the session that shows, so one that comes back later does not take its place.
     KeepShown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Effect {
-    /// The session left the stage to make room for the one that the person opened.
     MadeRoom { id: String },
-    /// Sessions came to the stage with no act of the person: the restart of one that was there, or
-    /// sessions of the saved stage.
     Arrived { ids: Vec<String> },
-    /// The canvas of the session closes, because the grid shows no canvas.
     CanvasClosed { id: String },
-    /// Six sessions show, and none of them can make room.
     Full,
 }
 
-/// What an app writes to its settings for the account of the stage.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Saved {
@@ -342,8 +297,6 @@ impl Stage {
         }
     }
 
-    /// The canvas goes with the person to a session only when a canvas is open now, or when they
-    /// left the canvas of that session open.
     fn follow_canvas(&mut self, id: &str) {
         if self.canvas.as_deref() == Some(id) {
             return;
@@ -379,8 +332,6 @@ impl Stage {
         }
     }
 
-    /// While one session stands alone, the others are out of sight, so the one that the person
-    /// looked at least makes room. A grid shows them all, and none of them leaves by itself.
     fn making_room(&self) -> Option<String> {
         if !self.single() && self.focused.is_none() {
             return None;
@@ -500,9 +451,6 @@ impl Stage {
                 here.entry(before.as_str()).or_insert(session);
             }
         }
-        // This computer knows the sessions that it restored, also before the server names their
-        // computer. Another computer's restart must have the owner and the computer of the session
-        // before it, so that nobody else's session takes its place.
         let restart = |id: &str, origin: Option<&Origin>| {
             here.get(id).copied().or_else(|| {
                 let origin = origin?;

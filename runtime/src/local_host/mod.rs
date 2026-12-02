@@ -39,10 +39,7 @@ struct Hello {
     version: u32,
     root: String,
     session_id: Option<Uuid>,
-    /// The video pipe whose frames and messages this connection carries to the app.
     pipe: Option<Uuid>,
-    /// A client of another version may not say what it is, and still learns which version this
-    /// host speaks. Without a word it counts as a command, which answers no questions.
     #[serde(default = "a_command")]
     client: ClientKind,
 }
@@ -108,7 +105,6 @@ enum ClientRequest {
     },
     Stop {
         force: bool,
-        /// The host stops to install an update and comes right back.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         update: bool,
     },

@@ -1,13 +1,3 @@
-//! The blocks of an agent's words, and the runs of a person's words, for every app.
-//!
-//! An agent writes Markdown, and each app draws it with its own text and layout. What the words
-//! are (a heading, an item of a list, a table, the path of a file) is the same in every app, so it
-//! is read here. The blocks come in the order that an app draws them, from top to bottom. A list or
-//! a quote is not a block of its own: each block says which lists and how many quotes it is in.
-//!
-//! People write to people, so their words read as Markdown within lines only, and with the people
-//! and sessions that they mention.
-
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ops::{Range, RangeInclusive};
@@ -17,65 +7,34 @@ use percent_encoding::percent_decode_str;
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 use serde::Serialize;
 
-/// Smart punctuation, math and the like stay off, because they change flags, prices and paths.
 const MARKDOWN: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_STRIKETHROUGH)
     .union(Options::ENABLE_TASKLISTS);
 
-/// Markdown nests lists and quotes without end, and the words come from anyone, so a block is in
-/// no more of them than this, which keeps the work of every app in step with the length of the
-/// words.
 const DEEPEST: usize = 8;
 
-/// An app draws each block and each cell of a table, so the words give it no more of them than
-/// this. The words after them come as plain words in one last block.
 const MOST_BLOCKS: usize = 400;
 
-/// The runs of one text of an agent, the last of which holds the words of the rest without their
-/// styles.
 const MOST_RUNS: usize = 256;
 
-/// The characters of one text of an agent, after which it ends with "…". Code stays whole, as a
-/// person copies it, and the length of an agent's words bounds it.
 const MOST_CHARACTERS: usize = 16 * 1024;
 
-/// A link or a path longer than this is words: no one follows it, and each run of its words would
-/// carry a copy of it.
 const MOST_TARGET: usize = 2 * 1024;
 
-/// The bytes of the links and paths that the runs of one answer carry, after which its words lead
-/// nowhere.
 const MOST_TARGETS: usize = 64 * 1024;
 
-/// The bytes of the links that the runs of a person's words carry for each byte of the words, if
-/// that is more than `MOST_TARGETS`. Each run of the words of a link carries a copy of it, so this
-/// leaves room for every link of any words, and bounds the copies of a link whose words break into
-/// many runs.
 const PERSON_TARGETS: usize = 4;
 
-/// Markdown gives each row of a table a cell for each column of its head, so a table of many
-/// columns and short rows makes far more cells than words. Words whose tables could make more cells
-/// than this read without tables.
 const MOST_TABLE_CELLS: usize = 4 * 1024;
 
-/// Signs of space that Markdown reads as the space before a word, as at the start of a line, but
-/// never as the indent of a block. One that a person's words do not hold starts each of their lines,
-/// so that no line starts a heading, a list, a quote, a table or code.
 const LINE_STARTS: [char; 16] = [
     '\u{a0}', '\u{1680}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}',
     '\u{2006}', '\u{2007}', '\u{2008}', '\u{2009}', '\u{200a}', '\u{202f}', '\u{205f}', '\u{3000}',
 ];
 
-/// Private signs that stand in for each mention and for `&` in a person's words while Markdown reads
-/// them, so that no sign of Markdown in a name changes the name and no character reference turns
-/// into another sign. The two planes hold more of them than the characters of words as long as any
-/// place sends.
 const STAND_INS: [RangeInclusive<char>; 2] =
     ['\u{f0000}'..='\u{ffffd}', '\u{100000}'..='\u{10fffd}'];
 
-/// The signs that Markdown reads within a line of a person's words, which strike words with `~`,
-/// and NUL, which it reads as U+FFFD. A line without them is the same words after Markdown, so it
-/// reads without a parser.
 const MARKS: [char; 12] = ['\\', '`', '*', '_', '~', '[', ']', '!', '<', '&', '|', '\0'];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -83,13 +42,8 @@ const MARKS: [char; 12] = ['\\', '`', '*', '_', '~', '[', ']', '!', '<', '&', '|
 pub struct Block {
     #[serde(flatten)]
     pub body: Body,
-    /// The lists that the block is in, from the outer one, and at most `DEEPEST`: a block deeper
-    /// in lists is in its innermost list at the last place. Each is the length of the longest
-    /// number of the list, so that its numbers line up, and 0 for a list of bullets.
     pub lists: Vec<usize>,
-    /// The number of quotes that the block is in, at most `DEEPEST`.
     pub quote: usize,
-    /// The sign of an item of a list, on the first block of the item.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Mark>,
 }
@@ -108,7 +62,6 @@ pub enum Body {
         language: String,
         text: String,
     },
-    /// Each row has a cell for each side.
     Table {
         sides: Vec<Side>,
         header: Vec<Vec<Run>>,
@@ -150,23 +103,14 @@ pub struct Run {
     pub code: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub struck: bool,
-    /// The web or mail address that the words lead to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
-    /// The file that the words name, from the root or from the person's home (`~/`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
-    /// The place of the name that the words mention with `@` in the names that the person can
-    /// mention.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mention: Option<usize>,
 }
 
-/// Reads the words of an agent, also while the agent still writes them.
-///
-/// `folder` is the folder of the agent's session, from which a path in the words names a file.
-/// `shown` are the paths of the files that the session's canvas shows: the name of one of them in
-/// the words leads to it.
 pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
     let text = newlines(text);
     let mut reader = Reader {
@@ -216,17 +160,6 @@ pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
     blocks
 }
 
-/// Reads the words of a person, who writes to people.
-///
-/// Each line of the words reads on its own as Markdown (strong, emphasis, code, struck words and
-/// links), so that nothing in one line joins the next, and every space, line and character
-/// reference stays as written. Web addresses lead to the web, and the words never name a file. The
-/// signs that would start a heading, a list, a quote, a table, code or HTML stay words. `names` are
-/// the names of the people and sessions that the person can mention with `@`, and a run that
-/// mentions one says its place in `names`.
-///
-/// The place that the words come from bounds their length, so they read whole, and each of their
-/// links and mentions leads where it says.
 pub fn inline(text: &str, names: &[&str]) -> Vec<Run> {
     let text = newlines(text);
     let taken: HashSet<char> = text
@@ -256,7 +189,6 @@ pub fn inline(text: &str, names: &[&str]) -> Vec<Run> {
             .next_if(|address| address.end <= range.start)
             .is_some()
         {}
-        // A web address holds the mentions in it as its words, and a mention the `@` in its name.
         let in_address = addresses
             .peek()
             .is_some_and(|address| address.contains(&range.start));
@@ -306,11 +238,8 @@ pub fn inline(text: &str, names: &[&str]) -> Vec<Run> {
                     }
                 }
             }
-            // A line without the signs of Markdown is words. So are words that hold every sign that
-            // could start their lines, or that could stand in for `&`, which are hostile.
             _ => reader.say(words, false),
         }
-        // Markdown drops the spaces at the end of a line.
         reader.say(&line[words.len()..], false);
     }
     reader.flush();
@@ -328,23 +257,14 @@ fn is_stand_in(sign: char) -> bool {
     STAND_INS.iter().any(|plane| plane.contains(&sign))
 }
 
-/// Who wrote the words, which decides what the reader reads in them.
 enum Writer<'a> {
-    /// An agent writes Markdown of every kind, and names the files of its session: from `folder`,
-    /// and by the names of the files that the session's canvas shows.
     Agent {
         folder: Option<&'a str>,
-        /// The name and the path of each file that the canvas shows. A name without the extension
-        /// of a file is no sign of a file, so it is not here.
         shown: Vec<(&'a str, &'a str)>,
     },
-    /// A person writes Markdown within lines, and mentions people and sessions. `line_start` starts
-    /// each line of the words for Markdown, and `ampersand` stands in for each `&`, so that
-    /// Markdown reads no character reference; words for which either is `None` read as words.
     Person {
         line_start: Option<char>,
         ampersand: Option<char>,
-        /// In the order of their stand-ins.
         mentions: Vec<Mention>,
     },
 }
@@ -360,14 +280,11 @@ impl Default for Writer<'_> {
 
 struct Mention {
     stand_in: char,
-    /// The place of the name in the names that the person can mention.
     name: usize,
     written: String,
 }
 
 impl Writer<'_> {
-    /// The words without the signs that a person's words hold only while Markdown reads them: the
-    /// sign that starts each line, and the sign that stands in for `&`.
     fn unmarked<'t>(&self, text: &'t str) -> Cow<'t, str> {
         let Self::Person {
             line_start,
@@ -406,7 +323,6 @@ impl Writer<'_> {
             && text.chars().any(|sign| self.mention(sign).is_some())
     }
 
-    /// The words with each mention and each `&` in them as the person wrote it.
     fn written<'t>(&self, text: &'t str) -> Cow<'t, str> {
         let text = self.unmarked(text);
         if !self.holds_mentions(&text) {
@@ -422,8 +338,6 @@ impl Writer<'_> {
         Cow::Owned(written)
     }
 
-    /// Splits the words of a run at each mention, which an app draws apart from the words around
-    /// it. A link holds its mentions as words.
     fn mentioned(&self, mut run: Run) -> Vec<Run> {
         if !self.holds_mentions(&run.text) {
             return vec![run];
@@ -465,10 +379,7 @@ struct Reader<'a> {
     blocks: Vec<Block>,
     quote: usize,
     lists: Vec<List>,
-    /// The length of the longest number of each list, in the order that the lists start. Until
-    /// the words end, each of a block's `lists` is the place of its list here.
     widths: Vec<usize>,
-    /// The sign of the item that has no block yet.
     mark: Option<Mark>,
     runs: Vec<Run>,
     strong: usize,
@@ -477,11 +388,8 @@ struct Reader<'a> {
     targets: Vec<Target>,
     code: Option<(String, String)>,
     table: Option<Table>,
-    /// The blocks and the cells of tables so far, which `MOST_BLOCKS` bounds.
     drawn: usize,
-    /// The bytes of links and paths that the runs can still carry, from `MOST_TARGETS`.
     room: usize,
-    /// The words of the blocks that come after the last block that an app draws.
     rest: Option<Rest>,
 }
 
@@ -514,7 +422,6 @@ impl Rest {
 
 struct List {
     next: Option<u64>,
-    /// The place of the list in `widths`.
     width: usize,
 }
 
@@ -542,7 +449,6 @@ struct Table {
 enum Target {
     Web(String),
     File(String),
-    /// A link that no app opens from an agent's words, such as one that runs a program.
     Words,
 }
 
@@ -723,8 +629,6 @@ impl Reader<'_> {
         }
     }
 
-    /// Each new run of the words of a link carries a copy of its target, while the answer has room
-    /// for it.
     fn say(&mut self, text: &str, code: bool) {
         let text = self.writer.unmarked(text);
         if text.is_empty() {
@@ -762,8 +666,6 @@ impl Reader<'_> {
         });
     }
 
-    /// The words since the last block, with the addresses, paths and mentions in them found. A
-    /// person's words come whole.
     fn said(&mut self) -> Vec<Run> {
         let writer = &self.writer;
         let room = &mut self.room;
@@ -778,7 +680,6 @@ impl Reader<'_> {
         }
     }
 
-    /// An item of a list that has no blank lines holds its words with no paragraph around them.
     fn flush(&mut self) {
         if !self.runs.is_empty() {
             let runs = self.said();
@@ -859,7 +760,6 @@ fn is_scheme(sign: char) -> bool {
 }
 
 impl Body {
-    /// The words of the block without their styles, a row of a table in each line.
     fn words(&self) -> String {
         let line = |runs: &[Run]| runs.iter().map(|run| run.text.as_str()).collect::<String>();
         match self {
@@ -880,7 +780,6 @@ impl Body {
     }
 }
 
-/// One text holds at most `MOST_RUNS` runs and `MOST_CHARACTERS` characters.
 fn held(mut runs: Vec<Run>) -> Vec<Run> {
     if runs.len() > MOST_RUNS {
         let text = runs.drain(MOST_RUNS - 1..).map(|run| run.text).collect();
@@ -902,7 +801,6 @@ fn held(mut runs: Vec<Run>) -> Vec<Run> {
     runs
 }
 
-/// Ends the words after `most` characters with "…", and says whether it did.
 fn cut(words: &mut String, most: usize) -> bool {
     let Some((end, _)) = words.char_indices().nth(most) else {
         return false;
@@ -920,7 +818,6 @@ impl Target {
         }
     }
 
-    /// The target while it is short enough to follow, and words otherwise.
     fn followed(self) -> Self {
         if self.bytes() > MOST_TARGET {
             Self::Words
@@ -929,7 +826,6 @@ impl Target {
         }
     }
 
-    /// The target of found words while the answer has room for it, and words otherwise.
     fn spent(self, room: &mut usize) -> Self {
         let target = self.followed();
         if target.bytes() > *room {
@@ -940,7 +836,6 @@ impl Target {
     }
 }
 
-/// Splits the words of a run at each web address and each file that they name.
 fn found(mut run: Run, writer: &Writer<'_>, room: &mut usize) -> Vec<Run> {
     if run.link.is_some() || run.file.is_some() {
         return vec![run];
@@ -1021,7 +916,6 @@ fn targets(
     targets
 }
 
-/// Where the words hold web addresses, as the links of words that are not code find them.
 fn addresses(text: &str) -> Vec<Range<usize>> {
     let mut found = Vec::new();
     let mut before: Option<char> = None;
@@ -1039,11 +933,6 @@ fn addresses(text: &str) -> Vec<Range<usize>> {
     found
 }
 
-/// The length of the web address that the words start with at `at`, after the sign `before`, and
-/// the scheme that its target takes before it. An address starts with its scheme, or with `www.`
-/// and a domain as GFM's extended autolinks read them, which lead to `http://`; a name of another
-/// kind, such as that of a file, is no address. `domain` keeps the domain that the last `www.` read,
-/// which each `www.` in it shares.
 fn address(
     text: &str,
     at: usize,
@@ -1077,8 +966,6 @@ fn address(
     let mut end = rest
         .find(|sign: char| sign.is_whitespace() || "<>\"".contains(sign))
         .unwrap_or(rest.len());
-    // The signs that end a sentence or close a bracket around the address are not a part of it.
-    // Trimming never takes a `(`, so whether the address opens a bracket does not change.
     let opens = rest[..end].contains('(');
     while let Some(last) = rest[..end].chars().next_back() {
         let closes = last == ')' && !opens;
@@ -1091,25 +978,16 @@ fn address(
     (end > start).then_some((end, scheme))
 }
 
-/// The signs of a domain after a `www.`, as GFM reads them: names of letters, digits, `-` and `_`
-/// between dots, with no `_` in the last two names. Each later `www.` among the signs ends where
-/// they end and has the same last two names, so words that repeat `www.` read each sign once.
 #[derive(Clone, Copy)]
 struct Domain {
-    /// Where the signs end.
     end: usize,
-    /// Where the domain ends, before the dots that end a sentence after it.
     ends: usize,
-    /// The last dot of the domain, after which its last name starts.
     dot: Option<usize>,
-    /// Whether the name after `dot` holds no `_`.
     last_clean: bool,
-    /// Whether the name before `dot` holds no `_`.
     before_clean: bool,
 }
 
 impl Domain {
-    /// Reads the signs of a domain in `text` from `start`.
     fn read(text: &str, start: usize) -> Self {
         let rest = &text[start..];
         let end = start
@@ -1131,9 +1009,6 @@ impl Domain {
         }
     }
 
-    /// Whether the signs from `start`, which follows the dot of a `www.` among them, are a domain.
-    /// Its last name is that of the signs, and so is the name before it, unless the dot of the
-    /// `www.` is their last dot.
     fn holds(&self, start: usize) -> bool {
         self.ends > start
             && self.last_clean
@@ -1145,8 +1020,6 @@ fn is_name(sign: char) -> bool {
     sign.is_alphanumeric() || "_.-".contains(sign)
 }
 
-/// A name ends where the words after it are no part of a longer name. A dot that ends a sentence
-/// is no part of a name.
 fn ends_name(after: &str) -> bool {
     let mut signs = after.chars();
     match signs.next() {
@@ -1156,8 +1029,6 @@ fn ends_name(after: &str) -> bool {
     }
 }
 
-/// The length of the path that the words start with, as Ghostty finds one: names with slashes
-/// between them, and a line after a colon.
 fn path(text: &str) -> Option<usize> {
     let home = text.starts_with("~/");
     let mut end = if home {
@@ -1183,7 +1054,6 @@ fn path(text: &str) -> Option<usize> {
             break;
         }
     }
-    // A dot that ends a sentence is not a part of the path.
     end = text[..end].trim_end_matches('.').len();
     if names < if home { 1 } else { 2 } || text[..end].ends_with('/') {
         return None;
@@ -1216,8 +1086,6 @@ fn without_line(path: &str) -> &str {
     path
 }
 
-/// A path that the agent did not write as a link, and that does not start at a folder, must end
-/// with the extension of a file, so that words such as "and/or" and numbers such as 3/4 stay words.
 fn file(path: &str, folder: Option<&str>, written: bool) -> Option<String> {
     if path.is_empty() {
         return None;
@@ -1239,8 +1107,6 @@ fn file(path: &str, folder: Option<&str>, written: bool) -> Option<String> {
     Some(crate::links::normal(&whole).to_string_lossy().into_owned())
 }
 
-/// Markdown ends a line at `\r\n`, `\r` or `\n`, so the words end each line at `\n` alone, and the
-/// scan for tables reads the lines that the parser reads.
 fn newlines(text: &str) -> Cow<'_, str> {
     if text.contains('\r') {
         Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
@@ -1249,8 +1115,6 @@ fn newlines(text: &str) -> Cow<'_, str> {
     }
 }
 
-/// Whether the tables that the words could hold make no more than `MOST_TABLE_CELLS` cells: each
-/// line under the head of a table, up to the next line of only spaces and tabs, could be a row.
 fn tables_fit(text: &str) -> bool {
     let lines: Vec<&str> = text.lines().collect();
     let mut cells = 0;
@@ -1271,7 +1135,6 @@ fn tables_fit(text: &str) -> bool {
     true
 }
 
-/// The columns of a line that can stand under the head of a table, as `| :-- | --: |`.
 fn head_columns(line: &str) -> Option<usize> {
     let line = line
         .trim_start_matches(['>', ' ', '\t'])
@@ -1479,8 +1342,6 @@ mod tests {
         );
     }
 
-    /// Tables whose short rows Markdown fills with a cell for each of their many columns: with lines
-    /// that end at `\r`, at `\n`, and with a line of no-break spaces under each head.
     fn wide_tables() -> [String; 3] {
         let wide = format!(
             "{}|\n{}|\n{}",

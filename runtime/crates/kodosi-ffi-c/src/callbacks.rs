@@ -53,7 +53,6 @@ impl Gate {
     pub(super) fn close(&self) {
         lock(&self.state).closed = true;
     }
-    /// Closed, and no call runs any more.
     pub(super) fn is_done(&self) -> bool {
         let state = lock(&self.state);
         state.closed && state.active == 0

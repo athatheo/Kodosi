@@ -457,7 +457,6 @@ async fn the_devices_of_two_people_meet_only_through_the_relay_and_trade_no_addr
                 }
                 Some(frame) = host_finder.next() => {
                     assert!(matches!(&frame, Frame::PathAnswer { addresses } if addresses.is_empty()));
-                    // A host that answers with its address anyway is still met only through the relay.
                     hosted.send(&Frame::PathAnswer { addresses: vec![host_address] }).await.unwrap();
                 }
                 frame = hosted.receive() => host_finder.heard(frame.unwrap().unwrap().0),

@@ -1,11 +1,3 @@
-//! Chat adapter for Antigravity CLI over the Agent Client Protocol (ACP).
-//!
-//! Antigravity CLI has no extension interface for its terminal app to report through, so its chat
-//! runs a conversation of its own: `kodosi acp` runs `agy acp` in the terminal and forwards raw ACP
-//! messages here; this adapter drives the conversation lifecycle and translates updates and permission
-//! responses. Field parsing is lenient so schema changes across agent updates degrade gracefully
-//! instead of breaking chat.
-
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use base64::Engine as _;
@@ -30,18 +22,12 @@ use crate::{
     terminal::{Picture, TerminalFace},
 };
 
-/// ACP JSON-RPC error code for "Authentication required".
 const SIGNED_OUT: i64 = -32000;
-/// The tool whose questions the agent asks the person in a form.
 const ASK_QUESTION: &str = "ask_question";
 const INVOKE_SUBAGENT: &str = "invoke_subagent";
-/// The free answer that a form takes beside the choices of its question `q1` is `q1_other`.
 const OTHER: &str = "_other";
-/// Synthetic command handled by `acp.rs` rather than forwarded to the ACP server.
 pub(super) const SIGN_IN: &str = "kodosi/signIn";
-/// The request of the server that asks the person questions in a form.
 pub(super) const FORM: &str = "elicitation/create";
-/// The pictures that the chat remembers having shown, as a tool call's updates repeat them.
 const MOST_SHOWN: usize = 1024;
 
 #[derive(Default)]
@@ -59,15 +45,12 @@ pub(super) struct Antigravity {
     asked: HashMap<String, Asked>,
     calls: VecDeque<Value>,
     sent: u64,
-    /// The reason that a person gave for a denial, which goes to the agent as their next words.
     said: Option<(String, Option<ChatPerson>)>,
     options: Vec<Value>,
     modes: Vec<String>,
     models: Vec<String>,
-    /// The limits of the plan by the group of models that shares them.
     plan: Vec<UsageGroup>,
     now: Option<ChatNow>,
-    /// The names of the pictures that the chat showed for the person.
     shown: HashSet<String>,
 }
 
@@ -75,12 +58,9 @@ pub(super) struct Antigravity {
 struct Offers {
     loads: bool,
     unrestricted: bool,
-    /// The agent takes pictures in a prompt.
     pictures: bool,
 }
 
-/// A prompt sent while a turn runs steers that turn, and the server then ends the earlier prompt
-/// at once, so only the reply to the latest prompt ends the turn.
 struct Turn {
     at: u64,
     stopped: bool,
@@ -105,8 +85,6 @@ enum Asks {
     Form { fields: Vec<Field> },
 }
 
-/// A question of a form: the key of its answer, the value of each choice by its label, and the
-/// key of the free answer that it takes beside them.
 struct Field {
     key: String,
     choices: Vec<(String, Value)>,
@@ -213,15 +191,13 @@ impl Antigravity {
                 }
                 self.finish_writing(chat);
                 self.took(chat, result);
-                // A message waits for the chosen model, whose effort follows it.
                 self.starting = self.choose(result);
             }
             ("session", None) => self.not_started(chat, name, event, at),
             ("prompt", result) if self.is_latest(name) => self.end_turn(chat, result, event, at),
             ("mode" | "option", Some(result)) => {
                 self.took(chat, result);
-                // Available effort levels depend on the selected model, so apply effort only after
-                // the model change returns updated config options.
+                // The model decides the efforts on offer, so the effort waits for its options.
                 if name == "model" {
                     self.starting = false;
                     self.choose_effort();
@@ -262,9 +238,6 @@ impl Antigravity {
         self.conversation = None;
     }
 
-    /// Applies CLI startup choices (`mode`, `model`, `effort`) that differ from the conversation's
-    /// current values and are offered by this account. Unavailable modes (such as `auto`) are
-    /// ignored rather than failing startup. Returns whether the model is still changing.
     fn choose(&mut self, result: &Value) -> bool {
         let Some(conversation) = self.conversation.clone() else {
             return false;
@@ -362,8 +335,6 @@ impl Antigravity {
         });
     }
 
-    /// The limits of the group of models that holds the current model. A group names its models
-    /// as the model option names them.
     fn plan_limits(&self) -> Vec<crate::agents::UsageLimit> {
         let Some(name) = self.model_option().and_then(|option| {
             let current = text(&option, "currentValue").to_owned();
@@ -391,7 +362,6 @@ impl Antigravity {
         chat.change_facts(|facts| facts.mode = mode.or(facts.mode));
     }
 
-    /// Commits a prompt sent in `commands()` to the chat once the server responds.
     fn begin(&mut self, chat: &mut Chat, at: u64) {
         let Some(handed) = self.turn.as_mut().and_then(|turn| turn.handed.take()) else {
             return;
@@ -415,9 +385,6 @@ impl Antigravity {
         }))
     }
 
-    /// The prompt of a message, with what the chat shows of it: the words and an image of each
-    /// picture at `paths` where the agent takes pictures, else the words and a line that names
-    /// each of their files.
     fn prompt(&self, said: String, paths: &[String]) -> (String, Vec<Value>, Vec<ChatPicture>) {
         if !self.offers.pictures {
             let text = with_pictures(&said, paths);
@@ -493,9 +460,6 @@ impl Antigravity {
         Vec::new()
     }
 
-    /// Appends `user_message_chunk` history while a conversation loads: the person's words, and a picture
-    /// for each image. Ignored during an active turn because `begin()` already recorded the outgoing
-    /// user message.
     fn told(&mut self, chat: &mut Chat, update: &Value, at: u64) {
         if self.turn.is_some() {
             return;
@@ -547,7 +511,6 @@ impl Antigravity {
         }
     }
 
-    /// Shows the pictures that the agent made or addresses to the person, each once.
     fn show_pictures(&mut self, chat: &mut Chat, at: u64, pictures: Vec<ChatPicture>) {
         if self.shown.len() >= MOST_SHOWN {
             self.shown.clear();
@@ -666,7 +629,6 @@ impl Antigravity {
         );
     }
 
-    /// Opens the questions that the agent asks in a form, on the item of the tool that asks them.
     fn form(&mut self, chat: &mut Chat, ask: String, params: &Value, at: u64) {
         let (questions, fields): (Vec<_>, Vec<_>) =
             form_questions(params.get("requestedSchema").unwrap_or(&Value::Null)).unzip();
@@ -737,7 +699,6 @@ impl Antigravity {
         };
         for item in open_items(chat) {
             chat.change_tool(&item, |tool| {
-                // Commands still running when a turn finishes normally continue in the background.
                 if let (ToolState::Running, Some(ToolDetail::Command { background, .. })) =
                     (tool.state, &mut tool.detail)
                     && end != TurnEnd::Stopped
@@ -755,7 +716,6 @@ impl Antigravity {
                 ms: at.saturating_sub(turn.at),
             },
         );
-        // The server closes the permission requests and forms of a prompt when the prompt ends.
         self.asked.clear();
         chat.close_asks(|_| true);
     }
@@ -766,9 +726,6 @@ impl Antigravity {
             .is_some_and(|turn| prompt.parse() == Ok(turn.prompt))
     }
 
-    /// The call that a line of a live change makes: `/model`, `/effort` or `/mode` and its value.
-    /// The server refuses a value that it does not offer, which the chat then shows. No mode turns
-    /// back on the checks that the server started without.
     fn setting(&self, line: &str) -> Option<Value> {
         let conversation = self.conversation.clone()?;
         let (command, value) = changes(line)?;
@@ -792,8 +749,6 @@ impl Antigravity {
         }))
     }
 
-    /// A line typed in the terminal goes to the agent as a message, except a live change, which
-    /// never reaches the model.
     fn typed(&mut self, chat: &mut Chat, event: &Value) {
         let line = text(event, "text").trim();
         if line.is_empty() {
@@ -806,7 +761,6 @@ impl Antigravity {
         }
     }
 
-    /// What an open ask gets when the turn stops before the person answers it.
     fn cancelled(&self, ask: &str) -> Value {
         match self.asked.get(ask).map(|asked| &asked.asks) {
             Some(Asks::Form { .. }) => unanswered(FORM),
@@ -934,7 +888,6 @@ impl Agent for Antigravity {
             ChatAnswer::Allow => chosen("allow_once")?,
             ChatAnswer::Always => chosen("allow_always")?,
             ChatAnswer::Deny { text } => {
-                // ACP rejection carries no reason field, so send refusal text as the next prompt.
                 let reason = text
                     .as_deref()
                     .map(str::trim)
@@ -990,8 +943,6 @@ impl Agent for Antigravity {
         true
     }
 
-    /// Sends the next message as soon as no question waits: a message while a turn runs steers
-    /// that turn, once the chat shows the message before it.
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value> {
         let mut commands = self.calls.drain(..).collect::<Vec<_>>();
         let steers = self
@@ -1048,8 +999,6 @@ impl Agent for Antigravity {
         commands
     }
 
-    /// Cancels the turn and replies to any open permission request or form as cancelled, as
-    /// required by ACP.
     fn stop(&mut self, chat: &Chat) -> Stop {
         let Some(command) = self.cancel() else {
             return Stop::Nothing;
@@ -1112,7 +1061,6 @@ fn list_of(entries: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-/// The setting and the value of a line of a live change, such as `/mode auto`.
 fn changes(line: &str) -> Option<(&str, &str)> {
     let (command, value) = line.trim().split_once(' ')?;
     let value = value.trim();
@@ -1120,7 +1068,6 @@ fn changes(line: &str) -> Option<(&str, &str)> {
         .then_some((command, value))
 }
 
-/// The choices of a config option, also where the server sorts them into groups.
 fn choices(option: &Value) -> impl Iterator<Item = &Value> {
     list(option, "options").flat_map(|entry| {
         if entry.get("value").is_some() {
@@ -1135,7 +1082,6 @@ fn offers(option: &Value, value: &str) -> bool {
     choices(option).any(|entry| text(entry, "value") == value)
 }
 
-/// What a request gets when its ask closes without the person's answer.
 pub(super) fn unanswered(method: &str) -> Value {
     if method == FORM {
         json!({"action": "cancel"})
@@ -1144,8 +1090,6 @@ pub(super) fn unanswered(method: &str) -> Value {
     }
 }
 
-/// The questions of a form and how each one takes its answer. A form keeps the free answer to its
-/// question `q1` in `q1_other`, and orders its questions by their numbers.
 fn form_questions(schema: &Value) -> impl Iterator<Item = (ChatQuestion, Field)> {
     let properties = schema
         .get("properties")
@@ -1218,8 +1162,6 @@ fn form_choices(shape: &Value) -> Vec<(String, Value)> {
     named.chain(plain).take(MOST_OPTIONS).collect()
 }
 
-/// The content of a form from the person's answers: each chosen label as its value, and words of
-/// their own as the free answer of the question.
 fn form_content(fields: &[Field], answers: &[Vec<String>]) -> serde_json::Map<String, Value> {
     let mut content = serde_json::Map::new();
     for (field, given) in fields.iter().zip(answers) {
@@ -1255,7 +1197,6 @@ fn form_content(fields: &[Field], answers: &[Vec<String>]) -> serde_json::Map<St
     content
 }
 
-/// The answer to each question of a form, as the question's item in the chat shows it.
 fn form_labels(fields: &[Field], content: &Value) -> Vec<String> {
     fields
         .iter()
@@ -1289,7 +1230,6 @@ fn form_labels(fields: &[Field], content: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Strips the metadata header (timing and exit code) Antigravity prepends to command output.
 fn command_output(printed: &str) -> String {
     let printed = printed
         .split_once("\nCommand output:\n")
@@ -1297,7 +1237,6 @@ fn command_output(printed: &str) -> String {
     printed.replace("\r\n", "\n").trim_end().to_owned()
 }
 
-/// A picture file as an image of a prompt, which carries the picture itself.
 fn image(file: &str) -> Option<Value> {
     let picture = Picture::new(std::fs::read(file).ok()?.into()).ok()?;
     Some(json!({
@@ -1348,8 +1287,6 @@ fn described(update: &Value) -> ChatTool {
     }
 }
 
-/// The pictures of a tool call's content, when the update carries its content: those that it gave
-/// the agent, and those that it addresses to the person alone.
 fn pictures_of(update: &Value) -> (Option<Vec<ChatPicture>>, Vec<ChatPicture>) {
     let Some(content) = update.get("content").and_then(Value::as_array) else {
         return (None, Vec::new());
@@ -1376,9 +1313,6 @@ fn pictures_of(update: &Value) -> (Option<Vec<ChatPicture>>, Vec<ChatPicture>) {
     (Some(pictures(looked_at)), pictures(for_person))
 }
 
-/// Applies incremental `tool_call_update` fields (ACP only sends changed fields). Preserves
-/// `Denied` when the agent follows up with `"failed"`, and marks non-zero exit codes as `Failed`
-/// even when the tool call status is `"completed"`.
 fn news(tool: &mut ChatTool, update: &Value, places: &Places) {
     let input = update.get("rawInput").unwrap_or(&Value::Null);
     let output = update.get("rawOutput").unwrap_or(&Value::Null);

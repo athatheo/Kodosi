@@ -359,7 +359,6 @@ async fn admitted(
     }
 }
 
-/// The `host:port` of the Kodosi server's UDP relay, when `ready` names one.
 fn relay(ready: &Value) -> Option<String> {
     let relay = ready.get("relay")?;
     let address = relay

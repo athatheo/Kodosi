@@ -160,7 +160,6 @@ pub(super) fn claude_directory(file: &mut File, maximum: u64) -> Result<Option<P
     Ok(None)
 }
 
-/// A Claude Code conversation from its file, which names the folder that it ran in near its start.
 pub(super) fn claude_conversation(file: &mut File, id: &str) -> Option<ConversationRef> {
     let metadata = file.metadata().ok()?;
     let directory = claude_directory(file, MAX_IDENTITY_BYTES).ok().flatten()?;
@@ -204,7 +203,6 @@ fn claude_title(file: &mut File) -> Option<String> {
         })
 }
 
-/// Copilot CLI's index of its conversations, or none before Copilot made one.
 pub(super) fn copilot_index(state_root: &Path) -> Result<Option<Connection>, String> {
     let made = state_root
         .join(COPILOT_INDEX)

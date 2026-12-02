@@ -88,7 +88,6 @@ impl Terminal {
 }
 
 const VISIBLE: usize = 300;
-/// Simulated viewer link bandwidth in bytes per second.
 const LINK: u64 = 1024 * 1024;
 
 fn echo_pipe() -> crate::canvas::PipeEnds {
@@ -637,8 +636,6 @@ async fn a_file_for_the_canvas_goes_in_parts_and_its_path_there_comes_back() {
     assert_eq!(terminal.files.recv().await.unwrap(), plan.bytes);
 }
 
-/// A server that opens a device session for whoever asks and answers each other request with the
-/// status and body that `answer` gives for its line.
 async fn server(answer: impl Fn(&str) -> (u16, Value) + Send + 'static) -> String {
     crate::network::fake_backend::serve(move |request| {
         crate::network::fake_backend::admits(&request.line).unwrap_or_else(|| answer(&request.line))
@@ -659,7 +656,6 @@ fn client(address: &str, storage: &std::path::Path) -> BackendClient {
     .unwrap()
 }
 
-/// What the server says of a terminal of `owner` on `device`, with the people that it lists.
 fn published(owner: &str, device: &str, project: Option<Uuid>, listed: &[&str]) -> Value {
     json!({
         "id":Uuid::now_v7(),"incarnationId":Uuid::now_v7(),"name":"Terminal","ownerUserId":owner,"ownerName":"Owner",
@@ -669,7 +665,6 @@ fn published(owner: &str, device: &str, project: Option<Uuid>, listed: &[&str]) 
     })
 }
 
-/// The host's side of a published terminal, with the people that the owner chose on this computer.
 fn publication(published: &Value, chosen: &[&str]) -> (Publication, mpsc::Receiver<HostRequest>) {
     let dto: SessionDto = serde_json::from_value(published.clone()).unwrap();
     let info = LocalPublication {
@@ -718,8 +713,6 @@ async fn a_viewer_whose_device_the_host_cannot_check_is_asked_to_try_again() {
     assert_eq!(refused.code, "busy");
 }
 
-/// The owner of a terminal on an approved laptop, with the client of that laptop. The client knows
-/// the identity of the owner and of each other person in `known`.
 fn owner_on_a_laptop(
     address: &str,
     storage: &std::path::Path,
@@ -749,7 +742,6 @@ fn owner_on_a_laptop(
     (network, credentials, laptop, owner, bundle)
 }
 
-/// The identity of `bundle` after its device `by` approved the device `new`.
 fn approving(
     bundle: &crate::identity::pins::IdentityBundle,
     by: &DeviceKeys,
@@ -806,8 +798,6 @@ fn approving(
     }
 }
 
-/// Puts into what the server says of the terminal a request to close it, which `signer` signed in
-/// the name of `device`.
 async fn asks_to_close(publication: &Publication, user: &str, device: &str, signer: &DeviceKeys) {
     use crate::network::{crypto, wire::CloseRequest};
     use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};

@@ -8,14 +8,11 @@ use super::Hardware;
 #[derive(Default)]
 pub(super) struct Card {
     pub(super) index: u32,
-    /// Only Linux gives an app the hardware address of a card here.
     #[cfg(target_os = "linux")]
     pub(super) hardware: Option<Hardware>,
     pub(super) address: Option<(Ipv4Addr, u8)>,
 }
 
-/// The cards that are up and can broadcast, by name, with the first IPv4 address of each that is
-/// not link-local.
 pub(super) fn cards() -> BTreeMap<String, Card> {
     let mut cards = BTreeMap::<String, Card>::new();
     let wanted =

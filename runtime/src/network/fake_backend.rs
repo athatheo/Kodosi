@@ -1,5 +1,3 @@
-//! A server on a local port that answers in tests in place of Kodosi's backend.
-
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde_json::{Value, json};
 use tokio::{
@@ -9,15 +7,11 @@ use tokio::{
 use uuid::Uuid;
 
 pub(crate) struct Request {
-    /// The method and the path, such as `GET /api/projects`.
     pub(crate) line: String,
-    /// The request line and the headers.
     pub(crate) head: String,
     pub(crate) body: Vec<u8>,
 }
 
-/// Answers the next request that comes to `listener` with the status and the JSON that `answer`
-/// gives for it, or no body for `Null`, and returns the request.
 pub(crate) async fn answer_next(
     listener: &TcpListener,
     answer: impl FnOnce(&Request) -> (u16, Value),
@@ -47,7 +41,6 @@ pub(crate) async fn answer_next(
     }
 }
 
-/// A server that answers each request with what `answer` gives for it, and its address.
 pub(crate) async fn serve(
     mut answer: impl FnMut(&Request) -> (u16, Value) + Send + 'static,
 ) -> String {
@@ -61,7 +54,6 @@ pub(crate) async fn serve(
     address
 }
 
-/// What the server answers a device that checks its versions and opens a device session.
 pub(crate) fn admits(line: &str) -> Option<(u16, Value)> {
     match line {
         "GET /health/ready" => Some((200, super::http::current_versions())),

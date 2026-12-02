@@ -443,7 +443,6 @@ impl Phone {
     }
 }
 
-/// The items as the computer that took their turns shows them.
 fn unnamed(items: Vec<DosiItem>) -> Vec<DosiItem> {
     items
         .into_iter()
@@ -1070,7 +1069,6 @@ async fn after_a_fresh_start_the_others_take_the_instructions_of_the_first_compu
     studio.idle().await;
     laptop.nudge();
 
-    // The laptop is away while the person changes the instructions and starts fresh.
     studio.instruct("Be brief.");
     let mut lost = server.lock().unwrap();
     *lost = Server {

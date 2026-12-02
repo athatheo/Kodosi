@@ -8,9 +8,6 @@ use crate::{protocol::SessionEntry, terminal::TerminalFace};
 const MOST_BYTES: usize = 1024 * 1024;
 const MOST_PICKS: usize = 64;
 
-/// The face that a person picked for a session on this device. It holds until the session's agent
-/// reports another face than the one it had at the pick, so a session whose agent goes to the chat
-/// or waits for its sign-in shows its own face.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Pick {
     id: String,
@@ -33,7 +30,6 @@ impl Pick {
     }
 }
 
-/// Keeps the picks of all accounts in memory so saves write the full snapshot without reading disk.
 pub(super) struct Faces {
     accounts: BTreeMap<String, Vec<Pick>>,
     saver: Saver,
@@ -53,7 +49,6 @@ impl Faces {
         }
     }
 
-    /// `entry` is the session when the list has it. A session that just started is not there yet.
     pub(super) fn pick(
         &mut self,
         user: Option<&str>,
@@ -75,9 +70,6 @@ impl Faces {
         self.save();
     }
 
-    /// Moves the pick of a session that restarted to the session that continues it, and drops a
-    /// pick that its session's agent replaced. The pick of a session that the list does not have
-    /// stays, because its computer can be away.
     pub(super) fn follow(&mut self, user: Option<&str>, entries: &[SessionEntry]) {
         let Some(picks) = self
             .accounts
@@ -111,7 +103,6 @@ impl Faces {
         }
     }
 
-    /// The person's pick while it holds, else where the session's agent works.
     pub(super) fn shown(&self, user: Option<&str>, entry: &SessionEntry) -> TerminalFace {
         self.accounts
             .get(account(user))

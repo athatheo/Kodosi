@@ -1,11 +1,3 @@
-//! Terminal-side bridge for Agent Client Protocol (ACP) servers such as Antigravity CLI.
-//!
-//! `kodosi acp -- <command>` runs the agent's ACP server in the terminal's working directory and
-//! environment, forwarding raw protocol messages to the chat adapter and relaying adapter commands
-//! and permission decisions back. Message interpretation lives in the adapter; this process only
-//! reports agent state and conversation title to the terminal. Kodosi never talks to the agent's
-//! provider; the agent's own program does.
-
 use std::{
     collections::{HashMap, HashSet},
     io::{self, Read as _, Write as _},
@@ -34,8 +26,6 @@ const END: Duration = Duration::from_secs(5);
 const MOST_MESSAGE: usize = 8 * 1024 * 1024;
 const MOST_HEAD: usize = 16 * 1024;
 const MOST_BATCH: usize = 64;
-/// The bytes of one request of events to the host, under its limit of a request, and the base64 of
-/// one picture among them.
 const MOST_POSTED: usize = 6 * 1024 * 1024;
 const MOST_PICTURE: usize = 4 * 1024 * 1024;
 const MOST_WAITING: usize = 256;
@@ -145,8 +135,7 @@ impl Server {
                 error = error.to_string()
             )
         };
-        // Put the server in its own process group so terminal Ctrl-C interrupts this bridge
-        // (to cancel the active turn) instead of killing the server.
+        // In its own process group the server misses the terminal's Ctrl-C, which cancels the turn.
         let mut child = tokio::process::Command::new(&command[0])
             .args(&command[1..])
             .stdin(Stdio::piped())
@@ -219,7 +208,6 @@ impl Server {
         self.input.flush().await
     }
 
-    /// Closes stdin first so the server can exit cleanly and flush state before killing it.
     async fn end(mut self) -> u8 {
         drop(self.input);
         let status = if let Ok(status) = tokio::time::timeout(END, self.child.wait()).await {
@@ -352,10 +340,6 @@ async fn answer(stream: &mut UnixStream) -> io::Result<(u16, Value)> {
     Ok((status, body))
 }
 
-/// Reads terminal stdin lines as chat messages.
-///
-/// Deferred until the session starts so an interactive login flow (`--login`) can inherit stdin
-/// without a background reader thread competing for input.
 #[derive(Default)]
 struct Typed {
     lines: Option<mpsc::Receiver<String>>,
@@ -550,7 +534,6 @@ struct Relay {
     plan: Plan,
 }
 
-/// The agent's plan, which its own `-p /usage` reads without a model call.
 struct Plan {
     program: String,
     read: Option<tokio::time::Instant>,
@@ -609,8 +592,6 @@ impl Relay {
 
     async fn command(&mut self, command: &Value, typed: &Typed) -> Option<Ended> {
         if command["m"] == SIGN_IN {
-            // Once the stdin reader thread is running, it cannot be stopped to hand stdin to
-            // interactive `--login`.
             return Some(if typed.listens() {
                 Ended::Code(1)
             } else {
@@ -630,7 +611,6 @@ impl Relay {
             .await
     }
 
-    /// Reads the plan as a session starts and after each turn, at most once a minute.
     fn read_plan(&mut self) {
         if self
             .plan
@@ -677,9 +657,7 @@ async fn plan_of(program: &str) -> Option<Value> {
 struct Heard {
     event: Option<Value>,
     ask: Option<Value>,
-    /// The ask is a form of questions rather than a permission request.
     form: bool,
-    /// The reply ended the last prompt of a turn.
     ended: bool,
     refuse: Option<Value>,
     began: bool,
@@ -746,8 +724,6 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
     }
 }
 
-/// `value` with the bytes of each of its images under the key that the host keeps pictures by,
-/// and without those of an image too large for one request.
 fn marked(mut value: Value) -> Value {
     fn mark(value: &mut Value) {
         match value {
@@ -860,7 +836,6 @@ async fn post(
             lost.cancel();
             return;
         }
-        // Wait for decisions only after `/v1/events` registers the requests in the chat room.
         for (id, ask, unanswered) in requests {
             tokio::spawn(wait_for_decision(
                 Arc::clone(&link),
@@ -906,7 +881,6 @@ async fn wait_for_decision(
     loop {
         match link.call("/v1/ask", json!({"ask": ask})).await {
             Ok((200, answer)) => {
-                // A 200 without a decision means the ask closed unanswered (e.g., the turn ended).
                 let decision = answer.get("decision").cloned().unwrap_or(unanswered);
                 drop(decisions.send((id, decision)).await);
                 return;

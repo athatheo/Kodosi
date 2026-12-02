@@ -11,12 +11,8 @@ use super::{Agent, Runner};
 const END_GRACE: Duration = Duration::from_secs(2);
 const MAX_MESSAGE: usize = 1024 * 1024;
 const MAX_HEADER: u64 = 1024;
-/// Copilot CLI's own server, which answers JSON-RPC in framed messages and starts no
-/// conversation by itself.
 pub(super) const COPILOT_SERVER: &[&str] = &["--server", "--stdio", "--no-auto-update"];
 
-/// An agent's own program that Kodosi asks for facts through its standard input and output,
-/// such as its plan usage or its models. The agent signs in by itself.
 pub(super) struct Process {
     child: Child,
     input: Option<ChildStdin>,
@@ -75,7 +71,6 @@ impl Process {
         drop(tokio::time::timeout(END_GRACE, self.child.wait()).await);
     }
 
-    /// Asks a server that answers in framed messages, such as Copilot's.
     pub(super) async fn request(
         &mut self,
         agent: Agent,
@@ -93,7 +88,6 @@ impl Process {
         }
     }
 
-    /// Waits for the answer of a server that answers in lines, such as Codex's.
     pub(super) async fn line_answer(&mut self, agent: Agent, id: u64) -> Result<Value, String> {
         loop {
             let message = self.line().await?.ok_or_else(|| ended(agent))?;

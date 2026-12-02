@@ -185,7 +185,6 @@ const TASK: &str =
 const REPOSITORY: &str =
     "The repository: its name or address that `kodosi project repo list` shows";
 
-/// Reminds agents not to spam project posts, even if they did not load the Kodosi skill.
 const POSTED_BY_AGENT: &str =
     "Done. People read each post. Post again only for a result, a question or a no.";
 

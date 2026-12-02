@@ -13,17 +13,12 @@ use uuid::Uuid;
 use super::{Completion, MAX_JOBS, MAX_SESSIONS, Runtime};
 use crate::{Command, Error, EventBody, Result, protocol::SessionDetail};
 
-/// A computer holds a request until what its sessions show changes, so the next request waits this
-/// long, which joins a burst of changes into one answer.
 const GAP: Duration = Duration::from_secs(2);
 const FIRST_RETRY: Duration = Duration::from_secs(30);
 const LAST_RETRY: Duration = Duration::from_mins(5);
 
-/// What this device knows of what the sessions of the person's other computers show, and the
-/// version of what its own sessions show.
 pub(super) struct Details {
     pub(super) watches: HashMap<String, DetailWatch>,
-    /// An app of this device was on the screen at the last look.
     shown: bool,
     version: watch::Sender<u64>,
 }
@@ -38,8 +33,6 @@ impl Details {
     }
 }
 
-/// What this device knows of one of the person's other computers: the version of what that
-/// computer's sessions show, and when it may ask again.
 #[derive(Default)]
 pub(super) struct DetailWatch {
     pub(super) asking: bool,
@@ -75,8 +68,6 @@ impl Runtime {
         Vec::new()
     }
 
-    /// The version of what this computer's sessions show. The requests of other devices that
-    /// wait for a change hear of a new one.
     pub(super) fn note_details(&self, details: &[SessionDetail]) -> u64 {
         let mut hasher = DefaultHasher::new();
         details.hash(&mut hasher);
@@ -87,9 +78,6 @@ impl Runtime {
         version
     }
 
-    /// While an app of this device is on the screen, it keeps one request open to each of the
-    /// person's other computers that has sessions of theirs that this device does not stream. A
-    /// streamed session tells its title by itself, and nobody looks at a list off the screen.
     pub(super) fn watch_details(&mut self) {
         let on_screen = self.on_screen();
         if on_screen && !self.details.shown {
@@ -111,8 +99,6 @@ impl Runtime {
         self.ask_details(computers, true);
     }
 
-    /// The CLI and Dosi read the list while no app is on the screen, so a list from them asks
-    /// each computer once.
     pub(super) fn refresh_details(&mut self) {
         if !self.on_screen()
             && let Some(computers) = self.detailed_computers()
@@ -121,7 +107,6 @@ impl Runtime {
         }
     }
 
-    /// A request that waits for room among the jobs goes out when a job ends, not at a past time.
     pub(super) fn details_due(&self) -> Option<Instant> {
         let now = Instant::now();
         self.details
@@ -163,8 +148,6 @@ impl Runtime {
         )
     }
 
-    /// A held request names the version that this device has, and the computer answers when its
-    /// sessions show something else.
     fn ask_details(&mut self, computers: BTreeSet<String>, hold: bool) {
         let now = Instant::now();
         let mut room = MAX_JOBS.saturating_sub(self.jobs.len());
@@ -250,8 +233,6 @@ impl Runtime {
                 entry.working_dir = Some(folder);
                 changed = true;
             }
-            // A paused view keeps its title, which tells whether an agent that reports nothing
-            // still works.
             if viewed {
                 continue;
             }
@@ -279,8 +260,6 @@ fn retry_after(failures: u32) -> Duration {
         .min(LAST_RETRY)
 }
 
-/// An answer without details says that they did not change since the version that the request
-/// named.
 fn details_of(answer: Value) -> Result<(u64, Option<Vec<SessionDetail>>)> {
     match EventBody::new(answer) {
         Ok(EventBody::SessionResult {

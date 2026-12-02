@@ -1,8 +1,3 @@
-//! Adapter for Copilot CLI session events forwarded by Kodosi's Copilot extension.
-//!
-//! Fields are read defensively from untyped JSON because Copilot updates may omit or change
-//! field types; unrecognized or missing fields are ignored rather than failing the chat.
-
 use std::collections::{HashMap, VecDeque};
 
 use serde_json::{Map, Value, json};
@@ -21,7 +16,6 @@ use super::{
 };
 
 pub(crate) const EXTENSION: &str = include_str!("../../links/copilot.mjs");
-/// Copilot's tool that draws a picture for the person.
 const DRAWS: &str = "image_generation";
 const MOST_HELPERS: usize = 256;
 const MOST_SAID: usize = 400;
@@ -33,28 +27,19 @@ const MOST_CHANGES: usize = 16;
 pub(super) struct Copilot {
     linked: bool,
     turn: Option<Turn>,
-    /// Maps Copilot message and tool call IDs to chat item IDs.
     items: HashMap<String, String>,
     helpers: HashMap<String, Helper>,
-    /// Subagent tool calls (not top-level chat items), kept for permission prompts.
     helper_calls: HashMap<String, HelperCall>,
     asked: HashMap<String, Asked>,
-    /// `(toolCallId, requestId)` pairs buffered when `elicitation.requested` precedes `ask`.
     named: VecDeque<(String, String)>,
     handed: VecDeque<Handed>,
     sent: u64,
     now: Option<ChatNow>,
-    /// Pauses queued prompt delivery after Copilot rejects a prompt.
     held: bool,
-    /// Pending refusal feedback stashed in `decision` and emitted as a user message in
-    /// `answered`, since Copilot does not emit a `user.message` event for rejection feedback.
     said: Option<(String, Option<ChatPerson>)>,
-    /// Copilot's plan mode, which the chat shows in place of its permission mode.
     planning: bool,
     permissions: Option<ChatMode>,
-    /// The context tier of Copilot's model, for a model that has more than one.
     tier: Option<String>,
-    /// The numbers of the changes that the link runs, until it tells how each went.
     changes: VecDeque<u64>,
 }
 
@@ -63,12 +48,10 @@ struct Turn {
     began: u64,
     stopped: bool,
     failed: bool,
-    /// Copilot did not take a message into this turn, so the next ones wait for its end.
     refuses_messages: bool,
 }
 
 struct Helper {
-    /// Parent `task` tool call ID.
     call: String,
     working: bool,
 }
@@ -80,24 +63,15 @@ struct HelperCall {
 
 struct Asked {
     call: String,
-    /// Chat item ID for `call`; `None` for subagent calls.
     item: Option<String>,
     kind: AskKind,
-    /// Copilot's `requestId`, matched against completion events when answered in the terminal.
     request: Option<String>,
 }
 
 enum AskKind {
-    /// `commands` lists the command identifiers approved when the user chooses "Always".
-    Permission {
-        commands: Vec<String>,
-    },
-    Form {
-        fields: Vec<Field>,
-    },
-    Plan {
-        actions: Vec<(PlanChoice, String)>,
-    },
+    Permission { commands: Vec<String> },
+    Form { fields: Vec<Field> },
+    Plan { actions: Vec<(PlanChoice, String)> },
 }
 
 struct Field {
@@ -107,10 +81,7 @@ struct Field {
 
 enum Shape {
     Text,
-    Number {
-        integer: bool,
-    },
-    /// `(display_label, wire_value)` pairs.
+    Number { integer: bool },
     One(Vec<(String, String)>),
     Many(Vec<(String, String)>),
 }
@@ -120,9 +91,7 @@ struct Handed {
     queued: String,
     text: String,
     by: Option<ChatPerson>,
-    /// Given to the turn that runs, as Enter gives a message in Copilot's terminal.
     into_turn: bool,
-    /// A bare `/plan`, which only switches the mode, so Copilot never echoes it as a message.
     mode_only: bool,
 }
 
@@ -166,9 +135,6 @@ impl Copilot {
         }
     }
 
-    /// Replays chunked pre-link session history. Copilot's history omits `session.idle`
-    /// markers, so turns are closed at each subsequent `user.message` and on the final chunk.
-    /// The facts stay as the hello gave them, since the history's changes of them are older.
     fn history(&mut self, chat: &mut Chat, event: &Value) {
         for earlier in list(event, "events") {
             if matches!(
@@ -264,8 +230,6 @@ impl Copilot {
             }
             "session.model_change" => {
                 let model = words(data, "newModel");
-                // Copilot clears the tier with a null one, and a new model without one runs its
-                // default window.
                 let same_model = model.is_none() || model == chat.facts().model;
                 if data.get("contextTier").is_some() || !same_model {
                     self.tier = words(data, "contextTier");
@@ -427,8 +391,6 @@ impl Copilot {
         chat.push(at, pictured(said, by, pictures));
     }
 
-    /// Finalizes an assistant message, removing the empty placeholder of a message that only calls
-    /// tools.
     fn message(&mut self, chat: &mut Chat, data: &Value, at: u64) {
         let id = text(data, "messageId");
         let said = text(data, "content");
@@ -521,7 +483,6 @@ impl Copilot {
                 },
             );
         }
-        // Close any prompt still open for this call (it was answered in the terminal).
         let ended = self
             .asked
             .iter()
@@ -535,8 +496,6 @@ impl Copilot {
         chat.close_asks(|open| ended.contains(&open.id))
     }
 
-    /// Finds the latest open tool call of `name` with no active prompt. Form and plan prompts
-    /// omit `toolCallId`, and Copilot only opens one prompt of each kind at a time.
     fn waiting(&self, chat: &Chat, name: &str) -> Option<(String, String)> {
         let item = chat
             .items()
@@ -669,8 +628,6 @@ impl Copilot {
         );
     }
 
-    /// Records the `requestId` for a form call, whether `elicitation.requested` arrives before
-    /// or after the extension's `ask` event.
     fn named(&mut self, call: &str, request: &str) {
         if request.is_empty() {
             return;
@@ -813,7 +770,6 @@ impl Copilot {
         };
         self.now = None;
         stop_open(chat);
-        // Clear any handed prompts whose text Copilot didn't echo back verbatim.
         for handed in std::mem::take(&mut self.handed) {
             chat.unqueue(&handed.queued);
         }
@@ -836,9 +792,6 @@ impl Copilot {
         chat.close_asks(|_| true)
     }
 
-    /// Handles acknowledgement of a handed prompt. A bare `/plan` only switches modes without
-    /// emitting `user.message`, so it is unqueued here. A message that Copilot gave back before a
-    /// stop waits in the queue for the next turn.
     fn did(&mut self, chat: &mut Chat, event: &Value) {
         let n = event.get("n").and_then(Value::as_u64);
         if let Some(at) = self.changes.iter().position(|change| Some(*change) == n) {
@@ -1026,7 +979,6 @@ impl Agent for Copilot {
                     .collect::<Option<Map<_, _>>>()?;
                 json!({"action": "accept", "content": content})
             }
-            // Free-text "Other" answers to forms arrive as `Deny { text: Some(..) }`.
             (AskKind::Form { fields }, ChatAnswer::Deny { .. }) => refusal
                 .and_then(|words| {
                     let field = fields.iter().find(|field| field.takes_words())?;
@@ -1034,8 +986,6 @@ impl Agent for Copilot {
                     Some(json!({"action": "accept", "content": {field.name.clone(): value}}))
                 })
                 .unwrap_or_else(|| json!({"action": "decline"})),
-            // Autopilot modes expect session auto-approval to be enabled alongside the plan
-            // decision, matching Copilot's terminal behavior.
             (AskKind::Plan { actions }, ChatAnswer::Plan { choice }) => {
                 let action = &actions.iter().find(|(offered, _)| offered == choice)?.1;
                 let mut decision = json!({"approved": true, "selectedAction": action});
@@ -1091,10 +1041,6 @@ impl Agent for Copilot {
         true
     }
 
-    /// The next queued message as a command for the link. While a turn runs, a message goes into
-    /// it at once, as Enter gives it in Copilot's terminal, and Copilot reads it before its next
-    /// model request. A slash command waits for the turn to end, as Copilot holds the commands
-    /// that cannot run in a turn.
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value> {
         if !self.linked || self.held || !self.handed.is_empty() || !chat.asks().is_empty() {
             return Vec::new();
@@ -1151,8 +1097,6 @@ impl Agent for Copilot {
         match &mut self.turn {
             Some(turn) => {
                 turn.stopped = true;
-                // Copilot's abort clears the messages that it has not read yet, so the link
-                // takes them back first.
                 let back = self
                     .handed
                     .iter()
@@ -1165,9 +1109,6 @@ impl Agent for Copilot {
         }
     }
 
-    /// The link runs a change of the effort or the context window, which Copilot CLI's terminal
-    /// has no command for, and a new name through Copilot CLI's own calls. A new model alone stays
-    /// a command of its terminal, which shows Copilot CLI's own questions about it.
     fn change(&mut self, line: &str) -> Option<Value> {
         let mut words = line.split_whitespace();
         let runs = match words.next()? {
@@ -1329,9 +1270,6 @@ fn described(data: &Value, places: &Places) -> ChatTool {
     }
 }
 
-/// Converts a Copilot form schema into chat questions. Returns `None` (leaving the form to the
-/// terminal) if any field type is unsupported or if a free-text/number field appears alongside
-/// other fields, since the chat UI can only collect free-text input for a single field.
 fn form_of(form: &Value) -> Option<(Vec<ChatQuestion>, Vec<Field>)> {
     let message = text(form, "message");
     let properties = form.pointer("/requestedSchema/properties")?.as_object()?;
@@ -1518,7 +1456,6 @@ fn patched(patch: &str, places: &Places) -> String {
         .join(", ")
 }
 
-/// A file or bytes of the message that Copilot shows its model as a picture.
 fn is_picture(attached: &Value) -> bool {
     let path = text(attached, "path").to_ascii_lowercase();
     attached.get(pictures::KEY).is_some()

@@ -1,8 +1,3 @@
-//! How a chat tells its agent about the agents of other sessions that a person names with `@` or
-//! hands the work of to it, about the files of a message, and about the pictures of an agent that
-//! takes them only as files, and how the chat shows such a message again: the person's words apart
-//! from the lines that Kodosi added for the agent.
-
 use std::sync::Arc;
 
 use super::{ChatFile, ChatMention, ChatPeer, ChatPicture};
@@ -16,14 +11,11 @@ const READ_END: &str = "\" --conversation";
 const PICTURE: &str = "[Kodosi] The person sent a picture. Read this file to see it: ";
 const FILE: &str = "[Kodosi] The person sent a file: ";
 
-/// The agents that the agents of a computer's sessions can reach.
 pub(crate) type Peers = Arc<Vec<Peer>>;
 
-/// An agent of another session that this session's agent can reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Peer {
     pub(crate) shown: ChatPeer,
-    /// The session's name as the lines for the agent spell it.
     pub(crate) name: String,
     pub(crate) agent: Agent,
 }
@@ -37,8 +29,6 @@ impl Peer {
     }
 }
 
-/// A message of a person for the agent: what the chat shows of it, and the whole text that the
-/// agent gets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Message {
     pub(super) words: String,
@@ -63,8 +53,6 @@ impl From<String> for Message {
 }
 
 impl Message {
-    /// The person's words, then a line for each peer that they name. A command for the agent keeps
-    /// its words alone, because the agent reads what follows its name as the command's arguments.
     pub(super) fn naming(words: String, peers: &[Peer]) -> Self {
         let named = named(&words, peers);
         if named.is_empty() || super::agent::is_command(&words) {
@@ -91,8 +79,6 @@ impl Message {
         }
     }
 
-    /// The message with a line after it for each of `paths`, the files that the person sent with
-    /// it, which the agent reads from there. A command for the agent keeps its words alone.
     pub(super) fn with_files(self, paths: &[String]) -> Self {
         if super::agent::is_command(&self.words) {
             return self;
@@ -104,7 +90,6 @@ impl Message {
         }
     }
 
-    /// The message that hands this agent the work of `peer`.
     pub(super) fn handing(peer: &Peer) -> Self {
         Self {
             words: String::new(),
@@ -120,8 +105,6 @@ impl Message {
         }
     }
 
-    /// A message as the agent got it, apart: the person's words, and the agents, the pictures and
-    /// the files that Kodosi's lines after them name.
     pub(super) fn heard(said: &str) -> Self {
         let mut words = said.trim_end();
         let mut mentions = Vec::new();
@@ -157,13 +140,10 @@ impl Message {
     }
 }
 
-/// The message for an agent that sees a picture only when it reads its file: `said`, then a line
-/// for the file of each of `pictures`.
 pub(super) fn with_pictures(said: &str, pictures: &[String]) -> String {
     with_lines(said, PICTURE, pictures)
 }
 
-/// `said`, then a line `start` and each of `paths`.
 fn with_lines(said: &str, start: &str, paths: &[String]) -> String {
     if paths.is_empty() {
         return said.to_owned();
@@ -187,7 +167,6 @@ fn name_in(path: &str) -> String {
         .to_owned()
 }
 
-/// The picture of a file on the session's computer, by the name of the file.
 pub(super) fn picture(path: &str) -> ChatPicture {
     ChatPicture {
         name: name_in(path),
@@ -195,14 +174,12 @@ pub(super) fn picture(path: &str) -> ChatPicture {
     }
 }
 
-/// A file on the session's computer, by its name.
 pub(super) fn file(path: &str) -> ChatFile {
     ChatFile {
         name: name_in(path),
     }
 }
 
-/// The peers that `words` name, each once, in the order of their first `@`.
 fn named<'peers>(words: &str, peers: &'peers [Peer]) -> Vec<&'peers Peer> {
     let sessions = peers
         .iter()

@@ -89,8 +89,6 @@ pub(crate) fn repository(remote: &str, provider: Option<&str>) -> Result<Reposit
     })
 }
 
-/// Verifies that a project repository's parsed fields match its URL so credentials cannot be
-/// redirected to another host. Repositories added by other members must use HTTPS.
 pub(crate) fn linkable(repo: &Repository, own: bool) -> bool {
     repository(&repo.url, Some(&repo.provider)).is_ok_and(|checked| {
         checked.url == repo.url
@@ -107,8 +105,6 @@ async fn gh() -> Option<std::path::PathBuf> {
     crate::agents::executable(&kodosi_os::process::default_shell(), "gh").await
 }
 
-/// Environment variables that cause `gh`, also as Git's credential helper, to send a single token
-/// to any host.
 #[cfg(feature = "host")]
 const HOSTLESS_TOKENS: [&str; 5] = [
     "GH_TOKEN",

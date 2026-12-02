@@ -76,7 +76,6 @@ pub struct DosiSnapshot {
     pub earlier: bool,
     pub queued: Vec<DosiQueued>,
     pub asks: Vec<DosiAsk>,
-    /// Last computer that replied; used as the default target for devices without a local Dosi.
     pub last: Option<DosiComputer>,
 }
 
@@ -128,8 +127,6 @@ pub struct DosiItem {
     pub turn: String,
     pub at: i64,
     pub body: DosiBody,
-    /// The computer whose Dosi took the item's turn, when it is another computer than this one: a
-    /// path in the item names a file of that computer. Each device names it, and a record does not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer: Option<String>,
 }
@@ -327,12 +324,9 @@ pub enum DosiRecord {
         conversation: String,
         item: DosiItem,
     },
-    /// User prompt targeted at `computer`. The host replies using `item.turn`; a `Stop` with
-    /// that turn ID before the turn opens withdraws the prompt.
     Ask {
         conversation: String,
         computer: DosiComputer,
-        /// What the person had open on the asking device, for Dosi.
         context: Option<String>,
         item: DosiItem,
     },
@@ -343,7 +337,6 @@ pub enum DosiRecord {
 pub struct DosiEntry {
     pub sequence: u64,
     pub mine: bool,
-    /// Signer device ID verified from the record's signature.
     pub device: String,
     pub record: DosiRecord,
 }
@@ -359,7 +352,6 @@ pub struct DosiLog {
     pub sequence: u64,
     pub instructions: Option<SharedInstructions>,
     pub reset: bool,
-    /// Currently authorized device IDs, derived from the verified Dosi project key state.
     pub devices: std::collections::BTreeSet<String>,
 }
 

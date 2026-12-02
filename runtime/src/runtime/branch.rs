@@ -8,18 +8,14 @@ use super::{Completion, Runtime};
 use crate::worktree::{Worktree, WorktreeChanges};
 use crate::{Error, Result};
 
-/// A branch folder is counted again at most this often while nothing else asks for it.
 const COUNT_EVERY: Duration = Duration::from_secs(10);
 const FOLDER: &str = "changes";
 
-/// The diff of a branch folder, named after the folder so that it stays on the canvas when the
-/// terminal comes back after a restart.
 pub(super) fn diff_file(data_root: &Path, worktree: &Worktree) -> Option<PathBuf> {
     let name = worktree.path.file_name()?.to_str()?;
     Some(data_root.join(FOLDER).join(format!("{name}.diff")))
 }
 
-/// Leaves an unchanged diff as it is, since every viewer of the canvas reloads a file that changed.
 fn write_diff(file: &Path, diff: &str) -> Result<()> {
     if std::fs::read(file).is_ok_and(|written| written == diff.as_bytes()) {
         return Ok(());
@@ -32,7 +28,6 @@ fn write_diff(file: &Path, diff: &str) -> Result<()> {
 }
 
 impl Runtime {
-    /// Counts the branch folders that were not counted for a while.
     pub(super) fn count_branches(&mut self) {
         let now = Instant::now();
         let due = self
@@ -52,7 +47,6 @@ impl Runtime {
         }
     }
 
-    /// Counts a terminal's branch folder now, such as when its agent ends a turn.
     pub(super) fn count_branch(&mut self, id: Uuid) {
         let Some(local) = self.local.get_mut(&id) else {
             return;
@@ -101,7 +95,6 @@ impl Runtime {
         self.publish_catalog();
     }
 
-    /// Shows a terminal's diff on its canvas, for this computer or for a view on another one.
     pub(super) fn changes_shown(
         &self,
         id: Uuid,
@@ -140,7 +133,6 @@ impl Runtime {
         })
     }
 
-    /// A view on another computer asked for the diff, so only the log hears when it fails.
     pub(super) fn show_changes_here(&mut self, id: Uuid) {
         match self.changes_shown(id) {
             Ok(shown) => self.spawn(async move {
@@ -152,7 +144,6 @@ impl Runtime {
         }
     }
 
-    /// Removes the diff of a terminal that closed for good.
     pub(super) fn forget_diff(&self, worktree: &Worktree) {
         if let Some(file) = diff_file(&self.config.data_root, worktree) {
             drop(std::fs::remove_file(file));

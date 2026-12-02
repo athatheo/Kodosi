@@ -6,7 +6,6 @@ use super::{
 };
 use crate::dosi::{DosiEntry, DosiLog, DosiRecord, SharedInstructions};
 
-/// The project of the records that Dosi keeps on this device, for each person.
 pub(super) const RECORDS: &str = "network/dosi-records.json";
 
 impl ProjectCache {
@@ -125,8 +124,6 @@ impl BackendClient {
     pub(crate) async fn dosi_read(&self, after: u64) -> Result<DosiLog> {
         let credentials = self.enrolled_credentials()?;
         let project = self.own_hidden(&credentials, Hidden::Dosi).await?;
-        // Another project, such as the one that replaces Dosi's after the person starts fresh,
-        // numbers other records the same way, so the device reads it from the start.
         if after > 0
             && self
                 .project_kept(RECORDS, &credentials)?

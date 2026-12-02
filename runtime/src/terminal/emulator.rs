@@ -253,8 +253,6 @@ const DARK: Colors = Colors {
     ],
 };
 
-/// ANSI white (7) and bright white (15) are mid-grays so white text remains legible on the light
-/// background.
 const LIGHT: Colors = Colors {
     foreground: [0x2a, 0x1d, 0x15],
     background: [0xfa, 0xf6, 0xee],

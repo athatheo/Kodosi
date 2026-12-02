@@ -1,6 +1,5 @@
 use super::{ChangeLine, ChangeSign, MOST_LINES, ToolDetail};
 
-/// Caps the LCS table size; larger inputs fall back to a full remove-and-add diff.
 const MOST_PAIRS: usize = 250_000;
 const MOST_LINE: usize = 400;
 
@@ -62,7 +61,6 @@ pub(super) fn written(text: &str) -> Change {
     between("", text)
 }
 
-/// Parses unified diff hunk lines; callers must strip `---`/`+++` headers first.
 pub(super) fn hunks(diff: &str) -> Change {
     let mut change = Change {
         added: 0,

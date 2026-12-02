@@ -71,7 +71,6 @@ fn take(output: &CRYPT_INTEGER_BLOB) -> Zeroizing<Vec<u8>> {
     let length = output.cbData as usize;
     let bytes =
         Zeroizing::new(unsafe { std::slice::from_raw_parts(output.pbData, length) }.to_vec());
-    // SAFETY: the buffer is still allocated and writable until `_owned` drops.
     unsafe { ptr::write_bytes(output.pbData, 0, length) };
     bytes
 }

@@ -16,9 +16,7 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{KodosiPty, PtyReader, process_start};
 
-/// A read of at least this much output shows that more of the program's write may follow. macOS
-/// hands a write over in pieces of 1 KiB, and a Linux read of 4095 bytes found the line buffer
-/// full. A read of the console's pipe on Windows shows nothing of the kind.
+// macOS hands a write over in 1 KiB pieces; a Linux read of 4095 bytes found the line buffer full.
 const PIECE: Option<usize> = if cfg!(target_os = "macos") {
     Some(1024)
 } else if cfg!(windows) {
@@ -28,10 +26,6 @@ const PIECE: Option<usize> = if cfg!(target_os = "macos") {
 };
 
 impl PtyReader {
-    /// Reads the rest of a write after a read put `filled` bytes of it in `buf`. While a read
-    /// returns a whole piece, the program may have written more at once, so the next piece is
-    /// awaited for at most `next_piece`, and the whole rest for at most `whole_rest`. A read that
-    /// ends the terminal ends this too, and the next read reports it.
     pub async fn read_rest(
         &mut self,
         buf: &mut [u8],
@@ -62,8 +56,6 @@ pub struct ProcessStart {
     pub directory: PathBuf,
 }
 
-/// Windows has no POSIX process groups; foreground inspection tracks the
-/// process PID directly.
 #[cfg(windows)]
 pub const fn process_group(_pid: u32) -> Option<u32> {
     None
@@ -98,7 +90,6 @@ pub enum Transfer {
 
 fn program_identity(arguments: &[String]) -> Option<&'static str> {
     let executable = Path::new(arguments.first()?).file_name()?.to_str()?;
-    // `kodosi acp -- <agent>` runs the agent's server for the terminal's chat.
     if executable == "kodosi" && arguments.get(1).is_some_and(|action| action == "acp") {
         let agent = arguments.iter().position(|argument| argument == "--")?;
         return program_identity(&arguments[agent + 1..]);

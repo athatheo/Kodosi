@@ -25,17 +25,12 @@ impl Endpoint {
         imp::Endpoint::new(namespace, role).map(Self)
     }
 
-    /// Creates a Unix socket-file endpoint in the user's private folder, even on
-    /// Windows (where `new` uses named pipes), for external programs that only
-    /// connect by socket path.
     pub fn socket_file(namespace: &str, role: &str) -> io::Result<Self> {
         checked(namespace)?;
         checked(role)?;
         imp::Endpoint::socket_file(namespace, role).map(Self)
     }
 
-    /// The address external programs connect to: the socket file's path, or the
-    /// pipe's name.
     pub fn address(&self) -> &Path {
         self.0.address()
     }
@@ -65,7 +60,6 @@ impl Listener {
         imp::Listener::bind(&endpoint.0).await.map(Self)
     }
 
-    /// Cancel-safe.
     pub async fn accept(&mut self) -> io::Result<Stream> {
         self.0.accept().await.map(Stream)
     }
@@ -75,8 +69,6 @@ pub async fn connect(endpoint: &Endpoint) -> io::Result<Stream> {
     imp::connect(&endpoint.0).await.map(Stream)
 }
 
-/// Connects to an external Unix socket path without Kodosi's endpoint
-/// ownership or symlink checks (for example, a symlinked socket).
 pub async fn connect_file(path: &Path) -> io::Result<Stream> {
     imp::connect_file(path).await.map(Stream)
 }

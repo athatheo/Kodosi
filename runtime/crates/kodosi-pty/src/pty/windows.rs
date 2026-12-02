@@ -53,7 +53,6 @@ const READ_BYTES: usize = 64 * 1024;
 const THREAD_STACK: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(20);
 const MAX_JOB_PROCESSES: usize = 4096;
-// Shells whose child processes run outside the Windows job (remotely or in WSL).
 const OPAQUE_SHELLS: [&str; 2] = ["ssh", "wsl"];
 
 type CreateFn = unsafe extern "system" fn(COORD, HANDLE, HANDLE, u32, *mut HPCON) -> i32;
@@ -92,7 +91,6 @@ fn load_conpty() -> std::result::Result<Conpty, String> {
     let path = conpty_directory()
         .ok_or("conpty.dll is missing; reinstall Kodosi")?
         .join("conpty.dll");
-    // SAFETY: the path is absolute and NUL-terminated. The module stays loaded for the process.
     let module = unsafe {
         LoadLibraryExW(
             wide(path.as_os_str()).as_ptr(),
@@ -115,7 +113,6 @@ fn load_conpty() -> std::result::Result<Conpty, String> {
             )
         })
     };
-    // SAFETY: each export has the signature that conpty.h declares.
     unsafe {
         Ok(Conpty {
             create: std::mem::transmute::<unsafe extern "system" fn() -> isize, CreateFn>(symbol(
@@ -237,8 +234,7 @@ impl KodosiPty {
             &environment,
             working_dir,
         )?;
-        // Release our reference so the pseudoconsole closes its output pipe
-        // when the last attached process exits; failure only delays EOF.
+        // Our reference would keep the output pipe open after the last process exits.
         drop(hresult(unsafe { (api.release)(console.handle) }));
         let (input, requests) = std_mpsc::channel();
         spawn_writer(input_write, requests)?;
@@ -272,7 +268,6 @@ impl KodosiPty {
         ))
     }
 
-    /// On Windows, working directory updates come from OSC 7 and OSC 9;9.
     pub const fn working_directory(&self) -> Option<PathBuf> {
         None
     }
@@ -375,7 +370,6 @@ impl KodosiPty {
         loop {
             let mut buffer = vec![0usize; header + capacity];
             let bytes = u32::try_from(size_of_val(buffer.as_slice())).unwrap_or(u32::MAX);
-            // SAFETY: the buffer is aligned for the list and `bytes` long.
             let succeeded = unsafe {
                 QueryInformationJobObject(
                     self.job.as_raw_handle(),
@@ -472,8 +466,6 @@ impl PtyReader {
         self.receive(chunk, buf)
     }
 
-    /// Cancel-safe: if cancelled while a write is in flight, a later call
-    /// reports its completion.
     pub async fn transfer(
         &mut self,
         read: &mut [u8],
@@ -563,12 +555,10 @@ fn start(
     unsafe { InitializeProcThreadAttributeList(ptr::null_mut(), 1, 0, &raw mut bytes) };
     let mut storage = vec![0u64; bytes.div_ceil(8)];
     let list: LPPROC_THREAD_ATTRIBUTE_LIST = storage.as_mut_ptr().cast();
-    // SAFETY: the storage holds `bytes` aligned bytes.
     if unsafe { InitializeProcThreadAttributeList(list, 1, 0, &raw mut bytes) } == 0 {
         return Err(io::Error::last_os_error().into());
     }
     let list = AttributeList(list);
-    // SAFETY: the pseudoconsole attribute takes the handle value itself.
     if unsafe {
         UpdateProcThreadAttribute(
             list.0,
@@ -590,15 +580,9 @@ fn start(
     let mut information = PROCESS_INFORMATION::default();
     let application = wide(application.as_os_str());
     let directory = directory.map(|directory| wide(directory.as_os_str()));
-    // A host started in a new process group ignores Ctrl+C, and children inherit
-    // that setting. Re-enable Ctrl+C before spawning the child.
-    // SAFETY: a null handler only changes this process's Ctrl+C attribute.
+    // A host started in a new process group ignores Ctrl+C, and children inherit that.
     unsafe { SetConsoleCtrlHandler(None, 0) };
-    // Start suspended and assign the job afterward rather than via a startup
-    // attribute, because Windows rejects creating a packaged app (launched via
-    // an app execution alias) directly in a job when another instance runs.
-    // SAFETY: every string is NUL-terminated, the command line is writable, and
-    // the environment block is double-NUL-terminated UTF-16.
+    // Windows refuses to create a packaged app directly in a job while another instance runs.
     if unsafe {
         CreateProcessW(
             application.as_ptr(),
@@ -625,12 +609,10 @@ fn start(
             OwnedHandle::from_raw_handle(information.hThread),
         )
     };
-    // SAFETY: the job, process and thread handles are open.
     if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process.as_raw_handle()) } == 0
         || unsafe { ResumeThread(thread.as_raw_handle()) } == u32::MAX
     {
         let error = io::Error::last_os_error();
-        // SAFETY: the process handle is open.
         unsafe { TerminateProcess(process.as_raw_handle(), 1) };
         return Err(KodosiError::Spawn(format!(
             "could not start the program: {error}"
@@ -659,8 +641,6 @@ fn spawn_writer(mut pipe: PipeWriter, requests: std_mpsc::Receiver<Write>) -> io
     Ok(())
 }
 
-// Rust maps a closed Windows pipe to EOF (0 bytes), and the pinned ConPTY never
-// emits zero-byte writes, so an empty read reliably signals console exit.
 fn spawn_reader(mut pipe: PipeReader) -> io::Result<mpsc::Receiver<io::Result<Vec<u8>>>> {
     let (sender, receiver) = mpsc::channel(8);
     std::thread::Builder::new()
@@ -721,8 +701,6 @@ fn is_batch(program: &Path) -> bool {
     })
 }
 
-// Batch files must run via `cmd.exe /d /s /c`, so reject paths or arguments
-// containing metacharacters that `cmd` could interpret.
 fn command_line(program: &Path, arguments: &[String]) -> Result<(PathBuf, Vec<u16>)> {
     let mut line = Vec::new();
     if !is_batch(program) {
@@ -780,7 +758,6 @@ fn safe_for_cmd(value: &str) -> bool {
         })
 }
 
-// Quotes an argument using `CommandLineToArgvW` escaping rules.
 fn push_argument(line: &mut Vec<u16>, argument: &OsStr) {
     let units: Vec<u16> = argument.encode_wide().collect();
     let space = u16::from(b' ');
@@ -876,8 +853,6 @@ fn image_path(process: &OwnedHandle) -> Option<PathBuf> {
     )))
 }
 
-// 64-bit PEB and `RTL_USER_PROCESS_PARAMETERS` field offsets (partially
-// undocumented by Windows) for current directory, command line, and environment.
 const PARAMETERS: usize = 0x20;
 const FOLDER: usize = 0x38;
 const COMMAND_LINE: usize = 0x70;
@@ -928,8 +903,7 @@ impl Memory {
             .filter(|bytes| bytes.len() == length)
     }
 
-    // `ReadProcessMemory` returns 0 on partial reads across unmapped pages but
-    // still writes the bytes read so far into `read`.
+    // `ReadProcessMemory` fails on a partial read across unmapped pages but still sets `read`.
     fn read_some(&self, address: usize, length: usize) -> Option<Vec<u8>> {
         let mut bytes = vec![0; length];
         let mut read = 0;
@@ -946,8 +920,6 @@ impl Memory {
         (read > 0).then_some(bytes)
     }
 
-    // Reads a 64-bit `UNICODE_STRING` (length at `place`, pointer at `place + 8`).
-    // Newly started processes may temporarily have a zero-length directory.
     fn text(&self, header: &[u8], place: usize) -> Option<Vec<u16>> {
         let length = usize::from(u16::from_ne_bytes(
             header.get(place..place + 2)?.try_into().ok()?,
@@ -999,7 +971,6 @@ fn split_command_line(line: &[u16]) -> Option<Vec<String>> {
     Some(arguments)
 }
 
-// Skip Windows `=C:=...` per-drive working directory entries (empty name before `=`).
 fn variable_pairs(block: &[u8]) -> Vec<(String, String)> {
     wide_units(block)
         .split(|unit| *unit == 0)
@@ -1159,7 +1130,6 @@ mod tests {
         const NAME: &str =
             "pty::windows::tests::interrupt_reaches_a_program_of_a_host_that_ignores_ctrl_c";
         const HOST: &str = "KODOSI_TEST_HOST_IGNORES_CTRL_C";
-        // Ignoring Ctrl+C is process-wide, so run the test in a child process.
         if std::env::var_os(HOST).is_none() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--test-threads=1"])
@@ -1173,8 +1143,6 @@ mod tests {
             );
             return;
         }
-        // Mirror a host started by the CLI in a new process group (Ctrl+C ignored).
-        // SAFETY: a null handler only changes this process's Ctrl+C attribute.
         unsafe { SetConsoleCtrlHandler(None, 1) };
         let system = std::env::var_os("SystemRoot").unwrap();
         let ping = Path::new(&system).join(r"System32\PING.EXE");

@@ -18,17 +18,12 @@ use crate::{
 use super::saver::Saver;
 
 const FILE: &str = "terminals.json";
-/// Written when the host stops to install an update, so the next host knows why it starts.
 const UPDATING: &str = "updating.json";
-/// An update that takes longer than this to come back counts as any other restart: the person
-/// may have moved on, so agents wait for them instead of continuing.
 const UPDATE_RETURN: Duration = Duration::from_mins(10);
 const MOST_BYTES: usize = 1024 * 1024;
 const SCREENS: &str = "screens";
 const SCREEN_MOST_BYTES: usize = 1024 * 1024;
 const RESTORED: &[u8] = b"\x1b]8;;\x1b\\\x1b[0m\r\n\x1b[2mRestored\x1b[0m\r\n";
-/// Keeps a recently exited agent's resume command during shutdown/sign-out races where the
-/// agent exits just before the host saves state.
 const ENDED_GRACE: Duration = Duration::from_secs(10);
 const ASK_AGAIN: Duration = Duration::from_secs(10);
 const ASK_AGAIN_KNOWN: Duration = Duration::from_secs(30);
@@ -42,45 +37,34 @@ pub(super) struct Saved {
     pub folder: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharing: Option<Sharing>,
-    /// The account whose terminal it was, so that a sign-in after a restart knows whom it takes
-    /// the terminal from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<Worktree>,
-    /// The session whose folder of sent files this one keeps, when it is not its own: the first
-    /// one that it came back as.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub canvas: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<String>,
-    /// The computer's screen was on the canvas.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub screen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet_settings: Option<PathBuf>,
-    /// The agent whose chat the session showed first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat: Option<Agent>,
-    /// The agent worked or waited for an answer when the host saved the terminal.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub busy: bool,
 }
 
-/// What a restored agent that stopped in the middle of a task does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Unfinished {
-    /// The host stopped for an update and came right back, so the agent goes on by itself.
     Continue,
-    /// Anything else stopped it, so the agent waits until someone asks it to go on.
     Offer,
 }
 
-/// When the host stopped for an update, in milliseconds since the Unix epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Updating {
     at: u64,
@@ -114,7 +98,6 @@ impl Sharing {
 pub(super) struct Restore {
     screens: PathBuf,
     updating: PathBuf,
-    /// The last host stopped for an update and this one started soon after.
     updated: bool,
     pending: Vec<Saved>,
     pub starting: BTreeMap<Uuid, Saved>,
@@ -147,7 +130,6 @@ impl Restore {
         }
     }
 
-    /// Notes that the host stops to install an update.
     pub(super) fn stop_for_update(&self) {
         let record = Updating {
             at: crate::identity::now_ms(),
@@ -182,7 +164,6 @@ impl Restore {
         self.pending.iter().map(|terminal| terminal.id).collect()
     }
 
-    /// The folders of sent files that the terminals that come back keep.
     pub(super) fn returning_files(&self) -> HashSet<Uuid> {
         self.pending
             .iter()
@@ -348,15 +329,11 @@ pub(super) async fn agent_line(
     })
 }
 
-/// Claude Code reattaches a background session to a terminal by the short ID it gives that
-/// session.
 pub(super) fn attach_line(command: &str, session: &str) -> String {
     let short = session.split('-').next().unwrap_or(session);
     format!("{command} attach {short}")
 }
 
-/// Starts Antigravity CLI's terminal app again on the conversation that its title command
-/// reported, with the words that started it and the model and effort chosen since.
 async fn app_line(
     terminal: &TerminalSession,
     notes: &Notes,
@@ -409,8 +386,6 @@ pub(super) fn resumed_app_line(
     )
 }
 
-/// Builds a resume command for ACP agents without local account folders by reusing their
-/// `kodosi acp` command line with the chat conversation ID.
 async fn server_line(
     terminal: &TerminalSession,
     notes: &Notes,
@@ -425,8 +400,6 @@ async fn server_line(
     Some(AgentLine { line, named: true })
 }
 
-/// Starts the chat's server again on its conversation, with the model, effort and mode chosen
-/// since.
 pub(super) fn resumed_server_line(
     arguments: &[String],
     changed: &crate::agents::AgentSettings,
@@ -463,8 +436,6 @@ pub(super) fn resumed_server_line(
     )
 }
 
-/// The flags of Antigravity CLI's start line that a change since replaces, and the words that
-/// take their place. Only the chat's server changes its mode while it runs.
 fn chosen_since(
     changed: &crate::agents::AgentSettings,
     server: bool,
@@ -489,8 +460,6 @@ fn chosen_since(
     (replaced, chosen)
 }
 
-/// The words without `valued` flags and their values, as `--flag value` or `--flag=value`, and
-/// without `bare` flags.
 fn without(words: &[String], valued: &[&str], bare: &[&str]) -> Vec<String> {
     let mut kept = Vec::new();
     let mut words = words.iter();
@@ -510,8 +479,6 @@ fn without(words: &[String], valued: &[&str], bare: &[&str]) -> Vec<String> {
     kept
 }
 
-/// Caches the running agent's resume command periodically so restore still works if the agent
-/// exits early or the host terminates abruptly.
 #[derive(Debug, Default)]
 pub(super) struct Conversation {
     line: Option<String>,
@@ -638,8 +605,6 @@ pub(super) fn resume_line(
     Some(format!("{command} {}", words.join(" ")))
 }
 
-/// With `conversation: None`, passes bare resume flags so the agent opens its conversation
-/// picker.
 pub(super) fn resume_words(agent: Agent, conversation: Option<&str>) -> Option<Vec<String>> {
     Some(match (agent, conversation) {
         (Agent::Claude | Agent::Antigravity, Some(id)) => {

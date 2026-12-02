@@ -3,10 +3,6 @@ use std::panic::AssertUnwindSafe;
 use crate::instance::payload;
 use crate::{KODOSI_FFI_DESER_FAILED, KODOSI_FFI_PANIC};
 
-/// Decides what a click on a link does, by the rule of every app. `computer` names the other
-/// computer of the session that shows the link, and is empty for a session of this device.
-/// Writes the decision as JSON to `out` and returns its length in bytes, which is larger than
-/// `capacity` when `out` is too small, or a negative error code.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_link_decision(
     link: *const u8,
@@ -34,12 +30,6 @@ pub unsafe extern "C" fn kodosi_link_decision(
     .unwrap_or_else(|_| i64::from(KODOSI_FFI_PANIC))
 }
 
-/// Decides which item of a session's canvas a link in the session's chat opens, by the rule of
-/// every app. `link` is the link as the words wrote it, and `home` the home folder that the canvas
-/// names. `files` holds the keys of the files on the canvas and `tabs` the addresses of its
-/// browser's tabs, one in each line. Writes the key of the item to `out` and returns its length in
-/// bytes, which is 0 when the canvas shows nothing of the link and larger than `capacity` when
-/// `out` is too small, or a negative error code.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kodosi_canvas_link(
     link: *const u8,
