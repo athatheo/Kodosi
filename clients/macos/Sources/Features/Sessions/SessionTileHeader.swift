@@ -38,7 +38,7 @@ struct SessionTileHeader: View {
             } else {
                 AgentMark(session: session, size: 20, activity: session.mark(rested: .awake))
                 SessionName(session: session, renaming: $renaming, select: select, identifier: "\(stageId).name")
-                    .layoutPriority(2)
+                    .layoutPriority(3)
                 if session.activity != nil || session.progress != nil {
                     HeaderActivity(session: session)
                 }
@@ -62,7 +62,7 @@ struct SessionTileHeader: View {
             }
             Color.clear.frame(minWidth: 4, maxWidth: .infinity).titleBarGap().layoutPriority(-1)
             if deps.workbench.dosiOn, let (item, question) = deps.dosi.question(forTerminal: session) {
-                DosiKeys(sessionId: session.id, item: item, question: question).layoutPriority(1).transition(AnyTransition.pop)
+                DosiKeys(sessionId: session.id, item: item, question: question).layoutPriority(2).transition(AnyTransition.pop)
             }
             if session.offersContinue {
                 Button("Continue") { deps.continueTask(session) }
