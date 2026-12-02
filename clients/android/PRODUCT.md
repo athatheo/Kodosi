@@ -125,9 +125,9 @@ its rail and has no More.
 On a phone, **My notes** is a place of the bar when it has a key there, and else a page from the
 list of the bar's last key that fills the screen until Back lowers it. On a tablet or another wide
 window it is the first row of Settings and rises as a sheet over the app, and Back or a tap beside
-the sheet lowers it. On a device with a pen, the app draws each stroke itself while the pen
-moves, so the ink keeps up with the pen, and a palm that rests on the screen while the pen is near
-does not scroll the page. On a BOOX, those strokes show in the panel's quick update, and the Fast
+the sheet lowers it. On a device with a pen, the app draws each of the pen's strokes itself while
+the pen moves, so the ink keeps up with the pen, and a palm that rests on the screen while the pen
+is near does not scroll the page. The marker's see-through strokes stay with the page. On a BOOX, those strokes show in the panel's quick update, and the Fast
 pen setting lets the panel draw them itself instead, which is quicker still. It is off at first
 while it is tried on more BOOX models.
 
@@ -139,8 +139,7 @@ e-paper look on or off for any device. A terminal shows what the person types at
 program's output a few times a second, waits for a program's synchronized update to finish, and
 shows an animated picture's frame of the moment. Answers that stream into the chat appear in steps.
 The shared browser and a computer's screen show a few pictures a second while you work in them and
-one a second while you watch, always ending on the newest, and other people's pointers move in
-steps. My notes drops its shadows, bevels, and fades, and its caret stops blinking.
+fewer while you watch, always ending on the newest, and other people's pointers move in steps. My notes drops its shadows, bevels, and fades, and its caret stops blinking.
 A session's menu offers Refresh screen, which clears the ghosts that quick updates leave: on a BOOX
 through its own full refresh, elsewhere with a black and then a white screen. On a BOOX, Settings
 explains which battery settings let notifications arrive.

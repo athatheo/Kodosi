@@ -158,12 +158,7 @@ val PaperColors = KodosiColors(
     paper = true
 )
 
-val PaperDarkColors = DarkColors.copy(
-    highlight = Color.Transparent,
-    lowlight = Color.Transparent,
-    shadow = Color.Transparent,
-    paper = true
-)
+val PaperDarkColors = DarkColors.copy(shadow = Color.Transparent, paper = true)
 
 private fun palette(dark: Boolean, epaper: Boolean): KodosiColors = when {
     !epaper -> if (dark) DarkColors else LightColors

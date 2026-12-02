@@ -31,15 +31,20 @@ fun FileIcon(name: String, kind: String, size: Dp = 36.dp, missing: Boolean = fa
     Box(Modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(size * 0.78f, size)
-                .dropShadow(
-                    fileSheet,
-                    Shadow(
-                        size * 0.06f,
-                        colors.shadow.copy(alpha = if (colors.isDark) 0.4f else 0.18f),
-                        offset = DpOffset(0.5.dp, 1.dp)
-                    )
-                )
-                .then(if (colors.paper) Modifier.background(tint, fileSheet) else Modifier.litTile(tint, fileSheet)),
+                .then(
+                    if (colors.paper) {
+                        Modifier.background(tint, fileSheet)
+                    } else {
+                        Modifier.dropShadow(
+                            fileSheet,
+                            Shadow(
+                                size * 0.06f,
+                                colors.shadow.copy(alpha = if (colors.isDark) 0.4f else 0.18f),
+                                offset = DpOffset(0.5.dp, 1.dp)
+                            )
+                        ).litTile(tint, fileSheet)
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.padding(top = size * 0.14f), contentAlignment = Alignment.Center) {

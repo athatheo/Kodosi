@@ -603,9 +603,11 @@ erases, itself, the same on every app.
 
 A web view shows a stroke frames after the pen moved. An app on a device with a pen can draw the
 strokes itself instead: the view tells it where the pen draws and with what, the app draws each
-stroke over the view with the view's own outline while the pen moves, and hands the finished
-stroke to the view. The view keeps still while the app draws, takes the stroke as if its own pen
-had drawn it, and tells the app once it shows the stroke, so the stroke never blinks or doubles.
+stroke over the view with the view's own outline while the pen moves, and hands each stroke to the
+view as it ends, in the order they were drawn. The view keeps still while the app draws, takes the
+stroke as if its own pen had drawn it, and tells the app once it shows the stroke, so the stroke
+never blinks or doubles. The marker's see-through strokes stay with the view, which lays them all
+in one layer under the pen's.
 The Android app does this, and on a BOOX it can let the e-paper panel draw the stroke instead.
 
 ## Localization

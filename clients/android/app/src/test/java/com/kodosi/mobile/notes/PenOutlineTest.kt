@@ -5,8 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PenOutlineTest {
-    // What the notes page's own outline() draws for the same strokes, so a stroke does not change its shape when the
-    // page takes it over.
+    // What the notes page's own outline() draws for the same points, which the wet ink matches to a tenth of a unit
+    // until the page takes the stroke over.
     @Test
     fun strokesHaveThePagesOutline() {
         assertEquals("M1 5a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z", svg(8.0, PenPoint(5.0, 5.0, 0.0)))
@@ -44,4 +44,42 @@ class PenOutlineTest {
 
     private fun svg(width: Double, vararg points: PenPoint) =
         SvgOutline().also { outline(points.toList(), width, it) }.toString()
+}
+
+/** The outline as the page writes it, to the tenth of a unit. */
+private class SvgOutline : OutlineSink {
+    private val path = StringBuilder()
+
+    override fun moveTo(x: Double, y: Double) {
+        path.append('M').append(text(rounded(x))).append(' ').append(text(rounded(y)))
+    }
+
+    override fun quadTo(x1: Double, y1: Double, x: Double, y: Double) {
+        path.append('Q').append(text(rounded(x1))).append(' ').append(text(rounded(y1))).append(' ')
+            .append(text(rounded(x))).append(' ').append(text(rounded(y)))
+    }
+
+    override fun lineTo(x: Double, y: Double) {
+        path.append('L').append(text(rounded(x))).append(' ').append(text(rounded(y)))
+    }
+
+    override fun arcTo(radius: Double, x: Double, y: Double) {
+        path.append('A').append(text(radius)).append(' ').append(text(radius)).append(" 0 0 1 ")
+            .append(text(rounded(x))).append(' ').append(text(rounded(y)))
+    }
+
+    override fun dot(x: Double, y: Double, radius: Double) {
+        val r = text(radius)
+        path.append('M').append(text(rounded(x - radius))).append(' ').append(text(rounded(y)))
+            .append("a$r $r 0 1 0 ${text(radius * 2)} 0a$r $r 0 1 0 ${text(-radius * 2)} 0")
+    }
+
+    override fun close() {
+        path.append('Z')
+    }
+
+    override fun toString() = path.toString()
+
+    // As JavaScript writes numbers: whole ones without a fraction.
+    private fun text(value: Double) = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
 }

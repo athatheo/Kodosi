@@ -56,7 +56,6 @@ import com.kodosi.mobile.ui.KodosiStopKey
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
-import com.kodosi.mobile.ui.LocalEpaper
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
@@ -134,7 +133,7 @@ private fun VoiceLevel(talk: ChatTalk) {
             !live -> 0f
 
             // Each rise and fall of the bars would be a slow panel update on e-paper.
-            LocalEpaper.current -> 0.5f
+            KodosiTheme.colors.paper -> 0.5f
 
             else -> talk.level
         },

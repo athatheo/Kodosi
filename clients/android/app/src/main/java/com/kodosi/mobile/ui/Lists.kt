@@ -60,15 +60,20 @@ fun IconTile(symbol: AppSymbol, tint: Color, size: Dp = 28.dp) {
     val shape = RoundedCornerShape(size * 0.3f)
     Box(
         Modifier.size(size)
-            .dropShadow(
-                shape,
-                Shadow(
-                    size * 0.08f,
-                    colors.shadow.copy(alpha = if (colors.isDark) 0.4f else 0.18f),
-                    offset = DpOffset(1.dp, 2.dp)
-                )
-            )
-            .then(if (colors.paper) Modifier.background(tint, shape) else Modifier.litTile(tint, shape)),
+            .then(
+                if (colors.paper) {
+                    Modifier.background(tint, shape)
+                } else {
+                    Modifier.dropShadow(
+                        shape,
+                        Shadow(
+                            size * 0.08f,
+                            colors.shadow.copy(alpha = if (colors.isDark) 0.4f else 0.18f),
+                            offset = DpOffset(1.dp, 2.dp)
+                        )
+                    ).litTile(tint, shape)
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         AppIcon(symbol, Modifier.size(size * 0.46f), tint = Color.White)

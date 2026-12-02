@@ -72,6 +72,8 @@ export class Toolbox {
   private readonly undoKey = iconButton("tool", "undo", say("Undo"));
   private readonly redoKey = iconButton("tool", "redo", say("Redo"));
   private readonly hooks: Hooks;
+  /** Whether the colors and widths were open when a key was pressed, as the press itself closes them. */
+  private wereOpen = false;
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
@@ -80,7 +82,13 @@ export class Toolbox {
     this.root.setAttribute("aria-label", say("Pens"));
     for (const mode of MODES) {
       const key = iconButton("tool", mode, modeName(mode));
-      key.addEventListener("click", () => this.pick(mode));
+      key.addEventListener("pointerdown", () => {
+        this.wereOpen = this.choices.matches(":popover-open");
+      });
+      key.addEventListener("click", () => {
+        this.pick(mode);
+        this.wereOpen = false;
+      });
       this.keys.set(mode, key);
       this.root.append(key);
     }
@@ -88,7 +96,10 @@ export class Toolbox {
     this.choices.popover = "auto";
     this.choices.setAttribute("role", "dialog");
     this.choices.setAttribute("aria-label", say("Color and width"));
-    this.choices.addEventListener("beforetoggle", () => this.drawChoices());
+    // Drawn only as they open, since drawing them as they close would take the focus from the key that opened them.
+    this.choices.addEventListener("beforetoggle", (event) => {
+      if (event.newState === "open") this.drawChoices();
+    });
     this.nib.append(this.dot);
     this.nib.setAttribute("popovertarget", this.choices.id);
     label(this.nib, say("Color and width"));
@@ -124,10 +135,11 @@ export class Toolbox {
     this.redoKey.disabled = !redo;
   }
 
-  /** Picks a mode. Picking the pen or the marker that is already in hand opens its colors and widths. */
-  pick(mode: Mode): void {
+  /** Picks a mode. Picking the pen or the marker that is already in hand opens or closes its colors and widths. */
+  private pick(mode: Mode): void {
     if (mode === this.mode && mode !== "eraser" && mode !== "lasso") {
-      this.choices.togglePopover();
+      if (this.choices.matches(":popover-open")) this.choices.hidePopover();
+      else if (!this.wereOpen) this.choices.showPopover();
       return;
     }
     this.mode = mode;

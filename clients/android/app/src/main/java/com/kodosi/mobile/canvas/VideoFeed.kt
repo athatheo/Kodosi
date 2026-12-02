@@ -379,7 +379,7 @@ abstract class VideoFeed(
         } else if (picture.value && decoder != null) {
             live.value = true
         }
-        if (!stale) decoder?.newest()
+        if (!stale && pipes.paced) decoder?.newest()
     }
 
     // The decoder starts over, so the runtime waits for a keyframe and asks for one.
@@ -563,9 +563,10 @@ internal class VideoDecoder(
                         if (gap > 0 && (held != null || now - shownAt < gap)) {
                             held?.let { runCatching { codec.releaseOutputBuffer(it, false) } }
                             held = index
-                            if (!handler.hasCallbacks(showHeld)) {
-                                handler.postDelayed(showHeld, ((shownAt + gap - now) / 1_000_000).coerceAtLeast(0))
-                            }
+                            // Posted again with each frame, so that a gap that shrank as the person started to work
+                            // in the stream takes effect. Counted from the last picture, it never waits longer.
+                            handler.removeCallbacks(showHeld)
+                            handler.postDelayed(showHeld, ((shownAt + gap - now) / 1_000_000).coerceAtLeast(0))
                         } else {
                             show(codec, index)
                         }

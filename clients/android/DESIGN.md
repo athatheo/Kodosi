@@ -54,7 +54,7 @@ and ergonomics:
   bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
   sheet, shadow, and index tabs instead of a native card. A pen's toolbox is a raised pill like a
   selected tab, with the tool in hand tinted copper and a dot in the pen's color and width. The
-  strokes that the app draws while the pen moves look exactly like the page's own.
+  strokes that the app draws while the pen moves have the page's own outline.
 - Sign-in, file picking/saving, notification preferences, and biometric prompts delegate to native
   Android system UI. Error states show their explanation and recovery action inline.
 - Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside

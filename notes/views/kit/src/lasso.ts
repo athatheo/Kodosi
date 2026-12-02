@@ -3,24 +3,18 @@
 
 import type { Ink } from "@notes/contract";
 import { say } from "@notes/words";
-import { iconButton, soon } from "./dom";
-import { type Point, WIDE } from "./ink";
+import { ENDS, iconButton, soon } from "./dom";
+import { inDrawing, type Point, scaleOf } from "./ink";
 import { boundsOf, lassoed } from "./shapes";
 
 const SVG = "http://www.w3.org/2000/svg";
 /** Room between the chosen strokes and their frame, in drawing units. */
 const FRAME_ROOM = 10;
-const ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 
 interface Hooks {
   /** The chosen strokes were dragged by `dx`, `dy` in drawing units. */
   moved(dx: number, dy: number): void;
   removed(): void;
-}
-
-function scaleOf(svg: SVGSVGElement): { box: DOMRect; scale: number } {
-  const box = svg.getBoundingClientRect();
-  return { box, scale: WIDE / box.width };
 }
 
 /**
@@ -38,12 +32,8 @@ export function loop(
     done([]);
     return () => {};
   }
-  const { box, scale } = scaleOf(svg);
-  const point = (event: PointerEvent): Point => ({
-    x: (event.clientX - box.left) * scale,
-    y: (event.clientY - box.top) * scale,
-    p: 0,
-  });
+  const view = scaleOf(svg);
+  const point = (event: PointerEvent): Point => inDrawing(view, event.clientX, event.clientY, 0);
   const points: Point[] = [point(down)];
   const line = document.createElementNS(SVG, "g");
   line.classList.add("loop");
@@ -130,7 +120,12 @@ export class Chosen {
 
   /** Whether an event's target belongs to the frame or its key, which keep the strokes chosen. */
   holds(target: EventTarget | null): boolean {
-    return target === this.frame || (target instanceof Node && this.remove.contains(target));
+    return target === this.frame || this.removes(target);
+  }
+
+  /** Whether an event's target is the key that removes the chosen strokes. */
+  removes(target: EventTarget | null): boolean {
+    return target instanceof Node && this.remove.contains(target);
   }
 
   clear(): void {
@@ -150,18 +145,24 @@ export class Chosen {
     const { scale } = scaleOf(this.svg);
     const [x, y] = [down.clientX, down.clientY];
     let [dx, dy] = [0, 0];
-    const move = (event: PointerEvent) => {
-      if (event.pointerId !== down.pointerId) return;
-      [dx, dy] = [(event.clientX - x) * scale, (event.clientY - y) * scale];
+    let waiting: (() => void) | undefined;
+    const place = () => {
+      waiting = undefined;
       const shift = `translate(${Math.round(dx)} ${Math.round(dy)})`;
       for (const path of this.paths) path.setAttribute("transform", shift);
       this.frame.setAttribute("transform", shift);
+    };
+    const move = (event: PointerEvent) => {
+      if (event.pointerId !== down.pointerId) return;
+      [dx, dy] = [(event.clientX - x) * scale, (event.clientY - y) * scale];
       this.remove.hidden = true;
+      waiting ??= soon(place);
     };
     const end = (event: PointerEvent) => {
       if (event.pointerId !== down.pointerId) return;
       this.frame.removeEventListener("pointermove", move);
       for (const last of ENDS) this.frame.removeEventListener(last, end);
+      waiting?.();
       if (event.type === "pointerup" && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) {
         hooks.moved(dx, dy);
         return;

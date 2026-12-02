@@ -7,7 +7,18 @@
 import type { Color, Ink, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
 import { capture, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
-import { lowest, type Nib, type Point, redraw, resize, sheet, strokeId, WIDE } from "./ink";
+import {
+  inDrawing,
+  lowest,
+  type Nib,
+  type Point,
+  redraw,
+  resize,
+  scaleOf,
+  sheet,
+  strokeId,
+  WIDE,
+} from "./ink";
 import { Chosen, loop } from "./lasso";
 import {
   type Change,
@@ -59,10 +70,13 @@ interface Gesture {
 }
 
 /** A stroke that the host draws, on the drawing `id` as it was when the stroke began. */
+/** A stroke that the host draws: on which drawing, where that drawing was, and with what, as the stroke began. */
 interface Hosted {
   readonly id: string;
   readonly ink: Ink;
   readonly before: Moment;
+  readonly view: ReturnType<typeof scaleOf>;
+  readonly nib: Nib;
 }
 
 interface Lassoed {
@@ -174,9 +188,6 @@ export class Editor {
     this.rest.addEventListener("click", (event) => {
       if (event.pointerType !== "pen") this.writeOn();
     });
-    for (const sign of ["pointerover", "pointerdown"] as const) {
-      document.addEventListener(sign, (event) => this.near(event), true);
-    }
     this.render();
   }
 
@@ -188,7 +199,7 @@ export class Editor {
     return this.page.inks;
   }
 
-  /** A page that has not loaded yet is read-only. */
+  /** A page that has not loaded yet is read-only, and lets go of what the lasso chose. */
   get writable(): boolean {
     return this.editable;
   }
@@ -196,6 +207,7 @@ export class Editor {
   set writable(writable: boolean) {
     if (writable === this.editable) return;
     this.editable = writable;
+    if (!writable) this.unchoose();
     for (const run of this.root.querySelectorAll<HTMLElement>(":scope > .text")) {
       run.contentEditable = String(writable);
     }
@@ -220,11 +232,11 @@ export class Editor {
   }
 
   get canUndo(): boolean {
-    return this.past.length > 0;
+    return this.editable && this.past.length > 0;
   }
 
   get canRedo(): boolean {
-    return this.future.length > 0;
+    return this.editable && this.future.length > 0;
   }
 
   /** Undoes from the toolbox or with a tap of two fingers, without placing the caret, which would bring up a keyboard. */
@@ -254,17 +266,16 @@ export class Editor {
     return true;
   }
 
-  /** Removes the strokes that the lasso chose. Returns whether it had chosen any. */
-  discard(): boolean {
+  /** Removes the strokes that the lasso chose. */
+  discard(): void {
     const { chosen } = this;
     const ink = chosen && this.page.inks[chosen.id];
-    if (!chosen || !ink) return false;
+    if (!chosen || !ink) return;
     this.edit(
       chosen.id,
       ink.strokes.filter((stroke) => !chosen.strokes.has(stroke.id)),
       [],
     );
-    return true;
   }
 
   /** How wide a drawing is on the screen, in CSS pixels. */
@@ -279,26 +290,26 @@ export class Editor {
   }
 
   /**
-   * The host draws a stroke itself, for less delay, from `x`, `y` in the viewport. Returns whether a drawing takes
-   * the stroke. The page then keeps still, as it does under its own pencil, until the stroke ends.
+   * The host draws a stroke itself, for less delay, from `x`, `y` in the viewport. The page then keeps still, as it
+   * does under its own pencil, until the stroke ends.
    */
-  penDown(x: number, y: number): boolean {
+  penDown(x: number, y: number): void {
     const surface = this.surface(document.elementFromPoint(x, y));
-    if (!surface || !this.editable || this.gesture) return false;
+    if (!surface || !this.editable || this.gesture) return;
     this.unchoose();
     const before = this.now();
     const line = surface === this.rest ? this.begin() : this.lineOf(surface);
     const id = this.page.lines[line]?.text;
     const ink = id ? this.page.inks[id] : undefined;
-    if (!id || !ink) return false;
-    this.hosted = { id, ink, before };
+    const svg = this.lineAt(line)?.querySelector("svg");
+    if (!id || !ink || !svg) return;
+    this.hosted = { id, ink, before, view: scaleOf(svg), nib: this.nib };
     this.gesture = {
       id,
       cancel: () => {
         this.hosted = undefined;
       },
     };
-    return true;
   }
 
   /** The host's stroke ended after drawing `points`, in the viewport. A straightened line has its two ends. */
@@ -306,21 +317,13 @@ export class Editor {
     const { hosted } = this;
     if (!hosted) return;
     [this.hosted, this.gesture] = [undefined, undefined];
-    const line = this.page.lines.findIndex(
-      (other) => other.kind === "ink" && other.text === hosted.id,
-    );
-    const box = this.lineAt(line)?.querySelector("svg")?.getBoundingClientRect();
-    const scale = box?.width ? WIDE / box.width : 0;
+    const { view } = hosted;
     const drawn =
-      box && scale && points.length
+      view.scale && points.length
         ? finished(
             hosted.ink,
-            points.map((point) => ({
-              x: (point.x - box.left) * scale,
-              y: (point.y - box.top) * scale,
-              p: point.p,
-            })),
-            this.nib,
+            points.map((point) => inDrawing(view, point.x, point.y, point.p)),
+            hosted.nib,
             straight,
           )
         : undefined;
@@ -656,6 +659,7 @@ export class Editor {
   }
 
   private step(from: Moment[], to: Moment[], focus = true): void {
+    if (!this.editable) return;
     const moment = from.pop();
     if (!moment) return;
     const here = this.now();
@@ -905,23 +909,14 @@ export class Editor {
   }
 
   private hold(event: TouchEvent): void {
-    if (!this.surface(event.target)) return;
+    // The key that removes what the lasso chose takes a tap of any kind, which a stopped touch would never make.
+    if (!this.surface(event.target) || this.marks?.removes(event.target)) return;
     // WebKit labels stylus touches. In other engines the pencil's `pointerdown` has already begun the stroke.
     const pencil = [...event.changedTouches].some(
       (touch) => "touchType" in touch && touch.touchType === "stylus",
     );
     if ((pencil || this.gesture || this.marks?.holds(event.target)) && event.cancelable)
       event.preventDefault();
-  }
-
-  /**
-   * A pen pans a page as a finger does unless the surface forbids panning. On a laptop with a touch screen that
-   * would also stop the finger, so the surfaces forbid it only from the moment a pen shows up.
-   */
-  private near(event: PointerEvent): void {
-    const root = document.documentElement;
-    if (event.pointerType === "pen") root.dataset.pen = "";
-    else if (event.pointerType === "touch") delete root.dataset.pen;
   }
 
   /** The drawing surface under an event target: an existing drawing, or the empty area below the lines. */
@@ -1085,6 +1080,11 @@ export class Editor {
     if (!bounds) return;
     const x = Math.min(Math.max(dx, Math.min(0, -bounds.left)), Math.max(0, WIDE - bounds.right));
     const y = Math.max(dy, Math.min(0, -bounds.top));
+    // Against an edge a drag can move nothing, and the strokes then stay as they are, under their own IDs.
+    if (!Math.round(x) && !Math.round(y)) {
+      this.mark();
+      return;
+    }
     const kept: number[] = [];
     const strokes = ink.strokes.map((stroke) => {
       if (!chosen.strokes.has(stroke.id)) return stroke;
@@ -1098,7 +1098,7 @@ export class Editor {
   /** Keeps what the lasso did to the strokes of the drawing `id`, with `kept` chosen afterward. */
   private edit(id: string, strokes: readonly Stroke[], kept: readonly number[]): void {
     const ink = this.page.inks[id];
-    if (!ink) return;
+    if (!ink || !this.editable) return;
     const before = this.now();
     this.chosen = kept.length ? { id, strokes: new Set(kept) } : undefined;
     const height = Math.max(

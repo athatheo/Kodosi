@@ -184,12 +184,18 @@ export class Sheet {
       event.preventDefault();
       if (!this.editor.unchoose()) this.host.close();
     });
-    // The toolbox stays out of the way until a pencil comes near, so phones and fingers never see it.
+    // The toolbox stays out of the way until a pencil comes near, so phones and fingers never see it. A pen also pans
+    // a page as a finger does unless the drawings forbid panning, which on a laptop with a touch screen would stop
+    // the finger too, so they forbid it only from the moment a pen shows up.
     for (const sign of ["pointerover", "pointerdown"] as const) {
       document.addEventListener(
         sign,
         (event) => {
-          if (event.pointerType === "pen") this.toolbox.show();
+          const root = document.documentElement;
+          if (event.pointerType === "pen") {
+            root.dataset.pen = "";
+            this.toolbox.show();
+          } else if (event.pointerType === "touch") delete root.dataset.pen;
         },
         true,
       );

@@ -166,16 +166,9 @@ export function strokePath(stroke: Stroke): SVGPathElement {
 }
 
 /**
- * A drawing's strokes, the marker's under the pen's. The marker's strokes share one layer, whose opacity lets the
- * ink beneath show through without darkening where two of them cross.
+ * A drawing's `svg` at its size, with its layers but no strokes yet: the marker's under the pen's. The marker's
+ * strokes share one layer, whose opacity lets the ink beneath show through without darkening where two of them cross.
  */
-export function picture(ink: Ink): SVGSVGElement {
-  const svg = sheet(ink);
-  redraw(svg, ink);
-  return svg;
-}
-
-/** A drawing's `svg` at its size, with its layers but no strokes yet. */
 export function sheet(ink: Ink): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("aria-hidden", "true");
@@ -205,9 +198,13 @@ export function redraw(svg: SVGSVGElement, ink: Ink): void {
   resize(svg, ink);
   if (shown.get(svg) === ink) return;
   shown.set(svg, ink);
+  // The paths of strokes that left go first, or each path after them would be moved, and so painted again.
+  const wanted = new Set(ink.strokes.map((stroke) => String(stroke.id)));
   const paths = new Map<string, SVGPathElement>();
   for (const path of svg.querySelectorAll<SVGPathElement>("path[data-stroke]")) {
-    paths.set(path.dataset.stroke ?? "", path);
+    const id = path.dataset.stroke ?? "";
+    if (wanted.has(id)) paths.set(id, path);
+    else path.remove();
   }
   const previous = new Map<SVGGElement, Element>();
   const groups = new Map<Tool | undefined, SVGGElement>();
@@ -225,7 +222,6 @@ export function redraw(svg: SVGSVGElement, ink: Ink): void {
     if (path !== next) group.insertBefore(path, next);
     previous.set(group, path);
   }
-  for (const path of paths.values()) path.remove();
 }
 
 /** Tells that a drawing's `svg` no longer shows its ink exactly, as after a gesture changed its paths on the way. */
@@ -233,15 +229,23 @@ export function forget(svg: SVGSVGElement): void {
   shown.delete(svg);
 }
 
-/** The layer of a drawing's `svg` where a stroke drawn with `tool` goes. */
+/** The layer of a drawing's `svg`, made by `sheet`, where a stroke drawn with `tool` goes. */
 export function layer(svg: SVGSVGElement, tool: Tool | undefined): SVGGElement {
-  const found = svg.querySelector<SVGGElement>(
-    tool === "marker" ? ":scope > .marks" : ":scope > .pens",
-  );
-  if (found) return found;
-  const made = document.createElementNS(SVG, "g");
-  made.classList.add(tool === "marker" ? "marks" : "pens");
-  if (tool === "marker") svg.prepend(made);
-  else svg.append(made);
-  return made;
+  return svg.querySelector(tool === "marker" ? ":scope > .marks" : ":scope > .pens") as SVGGElement;
+}
+
+/** Where a drawing's `svg` is on the screen, and how many of the drawing's units make one of the screen's pixels. */
+export function scaleOf(svg: SVGSVGElement): { box: DOMRect; scale: number } {
+  const box = svg.getBoundingClientRect();
+  return { box, scale: box.width ? WIDE / box.width : 0 };
+}
+
+/** A point of the screen in the units of the drawing that `scaleOf` measured. */
+export function inDrawing(
+  { box, scale }: { box: DOMRect; scale: number },
+  x: number,
+  y: number,
+  p: number,
+): Point {
+  return { x: (x - box.left) * scale, y: (y - box.top) * scale, p };
 }

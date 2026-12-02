@@ -2,15 +2,17 @@
 // line held still at its end straightens, and a scribble over strokes erases them.
 
 import type { Ink, Stroke } from "@notes/contract";
-import { soon } from "./dom";
+import { ENDS, soon } from "./dom";
 import {
   forget,
+  inDrawing,
   layer,
   lowest,
   type Nib,
   outline,
   type Point,
   pack,
+  scaleOf,
   strokeId,
   strokePath,
   thinned,
@@ -26,8 +28,6 @@ const TOLERANCE = 1.5;
 /** How long the pencil rests at the end of a line before the line straightens, and how far it may wander meanwhile. */
 const HOLD_MILLIS = 550;
 const HOLD_STRAY = 3;
-/** A browser can take the pointer away without a `pointerup` or a `pointercancel`; then only the capture ends. */
-const ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 
 /** The height for a drawing whose lowest stroke reaches `reach`, leaving room to keep writing below it. */
 export function tall(reach: number): number {
@@ -100,13 +100,9 @@ export function capture(
     done(undefined);
     return () => {};
   }
-  const box = svg.getBoundingClientRect();
-  const scale = WIDE / box.width;
-  const point = (event: PointerEvent): Point => ({
-    x: (event.clientX - box.left) * scale,
-    y: (event.clientY - box.top) * scale,
-    p: event.pressure,
-  });
+  const view = scaleOf(svg);
+  const point = (event: PointerEvent): Point =>
+    inDrawing(view, event.clientX, event.clientY, event.pressure);
   const points: Point[] = [point(down)];
   let { height, strokes } = ink;
   const grow = (reach: number) => {

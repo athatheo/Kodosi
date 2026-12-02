@@ -71,7 +71,6 @@ import com.kodosi.mobile.ui.KodosiColors
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LinkOpener
-import com.kodosi.mobile.ui.LocalEpaper
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.linkTo
@@ -258,7 +257,7 @@ internal val LocalProseShown = staticCompositionLocalOf<List<String>> { emptyLis
 
 @Composable
 internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifier) {
-    val shown = if (live && LocalEpaper.current) stepped(text) else text
+    val shown = if (live && KodosiTheme.colors.paper) stepped(text) else text
     val blocks = rememberBlocks(shown, LocalProseFolder.current, LocalProseShown.current)
     Column(modifier) {
         blocks.forEachIndexed { index, block ->

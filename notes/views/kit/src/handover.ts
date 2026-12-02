@@ -56,6 +56,7 @@ export class Handover {
   constructor(host: InkHost, parts: Parts) {
     this.host = host;
     this.parts = parts;
+    this.probe.dataset.tool = "pen";
     document.body.append(this.probe);
     parts.scroll.addEventListener("scroll", () => this.update(), { passive: true });
     for (const popover of parts.popovers) popover.addEventListener("toggle", () => this.update());
@@ -97,11 +98,11 @@ export class Handover {
 
   private state(): object {
     const { editor, scroll, said, popovers } = this.parts;
-    const drawing = editor.mode === "pen" || editor.mode === "marker";
+    // The marker's see-through strokes stay with the page, which lays them all in one layer under the pen's.
     if (
       document.documentElement.dataset.shown === undefined ||
       !editor.writable ||
-      !drawing ||
+      editor.mode !== "pen" ||
       popovers.some((popover) => popover.matches(":popover-open"))
     ) {
       return { areas: [] };
@@ -117,12 +118,8 @@ export class Handover {
     });
     const action = said.querySelector(".act");
     const { nib } = editor;
-    this.probe.dataset.tool = nib.tool ?? "pen";
     if (nib.color) this.probe.dataset.color = nib.color;
     else delete this.probe.dataset.color;
-    const marks = Number.parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--marks"),
-    );
     return {
       areas,
       holes: action ? [rectOf(said.getBoundingClientRect())] : [],
@@ -130,7 +127,6 @@ export class Handover {
       unit: editor.drawingWidth / WIDE,
       width: nib.width,
       color: hex(getComputedStyle(this.probe).color),
-      alpha: nib.tool === "marker" && Number.isFinite(marks) ? marks : 1,
     };
   }
 }

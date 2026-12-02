@@ -48,14 +48,12 @@ import com.kodosi.mobile.ui.Elevation
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
-import com.kodosi.mobile.ui.LocalEpaper
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.UndimmedOnPaper
 import com.kodosi.mobile.ui.ViewHost
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.reducedMotion
 import java.util.Locale
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -105,7 +103,7 @@ private fun NotesView(model: AppModel, frame: String, shown: Boolean, lower: () 
     val context = LocalContext.current
     val colors = KodosiTheme.colors
     val still = reducedMotion()
-    val paper = LocalEpaper.current
+    val paper = colors.paper
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val lowering by rememberUpdatedState(lower)
     val page = remember(frame) { model.notes.open(frame) }
@@ -140,7 +138,7 @@ private fun NotesView(model: AppModel, frame: String, shown: Boolean, lower: () 
                 update = {
                     page.paper = paper
                     page.booxFastPen = preferences.booxFastPen
-                    page.restyle(colors, still, paper)
+                    page.restyle(colors, still)
                 }
             )
         }
@@ -323,14 +321,13 @@ internal class InkState(
             val state = runCatching { RuntimeJson.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return null
             val areas = rects(state["areas"]).takeIf { it.isNotEmpty() } ?: return null
             val color = state.string("color")?.removePrefix("#")?.toIntOrNull(16) ?: return null
-            val alpha = ((state.decimal("alpha") ?: 1.0) * 255).roundToInt().coerceIn(0, 255)
             return InkState(
                 areas = areas,
                 holes = rects(state["holes"]),
                 scale = state.decimal("scale")?.toFloat()?.takeIf { it > 0 } ?: return null,
                 unit = state.decimal("unit")?.takeIf { it > 0 } ?: return null,
                 width = state.decimal("width")?.takeIf { it > 0 } ?: return null,
-                color = (alpha shl 24) or (color and 0xFFFFFF)
+                color = (0xFF shl 24) or (color and 0xFFFFFF)
             )
         }
 

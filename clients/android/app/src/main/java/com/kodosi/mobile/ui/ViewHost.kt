@@ -198,14 +198,14 @@ internal abstract class ViewHost(
         (web.parent as? ViewGroup)?.removeView(web)
     }
 
-    fun restyle(colors: KodosiColors, reducedMotion: Boolean = false, paper: Boolean = false) {
+    fun restyle(colors: KodosiColors, reducedMotion: Boolean = false) {
         fun Color.hex() = "#%06X".format(toArgb() and 0xffffff)
         val next = fields(
             "surface" to colors.surface.hex(), "surface-behind" to colors.well.hex(), "raised" to colors.raised.hex(),
             "lifted" to colors.lifted.hex(), "well" to colors.well.hex(), "ink" to colors.ink.hex(),
             "ink-soft" to colors.inkMuted.hex(), "ink-faint" to colors.inkFaint.hex(), "line" to colors.hairline.hex(),
             "accent" to colors.accentStrong.hex(), "scheme" to if (colors.isDark) "dark" else "light",
-            "motion" to if (reducedMotion) "reduce" else "full", "paper" to if (paper) "on" else "off"
+            "motion" to if (reducedMotion) "reduce" else "full", "paper" to if (colors.paper) "on" else "off"
         )
         if (next != theme) call("restyle($next)")
         theme = next

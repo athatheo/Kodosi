@@ -21,11 +21,19 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * What a stroke is drawn with here: its color with the opacity, its [width] and the size of a drawing's [unit] in
- * pixels of the view, and the [scale] from CSS pixels of the page. [number] matches the page's word that it shows
- * the stroke.
+ * What a stroke is drawn with here: its [color], its [width] and the size of a drawing's [unit] in pixels of the
+ * view, and the [scale] from CSS pixels of the page. [number] matches the page's word that it shows the stroke.
+ * [completed] gets the stroke on the ink library's render thread as soon as it is complete, which is long before the
+ * library hands it back.
  */
-internal class PenSpec(val number: Int, val color: Int, val width: Double, val unit: Double, val scale: Float)
+internal class PenSpec(
+    val number: Int,
+    val color: Int,
+    val width: Double,
+    val unit: Double,
+    val scale: Float,
+    val completed: (PenStroke) -> Unit
+)
 
 /** A finished stroke, in pixels of the view, drawn here until the page shows it. */
 internal class PenStroke(val spec: PenSpec, val points: List<PenPoint>, val straight: Boolean, private val path: Path) {
@@ -115,7 +123,8 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         if (!grew && predicted == null && !whole) return
         val next = line?.let { listOf(it[0], it[1].copy(x = real.last().x, y = real.last().y)) } ?: (real + ahead)
         val reach = spec.width * WIDEST + 2
-        val start = if (whole) 0 else max(0, from - 4)
+        // A straightened line has two points, whatever the count of the points that the pencil drew.
+        val start = if (whole || line != null) 0 else max(0, from - 4)
         include(shown, start, reach)
         include(next, start, reach)
         line = line?.let { next }
@@ -165,7 +174,7 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         val points = line ?: real.toList()
         val finished = Path()
         outline(points, spec.width, PathOutline(finished))
-        completed = PenStroke(spec, points, line != null, finished)
+        completed = PenStroke(spec, points, line != null, finished).also { if (!canceled) spec.completed(it) }
     }
 
     fun draw(canvas: Canvas, transform: Matrix, paint: Paint) {

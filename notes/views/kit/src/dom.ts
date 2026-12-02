@@ -38,6 +38,9 @@ type IconName = keyof typeof ICONS;
 /** How often an e-paper screen takes an update of what moves under the pencil. */
 const PAPER_FRAME_MILLIS = 100;
 
+/** A browser can take the pointer away without a `pointerup` or a `pointercancel`; then only the capture ends. */
+export const ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
+
 /**
  * Calls `draw` before the next frame, and returns how to call it off. An e-paper screen shows a few updates a second
  * at most, so there what moves under the pencil is drawn that often instead of at every frame, where the updates

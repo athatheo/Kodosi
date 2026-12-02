@@ -107,7 +107,6 @@ import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LinkActions
-import com.kodosi.mobile.ui.LocalEpaper
 import com.kodosi.mobile.ui.LocalLinkOpener
 import com.kodosi.mobile.ui.NavigationItem
 import com.kodosi.mobile.ui.PlacesBar
@@ -533,7 +532,7 @@ private fun Home(model: AppModel) {
     // While a page scrolls down, a narrow bar shrinks to the icon of the place in view. It opens again when the
     // page scrolls up, at the end of the page, at a touch, and with each new page. On e-paper it stays open, as each
     // change would redraw the page in a slow panel update.
-    val epaper = LocalEpaper.current
+    val epaper = KodosiTheme.colors.paper
     var shrunk by remember { mutableStateOf(false) }
     // At the end of a page the bar opens and stays open until the page scrolls up, so that the page's last row is
     // never under the round key, and the bar does not shrink and open again while the page stays at its end.

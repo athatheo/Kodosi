@@ -111,14 +111,11 @@ internal object BooxPen {
 
     val available: Boolean get() = calls != null && !broken
 
-    /**
-     * Shows the wet ink that the app draws on [surface] in BOOX's quick black-and-white update when [quick], which puts
-     * it on the panel sooner, and else in the panel's usual update, which see-through ink like the marker's needs.
-     */
-    fun quickInk(surface: View, quick: Boolean) {
+    /** Shows the wet ink that the app draws on [surface] in BOOX's quick black-and-white update, which is sooner. */
+    fun quickInk(surface: View) {
         val updates = updates ?: return
         val mode = updates.quick ?: return
-        runCatching { if (quick) updates.set.invoke(surface, mode) else updates.reset.invoke(surface) }
+        runCatching { updates.set.invoke(surface, mode) }
             .onFailure { Log.w(TAG, "BOOX could not change how the wet ink shows.", it) }
     }
 
@@ -188,6 +185,7 @@ internal object BooxPen {
         regions = IntArray(0)
         holes = IntArray(0)
         width = Float.NaN
+        color = 0
     }
 
     private fun flat(rects: List<Rect>) = IntArray(rects.size * 4).also { flat ->
@@ -199,15 +197,15 @@ internal object BooxPen {
         }
     }
 
+    // Whatever state the failed call left the panel in, it posts the app's updates again and leaves the mode.
     private inline fun guard(view: View, call: () -> Unit) {
         runCatching(call).onFailure {
             Log.w(TAG, "BOOX handwriting mode stopped after a call that failed.", it)
             broken = true
             host.clear()
-            if (drawing) {
-                runCatching { calls?.enablePost?.invoke(null, 1) }
-                runCatching { calls?.penState?.invoke(null, PAUSE) }
-            }
+            runCatching { calls?.enablePost?.invoke(null, 1) }
+            runCatching { calls?.penState?.invoke(null, PAUSE) }
+            runCatching { calls?.penState?.invoke(null, STOP) }
             drawing = false
             view.invalidate()
         }

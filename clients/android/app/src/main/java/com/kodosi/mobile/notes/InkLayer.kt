@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
@@ -21,8 +23,9 @@ import com.kodosi.mobile.reachOnyx
 /**
  * Hosts the notes page and draws the pencil's strokes over it while the pencil moves, which the web view would only
  * show frames later. The page says where the pencil draws and with what. Each finished stroke goes to the page, and
- * this layer stops drawing it once the page shows it. Fingers, and the pencil everywhere else, reach the page as
- * before, except that a palm resting while the pencil writes does not scroll the page.
+ * this layer stops drawing it once the page shows it and the ink library has handed it back, which the library does
+ * only between strokes. Fingers, and the pencil everywhere else, reach the page as before, except that a palm resting
+ * while the pencil writes does not scroll the page.
  */
 @SuppressLint("ViewConstructor")
 @OptIn(ExperimentalCustomShapeWorkflowApi::class)
@@ -35,7 +38,15 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
     /** A palm, or what is left on the screen after the pencil lifted, which the page never sees. */
     private data object Dropped : Gesture
 
-    private class Pen(val pointer: Int, val shape: InProgressStrokeId) : Gesture
+    private class Pen(val pointer: Int, val shape: InProgressStrokeId, val number: Int, var unbuffered: Boolean) :
+        Gesture
+
+    /** A stroke on its way to the page, which follows one stroke at a time: its start, and once it ends, its end. */
+    private class Outgoing(val number: Int, val start: () -> Unit) {
+        var started = false
+        var canceled = false
+        var end: (() -> Unit)? = null
+    }
 
     private var shapes: InProgressShapesView<PenSpec, PenShape, PenStroke>? = null
     private var predictor: MotionEventPredictor? = null
@@ -43,13 +54,18 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
     private var hovering = false
     private var penSeenAt = Long.MIN_VALUE / 2
     private var count = 0
+    private val main = Handler(Looper.getMainLooper())
+    private val outbox = ArrayDeque<Outgoing>()
 
-    /** The strokes that the page has but may not show yet, by their number, in the order they were drawn. */
-    private val wet = LinkedHashMap<Int, InProgressStrokeId>()
+    /** The strokes that the ink library handed back while the page did not show them yet, by their number. */
+    private val wet = HashMap<Int, InProgressStrokeId>()
 
-    /** The surface of the wet ink on a BOOX, and whether it shows in the panel's quick update. */
+    /** The last stroke that the page got, and the last one that it shows. */
+    private var sent = 0
+    private var dried = 0
+
+    /** The surface of the wet ink on a BOOX, which shows in the panel's quick update. */
     private var quickSurface: SurfaceView? = null
-    private var quickShown = false
 
     /** Whether the panel hands the screen back as soon as the page shows the strokes that it has. */
     private var resting = false
@@ -69,11 +85,11 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         removeCallbacks(rest)
         BooxPen.stop(this, web)
         if (page.layer === this) page.layer = null
-        (gesture as? Pen)?.let {
-            shapes?.cancelShape(it.shape)
-            page.penCancel()
-        }
+        (gesture as? Pen)?.let { shapes?.cancelShape(it.shape) }
         gesture = null
+        // The first stroke on the way has started on the page, which would wait for its end, and it will not come.
+        if (outbox.isNotEmpty()) page.penCancel()
+        outbox.clear()
         shapes?.removeCompletedShapes(wet.values.toSet())
         wet.clear()
         super.onDetachedFromWindow()
@@ -143,18 +159,18 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
 
     /** The page shows the strokes up to [number] now, so this layer stops drawing them. */
     fun dry(number: Int) {
-        val dried = wet.filterKeys { it <= number }
-        if (dried.isEmpty()) return
-        dried.keys.forEach(wet::remove)
-        shapes?.removeCompletedShapes(dried.values.toSet())
-        if (resting && wet.isEmpty()) rest()
+        if (number <= dried) return
+        dried = number
+        val gone = wet.filterKeys { it <= number }
+        gone.keys.forEach(wet::remove)
+        if (gone.isNotEmpty()) shapes?.removeCompletedShapes(gone.values.toSet())
+        if (resting && dried >= sent) rest()
     }
 
     /** On a BOOX with its fast pen on, lets the panel draw the pencil's strokes until the pencil rests or leaves. */
     private fun panelDraws(ink: InkState) {
         removeCallbacks(rest)
-        // The panel draws in solid ink, which would hide the page under a marker's stroke.
-        if (!page.booxFastPen || ink.color ushr 24 != 0xFF || !BooxPen.available) return
+        if (!page.booxFastPen || !BooxPen.available) return
         val pixels = { area: RectF ->
             Rect(
                 (area.left * ink.scale).toInt(),
@@ -172,7 +188,7 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
     /** Hands the screen back to the page once the page shows every stroke, so none of them blinks away. */
     private fun rest() {
         removeCallbacks(rest)
-        resting = wet.isNotEmpty()
+        resting = dried < sent
         if (!resting) handBack()
     }
 
@@ -205,20 +221,28 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         val view = shapes()
         requestUnbufferedDispatch(event)
         val unit = ink.unit * ink.scale.toDouble()
-        val spec = PenSpec(++count, ink.color, ink.width * unit, unit, ink.scale)
+        val number = ++count
+        val spec = PenSpec(number, ink.color, ink.width * unit, unit, ink.scale) { main.post { completed(it) } }
         val pointer = event.getPointerId(index)
         val shape = view.startShape(event, pointer, spec)
-        quickInk(view, ink)
+        quickInk(view)
         panelDraws(ink)
         predictor?.record(event)
-        page.penDown(event.getX(index) / ink.scale, event.getY(index) / ink.scale)
-        return Pen(pointer, shape)
+        val (x, y) = event.getX(index) / ink.scale to event.getY(index) / ink.scale
+        outbox.addLast(Outgoing(number) { page.penDown(x, y) })
+        flush()
+        // The system leaves a pencil's moves unbatched only when asked at a gesture's first touch or at a move.
+        return Pen(pointer, shape, number, unbuffered = event.actionMasked == MotionEvent.ACTION_DOWN)
     }
 
     private fun follow(event: MotionEvent, pen: Pen): Boolean {
         val view = shapes ?: return true
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
+                if (!pen.unbuffered) {
+                    requestUnbufferedDispatch(event)
+                    pen.unbuffered = true
+                }
                 if (BooxPen.drawing) {
                     removeCallbacks(rest)
                     postDelayed(rest, IDLE_MILLIS)
@@ -235,7 +259,7 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
                 // The system takes back a touch that it found to be accidental.
                 if (event.flags and MotionEvent.FLAG_CANCELED != 0) {
                     view.cancelShape(pen.shape, event)
-                    page.penCancel()
+                    canceled(pen.number)
                 } else {
                     view.finishShape(event, pen.pointer, pen.shape)
                 }
@@ -244,21 +268,19 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
 
             MotionEvent.ACTION_CANCEL -> {
                 view.cancelShape(pen.shape, event)
-                page.penCancel()
+                canceled(pen.number)
             }
         }
         return true
     }
 
-    /** On a BOOX, shows the wet ink in the panel's quick update, which the marker's see-through ink cannot use. */
-    private fun quickInk(view: InProgressShapesView<*, *, *>, ink: InkState) {
+    /** On a BOOX, shows the wet ink in the panel's quick update. */
+    private fun quickInk(view: InProgressShapesView<*, *, *>) {
         if (!reachOnyx()) return
-        val quick = ink.color ushr 24 == 0xFF
         val surface = view.descendants.filterIsInstance<SurfaceView>().firstOrNull() ?: return
-        if (surface === quickSurface && quick == quickShown) return
-        BooxPen.quickInk(surface, quick)
+        if (surface === quickSurface) return
+        BooxPen.quickInk(surface)
         quickSurface = surface
-        quickShown = quick
     }
 
     private fun shapes() = shapes ?: InProgressShapesView<PenSpec, PenShape, PenStroke>(context).also { view ->
@@ -276,14 +298,47 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         shapes = view
     }
 
-    private fun finished(done: Map<InProgressStrokeId, PenStroke>) {
-        for ((shape, stroke) in done) {
-            val number = stroke.spec.number
-            if (wet.put(number, shape) != null) continue
+    /** A stroke is complete, and goes to the page in its turn. */
+    private fun completed(stroke: PenStroke) {
+        val number = stroke.spec.number
+        outbox.firstOrNull { it.number == number }?.end = {
             page.penUp(number, stroke.points, stroke.straight, stroke.spec.scale)
+            sent = number
             // A page that never answers, as after it crashed, still lets the stroke go.
-            postDelayed({ dry(number) }, DRY_MILLIS)
+            main.postDelayed({ dry(number) }, DRY_MILLIS)
         }
+        flush()
+    }
+
+    private fun canceled(number: Int) {
+        outbox.firstOrNull { it.number == number }?.canceled = true
+        flush()
+    }
+
+    /** Sends the page each stroke's start and then its end, in the order the pencil drew them. */
+    private fun flush() {
+        while (true) {
+            val next = outbox.firstOrNull() ?: return
+            if (next.canceled) {
+                if (next.started) page.penCancel()
+                outbox.removeFirst()
+                continue
+            }
+            if (!next.started) {
+                next.started = true
+                next.start()
+            }
+            val end = next.end ?: return
+            outbox.removeFirst()
+            end()
+        }
+    }
+
+    /** The ink library hands strokes back only between strokes, and keeps drawing them until it lets them go. */
+    private fun finished(done: Map<InProgressStrokeId, PenStroke>) {
+        val (dry, waiting) = done.entries.partition { it.value.spec.number <= dried }
+        if (dry.isNotEmpty()) shapes?.removeCompletedShapes(dry.map { it.key }.toSet())
+        for ((shape, stroke) in waiting) wet[stroke.spec.number] = shape
     }
 
     private companion object {

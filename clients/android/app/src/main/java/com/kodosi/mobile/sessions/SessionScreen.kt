@@ -98,7 +98,6 @@ import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.ListButton
 import com.kodosi.mobile.ui.ListLine
-import com.kodosi.mobile.ui.LocalEpaper
 import com.kodosi.mobile.ui.LocalScreenRefresh
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.MessageComposer
@@ -122,6 +121,20 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * The look of a terminal whose computer shows [host]. On e-paper the terminal follows the app's own light or dark
+ * instead, since a dark page ghosts and flashes more.
+ */
+@Composable
+internal fun shownLook(host: TerminalLook): TerminalLook {
+    val colors = KodosiTheme.colors
+    return when {
+        !colors.paper -> host
+        colors.isDark -> TerminalLook.DARK
+        else -> TerminalLook.LIGHT
+    }
+}
+
 @Composable
 fun SessionScreen(
     model: AppModel,
@@ -144,13 +157,8 @@ fun SessionScreen(
     val hostLook by remember(sessionId) {
         model.sessions.state.mapNotNull { catalog -> catalog.sessions.firstOrNull { it.id == sessionId }?.look }
     }.collectAsStateWithLifecycle(model.sessions.session(sessionId)?.look ?: TerminalLook.DARK)
-    // On e-paper the terminal follows the app's own light or dark, since a dark page ghosts and flashes more.
-    val epaper = LocalEpaper.current
-    val look = when {
-        !epaper -> hostLook
-        colors.isDark -> TerminalLook.DARK
-        else -> TerminalLook.LIGHT
-    }
+    val epaper = colors.paper
+    val look = shownLook(hostLook)
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var control by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(false) }
