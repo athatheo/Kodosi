@@ -41,6 +41,9 @@ struct ChatQueuedRow: View {
                             }
                             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                         }
+                        if !queued.said.files.isEmpty {
+                            MessageFiles(files: queued.said.files.map(\.name), size: 24)
+                        }
                     }
                 }
                 .projectBubble()

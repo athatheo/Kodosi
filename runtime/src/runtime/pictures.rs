@@ -18,7 +18,7 @@ use crate::{
     Command, Error, Result,
     chat::ChatRequest,
     protocol::parse_id,
-    terminal::{PictureFormat, PicturePart, TERMINAL_PICTURE_MAX_BYTES},
+    terminal::{MOST_FILE_BYTES, PictureFormat, PicturePart},
 };
 
 const FOLDER: &str = "chat-pictures";
@@ -167,7 +167,7 @@ impl Runtime {
             .ok()
             .filter(|data| {
                 part.total > 0
-                    && part.total <= TERMINAL_PICTURE_MAX_BYTES as u64
+                    && part.total <= MOST_FILE_BYTES as u64
                     && (!data.is_empty() || part.offset == part.total)
                     && part.offset + data.len() as u64 <= part.total
             });

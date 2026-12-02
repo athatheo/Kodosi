@@ -1,15 +1,17 @@
 import Foundation
 
 /// A person's message: their own words, the agents of other terminals that the words name with `@`,
-/// the agent whose work the message handed over, and the pictures that came with the words.
+/// the agent whose work the message handed over, and the pictures and other files that came with
+/// the words.
 public struct ChatSaid: Decodable, Equatable, Sendable {
     public let text: String
     public let mentions: [ChatMention]
     public let handoff: ChatMention?
     public let pictures: [ChatPicture]
+    public let files: [ChatFile]
 
     private enum Key: String, CodingKey {
-        case text, mentions, handoff, pictures
+        case text, mentions, handoff, pictures, files
     }
 
     public init(from decoder: any Decoder) throws {
@@ -18,7 +20,14 @@ public struct ChatSaid: Decodable, Equatable, Sendable {
         mentions = try fields.decodeIfPresent([ChatMention].self, forKey: .mentions) ?? []
         handoff = try fields.decodeIfPresent(ChatMention.self, forKey: .handoff)
         pictures = try fields.decodeIfPresent([ChatPicture].self, forKey: .pictures) ?? []
+        files = try fields.decodeIfPresent([ChatFile].self, forKey: .files) ?? []
     }
+}
+
+/// A file that came with a person's message as it is, kept on the terminal's computer.
+public struct ChatFile: Decodable, Equatable, Sendable {
+    /// The name of its file there.
+    public let name: String
 }
 
 /// A picture of the chat, which the session's computer keeps under a name from its content, so that

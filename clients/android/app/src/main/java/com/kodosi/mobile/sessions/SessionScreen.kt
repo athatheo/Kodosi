@@ -1,6 +1,8 @@
 package com.kodosi.mobile.sessions
 
+import android.content.Context
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -79,9 +81,11 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.kodosi.mobile.AgentPictures
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.account.ComputerPower
 import com.kodosi.mobile.chat.SessionChatView
 import com.kodosi.mobile.machines.computerSymbol
+import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
@@ -115,6 +119,7 @@ import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.terminalTile
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
@@ -291,24 +296,10 @@ fun SessionScreen(
                         it.fontSize(textSize)
                         it.look(look)
                         it.onLink = { address -> links.open(address, session?.hostName) }
-                        it.onPastePicture = { uri ->
+                        it.onPasteFiles = { items ->
                             val target = session
                             if (target?.canControl == true) {
-                                scope.launch {
-                                    model.runAction {
-                                        val file = AgentPictures.file(context)
-                                        try {
-                                            AgentPictures.ready(context, uri, file)
-                                            model.sessions.act(
-                                                "session.picture",
-                                                target,
-                                                fields("path" to file.absolutePath)
-                                            )
-                                        } finally {
-                                            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
-                                        }
-                                    }
-                                }
+                                scope.launch { model.runAction { pasteFiles(model, context, target, items) } }
                             }
                         }
                     },
@@ -464,6 +455,35 @@ fun SessionScreen(
             sharing = false
             addFriend()
         })
+    }
+}
+
+/**
+ * Pastes into [session]'s terminal the [items] of a paste or a drop: one picture as a picture, which goes as agents read
+ * it, and else each item as a file under its own name.
+ */
+private suspend fun pasteFiles(model: AppModel, context: Context, session: RuntimeSession, items: List<Uri>) {
+    val picture = items.singleOrNull()?.takeIf { AgentPictures.decodes(context, it) }
+    if (picture != null) {
+        val file = AgentPictures.file(context)
+        try {
+            AgentPictures.ready(context, picture, file)
+            model.sessions.act("session.picture", session, fields("path" to file.absolutePath))
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
+        }
+        return
+    }
+    if (items.size > SentFiles.MOST_PASTED) {
+        val most = SentFiles.MOST_PASTED
+        throw RuntimeFailure(context.resources.getQuantityString(R.plurals.paste_too_many_files, most, most))
+    }
+    val files = mutableListOf<File>()
+    try {
+        for (item in items) files += SentFiles.copy(context, item)
+        model.sessions.act("session.files", session, fields("paths" to files.map(File::getAbsolutePath)))
+    } finally {
+        files.forEach { SentFiles.discard(it) }
     }
 }
 

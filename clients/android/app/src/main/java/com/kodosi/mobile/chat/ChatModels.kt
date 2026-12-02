@@ -128,8 +128,8 @@ data class ChatItem(val id: String, val at: Long, val body: ChatBody)
 sealed interface ChatBody {
     /**
      * [text] holds only the person's own words, [handoff] the agent whose work the message handed to
-     * this one, and [pictures] the pictures that came with the words. A null sender means the message
-     * was typed directly in the terminal.
+     * this one, and [pictures] and [files] the pictures and the other files that came with the words.
+     * A null sender means the message was typed directly in the terminal.
      */
     @Serializable
     @SerialName("person")
@@ -138,7 +138,8 @@ sealed interface ChatBody {
         val by: ChatPerson? = null,
         val mentions: List<ChatMention> = emptyList(),
         val handoff: ChatMention? = null,
-        val pictures: List<ChatPicture> = emptyList()
+        val pictures: List<ChatPicture> = emptyList(),
+        val files: List<ChatFile> = emptyList()
     ) : ChatBody
 
     @Serializable
@@ -334,6 +335,7 @@ data class ChatQueued(
     val mentions: List<ChatMention> = emptyList(),
     val handoff: ChatMention? = null,
     val pictures: List<ChatPicture> = emptyList(),
+    val files: List<ChatFile> = emptyList(),
     val by: ChatPerson? = null,
     val refused: String? = null,
     /**
@@ -365,6 +367,10 @@ enum class ChatGiven {
  */
 @Serializable
 data class ChatPicture(val name: String = "", val width: Int = 0, val height: Int = 0)
+
+/** A file other than a picture that came with a person's message, by the name of its file on the terminal's computer. */
+@Serializable
+data class ChatFile(val name: String)
 
 /** A slash command of the agent, as its own menu lists it. */
 @Serializable

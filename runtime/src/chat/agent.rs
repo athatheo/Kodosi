@@ -14,7 +14,7 @@ use super::{
     mention::Message,
     state::{Chat, ends_of, start_of},
 };
-use crate::terminal::{MOST_MESSAGE_PICTURES, TerminalFace};
+use crate::terminal::{MOST_MESSAGE_FILES, TerminalFace};
 
 pub(super) trait Agent: Send {
     fn name(&self) -> &'static str;
@@ -135,7 +135,7 @@ pub(super) fn list<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a 
 }
 
 /// A message as the agent got it, which the chat shows as the person's words with the agents that
-/// they name and the pictures apart.
+/// they name, the pictures and the files apart.
 pub(super) fn person(said: &str, by: Option<ChatPerson>) -> ChatBody {
     pictured(said, by, Vec::new())
 }
@@ -152,8 +152,9 @@ pub(super) fn pictured(said: &str, by: Option<ChatPerson>, pictures: Vec<ChatPic
             .pictures
             .into_iter()
             .chain(pictures)
-            .take(MOST_MESSAGE_PICTURES)
+            .take(MOST_MESSAGE_FILES)
             .collect(),
+        files: heard.files.into_iter().take(MOST_MESSAGE_FILES).collect(),
     }
 }
 

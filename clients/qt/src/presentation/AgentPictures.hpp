@@ -35,4 +35,6 @@ void removePictureFiles(QStringList files);
 
 [[nodiscard]] QString unreadablePicture();
 
+[[nodiscard]] QString unreadableFile();
+
 }

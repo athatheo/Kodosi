@@ -12,7 +12,7 @@ use image::{
     imageops::FilterType, metadata::Orientation,
 };
 
-use super::{PICTURE_QUALITY, TERMINAL_PICTURE_MAX_BYTES};
+use super::{MOST_FILE_BYTES, PICTURE_QUALITY};
 use crate::{Error, Result};
 
 /// The bytes of the pictures that one session keeps, with their small copies, before it lets go
@@ -87,14 +87,14 @@ fn unreadable(error: &image::ImageError) -> Error {
     Error::Other(format!("The picture could not be decoded: {error}"))
 }
 
-/// The file of the small copy of the picture `name` in `folder`, at most `side` pixels on its
-/// longer side, which it makes once: the picture's own file when it is that small already.
-fn small_file(folder: &Path, name: &str, side: u32) -> Result<PathBuf> {
+/// The file of the small copy in `folder` of the picture `name` in `original`, at most `side`
+/// pixels on its longer side, which it makes once: the picture's own file when it is that small
+/// already.
+fn small_file(folder: &Path, original: PathBuf, name: &str, side: u32) -> Result<PathBuf> {
     let small = folder.join(SMALL).join(name);
     if used(&small) {
         return Ok(small);
     }
-    let original = folder.join(name);
     let bytes = read(&original)?;
     // Some views decode no WebP, so even a small one gets a copy that every view decodes.
     let everywhere = super::PictureFormat::of(&bytes) != Some(super::PictureFormat::Webp);
@@ -112,11 +112,14 @@ fn small_file(folder: &Path, name: &str, side: u32) -> Result<PathBuf> {
     Ok(small)
 }
 
-/// The bytes of the picture `name` that `folder` keeps from `offset`, at most `most` of them, and
-/// how many it has in all; with `small`, of its copy at most that many pixels on its longer side.
-/// The first part marks the picture as used now, so that the session keeps it longer.
+/// The bytes of the picture `name` from `offset`, at most `most` of them, and how many it has in
+/// all; with `small`, of its copy at most that many pixels on its longer side. `folder` keeps the
+/// chat's pictures and their copies, and `sent`, the files that people sent the session, keeps a
+/// picture that a person pasted or sent, which `folder` has no copy of. The first part marks the
+/// picture as used now, so that the session keeps it longer.
 pub(crate) fn part(
     folder: &Path,
+    sent: Option<&Path>,
     name: &str,
     small: Option<u32>,
     offset: u64,
@@ -126,9 +129,14 @@ pub(crate) fn part(
     if !super::is_picture_name(name) {
         return Err(Error::NotFound);
     }
+    let original = std::iter::once(folder)
+        .chain(sent)
+        .map(|folder| folder.join(name))
+        .find(|file| file.is_file())
+        .unwrap_or_else(|| folder.join(name));
     let file = match small {
-        Some(side) => small_file(folder, name, side)?,
-        None => folder.join(name),
+        Some(side) => small_file(folder, original, name, side)?,
+        None => original,
     };
     if offset == 0 {
         used(&file);
@@ -146,7 +154,7 @@ pub(crate) fn read(file: &Path) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     std::fs::File::open(file)
         .map_err(missing)?
-        .take(TERMINAL_PICTURE_MAX_BYTES as u64)
+        .take(MOST_FILE_BYTES as u64)
         .read_to_end(&mut bytes)?;
     Ok(bytes)
 }
@@ -213,14 +221,28 @@ mod tests {
         let folder = kodosi_os::fs::canonicalize(folder.path()).expect("its path");
         let large = png(1200, 600, true);
         std::fs::write(folder.join("picture-0a1b2c3d4e5f6a7b.png"), &large).expect("saved");
-        let copy = small_file(&folder, "picture-0a1b2c3d4e5f6a7b.png", 512).expect("a copy");
+        let copy = small_file(
+            &folder,
+            folder.join("picture-0a1b2c3d4e5f6a7b.png"),
+            "picture-0a1b2c3d4e5f6a7b.png",
+            512,
+        )
+        .expect("a copy");
         let bytes = std::fs::read(&copy).expect("the copy");
         assert!(bytes.starts_with(b"\x89PNG"));
         assert_eq!(size_of(&bytes), Some((512, 256)));
-        let (first, total) =
-            part(&folder, "picture-0a1b2c3d4e5f6a7b.png", Some(512), 0, 10).expect("a part");
+        let (first, total) = part(
+            &folder,
+            None,
+            "picture-0a1b2c3d4e5f6a7b.png",
+            Some(512),
+            0,
+            10,
+        )
+        .expect("a part");
         let (rest, _) = part(
             &folder,
+            None,
             "picture-0a1b2c3d4e5f6a7b.png",
             Some(512),
             10,
@@ -233,11 +255,24 @@ mod tests {
         let little = png(300, 200, false);
         std::fs::write(folder.join("picture-1a1b2c3d4e5f6a7b.png"), &little).expect("saved");
         assert_eq!(
-            small_file(&folder, "picture-1a1b2c3d4e5f6a7b.png", 512).expect("itself"),
+            small_file(
+                &folder,
+                folder.join("picture-1a1b2c3d4e5f6a7b.png"),
+                "picture-1a1b2c3d4e5f6a7b.png",
+                512
+            )
+            .expect("itself"),
             folder.join("picture-1a1b2c3d4e5f6a7b.png")
         );
         assert!(matches!(
-            small_file(&folder, "picture-2a1b2c3d4e5f6a7b.png", 512),
+            part(
+                &folder,
+                None,
+                "picture-2a1b2c3d4e5f6a7b.png",
+                Some(512),
+                0,
+                10
+            ),
             Err(Error::NotFound)
         ));
     }
@@ -255,7 +290,13 @@ mod tests {
             webp.into_inner(),
         )
         .expect("saved");
-        let copy = small_file(&folder, "picture-3a1b2c3d4e5f6a7b.webp", 512).expect("a copy");
+        let copy = small_file(
+            &folder,
+            folder.join("picture-3a1b2c3d4e5f6a7b.webp"),
+            "picture-3a1b2c3d4e5f6a7b.webp",
+            512,
+        )
+        .expect("a copy");
         let bytes = std::fs::read(&copy).expect("the copy");
         assert!(bytes.starts_with(&[0xff, 0xd8, 0xff]), "a JPEG");
         assert_eq!(size_of(&bytes), Some((120, 80)), "never larger than it is");

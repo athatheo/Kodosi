@@ -183,21 +183,21 @@ internal fun ChatDock(
         talk.end()
     }
     val startTalk = rememberTalkStart(talk)
-    val pictures = rememberDockPictures(chat)
+    val attachments = rememberDockAttachments(chat)
     val sendDraft = {
         val control = view.control(draft.text.toString())
         if (control != null && view.canWrite) {
             draft.clearText()
             open(control)
         } else {
-            pictures.refusal = null
+            attachments.refusal = null
             send()
         }
     }
-    val picturesSend = (pictures.attached.isNotEmpty() || pictures.preparing > 0) && view.question == null
+    val attachedSend = (attachments.attached.isNotEmpty() || attachments.preparing > 0) && view.question == null
     val sending by chat.sending.collectAsStateWithLifecycle()
     val unsent by chat.unsent.collectAsStateWithLifecycle()
-    val ready = !sending && (pictures.preparing == 0 || view.question != null)
+    val ready = !sending && (attachments.preparing == 0 || view.question != null)
     val ask = view.asks.firstOrNull()
     val fading = fade<Float>()
     val rising = snappy<IntOffset>()
@@ -242,7 +242,7 @@ internal fun ChatDock(
             }
         },
         below = {
-            Unfolding(view.failure ?: pictures.refusal ?: unsent) { failure ->
+            Unfolding(view.failure ?: attachments.refusal ?: unsent) { failure ->
                 Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -291,7 +291,7 @@ internal fun ChatDock(
                             talk,
                             asking = view.question != null,
                             canWrite = view.canWrite,
-                            typed = draft.text.isNotBlank() || picturesSend,
+                            typed = draft.text.isNotBlank() || attachedSend,
                             stop = talk::end,
                             sendTyped = sendDraft
                         )
@@ -313,7 +313,7 @@ internal fun ChatDock(
                                 keyboard?.hide()
                                 startTalk()
                             }.takeIf { talk.recognizes },
-                            pictures = pictures.composer(view.canWrite, picturesSend, ready),
+                            attachments = attachments.composer(view.canWrite, attachedSend, ready),
                             facts = {
                                 ChatFactKeys(
                                     view.facts,
@@ -378,23 +378,26 @@ private fun Queued(chat: SessionChat, queued: ChatQueued, agent: AgentKind, show
                 ActionIcon(AppSymbol.CLOSE, R.string.remove, { chat.unqueue(queued) }, face = 24.dp)
             }
             Bubble(queued.text, colors.accentSoft, MineShape, hold = {}, Modifier.weight(1f, fill = false)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    QueuedSign(queued, agent)
-                    val handoff = queued.handoff
-                    if (handoff != null || queued.text.isNotEmpty()) {
-                        Text(
-                            handoff?.let { handOffWords(it.name) } ?: AnnotatedString(queued.text),
-                            style = KodosiType.footnote,
-                            color = colors.ink,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        QueuedSign(queued, agent)
+                        val handoff = queued.handoff
+                        if (handoff != null || queued.text.isNotEmpty()) {
+                            Text(
+                                handoff?.let { handOffWords(it.name) } ?: AnnotatedString(queued.text),
+                                style = KodosiType.footnote,
+                                color = colors.ink,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                        if (queued.pictures.isNotEmpty()) QueuedPictures(queued.pictures, colors.accentSoft)
                     }
-                    if (queued.pictures.isNotEmpty()) QueuedPictures(queued.pictures, colors.accentSoft)
+                    if (queued.files.isNotEmpty()) FileTiles(queued.files, colors.accentSoft)
                 }
             }
         }

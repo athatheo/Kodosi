@@ -1,6 +1,7 @@
 mod context;
 #[cfg(feature = "host")]
 mod emulator;
+mod files;
 mod picture;
 mod remote;
 #[cfg(feature = "host")]
@@ -26,21 +27,24 @@ pub(crate) fn agent_asks() -> crate::text::Text {
 pub(crate) const NO_AGENT: &str = "No agent in this session reports its state, so it gets no messages. Type into it with kodosi session input.";
 
 pub use context::{ContextPlace, PlaceKind, TerminalContext};
+pub(crate) use files::{Attached, Paste, too_many_files};
+pub use files::{
+    MOST_FILE_BYTES, MOST_MESSAGE_BYTES, MOST_MESSAGE_FILES, MOST_PASTED_FILES, MOST_PASTED_PATHS,
+    SentFile,
+};
+#[cfg(feature = "host")]
+pub(crate) use files::{all_there, is_file_name, name_of, numbered, numbers};
+#[cfg(feature = "host")]
+pub(crate) use files::{files_root, keep as keep_file, kept as kept_file, paste_text};
 #[cfg(test)]
 pub(crate) use picture::fixtures as picture_fixtures;
 pub use picture::{
-    MOST_KEPT_PICTURE_BYTES, MOST_MESSAGE_PICTURE_BYTES, MOST_MESSAGE_PICTURES, MOST_PICTURE_SIDE,
-    PICTURE_HEAD_BYTES, PICTURE_QUALITY, Picture, PictureFormat, TERMINAL_PICTURE_MAX_BYTES,
+    MOST_KEPT_PICTURE_BYTES, MOST_PICTURE_SIDE, PICTURE_HEAD_BYTES, PICTURE_QUALITY, Picture,
     picture_side,
 };
-pub(crate) use picture::{
-    is_picture_name, keep_within, mark_used, read_message_pictures, too_many_pictures,
-};
+pub(crate) use picture::{PictureFormat, is_picture_name, keep_within, mark_used};
 #[cfg(feature = "host")]
-pub(crate) use picture::{
-    message_pictures, picture_part, pictures_root, read_picture, save as save_picture,
-    save_all as save_pictures, unreadable_picture,
-};
+pub(crate) use picture::{picture_part, pictures_root, read_picture, save as save_picture};
 pub(crate) use remote::RemoteTerminal;
 #[cfg(feature = "host")]
 pub(crate) use session::{TerminalSession, pipe};
@@ -224,11 +228,13 @@ pub(crate) enum SessionChange {
         instance_id: Uuid,
         reason: crate::text::Text,
     },
-    Picture {
+    File {
         id: Uuid,
         incarnation: Uuid,
         instance_id: Uuid,
-        state: crate::protocol::PictureState,
+        /// The file's name, or `None` for a pasted picture.
+        name: Option<String>,
+        state: crate::protocol::FileState,
         sent: u64,
         total: u64,
         message: Option<crate::text::Text>,

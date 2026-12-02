@@ -174,8 +174,9 @@ struct PersonBubble: View {
     let text: String
     /// The agents and people that the words name with `@`, drawn as chips.
     var targets: [ProjectMention] = []
-    /// The pictures that came with the words.
+    /// The pictures that came with the words, and the names of the other files.
     var pictures: [ChatPicture] = []
+    var files: [String] = []
     var copies = false
 
     var body: some View {
@@ -189,6 +190,9 @@ struct PersonBubble: View {
                 if !text.isEmpty {
                     ProjectMessageText(text: text, targets: targets)
                         .appTextStyle(.body).lineSpacing(2).foregroundStyle(theme.colors.ink).messageTextSelection()
+                }
+                if !files.isEmpty {
+                    MessageFiles(files: files)
                 }
             }
             .projectBubble()

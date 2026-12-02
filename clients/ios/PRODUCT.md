@@ -19,8 +19,10 @@ it unread or read.
 
 ### Terminal input and sizing
 You can type directly into the terminal (with an accessory row for keys missing from the iOS
-keyboard) or draft a longer reply in a composer that sends its text as a single paste. The phone
-only resizes a terminal while that terminal has focus.
+keyboard) or draft a longer reply in a composer that sends its text as a single paste. On an iPad,
+files and pictures dropped on the terminal go to the session's computer, which types their paths,
+and dropped words or a link go in as a paste. The phone only resizes a terminal while that terminal
+has focus.
 
 ### Screen and chat views
 Sessions with chat-capable agents can toggle between the terminal screen (with the accessory key
@@ -28,10 +30,10 @@ row) and the chat view at any time. In the chat, a long press on a message, a fi
 answer, or a message that waits for the agent copies it whole, as written, opens it to select part
 of it, or reads it aloud in the voice of its language. The answer that ends a turn also has the keys
 that copy it and read it aloud right under it. Typing `@` lists your other running agents to
-mention, and a long press on one hands its work over instead. The picture key beside the mic adds
-pictures from the photo library to your next message; on an iPad you can also drop them on the chat.
-A tap on a picture of the chat opens it over the whole screen: pinch or double-tap to zoom, swipe to
-the chat's other pictures, swipe down to close it, and Share saves or sends it.
+mention, and a long press on one hands its work over instead. The attach key beside the mic adds
+photos from the library or other files to your next message; on an iPad you can also drop them on
+the chat. A tap on a picture of the chat opens it over the whole screen: pinch or double-tap to
+zoom, swipe to the chat's other pictures, swipe down to close it, and Share saves or sends it.
 
 ### Talking in chat
 In the chat view, the mic key beside Send lets you talk instead of typing. Your words appear as your

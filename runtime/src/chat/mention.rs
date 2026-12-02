@@ -1,11 +1,11 @@
 //! How a chat tells its agent about the agents of other sessions that a person names with `@` or
-//! hands the work of to it, and about the pictures of an agent that takes them only as files, and
-//! how the chat shows such a message again: the person's words apart from the lines that Kodosi
-//! added for the agent.
+//! hands the work of to it, about the files of a message, and about the pictures of an agent that
+//! takes them only as files, and how the chat shows such a message again: the person's words apart
+//! from the lines that Kodosi added for the agent.
 
 use std::sync::Arc;
 
-use super::{ChatMention, ChatPeer, ChatPicture};
+use super::{ChatFile, ChatMention, ChatPeer, ChatPicture};
 use crate::agents::Agent;
 
 const NAMED: &str = "[Kodosi] @";
@@ -14,6 +14,7 @@ const HANDED: &str = "[Kodosi] Hand-off: continue the work of @";
 const READ_IT: &str = " in a Kodosi session. Read its conversation: kodosi session read \"";
 const READ_END: &str = "\" --conversation";
 const PICTURE: &str = "[Kodosi] The person sent a picture. Read this file to see it: ";
+const FILE: &str = "[Kodosi] The person sent a file: ";
 
 /// The agents that the agents of a computer's sessions can reach.
 pub(crate) type Peers = Arc<Vec<Peer>>;
@@ -44,6 +45,7 @@ pub(super) struct Message {
     pub(super) mentions: Vec<ChatMention>,
     pub(super) handoff: Option<ChatMention>,
     pub(super) pictures: Vec<ChatPicture>,
+    pub(super) files: Vec<ChatFile>,
     pub(super) said: String,
 }
 
@@ -55,6 +57,7 @@ impl From<String> for Message {
             mentions: Vec::new(),
             handoff: None,
             pictures: Vec::new(),
+            files: Vec::new(),
         }
     }
 }
@@ -84,6 +87,20 @@ impl Message {
             words,
             handoff: None,
             pictures: Vec::new(),
+            files: Vec::new(),
+        }
+    }
+
+    /// The message with a line after it for each of `paths`, the files that the person sent with
+    /// it, which the agent reads from there. A command for the agent keeps its words alone.
+    pub(super) fn with_files(self, paths: &[String]) -> Self {
+        if super::agent::is_command(&self.words) {
+            return self;
+        }
+        Self {
+            said: with_lines(&self.said, FILE, paths),
+            files: paths.iter().map(|path| file(path)).collect(),
+            ..self
         }
     }
 
@@ -94,6 +111,7 @@ impl Message {
             mentions: Vec::new(),
             handoff: Some(peer.mention()),
             pictures: Vec::new(),
+            files: Vec::new(),
             said: format!(
                 "{HANDED}{name}, {agent}{READ_IT}{name}{READ_END}",
                 name = peer.name,
@@ -102,21 +120,24 @@ impl Message {
         }
     }
 
-    /// A message as the agent got it, apart: the person's words, and the agents and the pictures
-    /// that Kodosi's lines after them name.
+    /// A message as the agent got it, apart: the person's words, and the agents, the pictures and
+    /// the files that Kodosi's lines after them name.
     pub(super) fn heard(said: &str) -> Self {
         let mut words = said.trim_end();
         let mut mentions = Vec::new();
         let mut handoff = None;
         let mut pictures = Vec::new();
+        let mut files = Vec::new();
         loop {
             let (before, line) = words.rsplit_once('\n').unwrap_or(("", words));
             if let Some(mention) = mention_in(line) {
                 mentions.push(mention);
             } else if let Some(handed) = handoff_in(line).filter(|_| handoff.is_none()) {
                 handoff = Some(handed);
-            } else if let Some(file) = line.strip_prefix(PICTURE).filter(|file| !file.is_empty()) {
-                pictures.push(picture(file));
+            } else if let Some(path) = line.strip_prefix(PICTURE).filter(|path| !path.is_empty()) {
+                pictures.push(picture(path));
+            } else if let Some(path) = line.strip_prefix(FILE).filter(|path| !path.is_empty()) {
+                files.push(file(path));
             } else {
                 break;
             }
@@ -124,25 +145,32 @@ impl Message {
         }
         mentions.reverse();
         pictures.reverse();
+        files.reverse();
         Self {
             words: words.to_owned(),
             mentions,
             handoff,
             pictures,
+            files,
             said: said.to_owned(),
         }
     }
 }
 
 /// The message for an agent that sees a picture only when it reads its file: `said`, then a line
-/// for each file.
-pub(super) fn with_pictures(said: &str, files: &[String]) -> String {
-    if files.is_empty() {
+/// for the file of each of `pictures`.
+pub(super) fn with_pictures(said: &str, pictures: &[String]) -> String {
+    with_lines(said, PICTURE, pictures)
+}
+
+/// `said`, then a line `start` and each of `paths`.
+fn with_lines(said: &str, start: &str, paths: &[String]) -> String {
+    if paths.is_empty() {
         return said.to_owned();
     }
-    let lines = files
+    let lines = paths
         .iter()
-        .map(|file| format!("{PICTURE}{file}"))
+        .map(|path| format!("{start}{path}"))
         .collect::<Vec<_>>()
         .join("\n");
     if said.is_empty() {
@@ -152,15 +180,25 @@ pub(super) fn with_pictures(said: &str, files: &[String]) -> String {
     }
 }
 
+fn name_in(path: &str) -> String {
+    path.rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+
 /// The picture of a file on the session's computer, by the name of the file.
-pub(super) fn picture(file: &str) -> ChatPicture {
+pub(super) fn picture(path: &str) -> ChatPicture {
     ChatPicture {
-        name: file
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or_default()
-            .to_owned(),
+        name: name_in(path),
         ..ChatPicture::default()
+    }
+}
+
+/// A file on the session's computer, by its name.
+pub(super) fn file(path: &str) -> ChatFile {
+    ChatFile {
+        name: name_in(path),
     }
 }
 

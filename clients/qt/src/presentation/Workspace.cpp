@@ -456,8 +456,8 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
         m_sharing.apply(type, event);
         return;
     }
-    if (type == QStringLiteral("session.picture")) {
-        m_sessions.receivePicture(event);
+    if (type == QStringLiteral("session.file")) {
+        m_sessions.receiveFile(event);
         return;
     }
     if (type == QStringLiteral("session.show")) {

@@ -310,7 +310,7 @@ internal fun handOffWords(name: String): AnnotatedString {
 // Holds the place of the name in the translated words, so that only the name takes the weight.
 private const val NAME_SLOT = "￼"
 
-/** The person's message as its bubble shows it: the line of a hand-off, the pictures, then the words. */
+/** The person's message as its bubble shows it: the line of a hand-off, the pictures, the words, then the files. */
 @Composable
 internal fun PersonSaid(person: ChatRow.Kind.Person, fill: Color, terminals: MentionSessions) {
     val colors = KodosiTheme.colors
@@ -322,7 +322,7 @@ internal fun PersonSaid(person: ChatRow.Kind.Person, fill: Color, terminals: Men
         }
     }
     val handoff = person.handoff
-    if (handoff == null && person.pictures.isEmpty()) {
+    if (handoff == null && person.pictures.isEmpty() && person.files.isEmpty()) {
         PersonWords(person.text, targets, fill, open = terminals.open)
         return
     }
@@ -330,5 +330,6 @@ internal fun PersonSaid(person: ChatRow.Kind.Person, fill: Color, terminals: Men
         if (handoff != null) HandOffLine(handoff)
         if (person.pictures.isNotEmpty()) MessagePictures(person.pictures, fill)
         if (person.text.isNotEmpty()) PersonWords(person.text, targets, fill, open = terminals.open)
+        if (person.files.isNotEmpty()) FileTiles(person.files, fill)
     }
 }

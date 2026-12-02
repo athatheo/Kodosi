@@ -46,8 +46,12 @@ final class TerminalCallbackBridge {
         }
     }
 
+    func pasteFiles(_ files: TerminalFiles) {
+        (delegate as? any TerminalSurfacePasteDelegate)?.terminalDidPasteFiles(files)
+    }
+
     func pastePicture(_ picture: Data) {
-        (delegate as? any TerminalSurfacePictureDelegate)?.terminalDidPastePicture(picture)
+        (delegate as? any TerminalSurfacePasteDelegate)?.terminalDidPastePicture(picture)
     }
 
     func askToShareClipboard() {

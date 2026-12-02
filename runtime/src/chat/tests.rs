@@ -1197,7 +1197,7 @@ async fn a_viewer_gets_a_picture_of_the_chat_part_by_part_and_a_small_copy_of_a_
         .expect("a PNG");
     let picture = crate::terminal::Picture::reported(bytes.into_inner().into()).expect("a picture");
     crate::terminal::save_picture(&pictures, &picture).expect("kept");
-    let chat = ChatHandle::spawn("a".to_owned(), None, Some(pictures));
+    let chat = ChatHandle::spawn("a".to_owned(), None, None, Some(pictures));
     let mut viewer = chat
         .attach("sam".to_owned(), "Sam".to_owned())
         .await
@@ -1287,7 +1287,7 @@ async fn a_session_opens_in_the_chat_of_the_agent_that_it_started_there() {
     use crate::terminal::TerminalFace;
 
     let face = |chat: &ChatHandle| chat.linked().borrow().as_ref().map(|agent| agent.face);
-    let chat = ChatHandle::spawn(String::new(), None, None);
+    let chat = ChatHandle::spawn(String::new(), None, None, None);
     chat.opens_in(Some("claude")).await;
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     assert_eq!(face(&chat), Some(TerminalFace::Chat));
@@ -1305,14 +1305,14 @@ async fn a_session_opens_in_the_chat_of_the_agent_that_it_started_there() {
     .expect("another agent's start leaves Claude Code in its terminal")
     .expect("the chat is there");
 
-    let chat = ChatHandle::spawn(String::new(), None, None);
+    let chat = ChatHandle::spawn(String::new(), None, None, None);
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     assert_eq!(face(&chat), Some(TerminalFace::Terminal));
 }
 
 #[tokio::test]
 async fn the_chat_tells_the_session_how_many_helpers_work() {
-    let chat = ChatHandle::spawn(String::new(), None, None);
+    let chat = ChatHandle::spawn(String::new(), None, None, None);
     let record = record!("helper");
     let ended = record
         .find("{\"k\":\"turnEnd\"")
@@ -1330,7 +1330,7 @@ async fn the_chat_tells_the_session_how_many_helpers_work() {
 #[cfg(unix)]
 #[tokio::test]
 async fn only_the_session_s_own_program_names_the_conversation_that_its_app_shows() {
-    let chat = ChatHandle::spawn(String::new(), None, None);
+    let chat = ChatHandle::spawn(String::new(), None, None, None);
     let jobs = chat.jobs().upgrade().expect("the chat");
     let shown = |process_session| Job::AppShows {
         conversation: Some("c0ffee00-1111-4222-8333-444455556666".to_owned()),
@@ -1382,7 +1382,7 @@ async fn the_chat_tells_the_session_the_model_and_the_window_that_its_agent_runs
             },
         })
     };
-    let claude = ChatHandle::spawn(String::new(), None, None);
+    let claude = ChatHandle::spawn(String::new(), None, None, None);
     let hello =
         json!({"k": "hello", "agent": "claude", "session": "s", "model": "claude-opus-5-5"});
     assert!(report(&claude, "one", 1, vec![hello]).await);
@@ -1398,7 +1398,7 @@ async fn the_chat_tells_the_session_the_model_and_the_window_that_its_agent_runs
     assert!(report(&claude, "one", 3, switched).await);
     assert_eq!(runs(&claude), running(Agent::Claude, "sonnet", None));
 
-    let copilot = ChatHandle::spawn(String::new(), None, None);
+    let copilot = ChatHandle::spawn(String::new(), None, None, None);
     let hello = json!({"k": "hello", "agent": "copilot", "model": "gpt-6-sol", "contextTier": "long_context"});
     assert!(report(&copilot, "one", 1, vec![hello]).await);
     assert_eq!(
@@ -1434,7 +1434,7 @@ async fn an_answer_of_a_viewer_reaches_the_agent_before_or_after_the_agent_asks_
         .split_once("{\"answer\"")
         .expect("the record has a question");
     for waits_first in [true, false] {
-        let chat = ChatHandle::spawn(String::new(), None, None);
+        let chat = ChatHandle::spawn(String::new(), None, None, None);
         assert!(report(&chat, "one", 1, events(record!("text"))).await);
         assert!(report(&chat, "one", 2, events(asking)).await);
         let mut viewer = chat
@@ -1799,7 +1799,7 @@ async fn an_agent_reaches_the_chat_of_its_session_at_the_addresses_that_the_sess
     let links = Links::serve(root.path()).await;
 
     let session = uuid::Uuid::now_v7();
-    let chat = links.room(session);
+    let chat = links.room(session, root.path().join("files"));
     let file = address(&chat, LINK_VARIABLE).expect("the session names its socket file");
     let stream = kodosi_os::ipc::connect_file(std::path::Path::new(file))
         .await
@@ -1808,7 +1808,7 @@ async fn an_agent_reaches_the_chat_of_its_session_at_the_addresses_that_the_sess
     linked(&chat).await;
 
     let session = uuid::Uuid::now_v7();
-    let chat = links.room(session);
+    let chat = links.room(session, root.path().join("files"));
     let pipe = address(&chat, PIPE_VARIABLE);
     assert_eq!(pipe.is_some(), cfg!(windows));
     #[cfg(windows)]
@@ -2504,7 +2504,7 @@ async fn chat_that_reaches_timber_elk() -> (
     };
     let (peers, known) =
         tokio::sync::watch::channel(std::sync::Arc::new(vec![timber_elk(), itself]));
-    let chat = ChatHandle::spawn("a".to_owned(), Some(known), None);
+    let chat = ChatHandle::spawn("a".to_owned(), Some(known), None, None);
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     let mut viewer = chat
         .attach("sam".to_owned(), "Sam".to_owned())
@@ -2584,6 +2584,7 @@ async fn an_agent_learns_who_a_message_names_and_the_chat_shows_the_words_alone(
             id: "m".to_owned(),
             text: words.to_owned(),
             pictures: Vec::new(),
+            files: Vec::new(),
         },
     )
     .await;
@@ -2606,18 +2607,24 @@ async fn an_agent_learns_who_a_message_names_and_the_chat_shows_the_words_alone(
             }],
             handoff: None,
             pictures: Vec::new(),
+            files: Vec::new(),
         }
     );
 }
 
 #[tokio::test]
-async fn a_picture_of_a_message_reaches_claude_code_as_a_file_and_shows_with_the_words() {
+async fn the_picture_and_the_file_of_a_message_reach_claude_code_as_files_and_show_with_the_words()
+{
     use base64::Engine as _;
     let folder = tempfile::tempdir().expect("a folder");
-    let pictures = kodosi_os::fs::canonicalize(folder.path())
-        .expect("the folder")
-        .join("a");
-    let chat = ChatHandle::spawn("a".to_owned(), None, Some(pictures.clone()));
+    let root = kodosi_os::fs::canonicalize(folder.path()).expect("the folder");
+    let (kept, shown) = (root.join("a"), root.join("shown"));
+    let chat = ChatHandle::spawn(
+        "a".to_owned(),
+        None,
+        Some(kept.clone()),
+        Some(shown.clone()),
+    );
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     let mut viewer = chat
         .attach("sam".to_owned(), "Sam".to_owned())
@@ -2631,6 +2638,10 @@ async fn a_picture_of_a_message_reaches_claude_code_as_a_file_and_shows_with_the
             id: "m".to_owned(),
             text: words.to_owned(),
             pictures: vec![base64::engine::general_purpose::STANDARD.encode(PICTURE)],
+            files: vec![ChatSentFile {
+                name: "notes.txt".to_owned(),
+                data: base64::engine::general_purpose::STANDARD.encode(b"plan"),
+            }],
         },
     )
     .await;
@@ -2644,20 +2655,35 @@ async fn a_picture_of_a_message_reaches_claude_code_as_a_file_and_shows_with_the
     );
 
     let said = prompted(&chat).await;
-    let saved = std::fs::read_dir(&pictures)
-        .expect("the pictures of the terminal")
-        .map(|entry| entry.expect("a picture").path())
+    let notes = kept.join("notes.txt");
+    assert_eq!(std::fs::read(&notes).expect("the file"), b"plan");
+    let saved = std::fs::read_dir(&kept)
+        .expect("the files of the session")
+        .map(|entry| entry.expect("a file").path())
+        .filter(|path| *path != notes)
         .collect::<Vec<_>>();
-    let [file] = saved.as_slice() else {
+    let [picture] = saved.as_slice() else {
         panic!("one picture: {saved:?}");
     };
-    assert_eq!(std::fs::read(file).expect("the picture"), PICTURE);
-    let file = file.to_str().expect("a path").to_owned();
+    assert_eq!(std::fs::read(picture).expect("the picture"), PICTURE);
+    let name = picture
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("its name");
+    let (picture, notes) = (picture.display(), notes.display());
     assert_eq!(
         said,
-        mention::with_pictures(words, std::slice::from_ref(&file))
+        format!(
+            "{words}\n\n[Kodosi] The person sent a file: {notes}\n\n[Kodosi] The person sent a picture. Read this file to see it: {picture}"
+        )
     );
-    let ChatBody::Person { text, pictures, .. } = recorded(&chat, &mut viewer, &said).await else {
+    let ChatBody::Person {
+        text,
+        pictures,
+        files,
+        ..
+    } = recorded(&chat, &mut viewer, &said).await
+    else {
         panic!("the person's message");
     };
     assert_eq!(text, words);
@@ -2666,20 +2692,46 @@ async fn a_picture_of_a_message_reaches_claude_code_as_a_file_and_shows_with_the
         [ChatPicture {
             width: 1,
             height: 1,
-            ..mention::picture(&file)
+            ..mention::picture(&picture.to_string())
         }],
         "the chat knows the size of the picture that it kept"
     );
+    assert_eq!(
+        files,
+        [ChatFile {
+            name: "notes.txt".to_owned()
+        }]
+    );
+
+    let asked = ChatRequest::Picture {
+        name: name.to_owned(),
+        small: false,
+        offset: 0,
+    };
+    send(&viewer, &asked).await;
+    let data = loop {
+        if let ChatFrame::Picture { data, .. } = frame(&mut viewer).await {
+            break data;
+        }
+    };
+    assert_eq!(
+        base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .expect("bytes"),
+        PICTURE,
+        "the chat shows the picture from the session's files, of which it keeps no copy"
+    );
+    assert!(!shown.exists());
 }
 
 #[tokio::test]
 async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
     use base64::Engine as _;
     let folder = tempfile::tempdir().expect("a folder");
-    let pictures = kodosi_os::fs::canonicalize(folder.path())
+    let kept = kodosi_os::fs::canonicalize(folder.path())
         .expect("the folder")
         .join("a");
-    let chat = ChatHandle::spawn("a".to_owned(), None, Some(pictures.clone()));
+    let chat = ChatHandle::spawn("a".to_owned(), None, Some(kept.clone()), None);
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     let mut viewer = chat
         .attach("sam".to_owned(), "Sam".to_owned())
@@ -2695,6 +2747,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
                 id: number.to_string(),
                 text,
                 pictures: Vec::new(),
+                files: Vec::new(),
             },
         )
         .await;
@@ -2705,6 +2758,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
             id: "command".to_owned(),
             text: "/compact".to_owned(),
             pictures: Vec::new(),
+            files: Vec::new(),
         },
     )
     .await;
@@ -2714,6 +2768,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
             id: "late".to_owned(),
             text: "What is on it?".to_owned(),
             pictures: vec![base64::engine::general_purpose::STANDARD.encode(PICTURE)],
+            files: Vec::new(),
         },
     )
     .await;
@@ -2729,7 +2784,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
         refusal.map(|refusal| refusal.to_string()).as_deref(),
         Some("The agent already has 16 messages waiting. Send this one once it has read one.")
     );
-    assert!(!pictures.exists());
+    assert!(!kept.exists());
 }
 
 fn message(id: &str, text: &str) -> ChatRequest {
@@ -2737,6 +2792,7 @@ fn message(id: &str, text: &str) -> ChatRequest {
         id: id.to_owned(),
         text: text.to_owned(),
         pictures: Vec::new(),
+        files: Vec::new(),
     }
 }
 
@@ -2773,7 +2829,7 @@ async fn answered_and_waiting(
 
 /// A chat whose agent is Claude Code, which holds the messages in its queue, with a viewer.
 async fn chat_with_a_queue() -> (ChatHandle, crate::canvas::PipeEnds) {
-    let chat = ChatHandle::spawn("a".to_owned(), None, None);
+    let chat = ChatHandle::spawn("a".to_owned(), None, None, None);
     assert!(report(&chat, "one", 1, events(record!("text"))).await);
     let mut viewer = chat
         .attach("sam".to_owned(), "Sam".to_owned())
@@ -2865,6 +2921,7 @@ async fn a_hand_off_gives_the_agent_the_work_of_another_and_the_chat_shows_whose
                 agent: "copilot".to_owned(),
             }),
             pictures: Vec::new(),
+            files: Vec::new(),
         }
     );
 }
@@ -2901,50 +2958,73 @@ fn another_agent_reads_the_conversation_as_its_chat_shows_it() {
     play.more(record!("command-allow"), &[ChatAnswer::Allow]);
 
     assert_eq!(
-        transcript(&play.view, None).as_deref(),
+        transcript(&play.view, &[]).as_deref(),
         Some(
             "User: Run python3 app.py and tell me the total in one short sentence.\n  ran python3 app.py\n\nClaude Code: The total is 33.83, which is 22.00 with the 1.24 tax applied twice (the correct single-tax total would be 27.28)."
         )
     );
-    assert_eq!(transcript(&ChatSnapshot::default(), None), None);
+    assert_eq!(transcript(&ChatSnapshot::default(), &[]), None);
 }
 
 #[test]
-fn another_agent_reads_where_the_pictures_of_a_message_are_on_this_computer() {
+fn another_agent_reads_where_the_pictures_and_files_of_a_message_are_on_this_computer() {
     let folder = tempfile::tempdir().expect("a folder");
     let file = folder.path().join("picture-0a1b2c3d4e5f6a7b.png");
     std::fs::write(&file, b"\x89PNG\r\n\x1a\nrest").expect("the picture");
+    let notes = folder.path().join("notes.txt");
+    std::fs::write(&notes, b"plan").expect("the file");
+    let shown = tempfile::tempdir().expect("the folder of the chat's pictures");
+    let drawn = shown.path().join("picture-1a1b2c3d4e5f6a7b.png");
+    std::fs::write(&drawn, b"\x89PNG\r\n\x1a\nmore").expect("the agent's picture");
+    let named = |name: &str| ChatPicture {
+        name: name.to_owned(),
+        ..ChatPicture::default()
+    };
     let chat = ChatSnapshot {
-        items: vec![ChatItem {
-            id: "a".to_owned(),
-            at: 1,
-            body: ChatBody::Person {
-                text: "What is on it?".to_owned(),
-                by: None,
-                mentions: Vec::new(),
-                handoff: None,
-                pictures: vec![
-                    ChatPicture {
-                        name: "picture-0a1b2c3d4e5f6a7b.png".to_owned(),
-                        ..ChatPicture::default()
-                    },
-                    ChatPicture::default(),
-                ],
+        items: vec![
+            ChatItem {
+                id: "a".to_owned(),
+                at: 1,
+                body: ChatBody::Person {
+                    text: "What is on it?".to_owned(),
+                    by: None,
+                    mentions: Vec::new(),
+                    handoff: None,
+                    pictures: vec![
+                        named("picture-0a1b2c3d4e5f6a7b.png"),
+                        ChatPicture::default(),
+                    ],
+                    files: vec![ChatFile {
+                        name: "notes.txt".to_owned(),
+                    }],
+                },
             },
-        }],
+            ChatItem {
+                id: "b".to_owned(),
+                at: 2,
+                body: ChatBody::Pictures {
+                    pictures: vec![named("picture-1a1b2c3d4e5f6a7b.png")],
+                    text: String::new(),
+                },
+            },
+        ],
         ..ChatSnapshot::default()
     };
 
     assert_eq!(
-        transcript(&chat, Some(folder.path())),
+        transcript(&chat, &[folder.path().to_owned(), shown.path().to_owned()]),
         Some(format!(
-            "User: What is on it?\n  (sent a picture: {})\n  (sent a picture)",
-            file.display()
+            "User: What is on it?\n  (sent a picture: {})\n  (sent a picture)\n  (sent a file: {})\n  (showed a picture: {})",
+            file.display(),
+            notes.display(),
+            drawn.display()
         ))
     );
     assert_eq!(
-        transcript(&chat, None).as_deref(),
-        Some("User: What is on it?\n  (sent a picture)\n  (sent a picture)"),
+        transcript(&chat, &[]).as_deref(),
+        Some(
+            "User: What is on it?\n  (sent a picture)\n  (sent a picture)\n  (sent a file: notes.txt)\n  (showed a picture)"
+        ),
         "another computer keeps the files"
     );
 }

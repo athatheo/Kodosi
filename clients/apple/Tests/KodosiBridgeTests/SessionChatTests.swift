@@ -176,7 +176,7 @@ private let picturesSnapshot = #"""
     #expect(runtime.chat.draft == "Fix the login test")
     try await runtime.answer(lost, failure: unknown)
     #expect(runtime.chat.draft == "Fix the login test")
-    #expect(runtime.chat.refusal == .unsent(unknown))
+    #expect(runtime.chat.refusal == .said(unknown))
 
     #expect(runtime.chat.submit())
     let again = try await runtime.next("chat.send")
@@ -195,6 +195,41 @@ private let picturesSnapshot = #"""
     #expect(runtime.chat.submit())
     let next = try await runtime.next("chat.send")
     #expect(next["messageId"] as? String != edited["messageId"] as? String)
+}
+
+@MainActor
+@Test func `a file goes with the message as it is, and a copy of one stays until the chat took the message`() async throws {
+    let runtime = ChatRuntime()
+    let watching = Task { await runtime.chat.watch() }
+    defer { watching.cancel() }
+    try await runtime.open()
+    try runtime.send(#"{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}"#)
+    let notes = FileManager.default.temporaryDirectory.appending(path: "notes-\(UUID().uuidString).txt")
+    try Data("Fix the login test".utf8).write(to: notes)
+    defer { try? FileManager.default.removeItem(at: notes) }
+
+    runtime.chat.attach(file: { notes }, copied: false)
+    runtime.chat.attach(file: { try await FileCopy.make(of: notes) }, copied: true)
+    for _ in 0 ..< 500 where runtime.chat.preparing > 0 {
+        try await Task.sleep(for: .milliseconds(2))
+    }
+    let copy = try #require(runtime.chat.files.last?.url)
+    #expect(runtime.chat.files.map(\.name) == [notes.lastPathComponent, notes.lastPathComponent])
+
+    #expect(runtime.chat.submit())
+    let lost = try await runtime.next("chat.send")
+    #expect(lost["files"] as? [String] == [notes.path, copy.path])
+    #expect((lost["pictures"] as? [String])?.isEmpty == true)
+    try await runtime.answer(lost, failure: "The chat did not take the message.")
+    #expect(FileManager.default.fileExists(atPath: copy.path))
+
+    #expect(runtime.chat.submit())
+    let again = try await runtime.next("chat.send")
+    #expect(again["files"] as? [String] == [notes.path, copy.path])
+    try await runtime.answer(again)
+    #expect(runtime.chat.files.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: copy.path))
+    #expect(FileManager.default.fileExists(atPath: notes.path))
 }
 
 @MainActor

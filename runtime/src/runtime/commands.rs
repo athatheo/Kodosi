@@ -184,7 +184,7 @@ impl Runtime {
             Command::RenameSession { .. } => self.rename(command)?,
             Command::Input { .. } => self.send_input(command)?,
             Command::ChangeAgent { .. } => self.change_agent(command)?,
-            Command::Picture { .. } => self.paste_picture(command)?,
+            Command::Picture { .. } | Command::Files { .. } => self.paste(command)?,
             #[cfg(feature = "host")]
             Command::Message { .. } => self.send_message(command)?,
             #[cfg(not(feature = "host"))]
@@ -194,7 +194,7 @@ impl Runtime {
                 )));
             }
             Command::Read { .. } => self.read(command)?,
-            Command::CanvasAsk { .. } => self.ask_canvas(command)?,
+            Command::CanvasAsk { .. } | Command::CanvasAttach { .. } => self.ask_canvas(command)?,
             #[cfg(feature = "host")]
             Command::BrowserStatus { .. }
             | Command::BrowserCopy { .. }
@@ -647,11 +647,14 @@ impl Runtime {
         let read: std::pin::Pin<Box<dyn Future<Output = Result<String>> + Send>> = if *conversation
         {
             #[cfg(feature = "host")]
-            let pictures = matches!(target, super::TerminalTarget::Local(_)).then(|| {
-                crate::terminal::pictures_root(&self.config.data_root).join(id.to_string())
+            let folders = self.local.get(&id).map_or_else(Vec::new, |local| {
+                vec![
+                    local.files.1.clone(),
+                    crate::terminal::pictures_root(&self.config.data_root).join(id.to_string()),
+                ]
             });
             #[cfg(not(feature = "host"))]
-            let pictures = None;
+            let folders = Vec::new();
             let chat = target.document(
                 Uuid::now_v7(),
                 crate::chat::CHAT_PIPE.to_owned(),
@@ -659,7 +662,7 @@ impl Runtime {
                 self.scope.user.clone(),
                 Uuid::now_v7(),
             );
-            Box::pin(read_conversation(chat, pictures))
+            Box::pin(read_conversation(chat, folders))
         } else {
             target.read(*history)
         };
@@ -674,18 +677,27 @@ impl Runtime {
     }
 
     fn ask_canvas(&mut self, command: &Command) -> Result<()> {
-        let Command::CanvasAsk {
-            session_id,
-            request,
-            ..
-        } = command
-        else {
-            return Err(Error::Invalid("expected a canvas request".to_owned()));
+        let id = match command {
+            Command::CanvasAsk { session_id, .. } | Command::CanvasAttach { session_id, .. } => {
+                parse_id(session_id)?
+            }
+            _ => return Err(Error::Invalid("expected a canvas request".to_owned())),
         };
-        let id = parse_id(session_id)?;
         self.reachable(id)?;
         self.job_capacity()?;
-        let answer = self.target(id)?.canvas(request.clone());
+        let target = self.target(id)?;
+        let answer = match command {
+            Command::CanvasAttach { path, page, .. } => {
+                let attached = target.attach(PathBuf::from(path), *page);
+                Box::pin(async move {
+                    attached
+                        .await
+                        .map(|key| crate::canvas::CanvasAnswer::Attached { key })
+                })
+            }
+            Command::CanvasAsk { request, .. } => target.canvas(request.clone()),
+            _ => return Err(Error::Invalid("expected a canvas request".to_owned())),
+        };
         let command = command.clone();
         self.spawn(async move {
             Completion::Canvas {
@@ -919,26 +931,38 @@ impl Runtime {
         Ok(())
     }
 
-    fn paste_picture(&mut self, command: &Command) -> Result<()> {
-        let Command::Picture {
+    fn paste(&mut self, command: &Command) -> Result<()> {
+        let (Command::Picture {
             session_id,
             expected_runtime_incarnation_id,
-            path,
             ..
-        } = command
+        }
+        | Command::Files {
+            session_id,
+            expected_runtime_incarnation_id,
+            ..
+        }) = command
         else {
-            return Err(Error::Invalid("expected a picture".to_owned()));
+            return Err(Error::Invalid("expected a paste".to_owned()));
         };
         let id = parse_id(session_id)?;
         self.check_incarnation(id, parse_id(expected_runtime_incarnation_id)?)?;
         self.reachable(id)?;
         self.job_capacity()?;
         let target = self.target(id)?;
-        let path = path.clone();
         let command = command.clone();
         self.spawn(async move {
-            let result = match crate::terminal::Picture::read(path).await {
-                Ok(picture) => target.paste_picture(picture).await,
+            let paste = match &command {
+                Command::Picture { path, .. } => crate::terminal::Picture::read(path.clone())
+                    .await
+                    .map(crate::terminal::Paste::Picture),
+                Command::Files { paths, .. } => Ok(crate::terminal::Paste::Files(
+                    paths.iter().map(PathBuf::from).collect(),
+                )),
+                _ => Err(Error::Invalid("expected a paste".to_owned())),
+            };
+            let result = match paste {
+                Ok(paste) => target.paste(paste).await,
                 Err(error) => Err(error),
             };
             Completion::Terminal { command, result }
@@ -1374,7 +1398,7 @@ impl Runtime {
             return Ok(());
         }
         let like = self.can_start(&command)?;
-        self.begin_creation(command, like, None, None, None)
+        self.begin_creation(command, like, None, None, None, None)
             .map(drop)
     }
 
@@ -1443,21 +1467,26 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
+    /// Starts a session, which keeps the files that people send it in the folder of the session
+    /// `files`, or in its own.
     pub(super) fn begin_creation(
         &mut self,
         command: Command,
         like: Option<RunningAgent>,
         screen: Option<PathBuf>,
         quiet_settings: Option<PathBuf>,
+        files: Option<Uuid>,
         chat: Option<crate::agents::Agent>,
     ) -> Result<Uuid> {
         self.room_for_terminal()?;
         let id = Uuid::now_v7();
+        let files = files.unwrap_or(id);
+        let folder = crate::terminal::files_root(&self.config.data_root).join(files.to_string());
         let config = self.config.clone();
         let changes = self.changes.clone();
         let launcher = Arc::clone(&self.launcher);
         let services = self.services.clone();
-        let room = self.links.room(id);
+        let room = self.links.room(id, folder.clone());
         let look = self.look.watch();
         self.creating.insert(id, command.clone());
         self.spawn(async move {
@@ -1475,6 +1504,7 @@ impl Runtime {
                     quiet_settings,
                     chat,
                 },
+                folder,
                 changes,
             )
             .await;
@@ -2246,6 +2276,9 @@ impl Runtime {
                         saved.id,
                     );
                 }
+                let files = restored
+                    .as_ref()
+                    .map_or(id, |saved| saved.files.unwrap_or(saved.id));
                 let (kept, wanted) = restored.map_or((None, None), |saved| {
                     (
                         saved
@@ -2271,6 +2304,11 @@ impl Runtime {
                         marked: tokio::sync::watch::channel(None).0,
                         counted: None,
                         counting: false,
+                        files: (
+                            files,
+                            crate::terminal::files_root(&self.config.data_root)
+                                .join(files.to_string()),
+                        ),
                     },
                 );
                 match unfinished {
@@ -2707,6 +2745,7 @@ async fn create_session(
     command: &Command,
     like: Option<RunningAgent>,
     restored: Restored,
+    files: PathBuf,
     changes: mpsc::Sender<SessionChange>,
 ) -> Result<StartedSession> {
     let Restored {
@@ -2808,7 +2847,7 @@ async fn create_session(
         crate::canvas::CanvasHandle::spawn(id, &config.data_root, services),
         chat,
         look,
-        crate::terminal::pictures_root(&config.data_root).join(id.to_string()),
+        files,
         changes,
     )
     .await
@@ -2959,11 +2998,11 @@ async fn provider_reply(
 }
 
 /// Reads the conversation of a terminal's chat from the first frame of its pipe, which closes
-/// again: the chat's agent gets nothing. `pictures` is the folder of the terminal's pictures when
-/// it runs on this computer.
+/// again: the chat's agent gets nothing. `folders` hold the session's pictures and files when it
+/// runs on this computer.
 async fn read_conversation(
     chat: impl Future<Output = Result<crate::canvas::PipeEnds>>,
-    pictures: Option<PathBuf>,
+    folders: Vec<PathBuf>,
 ) -> Result<String> {
     let mut ends = chat.await?;
     let frame = tokio::time::timeout(CONVERSATION_WAIT, ends.receiver.recv())
@@ -2972,7 +3011,7 @@ async fn read_conversation(
         .ok_or(Error::Stopped)?;
     tokio::task::spawn_blocking(move || match serde_json::from_slice(&frame) {
         Ok(crate::chat::ChatFrame::Snapshot(chat)) => {
-            crate::chat::transcript(&chat, pictures.as_deref())
+            crate::chat::transcript(&chat, &folders)
         }
         _ => None,
     })

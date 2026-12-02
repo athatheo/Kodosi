@@ -501,16 +501,28 @@ JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pictureMaxB
     return KODOSI_PICTURE_MAX_BYTES;
 }
 
-JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messagePictures(JNIEnv *env, jclass type) {
+JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_fileMaxBytes(JNIEnv *env, jclass type) {
     (void)env;
     (void)type;
-    return KODOSI_MESSAGE_MAX_PICTURES;
+    return KODOSI_FILE_MAX_BYTES;
 }
 
-JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messagePictureBytes(JNIEnv *env, jclass type) {
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_pasteFiles(JNIEnv *env, jclass type) {
     (void)env;
     (void)type;
-    return KODOSI_MESSAGE_MAX_PICTURE_BYTES;
+    return KODOSI_PASTE_MAX_FILES;
+}
+
+JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messageFiles(JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return KODOSI_MESSAGE_MAX_FILES;
+}
+
+JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_messageBytes(JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return KODOSI_MESSAGE_MAX_BYTES;
 }
 
 typedef int32_t (*terminal_call)(void *, const char *, const char *, uint64_t);

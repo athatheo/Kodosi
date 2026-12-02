@@ -4419,6 +4419,14 @@
         <source>Open devices</source>
         <translation>기기 열기</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>%2에 %1 보내는 중</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>%2에 %1을(를) 보냈어요</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -5255,6 +5263,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Kodosi가 이 이미지를 읽을 수 없어요.</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Kodosi가 이 파일을 읽을 수 없어요.</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5333,14 +5345,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Kodosi가 읽을 수 없는 캔버스 응답을 받았어요.</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Kodosi가 이 파일을 읽지 못했어요.</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>캔버스에는 32MB까지 파일을 올릴 수 있어요.</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5755,10 +5759,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>한 메시지에는 이미지를 %1개까지, 모두 합쳐 %2MB까지 넣을 수 있어요.</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>승인</translation>
     </message>
@@ -5811,6 +5811,10 @@
     <message>
         <source>worked for %1</source>
         <translation>%1 동안 작업함</translation>
+    </message>
+    <message>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>한 메시지에는 파일을 %1개까지, 모두 합쳐 %2MB까지 넣을 수 있어요.</translation>
     </message>
 </context>
 <context>

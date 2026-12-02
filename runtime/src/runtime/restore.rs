@@ -50,6 +50,10 @@ pub(super) struct Saved {
     pub line: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<Worktree>,
+    /// The session whose folder of sent files this one keeps, when it is not its own: the first
+    /// one that it came back as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub canvas: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,6 +180,14 @@ impl Restore {
 
     pub(super) fn returning(&self) -> HashSet<Uuid> {
         self.pending.iter().map(|terminal| terminal.id).collect()
+    }
+
+    /// The folders of sent files that the terminals that come back keep.
+    pub(super) fn returning_files(&self) -> HashSet<Uuid> {
+        self.pending
+            .iter()
+            .map(|terminal| terminal.files.unwrap_or(terminal.id))
+            .collect()
     }
 
     pub(super) fn save(&mut self, live: Vec<Saved>) {

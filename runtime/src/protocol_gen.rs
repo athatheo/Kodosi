@@ -482,6 +482,7 @@ mod tests {
                 ("path", json!(DIRECTORY)),
                 ("paths", json!([DIRECTORY])),
                 ("pictures", json!([DIRECTORY])),
+                ("files", json!([DIRECTORY])),
                 ("folder", json!(DIRECTORY)),
                 ("address", json!("https://example.com")),
                 ("worktrees", json!(WORKTREES)),

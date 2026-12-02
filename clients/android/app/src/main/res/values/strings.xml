@@ -336,8 +336,13 @@
     <string name="remove_from_canvas">Remove from canvas</string>
     <string name="remove_all_from_canvas">Remove all from canvas</string>
     <string name="move_to_trash">Move to trash</string>
-    <string name="file_too_large">The canvas takes files up to 32 MB.</string>
+    <string name="file_too_large">Kodosi sends files up to %1$d MB.</string>
     <string name="file_unavailable">This file is not available.</string>
+    <string name="file_unreadable">Kodosi cannot read this file.</string>
+    <plurals name="paste_too_many_files">
+        <item quantity="one">Kodosi sends up to %1$d file at a time to a session of another computer.</item>
+        <item quantity="other">Kodosi sends up to %1$d files at a time to a session of another computer.</item>
+    </plurals>
     <string name="uploading">Sending file</string>
     <string name="loading">Loading</string>
     <string name="reading_usage">Reading plan usage</string>
@@ -654,13 +659,15 @@
     <string name="chat_recap">Recap</string>
     <string name="chat_reads_before_next_step">%1$s reads this before its next step.</string>
     <string name="chat_reads_after_turn">%1$s reads this after its turn.</string>
-    <string name="chat_add_picture">Add picture</string>
+    <string name="chat_attach">Attach</string>
+    <string name="photos">Photos</string>
     <string name="chat_picture">Picture</string>
+    <string name="chat_file">File</string>
     <string name="chat_picture_of">%1$d of %2$d</string>
     <string name="picture_unreadable">Kodosi cannot read this picture.</string>
-    <plurals name="chat_pictures_too_many">
-        <item quantity="one">A message takes up to %1$d picture, %2$d MB in all.</item>
-        <item quantity="other">A message takes up to %1$d pictures, %2$d MB in all.</item>
+    <plurals name="chat_files_too_many">
+        <item quantity="one">A message takes up to %1$d file, %2$d MB in all.</item>
+        <item quantity="other">A message takes up to %1$d files, %2$d MB in all.</item>
     </plurals>
     <string name="chat_waiting_for">Waiting for %1$s</string>
     <string name="chat_needs_terminal_view">Command needs terminal view</string>
