@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.machines.computerSymbol
 import com.kodosi.mobile.runtime.Refused
 import com.kodosi.mobile.runtime.number
 import com.kodosi.mobile.runtime.objects
@@ -284,7 +285,12 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                         stringResource(R.string.computer),
                                         chosen.label,
                                         account.computers.map { it.deviceId to it.label } + sleepers,
-                                        leading = { IconTile(AppSymbol.COMPUTER, TileTint.graphite) },
+                                        leading = {
+                                            IconTile(
+                                                computerSymbol(account.power[chosen.deviceId]?.system),
+                                                TileTint.graphite
+                                            )
+                                        },
                                         enabled = !busy
                                     ) { picked ->
                                         val sleeper = picked.removePrefix(WAKE)
@@ -564,7 +570,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             stringResource(R.string.model),
             state.models.firstOrNull { it.id == pick.model }?.label ?: stringResource(R.string.default_value),
             listOf("" to stringResource(R.string.default_value)) + state.models.map { it.id to it.label },
-            leading = { IconTile(AppSymbol.DOSI, AgentKind.of(agent.agent).tint()) },
+            leading = { IconTile(AppSymbol.SPARKLE, AgentKind.of(agent.agent).tint()) },
             enabled = enabled
         ) {
             val change = pick.copy(model = it.ifBlank { null }, effort = null, context = null)
@@ -577,7 +583,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             stringResource(R.string.effort),
             pick.effort?.let { effortLabel(it) } ?: stringResource(R.string.default_value),
             listOf("" to stringResource(R.string.default_value)) + efforts.map { it to effortLabel(it) },
-            leading = { IconTile(AppSymbol.TEXT_SIZE, TileTint.amber) },
+            leading = { IconTile(AppSymbol.GAUGE, TileTint.amber) },
             enabled = enabled
         ) {
             scope.launch { model.runAction { launcher.choose(pick.copy(effort = it.ifBlank { null })) } }
@@ -591,7 +597,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             stringResource(R.string.context_window),
             context?.label ?: ownWindow,
             listOf("" to stringResource(R.string.automatic)) + state.contexts.map { it.id to it.label },
-            leading = { IconTile(AppSymbol.WINDOW, TileTint.purple) },
+            leading = { IconTile(AppSymbol.CHIP, TileTint.purple) },
             enabled = enabled,
             subtitle = costsMore.takeIf { context?.costsMore == true },
             details = mapOf("" to ownWindow) + state.contexts.filter { it.costsMore }.associate { it.id to costsMore }
@@ -631,7 +637,7 @@ private fun LauncherOptions(launcher: Launcher, state: LauncherState, model: App
             stringResource(R.string.agent_permissions),
             permissions.label(),
             agent.permissions.map { it.name to it.label() },
-            leading = { IconTile(AppSymbol.LOCK, TileTint.orange) },
+            leading = { IconTile(permissions.symbol, TileTint.orange) },
             enabled = enabled,
             details = agent.permissions.associate { it.name to it.detail(AgentKind.of(agent.agent)) }
         ) {
@@ -774,7 +780,7 @@ private fun FolderChoices(
                 folders?.parent?.let { parent ->
                     item {
                         ListButton(onClick = { load(parent) }) {
-                            ListLine(stringResource(R.string.parent_folder), leading = { AppIcon(AppSymbol.BACK) })
+                            ListLine(stringResource(R.string.parent_folder), leading = { AppIcon(AppSymbol.ARROW_UP) })
                         }
                     }
                 }

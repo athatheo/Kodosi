@@ -129,7 +129,8 @@ fun ActionIcon(
     onClick: () -> Unit,
     enabled: Boolean = true,
     open: Boolean = false,
-    face: Dp = 32.dp
+    face: Dp = 32.dp,
+    solid: Boolean = false
 ) {
     val colors = KodosiTheme.colors
     val interaction = remember { MutableInteractionSource() }
@@ -190,7 +191,8 @@ fun ActionIcon(
                     colors.ink
                 } else {
                     colors.inkMuted
-                }
+                },
+                solid = solid
             )
         }
     }

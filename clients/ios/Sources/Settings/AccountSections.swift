@@ -71,7 +71,7 @@ struct AboutSection: View {
 
     var body: some View {
         ListGroup(title: "About") {
-            ListRow(String(localized: "Version"), symbol: .appBadge, tint: TileTint.blue) {
+            ListRow(String(localized: "Version"), symbol: .about, tint: TileTint.blue) {
                 Text(verbatim: version)
                     .appTextStyle(.body)
                     .monospacedDigit()
@@ -83,7 +83,7 @@ struct AboutSection: View {
             NavigationLink {
                 LicensesView()
             } label: {
-                ListRow(String(localized: "Open-source licenses"), symbol: .doc.fill, tint: TileTint.graphite) {
+                ListRow(String(localized: "Open-source licenses"), symbol: .doc, tint: TileTint.graphite) {
                     Disclosure()
                 }
             }

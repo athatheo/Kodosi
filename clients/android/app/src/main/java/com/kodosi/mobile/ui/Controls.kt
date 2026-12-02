@@ -255,10 +255,7 @@ fun KodosiStopKey(
 ) {
     val colors = KodosiTheme.colors
     ComposerKey(onClick, enabled = true, fill = colors.lifted, quiet = true, ring = false) {
-        Box(
-            Modifier.size(9.dp).background(tint, RoundedCornerShape(2.dp))
-                .semantics { contentDescription = description }
-        )
+        AppIcon(AppSymbol.STOP, Modifier.size(15.dp), description = description, tint = tint, solid = true)
     }
 }
 

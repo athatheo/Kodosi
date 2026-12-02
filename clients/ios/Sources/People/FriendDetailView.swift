@@ -68,7 +68,7 @@ private struct FriendDetailList: View {
                     if friend.isVerified {
                         ListRow(String(localized: "Verified"),
                                 subtitle: String(localized: "The invite that \(friend.personName) sent you matches this identity."),
-                                symbol: .verified.fill, tint: TileTint.green)
+                                symbol: .verified, tint: TileTint.green)
                             .transition(.opacity)
                     } else {
                         VerifyForm(friend: friend)
@@ -196,7 +196,7 @@ private struct FriendHero: View {
         if friend.identityChanged {
             Tag(text: String(localized: "New identity"), symbol: .exclaim, tone: .caution)
         } else if friend.isVerified {
-            Tag(text: String(localized: "Verified"), symbol: .check, tone: .ready)
+            Tag(text: String(localized: "Verified"), symbol: .verified, tone: .ready)
         } else {
             Tag(text: String(localized: "Not verified"))
         }
@@ -211,7 +211,7 @@ private struct IdentityChangedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                IconTile(symbol: .warning.fill, tint: theme.colors.caution, size: 30)
+                IconTile(symbol: .exclaim, tint: theme.colors.caution, size: 30)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("New identity")
                         .appTextStyle(.headline)

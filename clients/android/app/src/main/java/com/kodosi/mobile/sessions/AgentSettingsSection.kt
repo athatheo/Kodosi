@@ -132,7 +132,7 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
                 pending.model != null
             ),
             models.map { it.id to it.label },
-            leading = { AppIcon(AppSymbol.DOSI) },
+            leading = { AppIcon(AppSymbol.SPARKLE) },
             enabled = !changing && session.canControl
         ) { if (it != current.model) change(AgentSettings(model = it)) }
     }
@@ -145,7 +145,7 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
                 pending.effort != null
             ),
             levels.map { it to effortLabel(it) },
-            leading = { AppIcon(AppSymbol.TEXT_SIZE) },
+            leading = { AppIcon(AppSymbol.GAUGE) },
             enabled = !changing && session.canControl
         ) { if (it != current.effort) change(AgentSettings(effort = it)) }
     }
@@ -156,7 +156,7 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
             stringResource(R.string.context_window),
             shown(window?.label ?: stringResource(R.string.default_value), pending.context != null),
             contexts.map { it.id to it.label },
-            leading = { AppIcon(AppSymbol.WINDOW) },
+            leading = { AppIcon(AppSymbol.CHIP) },
             enabled = !changing && session.canControl,
             subtitle = costsMore.takeIf { window?.costsMore == true },
             details = contexts.filter { it.costsMore }.associate { it.id to costsMore }
@@ -178,7 +178,7 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
             stringResource(R.string.agent_permissions),
             shown(current.permissions?.label() ?: stringResource(R.string.default_value), pending.permissions != null),
             options.map { it.name to it.label() },
-            leading = { AppIcon(AppSymbol.LOCK) },
+            leading = { AppIcon((current.permissions ?: AgentPermissions.ASK).symbol) },
             enabled = !changing && session.canControl,
             details = options.associate { it.name to it.detail(session.agent) }
         ) {
@@ -203,6 +203,13 @@ internal fun AgentSettingsSection(model: AppModel, session: RuntimeSession) {
         }
     }
 }
+
+internal val AgentPermissions.symbol: AppSymbol
+    get() = when (this) {
+        AgentPermissions.ASK -> AppSymbol.ASK
+        AgentPermissions.AUTO -> AppSymbol.WAND
+        AgentPermissions.UNRESTRICTED -> AppSymbol.UNRESTRICTED
+    }
 
 @Composable
 internal fun AgentPermissions.label(): String = stringResource(

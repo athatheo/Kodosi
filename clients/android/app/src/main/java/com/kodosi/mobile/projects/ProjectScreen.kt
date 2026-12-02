@@ -162,7 +162,7 @@ fun ProjectScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AppIcon(AppSymbol.LOCK, Modifier.size(9.dp), tint = KodosiTheme.colors.inkFaint)
+                        AppIcon(AppSymbol.LOCK, Modifier.size(9.dp), tint = KodosiTheme.colors.inkFaint, solid = true)
                         Text(
                             members?.let { pluralStringResource(R.plurals.member_count, it.size, it.size) }.orEmpty(),
                             style = KodosiType.caption,
@@ -189,7 +189,7 @@ fun ProjectScreen(
             return@Column
         }
         val sections = listOf(
-            DockItem(stringResource(R.string.chat), AppSymbol.CHAT),
+            DockItem(stringResource(R.string.chat), AppSymbol.CHATS),
             DockItem(stringResource(R.string.tasks), AppSymbol.TASKS, snapshot?.tasks?.count { !it.closed } ?: 0),
             DockItem(stringResource(R.string.sessions), AppSymbol.TERMINAL),
             DockItem(stringResource(R.string.repositories), AppSymbol.REPOSITORY)
@@ -691,7 +691,7 @@ private fun FriendOnlyNote(name: String, asked: Boolean, add: () -> Unit, modifi
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        AppIcon(AppSymbol.PERSON, tint = colors.inkMuted, solid = true)
+        AppIcon(AppSymbol.FRIENDS, tint = colors.inkMuted)
         Text(
             stringResource(R.string.friend_only_sessions, name),
             Modifier.weight(1f).padding(vertical = 12.dp),

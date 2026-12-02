@@ -233,7 +233,6 @@ Item {
         implicitWidth: KodosiTheme.scaled(8)
         implicitHeight: KodosiTheme.scaled(8)
         name: "disclosure"
-        solid: true
         color: KodosiTheme.inkFaint
         rotation: fold.folded ? 0 : 90
 
@@ -541,7 +540,7 @@ Item {
                     SlotMark {
                         anchors.centerIn: parent
                         visible: !Models.Account.signedIn
-                        glyph: "person"
+                        glyph: "person.fill"
                         tint: KodosiTheme.inkMuted
                         size: 26
                     }
@@ -1039,7 +1038,7 @@ Item {
                                     visible: !folder.group.owner
                                     Layout.preferredWidth: KodosiTheme.scaled(13)
                                     Layout.preferredHeight: KodosiTheme.scaled(13)
-                                    name: "laptop"
+                                    name: Models.Devices.computerIcons[folder.group.computerId || ""] || "machines"
                                     color: KodosiTheme.inkFaint
                                 }
                                 PlainLabel {
@@ -1427,7 +1426,7 @@ Item {
 
                                                 KIconButton {
                                                     size: 24
-                                                    glyph: "remove"
+                                                    glyph: "minimize"
                                                     visible: row.staged
                                                     objectName: row.objectName + ".minimize"
                                                     Accessible.id: objectName
@@ -1543,7 +1542,7 @@ Item {
                         SlotMark {
                             Layout.leftMargin: 8
                             visible: !signInButton.approving
-                            glyph: "person"
+                            glyph: "person.fill"
                             tint: KodosiTheme.inkMuted
                             size: 20
                         }
@@ -1647,7 +1646,7 @@ Item {
 
         property string computer: ""
 
-        KMenuItem { text: qsTr("Machine settings"); iconName: "menu"; onTriggered: root.machinesRequested(machineMenu.computer) }
+        KMenuItem { text: qsTr("Machine settings"); iconName: "machines"; onTriggered: root.machinesRequested(machineMenu.computer) }
     }
     KMenu {
         id: projectMenu
@@ -1682,7 +1681,7 @@ Item {
         KMenuItem { text: qsTr("Share…"); iconName: "share"; enabled: terminalMenu.session.isOwner === true; onTriggered: root.shareRequested(terminalMenu.sessionId) }
         KMenuItem { text: qsTr("Details"); iconName: "info"; onTriggered: root.detailsRequested(terminalMenu.sessionId) }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: KodosiTheme.hairline } }
-        KMenuItem { text: qsTr("Minimize"); iconName: "remove"; enabled: Models.DesktopState.stagedSessionIds.indexOf(terminalMenu.sessionId) >= 0; onTriggered: Models.SessionActions.minimize(terminalMenu.sessionId) }
+        KMenuItem { text: qsTr("Minimize"); iconName: "minimize"; enabled: Models.DesktopState.stagedSessionIds.indexOf(terminalMenu.sessionId) >= 0; onTriggered: Models.SessionActions.minimize(terminalMenu.sessionId) }
         KMenuItem { text: qsTr("Close…"); iconName: "close"; destructive: true; enabled: terminalMenu.session.canClose === true; onTriggered: closeDialog.ask(terminalMenu.sessionId, terminalMenu.session.name || "") }
     }
     KPopover {

@@ -158,18 +158,18 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
 @Composable
 private fun ScreenState(shows: ScreenShows, computer: String, retry: () -> Unit) {
     when (shows) {
-        ScreenShows.SHARING_OFF -> VideoNote(AppSymbol.UNSHARED, stringResource(R.string.screen_sharing_off, computer))
+        ScreenShows.SHARING_OFF -> VideoNote(AppSymbol.EYE_OFF, stringResource(R.string.screen_sharing_off, computer))
 
         ScreenShows.OFFLINE -> VideoNote(AppSymbol.OFFLINE, stringResource(R.string.computer_offline, computer))
 
         ScreenShows.LOCKED -> VideoNote(AppSymbol.LOCK, stringResource(R.string.screen_locked, computer))
 
         ScreenShows.ANOTHER_ACCOUNT -> VideoNote(
-            AppSymbol.FRIENDS,
+            AppSymbol.PERSON,
             stringResource(R.string.screen_another_account, computer)
         )
 
-        ScreenShows.ASLEEP -> VideoNote(AppSymbol.MOON, stringResource(R.string.screen_asleep, computer))
+        ScreenShows.ASLEEP -> VideoNote(AppSymbol.ASLEEP, stringResource(R.string.screen_asleep, computer))
 
         ScreenShows.UNRECORDED -> VideoNote(
             AppSymbol.RECORDING,

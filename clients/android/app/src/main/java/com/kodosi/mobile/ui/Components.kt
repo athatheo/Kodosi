@@ -18,7 +18,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,10 +55,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -399,21 +396,7 @@ fun AgentMark(
         if (glyph != null) {
             Icon(painterResource(glyph), contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.6f))
         } else {
-            Canvas(Modifier.size(size * 0.6f)) {
-                val stroke = this.size.width * 0.14f
-                val chevron = Path().apply {
-                    moveTo(this@Canvas.size.width * 0.08f, this@Canvas.size.height * 0.24f)
-                    lineTo(this@Canvas.size.width * 0.4f, this@Canvas.size.height * 0.5f)
-                    lineTo(this@Canvas.size.width * 0.08f, this@Canvas.size.height * 0.76f)
-                }
-                drawPath(chevron, ink, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawRoundRect(
-                    if (asleep) colors.accent.copy(alpha = 0.6f) else lerp(colors.accent, Color.White, 0.25f),
-                    topLeft = Offset(this.size.width * 0.58f, this.size.height * 0.2f),
-                    size = Size(this.size.width * 0.25f, this.size.height * 0.6f),
-                    cornerRadius = CornerRadius(this.size.width * 0.05f)
-                )
-            }
+            AppIcon(AppSymbol.PROMPT, Modifier.size(size * 0.66f), tint = ink)
         }
     }
 }

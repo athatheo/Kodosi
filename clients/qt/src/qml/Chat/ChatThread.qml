@@ -548,7 +548,8 @@ Item {
                         width: KodosiTheme.scaled(13)
                         height: KodosiTheme.scaled(13)
                         y: 12
-                        name: notice.recap ? "align" : entry.line.note === "signedOut" ? "key" : "warning"
+                        name: notice.recap ? "text-append" : entry.line.note === "signedOut" ? "key" : "warning"
+                        solid: !notice.recap
                         color: notice.recap ? root.look.inkFaint : entry.line.note === "signedOut" ? root.look.accent : root.look.caution
                     }
                     Column {

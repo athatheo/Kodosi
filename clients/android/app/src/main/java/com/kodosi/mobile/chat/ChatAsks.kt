@@ -8,8 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -158,7 +155,7 @@ private fun AskHeader(
         }
         if (helper.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(AppSymbol.FRIENDS, Modifier.size(11.dp), tint = colors.inkFaint)
+                AppIcon(AppSymbol.AGENTS, Modifier.size(11.dp), tint = colors.inkFaint)
                 Spacer(Modifier.width(6.dp))
                 Text(helper, style = KodosiType.caption, color = colors.inkFaint, maxLines = 1)
             }
@@ -477,11 +474,9 @@ private fun CheckCircle(on: Boolean) {
         label = "check"
     ) { checked ->
         if (checked) {
-            Box(Modifier.size(18.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
-                AppIcon(AppSymbol.CHECK, Modifier.size(10.dp), tint = colors.onAccent)
-            }
+            AppIcon(AppSymbol.DONE, Modifier.size(20.dp), tint = colors.accent, solid = true)
         } else {
-            Box(Modifier.size(18.dp).border(1.5.dp, colors.inkFaint, CircleShape))
+            AppIcon(AppSymbol.CIRCLE, Modifier.size(20.dp), tint = colors.inkFaint)
         }
     }
 }

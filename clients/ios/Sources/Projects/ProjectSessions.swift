@@ -72,7 +72,7 @@ struct ProjectSessions: View {
             addKey(mine)
         }
         Button { newSession = NewSessionRequest(projectId: projectId) } label: {
-            Label("New session", icon: .terminal)
+            Label("New session", icon: .add)
         }
         .buttonStyle(.kodosi(mine.isEmpty ? .primary : .secondary))
         .accessibilityIdentifier("projects.terminals.new")
@@ -94,7 +94,7 @@ struct ProjectSessions: View {
     @ContentBuilder
     private func slots(_ mine: [RuntimeSession]) -> some View {
         Button { newSession = NewSessionRequest(projectId: projectId) } label: {
-            slot("New session", symbol: .terminal)
+            slot("New session", symbol: .add)
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
         .accessibilityIdentifier("projects.terminals.new")
@@ -128,7 +128,7 @@ struct ProjectSessions: View {
         .contextMenu {
             if session.isOwner {
                 Button(role: .destructive) { move(session, to: nil) } label: {
-                    Label("Remove from project", icon: .minusCircle)
+                    Label("Remove from project", icon: .leave)
                 }
             }
         }

@@ -114,7 +114,7 @@ internal fun ChatWork(items: List<ChatItem>, hold: () -> Unit) {
             PoppingSign(sign, 11.dp)
             Spacer(Modifier.width(6.dp))
             AppIcon(
-                AppSymbol.FORWARD,
+                AppSymbol.DISCLOSURE,
                 Modifier.size(8.dp).graphicsLayer { rotationZ = turn },
                 tint = colors.inkFaint
             )
@@ -179,7 +179,7 @@ private fun ChatStepLine(item: ChatItem, hold: () -> Unit) {
                     if (details) {
                         Spacer(Modifier.width(6.dp))
                         AppIcon(
-                            AppSymbol.FORWARD,
+                            AppSymbol.DISCLOSURE,
                             Modifier.size(8.dp).graphicsLayer { rotationZ = turn },
                             tint = colors.inkFaint
                         )
@@ -231,7 +231,7 @@ private fun StepDetail(tool: ChatTool, modifier: Modifier = Modifier) {
                 if (detail.command != tool.target || detail.output.isNotEmpty()) Printed(detail.command, detail.output)
                 if (detail.background) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(AppSymbol.REFRESH, Modifier.size(10.dp), tint = colors.inkFaint)
+                        AppIcon(AppSymbol.SYNC, Modifier.size(10.dp), tint = colors.inkFaint)
                         Spacer(Modifier.width(5.dp))
                         Text(
                             stringResource(R.string.chat_in_background),

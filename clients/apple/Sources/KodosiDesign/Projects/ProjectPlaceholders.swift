@@ -70,7 +70,7 @@ public struct SessionGhost: View {
 
     public var body: some View {
         HStack(spacing: 8) {
-            Image(icon: .chevronRight).font(.system(size: 16, weight: .heavy)).foregroundStyle(theme.colors.inkFaint)
+            Text(verbatim: ">").font(.system(size: 16, weight: .heavy, design: .monospaced)).foregroundStyle(theme.colors.inkFaint)
             CursorBlock(width: 11, height: 20)
             Spacer()
         }

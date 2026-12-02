@@ -81,6 +81,7 @@ import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.account.ComputerPower
 import com.kodosi.mobile.chat.SessionChatView
+import com.kodosi.mobile.machines.computerSymbol
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
@@ -226,7 +227,8 @@ fun SessionScreen(
                             session?.let { shown ->
                                 scope.launch { model.runAction { model.sessions.act("session.changes", shown) } }
                             }
-                        }
+                        },
+                        system = session?.hostDeviceId?.let { account.power[it]?.system }
                     )
                 }
                 if (typing && !landscape && !composing && !chatShown) {
@@ -512,7 +514,7 @@ private fun SessionActions(
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     Box {
-        ActionIcon(AppSymbol.SETTINGS, R.string.session_actions, { menu = true }, open = menu)
+        ActionIcon(AppSymbol.MENU, R.string.session_actions, { menu = true }, open = menu)
         KodosiMenu(menu, { menu = false }) {
             if (session?.canControl == true && session.programLive != null) {
                 AgentSettingsSection(model, session)
@@ -616,7 +618,7 @@ private fun <T : Any> NameSign(value: T?, label: String, content: @Composable (T
 private sealed interface HeaderLine {
     data class Caption(val words: String, val color: Color) : HeaderLine
 
-    data class Place(val host: String, val folder: String?) : HeaderLine
+    data class Place(val host: String, val folder: String?, val system: String?) : HeaderLine
 }
 
 @Composable
@@ -626,7 +628,8 @@ private fun Header(
     retryConnection: () -> Unit,
     back: () -> Unit,
     rename: () -> Unit,
-    showChanges: () -> Unit
+    showChanges: () -> Unit,
+    system: String?
 ) {
     val colors = KodosiTheme.colors
     Row(
@@ -674,7 +677,8 @@ private fun Header(
                     val host = session.hostName ?: stringResource(R.string.remote_computer)
                     HeaderLine.Place(
                         if (session.direct) "$host · ${stringResource(R.string.straight_connection)}" else host,
-                        session.folderName
+                        session.folderName,
+                        system
                     )
                 }
                 Crossfade(line, animationSpec = fade(), label = "line") { shown ->
@@ -691,7 +695,7 @@ private fun Header(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AppIcon(AppSymbol.COMPUTER, Modifier.size(10.dp), tint = colors.inkFaint)
+                            AppIcon(computerSymbol(shown.system), Modifier.size(10.dp), tint = colors.inkFaint)
                             Text(
                                 shown.host,
                                 style = KodosiType.caption,

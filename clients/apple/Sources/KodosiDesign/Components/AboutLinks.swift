@@ -6,11 +6,11 @@ public struct AboutLinks: View {
     public init() {}
 
     public var body: some View {
-        link(String(localized: "Privacy policy", bundle: .module), to: "https://kodosi.com/privacy", symbol: .shieldLock.fill,
+        link(String(localized: "Privacy policy", bundle: .module), to: "https://kodosi.com/privacy", symbol: .shieldLock,
              tint: TileTint.blue, identifier: "settings.about.privacy")
-        link(String(localized: "Terms of use", bundle: .module), to: "https://kodosi.com/terms", symbol: .docPlain.fill,
+        link(String(localized: "Terms of use", bundle: .module), to: "https://kodosi.com/terms", symbol: .docPlain,
              tint: TileTint.graphite, identifier: "settings.about.terms")
-        link(String(localized: "Support", bundle: .module), to: "https://kodosi.com/support", symbol: .support.fill,
+        link(String(localized: "Support", bundle: .module), to: "https://kodosi.com/support", symbol: .support,
              tint: TileTint.green, identifier: "settings.about.support")
     }
 

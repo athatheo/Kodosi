@@ -220,7 +220,7 @@ struct FoldTriangle: View {
     let collapsed: Bool
 
     var body: some View {
-        Image(icon: .disclosure.fill).font(scaled: 9, weight: .bold)
+        Image(icon: .disclosure).font(scaled: 9, weight: .bold)
             .rotationEffect(.degrees(collapsed ? 0 : 90))
             .foregroundStyle(theme.colors.inkFaint).frame(width: theme.scaled(9), height: theme.scaled(9))
     }

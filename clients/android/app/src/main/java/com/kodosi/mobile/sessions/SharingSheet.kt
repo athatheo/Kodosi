@@ -131,7 +131,7 @@ fun SharingSheet(model: AppModel, session: RuntimeSession, dismiss: () -> Unit, 
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AppIcon(AppSymbol.LOCK, Modifier.size(10.dp), tint = colors.inkMuted)
+                        AppIcon(AppSymbol.LOCK, Modifier.size(10.dp), tint = colors.inkMuted, solid = true)
                         Text(
                             stringResource(R.string.encrypted_end_to_end),
                             style = KodosiType.caption,
@@ -205,7 +205,7 @@ private fun OwnerChoices(
                     ListButton(onClick = addFriend, enabled = !saving) {
                         ListLine(
                             stringResource(R.string.add_friend),
-                            leading = { IconTile(AppSymbol.ADD, TileTint.blue) }
+                            leading = { IconTile(AppSymbol.PERSON_ADD, TileTint.blue) }
                         )
                     }
                 }

@@ -54,6 +54,7 @@ import com.kodosi.mobile.account.AppLock
 import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.machines.computerKind
+import com.kodosi.mobile.machines.computerSymbol
 import com.kodosi.mobile.notes.BooxPen
 import com.kodosi.mobile.sessions.TerminalPreview
 import com.kodosi.mobile.ui.AppIcon
@@ -154,7 +155,7 @@ internal fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                AppIcon(AppSymbol.LOCK, Modifier.size(11.dp))
+                                AppIcon(AppSymbol.LOCK, Modifier.size(11.dp), solid = true)
                                 Text(
                                     stringResource(R.string.encrypted_end_to_end),
                                     style = KodosiType.footnote,
@@ -206,7 +207,7 @@ internal fun SettingsScreen(
                                 R.string.start_fresh_wait,
                                 java.text.DateFormat.getDateTimeInstance().format(java.util.Date(reset.readyAtMs))
                             ),
-                            leading = { IconTile(AppSymbol.LOCK, TileTint.amber) }
+                            leading = { IconTile(AppSymbol.WARNING, TileTint.amber) }
                         ) {
                             KodosiButton(
                                 stringResource(R.string.stop_reset),
@@ -229,7 +230,7 @@ internal fun SettingsScreen(
                                 ListLine(
                                     device.label,
                                     subtitle = computerKind(power, device.deviceId in account.onlineHosts),
-                                    leading = { IconTile(AppSymbol.COMPUTER, TileTint.graphite) }
+                                    leading = { IconTile(computerSymbol(power.system), TileTint.graphite) }
                                 ) {
                                     if (power.busy != null) {
                                         Text(
@@ -256,7 +257,7 @@ internal fun SettingsScreen(
                                         when {
                                             device.recoveryKey -> AppSymbol.KEY
                                             device.deviceId == account.selfDeviceId -> AppSymbol.PHONE
-                                            else -> AppSymbol.COMPUTER
+                                            else -> AppSymbol.PAIR
                                         },
                                         if (device.recoveryKey) TileTint.amber else TileTint.graphite
                                     )
@@ -274,7 +275,7 @@ internal fun SettingsScreen(
                         ListLine(
                             request.deviceLabel,
                             subtitle = stringResource(R.string.waiting_for_approval),
-                            leading = { IconTile(AppSymbol.PHONE, TileTint.blue) }
+                            leading = { IconTile(AppSymbol.PAIR, TileTint.blue) }
                         ) {
                             KodosiButton(
                                 stringResource(R.string.approve),
@@ -285,7 +286,7 @@ internal fun SettingsScreen(
                     }
                     ListButton({ approving = true }) {
                         ListLine(stringResource(R.string.add_device), leading = {
-                            IconTile(AppSymbol.ADD, TileTint.blue)
+                            IconTile(AppSymbol.PAIR, TileTint.blue)
                         }) {
                             AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp), tint = colors.inkFaint)
                         }
@@ -379,7 +380,7 @@ internal fun SettingsScreen(
                         }
                     }
                     ListLine(stringResource(R.string.title), leading = {
-                        IconTile(AppSymbol.TEXT, TileTint.blue)
+                        IconTile(AppSymbol.TITLE, TileTint.blue)
                     }) {
                         SegmentedPill(
                             listOf(
@@ -395,7 +396,7 @@ internal fun SettingsScreen(
                         stringResource(R.string.keep_screen_on),
                         preferences.keepScreenOn,
                         { on -> model.preferences.update { it.copy(keepScreenOn = on) } },
-                        leading = { IconTile(AppSymbol.SUN, TileTint.amber) },
+                        leading = { IconTile(AppSymbol.AWAKE, TileTint.amber) },
                         subtitle = stringResource(R.string.while_session_open)
                     )
                 }
@@ -416,11 +417,11 @@ internal fun SettingsScreen(
             item {
                 ListGroup(title = stringResource(R.string.documents)) {
                     val viewers = listOf(
-                        Triple("docx", R.string.document_viewer, AppSymbol.FILE),
+                        Triple("docx", R.string.document_viewer, AppSymbol.LIVE_DOC),
                         Triple("xlsx", R.string.sheet_viewer, AppSymbol.SHEET),
                         Triple("pptx", R.string.presentation_viewer, AppSymbol.PRESENTATION),
                         Triple("pdf", R.string.pdf_viewer, AppSymbol.FILE),
-                        Triple("text", R.string.text_viewer, AppSymbol.COMPOSE)
+                        Triple("text", R.string.text_viewer, AppSymbol.ALIGN)
                     )
                     viewers.forEachIndexed { index, (kind, label, symbol) ->
                         SwitchRow(
@@ -453,10 +454,10 @@ internal fun SettingsScreen(
                     }
                     SwitchRow(stringResource(R.string.document_pages), preferences.documentPages, { on ->
                         model.preferences.update { it.copy(documentPages = on) }
-                    }, leading = { IconTile(AppSymbol.FILE, TileTint.teal) })
+                    }, leading = { IconTile(AppSymbol.PAGES, TileTint.teal) })
                     SwitchRow(stringResource(R.string.document_dark), preferences.documentDark, { on ->
                         model.preferences.update { it.copy(documentDark = on) }
-                    }, leading = { IconTile(AppSymbol.APPEARANCE, TileTint.graphite) })
+                    }, leading = { IconTile(AppSymbol.MOON, TileTint.graphite) })
                 }
             }
             if (narrow) {
@@ -554,7 +555,7 @@ internal fun SettingsScreen(
                 ListGroup(title = stringResource(R.string.about)) {
                     ListLine(
                         stringResource(R.string.version),
-                        leading = { IconTile(AppSymbol.INFO, TileTint.blue) }
+                        leading = { IconTile(AppSymbol.ABOUT, TileTint.blue) }
                     ) { Text(BuildConfig.VERSION_NAME, style = KodosiType.body, color = colors.inkMuted) }
                     ListButton(licenses) {
                         ListLine(stringResource(R.string.licenses), leading = {
@@ -564,9 +565,9 @@ internal fun SettingsScreen(
                         }
                     }
                     listOf(
-                        Triple(R.string.privacy_policy, AppSymbol.LOCK, "https://kodosi.com/privacy"),
+                        Triple(R.string.privacy_policy, AppSymbol.SHIELD_LOCK, "https://kodosi.com/privacy"),
                         Triple(R.string.terms_of_use, AppSymbol.TEXT, "https://kodosi.com/terms"),
-                        Triple(R.string.support, AppSymbol.CHAT, "https://kodosi.com/support")
+                        Triple(R.string.support, AppSymbol.SUPPORT, "https://kodosi.com/support")
                     ).forEachIndexed { index, (label, symbol, address) ->
                         ListButton({ links.open(address) }) {
                             ListLine(stringResource(label), leading = {
@@ -582,7 +583,7 @@ internal fun SettingsScreen(
                 if (account.deleting) {
                     ListGroup {
                         ListLine(stringResource(R.string.confirm_account_deletion), leading = {
-                            IconTile(AppSymbol.LOCK, TileTint.red)
+                            IconTile(AppSymbol.TRASH, TileTint.red)
                         }) {
                             KodosiTextButton(onClick = model.account::cancelDeletion) {
                                 Text(stringResource(R.string.cancel))
@@ -641,7 +642,7 @@ internal fun SettingsScreen(
             extra = if (camera) {
                 {
                     KodosiTextButton(onClick = { scanning = true }) {
-                        AppIcon(AppSymbol.QR_CODE, tint = colors.accent)
+                        AppIcon(AppSymbol.SCAN, tint = colors.accent)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.scan_code))
                     }

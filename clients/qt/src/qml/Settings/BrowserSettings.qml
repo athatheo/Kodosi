@@ -57,7 +57,7 @@ ColumnLayout {
         ListRow {
             id: formPredictions
 
-            iconName: "note"
+            iconName: "form"
             tint: KodosiTheme.tileGreen
             title: qsTr("Form predictions from Google")
             subtitle: qsTr("Sends Google a code of each form to learn what its fields are for")
