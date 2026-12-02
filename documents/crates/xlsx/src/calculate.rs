@@ -18,17 +18,13 @@ use crate::{
     model::{Model, Value},
 };
 
-/// Time budget for formula evaluation so heavy or hostile workbooks cannot block the document.
 pub(crate) const CALCULATION_TIME: Duration = Duration::from_secs(5);
 
 pub(crate) struct Calculation {
     pub(crate) model: Model,
-    /// True when every formula evaluated cleanly without falling back to cached values.
     pub(crate) every_formula: bool,
 }
 
-/// Evaluates formulas within `time`. Formulas using unknown functions, cycles, or external
-/// references keep their cached values; returns `None` if evaluation times out.
 pub(crate) fn calculated(model: &Model, time: Duration) -> Option<Calculation> {
     let mut current = model.clone();
     let formulas = model
@@ -84,8 +80,7 @@ const fn date_system(model: &Model) -> DateSystem {
     }
 }
 
-/// `formualizer` fails the entire workbook if any formula fails to parse or references an external
-/// file, so filter those out up front.
+/// `formualizer` fails the whole workbook on one unparsable formula or external reference.
 fn readable(formula: &str) -> bool {
     parse(format!("={formula}")).is_ok_and(|ast| {
         !ast.get_dependencies()
@@ -94,8 +89,6 @@ fn readable(formula: &str) -> bool {
     })
 }
 
-/// Inserts cells in reverse order so `formualizer` allocates each sheet at its final size once,
-/// and defers dependency graph construction until all cells are loaded.
 fn workbook(model: &Model, time: Duration) -> Option<(Workbook, HashSet<(usize, u32, u32)>)> {
     let deadline = Deadline::after(time)?;
     let mut config = WorkbookConfig::ephemeral();
@@ -139,8 +132,6 @@ fn workbook(model: &Model, time: Duration) -> Option<(Workbook, HashSet<(usize, 
     Some((book, unreadable))
 }
 
-/// Cancels `formualizer`'s evaluation token when `time` expires. `formualizer` polls it between
-/// formula batches and inside long-running functions and range walks.
 struct Deadline {
     token: CancelToken,
     at: Instant,

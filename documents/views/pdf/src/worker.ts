@@ -1,3 +1,2 @@
-// The view builds pdf.js's worker from its unminified module, which carries the patch in
-// patches/; the minified worker that pdf.js ships doesn't.
+// Only the unminified worker module carries the patch in patches/.
 import "pdfjs-dist/legacy/build/pdf.worker.mjs";

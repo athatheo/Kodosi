@@ -21,11 +21,8 @@ pub(crate) fn schema() -> &'static Schema {
     &SCHEMA
 }
 
-/// Valid OOXML `ST_SlideId` range.
 pub(crate) const SLIDE_IDS: RangeInclusive<u64> = 256..=2_147_483_647;
-/// Valid OOXML `ST_DrawingElementId` range.
 pub(crate) const SHAPE_IDS: RangeInclusive<u64> = 0..=4_294_967_295;
-/// Shape ID reserved for the root `p:spTree` group on newly created slides.
 pub(crate) const ROOT_SHAPE: u64 = 1;
 
 pub(crate) fn number_in(id: &str, range: &RangeInclusive<u64>) -> Option<u64> {
@@ -54,17 +51,11 @@ pub struct Shape {
     pub asset: Option<String>,
     pub link: Option<Value>,
     pub text: Option<Node>,
-    /// Inherited per-level text styles resolved from master, layout, and shape.
     pub look: Value,
-    /// Stacking order on the slide (higher renders in front).
     pub order: u64,
-    /// Hash key of the original shape XML in `Model::raws` (allows undo to restore the full XML);
-    /// `None` for newly created shapes.
     pub source: Option<String>,
 }
 
-/// Original frame and fill read from a shape's XML fragment, used to patch only subsequent edits
-/// if the shape is restored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sourced {
     pub(crate) frame: Frame,
@@ -97,19 +88,12 @@ impl Sourced {
 pub struct Slide {
     pub id: String,
     pub part: Option<String>,
-    /// Fractional sort key for slide ordering so moves update a single number.
     pub position: f64,
     pub shapes: Vec<Shape>,
-    /// Read-only background shapes inherited from the slide master and layout.
     pub behind: Vec<Shape>,
     pub background: Option<String>,
-    /// Default text style from the slide master, applied to newly added text shapes.
     pub text_look: Value,
-    /// Highest shape ID seen on this slide (including inside groups) to avoid collisions when
-    /// allocating new IDs.
     pub last_shape: u64,
-    /// Original shape XML metadata scoped to this slide; shape XML references per-slide
-    /// relationships and cannot be restored onto a different slide.
     pub sources: HashMap<String, Sourced>,
 }
 
@@ -122,7 +106,6 @@ pub struct Model {
     pub(crate) theme: Value,
 }
 
-/// Partial shape update: omitted fields stay unchanged; explicit `null` clears `fill` or `line`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShapeFields {
@@ -152,8 +135,6 @@ pub struct ShapeFields {
     pub order: Option<u64>,
 }
 
-/// Deserializes a present field as `Some(T)` so explicit `null` becomes `Some(None)` rather than
-/// `None` (absent).
 fn named<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -162,8 +143,6 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
-/// Shape field and order edits are key-addressed (last write wins); `Text` steps are
-/// position-addressed within a single shape.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -180,7 +159,6 @@ pub enum Change {
         slide: String,
         shape: String,
         steps: Vec<Value>,
-        /// Raw XML fragments from an external-write merge, carried so journal replay has them.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         keep: BTreeMap<String, String>,
     },
@@ -198,7 +176,6 @@ pub enum Change {
     AddShape {
         slide: String,
         shape: Value,
-        /// Raw XML fragments from an external-write merge, carried so journal replay has them.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         keep: BTreeMap<String, String>,
     },

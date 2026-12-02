@@ -1,8 +1,4 @@
-// The lines of one page. The browser handles typing within a line; this file handles everything that spans lines
-// (Return, joining, pasting, tasks, undo) and hands pencil gestures to the drawings.
-//
-// Each run of text lines is its own editable element and drawings sit between the runs, outside any editable
-// element: a system's handwriting recognition takes over a pencil wherever text can be edited.
+// Drawings stay outside editable elements, where handwriting recognition would take the pencil.
 
 import type { Color, Ink, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
@@ -46,9 +42,7 @@ export interface Page {
 }
 
 interface Hooks {
-  /** The person changed the page. `drew` is set when a drawing changed too. */
   changed(drew: boolean): void;
-  /** The person pressed Copy with nothing selected, on `line`. */
   copied(line: number): void;
 }
 
@@ -64,13 +58,10 @@ interface Moment {
 }
 
 interface Gesture {
-  /** The ID of the drawing under the pencil. */
   readonly id: string;
   cancel(): void;
 }
 
-/** A stroke that the host draws, on the drawing `id` as it was when the stroke began. */
-/** A stroke that the host draws: on which drawing, where that drawing was, and with what, as the stroke began. */
 interface Hosted {
   readonly id: string;
   readonly ink: Ink;
@@ -80,7 +71,6 @@ interface Hosted {
 }
 
 interface Lassoed {
-  /** The ID of the drawing whose strokes the lasso chose. */
   readonly id: string;
   readonly strokes: ReadonlySet<number>;
 }
@@ -99,7 +89,6 @@ function alike(one: Page, other: Page): boolean {
   );
 }
 
-/** Whether a gesture on the drawing `id` left the page as it was, without comparing the rest of the page. */
 function unchanged(before: Page, after: Page, id: string): boolean {
   const shown = (page: Page) => page.lines.some((line) => line.kind === "ink" && line.text === id);
   if (shown(before) !== shown(after)) return false;
@@ -119,7 +108,6 @@ function isDrawing(node: unknown): node is HTMLElement {
   return node instanceof HTMLElement && node.dataset.kind === "ink";
 }
 
-/** Whether a text line's element is as `render` makes it: one piece of text, or the break of an empty line. */
 function tidy(element: HTMLElement): boolean {
   const only = element.childNodes.length === 1 ? element.firstChild : null;
   if (only instanceof Text) return only.data !== "" && !only.data.includes("\n");
@@ -128,11 +116,8 @@ function tidy(element: HTMLElement): boolean {
 
 export class Editor {
   readonly root = document.createElement("div");
-  /** The empty area below the last line, where a pencil starts a new drawing. */
   readonly rest = document.createElement("div");
-  /** Whether a line can be a task. On a page of things to copy, `[ ] ` is text like any other. */
   tasks = true;
-  /** What the pen and the marker draw with. */
   nib: Nib = nibOf("pen", FIRST.pen);
   private readonly hooks: Hooks;
   private page: Page = { lines: [BLANK], inks: {} };
@@ -145,17 +130,13 @@ export class Editor {
   private doing: Mode = "pen";
   private gesture: Gesture | undefined;
   private hosted: Hosted | undefined;
-  /** The page as another device changed it while the pencil was down. */
   private held: Page | undefined;
   private chosen: Lassoed | undefined;
   private marks: Chosen | undefined;
-  /** The element of each drawing on the page, by the drawing's ID. */
   private drawings = new Map<string, HTMLElement>();
-  /** The drawings that show no strokes yet, until they come near the view. */
   private readonly unfilled = new Set<HTMLElement>();
   private filler: IntersectionObserver | undefined;
   private filling = 0;
-  /** The element that scrolls the page, which drawings come near before they show their strokes. */
   scroller: HTMLElement | undefined;
   private editable = true;
   private name = "";
@@ -178,9 +159,7 @@ export class Editor {
     });
     for (const surface of [this.root, this.rest]) {
       surface.addEventListener("pointerdown", (event) => this.pencil(event));
-      // Fingers scroll these surfaces natively, so only the pencil's own touch is stopped from scrolling.
       surface.addEventListener("touchstart", (event) => this.hold(event), { passive: false });
-      // A tap elsewhere lets go of what the lasso chose. A pencil does that as it starts its next gesture.
       surface.addEventListener("click", (event) => {
         if (event.pointerType !== "pen" && !this.marks?.holds(event.target)) this.unchoose();
       });
@@ -199,7 +178,6 @@ export class Editor {
     return this.page.inks;
   }
 
-  /** A page that has not loaded yet is read-only, and lets go of what the lasso chose. */
   get writable(): boolean {
     return this.editable;
   }
@@ -213,7 +191,6 @@ export class Editor {
     }
   }
 
-  /** The accessible name of the page's text. */
   set label(name: string) {
     this.name = name;
     this.root.setAttribute("aria-label", name);
@@ -221,7 +198,6 @@ export class Editor {
       run.setAttribute("aria-label", name);
   }
 
-  /** What the pencil does. Putting the lasso down lets go of what it chose. */
   get mode(): Mode {
     return this.doing;
   }
@@ -239,7 +215,6 @@ export class Editor {
     return this.editable && this.future.length > 0;
   }
 
-  /** Undoes from the toolbox or with a tap of two fingers, without placing the caret, which would bring up a keyboard. */
   undo(): void {
     this.step(this.past, this.future, false);
   }
@@ -248,7 +223,6 @@ export class Editor {
     this.step(this.future, this.past, false);
   }
 
-  /** Gives the strokes that the lasso chose another color. Returns whether it had chosen any. */
   paint(color: Color | undefined): boolean {
     const { chosen } = this;
     const ink = chosen && this.page.inks[chosen.id];
@@ -256,7 +230,6 @@ export class Editor {
     const kept: number[] = [];
     const strokes = ink.strokes.map((stroke) => {
       if (!chosen.strokes.has(stroke.id)) return stroke;
-      // The marker has no color of the ink to fall back on, so it keeps its own.
       const next = stroke.tool === "marker" ? (color ?? stroke.color) : color;
       const painted = next === stroke.color ? stroke : recolored(stroke, next, strokeId());
       kept.push(painted.id);
@@ -266,7 +239,6 @@ export class Editor {
     return true;
   }
 
-  /** Removes the strokes that the lasso chose. */
   discard(): void {
     const { chosen } = this;
     const ink = chosen && this.page.inks[chosen.id];
@@ -278,7 +250,6 @@ export class Editor {
     );
   }
 
-  /** How wide a drawing is on the screen, in CSS pixels. */
   get drawingWidth(): number {
     const svg = this.root.querySelector(":scope > .ln[data-kind='ink'] > svg");
     if (svg) return svg.getBoundingClientRect().width;
@@ -289,10 +260,6 @@ export class Editor {
     );
   }
 
-  /**
-   * The host draws a stroke itself, for less delay, from `x`, `y` in the viewport. The page then keeps still, as it
-   * does under its own pencil, until the stroke ends.
-   */
   penDown(x: number, y: number): void {
     const surface = this.surface(document.elementFromPoint(x, y));
     if (!surface || !this.editable || this.gesture) return;
@@ -312,7 +279,6 @@ export class Editor {
     };
   }
 
-  /** The host's stroke ended after drawing `points`, in the viewport. A straightened line has its two ends. */
   penUp(points: readonly Point[], straight: boolean): void {
     const { hosted } = this;
     if (!hosted) return;
@@ -337,7 +303,6 @@ export class Editor {
     this.lifted(hosted.id, hosted.ink, undefined, hosted.before);
   }
 
-  /** Lets go of the strokes that the lasso chose. Returns whether it had chosen any. */
   unchoose(): boolean {
     if (!this.chosen) return false;
     this.chosen = undefined;
@@ -345,7 +310,6 @@ export class Editor {
     return true;
   }
 
-  /** Shows another page, or the same page after another device changed it, keeping the caret on its line. */
   show(page: Page, keepCaret: boolean): void {
     if (keepCaret && this.gesture) {
       this.held = page;
@@ -354,7 +318,6 @@ export class Editor {
     if (keepCaret && alike(page, this.page)) return;
     const caret = keepCaret ? this.selected()?.to : undefined;
     const line = caret ? this.page.lines[caret.line] : undefined;
-    // Another page starts without the caret, so a keyboard on the screen goes down with the page that it wrote on.
     if (
       !keepCaret &&
       document.activeElement instanceof HTMLElement &&
@@ -362,7 +325,6 @@ export class Editor {
     )
       document.activeElement.blur();
     this.page = page;
-    // Undoing past this point would also remove what another device wrote, so history restarts here.
     [this.past, this.future] = [[], []];
     this.render();
     if (!caret || !line) return;
@@ -374,19 +336,16 @@ export class Editor {
     this.put({ line: at, at: Math.min(caret.at, page.lines[at]?.text.length ?? 0) });
   }
 
-  /** Puts the caret at the end of the last text line. */
   focusEnd(): void {
     const last = this.page.lines.findLastIndex((line) => line.kind !== "ink");
     if (last >= 0) this.put({ line: last, at: this.page.lines[last]?.text.length ?? 0 });
   }
 
-  /** Brings the line with the caret back into sight, as after a keyboard made the page shorter. */
   reveal(): void {
     const line = this.current();
     if (line !== undefined) this.elements[line]?.scrollIntoView({ block: "nearest" });
   }
 
-  /** The line with the caret, or the focused drawing. */
   current(): number | undefined {
     const active = document.activeElement;
     if (isDrawing(active) && active.parentElement === this.root) return this.lineOf(active);
@@ -395,7 +354,6 @@ export class Editor {
 
   toggle(line: number): void {
     if (!this.tasks) return;
-    // Without the caret in the page, as after a tap on a phone, placing it would bring up the keyboard.
     const focused = this.root.contains(document.activeElement);
     const caret = this.selected()?.to ?? { line, at: 0 };
     this.apply({ lines: toggled(this.page.lines, line), caret }, focused);
@@ -417,11 +375,7 @@ export class Editor {
     );
   }
 
-  /**
-   * Draws the lines again. The runs of text that are in the page stay in it: a run that left the page, or came
-   * into it, would move the focus, and iOS then starts its keyboard again in the middle of typing, which stops
-   * the app for a moment and loses keys of a hardware keyboard.
-   */
+  /** Runs stay in the page, since moving one moves the focus and iOS then restarts its keyboard. */
   private render(): void {
     this.abandon();
     this.armed = -1;
@@ -454,7 +408,6 @@ export class Editor {
     this.mark();
   }
 
-  /** Makes `children` the children of the page's text, without moving those that are among them already. */
   private place(children: readonly HTMLElement[]): void {
     const kept = new Set<Node>(children);
     let at = this.root.firstChild;
@@ -490,10 +443,6 @@ export class Editor {
     return element;
   }
 
-  /**
-   * The element of the drawing `id`: the one that the page showed it in before, if any, with only the strokes that
-   * changed drawn again. Redrawing whole drawings would update their part of an e-paper screen for nothing.
-   */
   private drawing(id: string, before: Map<string, HTMLElement>): HTMLElement {
     let element = before.get(id);
     before.delete(id);
@@ -524,10 +473,6 @@ export class Editor {
     return element;
   }
 
-  /**
-   * Leaves a drawing's strokes for when it comes within half a screen of the view, as most of a long page is out of
-   * sight.
-   */
   private later(element: HTMLElement): void {
     this.unfilled.add(element);
     this.filler ??= new IntersectionObserver(
@@ -539,8 +484,6 @@ export class Editor {
       { root: this.scroller ?? null, rootMargin: "50% 0px" },
     );
     this.filler.observe(element);
-    // The drawings in sight get their strokes before the first frame that shows them, and those near it soon after.
-    // Every position is read before any drawing changes, so the page is laid out once.
     this.filling ||= requestAnimationFrame(() => {
       this.filling = 0;
       const view = (this.scroller ?? document.documentElement).getBoundingClientRect();
@@ -552,7 +495,6 @@ export class Editor {
     });
   }
 
-  /** Draws the strokes of a drawing that the page left for later. */
   private fill(element: HTMLElement): void {
     if (!this.unfilled.delete(element)) return;
     this.filler?.unobserve(element);
@@ -561,7 +503,6 @@ export class Editor {
     if (ink && svg) redraw(svg, ink);
   }
 
-  /** The line nodes as they stand in the page, which after native editing may differ from `elements`. */
   private nodes(): Node[] {
     return [...this.root.childNodes].flatMap((child) =>
       child instanceof HTMLElement && child.classList.contains("text")
@@ -574,7 +515,6 @@ export class Editor {
     const nodes = this.nodes();
     const inside = (node instanceof Element ? node : node.parentElement)?.closest(".ln");
     if (!inside) {
-      // The selection sits on a run itself, between its lines.
       const child = node.childNodes[Math.min(offset, node.childNodes.length - 1)];
       const line = child ? nodes.indexOf(child) : -1;
       return line < 0 ? undefined : { line, at: 0 };
@@ -610,7 +550,6 @@ export class Editor {
     };
   }
 
-  /** Moves the caret to a position in a text line, or the focus to a drawing. */
   private put(place: Place, reveal = true): void {
     const element = this.elements[place.line];
     if (!element) return;
@@ -628,7 +567,6 @@ export class Editor {
     if (reveal) element.scrollIntoView({ block: "nearest" });
   }
 
-  /** The caret, while a run of text has the focus. */
   private typing(): Place | undefined {
     const active = document.activeElement;
     const run = active?.parentElement === this.root && active.classList.contains("text");
@@ -666,11 +604,9 @@ export class Editor {
     to.push(here);
     this.page = moment.page;
     this.render();
-    // A pencil gesture is remembered without a caret, and the keys need one to step again.
     const caret = moment.caret ?? here.caret;
     if (focus && caret)
       this.put({ line: Math.min(caret.line, this.page.lines.length - 1), at: caret.at });
-    // The notebook drops a drawing together with its line, so a step that brings one back sends the strokes too.
     this.hooks.changed(true);
   }
 
@@ -737,10 +673,6 @@ export class Editor {
     this.typedAt = now;
   }
 
-  /**
-   * Backspace at the start of a line. Before a drawing, the first press only highlights it and the second removes
-   * it, so one keypress never deletes a drawing by surprise.
-   */
   private back(line: number): void {
     const { lines } = this.page;
     const joined = joinBack(lines, line);
@@ -754,7 +686,6 @@ export class Editor {
     }
   }
 
-  /** Reads back what the browser typed into the lines. */
   private read(): void {
     const caret = this.selected()?.to;
     const nodes = this.nodes();
@@ -769,7 +700,6 @@ export class Editor {
         return text === line.text ? line : { kind: line.kind, text };
       });
     } else {
-      // The browser split or merged lines on its own (as mobile keyboards do), so rebuild the model from the DOM.
       lines = nodes.flatMap((node): Line[] => {
         if (!(node instanceof HTMLElement))
           return node.textContent ? [{ kind: "text", text: node.textContent }] : [];
@@ -802,7 +732,6 @@ export class Editor {
       (node) => node instanceof HTMLElement && node.dataset.kind !== "ink" && !tidy(node),
     );
     this.page = { lines: lines.length ? lines : [BLANK], inks: this.page.inks };
-    // Typing within a line leaves the line's element as it should be, so the page is drawn again only for the rest.
     if ((!kept || untidy || moved !== caret) && !this.composing) {
       this.render();
       if (moved) this.put(moved);
@@ -852,7 +781,6 @@ export class Editor {
     }
   }
 
-  /** The caret cannot leave a run of text by itself, so the arrow keys step from its edge onto a drawing. */
   private leave(event: KeyboardEvent, line: number): void {
     const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
     if (!by || this.page.lines[line + by]?.kind !== "ink") return;
@@ -900,7 +828,6 @@ export class Editor {
     }
   }
 
-  /** A click below the last line continues the text there, on a new line when the page ends with a drawing. */
   private writeOn(): void {
     const { lines } = this.page;
     if (!this.editable) return;
@@ -909,9 +836,7 @@ export class Editor {
   }
 
   private hold(event: TouchEvent): void {
-    // The key that removes what the lasso chose takes a tap of any kind, which a stopped touch would never make.
     if (!this.surface(event.target) || this.marks?.removes(event.target)) return;
-    // WebKit labels stylus touches. In other engines the pencil's `pointerdown` has already begun the stroke.
     const pencil = [...event.changedTouches].some(
       (touch) => "touchType" in touch && touch.touchType === "stylus",
     );
@@ -919,7 +844,6 @@ export class Editor {
       event.preventDefault();
   }
 
-  /** The drawing surface under an event target: an existing drawing, or the empty area below the lines. */
   private surface(target: EventTarget | null): HTMLElement | undefined {
     if (target === this.rest) return this.rest;
     return target instanceof Element
@@ -927,10 +851,6 @@ export class Editor {
       : undefined;
   }
 
-  /**
-   * Draws with a pencil, erases with its eraser end or the eraser, or chooses strokes with the lasso. Fingers keep
-   * scrolling the page.
-   */
   private pencil(down: PointerEvent): void {
     const surface = this.surface(down.target);
     if (!surface || down.pointerType !== "pen" || !this.editable) return;
@@ -966,7 +886,6 @@ export class Editor {
     if (!over) this.gesture = { id, cancel };
   }
 
-  /** Drawing a page again removes the element under the pencil, so the gesture ends there and leaves nothing. */
   private abandon(): void {
     const { gesture } = this;
     if (!gesture) return;
@@ -978,7 +897,6 @@ export class Editor {
     this.page = { lines: lines.length ? lines : [BLANK], inks: this.page.inks };
   }
 
-  /** Keeps a finished gesture, on top of what another device changed while the pencil was down. */
   private lifted(id: string, from: Ink, drawn: Ink | undefined, before: Moment): void {
     const { held } = this;
     this.held = undefined;
@@ -1004,7 +922,6 @@ export class Editor {
   private begin(): number {
     const id = crypto.randomUUID().slice(0, 8);
     const lines = [...this.page.lines, { kind: "ink", text: id } as const];
-    // The run that keeps the focus is filled again, which leaves the caret at its start.
     const caret = this.typing();
     this.page = { lines, inks: { ...this.page.inks, [id]: { height: NEW_DRAWING, strokes: [] } } };
     this.render();
@@ -1012,7 +929,6 @@ export class Editor {
     return lines.length - 1;
   }
 
-  /** Keeps what a pencil gesture left. A drawing without strokes leaves the page. */
   private drew(id: string, drawn: Ink | undefined, before: Moment): void {
     const ink = drawn ?? this.page.inks[id];
     const line = this.page.lines.findIndex((other) => other.kind === "ink" && other.text === id);
@@ -1035,7 +951,6 @@ export class Editor {
     this.hooks.changed(true);
   }
 
-  /** Chooses the strokes that the lasso surrounded. The drawing takes the focus, for its keys to act on them. */
   private choose(id: string, strokes: readonly number[]): void {
     this.chosen = strokes.length ? { id, strokes: new Set(strokes) } : undefined;
     this.mark();
@@ -1045,7 +960,6 @@ export class Editor {
     this.lineAt(line)?.focus({ preventScroll: true });
   }
 
-  /** Frames the strokes that the lasso chose, as they are in the drawing now. */
   private mark(): void {
     this.marks?.clear();
     this.marks = undefined;
@@ -1071,7 +985,6 @@ export class Editor {
     });
   }
 
-  /** Moves the chosen strokes, as far as the drawing's sides and top allow. The drawing grows downward to fit. */
   private shift(dx: number, dy: number): void {
     const { chosen } = this;
     const ink = chosen && this.page.inks[chosen.id];
@@ -1080,7 +993,6 @@ export class Editor {
     if (!bounds) return;
     const x = Math.min(Math.max(dx, Math.min(0, -bounds.left)), Math.max(0, WIDE - bounds.right));
     const y = Math.max(dy, Math.min(0, -bounds.top));
-    // Against an edge a drag can move nothing, and the strokes then stay as they are, under their own IDs.
     if (!Math.round(x) && !Math.round(y)) {
       this.mark();
       return;
@@ -1095,7 +1007,6 @@ export class Editor {
     this.edit(chosen.id, strokes, kept);
   }
 
-  /** Keeps what the lasso did to the strokes of the drawing `id`, with `kept` chosen afterward. */
   private edit(id: string, strokes: readonly Stroke[], kept: readonly number[]): void {
     const ink = this.page.inks[id];
     if (!ink || !this.editable) return;

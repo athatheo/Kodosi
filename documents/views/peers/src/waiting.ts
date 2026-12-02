@@ -6,16 +6,11 @@ import { sendableSteps } from "prosemirror-collab";
 
 interface Carried {
   steps: Step[];
-  /** Visible text from edits that could not be rebased onto the snapshot, if any. */
   lost: string | undefined;
 }
 
 type Range = [number, number];
 
-/**
- * Compares visible content (type, marks, text, and children) while ignoring attributes such as
- * block IDs, which may be regenerated when a document reopens.
- */
 function alike(a: ProseNode, b: ProseNode): boolean {
   if (a === b) return true;
   if (a.type !== b.type || a.text !== b.text || a.childCount !== b.childCount) return false;
@@ -26,11 +21,6 @@ function alike(a: ProseNode, b: ProseNode): boolean {
   return true;
 }
 
-/**
- * Returns the top-level block index range in `doc` that differs from `other`. For pure
- * insertions or deletions (`first === end`), expands by one adjacent block on each side to anchor
- * the position.
- */
 function changed(doc: ProseNode, other: ProseNode): Range | null {
   const most = Math.min(doc.childCount, other.childCount);
   let first = 0;
@@ -83,10 +73,6 @@ function anchorOf(base: ProseNode, index: number, snapshot: ProseNode): number |
   return onlyPlaceOf(base, block) === index ? onlyPlaceOf(snapshot, block) : null;
 }
 
-/**
- * Verifies that `base[first..end]` matched at `at` in `snapshot` preserves ordering relative to
- * the nearest unique surrounding blocks present in both documents.
- */
 function anchored(base: ProseNode, [first, end]: Range, snapshot: ProseNode, at: number): boolean {
   for (let index = first - 1; index >= 0; index--) {
     const there = anchorOf(base, index, snapshot);
@@ -108,11 +94,6 @@ function startOf(doc: ProseNode, block: number): number {
   return pos;
 }
 
-/**
- * Rebases `steps` (with pre-step states in `docs`) across `over` using the prosemirror-collab
- * algorithm: map backward through inverted prior steps, across `over`, then forward through
- * previously rebased steps.
- */
 function rebase(steps: readonly Step[], docs: readonly ProseNode[], over: Transform): Step[] {
   const mapping = new Mapping();
   for (let index = steps.length - 1; index >= 0; index--) {
@@ -133,11 +114,6 @@ function rebase(steps: readonly Step[], docs: readonly ProseNode[], over: Transf
   return kept;
 }
 
-/**
- * Rebases `typed.steps[from..]` onto `snapshot` when `base[first..end]` appears unchanged at a
- * unique, properly anchored position in `snapshot`. Returns the rebased steps only if applying
- * them replaces those blocks cleanly without altering anything else in `snapshot`.
- */
 function onto(typed: Transform, from: number, [first, end]: Range, snapshot: ProseNode) {
   const base = typed.docs[from] ?? typed.doc;
   const at = placeOf(base, [first, end], snapshot);
@@ -170,11 +146,6 @@ function onto(typed: Transform, from: number, [first, end]: Range, snapshot: Pro
   return same ? steps : null;
 }
 
-/**
- * Rebases `typed.steps[from..]` onto `snapshot`, or returns null if they do not fit cleanly.
- * When `proving` is true, expands the matched block range to verify the earlier batch (`0..from`)
- * is already reflected in `snapshot`.
- */
 function way(typed: Transform, from: number, proving: boolean, snapshot: ProseNode) {
   const base = typed.docs[from] ?? typed.doc;
   if (alike(base, snapshot)) return onto(typed, from, [0, base.childCount], snapshot);
@@ -206,12 +177,6 @@ function textOf(typed: Transform, steps: readonly number[]): string {
     .join("\n");
 }
 
-/**
- * Attempts to rebase pending `waiting` steps (based on `confirmed`, with the first `count` steps
- * representing the in-flight batch of outcome `sent`) onto `snapshot`. Succeeds only when the
- * touched blocks match unambiguously so edits are never duplicated or partially applied; otherwise
- * returns the dropped visible text for recovery.
- */
 function carry(
   confirmed: ProseNode,
   waiting: readonly Step[],
@@ -243,10 +208,6 @@ function carry(
   return { steps: [], lost: alike(before, typed.doc) ? undefined : textOf(typed, gone) };
 }
 
-/**
- * Tracks unacknowledged local steps so offline or in-flight edits can be rebased onto a fresh
- * snapshot after a reconnect or document reopen.
- */
 export class Waiting {
   private confirmed: ProseNode | undefined;
   private sent = 0;

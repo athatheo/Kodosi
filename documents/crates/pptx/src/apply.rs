@@ -95,9 +95,6 @@ fn removed_by<'s>(change: &'s Change, removed: &mut Removed<'s>) {
     }
 }
 
-/// Drops sub-changes targeting slides or shapes concurrently removed in `since` while keeping the
-/// rest of the batch. References to IDs that never existed are left intact so `apply_one` rejects
-/// them.
 fn past_removals(model: &Model, change: Change, since: &[Ordered<Change>]) -> Change {
     let mut removed = (HashSet::new(), HashSet::new());
     for ordered in since {
@@ -142,9 +139,6 @@ fn without_removed(model: &Model, change: Change, removed: &Removed<'_>) -> Opti
     (!gone).then_some(change)
 }
 
-/// If an undo re-adds a text box whose original XML fragment was purged (e.g. after a save and
-/// reopen), strip missing raw XML references so it recreates cleanly as a new box with its text
-/// and styling intact.
 fn returning(model: &Model, change: Change) -> Change {
     match change {
         Change::AddShape {
@@ -278,8 +272,6 @@ fn set_fields(shape: &mut Shape, fields: &ShapeFields) {
     }
 }
 
-/// Registers merged raw XML (`keep`) in `model.raws` and `slide.sources` so the shape can
-/// round-trip through later saves.
 fn add_shape(
     model: &mut Model,
     slide: &str,
@@ -396,8 +388,6 @@ fn apply_one(model: &mut Model, change: &Change) -> Result<(), Refused> {
     Ok(())
 }
 
-/// Returns true if an external write preserved the shape's identity under the same ID so changes
-/// can be expressed as field/text patches instead of a remove and re-add.
 fn same_shape(old: &Shape, new: &Shape) -> bool {
     old.name == new.name
         && old.kind == new.kind
@@ -419,8 +409,6 @@ fn stack<'s>(slide: &'s Slide, other: &Slide) -> Vec<&'s str> {
     shapes.iter().map(|shape| shape.id.as_str()).collect()
 }
 
-/// True if an external write reordered or added shapes, requiring z-order updates; pure deletions
-/// leave remaining shapes' relative order intact.
 fn stacked_anew(old: &Slide, new: &Slide) -> bool {
     stack(old, new) != stack(new, old)
         || new.shapes.iter().any(|shape| {
@@ -431,7 +419,6 @@ fn stacked_anew(old: &Slide, new: &Slide) -> bool {
         })
 }
 
-/// Collects raw XML fragments referenced by `json` into `keep` for merge changes.
 fn pieces_in(json: &Value, raws: &HashMap<String, String>, keep: &mut BTreeMap<String, String>) {
     match json {
         Value::Object(fields) => {

@@ -4,17 +4,12 @@ import { ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
 import { PICTURE_STARTS } from "./generated/writable";
 import { cellSpan } from "./schema";
 
-/** Document state used to sanitize pasted content so it stays serializable. */
 export interface Holding {
-  /** Raw XML/property keys seen in this document and still available to write back. */
   held: ReadonlySet<string>;
-  /** Raw keys currently in the document; pasting one of these is a copy, not a cut-move. */
   present: ReadonlySet<string>;
-  /** Returns whether the asset bytes are available in an image format the server can write. */
   picture: (asset: string) => boolean;
 }
 
-/** Checks magic bytes against image formats the server can embed into a .docx file. */
 export function writablePicture(bytes: Uint8Array | undefined): boolean {
   return PICTURE_STARTS.some((start) => start.every((byte, index) => bytes?.[index] === byte));
 }
@@ -28,10 +23,6 @@ function piecesIn(fragment: Fragment, into = new Set<string>()): Set<string> {
   return into;
 }
 
-/**
- * Open ancestor nodes in a pasted slice bypass parseHTML, so strip their block IDs, drop foreign
- * raw properties, and clamp table cell spans here.
- */
 function fittedAttrs(node: ProseNode, holding: Holding): ProseNode["attrs"] {
   const { id, props, span } = node.attrs;
   const keepsProps = typeof props !== "string" || holding.held.has(props);
@@ -45,12 +36,6 @@ function fittedAttrs(node: ProseNode, holding: Holding): ProseNode["attrs"] {
   };
 }
 
-/**
- * Sanitizes a pasted slice so the document remains saveable. Opaque XML nodes can only be moved
- * via cut-and-paste within the same document; duplicating them would repeat unique OOXML IDs, and
- * foreign ones have no backing XML here, so copies fall back to plain text (or a new image node
- * when the asset bytes are available).
- */
 export function fitPaste(slice: Slice, holding: Holding): Slice {
   return new Slice(fitted(slice.content, holding), slice.openStart, slice.openEnd);
 }

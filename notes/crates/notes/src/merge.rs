@@ -1,6 +1,3 @@
-//! Three-way merge of two copies that both changed since they last agreed. Nothing that either
-//! copy added is lost: where both changed the same lines differently, the result keeps both.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::Range,
@@ -77,13 +74,10 @@ pub(crate) fn text(base: &str, mine: &str, theirs: &str) -> String {
     merged.join("\n")
 }
 
-/// An insertion before a line is ordered ahead of a change to that line.
 fn comes_first(one: &Range<usize>, other: &Range<usize>) -> bool {
     one.start < other.start || (one.start == other.start && one.is_empty())
 }
 
-/// Two changes overlap when they touch the same lines. An insertion at the edge of a change is
-/// adjacent to it and does not overlap, while insertions by both sides at the same position do.
 fn overlaps(one: &Range<usize>, other: &Range<usize>) -> bool {
     match (one.is_empty(), other.is_empty()) {
         (true, true) => one.start == other.start,
@@ -93,7 +87,6 @@ fn overlaps(one: &Range<usize>, other: &Range<usize>) -> bool {
     }
 }
 
-/// The lines one side has in place of the base lines in `stretch`.
 fn side<'a>(
     base: &[&'a str],
     lines: &[&'a str],
@@ -131,8 +124,6 @@ fn settle(base: &[&str], mine: &[&str], theirs: &[&str], merged: &mut Vec<String
             if base.contains(line) || theirs.contains(line) {
                 continue;
             }
-            // Both sides have this task and one of them ticked it or opened it again: it is one
-            // task. If both changed its state, it stays done.
             let twin = body::task(line).and_then(|(done, words)| {
                 let twin = kept
                     .iter_mut()
@@ -151,8 +142,6 @@ fn settle(base: &[&str], mine: &[&str], theirs: &[&str], merged: &mut Vec<String
     }
 }
 
-/// A line consists of a task state (not a task, open, or done) and its text. The two merge
-/// independently, so one device can tick a task while another rewrites it.
 fn line(base: &str, mine: &str, theirs: &str, merged: &mut Vec<String>) {
     let parts = |line| body::task(line).map_or((None, line), |(done, words)| (Some(done), words));
     let (was, my, their) = (parts(base), parts(mine), parts(theirs));
@@ -191,8 +180,6 @@ pub(crate) fn body(base: &Body, mine: &Body, theirs: &Body) -> Body {
     merged
 }
 
-/// The lines that two bodies have in common, in order. It is the base for merging them when
-/// the state both started from is unknown, so that nothing either of them has counts as deleted.
 pub(crate) fn shared(one: &Body, other: &Body) -> Body {
     let (ones, others) = (one.lines(), other.lines());
     let both: Vec<&str> = diff::kept(&ones, &others)

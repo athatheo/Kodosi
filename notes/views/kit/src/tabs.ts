@@ -1,5 +1,3 @@
-// The index tabs on the page's edge: Days, the person's own pages, and a plus button that offers new pages.
-
 import { type Kind, MOST_PAGES, type PageEntry } from "@notes/contract";
 import { say } from "@notes/words";
 import { button, iconButton, make } from "./dom";
@@ -61,7 +59,6 @@ export class Tabs {
       ),
     );
     if (focused) this.tab(focused)?.focus();
-    // With many pages the tabs scroll, and a page that the person just made may be out of sight.
     if (picked !== this.picked)
       this.tab(picked)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     this.picked = picked;
@@ -74,7 +71,6 @@ export class Tabs {
     );
   }
 
-  /** Fills the plus menu: pages named after the person's projects, an empty page, and a Prompts page. */
   private offer(pages: readonly PageEntry[], suggestions: readonly string[]): void {
     if (pages.length >= MOST_PAGES) {
       this.menu.replaceChildren(

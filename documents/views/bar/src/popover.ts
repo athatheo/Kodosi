@@ -4,7 +4,6 @@ const TIP_DELAY = 450;
 const TIP_WARM = 600;
 const GAP = 6;
 
-/** Mounts popovers inside the owning view so they inherit its scoped theme styles. */
 export function viewOf(element: HTMLElement): HTMLElement {
   return element.closest<HTMLElement>(".document-view") ?? document.body;
 }
@@ -65,7 +64,6 @@ interface Open {
   anchor: HTMLElement;
 }
 
-// Stack of open popovers; a panel can open a menu on top of itself.
 const opened: Open[] = [];
 let listening: AbortController | undefined;
 

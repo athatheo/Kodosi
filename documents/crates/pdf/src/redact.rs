@@ -5,8 +5,6 @@ use lopdf::{
 
 use crate::read::{inherited, number_of};
 
-/// Conservative glyph-width multiplier (in ems) so bounding boxes err on the side of
-/// over-redacting.
 const WIDEST_LETTER: f64 = 1.1;
 const DEEPEST_FORM: usize = 16;
 
@@ -123,8 +121,6 @@ impl State {
         landing([0.0, 0.0, 1.0, 1.0], self.graphics)
     }
 
-    /// Advances graphics/text state and returns true if the operation intersects `rects`. `Do`
-    /// operators are handled in `Redaction::operations` because they need page resources.
     fn step(&mut self, operation: &Operation, rects: &[[f64; 4]]) -> bool {
         let number = |index: usize| {
             operation
@@ -258,8 +254,6 @@ impl Redaction<'_> {
         }
     }
 
-    /// Redacts a Form `XObject` stream in place so redacted content cannot survive anywhere in the
-    /// PDF.
     fn form(
         &mut self,
         id: ObjectId,
@@ -336,10 +330,7 @@ fn black_boxes(rects: &[[f64; 4]]) -> Vec<Operation> {
     operations
 }
 
-/// Permanently removes content intersecting `rects` and draws black boxes over them. Whole text
-/// operators and overlapping images are dropped (erring toward over-redaction), Form `XObjects`
-/// are redacted recursively, and uninspectable `XObjects` fail the operation. Full rewrite strips
-/// prior PDF revisions.
+/// Rewrites the whole file, so redacted content cannot survive in an earlier revision.
 pub(crate) fn redact(file: &[u8], page: ObjectId, rects: &[[f64; 4]]) -> Result<Vec<u8>, String> {
     let mut document = Document::load_mem(file).map_err(failed)?;
     let resources = document

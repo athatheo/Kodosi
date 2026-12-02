@@ -1,6 +1,3 @@
-// The lasso: a loop drawn around strokes chooses them. A frame then shows around the chosen strokes, which moves
-// them when dragged, with a key that removes them.
-
 import type { Ink } from "@notes/contract";
 import { say } from "@notes/words";
 import { ENDS, iconButton, soon } from "./dom";
@@ -8,19 +5,13 @@ import { inDrawing, type Point, scaleOf } from "./ink";
 import { boundsOf, lassoed } from "./shapes";
 
 const SVG = "http://www.w3.org/2000/svg";
-/** Room between the chosen strokes and their frame, in drawing units. */
 const FRAME_ROOM = 10;
 
 interface Hooks {
-  /** The chosen strokes were dragged by `dx`, `dy` in drawing units. */
   moved(dx: number, dy: number): void;
   removed(): void;
 }
 
-/**
- * Follows the pencil of `down` while it draws a loop over the drawing in `element`, then calls `done` with the IDs
- * of the strokes that the loop surrounds. The returned function abandons the loop without calling `done`.
- */
 export function loop(
   down: PointerEvent,
   element: HTMLElement,
@@ -40,7 +31,6 @@ export function loop(
   svg.append(line);
   let waiting: (() => void) | undefined;
   let drawn = 0;
-  // Each frame adds the loop's new piece instead of drawing it all again, so only the new piece is painted.
   const draw = () => {
     waiting = undefined;
     const piece = points.slice(Math.max(0, drawn - 1));
@@ -79,7 +69,6 @@ export function loop(
   };
 }
 
-/** Marks the chosen strokes of the drawing in `element`, framed, until `clear` is called. */
 export class Chosen {
   private readonly frame = document.createElementNS(SVG, "rect");
   private readonly remove = iconButton("unchoose", "trash", say("Remove"));
@@ -110,7 +99,6 @@ export class Chosen {
     );
     this.svg.append(this.frame);
     const { scale } = scaleOf(this.svg);
-    // A drawing's points are physical, left to right, whatever the direction of the page's text.
     this.remove.style.left = `${(bounds.right + FRAME_ROOM) / scale}px`;
     this.remove.style.top = `${(bounds.top - FRAME_ROOM) / scale}px`;
     this.remove.addEventListener("click", () => hooks.removed());
@@ -118,12 +106,10 @@ export class Chosen {
     this.frame.addEventListener("pointerdown", (event) => this.drag(event, hooks));
   }
 
-  /** Whether an event's target belongs to the frame or its key, which keep the strokes chosen. */
   holds(target: EventTarget | null): boolean {
     return target === this.frame || this.removes(target);
   }
 
-  /** Whether an event's target is the key that removes the chosen strokes. */
   removes(target: EventTarget | null): boolean {
     return target instanceof Node && this.remove.contains(target);
   }

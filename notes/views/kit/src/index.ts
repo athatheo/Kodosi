@@ -3,46 +3,28 @@ import type { ToView } from "@notes/contract";
 import { language, useLanguage } from "@notes/words";
 import { Sheet } from "./sheet";
 
-/**
- * CSS custom properties without the leading "--", plus three optional settings of the app: `scheme` ("light" or
- * "dark"), `motion` ("reduce" when the person asked the app for less motion), and `paper` ("on" on an e-paper
- * screen).
- */
 type Theme = Readonly<Record<string, string>>;
 
 export interface Options {
-  /** `desk`: the view is transparent and the page draws its own sheet over the app. `fill`: the page fills the view. */
   frame: "desk" | "fill";
   theme?: Theme;
   language?: string;
-  /** The person's text size as a factor, where 1 is the app's default. */
   scale?: number;
   ready?(): void;
-  /** Asks the host to dismiss the page. */
   close?(): void;
-  /** Writes text to the system clipboard. Without it, the page uses the browser's clipboard API. */
   copy?(text: string): void;
-  /**
-   * A host that draws the pencil's strokes itself gets, as JSON, where it takes the pencil and what the pencil
-   * draws with, each time that changes, and draws there through `Hosted.pen`.
-   */
   ink?(state: string): void;
-  /** The page shows the host's stroke `stroke` now, so the host stops drawing it. */
   drawn?(stroke: number): void;
 }
 
 export interface Hosted {
-  /** Delivers a `notes.frame` message from the notebook. */
   deliver(frame: string): void;
-  /** Call each time the page becomes visible. */
   show(): void;
   hide(): void;
   restyle(theme: Theme): void;
   rescale(scale: number): void;
-  /** Strokes that the host draws, in CSS pixels of the viewport. */
   pen: {
     down(x: number, y: number): void;
-    /** `points` holds `x`, `y` and the pressure from 0 to 1 of each point, one after another. */
     up(stroke: number, points: readonly number[], straight: boolean): void;
     cancel(): void;
   };

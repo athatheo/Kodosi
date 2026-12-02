@@ -86,14 +86,11 @@ fn main() -> tauri::Result<()> {
             },
         ))
         .plugin(tauri_plugin_dialog::init())
-        // Disable the opener plugin's click handler because it lacks a capability to open URLs;
-        // external links are handled in `on_new_window` instead.
         .plugin(
             tauri_plugin_opener::Builder::new()
                 .open_js_links_on_click(false)
                 .build(),
         )
-        // Documents may be untrusted and should not access camera, microphone, or location.
         .on_permission_request(|_, kind| match kind {
             PermissionKind::ClipboardRead => PermissionResponse::Default,
             _ => PermissionResponse::Deny,
@@ -122,8 +119,6 @@ fn main() -> tauri::Result<()> {
     Ok(())
 }
 
-/// Invoked on startup and when a second instance forwards its files here so a single process owns
-/// every open document.
 fn launched(app: &AppHandle, files: &[PathBuf]) -> tauri::Result<()> {
     if files.is_empty() {
         pick(app);
@@ -134,8 +129,7 @@ fn launched(app: &AppHandle, files: &[PathBuf]) -> tauri::Result<()> {
     Ok(())
 }
 
-/// On macOS, a native Edit menu is required for the webview to receive cut/copy/paste/select-all
-/// shortcuts; Linux and Windows handle them directly.
+/// macOS webviews get cut, copy, paste, and select-all shortcuts only from a native Edit menu.
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item = |id: &str, text: &str, keys: &str| {
         MenuItemBuilder::with_id(id, text)
@@ -233,8 +227,7 @@ fn show(app: &AppHandle, file: &Path) -> tauri::Result<()> {
     );
     let label = app.state::<App>().add(file);
     let opener = app.clone();
-    // Tauri sends the content security policy only with HTML, which would leave workers such as
-    // pdf.js's without one.
+    // Tauri sends the CSP only with HTML, which would leave workers such as pdf.js's without one.
     let policy = app
         .config()
         .app

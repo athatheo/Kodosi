@@ -21,11 +21,6 @@ export interface Person {
   canEdit: boolean;
 }
 
-/**
- * Outcome of an in-flight change batch after rejoining: no batch was in flight, the document
- * accepted it, it never arrived, the document refused it, or the document lost client state and
- * cannot tell.
- */
 export type Sent = "none" | "taken" | "lost" | "refused" | "unknown";
 
 export interface Editor {
@@ -37,10 +32,6 @@ export interface Editor {
   closed(reason: ClosedReason): void;
 }
 
-/**
- * Sends at most one change batch in flight at a time after joining, while local edits proceed
- * without waiting for acknowledgement.
- */
 export class Client {
   private readonly id = crypto.randomUUID();
   private editor: Editor | undefined;
@@ -75,7 +66,6 @@ export class Client {
       this.incoming = this.incoming.then(() => this.receive(frame)).catch(console.error);
     });
     this.join();
-    // Re-request pending assets because responses from the previous pipe will not arrive here.
     for (const hash of this.assetWaiters.keys()) pipe.send(encodeAssetRequest(hash));
   }
 
@@ -152,7 +142,6 @@ export class Client {
       case "refused":
         this.waitingSeq = null;
         if (message.reason === "invalid") {
-          // Local state diverged from the document; force a full snapshot reload.
           this.refused = true;
           this.reload();
         } else this.pull();
@@ -176,8 +165,6 @@ export class Client {
     }
   }
 
-  // Clear waitingSeq only after editor.apply succeeds; if apply throws, reload still needs
-  // waitingSeq intact so the next join reports that the batch was already taken.
   private applied(changed: Changed): void {
     const own = changed.client === this.id;
     this.rev = changed.rev;
@@ -186,11 +173,6 @@ export class Client {
     if (own) this.lastSeq = Math.max(this.lastSeq, changed.seq);
   }
 
-  /**
-   * The document persists each client's last accepted seq across reopens and returns null if it
-   * has no record of this client. A batch is treated as "lost" (safe to resend) only when the
-   * document confirms it accepted the immediately preceding seq.
-   */
   private sentOf(seq: number | null): Sent {
     const waiting = this.waitingSeq;
     if (this.refused) return "refused";
@@ -200,18 +182,13 @@ export class Client {
     return seq === waiting - 1 ? "lost" : "unknown";
   }
 
-  /**
-   * Resets sync state so the next join fetches a full snapshot and blocks outgoing batches until
-   * then, while preserving waitingSeq so the rejoin still reports the in-flight batch's status.
-   */
   private outOfStep(): void {
     this.joining = true;
     this.epoch = 0;
     this.rev = 0;
   }
 
-  // Sending a second join makes the document drop this pipe so the host reconnects and loads a
-  // fresh snapshot.
+  // A second join makes the document drop this pipe, so the host reconnects with a fresh snapshot.
   private reload(): void {
     this.outOfStep();
     this.join();
@@ -231,10 +208,6 @@ export class Client {
     });
   }
 
-  /**
-   * Reports the local selection relative to this client's current rev; the document transforms it
-   * across any later revisions.
-   */
   place(body: unknown): void {
     this.nextPlace = { rev: this.rev, body: body as ToDocumentBody };
     if (this.placeTimer !== undefined) return;

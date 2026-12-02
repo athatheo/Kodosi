@@ -1,6 +1,3 @@
-// Captures one pencil gesture on a drawing: a stroke, or an erasure with the eraser or the pencil's eraser end. A
-// line held still at its end straightens, and a scribble over strokes erases them.
-
 import type { Ink, Stroke } from "@notes/contract";
 import { ENDS, soon } from "./dom";
 import {
@@ -25,19 +22,13 @@ import { meets, scribbledOut, straightened, strokeBox } from "./shapes";
 export const NEW_DRAWING = 240;
 const ERASER_REACH = 14;
 const TOLERANCE = 1.5;
-/** How long the pencil rests at the end of a line before the line straightens, and how far it may wander meanwhile. */
 const HOLD_MILLIS = 550;
 const HOLD_STRAY = 3;
 
-/** The height for a drawing whose lowest stroke reaches `reach`, leaving room to keep writing below it. */
 export function tall(reach: number): number {
   return Math.max(1, Math.ceil((reach + NEW_DRAWING / 2) / NEW_DRAWING)) * NEW_DRAWING;
 }
 
-/**
- * A gesture that turned the drawing `from` into `drawn`, repeated on `kept`, which another device made of the same
- * drawing in the meantime. Without `kept`, the other device removed the drawing and the gesture brings it back.
- */
 export function redrawn(kept: Ink | undefined, from: Ink, drawn: Ink): Ink {
   if (!kept) return drawn;
   const had = new Set(from.strokes.map((stroke) => stroke.id));
@@ -51,12 +42,10 @@ export function redrawn(kept: Ink | undefined, from: Ink, drawn: Ink): Ink {
   };
 }
 
-/** The pencil's eraser end, or its barrel button held down, which erases as the eraser end does. */
 export function erases(down: PointerEvent): boolean {
   return down.button === 5 || (down.buttons & 32) !== 0 || (down.buttons & 2) !== 0;
 }
 
-/** The strokes that are left when the eraser passes over `at`. */
 export function erased(strokes: readonly Stroke[], at: Point): readonly Stroke[] {
   const spot = { left: at.x, top: at.y, right: at.x, bottom: at.y };
   const left = strokes.filter((stroke) => {
@@ -67,10 +56,6 @@ export function erased(strokes: readonly Stroke[], at: Point): readonly Stroke[]
   return left.length === strokes.length ? strokes : left;
 }
 
-/**
- * The drawing once the pencil lifts after drawing `points`: with the new stroke, which it grows to fit, or, when
- * the pen scribbled over strokes, without those strokes. A straightened line keeps its two points as they are.
- */
 export function finished(ink: Ink, points: readonly Point[], nib: Nib, straight: boolean): Ink {
   if (!straight && !nib.tool) {
     const out = new Set(scribbledOut(points, ink.strokes));
@@ -83,11 +68,6 @@ export function finished(ink: Ink, points: readonly Point[], nib: Nib, straight:
   return { height: Math.max(ink.height, tall(lowest({ height: ink.height, strokes }))), strokes };
 }
 
-/**
- * Follows the pointer of `down` over the drawing in `element` until it lifts, then calls `done` with the changed
- * ink, or with `undefined` when the gesture was cancelled or changed nothing. Without `nib`, the pointer erases.
- * The returned function abandons the gesture without calling `done`.
- */
 export function capture(
   down: PointerEvent,
   element: HTMLElement,
@@ -159,11 +139,9 @@ export function capture(
     }
     const last = seen.at(-1);
     if (straight && last) {
-      // A straightened line follows the pencil with its far end, until the pencil lifts.
       points[1] = { ...last, p: points[1]?.p ?? last.p };
     } else {
       points.push(...seen);
-      // Predicted points are drawn but never stored, which keeps the stroke under the pencil tip.
       ahead = (event.getPredictedEvents?.() ?? []).map(point);
     }
     if (last) rest(last);

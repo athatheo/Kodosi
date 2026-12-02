@@ -10,8 +10,6 @@ use crate::{
 const MOST_READ: usize = 2000;
 const MOST_LINE: usize = 2000;
 
-/// Line numbers are 1-based against the pre-change snapshot, so ops in a single batch do not shift
-/// each other's line numbers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "op",
@@ -129,7 +127,6 @@ fn lines_in(
     Ok(from - 1..to)
 }
 
-/// Rejects overlapping ops in a batch because their relative application order is ambiguous.
 pub(crate) fn edits(text: &Text, ops: &[Op]) -> Result<Vec<Edit>, String> {
     if ops.is_empty() {
         return Err("There are no ops.".to_owned());

@@ -71,8 +71,6 @@ fn deck() -> Vec<u8> {
     writer.finish().unwrap().into_inner()
 }
 
-/// Replaces the first slide's box with a python-pptx-style text box (`<a:noFill/>` and a bold
-/// run in the box's former color).
 fn labelled_deck() -> Vec<u8> {
     let slide = slide_xml("First");
     let start = slide.find(r#"<p:sp><p:nvSpPr><p:cNvPr id="3""#).unwrap();

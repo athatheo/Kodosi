@@ -16,7 +16,6 @@ pub enum Value {
     Error { error: String },
 }
 
-/// Formula cells also retain their last cached `value`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Cell {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -51,7 +50,6 @@ pub(crate) enum Link {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Sheet {
     pub(crate) id: String,
-    /// OOXML `sheetId` attribute.
     pub(crate) number: u32,
     pub(crate) name: String,
     pub(crate) part: Option<String>,
@@ -62,18 +60,13 @@ pub(crate) struct Sheet {
     pub(crate) hidden_rows: BTreeSet<u32>,
     pub(crate) hidden_columns: BTreeSet<u32>,
     pub(crate) frozen: Frozen,
-    /// Preserved raw XML attributes on `<row>` and `<col>` elements not modeled directly.
     pub(crate) row_looks: BTreeMap<u32, String>,
     pub(crate) column_looks: BTreeMap<u32, String>,
     pub(crate) anchors: Vec<Anchor>,
-    /// Set after row/column insertions or deletions to force rewriting `<sheetData>` in full.
     pub(crate) moved: bool,
-    /// True for chart sheets (or any sheet without `<sheetData>`), which are preserved verbatim
-    /// and reject cell/row/column edits.
     pub(crate) chart: bool,
 }
 
-/// Frozen pane bounds: `rows` rows starting at `top` and `columns` columns starting at `left`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub(crate) struct Frozen {
     pub(crate) top: u32,
@@ -83,8 +76,6 @@ pub(crate) struct Frozen {
 }
 
 impl Frozen {
-    /// Normalizes `top`/`left` to 0 when the corresponding count is 0 so equivalent panes compare
-    /// equal.
     pub(crate) fn new(top: u32, left: u32, rows: u32, columns: u32) -> Self {
         Self {
             top: if rows == 0 { 0 } else { top },
@@ -98,8 +89,6 @@ impl Frozen {
         self.rows > 0 || self.columns > 0
     }
 
-    /// Adjusts frozen pane counts on row/column shifts, keeping at least one line when deleting
-    /// inside a frozen pane. Matches Univer's local behavior so all views stay in sync.
     pub(crate) fn moved(self, shift: Shift, rows: bool) -> Self {
         let split = |first: u32, count: u32| -> (u32, u32) {
             let end = first + count;
@@ -165,10 +154,8 @@ pub struct Look {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Model {
     pub(crate) sheets: Vec<Sheet>,
-    /// Cell style table indexed by `Cell::style`; prefix entries match the file's `<cellXfs>`.
     pub(crate) looks: Vec<Look>,
     pub(crate) names: Vec<DefinedName>,
-    /// High-water mark for `sheetId` allocation so new sheets never reuse a deleted sheet's ID.
     pub(crate) last_number: u32,
     pub(crate) dates_from_1904: bool,
 }
@@ -176,12 +163,10 @@ pub struct Model {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DefinedName {
     pub(crate) name: String,
-    /// 0-based local sheet index (`localSheetId`), or `None` for workbook-scoped names.
     pub(crate) sheet: Option<usize>,
     pub(crate) text: String,
 }
 
-/// Distinguishes an omitted field (`None`) from an explicit `null` (`Some(None)`).
 #[expect(
     clippy::option_option,
     reason = "a field that is not there keeps, and `null` empties"
@@ -192,8 +177,6 @@ fn emptied<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     Option::<T>::deserialize(value).map(Some)
 }
 
-/// Partial cell update: omitted fields stay unchanged; an explicit `null` clears `value`,
-/// `formula`, or `style`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CellChange {
     pub row: u32,
@@ -220,8 +203,7 @@ pub struct CellChange {
     pub look: Option<Look>,
 }
 
-/// Parses stringified integer map keys, which serde cannot deserialize into `u32` inside an
-/// internally tagged enum.
+/// serde cannot deserialize `u32` map keys inside an internally tagged enum.
 fn line_keys<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
     lines: D,
 ) -> Result<BTreeMap<u32, V>, D::Error> {
@@ -231,8 +213,6 @@ fn line_keys<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
         .collect()
 }
 
-/// Cell edits are key-addressed (last write wins). Row and column shifts move indices, so views
-/// rebase pending cell changes past them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -247,7 +227,6 @@ pub enum Change {
     Rows {
         sheet: String,
         at: u32,
-        /// Positive inserts, negative deletes.
         count: i32,
     },
     Columns {
@@ -270,7 +249,6 @@ pub enum Change {
         sheet: String,
         #[serde(default, deserialize_with = "line_keys")]
         widths: BTreeMap<u32, f64>,
-        /// `None` (`null`) resets a row to auto-fit height.
         #[serde(default, deserialize_with = "line_keys")]
         heights: BTreeMap<u32, Option<f64>>,
     },
@@ -288,7 +266,6 @@ pub enum Change {
         #[serde(default, deserialize_with = "line_keys")]
         columns: BTreeMap<u32, bool>,
     },
-    /// Setting `rows` and `columns` to 0 unfreezes the sheet.
     Freeze {
         sheet: String,
         top: u32,

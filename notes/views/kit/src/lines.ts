@@ -1,8 +1,5 @@
-// A page's text as lines, and the edits that keys make to them. Pure functions; no DOM.
-
 type LineKind = "text" | "open" | "done" | "ink";
 
-/** For an ink line, `text` holds the drawing's ID. */
 export interface Line {
   readonly kind: LineKind;
   readonly text: string;
@@ -38,10 +35,6 @@ function printLine(line: Line): string {
   return line.kind === "ink" ? `![](ink:${line.text})` : line.text;
 }
 
-/**
- * Empty text parses to one empty line, so a page always has a line to type on. Without `tasks`, as on a page of
- * things to copy, a task prefix stays part of the line's text.
- */
 export function parse(text: string, tasks = true): Line[] {
   return text.split("\n").map((line) => parseLine(line, tasks));
 }
@@ -50,10 +43,6 @@ export function print(lines: readonly Line[]): string {
   return lines.map(printLine).join("\n");
 }
 
-/**
- * Converts a typed task prefix (`[] `, `[ ] `, `- [ ] `, `[x] `) into a task. On a line that is already a task,
- * such as the one Return just created, the prefix only sets whether it is done.
- */
 export function typed(line: Line): Line {
   if (line.kind === "ink") return line;
   const task = TYPED_TASK.exec(line.text);
@@ -74,10 +63,6 @@ function replaced(lines: readonly Line[], from: number, count: number, ...put: L
   return [...lines.slice(0, from), ...put, ...lines.slice(from + count)];
 }
 
-/**
- * Return starts a new line, continuing a task list. On an empty task it ends the list instead, and at the start of a
- * line it opens a line above and leaves the line as it is.
- */
 export function split(lines: readonly Line[], caret: Place): Change {
   const line = at(lines, caret.line);
   if (line.kind === "ink") {
@@ -104,7 +89,6 @@ export function split(lines: readonly Line[], caret: Place): Change {
   };
 }
 
-/** Backspace at the start of a line turns a task into a plain line, then joins a plain line to the one above. */
 export function joinBack(lines: readonly Line[], index: number): Change | undefined {
   const line = at(lines, index);
   if (isTask(line)) {
@@ -122,7 +106,6 @@ export function joinBack(lines: readonly Line[], index: number): Change | undefi
   };
 }
 
-/** Forward delete at the end of a line joins the next line to it. */
 export function joinForward(lines: readonly Line[], index: number): Change | undefined {
   const line = at(lines, index);
   const next = lines[index + 1];
@@ -138,17 +121,12 @@ function ordered(one: Place, other: Place): [Place, Place] {
   return first ? [one, other] : [other, one];
 }
 
-/**
- * Where an edit of the selection from `from` to `to` ends. A selection that stops at the start of a later line, as a
- * triple click leaves it, covers the lines before it only, so typing over it does not pull that line up.
- */
 export function ended(lines: readonly Line[], from: Place, to: Place): Place {
   if (to.at !== 0 || to.line <= from.line) return to;
   const before = at(lines, to.line - 1);
   return { line: to.line - 1, at: before.kind === "ink" ? 0 : before.text.length };
 }
 
-/** Removes everything between two positions. */
 export function cut(lines: readonly Line[], one: Place, other: Place): Change {
   const [from, to] = ordered(one, other);
   const first = at(lines, from.line);
@@ -162,10 +140,6 @@ export function cut(lines: readonly Line[], one: Place, other: Place): Change {
   };
 }
 
-/**
- * Inserts text at a position. Multi-line text becomes several lines. With `tasks`, a task prefix at the start of a
- * line makes it a task, as when a person types it.
- */
 export function insert(lines: readonly Line[], caret: Place, text: string, tasks = true): Change {
   const pieces = text.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
   const line = at(lines, caret.line);
@@ -201,7 +175,6 @@ export function insert(lines: readonly Line[], caret: Place, text: string, tasks
   };
 }
 
-/** Cycles a line: plain to open task, open to done, done back to open. */
 export function toggled(lines: readonly Line[], index: number): Line[] {
   const line = at(lines, index);
   if (line.kind === "ink") return [...lines];
@@ -211,7 +184,6 @@ export function toggled(lines: readonly Line[], index: number): Line[] {
   });
 }
 
-/** The line equal to `line` that is nearest to index `from`, or -1 when the lines have none. */
 export function nearest(lines: readonly Line[], line: Line, from: number): number {
   let found = -1;
   lines.forEach((other, index) => {
@@ -221,7 +193,6 @@ export function nearest(lines: readonly Line[], line: Line, from: number): numbe
   return found;
 }
 
-/** The text between two positions as copying yields it, without task prefixes. */
 export function words(lines: readonly Line[], from: Place, to: Place): string {
   const [start, end] = ordered(from, to);
   return lines
@@ -235,7 +206,6 @@ export function words(lines: readonly Line[], from: Place, to: Place): string {
     .join("\n");
 }
 
-/** On a copy page, consecutive non-empty lines form one block: a name line followed by the text to copy. */
 interface Block {
   readonly name: number;
   readonly text: string;

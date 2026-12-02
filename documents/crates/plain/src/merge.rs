@@ -1,6 +1,3 @@
-//! Three-way merge for external writes against the saved base state. Non-overlapping live edits
-//! are preserved; on conflicting lines, the external write wins.
-
 use std::ops::Range;
 
 use crate::{
@@ -104,8 +101,6 @@ pub(crate) fn edits(now: &Text, written: &Written) -> Vec<Edit> {
     edits
 }
 
-/// Splits equal-length replacement hunks into per-line hunks so an external conflict on one line
-/// does not discard adjacent live edits.
 fn one_to_one(hunks: Vec<Hunk>) -> Vec<Hunk> {
     hunks
         .into_iter()
@@ -121,8 +116,6 @@ fn one_to_one(hunks: Vec<Hunk>) -> Vec<Hunk> {
         .collect()
 }
 
-/// Returns true if two ranges conflict; insertions at the same point or at a range boundary do not
-/// overlap.
 fn overlaps(one: &Range<usize>, other: &Range<usize>) -> bool {
     match (one.is_empty(), other.is_empty()) {
         (true, true) => false,

@@ -11,8 +11,6 @@ type MatchId = usize;
 
 const EMPTY_MATCH: MatchId = 0;
 
-/// Schema definition as data, preserving node and mark order as in `ProseMirror`'s
-/// `Schema.spec`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SchemaSpec {

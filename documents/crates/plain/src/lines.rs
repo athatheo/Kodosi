@@ -4,7 +4,6 @@ use text::{Failed, Fragment, Node, Slice, Step};
 
 use crate::schema;
 
-/// Coalesce large edit lists down to at most this many steps to keep apply and broadcast fast.
 const MOST_STEPS: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,7 +93,6 @@ impl Text {
         Some(Edit { from, to, text })
     }
 
-    /// Requires `edits` to be sorted and non-overlapping.
     pub(crate) fn steps(&self, doc: &Node, edits: Vec<Edit>) -> Result<Vec<Step>, Failed> {
         let edits = if edits.len() > MOST_STEPS {
             self.joined_edits(&edits)

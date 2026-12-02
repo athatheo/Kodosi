@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { type Point, pack, unpack } from "./ink";
 import { lassoed, scribbledOut, shifted, straightened } from "./shapes";
 
-/** Points every few units along a path through `corners`. */
 function along(...corners: [number, number][]): Point[] {
   const points: Point[] = [];
   corners.forEach(([x, y], at) => {

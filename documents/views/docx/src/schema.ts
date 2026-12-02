@@ -3,17 +3,13 @@ import { type Extensions, Mark, Node } from "@tiptap/core";
 import { MOST_SPAN } from "./generated/writable";
 import { cssAlign } from "./styles";
 
-/**
- * Non-rendered attribute ignored on paste. Explicit parseHTML is required because Tiptap
- * otherwise auto-parses matching HTML attributes (such as `id` or `style`) from pasted HTML.
- */
+/** Without parseHTML, Tiptap parses a same-named attribute such as `id` from pasted HTML. */
 const attribute = (empty: unknown = null) => ({
   default: empty,
   rendered: false,
   parseHTML: () => null,
 });
 
-// Key referencing raw backing XML; paste.ts drops it unless the document holds that piece.
 const pieceAttribute = () => ({
   default: null,
   rendered: false,
@@ -43,10 +39,8 @@ const ALIGNS = new Set([
   "numTab",
 ]);
 
-// Baseline single-line height multiplier matching typical CSS "normal" line-height.
 const SINGLE_LINE = 1.2;
 
-// OOXML highlight color values, which differ from CSS named colors (e.g. green is #00ff00).
 const HIGHLIGHTS: Record<string, string> = {
   yellow: "#ffff00",
   green: "#00ff00",
@@ -66,10 +60,6 @@ const HIGHLIGHTS: Record<string, string> = {
   white: "#ffffff",
 };
 
-/**
- * Attribute round-tripped via a data-* attribute and validated on paste against `allowed`,
- * since clipboard HTML can come from any source.
- */
 const dataAttribute = (
   name: string,
   data: string,

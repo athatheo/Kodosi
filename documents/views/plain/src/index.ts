@@ -33,7 +33,6 @@ interface Snapshot {
 class PlainEditor implements ViewEditor, Pictures {
   private readonly client: Client;
   private view: EditorView | undefined;
-  // Preserves the previous state (and its unsent steps) across a failed load retry.
   private unloaded: EditorState | undefined;
   private readonly bar: Bar;
   private readonly status: Status;
@@ -228,8 +227,6 @@ class PlainEditor implements ViewEditor, Pictures {
     if (own && this.placeWaits) this.sendPlace();
   }
 
-  // Selection positions must match the client's confirmed rev, so defer reporting while local
-  // steps are awaiting acknowledgement.
   private sendPlace(): void {
     const state = this.view?.state;
     if (!state) return;

@@ -1,28 +1,19 @@
-// Hands the pencil to a host that draws strokes itself, with less delay than a web view can. The page tells the host
-// where the pencil draws and with what, the host draws each stroke while the pencil moves, and the page takes the
-// finished stroke back and tells the host once it shows it, so the host can stop drawing it.
-
 import { make } from "./dom";
 import type { Editor } from "./editor";
 import { type Point, WIDE } from "./ink";
 
 export interface InkHost {
-  /** Where the host draws and with what, as JSON, each time that changes. */
   ink(state: string): void;
-  /** The page shows the host's stroke `stroke` now. */
   drawn(stroke: number): void;
 }
 
 interface Parts {
   readonly editor: Editor;
   readonly scroll: HTMLElement;
-  /** The status message, whose action the pencil can press. */
   readonly said: HTMLElement;
-  /** Popovers, such as the toolbox's colors and widths, which take the pencil while one is open. */
   readonly popovers: readonly HTMLElement[];
 }
 
-/** `[left, top, width, height]` in CSS pixels of the viewport. */
 type Rect = readonly [number, number, number, number];
 
 function rectOf(box: DOMRect): Rect {
@@ -48,7 +39,6 @@ function hex(color: string): string {
 export class Handover {
   private readonly host: InkHost;
   private readonly parts: Parts;
-  /** An element in the nib's color, from which the page reads that color as the screen shows it. */
   private readonly probe = make("span", "probe");
   private sent = "";
   private waiting = 0;
@@ -63,7 +53,6 @@ export class Handover {
     new ResizeObserver(() => this.update()).observe(document.documentElement);
   }
 
-  /** Tells the host again where the pencil draws, once the page has settled for the next frame. */
   update(): void {
     this.waiting ||= requestAnimationFrame(() => {
       this.waiting = 0;
@@ -79,7 +68,6 @@ export class Handover {
     this.update();
   }
 
-  /** The host's stroke `stroke` ended with `flat` points: `x`, `y` and pressure after another. */
   up(stroke: number, flat: readonly number[], straight: boolean): void {
     const points: Point[] = [];
     for (let at = 0; at + 2 < flat.length; at += 3) {
@@ -87,7 +75,6 @@ export class Handover {
     }
     this.parts.editor.penUp(points, straight);
     this.update();
-    // The second frame comes once the first one, which shows the stroke, has gone to the screen.
     requestAnimationFrame(() => requestAnimationFrame(() => this.host.drawn(stroke)));
   }
 
@@ -98,7 +85,6 @@ export class Handover {
 
   private state(): object {
     const { editor, scroll, said, popovers } = this.parts;
-    // The marker's see-through strokes stay with the page, which lays them all in one layer under the pen's.
     if (
       document.documentElement.dataset.shown === undefined ||
       !editor.writable ||

@@ -1,5 +1,3 @@
-// Calendar days as `YYYY-MM-DD` in the device's local time zone.
-
 const pad = (value: number) => String(value).padStart(2, "0");
 
 export function dayOf(date: Date): string {

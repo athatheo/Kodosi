@@ -104,7 +104,6 @@ struct Inner {
     leaf: bool,
 }
 
-/// Immutable, `Arc`-shared tree node; edits perform structural sharing along the modified path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node(Arc<Inner>);
 
@@ -409,7 +408,6 @@ impl Fragment {
         }
     }
 
-    /// Builds a fragment, merging adjacent text nodes that share identical marks.
     pub fn from_array(nodes: Vec<Node>) -> Self {
         let mut joined: Vec<Node> = Vec::with_capacity(nodes.len());
         for node in nodes {

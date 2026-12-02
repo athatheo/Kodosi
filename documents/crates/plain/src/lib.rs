@@ -1,6 +1,3 @@
-//! Plain text formats (.txt, .json, .yaml, etc.). Stored as a line tree so views edit via text
-//! steps while saves preserve BOM, line endings (LF/CRLF), and trailing newline presence.
-
 mod diff;
 mod lines;
 mod merge;
@@ -31,7 +28,6 @@ pub(crate) fn schema() -> &'static Schema {
 }
 
 const BOM: &[u8] = "\u{feff}".as_bytes();
-/// Limits for live editing; larger files are rejected in `opens` to keep view edits responsive.
 const MOST_LINES: usize = 10_000;
 const MOST_BYTES: usize = 512 * 1024;
 
@@ -47,8 +43,6 @@ pub struct Model {
     doc: Node,
 }
 
-/// Views send `Steps`; the CLI sends `Ops`, which the host translates into `Steps` before
-/// broadcasting.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -62,7 +56,6 @@ pub enum Change {
     Ops {
         ops: Vec<Op>,
     },
-    /// Host-only representation of an external write; converted to `Steps` on apply and never sent.
     #[serde(skip)]
     Written(Written),
 }
@@ -74,7 +67,6 @@ pub enum Change {
     rename_all_fields = "camelCase"
 )]
 pub enum Query {
-    /// 1-based inclusive line range.
     Read {
         #[serde(default)]
         from: Option<usize>,
@@ -241,8 +233,6 @@ fn is_crlf(file: &[u8]) -> bool {
     ended.peek().is_some() && ended.all(|line| line.ends_with(b"\r"))
 }
 
-/// Splits lines while treating a trailing newline as terminating the last line rather than
-/// starting an empty one.
 fn split(text: &str) -> impl Iterator<Item = &str> {
     let ending = if is_crlf(text.as_bytes()) {
         "\r\n"

@@ -1,9 +1,5 @@
 import type { Sent } from "./client";
 
-/**
- * Retains the in-flight batch alongside queued edits until acknowledged, allowing views to rebase
- * or resend it.
- */
 export class Outbox<Change> {
   private sent: Change[] = [];
   private queued: Change[] = [];
@@ -28,11 +24,6 @@ export class Outbox<Change> {
     this.sent = [];
   }
 
-  /**
-   * Reconciles the in-flight batch after a snapshot load. Drops it when already applied ("taken"),
-   * rejected ("refused"), or uncertain ("unknown", to avoid applying it twice), returning true if
-   * uncommitted edits were dropped so the view can warn the user. Queued edits are preserved.
-   */
   loaded(sent: Sent): boolean {
     const doubtful = sent === "refused" || sent === "unknown";
     const dropped = doubtful && this.sent.length > 0;

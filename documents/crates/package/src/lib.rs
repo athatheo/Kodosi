@@ -1,10 +1,3 @@
-//! Safe OOXML ZIP package reader and patcher.
-//!
-//! Reading enforces entry-count, uncompressed-size, and compression-ratio limits, validates entry
-//! paths, and rejects ambiguous archives (leading data, hidden entries, local/central header
-//! mismatches, Info-ZIP Unicode Path aliases, or case-colliding names) that another parser could
-//! interpret differently. Writing copies unmodified entries verbatim without recompressing.
-
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io::{Cursor, Read as _, Write as _},
@@ -51,9 +44,7 @@ fn u16_at(file: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_le_bytes(file.get(at..at + 2)?.try_into().ok()?))
 }
 
-/// Word and `SharePoint` can write mismatched local/central timestamps, and Hancell writes
-/// local extended timestamp fields (`0x5455`) that the `zip` crate cannot read. Normalize
-/// those harmless timestamp fields on a scratch copy before running header consistency checks.
+/// Word and `SharePoint` mismatch header times; Hancell writes `0x5455` fields `zip` can't read.
 fn without_local_time(file: &[u8], local: usize, central: usize, copy: &mut Option<Vec<u8>>) {
     let time = local + TIME_IN_LOCAL_HEADER..local + TIME_IN_LOCAL_HEADER + TIME_BYTES;
     let central_time =
@@ -236,7 +227,6 @@ fn join_part(folder: &str, target: &str) -> String {
     parts.join("/")
 }
 
-/// Maps part paths to replacement bytes, or `None` to remove a part.
 pub type Parts = BTreeMap<String, Option<Vec<u8>>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -287,7 +277,6 @@ pub fn spans(line: &str) -> Vec<Span> {
     out
 }
 
-/// Rewrites the ZIP package, raw-copying unchanged entries without recompressing.
 pub fn rewrite(file: &[u8], parts: &Parts) -> Result<Vec<u8>, PackageError> {
     let mut archive = ZipArchive::new(Cursor::new(file)).map_err(broken)?;
     let mut writer = ZipWriter::new(Cursor::new(Vec::with_capacity(file.len())));
@@ -330,7 +319,6 @@ pub fn create<N: AsRef<str>, B: AsRef<[u8]>>(
     Ok(writer.finish().map_err(broken)?.into_inner())
 }
 
-/// Escapes XML metacharacters and strips characters disallowed by XML 1.0.
 pub fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for letter in text.chars() {
@@ -359,7 +347,6 @@ mod tests {
         package_after(b"", entries)
     }
 
-    /// Builds a ZIP after `front` bytes with offsets adjusted past the prefix (like `zip -A`).
     fn package_after(front: &[u8], entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut file = Cursor::new(front.to_vec());
         file.set_position(u64::try_from(front.len()).unwrap());
@@ -380,8 +367,6 @@ mod tests {
         })
     }
 
-    /// Adds Info-ZIP Unicode Path extra fields (`0x7075`) so parsers that honor them see `second`
-    /// while others see `name`.
     fn package_with_second_names(entries: &[(&str, &str, &[u8])]) -> Vec<u8> {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
         for (name, second, bytes) in entries {
@@ -424,8 +409,6 @@ mod tests {
             ("word/document.xml", "word/documentä.xml", b"<a/>"),
             ("word/documentä.xml", "word/document.xml", b"<b/>"),
         ]);
-        // The `zip` crate refuses a differing Unicode Path extra when the UTF-8 flag (bit 11) is
-        // set, so an attack leaves that flag clear; clear it here to exercise the spoofing check.
         for (header, high_flags) in [(&b"PK\x03\x04"[..], 7), (b"PK\x01\x02", 9)] {
             let at = swapped
                 .windows(4)

@@ -32,14 +32,10 @@ pub(crate) struct Source {
 pub struct Model {
     pub(crate) doc: Node,
     pub(crate) sources: HashMap<String, Source>,
-    /// Original XML fragments omitted from the text tree, keyed by the hash stored in node attrs.
     pub(crate) raws: HashMap<String, String>,
-    /// Styles, numbering, and page layout metadata sent to views for rendering.
     pub(crate) view: Value,
 }
 
-/// Views send `Steps`; the CLI sends `Ops`, which the host translates into `Steps` before
-/// broadcasting.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -49,11 +45,8 @@ pub struct Model {
 pub enum Change {
     Steps {
         steps: Vec<Value>,
-        /// Top-level block IDs touched by `steps`, populated by the host for conflict detection.
         #[serde(default)]
         touched: Vec<String>,
-        /// Raw XML fragments introduced by an external-write merge, carried so journal replay has
-        /// them.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         keep: BTreeMap<String, String>,
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

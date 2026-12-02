@@ -68,7 +68,6 @@ import "./xlsx.css";
 interface UniverCell {
   v?: number | string | boolean | null;
   f?: string | null;
-  /** Shared-formula ID; only the anchor cell carries `f`, while followers carry `si`. */
   si?: string | null;
   s?: string | UniverStyle | null;
   t?: number | null;
@@ -122,7 +121,6 @@ interface Marked {
   rev: number;
 }
 
-// Univer does not ship a Greek locale, so Greek falls back to en-US.
 const UNIVER_LOCALES: Readonly<Record<string, [LocaleType, () => Promise<{ default: object }>]>> = {
   de: [LocaleType.DE_DE, () => import("@univerjs/preset-sheets-core/locales/de-DE")],
   es: [LocaleType.ES_ES, () => import("@univerjs/preset-sheets-core/locales/es-ES")],
@@ -147,7 +145,6 @@ const MIN_COLUMNS = 26;
 const PIXELS_PER_CHARACTER = 7;
 const WIDTH_PADDING = 5;
 const PIXELS_PER_POINT = 4 / 3;
-// Univer renders asynchronously after a sheet becomes active.
 const PAUSE_MS = 150;
 const MOST_PAUSES = 60;
 const DIRECTION_UP = 0;
@@ -178,7 +175,6 @@ const SET_SELECTIONS = "sheet.operation.set-selections";
 const SET_SCROLL = "sheet.operation.set-scroll";
 const SET_ACTIVE_SHEET = "sheet.operation.set-worksheet-active";
 
-// Hide Univer's range protection menu; shared files have no per-range permissions.
 const MENU = { "sheet.contextMenu.permission": { hidden: true } };
 const HIDDEN = 1;
 const CUSTOM_HEIGHT = 0;
@@ -234,7 +230,6 @@ function characterWidth(pixels: number): number {
   return (pixels - WIDTH_PADDING) / PIXELS_PER_CHARACTER;
 }
 
-// Univer encodes freeze panes by first scrollable index (-1 when unfrozen) plus split count.
 function frozenOf({ startRow, startColumn, ySplit, xSplit }: UniverFreeze): Frozen {
   return {
     top: ySplit > 0 ? Math.max(startRow - ySplit, 0) : 0,
@@ -269,7 +264,6 @@ function lineData(
   return data;
 }
 
-// Disable row/column drag-reordering because the document protocol has no move-line operation.
 function keepLinesInPlace(renders: IRenderManagerService): void {
   const moves = renders.getRenderUnitById(WORKBOOK)?.with(HeaderMoveRenderController);
   moves?.interceptor.intercept(
@@ -343,7 +337,6 @@ function valueOf(cell: UniverCell | null | undefined): CellChange["value"] {
   return cell?.t === BOOLEAN_TYPE ? Boolean(value) : value;
 }
 
-// Range moves replace destination cells completely, clearing omitted value, formula, or style.
 function wholeCell(
   row: number,
   column: number,
@@ -418,7 +411,6 @@ class XlsxEditor implements Editor, Pictures {
   private readonly bar: XlsxBar;
   private readonly outbox = new Outbox<Change>();
   private univer: ReturnType<typeof createUniver> | undefined;
-  // Univer does not terminate a Worker passed in externally, so track it for explicit cleanup.
   private worker: Worker | undefined;
   private commands: ICommandService | undefined;
   private interceptor: SheetInterceptorService | undefined;
@@ -434,7 +426,6 @@ class XlsxEditor implements Editor, Pictures {
   private held: Ordered[] = [];
   private links: SheetLink[] = [];
   private canEdit = false;
-  // Modifier keys from the last pointerdown, since Univer's CellClicked event omits them.
   private pressed: Pick<MouseEvent, "metaKey" | "ctrlKey"> = { metaKey: false, ctrlKey: false };
 
   constructor(root: HTMLElement, client: Client) {
@@ -470,7 +461,6 @@ class XlsxEditor implements Editor, Pictures {
   load(raw: unknown, person: Person, sent: Sent): void {
     const snapshot = raw as Snapshot;
     const dropped = this.outbox.loaded(sent);
-    // Queued edits may use row/column indices shifted by the dropped batch, so drop them too.
     if (dropped) this.outbox.clear();
     const fitting = new SheetFitting(snapshot.sheets.map(({ id }) => id));
     this.outbox.move((change) => fitting.fit(change));
@@ -538,7 +528,6 @@ class XlsxEditor implements Editor, Pictures {
       this.editing = { sheet: worksheet.getSheetId(), row, column };
       this.sendPlace();
     });
-    // Univer commits the cell mutation before SheetEditEnded, so it is already in the outbox.
     made.univerAPI.addEvent(made.univerAPI.Event.SheetEditEnded, () => {
       this.editing = null;
       for (const ordered of this.held.splice(0)) this.showOrdered(ordered);
@@ -555,10 +544,6 @@ class XlsxEditor implements Editor, Pictures {
     this.bar.show(this.control, person.canEdit);
   }
 
-  /**
-   * Preserves the original style index for unchanged file styles so properties not modeled by Look
-   * (such as borders) survive round-tripping.
-   */
   private lookOf(sheet: string, row: number, column: number): CellChange {
     const range = this.univer?.univerAPI
       .getActiveWorkbook()
@@ -576,7 +561,6 @@ class XlsxEditor implements Editor, Pictures {
     const worksheet = () => this.univer?.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheet);
     return {
       look: (row, column) => this.lookOf(sheet, row, column),
-      // Shared-formula follower cells have no raw `f`; ask Univer for the expanded formula.
       formula: (row, column) =>
         worksheet()?.getRange(row, column).getFormula().replace(/^=/, "") || null,
     };
@@ -608,8 +592,6 @@ class XlsxEditor implements Editor, Pictures {
     }
   }
 
-  // Selection coordinates must match the client's confirmed rev, so defer reporting while remote
-  // changes are held or local row/column shifts await acknowledgement.
   private sendPlace(): void {
     if (!this.here) return;
     this.placeWaits = this.held.length > 0 || this.outbox.unanswered().some(movesLines);
@@ -751,10 +733,6 @@ class XlsxEditor implements Editor, Pictures {
     }
   }
 
-  /**
-   * Univer copies the adjacent row/column size onto newly inserted lines. Because the server
-   * stores a copied row height as explicit (non-auto), mirror that locally via showSizes.
-   */
   private inserted(
     kind: "rows" | "columns",
     sheet: string,
@@ -783,8 +761,6 @@ class XlsxEditor implements Editor, Pictures {
     return { kind, sheet, at, count };
   }
 
-  // Pause outgoing batches while remote changes are held so edits are not sent against a stale
-  // grid state.
   batch(): unknown | null {
     return this.held.length > 0 ? null : batchOf(this.outbox.next());
   }
@@ -824,10 +800,6 @@ class XlsxEditor implements Editor, Pictures {
     ]);
   }
 
-  /**
-   * Runs row/column inserts and removals through Univer's command interceptor with full-line
-   * ranges so Univer rewrites formulas and merges, then clears local undo history.
-   */
   private showLines(
     kind: "rows" | "columns",
     sheet: string,
@@ -870,8 +842,7 @@ class XlsxEditor implements Editor, Pictures {
       id: inserts ? names.insertCommand : names.removeCommand,
       params,
     });
-    // Univer's interceptor shifts freeze panes on the active sheet even when editing a different
-    // sheet, so drop its SET_FROZEN mutations and update panes explicitly below.
+    // Univer's interceptor moves the active sheet's freeze panes even when another sheet is edited.
     const withoutPanes = (mutations: Mutation[] = []) =>
       mutations.filter(({ id }) => id !== SET_FROZEN);
     this.run([
@@ -939,13 +910,10 @@ class XlsxEditor implements Editor, Pictures {
     }
   }
 
-  // When own is true, replays local unacknowledged edits onto a reloaded snapshot without
-  // filtering them against the outbox.
   private show(change: Change, own = false): void {
     if (change.kind === "removeSheet" && !own) {
       this.outbox.move((waiting) => withoutSheet(waiting, change.sheet));
     }
-    // Skip changes for a sheet already removed locally by an unacknowledged removeSheet.
     if ("sheet" in change && !this.holds(change.sheet)) return;
     const unit = { unitId: WORKBOOK };
     switch (change.kind) {
@@ -1065,7 +1033,6 @@ class XlsxEditor implements Editor, Pictures {
         this.run([
           { id: SET_AUTO_HEIGHT, params: { ...unit, ranges, autoHeightInfo: AUTO_HEIGHT } },
         ]);
-        // Auto-fit rows carry no explicit height from the server, so re-measure locally.
         this.run(this.interceptor?.generateMutationsOfAutoHeight({ ...unit, ranges }).redos ?? []);
       } else {
         this.run([
@@ -1084,12 +1051,6 @@ class XlsxEditor implements Editor, Pictures {
     this.rev = changed.rev;
   }
 
-  /**
-   * Buffers incoming changes in order while the inline cell editor is open and a change touches
-   * the edited cell (or shifts its row/column), so in-progress typing is not clobbered: once
-   * editing ends, the held changes apply in sequence, the typed value wins, and the edit moves
-   * with its line.
-   */
   private receive(ordered: Ordered): void {
     const editing = this.editing;
     const { change } = ordered;
@@ -1145,10 +1106,6 @@ class XlsxEditor implements Editor, Pictures {
     this.drawMarks();
   }
 
-  /**
-   * Updates peer selections. New peer entries arrive at the client's confirmed rev and are shifted
-   * across unacknowledged local edits; existing entries retain their locally tracked positions.
-   */
   peers(peers: readonly Peer[]): void {
     this.marked = peers.map(
       (peer) =>
@@ -1166,10 +1123,6 @@ class XlsxEditor implements Editor, Pictures {
     this.drawMarks();
   }
 
-  /**
-   * Renders peer selection overlays above Univer's canvas, since Univer has no built-in
-   * collaborator overlay layer and only exposes cell rects once rendered.
-   */
   private drawMarks(): void {
     this.marks.replaceChildren();
     const api = this.univer?.univerAPI;
@@ -1217,7 +1170,6 @@ class XlsxEditor implements Editor, Pictures {
     this.status.closed(reason);
   }
 
-  // Wait for Univer's Steady lifecycle stage so all sheet services are initialized.
   async pictures(): Promise<number> {
     for (let pause = 0; pause < MOST_PAUSES; pause++) {
       const stage = this.univer?.univerAPI.getCurrentLifecycleStage();

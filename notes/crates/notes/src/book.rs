@@ -1,6 +1,3 @@
-//! How the notebook is split into units. A unit is what devices sync as one piece: the page list,
-//! one page, or the days of one week.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{Read, Write},
@@ -14,9 +11,7 @@ use crate::{body::Body, date, merge};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
-    /// Lines and tasks.
     Notes,
-    /// Blocks of text to copy; the first line of each block is its name.
     Copy,
 }
 
@@ -37,7 +32,6 @@ pub(crate) enum Unit {
     Week { days: BTreeMap<String, Body> },
 }
 
-/// Limit on a unit's decompressed size, however small its compressed form is.
 const MOST_UNPACKED: u64 = 4 * 1024 * 1024;
 const PLAIN: u8 = 0;
 const PACKED: u8 = 1;
@@ -66,9 +60,6 @@ impl Unit {
         }
     }
 
-    /// What two copies of a unit have in common. It is the base for merging them when the state
-    /// that the devices last agreed on is unknown, so that the lines keep their order and nothing
-    /// either copy has counts as removed.
     pub(crate) fn shared(mine: &Self, theirs: &Self) -> Self {
         match (mine, theirs) {
             (Self::Page { body: mine }, Self::Page { body: theirs }) => Self::Page {
@@ -148,7 +139,6 @@ impl Unit {
     }
 }
 
-/// A page ID becomes part of a file name, hence the restricted characters and length.
 pub(crate) fn is_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
@@ -156,9 +146,6 @@ pub(crate) fn is_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
-/// Maps a leaf to its unit, and to its day within that unit for a day leaf. A leaf is what a view
-/// shows and edits as one piece: `page:<id>` or `day:<YYYY-MM-DD>`. A page is a unit of its own,
-/// while a day belongs to the unit of its week.
 pub(crate) fn unit_of(leaf: &str) -> Option<(String, Option<&str>)> {
     if let Some(day) = leaf.strip_prefix("day:") {
         date::is_day(day).then(|| {

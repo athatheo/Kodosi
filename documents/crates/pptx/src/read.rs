@@ -23,8 +23,7 @@ pub(crate) fn local<'a, 'input>(node: Xml<'a, 'input>, name: &str) -> Option<Xml
         .find(|child| child.is_element() && child.tag_name().name() == name)
 }
 
-/// Reads the unnamespaced `id` attribute of `<p:sldId>`. `roxmltree::Node::attribute("id")`
-/// matches any namespace and can return `r:id` instead.
+/// `roxmltree`'s `attribute("id")` matches any namespace, so it can return `r:id`.
 pub(crate) fn slide_id<'a>(entry: Xml<'a, '_>) -> Option<&'a str> {
     entry
         .attributes()
@@ -72,8 +71,6 @@ fn given_frame(element: Xml<'_, '_>) -> Option<Frame> {
         .or_else(|| frame_of(Some(element)))
 }
 
-/// Computes the bounding frame of a `<p:grpSp>` that has no `<a:xfrm>` of its own by taking the
-/// union of its children's frames in parent coordinates.
 pub(crate) fn span_of(group: Xml<'_, '_>) -> Option<Frame> {
     if group.tag_name().name() != "grpSp" {
         return None;
@@ -195,7 +192,6 @@ fn look_marks(look: &RunLook) -> Result<Vec<Mark>, text::Failed> {
     Ok(marks)
 }
 
-/// Inherited text properties for each of the 9 OOXML outline levels.
 type Levels = Vec<Map<String, Value>>;
 
 fn merge_levels(levels: &mut Levels, list: Xml<'_, '_>) {
@@ -262,8 +258,7 @@ impl Inherited {
         frame(&self.layout).or_else(|| frame(&self.master))
     }
 
-    /// Falls back to matching by placeholder type alone because master placeholder indices often
-    /// differ from slide/layout indices.
+    /// Masters often number placeholders differently from slides and layouts.
     fn in_master(&self, key: &str) -> Option<&Placeholder> {
         let kind = key.split(':').next().unwrap_or(key);
         self.master.get(key).or_else(|| {
@@ -476,8 +471,6 @@ impl<'input> Reader<'_, '_, 'input> {
         }))
     }
 
-    /// Stores a self-contained copy of the shape XML with inherited namespace declarations hoisted
-    /// onto its root tag so it can be parsed standalone and reinserted.
     fn whole(&mut self, element: Xml<'_, 'input>) -> Option<String> {
         let piece = self.xml_of(element);
         let own = own_namespaces(piece);
@@ -497,7 +490,6 @@ impl<'input> Reader<'_, '_, 'input> {
         Document::parse(&whole).is_ok().then(|| self.keep(&whole))
     }
 
-    /// Parses click actions for view snapshots; writes preserve the original `<a:hlinkClick>` XML.
     fn link_of(&self, click: Xml<'_, '_>) -> Option<Value> {
         let action = click.attribute("action").unwrap_or_default();
         if let Some(jump) = action.strip_prefix("ppaction://hlinkshowjump?jump=") {

@@ -19,45 +19,19 @@ pub type PipeId = u64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
-    /// A client connected; its first message must be `ToDocument::Join`.
-    Connected {
-        pipe: PipeId,
-        viewer: Viewer,
-    },
-    Message {
-        pipe: PipeId,
-        frame: Vec<u8>,
-    },
-    Left {
-        pipe: PipeId,
-    },
-    FileChanged {
-        file: Vec<u8>,
-        writer: String,
-    },
-    /// Current on-disk bytes to patch against when writing.
-    Save {
-        file: Vec<u8>,
-    },
-    Saved {
-        rev: Rev,
-    },
-    /// Saving is blocked (e.g. another process holds the file) and will be retried.
+    Connected { pipe: PipeId, viewer: Viewer },
+    Message { pipe: PipeId, frame: Vec<u8> },
+    Left { pipe: PipeId },
+    FileChanged { file: Vec<u8>, writer: String },
+    Save { file: Vec<u8> },
+    Saved { rev: Rev },
     SaveWaits,
-    /// The host compacted the journal onto `file` with a new `epoch`.
-    Rebased {
-        file: Vec<u8>,
-        epoch: u64,
-    },
-    Closing {
-        reason: ClosedReason,
-    },
+    Rebased { file: Vec<u8>, epoch: u64 },
+    Closing { reason: ClosedReason },
 }
 
-/// Host side effects emitted by `Document::step`, which must be executed in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
-    /// `catchup` marks join replies and asset replies that bypass the pipe's backpressure limit.
     Send {
         to: Vec<PipeId>,
         frame: Arc<[u8]>,
@@ -66,16 +40,13 @@ pub enum Effect {
     Drop {
         pipe: PipeId,
     },
-    /// Must be persisted to the journal before any `Send` effect notifies clients.
     Append(Vec<u8>),
     Unsaved,
-    /// Signals that an external `FileChanged` parsed cleanly and is now the baseline on disk.
     FileTaken,
     Write {
         rev: Rev,
         file: Vec<u8>,
     },
-    /// Flush to disk immediately and start a fresh journal so prior content is erased.
     Seal,
 }
 
@@ -84,7 +55,6 @@ pub struct Restored {
     pub epoch: u64,
     pub first_rev: Rev,
     pub seqs: HashMap<String, Seq>,
-    /// Previously saved revisions; the last entry matches the file on disk.
     pub saved: Vec<Rev>,
 }
 
@@ -110,8 +80,6 @@ pub struct Document<F: Format> {
 }
 
 impl<F: Format> Document<F> {
-    /// `taken` seeds the last accepted sequence number per client from the previous session so
-    /// reconnecting clients can determine whether an in-flight batch was applied.
     pub fn open(
         file: Vec<u8>,
         epoch: u64,
@@ -337,7 +305,6 @@ impl<F: Format> Document<F> {
         effects
     }
 
-    /// Newly opened views send `epoch == 0` and always receive a full snapshot.
     fn catchup(&self, epoch: u64, rev: Rev) -> Catchup {
         let missed = (epoch != 0 && epoch == self.epoch)
             .then(|| self.log_since(rev))
@@ -531,8 +498,6 @@ impl<F: Format> Document<F> {
         )]
     }
 
-    /// Merges an external write by diffing it against the closest saved state (likely the version
-    /// the external program read) and applying those changes onto the current model.
     fn file_changed(&mut self, file: &[u8], writer: &str) -> Vec<Effect> {
         let mut assets = self.assets.clone();
         let Ok(new) = F::read(file, &mut assets) else {

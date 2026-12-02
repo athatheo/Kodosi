@@ -1,5 +1,3 @@
-//! Sans-I/O live document state machine: no networking, disk I/O, clocks, or threads.
-
 pub mod contract;
 mod format;
 mod live;

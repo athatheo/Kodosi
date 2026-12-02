@@ -10,7 +10,6 @@ pub fn short_hash(text: &str) -> String {
     crate::contract::hex(&Sha256::digest(text.as_bytes())[..HASH_BYTES / 4])
 }
 
-/// Content-addressed store for binary assets referenced by hash in snapshots and changes.
 #[derive(Debug, Clone, Default)]
 pub struct Assets {
     held: HashMap<Hash, Arc<[u8]>>,
@@ -99,31 +98,24 @@ pub struct Guide {
     pub ops: Vec<GuideOp>,
 }
 
-/// Pure format implementation with no I/O, clock, or threading dependencies.
 pub trait Format: 'static {
     type Model: Send;
     type Change: Serialize + DeserializeOwned + Clone + Send + 'static;
     type Query: DeserializeOwned;
 
-    /// Validates whether a file may be opened for live editing. Checked only on open so files that
-    /// grow past limits while open keep merging external writes.
     fn opens(_file: &[u8]) -> Result<(), Unreadable> {
         Ok(())
     }
 
-    /// Parses `file` into a model, storing binary blobs fetched lazily by views in `assets`.
     fn read(file: &[u8], assets: &mut Assets) -> Result<Self::Model, Unreadable>;
 
     fn snapshot(model: &Self::Model) -> Snapshot;
 
-    /// Rejects changes that only the host may produce (such as external-write merges) so clients
-    /// cannot inject arbitrary raw content.
+    /// Refuses changes that only the host may produce, so a client cannot inject raw content.
     fn sendable(_change: &Self::Change) -> Result<(), String> {
         Ok(())
     }
 
-    /// Atomically applies `change` given intervening changes `since` the sender's base revision.
-    /// Returns the normalized change broadcast to views (e.g. expanding CLI ops into steps/fields).
     fn apply(
         model: &mut Self::Model,
         change: Self::Change,
@@ -131,34 +123,25 @@ pub trait Format: 'static {
         assets: &mut Assets,
     ) -> Result<Self::Change, Refused>;
 
-    /// Computes changes from `from` to `to` that can be applied on top of later states.
     fn compare(from: &Self::Model, to: &Self::Model) -> Vec<Self::Change>;
 
-    /// Edit distance for changes returned by `compare`, used to pick the closest saved state as
-    /// the merge base for an external write.
     fn distance(changes: &[Self::Change]) -> usize {
         changes.len()
     }
 
-    /// Serializes `model` by patching `file` (the current bytes on disk) so untouched parts stay
-    /// intact.
     fn write(model: &Self::Model, file: &[u8], assets: &Assets) -> Result<Vec<u8>, Unwritable>;
 
     fn query(model: &Self::Model, query: Self::Query) -> Answer;
 
     fn guide() -> Guide;
 
-    /// Returns true if `change` must not remain in history (e.g. a redaction), triggering an
-    /// immediate save and fresh journal.
+    /// A change that must not stay in history, such as a redaction, saves at once to a new journal.
     fn seals(_change: &Self::Change) -> bool {
         false
     }
 
-    /// Transforms a selection (`place`) past a subsequent change; formats addressing by ID can
-    /// leave it unchanged.
     fn map_place(_place: &mut Value, _change: &Self::Change) {}
 
-    /// Formats a view's selection in the coordinate space returned by `read` queries.
     fn describe_place(_model: &Self::Model, place: &Value) -> Value {
         place.clone()
     }

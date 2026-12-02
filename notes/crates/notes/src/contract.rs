@@ -1,5 +1,3 @@
-//! The JSON messages exchanged between a view and the notebook.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -7,10 +5,8 @@ use ts_rs::TS;
 
 use crate::{body::Body, book::PageEntry, ink::Ink};
 
-/// The longest message, in bytes of UTF-8, that a view sends to the notebook.
 pub const MOST_FRAME_BYTES: usize = 256 * 1024;
 pub(crate) const MOST_PAGES: usize = 64;
-/// Longer names are cut, so that the list of pages always fits in its unit and in one message.
 pub(crate) const MOST_NAME_CHARS: usize = 80;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -23,8 +19,6 @@ pub struct LeafState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ToNotes {
-    /// A view became visible. `today` is the current date on the person's device. Views repeat
-    /// this until it is answered.
     Open {
         view: String,
         today: String,
@@ -33,10 +27,6 @@ pub enum ToNotes {
         view: String,
         monday: String,
     },
-    /// The full text of a leaf after an edit made against revision `base`. Omitting `ink` leaves
-    /// the drawings unchanged. If the view's previous edit was merged with someone else's change
-    /// while the person kept writing, `was` carries the text that edit sent, which matches no
-    /// revision. A view repeats an edit that got no answer, unchanged and with the same `seq`.
     Edit {
         view: String,
         leaf: String,
@@ -60,7 +50,6 @@ pub enum ToNotes {
     },
 }
 
-/// A message with `to` is addressed to that view only; one without it goes to every view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ToView {
@@ -70,7 +59,6 @@ pub enum ToView {
         pages: Vec<PageEntry>,
         suggestions: Vec<String>,
         leaves: Vec<LeafState>,
-        /// Whether the person's other devices are full; see `Room`.
         full: bool,
     },
     Week {
@@ -78,14 +66,11 @@ pub enum ToView {
         monday: String,
         leaves: Vec<LeafState>,
     },
-    /// A leaf changed, on this device or on another one.
     Leaf {
         leaf: String,
         rev: u32,
         body: Body,
     },
-    /// The reply to the edit with this `seq`. `body` is set when the notebook now holds something
-    /// other than what the view sent, because someone else changed the leaf in the meantime.
     Saved {
         to: String,
         leaf: String,
@@ -95,8 +80,6 @@ pub enum ToView {
         #[ts(optional)]
         body: Option<Body>,
     },
-    /// The edit was rejected because it would make the leaf's unit (the page, or the whole week
-    /// of a day) too large to sync between devices; `body` is the leaf as it still stands.
     Full {
         to: String,
         leaf: String,
@@ -111,8 +94,6 @@ pub enum ToView {
     Suggestions {
         names: Vec<String>,
     },
-    /// Whether the person's other devices have room for more of the notebook. While they are
-    /// `full`, what the person writes stays on this device.
     Room {
         full: bool,
     },
@@ -149,8 +130,6 @@ mod tests {
         found
     }
 
-    /// The views build from the committed generated files, so a stale file is rewritten here and
-    /// the test fails, so that the same commit includes the fresh one.
     #[test]
     fn the_views_have_the_contract_from_here() {
         let fresh = std::env::temp_dir().join(format!("notes-contract-{}", std::process::id()));

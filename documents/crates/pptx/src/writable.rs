@@ -9,7 +9,6 @@ use crate::{
     read::names_of,
 };
 
-// DrawingML schema bounds: ST_CoordinateUnqualified, ST_PositiveCoordinate, and ST_Angle.
 const PLACES: RangeInclusive<i64> = -27_273_042_329_600..=27_273_042_316_900;
 const SIZES: RangeInclusive<i64> = 0..=27_273_042_316_900;
 const TURNS: RangeInclusive<i64> = -2_147_483_648..=2_147_483_647;
@@ -27,8 +26,6 @@ pub(crate) fn writable_fill(color: &str) -> Result<(), String> {
     ))
 }
 
-/// Rejects field edits the writer cannot serialize (clearing fills, or changing lines or stacking
-/// order).
 pub(crate) fn sendable_fields(fields: &ShapeFields) -> Result<(), String> {
     if fields.line.is_some() || fields.order.is_some() {
         return Err("The file takes no change of a line or of the stacking order.".to_owned());
@@ -40,7 +37,6 @@ pub(crate) fn sendable_fields(fields: &ShapeFields) -> Result<(), String> {
     }
 }
 
-/// Rejects changes that would leave the presentation unserializable.
 pub(crate) fn writable_change(before: &Model, after: &Model) -> Result<(), String> {
     for slide in &after.slides {
         let old = before.slide(&slide.id);
@@ -92,7 +88,6 @@ fn writable_shape(
         .map_or(Ok(()), |tree| writable_text(tree, raws))
 }
 
-/// True if the writer can synthesize this shape from scratch without an original XML fragment.
 pub(crate) fn is_box(shape: &Shape) -> bool {
     shape.kind == "shape"
         && shape
@@ -105,8 +100,6 @@ pub(crate) fn is_box(shape: &Shape) -> bool {
         && shape.line.is_none()
 }
 
-/// Existing out-of-range coordinates from the source file are preserved; only values modified by
-/// a change must stay within `DrawingML` bounds.
 fn writable_frame(old: Option<&Shape>, shape: &Shape) -> Result<(), String> {
     let fits = |value: fn(&Shape) -> i64, range: RangeInclusive<i64>| {
         old.is_some_and(|old| value(old) == value(shape)) || range.contains(&value(shape))

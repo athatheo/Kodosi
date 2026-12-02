@@ -17,8 +17,6 @@
   pointer-events: none;
 }
 
-/* Auto margins center a page, and a page wider than the view starts at its left edge, where
-   the view can scroll to it. */
 .pdf-page {
   position: relative;
   flex: none;

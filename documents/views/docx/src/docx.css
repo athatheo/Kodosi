@@ -6,7 +6,6 @@
   --page-color: #ffffff;
 }
 
-/* The sheet takes the scaled size of the pages, and the pages lie on it at their own size. */
 .docx-sheet {
   position: relative;
   margin: 0 auto;
@@ -100,8 +99,6 @@
   display: none;
 }
 
-/* A dark page turns the light of its text around, and pictures and the gaps between pages
-   turn back to their own colors. */
 .document-view[data-scheme="dark"][data-dark-pages] .docx-page {
   --page-color: #1a1a1a;
 }
