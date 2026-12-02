@@ -25,17 +25,17 @@ import java.util.Locale
 
 internal object ChatWords {
     fun symbol(kind: ChatToolKind): AppSymbol = when (kind) {
-        ChatToolKind.COMMAND -> AppSymbol.TERMINAL
-        ChatToolKind.READ -> AppSymbol.TEXT
+        ChatToolKind.COMMAND -> AppSymbol.PROMPT
+        ChatToolKind.READ -> AppSymbol.FILE
         ChatToolKind.EDIT -> AppSymbol.PENCIL
         ChatToolKind.WRITE -> AppSymbol.COMPOSE
         ChatToolKind.SEARCH -> AppSymbol.SEARCH
-        ChatToolKind.WEB -> AppSymbol.BROWSER
-        ChatToolKind.AGENT -> AppSymbol.FRIENDS
-        ChatToolKind.SKILL -> AppSymbol.SPARKLE
-        ChatToolKind.QUESTION -> AppSymbol.CHAT
+        ChatToolKind.WEB -> AppSymbol.WEB
+        ChatToolKind.AGENT -> AppSymbol.AGENTS
+        ChatToolKind.SKILL -> AppSymbol.TOOLS
+        ChatToolKind.QUESTION -> AppSymbol.ASK
         ChatToolKind.PLAN -> AppSymbol.TASKS
-        ChatToolKind.OTHER -> AppSymbol.BRACES
+        ChatToolKind.OTHER -> AppSymbol.TOOLS
     }
 
     fun modeSymbol(mode: ChatMode): AppSymbol = when (mode) {
@@ -43,7 +43,7 @@ internal object ChatWords {
         ChatMode.EDITS -> AppSymbol.PENCIL
         ChatMode.PLAN -> AppSymbol.TASKS
         ChatMode.AUTO -> AppSymbol.WAND
-        ChatMode.RULES -> AppSymbol.LIST
+        ChatMode.RULES -> AppSymbol.LOCK
         ChatMode.UNRESTRICTED -> AppSymbol.UNRESTRICTED
     }
 

@@ -306,7 +306,7 @@ KPopover {
             KIconButton {
                 Accessible.id: objectName
                 Accessible.name: qsTr("Earlier")
-                glyph: "chevron-up"
+                glyph: "arrow-up"
                 size: 26
                 visible: root.selectedId.length > 0
                 enabled: !root.history.busy && root.history.hasOlder
@@ -316,7 +316,7 @@ KPopover {
             KIconButton {
                 Accessible.id: objectName
                 Accessible.name: qsTr("Later")
-                glyph: "chevron-down"
+                glyph: "arrow-down"
                 size: 26
                 visible: root.selectedId.length > 0
                 enabled: !root.history.busy && root.history.hasNewer

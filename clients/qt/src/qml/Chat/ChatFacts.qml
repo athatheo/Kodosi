@@ -685,7 +685,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: KodosiTheme.scaled(13)
                         height: KodosiTheme.scaled(13)
-                        name: "refresh"
+                        name: "sync"
                         color: root.look.inkMuted
                     }
                     PlainLabel {

@@ -232,7 +232,9 @@ fun CanvasScreen(model: AppModel, sessionId: String, back: () -> Unit, ask: () -
             }
         }, actions = {
             Box {
-                ActionIcon(AppSymbol.ADD, R.string.add_to_canvas, { adding = true }, enabled = !working, open = adding)
+                ActionIcon(AppSymbol.DOC_ADD, R.string.add_to_canvas, {
+                    adding = true
+                }, enabled = !working, open = adding)
                 KodosiMenu(adding, onDismissRequest = { adding = false }) {
                     if (!canvas?.items.isNullOrEmpty() && "files" in closed) {
                         KodosiMenuItem(text = { Text(stringResource(R.string.files)) }, onClick = {

@@ -14,7 +14,7 @@ struct FriendsSection: View {
         ListGroup {
             NavigationLink(value: PeopleRoute()) {
                 ListRow(String(localized: "Friends"), subtitle: people.facts.isEmpty ? nil : people.facts,
-                        symbol: .friends.fill, tint: TileTint.blue)
+                        symbol: .friends, tint: TileTint.blue)
                 {
                     HStack(spacing: 10) {
                         if !people.incoming.isEmpty {

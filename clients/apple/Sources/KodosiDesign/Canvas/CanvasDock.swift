@@ -120,7 +120,7 @@ public struct CanvasDock: View {
         let doing = section == .browser && canvas?.browser?.doing != nil
         return Button { press(section) } label: {
             HStack(spacing: 5) {
-                Image(icon: section.symbol)
+                Image(icon: selected ? section.symbol.fill : section.symbol)
                     .font(scaled: 11.5, weight: .semibold)
                     .foregroundStyle(selected ? theme.colors.accentStrong : theme.colors.inkMuted)
                 if let words {

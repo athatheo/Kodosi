@@ -113,7 +113,7 @@ struct AgentActions: View {
             }
             if let output {
                 FlyoutRow(
-                    title: Text("Verbosity"), icon: output.symbol, value: output.label, waits: false, agent: agent,
+                    title: Text("Verbosity"), icon: .lines, value: output.label, waits: false, agent: agent,
                     open: flyoutBinding(.output), identifier: "\(stageId).agent.output",
                 ) { EmptyView() }
                     .kodosiFlyout(isPresented: flyout == .output) { outputFlyout(output).chromeScope() }

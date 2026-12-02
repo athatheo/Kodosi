@@ -81,7 +81,7 @@ struct ApproveDeviceSheet: View {
     private var form: some View {
         VStack(spacing: 24) {
             VStack(spacing: 12) {
-                IconTile(symbol: .install, size: 58)
+                IconTile(symbol: .pair, size: 58)
                     .arrive()
                 Text("On the new device, choose Approve from another device. Then scan the code that it shows, or enter it.")
                     .appTextStyle(.callout)
@@ -94,7 +94,7 @@ struct ApproveDeviceSheet: View {
                 ListGroup {
                     ForEach(account.deviceRequests) { request in
                         ListRow(request.deviceLabel, subtitle: String(localized: "Waiting for approval"),
-                                symbol: DeviceGlyph.symbol(for: request.deviceLabel), tint: TileTint.graphite)
+                                symbol: .pair, tint: TileTint.graphite)
                         {
                             StatusSign(form: .hand)
                         }

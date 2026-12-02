@@ -19,7 +19,7 @@ struct SignInSheet: View {
             }
             SignInTrack(
                 completed: steps, working: deps.account.stage.isPending,
-                device: String(localized: "This Mac"), symbol: .laptop,
+                device: String(localized: "This Mac"), symbol: .computerMac,
             )
             Group {
                 switch deps.account.stage {

@@ -5,16 +5,18 @@ import SwiftUI
 /// such as a collapse button.
 public struct ComputerCaption: View {
     let title: String
+    let system: ComputerPower.System?
     let ownerName: String?
     let ownerKey: String?
     let away: Bool
     let size: CGFloat
     let style: AppTextStyle
 
-    public init(title: String, ownerName: String? = nil, ownerKey: String? = nil, away: Bool = false, size: CGFloat = 13,
-                style: AppTextStyle = .caption)
+    public init(title: String, system: ComputerPower.System?, ownerName: String? = nil, ownerKey: String? = nil, away: Bool = false,
+                size: CGFloat = 13, style: AppTextStyle = .caption)
     {
         self.title = title
+        self.system = system
         self.ownerName = ownerName
         self.ownerKey = ownerKey
         self.away = away
@@ -26,7 +28,7 @@ public struct ComputerCaption: View {
         if let ownerName {
             PersonAvatar(name: ownerName, key: ownerKey, size: size)
         } else {
-            DeviceGlyph(label: title).font(.system(size: size * 9 / 13, weight: .semibold)).frame(width: size)
+            Image(icon: .computer(system)).font(.system(size: size * 9 / 13, weight: .semibold)).frame(width: size)
         }
         Text(title).appTextStyle(style).lineLimit(1).layoutPriority(1)
         if away {
@@ -39,11 +41,13 @@ public struct ComputerCaption: View {
 public struct SessionLocation: View {
     @Environment(\.theme) private var theme
     let host: String?
+    let system: ComputerPower.System?
     let glyph: KodosiIcon
     let name: String?
 
-    public init(host: String?, glyph: KodosiIcon, name: String?) {
+    public init(host: String?, system: ComputerPower.System?, glyph: KodosiIcon, name: String?) {
         self.host = host
+        self.system = system
         self.glyph = glyph
         self.name = name
     }
@@ -51,7 +55,7 @@ public struct SessionLocation: View {
     public var body: some View {
         HStack(spacing: 4) {
             if let host {
-                DeviceGlyph(label: host).font(scaled: 9.5, weight: .semibold)
+                Image(icon: .computer(system)).font(scaled: 9.5, weight: .semibold)
                 Text(host).lineLimit(1)
             }
             if host != nil, name != nil {

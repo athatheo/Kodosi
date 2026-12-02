@@ -33,8 +33,13 @@ def paths() -> str:
     used = named()
     # The phone bars' place keys are not in the desktop app.
     names = [name for name in icons.names() if not name.startswith(icons.PLACE)]
-    lines = {name: icons.outline(name) for name in names if not name.endswith(icons.SOLID) and name in used}
-    solids = {key: solid for key in lines if (solid := icons.outline(f"{key}{icons.SOLID}")) != lines[key]}
+    # Code that names an icon in data, such as a step's icon, names the solid form by its file name.
+    lines = {name: icons.outline(name) for name in names if name in used}
+    solids = {
+        key: solid
+        for key in lines
+        if not key.endswith(icons.SOLID) and (solid := icons.outline(f"{key}{icons.SOLID}")) != lines[key]
+    }
     return (
         "// Generated from clients/icons/svg for the icons that the app's code names. To update it, run\n"
         "// python3 clients/qt/scripts/build/generate-icons.py\n"

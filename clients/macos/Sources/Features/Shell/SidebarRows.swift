@@ -239,7 +239,7 @@ struct SidebarComputerHeader: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 6) {
-                ComputerCaption(title: group.title, ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away,
+                ComputerCaption(title: group.title, system: deps.hostSystem(group.computerId), ownerName: group.owner?.name, ownerKey: group.owner?.userId, away: group.away,
                                 size: 14, style: .footnote)
                     .fontWeight(.semibold)
                 FoldTriangle(collapsed: collapsed)
@@ -399,7 +399,7 @@ struct SidebarSessionRow: View {
         if hovered, !renaming {
             HStack(spacing: 0) {
                 if staged {
-                    IconButton(title: "Minimize", symbol: .remove,
+                    IconButton(title: "Minimize", symbol: .minimize,
                                identifier: "\(AccessibilityIdentifier.sidebarSession(session.id)).minimize", size: 22)
                     {
                         deps.dismissSession(session.id)

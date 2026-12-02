@@ -25,7 +25,7 @@ struct ProjectRepositoriesView: View {
             if repositories.isEmpty {
                 SteadyScrollView {
                     VStack(spacing: 14) {
-                        IconTile(symbol: .repository.fill, tint: TileTint.purple, size: 52)
+                        IconTile(symbol: .repository, tint: TileTint.purple, size: 52)
                         Text("Link a repository").appTextStyle(.title).foregroundStyle(theme.colors.ink)
                         RepositoryPicker(projectId: projectId)
                             .padding(12).raised(Radius.xl)

@@ -18,6 +18,17 @@ namespace {
                 < 0;
         });
     }
+
+    QString computerIcon(const QString& system)
+    {
+        if (system == QLatin1String("mac"))
+            return QStringLiteral("computer-mac");
+        if (system == QLatin1String("windows"))
+            return QStringLiteral("computer-windows");
+        if (system == QLatin1String("linux"))
+            return QStringLiteral("computer-linux");
+        return {};
+    }
 }
 
 DevicesModel::DevicesModel(Workspace& workspace)
@@ -164,6 +175,24 @@ QVariantList DevicesModel::computers() const
     }
     sortByLabel(computers);
     return computers;
+}
+
+QVariantMap DevicesModel::computerIcons() const
+{
+#ifdef Q_OS_WIN
+    const auto own = computerIcon(QStringLiteral("windows"));
+#else
+    const auto own = computerIcon(QStringLiteral("linux"));
+#endif
+    QVariantMap icons { { QString {}, own } };
+    for (auto power = m_power.cbegin(); power != m_power.cend(); ++power) {
+        const auto icon = computerIcon(power.value().toMap().value(QStringLiteral("system")).toString());
+        if (!icon.isEmpty())
+            icons.insert(power.key(), icon);
+    }
+    if (!m_selfDeviceId.isEmpty())
+        icons.insert(m_selfDeviceId, own);
+    return icons;
 }
 
 QVariantList DevicesModel::asleep() const

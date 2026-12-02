@@ -109,7 +109,7 @@ private val fileSheet = GenericShape { size, _ ->
     close()
 }
 
-private data class FileLook(val color: Color, val letters: String? = null, val symbol: AppSymbol = AppSymbol.TEXT)
+private data class FileLook(val color: Color, val letters: String? = null, val symbol: AppSymbol = AppSymbol.ALIGN)
 
 private fun fileLook(name: String, kind: String): FileLook = when (name.substringAfterLast('.', "").lowercase()) {
     "doc", "docx", "docm", "dotx" -> FileLook(Color(0xFF2F64C0), "W")
@@ -124,9 +124,9 @@ private fun fileLook(name: String, kind: String): FileLook = when (name.substrin
 
     "json" -> FileLook(Color(0xFFD9A441), symbol = AppSymbol.BRACES)
 
-    "yaml", "yml" -> FileLook(Color(0xFFC2566E), symbol = AppSymbol.LIST)
+    "yaml", "yml" -> FileLook(Color(0xFFC2566E), symbol = AppSymbol.OUTLINE)
 
-    "toml" -> FileLook(Color(0xFF8C7BD1), symbol = AppSymbol.SETTINGS)
+    "toml" -> FileLook(Color(0xFF8C7BD1), symbol = AppSymbol.MENU)
 
     "html", "htm" -> FileLook(Color(0xFFE06A3B), symbol = AppSymbol.CODE)
 

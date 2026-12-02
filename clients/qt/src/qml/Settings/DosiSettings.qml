@@ -146,7 +146,7 @@ ColumnLayout {
             }
             ListRow {
                 title: qsTr("Model")
-                iconName: "chip"
+                iconName: "agent"
                 tint: "#8660d9"
 
                 KPicker {
@@ -243,7 +243,7 @@ ColumnLayout {
         ListRow {
             title: qsTr("Instructions")
             subtitle: root.instructions.edited === true ? qsTr("Yours") : qsTr("Standard")
-            iconName: "doc"
+            iconName: "agent"
             tint: KodosiTheme.tileTeal
 
             RowLayout {

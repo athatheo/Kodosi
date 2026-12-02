@@ -128,7 +128,7 @@ fun PeopleScreen(
         PageHeader(stringResource(R.string.friends), back, actions = {
             ActionIcon(AppSymbol.REFRESH, R.string.refresh, model.people::refresh)
             ActionIcon(AppSymbol.QR_CODE, R.string.show_invite, { showingInvite = true })
-            ActionIcon(AppSymbol.ADD, R.string.add_friend, { adding = true })
+            ActionIcon(AppSymbol.PERSON_ADD, R.string.add_friend, { adding = true })
         })
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!state.loaded) {
@@ -290,7 +290,7 @@ private fun AddFriendDialog(model: AppModel, dismiss: () -> Unit) {
                 )
                 if (camera) {
                     KodosiTextButton(onClick = { scanning = true }, enabled = !sending) {
-                        AppIcon(AppSymbol.QR_CODE, tint = KodosiTheme.colors.accent)
+                        AppIcon(AppSymbol.SCAN, tint = KodosiTheme.colors.accent)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.scan_invite))
                     }
@@ -495,10 +495,11 @@ private fun FriendCard(
                         )
                         if (person.trusted) {
                             AppIcon(
-                                AppSymbol.CHECK,
-                                Modifier.size(12.dp),
+                                AppSymbol.VERIFIED,
+                                Modifier.size(13.dp),
                                 description = stringResource(R.string.verified),
-                                tint = colors.ready
+                                tint = colors.ready,
+                                solid = true
                             )
                         }
                     }
@@ -559,7 +560,7 @@ fun FriendScreen(model: AppModel, id: String, back: () -> Unit, terminal: (Strin
                     ListLine(
                         stringResource(R.string.verified),
                         subtitle = stringResource(R.string.invite_matches_identity, person.name),
-                        leading = { AppIcon(AppSymbol.CHECK, tint = KodosiTheme.colors.ready) }
+                        leading = { AppIcon(AppSymbol.VERIFIED, tint = KodosiTheme.colors.ready, solid = true) }
                     )
                 }
             } else {

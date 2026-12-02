@@ -111,7 +111,7 @@ KPopover {
             Layout.fillWidth: true
 
             ListRow {
-                iconName: "laptop"
+                iconName: Models.Devices.computerIcons[root.session.hostDeviceId || ""] || "machines"
                 tint: KodosiTheme.tileTeal
                 title: root.session.hostLabel || ""
                 subtitle: root.session.isOwner === false && root.session.ownerName ? root.session.ownerName
@@ -119,7 +119,7 @@ KPopover {
             }
             ListRow {
                 visible: !!root.session.placeKind || root.session.root === true
-                iconName: root.session.placeKind === "container" || root.session.placeKind === "vm" ? "repository"
+                iconName: root.session.placeKind === "container" || root.session.placeKind === "vm" ? "container"
                     : root.session.placeKind ? "server" : "hash"
                 tint: root.session.placeKind ? "#7d8a96" : KodosiTheme.tileAmber
                 title: root.session.placeLabel || qsTr("Runs as root")
@@ -143,7 +143,7 @@ KPopover {
                 }
             }
             ListRow {
-                iconName: "friends"
+                iconName: "shared"
                 tint: "#607fcc"
                 title: root.sharing
                 subtitle: qsTr("Encrypted end to end")

@@ -20,7 +20,7 @@ struct SessionSharingSheet: View {
                 if let session = model.sessions.session(sessionId) {
                     content(session)
                 } else {
-                    SessionStateCard(symbol: .asleep, title: String(localized: "This session has ended."), message: nil, working: false) {
+                    SessionStateCard(symbol: .boltOff, title: String(localized: "This session has ended."), message: nil, working: false) {
                         EmptyView()
                     }
                 }
@@ -65,12 +65,12 @@ struct SessionSharingSheet: View {
                     }
                 }
                 ListGroup {
-                    ListRow(session.hostLabel, subtitle: hostState(session), symbol: DeviceGlyph.symbol(for: session.hostLabel),
+                    ListRow(session.hostLabel, subtitle: hostState(session), symbol: .computer(model.power.system(of: session.hostDeviceId)),
                             tint: TileTint.graphite)
                     if let path = session.workingDir {
-                        ListRow(HostPath.folderName(path), subtitle: path, monoSubtitle: true, symbol: .folder.fill, tint: TileTint.amber)
+                        ListRow(HostPath.folderName(path), subtitle: path, monoSubtitle: true, symbol: .folder, tint: TileTint.amber)
                     }
-                    ListRow(access(session), symbol: .friends.fill, tint: TileTint.blue)
+                    ListRow(access(session), symbol: .shared, tint: TileTint.blue)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("terminal.sharing.access")
                 }
