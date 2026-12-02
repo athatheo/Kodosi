@@ -159,7 +159,9 @@ empty.
 Sessions render inside rounded tiles matching their host's theme. Header controls stay subdued
 until hovered or selected, and the focused tile gets a thin copper border. The chat view occupies
 the same tile body. The header shows where the session runs as a single plain line of text rather
-than badges or form fields. The launcher is styled as the session about to open, using this Mac's
+than badges or form fields. Dosi's keys on a header never shorten their labels: as the header
+narrows, the activity line shortens and then gives way, then the keys become one Answer key, and
+then Dosi's face alone. The launcher is styled as the session about to open, using this Mac's
 theme.
 
 ### Canvas and drag-and-drop
