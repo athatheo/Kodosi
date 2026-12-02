@@ -46,5 +46,8 @@
     "@types/bun": "1.4.5",
     "typescript": "7.0.2",
     "vite": "8.4.0"
+  },
+  "patchedDependencies": {
+    "pdfjs-dist@6.5.438": "patches/pdfjs-dist@6.5.438.patch"
   }
 }
