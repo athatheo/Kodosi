@@ -33,16 +33,14 @@ struct SessionTileHeader: View {
                     .help(session.workingDir ?? session.hostLabel)
                     .layoutPriority(1)
                 if session.activity != nil || session.progress != nil {
-                    SessionActivityText(session: session).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                        .help(session.activity ?? "")
+                    HeaderActivity(session: session)
                 }
             } else {
                 AgentMark(session: session, size: 20, activity: session.mark(rested: .awake))
                 SessionName(session: session, renaming: $renaming, select: select, identifier: "\(stageId).name")
                     .layoutPriority(2)
                 if session.activity != nil || session.progress != nil {
-                    SessionActivityText(session: session).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                        .help(session.activity ?? "")
+                    HeaderActivity(session: session)
                 }
                 if session.workingHelpers > 0 {
                     HelperMarks(session: session).transition(AnyTransition.pop)
@@ -64,7 +62,7 @@ struct SessionTileHeader: View {
             }
             Color.clear.frame(minWidth: 4, maxWidth: .infinity).titleBarGap().layoutPriority(-1)
             if deps.workbench.dosiOn, let (item, question) = deps.dosi.question(forTerminal: session) {
-                DosiKeys(sessionId: session.id, item: item, question: question).transition(AnyTransition.pop)
+                DosiKeys(sessionId: session.id, item: item, question: question).layoutPriority(1).transition(AnyTransition.pop)
             }
             if session.offersContinue {
                 Button("Continue") { deps.continueTask(session) }
@@ -148,6 +146,26 @@ struct SessionTileHeader: View {
                 .disabled(!session.canClose || isClosing)
         }
         .opacity(showsActions ? 1 : 0.28)
+    }
+}
+
+/// Text squeezed below the width of its ellipsis shows a clipped first letter, so the activity line
+/// shortens down to a few letters and then gives way.
+private struct HeaderActivity: View {
+    @Environment(\.theme) private var theme
+    let session: RuntimeSession
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            line
+            line.frame(minWidth: theme.scaled(28), idealWidth: theme.scaled(28), maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .help(session.activity ?? "")
+    }
+
+    private var line: some View {
+        SessionActivityText(session: session).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
     }
 }
 
@@ -297,28 +315,46 @@ private struct SessionActions: View {
 
 struct DosiKeys: View {
     @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
     let sessionId: String
     let item: DosiItem
     let question: DosiQuestion
+    @State private var hovered = false
 
     private var brief: Bool {
         !question.multiple && question.options.count <= 3 && question.options.allSatisfy { $0.count <= 12 }
     }
 
     var body: some View {
-        HStack(spacing: 4) {
-            DosiFace(mood: .asking, size: 16).help(question.question)
+        ViewThatFits(in: .horizontal) {
             if brief {
-                ForEach(question.options, id: \.self) { option in
-                    Button(option) { deps.answerDosi(item, [option]) }
-                        .buttonStyle(.kodosi(.secondary, size: .small))
-                        .accessibilityIdentifier("dosi.keys.\(AccessibilityIdentifier.token(option)).\(AccessibilityIdentifier.token(sessionId))")
+                HStack(spacing: 4) {
+                    face
+                    ForEach(question.options, id: \.self) { option in
+                        Button(option) { deps.answerDosi(item, [option]) }
+                            .buttonStyle(.kodosi(.secondary, size: .small))
+                            .accessibilityIdentifier("dosi.keys.\(AccessibilityIdentifier.token(option)).\(AccessibilityIdentifier.token(sessionId))")
+                    }
                 }
-            } else {
+            }
+            HStack(spacing: 4) {
+                face
                 Button("Answer") { deps.workbench.openDosi() }.buttonStyle(.kodosi(.tinted, size: .small))
             }
+            Button { deps.workbench.openDosi() } label: {
+                GhostKeyFace(lit: hovered) { DosiFace(mood: .asking, size: 16) }
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.9))
+            .onHover { hovered = $0 }
+            .animation(theme.motion.hover, value: hovered)
+            .help(question.question)
+            .accessibilityLabel(Text("Answer"))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(question.question))
+    }
+
+    private var face: some View {
+        DosiFace(mood: .asking, size: 16).help(question.question)
     }
 }
