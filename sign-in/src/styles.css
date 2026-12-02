@@ -422,7 +422,6 @@
   caret-color: transparent;
 }
 
-/* A phone's browser zooms into a field whose letters are smaller than 16px. */
 @media (pointer: coarse) {
   .row-input,
   .row-label,
@@ -431,7 +430,6 @@
   }
 }
 
-/* A browser paints a field that it filled in its own colour. */
 .row-input:autofill,
 .row-input:autofill:hover,
 .row-input:autofill:focus {

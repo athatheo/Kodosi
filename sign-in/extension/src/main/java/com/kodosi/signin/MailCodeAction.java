@@ -11,12 +11,10 @@ import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.UserModel;
 import org.keycloak.services.validation.Validation;
 
-// Required action replacing Keycloak's built-in Verify Email with the Kodosi mail code flow.
 public final class MailCodeAction implements RequiredActionProvider, RequiredActionFactory {
     static final String ID = "kodosi-mail-code";
 
-    // Report SUPPORTED so a login specifying this pending action in kc_action cannot bypass it
-    // (Keycloak CVE-2026-118959).
+    // Report SUPPORTED so kc_action naming this pending action cannot bypass it (Keycloak CVE-2026-118959).
     @Override
     public InitiatedActionSupport initiatedActionSupport() {
         return InitiatedActionSupport.SUPPORTED;

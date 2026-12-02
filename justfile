@@ -147,8 +147,7 @@ conpty-install:
 rust-test: conpty-install
     cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests
 
-# Lint and run the tests of the viewer build. They repeat the tests of the full build without the
-# host, so pull requests run them and `just check` does not.
+# Lint and run the tests of the viewer build; pull requests run them and `just check` does not.
 [group('rust')]
 rust-viewer-test: (turn "rust-viewer-test-steps")
 
@@ -330,8 +329,7 @@ ios-device-build: (turn "--justfile clients/ios/justfile device-build")
 ios-rust-targets-install:
     rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
-# Lint the viewer runtime for iOS devices and the iOS simulator. Xcode passes its own environment to
-# the build scripts of the runtime it builds, so the lint keeps its own target folder.
+# Lint the viewer runtime for iOS devices and the iOS simulator.
 [group('ios')]
 ios-rust-lint:
     CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 cargo clippy --manifest-path runtime/Cargo.toml --locked --target-dir runtime/target/ios-lint -p kodosi-runtime -p kodosi-ffi-c --no-default-features --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim -- -D warnings

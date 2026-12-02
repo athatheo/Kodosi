@@ -211,7 +211,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsReplaceKeep: "Keep {0}",
       kdsReplaceKeepPlain: "Keep my current account",
 
-      // Keep auth failure messages identical so they never reveal whether an account exists.
       invalidUserMessage: "That name or password is not right.",
       invalidPasswordMessage: "That name or password is not right.",
       accountTemporarilyDisabledMessage: "That name or password is not right.",

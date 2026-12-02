@@ -2,7 +2,6 @@
 <#return event.date?string("yyyy-MM-dd HH:mm zzz")>
 </#function>
 
-<#-- Keycloak reads a missing key as a message format, so only plain names are looked up. -->
 <#function wordsOf prefix name>
 <#if !name?matches("[A-Za-z0-9_.-]+")><#return ""></#if>
 <#local words = msg(prefix + name)>

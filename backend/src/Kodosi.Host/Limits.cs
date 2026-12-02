@@ -27,8 +27,6 @@ internal static class Limits
         return value;
     }
 
-    // Strips invisible Unicode format characters (such as bidi overrides) to prevent name spoofing,
-    // while keeping ZWNJ (U+200C) and ZWJ (U+200D) for scripts and emoji.
     public static string Visible(string? value)
     {
         var visible = new System.Text.StringBuilder();

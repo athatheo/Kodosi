@@ -1,5 +1,4 @@
-// Only display a device code stored by this tab in sessionStorage; reading a code from a URL could
-// let an attacker display one code while linking a different device.
+// Show only the code this tab submitted, so a URL cannot show one code while another device links.
 const KEY = "kodosi.code";
 const FRESH_MS = 15 * 60 * 1000;
 const SHAPE = /^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/;

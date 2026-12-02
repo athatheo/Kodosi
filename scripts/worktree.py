@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Share build caches between linked Git worktrees: the main checkout, a lock, and fast copies.
-
-`worktree.py root` prints the main checkout for justfiles and shell scripts,
-`worktree.py lock <lock-file> <command>` runs a command under the lock, and
-`worktree.py turn <command>` runs a check when no other check of these worktrees runs."""
 
 # Xcode runs scripts importing this module with its own Python 3.9.
 from __future__ import annotations
@@ -23,7 +18,6 @@ TURN = "KODOSI_CHECK_TURN"
 
 
 def shared_root(root: Path) -> Path:
-    """Return the main checkout root for linked Git worktrees, or root itself."""
     resolved = root.resolve()
     try:
         result = subprocess.run(
@@ -60,7 +54,6 @@ def _locked(handle: IO[bytes]) -> bool:
 
 @contextlib.contextmanager
 def file_lock(path: Path, waiting: Callable[[], None] | None = None) -> Iterator[None]:
-    """Serialize work across parallel worktrees. `waiting` runs once if another process has the lock."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as handle:
         while not _locked(handle):
@@ -83,7 +76,6 @@ def file_lock(path: Path, waiting: Callable[[], None] | None = None) -> Iterator
 
 
 def take_turn(command: list[str]) -> int:
-    """Run a check alone: checks that run together slow each other and fail tests that have time limits."""
     if os.environ.get(TURN):
         return subprocess.run(command, check=False).returncode
     tools = shared_root(Path(__file__).resolve().parents[1]) / ".tools"
@@ -99,7 +91,6 @@ def take_turn(command: list[str]) -> int:
 
 
 def clone_or_copy(source: Path, destination: Path) -> None:
-    """Copy a file, preferring APFS copy-on-write clones on macOS to save disk space."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(f".{destination.name}.tmp.{os.getpid()}")
     try:

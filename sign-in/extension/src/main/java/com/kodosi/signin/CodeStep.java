@@ -55,8 +55,6 @@ final class CodeStep {
     private final UserModel account;
     private final MailCode codes;
 
-    // account is non-null for ACCOUNT, nullable for RESET (null when no user matched), and null
-    // for SIGN_UP.
     CodeStep(KeycloakSession session, AuthenticationSessionModel authSession, EventBuilder event,
             Supplier<LoginFormsProvider> forms, Kind kind, UserModel account) {
         this.session = session;
@@ -90,7 +88,6 @@ final class CodeStep {
         return codePage(false, null, null);
     }
 
-    // Returns the next challenge page, or null once verification succeeds.
     Response post(MultivaluedMap<String, String> form) {
         if (form.containsKey("resend")) return send(true);
         if (kind != Kind.RESET) {
@@ -149,7 +146,6 @@ final class CodeStep {
         return codePage(again && sent.shown() == MailCode.Shown.SENT && shownAsSent, null, problem);
     }
 
-    // Returns false if another account took the address after its code was sent.
     private boolean confirm(String address) {
         if (kind == Kind.ACCOUNT && !address.equals(normal(account.getEmail()))) {
             UserModel other = session.users().getUserByEmail(realm, address);
@@ -205,8 +201,6 @@ final class CodeStep {
         return form.createForm("kodosi-code.ftl");
     }
 
-    // EmailTemplateProvider requires a UserModel for address and locale, but sign-up has no user
-    // yet, so pass a lightweight stand-in.
     private boolean mail(String to, String subject, List<Object> subjectValues, String template, Map<String, Object> values) {
         UserModel reader = new LightweightUserAdapter(session, realm, null);
         reader.setEmail(to);

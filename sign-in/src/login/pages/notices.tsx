@@ -97,7 +97,6 @@ export function Info({ kcContext, i18n }: Page<"info.ftl">) {
   const short = said.length <= 34;
   const title = short ? said.replace(/\.$/, "") : msgStr(on ? "kdsOneMoreStep" : "kdsNoteTitle");
   const more = messageHeader ? plain(message.summary) : steps;
-  // Keycloak renders the post-logout info screen via info.ftl on the logout endpoint URL.
   const out = location.pathname.includes("/openid-connect/logout");
   return (
     <Stage

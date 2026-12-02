@@ -10,7 +10,6 @@ import { IconTile } from "../../parts/tile";
 import { Stage } from "../stage";
 import type { Page } from "./props";
 
-// Keycloak's passkey scripts find the button by this id.
 export const PASSKEY_BUTTON = "authenticateWebAuthnButton";
 
 export function PasskeyForms({ action, known }: { action: string; known?: string[] | undefined }) {
@@ -124,8 +123,6 @@ export function NewPasskey({ kcContext, i18n }: Page<"webauthn-register.ftl">) {
   const name = useRef<HTMLInputElement>(null);
   useNewPasskey({ authButtonId: PASSKEY_BUTTON, kcContext, i18n });
   useEffect(() => {
-    // Keycloak's webauthnRegister.js collects the passkey label via window.prompt; supply our
-    // input's value instead.
     const box = window.prompt;
     window.prompt = (_question, first) => name.current?.value.trim() || first || "";
     return () => {

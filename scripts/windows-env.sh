@@ -60,7 +60,6 @@ kodosi_windows_env() {
                 ;;
         esac
     done <<< "$environment"
-    # Use the Clang that matches the installation's C++ library, not another LLVM on PATH.
     llvm="$(cygpath -u "$install")/VC/Tools/Llvm/$llvm/bin"
     if [ -d "$llvm" ]; then
         PATH="$llvm:$PATH"

@@ -98,7 +98,6 @@ internal sealed class TestStore : IAsyncDisposable
 
     public Task RefusedAsync(int status, Func<Task> request, string? rule = null) => RefusedAsync(status, null, request, rule);
 
-    // The server drops what a refused request tracked when the request ends, and so does this store.
     public async Task RefusedAsync(int status, string? message, Func<Task> request, string? rule = null)
     {
         var refusal = await Assert.ThrowsAsync<ApiException>(request);

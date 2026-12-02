@@ -5,9 +5,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kodosi.Friends;
 
-// Rate-limits lookups of unrelated usernames to prevent account enumeration: allows an initial
-// burst followed by one check per interval, and bans accounts rejected across too many consecutive
-// intervals (counting multiple rejections in one interval once).
 public sealed class NameChecks(KodosiDbContext db, ConnectionDirectory connections, DeviceSessions deviceSessions, TimeProvider clock)
 {
     public const int Burst = 20;

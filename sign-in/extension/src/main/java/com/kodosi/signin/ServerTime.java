@@ -14,13 +14,9 @@ import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.services.resource.RealmResourceProvider;
 import org.keycloak.services.resource.RealmResourceProviderFactory;
 
-// Exposes Keycloak's current time to the account page: DPoP proofs require clock alignment within
-// seconds, and Keycloak responses do not expose a readable Date header.
 public final class ServerTime implements RealmResourceProvider, RealmResourceProviderFactory {
     static final String ID = "kodosi-time";
 
-    // Keycloak only exposes realm resource endpoints on a @Provider class packaged with
-    // META-INF/beans.xml.
     @Provider
     public static final class Now {
         @GET

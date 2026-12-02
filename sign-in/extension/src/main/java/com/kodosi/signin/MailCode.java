@@ -11,9 +11,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 
-// Manages email verification codes for a single auth session. Codes live in session notes keyed by
-// address so failed attempts in other sessions cannot invalidate this user's codes; the shared
-// Store atomically caps per-address sends and per-session checks even across concurrent requests.
 final class MailCode {
     static final int DIGITS = 8;
     static final int RESEND_SECONDS = 60;
@@ -40,7 +37,6 @@ final class MailCode {
         void remove(String name);
     }
 
-    // Atomic TTL-backed key store (hold succeeds only if the key is absent).
     interface Store {
         boolean hold(String key, int seconds);
 
@@ -67,8 +63,6 @@ final class MailCode {
         this.life = life;
     }
 
-    // address may be null (e.g. reset for an unknown account) to apply the same pacing without
-    // sending mail; when codeWorks is false, sends an existing-account notice instead of a code.
     Send send(String address, boolean codeWorks) {
         if (waitSeconds() > 0) return new Send(Shown.WAIT, Mail.NONE, null);
         List<Long> sent = sent();

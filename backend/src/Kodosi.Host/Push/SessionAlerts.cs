@@ -15,8 +15,6 @@ internal sealed record PushRecord(Guid OwnerId, Guid SessionId, SessionStatus St
 
 internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeProvider clock, ILogger<SessionAlerts> logger)
 {
-    // Also prevents a freshly started server from pushing before devices reconnect and report
-    // presence.
     internal static readonly TimeSpan Delay = ConnectionDirectory.PresenceGrace;
     internal static readonly TimeSpan SoundSpacing = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan Hour = TimeSpan.FromHours(1);
@@ -81,9 +79,6 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         }
     }
 
-    // Restores pre-restart push state while hosts reconnect. If a host already reported a state that
-    // no longer matches a push, withdraw it immediately; otherwise defer verification until the
-    // reconnect window elapses.
     public void Restore(IEnumerable<PushRecord> records)
     {
         lock (sync)
@@ -200,7 +195,6 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
 
     private void ForgetOld(DateTimeOffset now)
     {
-        // Wait for hosts to reconnect after startup before expiring or withdrawing restored pushes.
         if (now >= forgetsFrom)
         {
             ConfirmRestored();

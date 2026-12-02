@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 
 namespace Kodosi.TerminalConnections;
 
-/// <summary>Where devices reach the UDP relay, which also answers STUN. Without an address the server relays only over WebSockets.</summary>
 internal sealed record RelaySettings(string? Address, int Port)
 {
     internal const int DefaultPort = 3478;
@@ -22,14 +21,11 @@ internal sealed record RelaySettings(string? Address, int Port)
     }
 }
 
-/// <summary>The two slots of a pair of devices, between which the relay forwards packets once each slot is bound to the address its device sends from.</summary>
 internal sealed class Allocation
 {
     internal const int SecretBytes = 32;
-    /// <summary>A pair may relay 80 Mbit/s, with bursts of a few frames of 4K video.</summary>
     private const double BytesEachSecond = 10_000_000;
     private const double BurstBytes = 2_000_000;
-    /// <summary>A device binds about every 15 seconds, more often only while the relay does not answer.</summary>
     private const double BindsEachSecond = 2;
     private const double BurstBinds = 10;
     private readonly Lock sync = new();
@@ -46,7 +42,6 @@ internal sealed class Allocation
         binds = new TokenBucket(BurstBinds, BindsEachSecond, clock);
     }
 
-    /// <summary>Whether the relay checks another bind for the allocation now, which bounds the work that copied binds cause.</summary>
     public bool MayBind()
     {
         lock (sync) return binds.TryTake(1);
@@ -54,10 +49,8 @@ internal sealed class Allocation
 
     public ulong Id { get; }
 
-    /// <summary>The key with which the device in each slot signs its binds.</summary>
     public byte[][] Secrets { get; }
 
-    /// <summary>Binds a slot to the address that its bind came from, unless the slot took a bind as late before, which stops replays.</summary>
     public bool Bind(int slot, long time, SocketAddress from)
     {
         lock (sync)
@@ -71,7 +64,6 @@ internal sealed class Allocation
         }
     }
 
-    /// <summary>Where a packet from a bound slot goes: the other slot, while it is bound and the pair has the bandwidth.</summary>
     public SocketAddress? Peer(SocketAddress from, int bytes)
     {
         lock (sync)
@@ -82,7 +74,6 @@ internal sealed class Allocation
     }
 }
 
-/// <summary>A rate limit for each source address, kept in a fixed number of shards so that spoofed sources take no memory.</summary>
 internal sealed class SourceLimit
 {
     private const int Shards = 4096;
@@ -92,7 +83,6 @@ internal sealed class SourceLimit
     public SourceLimit(double burst, double eachSecond, TimeProvider clock) =>
         buckets = [.. Enumerable.Range(0, Shards).Select(_ => new TokenBucket(burst, eachSecond, clock))];
 
-    /// <summary>Takes from the bucket of the address, whatever its port; the bytes after the family and port of a socket address are the address.</summary>
     public bool TryTake(SocketAddress from)
     {
         var hash = new HashCode();

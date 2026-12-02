@@ -33,7 +33,6 @@ function widthOf(text: string, font: string, spacing: string): number {
   return ruler.measureText(text).width;
 }
 
-// Browsers render password bullets at different widths, so measure 10 of them in a 1px probe input.
 function dotWidth(font: string, spacing: string): number {
   const probe = document.createElement("input");
   probe.type = "password";
@@ -79,7 +78,6 @@ export function liveCursor(): Cursor {
   let node = document.getElementById("cursor");
   const from = carried();
   let start: Box | null = node && from ? { x: from.cx, y: from.cy, w: from.cw, h: from.ch } : null;
-  // Resume from the existing cursor position when React StrictMode double-mounts in development.
   if (node?.dataset.x) {
     start = node.hasAttribute("data-hidden")
       ? null

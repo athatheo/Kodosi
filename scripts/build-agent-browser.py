@@ -63,19 +63,14 @@ def source(commit: str, version: str) -> Path:
 def build(folder: Path, target: str) -> Path:
     flags = f"--remap-path-prefix={Path.home()}=~"
     name = "agent-browser.exe" if target.endswith("-windows-msvc") else "agent-browser"
-    # Run from ROOT so rustup picks up the pinned toolchain in rust-toolchain.toml.
     rust = subprocess.run(["rustc", "--version", "--verbose"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
     made_with = "\n".join([rust, flags, *(os.environ.get(name, "") for name in CALLER_SETTINGS)])
-    # Worktrees and recipes with another toolchain or other C flags each keep their own binary.
     program = folder / "bin" / target / hashlib.sha256(made_with.encode()).hexdigest()[:16] / name
-    # Skip Cargo when the binary exists: Cargo downloads crates before noticing nothing changed, and
-    # CI jobs with a cached binary do not have them.
     if not program.is_file():
         environment = {
             **os.environ,
             "CARGO_ENCODED_RUSTFLAGS": flags,
             "CARGO_INCREMENTAL": "0",
-            # Pin SOURCE_DATE_EPOCH to agent-browser's commit for reproducible C builds.
             "SOURCE_DATE_EPOCH": git(folder, "log", "-1", "--format=%ct"),
         }
         cargo_target = folder / "target"

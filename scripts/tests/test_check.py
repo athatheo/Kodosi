@@ -1,5 +1,3 @@
-"""The checks that `just check` adds for Rust code that the build on a developer's computer leaves out."""
-
 import importlib.util
 import unittest
 from pathlib import Path
@@ -20,7 +18,6 @@ def lints(text: str, system: str = "Darwin", whole_module: bool = False) -> set[
 
 
 def checks_of_module(place: str, file: str, system: str) -> set[str]:
-    """The checks that a change of a file needs inside a module that a `cfg` gates as a whole."""
     check.SYSTEM = system
     (gate,) = [gate for found, gate in check.gated_modules() if found == place]
     return check.needed(gate, check.builds_of(file), whole_module=True)
@@ -97,7 +94,6 @@ class PlatformLints(unittest.TestCase):
         check.SYSTEM = "Linux"
         ((gate, _),) = check.gates('#[cfg(target_os = "macos")]')
         self.assertEqual(check.needed(gate, check.builds_of("runtime/src/folders.rs")), {"mac-check"})
-        # Kodosi Screen takes the `screen` crate without the host.
         ((gate, _),) = check.gates('#[cfg(all(target_os = "macos", not(feature = "host")))]')
         self.assertEqual(check.needed(gate, check.builds_of("screen/crates/screen/src/link.rs")), {"mac-check"})
 

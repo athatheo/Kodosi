@@ -35,8 +35,6 @@ internal sealed class Apns(ApnsSettings settings, IHttpClientFactory http, TimeP
         }
         else if (notice.Clears)
         {
-            // Sending badge=0 as an alert push clears all of the app's notifications immediately, even
-            // when the app is not running, which background pushes cannot guarantee.
             request.Headers.Add("apns-push-type", "alert");
             request.Headers.Add("apns-priority", "10");
             request.Headers.Add("apns-expiration", (clock.GetUtcNow() + Expiry).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));

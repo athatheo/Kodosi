@@ -26,8 +26,6 @@ RELATIVE_IMPORT = re.compile(r"""\b(?:from|import)\s*\(?\s*["'](\.{1,2}/[^"']+)[
 
 
 def source_digest(views: Path) -> str:
-    """A digest of the sources of the views and of the files outside them that they import, such as
-    the schema of a document's crate."""
     hasher = hashlib.sha256()
     hasher.update((ROOT / ".bun-version").read_bytes())
     entries: list[tuple[str, Path]] = []
@@ -53,11 +51,9 @@ def source_digest(views: Path) -> str:
 
 
 def ensure_built(views: Path, cache: Path) -> Path:
-    """Give the cached bundle of these sources, built now if no worktree built it before. Call under the lock."""
     digest = source_digest(views)
     cached = cache / digest
     if (cached / "index.html").is_file():
-        # The newest use keeps a bundle, so a worktree that builds often does not lose its own.
         os.utime(cached)
         return cached
     program = bun()

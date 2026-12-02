@@ -12,7 +12,6 @@ public sealed class ConnectionDirectory
     internal const int MaximumCalls = 16;
     internal static readonly TimeSpan PresenceLease = TimeSpan.FromSeconds(150);
     internal static readonly TimeSpan PresenceGrace = TimeSpan.FromSeconds(30);
-    /// <summary>How long a pair's allocation on the UDP relay outlasts the last pipe between the two devices, so a reconnecting device keeps it.</summary>
     internal static readonly TimeSpan RelayGrace = TimeSpan.FromSeconds(30);
     private readonly TimeProvider clock;
     private readonly Lock sync = new();
@@ -289,7 +288,6 @@ public sealed class ConnectionDirectory
         afterUnlock.Apply(this);
     }
 
-    /// <summary>Gives each end of a pipe its slot of the allocation that relays UDP between the two devices, which lasts while a pipe joins them.</summary>
     internal void RelayBetween(DeviceConnection from, Guid pipeId)
     {
         Pipe? pipe;
@@ -315,7 +313,6 @@ public sealed class ConnectionDirectory
         }
     }
 
-    /// <summary>Ends the allocations of pairs that no pipe has joined for a while.</summary>
     internal void SweepRelays()
     {
         var now = clock.GetUtcNow();
@@ -377,8 +374,6 @@ public sealed class ConnectionDirectory
         lock (sync) accounts.GetValueOrDefault(userId)?.GetValueOrDefault(deviceId)?.Connection.ExtendUntil(expires);
     }
 
-    // Reject new connections before closing existing ones; devices reconnect immediately, which
-    // would otherwise hold server shutdown open until timeout.
     public void StopAll()
     {
         DeviceConnection[] all;
@@ -498,7 +493,6 @@ public sealed class ConnectionDirectory
         if (relayed.TryGetValue(DevicePair.Of(pipe), out var relay)) relay.IdleSince = null;
     }
 
-    /// <summary>Two devices in a stable order, whatever pipe joins them.</summary>
     private readonly record struct DevicePair((Guid User, string Device) First, (Guid User, string Device) Second)
     {
         public static DevicePair Of(Pipe pipe)

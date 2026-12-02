@@ -37,8 +37,6 @@ public final class MailCodeAuthenticator implements Authenticator, Authenticator
             return;
         }
         authSession.setAuthNote(CodeStep.STARTED, "true");
-        // Clear the flow user during reset so Keycloak does not alter the rendered page (e.g.
-        // locale or header) and reveal whether the account exists; restore it once verified.
         if (kind == CodeStep.Kind.RESET) {
             UserModel user = context.getUser();
             if (user != null && user.isEnabled() && !Validation.isBlank(user.getEmail())) {

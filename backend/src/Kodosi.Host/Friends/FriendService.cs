@@ -162,9 +162,6 @@ public sealed class FriendService(KodosiDbContext db, ConnectionDirectory connec
             .Join(db.Users, block => block.BlockedId, person => person.Id, (_, person) => person)
             .OrderBy(x => x.Handle).Select(x => new { userId = x.Id, x.Handle, x.DisplayName }).ToListAsync(ct);
 
-    // A device checks a friend request before its user allows it, so that the user is asked only
-    // about a request that can go. The check counts toward the name checks as the request does, and
-    // the request that follows names the person by account ID, so the user name counts once.
     public async Task<object> CheckRequestAsync(Guid userId, string? username, Guid? otherId, CancellationToken ct)
     {
         var other = await PersonAsync(userId, username, otherId, true, ct) ?? throw ApiException.Missing();
@@ -173,8 +170,6 @@ public sealed class FriendService(KodosiDbContext db, ConnectionDirectory connec
         return new { userId = other.Id, other.Handle, other.DisplayName };
     }
 
-    // A user name reveals whether an account exists, so looking one up counts toward the name checks
-    // unless the two accounts already know each other. Nobody can guess an account ID.
     private async Task<User?> PersonAsync(Guid userId, string? username, Guid? otherId, bool reaches, CancellationToken ct)
     {
         if ((username is null) == (otherId is null)) throw ApiException.Invalid("Name the person by user name or by account ID.");
@@ -199,8 +194,6 @@ public sealed class FriendService(KodosiDbContext db, ConnectionDirectory connec
         return shared;
     }
 
-    // Per-pair advisory lock so concurrent requests, responses, and blocks serialize even before a
-    // friendship row exists.
     private static int PairLock(Guid first, Guid second)
     {
         Span<byte> pair = stackalloc byte[32];

@@ -116,8 +116,6 @@ def sign(fingerprint: str, source: Path, output: Path, *mode: str) -> None:
 
 
 def browser_feed(folder: Path) -> tuple[int, list[Path]]:
-    """The feed of Kodosi Browser, which each site carries because a deploy replaces the site, and
-    the version of the link of its engines. A host reads the feed at the address of its version."""
     feed, signature = folder / "engine.json", folder / "engine.json.sig"
     if not feed.is_file() or not signature.is_file():
         fail(f"{folder} has no engine.json and engine.json.sig")

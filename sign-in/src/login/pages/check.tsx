@@ -22,7 +22,6 @@ export function CheckPage({
     kcContext.pageId === "turnstile-registration-form.ftl" ||
     ("isRegistrationFlow" in kcContext && kcContext.isRegistrationFlow);
 
-  // Wait for an explicit retry after a server rejection to avoid an infinite auto-submit loop.
   const stopped = check.refused && !check.retried;
   useEffect(() => {
     if (check.passed && check.config && !stopped) body.current?.requestSubmit();
