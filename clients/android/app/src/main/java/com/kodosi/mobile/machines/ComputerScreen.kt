@@ -87,7 +87,6 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // Without an answer the page shows no agents.
         }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {

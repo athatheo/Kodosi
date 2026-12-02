@@ -49,7 +49,6 @@ class VideoDecoderTest {
     @Test
     fun aDecoderThatFailsWithTheFullSpeedRequestShowsItsPictureWithoutItAndIsNotAskedAgain() {
         val asked = LinkedBlockingQueue<String>()
-        // A width that the decoder does not support, so it fails before its first picture.
         val refusedRequest = { decoder: String ->
             asked.add(decoder)
             mapOf(MediaFormat.KEY_WIDTH to 100_000)
@@ -95,8 +94,6 @@ class VideoDecoderTest {
         }
     }
 
-    // Software decoders (like the emulator's) buffer frames before emitting output, so resend the
-    // keyframe until a decoded frame of the expected size arrives.
     private fun stream(
         decoder: VideoDecoder,
         keyframe: String,
@@ -111,7 +108,6 @@ class VideoDecoderTest {
         return null
     }
 
-    // A frame in memory outside the Java heap, as the runtime lends it.
     private fun frame(base64: String): ByteBuffer {
         val bytes = Base64.getDecoder().decode(base64)
         return ByteBuffer.allocateDirect(bytes.size).apply {
@@ -121,15 +117,12 @@ class VideoDecoderTest {
     }
 
     private companion object {
-        // Every Android device has it. The app never asks it for full speed, so what the app remembers of it here
-        // changes no other test.
         const val SOFTWARE_H264 = "c2.android.avc.decoder"
 
         const val SMALLER =
             "AAAAASdCwAyJigiGG8I83AgICB4QCEIwAAAAASjOPIAAAAABJbgAQACX///giigAfHAAEAuOAATn1/ffffffffPBm44Y++aDJf11" +
                 "11111110wZ11BlXXXXXXXXXTBnXUGVdddddddddMGddQZV111111110wZ11BlXXXXXXXXXTBnXg="
 
-        // A 160x96 keyframe from VideoToolbox.
         const val HEVC =
             "AAAAAUABDAP//wFgAAADALAAAAMAAAMAPAAABDAkAAAAAUIBAwFgAAADALAAAAMAAAMAPAAAoBQgYWIBDuRSCC5+E9C+ob1Q" +
                 "/qoI9VQT6qoK9VVBfqqqDPVVVBvqqqoO9VVVQf6qqqoEPVVVVSmoCAgIH8IBBAAAAAFEAcBy8FskAAAAASgBrwrbL09AU3/6" +

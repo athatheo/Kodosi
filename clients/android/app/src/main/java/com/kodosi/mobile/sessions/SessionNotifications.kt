@@ -176,8 +176,7 @@ class SessionNotifications(private val application: Context, private val prefere
             .setAutoCancel(true)
             .setVisibility(visibility())
             .addExtras(Bundle().apply { putString(COMPUTER_NAME, computer) })
-            // Notifications in a channel share one sound setting. Suppress alerts per notification by assigning
-            // GROUP_ALERT_SUMMARY while summaries use GROUP_ALERT_CHILDREN (so neither alerts).
+            // A channel has one sound, so a quiet one alerts only as a summary, and summaries only as children.
             .setGroup(group ?: QUIET.takeUnless { entry.sound })
             .setGroupAlertBehavior(if (entry.sound) Notification.GROUP_ALERT_ALL else Notification.GROUP_ALERT_SUMMARY)
             .build()

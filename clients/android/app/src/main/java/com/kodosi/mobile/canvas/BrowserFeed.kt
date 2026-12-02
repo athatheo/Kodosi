@@ -15,7 +15,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-// The shared browser of a terminal's canvas: its video, and its tabs, pointers, menus and dialogs.
 class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, decoders: List<JsonObject>) :
     VideoFeed(pipes, session, "browser", scope, decoders) {
     val window: StateFlow<JsonObject>
@@ -23,8 +22,6 @@ class BrowserFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, dec
     val icons: StateFlow<Map<String, ImageBitmap>>
         field = MutableStateFlow(emptyMap<String, ImageBitmap>())
 
-    // The last picture that a view of the browser showed, which the next view shows until the browser's
-    // own pictures come. The browser's surface does not outlive its view, so the view copies it.
     val still: StateFlow<Bitmap?>
         field = MutableStateFlow<Bitmap?>(null)
 

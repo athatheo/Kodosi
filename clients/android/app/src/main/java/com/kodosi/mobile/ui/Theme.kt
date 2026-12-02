@@ -68,7 +68,6 @@ data class KodosiColors(
     val highlight: Color,
     val lowlight: Color,
     val shadow: Color,
-    /** Drawn for e-paper: flat surfaces with outlines in place of shadows, bevels, and gradients. */
     val paper: Boolean = false
 ) {
     val sheet: Color get() = androidx.compose.ui.graphics.lerp(raised, surface, 0.45f)
@@ -130,8 +129,7 @@ val LightColors = KodosiColors(
     shadow = Color(0xFF2E1F0F)
 )
 
-// Grays sit on the 16 levels of an e-paper panel (multiples of 0x11) so they draw without dithering, and text and
-// lines stay at #555 or darker so they hold in the fast black-and-white refresh modes, which turn lighter grays white.
+// Grays sit on the panel's 16 levels (multiples of 0x11); fast modes turn text and lines lighter than #555 white.
 val PaperColors = KodosiColors(
     isDark = false,
     ground = Color.White,
@@ -184,10 +182,8 @@ object Radius {
 }
 
 object KodosiType {
-    /** The family of the app's own text: Kodosi NF when the person chose it; null keeps the system's. */
     var family by mutableStateOf<FontFamily?>(null)
 
-    // The letter spacing suits the system font; Kodosi NF is spaced for its sizes.
     private fun spacing(system: Float) = if (family == null) system.sp else 0.sp
 
     val large get() = TextStyle(
@@ -256,7 +252,6 @@ fun appFamily(font: String): FontFamily? = if (font == "kodosi") KodosiType.kodo
 
 private val LocalColors = staticCompositionLocalOf { DarkColors }
 
-/** Whether the app draws for an e-paper display: still, flat, and in paper colors. */
 val LocalEpaper = staticCompositionLocalOf { false }
 internal val LocalReducedMotion = staticCompositionLocalOf { false }
 internal val LocalPowerSaving = staticCompositionLocalOf { false }
@@ -368,8 +363,6 @@ fun KodosiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
     }
 }
 
-// Ripples, the overscroll stretch, and a blinking caret run frames of their own beyond the motion scale, and each
-// frame is a slow panel update on e-paper.
 @Composable
 private fun StillTouches(content: @Composable () -> Unit) {
     CompositionLocalProvider(

@@ -58,9 +58,6 @@ import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.well
 import kotlin.math.roundToInt
 
-// The screen of the terminal's computer, which its owner watches and controls from this device. It
-// says only what someone has to act on or wait for, and rests on the last picture while the
-// computer's own pictures come back.
 @Composable
 fun ScreenView(model: AppModel, session: String, computer: String, shared: Boolean, offline: Boolean) {
     val feed = remember(session) { model.video.screen(session) }
@@ -77,7 +74,6 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
     val placing by feed.placing.collectAsStateWithLifecycle()
     var view by remember { mutableStateOf<ScreenSurface?>(null) }
     var area by remember { mutableStateOf(IntSize.Zero) }
-    // Before the feed shows, so that it opens no pipe to a screen that its computer does not share.
     DisposableEffect(feed, shared) {
         feed.share(shared)
         onDispose {}
@@ -252,8 +248,6 @@ private fun ScreenSources(feed: ScreenFeed, modifier: Modifier) {
     }
 }
 
-// The computer's pointer with its shape, growing and shrinking with the picture but kept large
-// enough to find.
 @Composable
 private fun ScreenPointer(feed: ScreenFeed, placement: Placement, area: IntSize) {
     val pointer by feed.pointer.collectAsStateWithLifecycle()
@@ -277,5 +271,4 @@ private fun ScreenPointer(feed: ScreenFeed, placement: Placement, area: IntSize)
     )
 }
 
-// The smallest pointer, in device-independent pixels per point of the computer.
 private const val SMALLEST_POINTER = 0.6f

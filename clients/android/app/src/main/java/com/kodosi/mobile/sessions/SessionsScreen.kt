@@ -348,7 +348,6 @@ internal fun RuntimeSession.captionState(online: Boolean): CaptionState? {
     }
 }
 
-// Keep the terminal name as title when the subtitle shows a status, so the card stays identifiable.
 internal fun RuntimeSession.cardLines(online: Boolean, summaryFirst: Boolean): Pair<String, String?> {
     val summary = activity?.takeIf { summaryFirst && agent.isAgent && captionState(online) == null }
     return if (summary != null) summary to name else name to activity

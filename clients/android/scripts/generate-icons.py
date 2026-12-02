@@ -19,7 +19,6 @@ SYMBOLS_FILE = MAIN / "java" / "com" / "kodosi" / "mobile" / "ui" / "AppSymbol.k
 NOTIFICATION_FILE = MAIN / "res" / "drawable" / "ic_notification.xml"
 HOW = "Generated from clients/icons/svg. To write it again: python3 clients/android/scripts/generate-icons.py"
 
-# Each name in AppSymbol, and the icon that it shows.
 SYMBOLS = {
     "TERMINAL": "terminal",
     "SESSIONS": "sessions",
@@ -148,7 +147,6 @@ LINE_LENGTH = 120
 
 
 def literal(data: str, indent: int) -> str:
-    """Path data as a Kotlin string, in pieces that fit the lines."""
     first = LINE_LENGTH - indent - len('"" +')
     rest = first - 4
     pieces = [data[:first]] + [data[at : at + rest] for at in range(first, len(data), rest)]

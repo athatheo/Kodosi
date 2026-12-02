@@ -130,7 +130,6 @@ private sealed interface ThreadEntry {
     }
 }
 
-// Suppress entry animations for rows present in the initial snapshot; only animate later arrivals.
 private class Arrived {
     val keys = mutableSetOf<String>()
     private var settled = false
@@ -242,8 +241,6 @@ internal fun ChatThread(
         following = true
         list.animateScrollToItem(end)
     }
-    // Pad the bottom of the list so sending a message scrolls it to the top of the viewport,
-    // leaving space for the agent's response to grow below it.
     LaunchedEffect(list) {
         snapshotFlow {
             val info = list.layoutInfo
@@ -439,10 +436,6 @@ private fun AgentRow(row: ChatRow, hold: () -> Unit) {
     }
 }
 
-/**
- * What closes a turn under its last words: the keys that copy the [words] or read them aloud, how
- * the turn ended when it did not just end, and how long it took when that was long.
- */
 @Composable
 private fun TurnFoot(end: ChatRow.End, words: String?) {
     val colors = KodosiTheme.colors
@@ -481,10 +474,8 @@ private fun TurnFoot(end: ChatRow.End, words: String?) {
 
 private val FootHeight = 40.dp
 
-/** The sign of a key stands on the edge of the words in the bubble above it. */
 private val FootKeyInset = (-5).dp
 
-/** The keys under the last words of a turn: one copies the words, and one reads them aloud. */
 @Composable
 private fun MessageKeys(text: String) {
     val context = LocalContext.current
@@ -553,12 +544,6 @@ private fun Theirs(entry: ThreadEntry.Person, terminals: MentionSessions, hold: 
     }
 }
 
-/**
- * A message whose long press, once the message is finished, offers to copy it whole as it was
- * written, to select part of it or to read it aloud. Its words are selectable only after Select
- * text, so that a long press on them opens this menu rather than starting a selection. A message
- * without words, such as a hand-off, has nothing to copy.
- */
 @Composable
 internal fun Bubble(
     text: String,

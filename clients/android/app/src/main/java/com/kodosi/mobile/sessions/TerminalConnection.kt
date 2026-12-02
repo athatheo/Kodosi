@@ -53,7 +53,6 @@ class TerminalConnection(
     val state: StateFlow<State>
         field = MutableStateFlow<State>(State.Connecting)
 
-    // Invoked on runtime or main threads whenever terminal output changes.
     @Volatile
     var onChange: () -> Unit = {}
 
@@ -68,8 +67,6 @@ class TerminalConnection(
     private var focused = false
     private var focusRetried = false
 
-    // True when the user explicitly opened or interacted with this terminal; passive focus
-    // restorations (foreground/reconnect) send returning=true so they do not resize the PTY.
     private var acted = true
     private var focusReturning = false
     private var viewport: Viewport? = null
@@ -112,7 +109,6 @@ class TerminalConnection(
         if (on) refresh() else blur()
     }
 
-    // Re-send focus without returning=true on user interaction so this device claims PTY size.
     fun act() {
         acted = true
         if (focused && focus == null) requestFocus() else refresh()
@@ -311,7 +307,6 @@ class TerminalConnection(
                 if (type == "term.focusApplied") {
                     focused = true
                     focusRetried = false
-                    // User interacted while a returning focus request was in flight; reclaim.
                     if (focusReturning && acted) requestFocus() else acted = false
                     scheduleResize()
                 } else if (!focusRetried) {

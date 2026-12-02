@@ -36,7 +36,6 @@ data class AgentSettings(
     val output: AgentOutput? = null,
     val fast: Boolean? = null
 ) {
-    /** These settings once [pending] applies. A new model starts with its own effort and context window. */
     fun applying(pending: AgentSettings): AgentSettings {
         val sameModel = pending.model == null
         return AgentSettings(

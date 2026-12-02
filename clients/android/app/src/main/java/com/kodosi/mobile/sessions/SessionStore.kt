@@ -55,7 +55,6 @@ class SessionStore(private val commands: CommandSink) {
         }
     }
 
-    // Track requestId so UI waits for session.result before treating an empty list as loaded.
     fun list() {
         val request = UuidV7.generate()
         listing = request
@@ -71,10 +70,6 @@ class SessionStore(private val commands: CommandSink) {
         reportVisible()
     }
 
-    /**
-     * Tells the runtime what the app shows, also when the runtime starts again. The app is on the
-     * screen while it is in front, and `app.lifecycle` tells the runtime when it is not.
-     */
     fun reportVisible() {
         val visible = watching?.let { listOf(JsonPrimitive(it)) }.orEmpty()
         commands.perform(
@@ -87,8 +82,6 @@ class SessionStore(private val commands: CommandSink) {
         )
     }
 
-    // Record a result in finally even on cancellation so the screen does not stay stuck on
-    // "Connecting" waiting for a reply nobody is observing.
     suspend fun open(sessionId: String): OpenResult {
         val attempt = Any()
         opening[sessionId] = attempt

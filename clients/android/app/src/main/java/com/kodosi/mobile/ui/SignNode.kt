@@ -29,9 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-// Records an indicator once into a RenderNode and animates only its transform/alpha. Compose
-// layers do not clip damage rects, so animating in Compose invalidates the whole window; nesting
-// `node` inside a fixed-size `frame` RenderNode clips damage to the indicator's bounds.
+// Compose layers do not clip damage rects, so the indicator animates in a fixed-size RenderNode frame instead.
 internal class SignNode(private val view: View) {
     val frame = RenderNode("sign frame")
     val node = RenderNode("sign").apply { setHasOverlappingRendering(false) }
@@ -61,7 +59,6 @@ internal fun rememberSignNode(): SignNode {
     return sign
 }
 
-// Expands node bounds by reach on each side so rotation does not clip the recorded corners.
 internal fun Modifier.sign(sign: SignNode, reach: Dp = 0.dp, draw: DrawScope.() -> Unit): Modifier = drawWithCache {
     val node = sign.node
     val pad = ceil(reach.toPx()).toInt()
@@ -86,7 +83,6 @@ internal fun Modifier.sign(sign: SignNode, reach: Dp = 0.dp, draw: DrawScope.() 
             if (canvas.nativeCanvas.isHardwareAccelerated) {
                 canvas.nativeCanvas.drawRenderNode(sign.frame)
             } else {
-                // Software canvases (e.g. in tests) cannot draw RenderNodes directly.
                 withTransform({
                     clipRect()
                     rotate(node.rotationZ)
@@ -105,8 +101,6 @@ internal fun Modifier.sign(sign: SignNode, reach: Dp = 0.dp, draw: DrawScope.() 
 internal suspend fun onMainLooper(steps: suspend CoroutineScope.() -> Unit) =
     withContext(Dispatchers.Main.immediate, steps)
 
-// Wait for the next Choreographer frame directly; Compose's frame clock would trigger a Compose
-// frame pass on every tick.
 internal suspend fun displayFrameMillis(): Long = suspendCancellableCoroutine { waiting ->
     val choreographer = Choreographer.getInstance()
     val frame = Choreographer.FrameCallback { nanos -> waiting.resume(nanos / 1_000_000) }

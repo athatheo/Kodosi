@@ -29,12 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
-// The part of a stream's source that a frame shows, in the source's points.
 data class FrameRegion(val x: Float, val y: Float, val width: Float, val height: Float)
 
-// A feed of a video pipe: the shared browser's or the screen's. The runtime hands its messages and frames over on the
-// pipe's own thread: a frame goes straight to the decoder there, and the rest goes on to the single-threaded VideoPipes
-// executor, in pipe order, which keeps all other state. `decoders` tells the host what this device decodes.
 abstract class VideoFeed(
     private val pipes: VideoPipes,
     internal val session: String,
@@ -42,22 +38,17 @@ abstract class VideoFeed(
     scope: CoroutineScope,
     private val decoders: List<JsonObject>
 ) : AutoCloseable {
-    // The surface shows a picture, which stays on it while the stream stops.
     val picture: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
-    // Pictures come again since the stream last stopped, so the picture is the stream's own.
     val live: StateFlow<Boolean>
         field = MutableStateFlow(false)
     val pictureSize: StateFlow<IntSize?>
         field = MutableStateFlow<IntSize?>(null)
 
-    // The part of the source that the newest frame shows, or null for all of it.
     val region: StateFlow<FrameRegion?>
         field = MutableStateFlow<FrameRegion?>(null)
 
-    // Why the stream stopped against the runtime's expectation; a loss that the runtime mends by
-    // itself has no reason.
     val failure: StateFlow<String?>
         field = MutableStateFlow<String?>(null)
     val undecodable: StateFlow<Boolean>
@@ -65,7 +56,6 @@ abstract class VideoFeed(
     val touches: StateFlow<Long>
         field = MutableStateFlow(0L)
 
-    // Text copied on the other side, for this device's clipboard.
     val copies: SharedFlow<String>
         field = MutableSharedFlow<String>(extraBufferCapacity = 8)
     protected val work = CoroutineScope(scope.coroutineContext + pipes.dispatcher)
@@ -80,7 +70,6 @@ abstract class VideoFeed(
         private set
     private var surface: Surface? = null
 
-    // Read on the pipe's thread.
     @Volatile
     private var decoder: VideoDecoder? = null
     private var pixels = IntSize.Zero
@@ -90,7 +79,6 @@ abstract class VideoFeed(
     private var settling: Job? = null
     private var holding = false
 
-    // When the person last gave the stream input, read by the decoder's thread.
     @Volatile
     private var inputAt = 0L
 
@@ -99,16 +87,12 @@ abstract class VideoFeed(
         pipes.execute { pipes.follow(this) }
     }
 
-    // A message of the stream, on the pipes' thread.
     protected abstract fun take(message: JsonObject)
 
-    // A new pipe is a new seat at the stream, which starts as it is.
     protected open fun opened() = Unit
 
-    // Runs on the pipes' thread, after what is already queued there.
     protected fun execute(job: () -> Unit) = pipes.execute(job)
 
-    // A new surface has no picture yet.
     fun surface(surface: Surface, width: Int, height: Int, density: Float) = pipes.execute {
         this.surface = surface
         picture.value = false
@@ -119,8 +103,7 @@ abstract class VideoFeed(
         restart()
     }
 
-    // A surface must have no producer once its view lets go of it, so this waits until the decoder
-    // lets go of it.
+    // A surface must have no producer once its view lets go of it, so this waits until the decoder lets go of it.
     fun detach() {
         val detached = CountDownLatch(1)
         pipes.execute {
@@ -134,8 +117,6 @@ abstract class VideoFeed(
         detached.await(DETACH_MS, TimeUnit.MILLISECONDS)
     }
 
-    // A feed that does not stream keeps no decoder, even on a surface that stays, and the last decoder
-    // lets go of the surface before the next one connects to it.
     private fun resetDecoder() {
         decoder?.close()
         decoder = null
@@ -160,8 +141,6 @@ abstract class VideoFeed(
         live.value = true
     }
 
-    // On e-paper every picture is a slow update of the panel, so the stream shows a few pictures a second while the
-    // person works in it, and one a second while they watch.
     private fun pace(): Long = when {
         !pipes.paced -> 0L
         System.nanoTime() - inputAt < WORKING_NANOS -> WORKING_PACE_NANOS
@@ -176,20 +155,14 @@ abstract class VideoFeed(
         undecodable.value = true
     }
 
-    // The stream shows nothing for a while, so its picture is no longer its own.
     protected fun stale() {
         live.value = false
     }
 
-    // Lets go of the still that the feed keeps for its next view, on the main thread, unless a view
-    // shows it.
     internal open fun freeStill() = Unit
 
     fun resize(width: Int, height: Int, density: Float) = pipes.execute { settle(width, height, density) }
 
-    // The stream's size follows the last active viewer, so debounce resizes and hold them during mouse
-    // drags; pending sizes flush after input so clicks hit the layout the user saw. If the pipe opened
-    // before layout completed, send the initial watch as soon as we have a size.
     private fun settle(width: Int, height: Int, density: Float) {
         if (width <= 0 || height <= 0) return
         pixels = IntSize(width, height)
@@ -211,7 +184,6 @@ abstract class VideoFeed(
         }
     }
 
-    // The view's size in pixels settled, after a resize.
     protected open fun settled(width: Int, height: Int) = Unit
 
     internal fun rescale() = settle(pixels.width, pixels.height, density)
@@ -222,15 +194,12 @@ abstract class VideoFeed(
         stream()
     }
 
-    // Whether the person at the computer shares what the feed shows; the feed keeps no pipe open while
-    // they do not.
     fun share(on: Boolean) = pipes.execute {
         if (shared == on) return@execute
         shared = on
         stream()
     }
 
-    // The runtime lets go of the pipe before its decoder closes, so that no frame's call still runs on it.
     private fun stream() {
         if (streaming) {
             resetDecoder()
@@ -245,8 +214,6 @@ abstract class VideoFeed(
         }
     }
 
-    // Opens a new pipe at once rather than after the runtime's next try, which waits longer after each
-    // failure.
     fun retry() = pipes.execute {
         failure.value = null
         live.value = false
@@ -261,7 +228,6 @@ abstract class VideoFeed(
         if (watching) watch()
     }
 
-    // Whether the stream plays this viewer's input.
     protected open val takesInput: Boolean get() = true
 
     fun input(value: JsonObject) = pipes.execute {
@@ -341,11 +307,8 @@ abstract class VideoFeed(
         watched()
     }
 
-    // The stream heard this viewer's watch.
     protected open fun watched() = Unit
 
-    // On the pipe's thread: hands the frame to the decoder, and returns false when the decoder cannot go on. The bytes
-    // are valid only during the call.
     internal fun frame(codec: VideoCodec, key: Boolean, shows: FrameRegion?, bytes: ByteBuffer): Boolean {
         val decoder = decoder
         val took = decoder?.frame(bytes, key, codec) ?: true
@@ -359,7 +322,6 @@ abstract class VideoFeed(
         return took
     }
 
-    // On the pipe's thread.
     internal fun message(json: ByteArray) {
         val message = runCatching { RuntimeJson.parseToJsonElement(json.decodeToString()) as? JsonObject }.getOrNull()
             ?: return
@@ -370,8 +332,6 @@ abstract class VideoFeed(
         }
     }
 
-    // On the pipe's thread: whether the picture is not the stream's newest any more. A rest ends with the next frame, or
-    // with false when the picture is the newest again.
     internal fun stale(stale: Boolean) = execute {
         if (!streaming) return@execute
         if (stale) {
@@ -382,7 +342,6 @@ abstract class VideoFeed(
         if (!stale && pipes.paced) decoder?.newest()
     }
 
-    // The decoder starts over, so the runtime waits for a keyframe and asks for one.
     private fun restart() {
         if (decoder != null) link.pipe?.let(pipes::restart)
     }
@@ -416,7 +375,6 @@ abstract class VideoFeed(
     }
 }
 
-// Return ranked decoders because the default codec can reject a stream size another accepts.
 internal fun deviceDecoders(codec: VideoCodec, size: IntSize): List<String> {
     val type = codec.mime
     val format = MediaFormat.createVideoFormat(type, size.width, size.height)
@@ -426,8 +384,6 @@ internal fun deviceDecoders(codec: VideoCodec, size: IntSize): List<String> {
         .map { it.name }
 }
 
-// The pipe's thread hands frames to the decoder while MediaCodec calls back on the decoder's own thread and the feed
-// closes it on the pipes' thread, so the codec's state is under one lock.
 internal class VideoDecoder(
     private val surface: Surface,
     private val sized: (IntSize) -> Unit,
@@ -435,7 +391,6 @@ internal class VideoDecoder(
     private val refused: (VideoDecoder) -> Unit,
     private val lost: (VideoDecoder) -> Unit,
     private val heat: () -> Int = { PowerManager.THERMAL_STATUS_NONE },
-    // The least time between two pictures on the screen, in nanoseconds, or 0 to show each picture at once.
     private val pace: () -> Long = { 0L },
     private val decoders: (VideoCodec, IntSize) -> List<String> = ::deviceDecoders,
     private val fullSpeed: (String) -> Map<String, Int> = { fullSpeedRequest(it) }
@@ -444,7 +399,6 @@ internal class VideoDecoder(
     private val handler = Handler(thread.looper)
     private val lock = ReentrantLock()
 
-    // An input buffer came, or the codec changed.
     private val changed = lock.newCondition()
     private var codec: MediaCodec? = null
     private var name: String? = null
@@ -453,28 +407,20 @@ internal class VideoDecoder(
     private var waiting = true
     private var showed = false
 
-    // The codec was configured with the full-speed request.
     private var askedFullSpeed = false
 
-    // A frame's call waits for an input buffer, so it hears of a failure from the codec that changed.
     private var calling = false
 
-    // The keyframe that the codec started with, until it shows a picture.
     private var start: Keyframe? = null
 
-    // The keyframe that the next codec tries, until an input buffer takes it.
     private var again: Keyframe? = null
     private val failures = mutableMapOf<String, Int>()
     private val buffers = ArrayDeque<Int>()
 
-    // Under a pace, the newest picture waits in its output buffer for its turn, and a picture that waited there before
-    // it goes unshown.
     private var held: Int? = null
     private var shownAt = 0L
     private val showHeld = Runnable { lock.withLock { if (!closed) showHeld() } }
 
-    // On the pipe's thread: copies the bytes into an input buffer, waiting up to WAIT for one, and returns false when
-    // the decoder cannot go on. A closed decoder takes every frame.
     fun frame(bytes: ByteBuffer, key: Boolean, type: VideoCodec): Boolean = lock.withLock {
         if (closed) return true
         if (bytes.remaining() > MAX_FRAME) return false
@@ -496,8 +442,7 @@ internal class VideoDecoder(
             var left = WAIT.inWholeNanoseconds
             while (buffers.isEmpty()) {
                 if (left <= 0) {
-                    // Qualcomm's decoders that fail once they have the stream tell nobody and keep the frames that
-                    // they took, so one that takes no frame for that long before its first picture is broken.
+                    // A failed Qualcomm decoder tells nobody and keeps the frames that it took.
                     if (!showed) fail()
                     return false
                 }
@@ -563,8 +508,6 @@ internal class VideoDecoder(
                         if (gap > 0 && (held != null || now - shownAt < gap)) {
                             held?.let { runCatching { codec.releaseOutputBuffer(it, false) } }
                             held = index
-                            // Posted again with each frame, so that a gap that shrank as the person started to work
-                            // in the stream takes effect. Counted from the last picture, it never waits longer.
                             handler.removeCallbacks(showHeld)
                             handler.postDelayed(showHeld, ((shownAt + gap - now) / 1_000_000).coerceAtLeast(0))
                         } else {
@@ -597,9 +540,7 @@ internal class VideoDecoder(
             MediaFormat.createVideoFormat(type.mime, width, height).apply {
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, MAX_FRAME)
                 setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-                // Qualcomm's driver admits a realtime session only if the chip can decode it at its operating rate,
-                // so it refuses a large stream that asks for both; the full-speed request takes the place of realtime
-                // priority.
+                // Qualcomm's driver refuses a large stream that asks for both realtime priority and full speed.
                 if (request.isEmpty()) setInteger(MediaFormat.KEY_PRIORITY, REALTIME)
                 request.forEach { (key, value) -> setInteger(key, value) }
                 val supported = next.supportedVendorParameters.toSet()
@@ -612,7 +553,6 @@ internal class VideoDecoder(
         next.start()
     }
 
-    // A timestamp of now shows the picture at the next refresh of the display.
     private fun show(codec: MediaCodec, index: Int) {
         runCatching { codec.releaseOutputBuffer(index, System.nanoTime()) }.onSuccess {
             shownAt = System.nanoTime()
@@ -632,7 +572,6 @@ internal class VideoDecoder(
         codec?.let { show(it, index) }
     }
 
-    /** Shows the picture that waits for its turn now, as the newest of a stream that rests. */
     fun newest() {
         handler.post(showHeld)
     }
@@ -647,17 +586,12 @@ internal class VideoDecoder(
         codec.queueInputBuffer(index, 0, size, System.nanoTime() / 1000, 0)
     }
 
-    // A failure outside a frame's call, so the feed asks for a keyframe.
     private fun failed() {
         val heard = calling
         fail()
         if (!heard) lost(this)
     }
 
-    // Some decoders (such as the Android emulator's) fail on every frame. A codec that fails before its first picture
-    // gets up to TRIES tries with its first keyframe before it is blacklisted and the next one takes over; the frames
-    // after that keyframe wait for the next one. A failure with the full-speed request does not count: the codec is
-    // tried again at once without it, and is not asked again while the app runs.
     private fun fail() {
         val failed = name.takeUnless { showed }
         val withRequest = askedFullSpeed
@@ -695,7 +629,6 @@ internal class VideoDecoder(
         changed.signalAll()
     }
 
-    // Returns once the codec let go of the surface, or after CLOSE_MS.
     override fun close() {
         val released = CountDownLatch(1)
         handler.post {
@@ -736,21 +669,16 @@ internal class VideoDecoder(
         val QUALCOMM = listOf("c2.qti.", "OMX.qcom.")
         const val CLOSE_MS = 500L
 
-        // The decoders that failed before their first picture with the full-speed request, while the app runs.
         val refusingFullSpeed: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-        // Qualcomm's decoders then run at their highest clock, unless the phone is already warm; others may refuse
-        // the rate.
         fun fullSpeedRequest(decoder: String): Map<String, Int> = if (QUALCOMM.any(decoder::startsWith)) {
             mapOf(MediaFormat.KEY_OPERATING_RATE to Short.MAX_VALUE.toInt())
         } else {
             emptyMap()
         }
 
-        // About the host's lateness rule: a slower decoder gets fewer frames, a stuck one fails.
         val WAIT = 1.seconds
 
-        // Switches of each vendor's decoders for the low latency that KEY_LOW_LATENCY asks of them.
         val VENDOR_LOW_LATENCY = mapOf(
             "vendor.qti-ext-dec-picture-order.enable" to 1,
             "vendor.qti-ext-dec-low-latency.enable" to 1,

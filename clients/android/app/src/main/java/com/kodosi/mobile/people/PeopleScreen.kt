@@ -98,7 +98,6 @@ fun PeopleScreen(
     var showingInvite by remember { mutableStateOf(false) }
     var blocking by remember { mutableStateOf<Person?>(null) }
     var reporting by remember { mutableStateOf<Person?>(null) }
-    // The requests on their way, so a second tap does not ask again while the first one waits.
     var sending by remember { mutableStateOf(emptySet<String>()) }
     val scope = rememberCoroutineScope()
     fun befriend(operation: String, handle: String) {

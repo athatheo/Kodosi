@@ -35,24 +35,16 @@ import kotlinx.coroutines.delay
 private const val TICK_MILLIS = 100L
 private const val MODEL_CHECK_MILLIS = 2_000L
 
-// Google's recognizer keeps a session going for at most five minutes; talk mode starts the next one.
 private const val SESSION_MILLIS = 300_000
 
-// A recognizer that just ended a session can refuse the next one for a moment.
 private const val RETRY_MILLIS = 250L
 private const val RETRIES = 3
 
 private const val TAG = "Kodosi"
 private const val UNSTABLE_TEXT = "android.speech.extra.UNSTABLE_TEXT"
 
-/** Why talk mode can't listen, said above the composer until the next try. */
 internal enum class TalkNote { MICROPHONE, UNAVAILABLE, FAILED }
 
-/**
- * Talk mode of a session's chat: the device recognizes the person's speech itself, with a
- * recognizer that lives only while talk mode is on, and [TalkTurn] decides when the words go out.
- * [asking] tells whether the agent asks a question now, which words would answer.
- */
 @Stable
 internal class ChatTalk(
     private val context: Context,
@@ -63,30 +55,25 @@ internal class ChatTalk(
     var on by mutableStateOf(false)
         private set
 
-    /** Whether the recognizer started to listen in this talk mode; until then talk mode gets ready. */
     var listening by mutableStateOf(false)
         private set
 
     var words by mutableStateOf(HeardWords())
         private set
 
-    /** When the person last talked or their words last changed, while a pause can send them. */
     var quietSince by mutableStateOf<Long?>(null)
         private set
 
-    /** When a send was asked for, while the words wait for the recognizer to settle them. */
     var sendAsked by mutableStateOf<Long?>(null)
         private set
 
     var note by mutableStateOf<TalkNote?>(null)
 
-    /** How loud the recognizer hears the person, from 0 to 1. */
     var level by mutableFloatStateOf(0f)
         private set
 
     var hints: List<String> = emptyList()
 
-    /** This device turns speech into text itself; without that, the chat shows no talk key. */
     val recognizes: Boolean = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
     val permitted: Boolean
@@ -97,20 +84,15 @@ internal class ChatTalk(
     private var language = ""
     private var ready = false
 
-    /** The recognizer heard words in this talk mode, so it worked, and a stop keeps them quietly. */
     private var heard = false
 
-    /** Talk mode asked for the language's model once after the recognizer said it does not have it. */
     private var fetched = false
 
-    /** The recognizer gave this session's speech in segments, so its results only repeat them. */
     private var segmented = false
 
-    /** When talk mode starts the recognizer again after it refused, and how often it did since words came. */
     private var retryAt: Long? = null
     private var retries = 0
 
-    /** When talk mode last asked whether its language is installed, while it waits for the download. */
     private var modelCheckedAt: Long? = null
 
     fun start() {
@@ -142,7 +124,6 @@ internal class ChatTalk(
         )
     }
 
-    /** Ends talk mode; the words that did not go out go to the composer. */
     fun end() {
         if (on) finish(null, turn.takeUnsent())
     }
@@ -151,7 +132,6 @@ internal class ChatTalk(
         if (listening) apply(turn.askToSend(SystemClock.uptimeMillis(), asking()))
     }
 
-    /** Moves talk mode's time on. */
     fun tick() {
         val now = SystemClock.uptimeMillis()
         val checked = modelCheckedAt
@@ -170,7 +150,6 @@ internal class ChatTalk(
         when (step) {
             TalkTurn.Step.Wait -> Unit
 
-            // A chat that no longer takes messages keeps them in the composer.
             is TalkTurn.Step.Send -> if (!submit(step.message)) finish(null, step.message)
 
             TalkTurn.Step.End -> if (listening) {
@@ -182,17 +161,12 @@ internal class ChatTalk(
         }
     }
 
-    // Compose follows copies of the turn's state, which changes outside of its snapshots.
     private fun publish() {
         words = turn.words
         quietSince = turn.quietSince
         sendAsked = turn.sendAsked
     }
 
-    /**
-     * Listens in the first of the person's languages that the recognizer has or can download, so a
-     * language that the person put first wins over one that is installed already.
-     */
     private fun prepare(wanted: List<Locale>, support: RecognitionSupport) {
         val downloadable = support.pendingOnDeviceLanguages + support.supportedOnDeviceLanguages
         for (locale in wanted) {
@@ -211,7 +185,6 @@ internal class ChatTalk(
         if (told) stop(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) else listen()
     }
 
-    /** Downloads the language, and listens once it is installed, as the download says or a check finds. */
     private fun download() {
         val downloading = recognizer ?: return
         modelCheckedAt = SystemClock.uptimeMillis()
@@ -270,15 +243,12 @@ internal class ChatTalk(
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         .putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
         .putExtra(RecognizerIntent.EXTRA_HIDE_PARTIAL_TRAILING_PUNCTUATION, true)
-        // The agent gets the person's words as they said them.
         .putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false)
         .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints))
-        // A session lasts as long as the recognizer allows, whatever the pauses in it, and gives the
-        // speech in segments, as Chrome's continuous recognition asks for it.
+        // A segmented session as long as the recognizer allows, as Chrome's continuous recognition asks for it.
         .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, SESSION_MILLIS)
 
-    /** A recognizer of talk mode's own, in place of the one before. */
     private fun newRecognizer(): SpeechRecognizer {
         recognizer?.destroy()
         return SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also {
@@ -298,15 +268,13 @@ internal class ChatTalk(
                 listen()
             }
 
-            // A new recognizer gets over a refused session or a lost recognition service.
             refused && listening && retries < RETRIES -> {
                 retries++
                 retryAt = now + RETRY_MILLIS
                 apply(turn.stopping(now, asking()))
             }
 
-            // Google's recognizer can list no languages until it downloaded one, and then says that
-            // it lacks the model only once it listens.
+            // Google's recognizer lists no languages until it has one, and says it lacks the model only on listening.
             error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && !heard && !fetched -> {
                 fetched = true
                 listening = false
@@ -317,7 +285,6 @@ internal class ChatTalk(
         }
     }
 
-    /** Talk mode stops: with a note while it heard no words, else quietly with the words kept. */
     private fun stop(error: Int) {
         Log.w(TAG, "Talk mode stopped on speech recognition error $error.")
         finish(
@@ -335,7 +302,6 @@ internal class ChatTalk(
         )
     }
 
-    /** Words came, so the recognizer works: a later stop keeps them quietly, and refusals get new retries. */
     private fun wordsCame() {
         heard = true
         retries = 0
@@ -355,7 +321,6 @@ internal class ChatTalk(
         if (unsent.isNotEmpty()) keep(unsent)
     }
 
-    /** What [hearer] hears, until talk mode lets it go. */
     private inner class Hearing(private val hearer: SpeechRecognizer) : RecognitionListener {
         private val current: Boolean get() = hearer === recognizer
 
@@ -422,7 +387,6 @@ internal class ChatTalk(
     }
 }
 
-// Google's recognizer gives the newest words of a partial result, which it is least sure of, apart.
 private fun Bundle?.partialWords(): String = joinedWords(
     this?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim(),
     this?.getStringArrayList(UNSTABLE_TEXT)?.firstOrNull().orEmpty().trim()
@@ -431,14 +395,8 @@ private fun Bundle?.partialWords(): String = joinedWords(
 private fun Bundle?.finalWords(): String =
     this?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
 
-// Recognizers report the loudness of speech from about -2 to 10 decibels, where a microphone hears
-// about -60 decibels of its full scale in a quiet room and -20 in loud speech.
 private fun Float.fullScaleDecibels(): Double = -60.0 + (this + 2.0) * 40.0 / 12.0
 
-/**
- * The language of [offered] closest to [wanted]: the same one, else the same language as spoken in
- * the same country, else as spoken anywhere.
- */
 private fun closestLanguage(wanted: Locale, offered: List<String>): String? {
     val spoken = offered.filter { Locale.forLanguageTag(it).spokenLanguage == wanted.spokenLanguage }
     return spoken.firstOrNull { it.equals(wanted.toLanguageTag(), ignoreCase = true) }
@@ -446,13 +404,8 @@ private fun closestLanguage(wanted: Locale, offered: List<String>): String? {
         ?: spoken.firstOrNull()
 }
 
-// Speech recognizers name Mandarin by its own code rather than as Chinese.
 private val Locale.spokenLanguage: String get() = if (language == "cmn") "zh" else language
 
-/**
- * Names that the person may say, as they say them: the agent's, the terminal's, its folder's and its
- * project's, where "talk-in_chat" is "talk in chat".
- */
 @Composable
 private fun talkHints(session: RuntimeSession, folder: String?): List<String> = listOfNotNull(
     agentLabel(session.agent),
@@ -463,11 +416,6 @@ private fun talkHints(session: RuntimeSession, folder: String?): List<String> = 
 
 private val NAME_SEPARATORS = Regex("""[-_./\\]+""")
 
-/**
- * The talk mode of [chat], whose time moves on while it is on, and which ends when the chat view
- * goes away or the chat stops taking messages. It sends through [submit], and [keep] takes the
- * words that it did not send.
- */
 @Composable
 internal fun rememberChatTalk(
     chat: SessionChat,
@@ -480,8 +428,6 @@ internal fun rememberChatTalk(
     val talk = remember(chat) { ChatTalk(context, submit, keep, asking = { chat.view.value.question != null }) }
     val hints = talkHints(session, view.facts.folder)
     SideEffect { talk.hints = hints }
-    // A system dialog over the chat, such as the one that downloads the language, leaves talk mode
-    // on, and talk mode keeps the chat linked meanwhile; leaving the app ends it.
     LifecycleStartEffect(talk) { onStopOrDispose { talk.end() } }
     LaunchedEffect(talk, talk.on) { if (talk.on) chat.watch() }
     val writable = view.canWrite
@@ -495,7 +441,6 @@ internal fun rememberChatTalk(
     return talk
 }
 
-/** Starts talk mode, asking first for the microphone when Kodosi may not use it yet. */
 @Composable
 internal fun rememberTalkStart(talk: ChatTalk): () -> Unit {
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

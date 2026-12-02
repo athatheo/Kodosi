@@ -43,7 +43,6 @@ object LinkPolicy {
         InText(found.range.first until found.range.first + address.length, address)
     }
 
-    /** The runtime decides a link by the rule of every app. A phone opens no file by a link. */
     fun review(raw: String, computer: String? = null): LinkReview {
         val decision = NativeRuntime.linkDecision(raw.encodeToByteArray(), (computer ?: "").encodeToByteArray())
             ?.let { runCatching { JSONObject(it.decodeToString()) }.getOrNull() }

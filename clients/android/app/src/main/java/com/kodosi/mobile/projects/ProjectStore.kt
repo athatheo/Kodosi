@@ -93,13 +93,11 @@ class ProjectStore(private val commands: CommandSink) {
         act(id, if (before == null) fields("type" to "read") else fields("type" to "read", "before" to before))
     }
 
-    /** A look at the chat also takes back the person's unread mark, even with nothing new. */
     fun startReading(id: String) {
         reading = id
         see(id, looking = true)
     }
 
-    /** While the person reads on, only new messages count, so reading on alone never takes back a mark. */
     fun keepReading(id: String) {
         if (reading == id) see(id, looking = false)
     }

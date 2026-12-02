@@ -25,8 +25,6 @@ import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AppSymbol
 import kotlin.math.hypot
 
-// Touches, a mouse and a keyboard on a stream's video: a tap clicks, a long press clicks with the right
-// button or drags, a pan scrolls with momentum, and two fingers tap with the right button.
 internal abstract class StreamInput(context: Context, private val feed: VideoFeed) : FrameLayout(context) {
     private var pressed = "left"
     private var clickCount = 0
@@ -107,18 +105,12 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         defaultFocusHighlightEnabled = false
     }
 
-    // The stream's point under a view point, kept to the stream's edge when `clamped`, or null
-    // outside the stream.
     protected abstract fun streamPoint(x: Float, y: Float, clamped: Boolean): PointF?
 
-    // View pixels per stream point, so that a scroll follows the finger.
     protected abstract fun fit(): Float?
 
-    // Whether a touch pan scrolls the stream.
     protected open fun scrolls(event: MotionEvent) = true
 
-    // Hands this device's clipboard to the stream before the keys of a paste, and says whether the stream
-    // takes it.
     protected open fun paste(): Boolean = false
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -134,7 +126,6 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         clickY = y
     }
 
-    // Releases and drags that leave the stream still reach it, at its edge.
     protected fun mouse(
         action: String,
         x: Float,
@@ -167,8 +158,6 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         if (mouse("press", x, y, "right", 1)) mouse("release", x, y, "right", 1)
     }
 
-    // Touch gesture mapping: long-press + drag sends a left-button drag (for text selection);
-    // long-press + release or a two-finger tap sends a right-click to open the context menu.
     private fun touch(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -323,7 +312,6 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                 return true
             }
 
-            // A paste from the keyboard's menu, which has no keys of its own.
             override fun performContextMenuAction(id: Int): Boolean {
                 if (id != android.R.id.paste && id != android.R.id.pasteAsPlainText) return false
                 if (paste()) key("v", "KeyV", 86, CONTROL)

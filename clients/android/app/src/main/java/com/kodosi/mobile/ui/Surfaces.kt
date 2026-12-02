@@ -96,11 +96,9 @@ fun Modifier.raised(
         .border(0.5.dp, colors.hairline.copy(alpha = if (dark) 0.5f else 0.7f), shape)
 }
 
-/** The edge that a filled shape such as a message keeps on e-paper, where fast updates turn light fills white. */
 fun Modifier.paperEdge(colors: KodosiColors, shape: Shape): Modifier =
     if (colors.paper) border(1.dp, colors.hairline, shape) else this
 
-/** The outline that sets a floating surface apart on e-paper, where no shadow or scrim does. */
 fun Modifier.paperOutline(colors: KodosiColors, shape: Shape): Modifier =
     if (colors.paper) border(2.dp, colors.ink, shape) else this
 
@@ -196,7 +194,6 @@ fun Modifier.groundBackdrop(colors: KodosiColors): Modifier = drawWithCache {
     }
 }
 
-// Uses [colors] for the outer shadow on the app surface and [look] for the terminal's own theme.
 fun Modifier.terminalTile(colors: KodosiColors, radius: Dp = Radius.tile, look: KodosiColors = colors): Modifier {
     val shape = RoundedCornerShape(radius)
     if (colors.paper) return background(look.terminal, shape).border(1.dp, look.hairline, shape)

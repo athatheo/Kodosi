@@ -49,7 +49,6 @@ import com.kodosi.mobile.R
 
 data class NavigationItem(val title: String, val symbol: AppSymbol, val count: Int = 0)
 
-/** The rail of a wide window: a key with its name for each place. */
 @Composable
 fun PlacesRail(items: List<NavigationItem>, selection: Int, select: (Int) -> Unit) {
     Column(
@@ -67,10 +66,6 @@ fun PlacesRail(items: List<NavigationItem>, selection: Int, select: (Int) -> Uni
     }
 }
 
-/**
- * The bar of a narrow window: a key for each place, with its icon alone. While [visibility] changes, the icon of the
- * place in view moves between its key and the [ShrunkBar], when the place in view is [keyed].
- */
 @Composable
 fun SharedTransitionScope.PlacesBar(
     items: List<NavigationItem>,
@@ -95,7 +90,6 @@ fun SharedTransitionScope.PlacesBar(
     }
 }
 
-/** The bar while a page scrolls down: one round key with the icon of the place in view. A touch opens the bar. */
 @Composable
 fun SharedTransitionScope.ShrunkBar(item: NavigationItem, visibility: AnimatedVisibilityScope, open: () -> Unit) {
     val colors = KodosiTheme.colors

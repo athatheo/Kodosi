@@ -11,8 +11,7 @@ class SignInCallbackActivity : Activity() {
         super.onCreate(savedInstanceState)
         val answer = intent.data?.takeIf { it.scheme == SIGN_IN_SCHEME }
         if (answer != null) {
-            // Finish sign-in before returning to MainActivity, since CLEAR_TOP dismisses the
-            // browser tab and triggers a RESULT_CANCELED callback that would otherwise cancel it.
+            // Before CLEAR_TOP dismisses the browser tab, whose RESULT_CANCELED would otherwise cancel the sign-in.
             (application as KodosiApplication).model.account.finishSignIn(answer.toString())
         }
         startActivity(

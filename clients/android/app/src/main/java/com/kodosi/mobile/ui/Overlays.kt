@@ -140,11 +140,6 @@ fun KodosiMenu(
 
 private val SheetShape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)
 
-/**
- * A sheet that rises from the bottom. On e-paper an ink outline sets it apart instead of a scrim. The outline goes
- * inside the sheet, around its handle and insets as well, because a modifier of the sheet itself stays where the
- * sheet rises from.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KodosiSheet(
@@ -204,7 +199,6 @@ fun KodosiSheet(
     }
 }
 
-/** Keeps the page behind a dialog undimmed on e-paper, where the dialog's outline sets it apart. */
 @Composable
 fun UndimmedOnPaper() {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window

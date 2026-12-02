@@ -26,8 +26,6 @@ static void detach(void *attached) {
     (*java)->DetachCurrentThread(java);
 }
 
-// Runtime callbacks run on Rust threads, each watched video pipe's own among them; keep each thread attached until it
-// exits, under the name that the runtime gave it, which Android otherwise replaces with Thread-N.
 static JNIEnv *attach(void) {
     JNIEnv *env = NULL;
     if ((*java)->GetEnv(java, (void **)&env, JNI_VERSION_1_6) == JNI_OK) {
@@ -59,7 +57,6 @@ static jbyteArray byte_array(JNIEnv *env, const uint8_t *bytes, uintptr_t length
     return array;
 }
 
-// A direct buffer over the runtime's bytes, valid only during the callback.
 static jobject borrowed(JNIEnv *env, const uint8_t *bytes, uintptr_t length) {
     void *address = length == 0 ? &empty_payload : (void *)bytes;
     return (*env)->NewDirectByteBuffer(env, address, (jlong)length);
@@ -362,8 +359,6 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_log(JNIEnv *
 
 typedef int64_t (*written_call)(const jbyte *const *inputs, const jsize *lengths, uint8_t *out, uintptr_t capacity);
 
-// Gives the inputs to a runtime function that writes its answer into a buffer of `expected` bytes or more. The function
-// runs again only when its answer needs a larger one, as reading words again costs as much as the first time.
 static jbyteArray call_written(JNIEnv *env, written_call call, const jbyteArray *arrays, int count, int64_t expected) {
     jbyte *inputs[MOST_INPUTS] = {NULL};
     jsize lengths[MOST_INPUTS] = {0};
@@ -448,7 +443,6 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_canvas
     return call_written(env, canvas_link, arrays, 4, 0);
 }
 
-// The blocks and runs of words take about twice the bytes of the words, and far more only for hostile words.
 #define PROSE_BYTES_PER_WORD_BYTE 4
 
 JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_prose(JNIEnv *env, jclass type,

@@ -215,7 +215,6 @@ abstract class CollectNotices @Inject constructor(private val files: FileSystemO
     }
 }
 
-/** Gives the build the fonts of clients/fonts under the names that Android resources take. */
 abstract class CollectFonts @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)

@@ -48,7 +48,6 @@ class TerminalView(
     scope: CoroutineScope,
     private val epaper: Boolean = false
 ) : View(context) {
-    // One-shot Ctrl modifier toggled from the soft key row; cleared after the next key press.
     var control = false
         set(value) {
             field = value
@@ -59,7 +58,6 @@ class TerminalView(
     var onClipboardRead: (((String) -> Boolean) -> Unit) = { it("") }
     var onFailure: () -> Unit = {}
 
-    /** Gets the items of other apps that a paste or a drop gives, as their content's addresses. */
     var onPasteFiles: (List<Uri>) -> Unit = {}
     var onSelectionChanged: (Boolean) -> Unit = {}
 
@@ -90,8 +88,6 @@ class TerminalView(
         if (epaper) paperUpdate() else postInvalidateOnAnimation()
     }
 
-    // Each redraw is a slow panel update on e-paper, so what the person types shows at once, and program output at
-    // most a few times a second, always ending on its latest state.
     private var paper: PaperInk? = null
     private var typedAt = 0L
     private var flushedAt = 0L
@@ -240,7 +236,6 @@ class TerminalView(
         take(clipboard.primaryClip ?: return)
     }
 
-    /** Pastes the files of [clip], or else its text. */
     private fun take(clip: ClipData) {
         if (clip.itemCount == 0) return
         val files = (0 until clip.itemCount).mapNotNull { index ->
@@ -458,11 +453,9 @@ class TerminalView(
             pictures(2)
             drawCursor(this, frame)
         }
-        // E-paper shows an animated picture's frame of the moment rather than redrawing for its next one.
         if (!epaper) connection.kernel.animationDelay?.let { postInvalidateDelayed(it.coerceAtLeast(8)) }
     }
 
-    // When the view is shorter than the PTY, anchor to the bottom rows unless the cursor is higher.
     private fun top(frame: TerminalFrame): Int {
         val hidden = max(0, frame.rows * cellHeight - height)
         val cursorTop = frame.cursor.row * cellHeight
@@ -702,7 +695,6 @@ class TerminalView(
     companion object {
         const val MINIMUM_ROWS = 10
 
-        // Output this soon after a key counts as its echo, as herdr-boox finds on BOOX panels.
         private const val ECHO_MILLIS = 300L
         private const val OUTPUT_MILLIS = 333L
         private const val MODIFIER_META = KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK

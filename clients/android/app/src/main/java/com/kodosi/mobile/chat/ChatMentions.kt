@@ -62,11 +62,6 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.tint
 
-/**
- * The agents of other terminals that a person names with `@`. The words after the draft's last `@`
- * that starts a word, on one line and of at most three words, pick the chat's peers whose names start
- * with them, then those whose names hold them.
- */
 internal object ChatMentionMatch {
     private const val MOST_TYPED = 40
     private const val MOST_WORDS = 3
@@ -88,10 +83,8 @@ internal object ChatMentionMatch {
         return (starting + others.filter { typed in it.name.lowercase() }).take(MOST_SHOWN)
     }
 
-    /** The draft with [peer]'s name and a space in place of the words after its last `@`. */
     fun naming(draft: String, peer: ChatPeer): String = if ('@' in draft) unnamed(draft) + "@${peer.name} " else draft
 
-    /** The draft without its last `@` and the words after it. */
     fun unnamed(draft: String): String {
         val at = draft.lastIndexOf('@')
         return if (at < 0) draft else draft.substring(0, at)
@@ -100,12 +93,10 @@ internal object ChatMentionMatch {
     private val Char.inWord: Boolean get() = isLetterOrDigit() || this == '_'
 }
 
-/** The terminals of the chat's peers that this app knows, by their names, and what opens one by its ID. */
 internal class MentionSessions(val ids: Map<String, String>, val open: (String) -> Unit)
 
 private val PeerRow = 48.dp
 
-/** The peers that the person's `@` names, above the composer where the command list shows. */
 @Composable
 internal fun ChatPeerList(
     peers: List<ChatPeer>,
@@ -123,7 +114,6 @@ internal fun ChatPeerList(
     }
 }
 
-/** A peer: a tap names it in the draft, and a long press offers to name it or to hand its work over. */
 @Composable
 private fun PeerLine(peer: ChatPeer, pick: () -> Unit, handOff: () -> Unit) {
     val colors = KodosiTheme.colors
@@ -186,18 +176,12 @@ private fun PeerLine(peer: ChatPeer, pick: () -> Unit, handOff: () -> Unit) {
 
 private val PlaceWords = KodosiType.caption.copy(fontWeight = FontWeight.Normal)
 
-/** A person or a session that a person's words mention with `@` by one of its [names], whose chip shows in [ink]. */
 @Immutable
 internal data class MentionTarget(val names: List<String>, val ink: Color, val session: String? = null)
 
-/** Each name that the words can mention, with its target, in the order that the runtime counts them. */
 internal fun List<MentionTarget>.named(): List<Pair<String, MentionTarget>> =
     flatMap { target -> target.names.map { it to target } }
 
-/**
- * A person's words as the runtime reads them, in a bubble of [fill], with each of [targets] that they mention as a
- * chip of the words in its ink. A chip of a session that this app knows opens it with [open].
- */
 @Composable
 internal fun PersonWords(
     text: String,
@@ -226,12 +210,10 @@ internal fun PersonWords(
 
 internal class Chip(val start: Int, val end: Int, val fill: Color)
 
-/** A text draws the boxes of this many chips at most; the words of any mention after them keep the ink of a chip. */
 private const val MOST_CHIPS = 256
 
 internal class MentionChips(val words: AnnotatedString, val chips: List<Chip>)
 
-/** The runs as words, where a run that mentions one of the [named], by its place among them, is a chip. */
 internal fun mentionChips(
     runs: List<ProseRun>,
     named: List<Pair<String, MentionTarget>>,
@@ -279,7 +261,6 @@ private fun DrawScope.drawChip(layout: TextLayoutResult, chip: Chip) {
     }
 }
 
-/** The line of a person's message that handed [handoff]'s work to this agent. */
 @Composable
 internal fun HandOffLine(handoff: ChatMention) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -289,7 +270,6 @@ internal fun HandOffLine(handoff: ChatMention) {
     }
 }
 
-/** Hand-off from the agent of the terminal [name], with the name in semibold. */
 @Composable
 internal fun handOffWords(name: String): AnnotatedString {
     val words = stringResource(R.string.chat_hand_off_from, NAME_SLOT)
@@ -307,10 +287,8 @@ internal fun handOffWords(name: String): AnnotatedString {
     }
 }
 
-// Holds the place of the name in the translated words, so that only the name takes the weight.
 private const val NAME_SLOT = "￼"
 
-/** The person's message as its bubble shows it: the line of a hand-off, the pictures, the words, then the files. */
 @Composable
 internal fun PersonSaid(person: ChatRow.Kind.Person, fill: Color, terminals: MentionSessions) {
     val colors = KodosiTheme.colors

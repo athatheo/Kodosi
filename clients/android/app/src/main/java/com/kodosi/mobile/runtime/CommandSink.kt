@@ -9,13 +9,10 @@ import kotlinx.serialization.json.buildJsonObject
 
 open class RuntimeFailure(message: String) : Exception(message)
 
-// Thrown when event overflow drops a pending command's reply.
 class LostAnswer(message: String) : RuntimeFailure(message)
 
-// Thrown when the owner refused the request in the app, or its question expired. It ends without a message.
 class Refused(message: String) : RuntimeFailure(message)
 
-// Called from both the main thread and the dedicated browser executor thread.
 class CommandSink(private val words: Words) {
     enum class Delivery { CALLER, APP }
 
@@ -36,7 +33,6 @@ class CommandSink(private val words: Words) {
         private set
     private val pending = HashMap<String, Pending>()
 
-    // Tracks abandoned request IDs so late replies are swallowed instead of surfacing to the app.
     private val abandoned = ArrayDeque<Abandoned>()
 
     fun setAccount(userId: String?, epoch: Long) {
@@ -120,12 +116,8 @@ class CommandSink(private val words: Words) {
         const val MAX_PENDING = 64
         const val ANSWER_TIME = 60_000L
 
-        // The runtime answers these itself: a message or a file as late as its files take to reach the session's
-        // computer, and a chat's picture as late as it takes to come from there.
         val UNTIMED = setOf("chat.send", "canvas.attach", "chat.picture")
 
-        // The runtime may hold these until the owner answers its question in the app. It ends an
-        // unanswered question after five minutes with its own error, which should arrive first.
         const val OWNER_ANSWER_TIME = 5 * 60_000L
         val MAY_ASK_OWNER = setOf(
             "session.share",

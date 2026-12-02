@@ -16,7 +16,6 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class DosiComputer(val device: String, val name: String)
 
-/** [computer] took the item's turn when it is another computer than this one, whose files its paths name. */
 @Serializable
 data class DosiItem(val id: String, val turn: String, val at: Long, val body: JsonObject, val computer: String? = null)
 

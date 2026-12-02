@@ -5,8 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PenOutlineTest {
-    // What the notes page's own outline() draws for the same points, which the wet ink matches to a tenth of a unit
-    // until the page takes the stroke over.
     @Test
     fun strokesHaveThePagesOutline() {
         assertEquals("M1 5a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z", svg(8.0, PenPoint(5.0, 5.0, 0.0)))
@@ -46,7 +44,6 @@ class PenOutlineTest {
         SvgOutline().also { outline(points.toList(), width, it) }.toString()
 }
 
-/** The outline as the page writes it, to the tenth of a unit. */
 private class SvgOutline : OutlineSink {
     private val path = StringBuilder()
 
@@ -80,6 +77,5 @@ private class SvgOutline : OutlineSink {
 
     override fun toString() = path.toString()
 
-    // As JavaScript writes numbers: whole ones without a fraction.
     private fun text(value: Double) = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
 }

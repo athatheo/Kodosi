@@ -51,8 +51,6 @@ internal object ChatWords {
         if (tool.kind == ChatToolKind.SKILL || tool.kind == ChatToolKind.OTHER) tool.name else null
     }
 
-    // Agents report full model IDs (e.g. "claude-sonnet-4-5-20250929") while the launcher uses
-    // short IDs ("sonnet"). Match the short ID and append short version segments ("Sonnet 4.5").
     fun modelName(id: String, models: List<AgentModel>?): String {
         val known = models ?: return id
         known.firstOrNull { it.id == id }?.let { return it.label }
@@ -117,7 +115,6 @@ internal object ChatWords {
         return remember(clauses, locale) { sentence(ListFormatter.getInstance(locale).format(clauses), locale) }
     }
 
-    /** Counts of the calls that failed, were denied or were stopped, such as "1 failed" or "1 denied". */
     @Composable
     fun setbacks(tools: List<ChatTool>): List<Pair<ChatToolState, String>> = listOf(
         ChatToolState.FAILED to R.plurals.chat_count_failed,

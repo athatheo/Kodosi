@@ -15,10 +15,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * Reads a message aloud in the phone's voice for the message's language, without the signs of its
- * Markdown. Reading another message stops the first.
- */
 internal object MessageReader {
     var reading by mutableStateOf<String?>(null)
         private set

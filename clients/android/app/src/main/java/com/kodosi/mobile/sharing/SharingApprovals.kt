@@ -9,11 +9,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 
-/**
- * A change that lets someone new in and waits for the owner's OK, as the runtime words it. The
- * confirm works once the owner ticked the consent and the question was in front of them for
- * [readSeconds]. [asker] says who asked, unless the owner asked in the app.
- */
 @Serializable
 data class SharingApproval(
     val approvalId: String,
@@ -25,7 +20,6 @@ data class SharingApproval(
     val readSeconds: Int
 )
 
-/** The open questions in the order they came; the app shows the first one. */
 class SharingApprovals(private val commands: CommandSink) {
     val waiting: StateFlow<List<SharingApproval>>
         field = MutableStateFlow(emptyList())

@@ -62,17 +62,10 @@ import com.kodosi.mobile.ui.reducedMotion
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.delay
 
-/** The quiet after which Send starts to show the pause, so that a breath does not flash its ring. */
 private const val RING_DELAY_MILLIS = 800L
 
-// Fills about 30 times a second, which looks smooth on a slow ring and costs less than every frame.
 private const val RING_STEP_MILLIS = 33L
 
-/**
- * The talk bar in place of the composer: the bars of the voice that talk mode hears and what it
- * does, then the stop key in the place of the talk key, and Send in its own place with its pause
- * ring. Send sends the words heard, or else words that the person typed before talking.
- */
 @Composable
 internal fun TalkBar(
     talk: ChatTalk,
@@ -123,7 +116,6 @@ internal fun TalkBar(
 
 private val VoiceBars = floatArrayOf(0.55f, 0.85f, 1f, 0.75f, 0.5f)
 
-/** Bars that rise with the voice that talk mode hears, flat and faint while it gets ready. */
 @Composable
 private fun VoiceLevel(talk: ChatTalk) {
     val colors = KodosiTheme.colors
@@ -131,10 +123,7 @@ private fun VoiceLevel(talk: ChatTalk) {
     val level by animateFloatAsState(
         when {
             !live -> 0f
-
-            // Each rise and fall of the bars would be a slow panel update on e-paper.
             KodosiTheme.colors.paper -> 0.5f
-
             else -> talk.level
         },
         snappy(),
@@ -155,10 +144,6 @@ private fun VoiceLevel(talk: ChatTalk) {
     }
 }
 
-/**
- * The ring around Send that fills during the pause that sends the words, from the last time that
- * [talk] heard the person, or none without a pause that can send.
- */
 @Composable
 private fun PauseRing(talk: ChatTalk?) {
     val colors = KodosiTheme.colors
@@ -198,10 +183,6 @@ private fun PauseRing(talk: ChatTalk?) {
     }
 }
 
-/**
- * The message so far as the person's own, not sent yet: the words that they typed before talking,
- * then the words heard. A tap opens it for typing.
- */
 @Composable
 internal fun TalkBubble(talk: ChatTalk, typed: String, type: () -> Unit) {
     val before = typed.trim()
@@ -248,7 +229,6 @@ private fun HeardBubble(typed: String, words: HeardWords, type: () -> Unit) {
     }
 }
 
-/** Why talk mode can't listen, with the way to Settings when it needs the microphone. */
 @Composable
 internal fun TalkNoteLine(talk: ChatTalk) {
     val note = talk.note

@@ -35,7 +35,6 @@ import com.kodosi.mobile.ui.ListLine
 import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.TileTint
 
-/** The person's computers. A person with one computer gets its page with no list. */
 @Composable
 fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit) {
     val account by model.account.state.collectAsStateWithLifecycle()
@@ -96,7 +95,6 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
     }
 }
 
-/** A computer by the system that it runs. A computer whose system Kodosi does not know has the icon of My machines. */
 fun computerSymbol(system: String?): AppSymbol = when (system) {
     "mac" -> AppSymbol.COMPUTER_MAC
     "windows" -> AppSymbol.COMPUTER_WINDOWS
@@ -104,7 +102,6 @@ fun computerSymbol(system: String?): AppSymbol = when (system) {
     else -> AppSymbol.COMPUTER
 }
 
-/** What a computer is and that it sleeps or is offline, as the few words under its name. */
 @Composable
 fun computerKind(power: ComputerPower?, online: Boolean): String {
     if (power == null) return if (online) "" else stringResource(R.string.offline)

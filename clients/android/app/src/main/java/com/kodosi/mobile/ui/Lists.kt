@@ -80,7 +80,6 @@ fun IconTile(symbol: AppSymbol, tint: Color, size: Dp = 28.dp) {
     }
 }
 
-/** A colored tile lit from the top left, with a light edge above and a shaded one below. */
 internal fun Modifier.litTile(tint: Color, shape: Shape): Modifier = background(
     Brush.linearGradient(listOf(lerp(tint, Color.White, 0.22f), tint, lerp(tint, Color.Black, 0.2f))),
     shape
