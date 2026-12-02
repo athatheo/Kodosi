@@ -82,7 +82,7 @@ pub fn fast_startup() -> bool {
     imp::fast_startup()
 }
 
-// Each packet goes with and without an empty password: some cards wake only with that field.
+// Some network cards wake only when the magic packet carries an empty password field.
 pub fn wake(from: &Link, sleepers: &[Hardware]) -> io::Result<()> {
     let socket = socket2::Socket::new(
         socket2::Domain::IPV4,

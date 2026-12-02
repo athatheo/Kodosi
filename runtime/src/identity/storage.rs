@@ -257,7 +257,7 @@ fn remove(path: &Path) -> Result<()> {
     }
 }
 
-/// Deletes each file only once `keep` holds its secret, so a failure leaves it for the next try.
+/// Deletes each file only after `keep` stores its secret, so a failure retries on the next start.
 fn move_files_into(root: &Path, mut keep: impl FnMut(&str, &str) -> io::Result<()>) -> Result<()> {
     let entries = match fs::read_dir(root) {
         Ok(entries) => entries,

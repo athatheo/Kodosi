@@ -171,7 +171,6 @@ printf '\036end\n'"#,
     }
 }
 
-/// An interactive rc file that expects a TTY, such as one that starts tmux, can hang the probe.
 #[cfg(unix)]
 async fn probe(shell: &Path) -> Facts {
     let Some(family) = family(shell) else {

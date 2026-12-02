@@ -58,7 +58,6 @@ foreach(library avcodec avutil)
         set_target_properties(FFmpeg::${library} PROPERTIES
             IMPORTED_LOCATION "${QT6_INSTALL_PREFIX}/lib/${soname}"
             IMPORTED_SONAME "${soname}"
-            # Qt's OpenSSL stub defines no functions, which libavutil binds lazily and decoding never calls.
             INTERFACE_LINK_OPTIONS "LINKER:-rpath-link,${QT6_INSTALL_PREFIX}/lib;LINKER:--allow-shlib-undefined"
         )
     endif()

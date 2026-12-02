@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Xcode runs this with its own Python 3.9.
+# Xcode runs scripts that import this module with its own Python 3.9.
 import hashlib
 import platform
 import subprocess

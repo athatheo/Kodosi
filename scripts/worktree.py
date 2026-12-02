@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Xcode runs scripts importing this module with its own Python 3.9.
+# Xcode runs scripts that import this module with its own Python 3.9.
 from __future__ import annotations
 
 import contextlib

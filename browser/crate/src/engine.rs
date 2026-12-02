@@ -323,7 +323,7 @@ impl Engine {
         })
     }
 
-    /// CEF's browser-wide auto-attach misses pages that the engine opens, and pauses popups.
+    /// CEF's browser-wide auto-attach pauses popups and misses pages that the engine opens.
     fn attach_new(self: &Arc<Self>, tabs: &[EngineTab]) {
         let targets: Vec<String> = {
             let mut routes = self.routes();
@@ -755,7 +755,7 @@ async fn wait_for_address(port: u16, process: &mut Child) -> Result<String, Erro
     Ok(address)
 }
 
-/// From the engine's own stderr: probing the port could reach a process that bound it first.
+/// A port probe could reach a process that bound the port first, so the address comes from stderr.
 fn debug_address(line: &str, port: u16) -> Option<String> {
     let address = line.trim().strip_prefix("DevTools listening on ")?;
     let browser = ["127.0.0.1", "[::1]"]

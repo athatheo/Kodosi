@@ -11,7 +11,7 @@ struct NotesLayer: View {
         let notes = deps.notes
         ZStack {
             if notes.inSight {
-                // A second view of the page while the first one leaves would attach its `WebPage` twice.
+                // A new view during the old view's exit would attach the same `WebPage` twice.
                 NotesDesk(notes: notes).transition(.identity)
             }
         }

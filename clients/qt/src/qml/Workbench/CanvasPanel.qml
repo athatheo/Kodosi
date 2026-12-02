@@ -122,7 +122,6 @@ Item {
     Accessible.name: qsTr("Canvas of %1").arg(session.name || qsTr("Session"))
 
     onLoadKeyChanged: load()
-    // Deferred, because onCurrentKeyChanged runs before bindings such as current and documentView update.
     onCurrentKeyChanged: {
         Qt.callLater(placeDocument);
         Qt.callLater(renewView);

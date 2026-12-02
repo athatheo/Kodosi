@@ -104,7 +104,7 @@ int main(int argc, char* argv[])
 #endif
     kodosi::CanvasWeb::registerScheme();
     QApplication app(argc, argv);
-    // Terminals pick the fallback font for icons once, so Kodosi NF Mono must load before the first one.
+    // Terminals choose their icon fallback font once, so Kodosi NF Mono loads before the first terminal.
     for (const auto* style : { "Regular", "Bold", "Italic", "BoldItalic" })
         loadFont(QStringLiteral(":/kodosi/fonts/KodosiNFMono-%1.ttf").arg(QLatin1StringView(style)));
 #ifdef Q_OS_WIN

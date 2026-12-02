@@ -338,7 +338,7 @@ pub(crate) struct RemoteSession {
     pub marked_unread: bool,
 }
 
-/// Metadata visible to the relay server; must never contain terminal or program text.
+/// The relay server reads this metadata, so it carries no terminal or program text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct TerminalStatus {

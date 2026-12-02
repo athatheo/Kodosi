@@ -366,7 +366,7 @@ KDialog {
                 text: root.shown.confirm ?? ""
                 rightPadding: leftPadding + clock.room
                 onClicked: root.answer(true)
-                // A platform theme can press the focused button with Return, and Return never allows.
+                // Some platform themes press the focused button on Return, which would approve without a click.
                 Keys.onReturnPressed: event => {
                     event.accepted = true;
                 }

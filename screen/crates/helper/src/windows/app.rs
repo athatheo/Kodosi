@@ -77,7 +77,7 @@ impl Window {
 
     pub(super) fn notice(self, notice: Option<Notice>) {
         let notice = Box::into_raw(Box::new(notice));
-        // SAFETY: the window takes the box back from the message.
+        // SAFETY: the window procedure frees the box, and a failed post frees it here instead.
         unsafe {
             if PostMessageW(
                 Some(self.handle()),
@@ -93,7 +93,7 @@ impl Window {
     }
 
     pub(super) fn put_clipboard(self, text: &str) {
-        // SAFETY: the window reads the text during the call, which waits for it.
+        // SAFETY: `SendMessageW` returns only after the window procedure has read `text`.
         unsafe {
             SendMessageW(
                 self.handle(),
@@ -105,7 +105,7 @@ impl Window {
     }
 
     fn close(self) {
-        // SAFETY: a message to the helper's window.
+        // SAFETY: `self.handle()` is the helper's window, and `WM_CLOSE` carries no pointers.
         drop(unsafe { PostMessageW(Some(self.handle()), WM_CLOSE, WPARAM(0), LPARAM(0)) });
     }
 }
@@ -126,7 +126,7 @@ pub(super) fn run(token: String) {
         let mut message = MSG::default();
         // SAFETY: `message` is valid to write.
         while unsafe { GetMessageW(&raw mut message, None, 0, 0) }.0 > 0 {
-            // SAFETY: the message that came above.
+            // SAFETY: `GetMessageW` has just filled `message`.
             unsafe {
                 let _ = TranslateMessage(&raw const message);
                 DispatchMessageW(&raw const message);
@@ -136,7 +136,7 @@ pub(super) fn run(token: String) {
 }
 
 fn open(events: mpsc::UnboundedSender<Event>) -> Option<Window> {
-    // SAFETY: the helper's own program.
+    // SAFETY: a null module name returns the handle of the helper's own executable.
     let instance = HINSTANCE::from(unsafe { GetModuleHandleW(None) }.ok()?);
     let class = WNDCLASSEXW {
         cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).ok()?,
@@ -149,7 +149,7 @@ fn open(events: mpsc::UnboundedSender<Event>) -> Option<Window> {
     if unsafe { RegisterClassExW(&raw const class) } == 0 {
         return None;
     }
-    // SAFETY: a window of the class above, which never shows.
+    // SAFETY: `CLASS` was registered above, and the other arguments are valid or null.
     let window = unsafe {
         CreateWindowExW(
             WINDOW_EX_STYLE::default(),
@@ -167,7 +167,7 @@ fn open(events: mpsc::UnboundedSender<Event>) -> Option<Window> {
         )
     }
     .ok()?;
-    // SAFETY: the name of a registered message.
+    // SAFETY: `w!` yields a static null-terminated message name.
     let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
     let shell = Shell {
         window,
@@ -177,7 +177,7 @@ fn open(events: mpsc::UnboundedSender<Event>) -> Option<Window> {
         taskbar_created,
     };
     SHELL.with(|cell| cell.set(shell)).ok()?;
-    // SAFETY: the window lasts until the helper quits, which ends what it hears.
+    // SAFETY: `window` lives until the helper quits, which ends these registrations.
     unsafe {
         drop(WTSRegisterSessionNotification(
             window,
@@ -201,7 +201,7 @@ unsafe extern "system" fn procedure(
 ) -> LRESULT {
     match message {
         NOTICE => {
-            // SAFETY: `Window::notice` boxed the notice, which comes back once.
+            // SAFETY: `lparam` is the box that `Window::notice` posted, freed only here.
             let notice = unsafe { Box::from_raw(lparam.0 as *mut Option<Notice>) };
             with(|shell| shell.notice(*notice));
         }
@@ -214,18 +214,18 @@ unsafe extern "system" fn procedure(
         }
         WM_COMMAND if wparam.0 & 0xffff == STOP => with(Shell::stop),
         PUT_CLIPBOARD => {
-            // SAFETY: `Window::put_clipboard` lends its text while it waits for this.
+            // SAFETY: `lparam` points to a `&str` that outlives this `SendMessageW` call.
             let text = unsafe { *(lparam.0 as *const &str) };
             clipboard::write(window, text);
         }
         WM_WTSSESSION_CHANGE | WM_DISPLAYCHANGE => with(Shell::changed),
         WM_POWERBROADCAST if wparam.0 == usize::try_from(PBT_POWERSETTINGCHANGE).unwrap_or(0) => {
-            // SAFETY: a power setting's change comes with the setting and its data.
+            // SAFETY: `PBT_POWERSETTINGCHANGE` passes a `POWERBROADCAST_SETTING` in `lparam`.
             let setting = unsafe { &*(lparam.0 as *const POWERBROADCAST_SETTING) };
             if setting.PowerSetting == GUID_CONSOLE_DISPLAY_STATE
                 && usize::try_from(setting.DataLength).is_ok_and(|length| length >= 4)
             {
-                // SAFETY: the display's state is a 32-bit number right after the length.
+                // SAFETY: `DataLength` is at least 4, so `Data` holds the display state's `u32`.
                 let state = unsafe { setting.Data.as_ptr().cast::<u32>().read_unaligned() };
                 power::display_changed(state);
                 with(Shell::changed);
@@ -235,12 +235,12 @@ unsafe extern "system" fn procedure(
         WM_CLIPBOARDUPDATE => with(Shell::clipboard_changed),
         WM_SETTINGCHANGE => with(Shell::repaint),
         WM_CLOSE => {
-            // SAFETY: the helper's own window.
+            // SAFETY: this thread created `window`, as `DestroyWindow` requires.
             drop(unsafe { DestroyWindow(window) });
         }
         WM_DESTROY => {
             with(|shell| shell.notice(None));
-            // SAFETY: ends the main thread's loop.
+            // SAFETY: `PostQuitMessage` takes no pointers and ends this thread's message loop.
             unsafe { PostQuitMessage(0) };
         }
         _ if SHELL.with(|cell| {
@@ -250,7 +250,7 @@ unsafe extern "system" fn procedure(
         {
             with(Shell::show_again);
         }
-        // SAFETY: what the window does not handle.
+        // SAFETY: unhandled messages pass to `DefWindowProcW` with their original arguments.
         _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
     }
     LRESULT(0)
@@ -270,7 +270,7 @@ impl Shell {
         match &notice {
             Some(notice) => {
                 let data = self.data(Some(notice));
-                // SAFETY: the data describes the helper's icon.
+                // SAFETY: `data` is a complete `NOTIFYICONDATAW` for the helper's icon.
                 unsafe {
                     if shown {
                         let _ = Shell_NotifyIconW(NIM_MODIFY, &raw const data);
@@ -282,7 +282,7 @@ impl Shell {
             }
             None if shown => {
                 let data = self.data(None);
-                // SAFETY: as above.
+                // SAFETY: `data` is a complete `NOTIFYICONDATAW` for the helper's icon.
                 let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &raw const data) };
             }
             None => {}
@@ -328,7 +328,7 @@ impl Shell {
         };
         let watching = wide(&notice.watching);
         let stop = wide(&notice.stop);
-        // SAFETY: a menu of the helper's own, which it destroys after use.
+        // SAFETY: the helper destroys the menu after use, and `watching` and `stop` outlive it.
         unsafe {
             let Ok(menu) = CreatePopupMenu() else {
                 return;
@@ -341,7 +341,7 @@ impl Shell {
             ));
             drop(AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()));
             drop(AppendMenuW(menu, MF_STRING, STOP, PCWSTR(stop.as_ptr())));
-            // Windows closes the menu on a click elsewhere only while its window is in front.
+            // Windows closes the menu on an outside click only while its owner window is in front.
             let _ = SetForegroundWindow(self.window);
             let _ = TrackPopupMenuEx(
                 menu,
@@ -396,7 +396,7 @@ struct Icon {
 
 impl Icon {
     fn eye(light: bool) -> Option<Self> {
-        // SAFETY: a getter.
+        // SAFETY: `GetSystemMetrics` takes no pointers.
         let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16);
         let pixels = eye(usize::try_from(size).ok()?, if light { 0 } else { 255 });
         let header = BITMAPINFOHEADER {
@@ -413,8 +413,7 @@ impl Icon {
             ..BITMAPINFO::default()
         };
         let mut bits = std::ptr::null_mut();
-        // SAFETY: the bitmaps are the helper's own and are deleted once the icon holds copies;
-        // the pixels fill the colour bitmap exactly.
+        // SAFETY: `pixels` fills the color bitmap, and `clear` holds the mask's word-aligned rows.
         unsafe {
             let colour = CreateDIBSection(
                 None,
@@ -427,7 +426,6 @@ impl Icon {
             .ok()?;
             bits.cast::<u8>()
                 .copy_from_nonoverlapping(pixels.as_ptr(), pixels.len());
-            // A mask of zeros leaves what shows to the alpha; its rows are whole 16-bit words.
             let rows = usize::try_from(size).ok()?;
             let clear = vec![0_u8; rows.div_ceil(16) * 2 * rows];
             let mask = CreateBitmap(size, size, 1, 1, Some(clear.as_ptr().cast()));
@@ -483,7 +481,7 @@ fn eye(size: usize, ink: u8) -> Vec<u8> {
 fn light_taskbar() -> bool {
     let mut light = 0_u32;
     let mut size = u32::try_from(size_of::<u32>()).unwrap_or_default();
-    // SAFETY: `light` holds the DWORD that the call is told to read.
+    // SAFETY: `light` has room for the DWORD that `size` declares.
     let read = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,

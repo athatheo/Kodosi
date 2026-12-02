@@ -350,7 +350,6 @@ function wholeCell(
   };
 }
 
-// Univer emits partial style patches in `s`, so read the cell's full resolved style instead.
 function cellChange(
   row: number,
   column: number,
@@ -842,7 +841,6 @@ class XlsxEditor implements Editor, Pictures {
       id: inserts ? names.insertCommand : names.removeCommand,
       params,
     });
-    // Univer's interceptor moves the active sheet's freeze panes even when another sheet is edited.
     const withoutPanes = (mutations: Mutation[] = []) =>
       mutations.filter(({ id }) => id !== SET_FROZEN);
     this.run([

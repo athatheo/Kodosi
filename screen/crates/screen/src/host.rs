@@ -361,7 +361,7 @@ pub(crate) struct Started {
     pub(crate) away: Option<Away>,
 }
 
-/// Launch Services opens the helper, so that macOS asks for its permissions in its own name.
+/// Launch Services opens the helper, so macOS asks for its permissions under the helper's name.
 #[cfg(target_os = "macos")]
 async fn start(
     settings: &Settings,

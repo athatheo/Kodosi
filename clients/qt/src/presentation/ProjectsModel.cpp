@@ -17,7 +17,6 @@ ProjectsModel::ProjectsModel(Workspace& workspace, SessionCatalogModel& sessions
     , m_sessions(sessions)
 {
     connect(&sessions, &SessionCatalogModel::authorityStateChanged, this, &ProjectsModel::selectionChanged);
-    // Queued, so the project chosen before does not count as read before the chosen one opens.
     connect(&workspace.m_desktop, &DesktopStateModel::activeViewChanged, this, &ProjectsModel::readWatched,
         Qt::QueuedConnection);
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, &ProjectsModel::readWatched);

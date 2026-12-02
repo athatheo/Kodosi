@@ -15,7 +15,7 @@ import kotlinx.serialization.json.longOrNull
 @OptIn(ExperimentalSerializationApi::class)
 val RuntimeJson = Json {
     ignoreUnknownKeys = true
-    // Its faults go to the logs, which must not carry what people write in chats and terminals.
+    // Decoding errors go to the logs, and debug info would add chat and terminal text to them.
     exceptionsWithDebugInfo = false
 }
 

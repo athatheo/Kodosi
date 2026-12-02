@@ -73,7 +73,6 @@ final class NotesPage {
         ]
     }
 
-    /// WebKit retains the script message handlers past `WebPage` teardown unless they are removed.
     isolated deinit {
         scripts.removeAllScriptMessageHandlers()
     }

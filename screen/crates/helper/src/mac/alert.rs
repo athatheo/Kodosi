@@ -1,5 +1,3 @@
-//! A bundle with changed resources still runs signed, so the alert's words come from the host.
-
 use std::{cell::Cell, ptr, ptr::NonNull};
 
 use block2::RcBlock;
@@ -21,7 +19,7 @@ use tokio::sync::mpsc;
 
 use super::session::Event;
 
-/// "Allow" stays off this long, so that a click or a key meant for another program cannot allow.
+/// "Allow" stays disabled this long so a click or key meant for another app cannot press it.
 const WAKING: f64 = 1.0;
 const ESCAPE: u16 = 53;
 
@@ -67,7 +65,7 @@ pub(super) fn show(question: Question, alert: u64, events: mpsc::UnboundedSender
         alert,
         events,
     });
-    // SAFETY: `show` takes nothing.
+    // SAFETY: `Asking` implements `show`, which takes no argument.
     unsafe {
         asking.performSelectorOnMainThread_withObject_waitUntilDone(sel!(show), None, false);
     }
@@ -116,7 +114,7 @@ define_class!(
 impl Asking {
     fn new(ask: Ask) -> Retained<Self> {
         let this = Self::alloc().set_ivars(ask);
-        // SAFETY: `NSObject`'s `init` takes nothing.
+        // SAFETY: `this` is freshly allocated, and `NSObject`'s `init` takes no arguments.
         unsafe { msg_send![super(this), init] }
     }
 }
@@ -135,9 +133,9 @@ fn ask_in(main: MainThreadMarker, question: &Question) -> bool {
             allow.get(main).setEnabled(true);
         }
     });
-    // SAFETY: the timer runs on the main run loop only, where the block touches the button.
+    // SAFETY: the timer goes on the main run loop only, so its block runs on the main thread.
     let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(WAKING, false, &waking) };
-    // SAFETY: the main run loop on the main thread, in every mode, the alert's included.
+    // SAFETY: this runs on the main thread, and `NSRunLoopCommonModes` is a valid mode.
     unsafe { NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
     let escape = RcBlock::new(|event: NonNull<NSEvent>| {
         // SAFETY: AppKit hands the monitor a valid event.
@@ -149,7 +147,7 @@ fn ask_in(main: MainThreadMarker, question: &Question) -> bool {
         }
         event.as_ptr()
     });
-    // SAFETY: the block takes and returns events, and the monitor goes before the block.
+    // SAFETY: `escape` matches the handler type and outlives the monitor, which is removed below.
     let monitor = unsafe {
         NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &escape)
     };
@@ -158,7 +156,7 @@ fn ask_in(main: MainThreadMarker, question: &Question) -> bool {
     let answer = alert.runModal();
     timer.invalidate();
     if let Some(monitor) = monitor {
-        // SAFETY: the monitor that this function added.
+        // SAFETY: `monitor` was added above and is removed only here.
         unsafe { NSEvent::removeMonitor(&monitor) };
     }
     answer == NSAlertSecondButtonReturn

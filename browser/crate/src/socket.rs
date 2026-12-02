@@ -107,7 +107,7 @@ impl Socket {
     }
 }
 
-/// Browsers always send `Origin`, so refusing it keeps web pages out.
+/// Browsers send `Origin` with every WebSocket request, so refusing it keeps web pages out.
 pub(crate) struct Admission {
     pub(crate) path: String,
     pub(crate) authorization: Option<String>,

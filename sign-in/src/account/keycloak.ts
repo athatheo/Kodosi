@@ -98,7 +98,7 @@ function refusal(data: RawRefusal | undefined): Refused | null {
   );
 }
 
-// Polyfill Promise.withResolvers for Safari < 17.4, required by keycloak-js.
+// keycloak-js uses Promise.withResolvers, which Safari lacks before 17.4.
 if (!Promise.withResolvers)
   Promise.withResolvers = <T>() => {
     let resolve!: PromiseWithResolvers<T>["resolve"];

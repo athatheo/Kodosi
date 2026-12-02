@@ -41,7 +41,6 @@ pub(super) const RECOVERY: usize = 1;
 const START_CODE: [u8; 4] = [0, 0, 0, 1];
 const KEY_INTERVAL: i64 = 3600;
 const PROBE: (i32, i32) = (640, 360);
-/// Each session numbers its long-term references from 0, so a mark carries its session's number.
 const TOKEN_BITS: u32 = 32;
 static SESSIONS: AtomicU32 = AtomicU32::new(0);
 const INVALID_TIME: CMTime = CMTime {
@@ -354,7 +353,7 @@ unsafe extern "C-unwind" fn encoded(
 unsafe fn coded(sample: &CMSampleBuffer, codec: Codec, session: u32) -> Option<Coded> {
     // SAFETY: the caller guarantees a valid sample.
     let (key, token) = unsafe { sync_and_token(sample) };
-    // SAFETY: as above.
+    // SAFETY: the caller guarantees a valid sample.
     let (description, block) = unsafe { (sample.format_description()?, sample.data_buffer()?) };
     let mut out = Vec::new();
     // SAFETY: the description belongs to the sample.

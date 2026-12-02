@@ -117,7 +117,7 @@ extension ClickedLink {
         return values.isDirectory != true && values.isExecutable == true
     }
 
-    /// Launch Services hands these to an app that runs them, whatever their content type.
+    /// Launch Services opens these in an app that runs them, whatever their content type.
     static let programExtensions: Set<String> = [
         "action", "app", "applescript", "class", "command", "desktop", "inetloc", "jar",
         "mobileconfig", "mpkg", "pkg", "scpt", "terminal", "tool", "url", "webloc", "workflow",

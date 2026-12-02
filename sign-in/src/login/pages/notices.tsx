@@ -272,7 +272,7 @@ export function DeleteAccount({ kcContext, i18n }: Page<"delete-account-confirm.
         ))}
       </ul>
       <form id={form} action={url.loginAction} method="post" className={cn(rule, "p-3")}>
-        {/* Omit autoFocus so an accidental keypress cannot trigger account deletion. */}
+        {/* Without autofocus, a stray keypress cannot delete the account. */}
         <button
           type="submit"
           id="kc-delete"

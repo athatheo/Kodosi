@@ -30,7 +30,7 @@ const FIRST_SIZE: (u32, u32) = (1280, 720);
 const MOST_KEPT_ADDRESS: usize = 4096;
 const DAEMON_IDLE_MS: &str = "60000";
 const FIRST_PAGE: &str = "about:blank";
-/// Persisted on disk; renaming this would orphan users' existing browser profiles and sign-ins.
+/// Renaming this orphans existing browser profiles and their sign-ins.
 pub(super) const KEPT_PROFILE: &str = "person";
 const NOT_HERE: &[&str] = &[
     "--cdp",
@@ -753,7 +753,7 @@ async fn prepare(places: &Places) -> Result<(), Text> {
     .map_err(|error| Text::plain(format!("The browser folder could not be made: {error}")))
 }
 
-/// Leaves out typed and evaluated text, which may be secret.
+/// Typed and evaluated text can be secret, so commands that carry it show only their name.
 pub(super) fn words(arguments: &[String]) -> String {
     let words = arguments
         .iter()

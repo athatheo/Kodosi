@@ -151,7 +151,6 @@ bool PackageUpdate::openAgainAfterExit()
         return false;
     const std::wstring system(folder.data(), size);
     const auto program = system + LR"(\WindowsPowerShell\v1.0\powershell.exe)";
-    // MSIX applies a staged update only when no process of the package runs, so PowerShell waits for this one.
     auto line = std::format(LR"("{}" -NoProfile -NonInteractive -Command "Wait-Process -Id {} -ErrorAction Ignore; )"
                             LR"(Start-Process 'shell:AppsFolder\{}'")",
         program, GetCurrentProcessId(), app);

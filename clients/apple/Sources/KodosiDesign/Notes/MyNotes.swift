@@ -20,7 +20,6 @@ public final class MyNotes {
     public private(set) var frame = Frame.desk
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
-    /// A `WebPage` attaches to one view at a time.
     @ObservationIgnored private var held = false
     @ObservationIgnored private var leaving: Task<Void, Never>?
 

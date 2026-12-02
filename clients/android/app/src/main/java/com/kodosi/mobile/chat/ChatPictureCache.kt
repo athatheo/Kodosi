@@ -82,7 +82,6 @@ private suspend fun <K, T> MutableMap<K, CompletableDeferred<T>>.shared(key: K, 
         if (running == null) {
             val mine = CompletableDeferred<T>()
             put(key, mine)
-            // The waiting callers go on as soon as the work completes, so they must find it gone by then.
             val result = try {
                 work()
             } catch (failure: Throwable) {

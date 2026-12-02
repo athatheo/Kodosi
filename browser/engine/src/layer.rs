@@ -440,7 +440,7 @@ fn transaction(change: impl FnOnce()) {
         let _: () = msg_send![class, setDisableActions: true];
     }
     change();
-    // SAFETY: as above.
+    // SAFETY: `commit` closes the transaction that `begin` opened.
     unsafe {
         let _: () = msg_send![class, commit];
     }

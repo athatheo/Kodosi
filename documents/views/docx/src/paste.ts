@@ -97,7 +97,6 @@ export function fitsPastes(picture: (asset: string) => boolean): Plugin<Set<stri
     },
     props: {
       transformPasted(slice, view) {
-        // Internal drag-moves run transformPasted before removing the source nodes from the doc.
         if (view.dragging?.move) return slice;
         return fitPaste(slice, {
           held: HELD.getState(view.state) ?? new Set(),

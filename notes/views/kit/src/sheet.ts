@@ -166,7 +166,6 @@ export class Sheet {
     document.addEventListener("visibilitychange", () => this.turnDay());
     addEventListener("focus", () => this.turnDay());
     document.addEventListener("keydown", (event) => {
-      // Escape also cancels an IME composition, and Safari reports that only through the legacy key code.
       if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
       if ([this.tabs.menu, this.toolbox.choices].some((open) => open.matches(":popover-open")))
         return;

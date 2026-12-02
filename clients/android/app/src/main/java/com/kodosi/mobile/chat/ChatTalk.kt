@@ -202,7 +202,6 @@ internal class ChatTalk(
 
                 override fun onError(error: Int) {
                     if (recognizer !== downloading || modelCheckedAt == null) return
-                    // Recognizers that can't report on a download still make it when nobody watches.
                     if (error == SpeechRecognizer.ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS) {
                         downloading.triggerModelDownload(intent())
                     } else {
@@ -245,7 +244,6 @@ internal class ChatTalk(
         .putExtra(RecognizerIntent.EXTRA_HIDE_PARTIAL_TRAILING_PUNCTUATION, true)
         .putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false)
         .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints))
-        // A segmented session as long as the recognizer allows, as Chrome's continuous recognition asks for it.
         .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, SESSION_MILLIS)
 
@@ -274,7 +272,6 @@ internal class ChatTalk(
                 apply(turn.stopping(now, asking()))
             }
 
-            // Google's recognizer lists no languages until it has one, and says it lacks the model only on listening.
             error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && !heard && !fetched -> {
                 fetched = true
                 listening = false
@@ -360,7 +357,7 @@ internal class ChatTalk(
             val now = SystemClock.uptimeMillis()
             val words = results.finalWords()
             if (words.isNotBlank()) wordsCame()
-            // After segments, the results repeat the speech of the whole session.
+            // After segment results, the final results repeat the speech of the whole session.
             apply(if (segmented) turn.stopping(now, asking()) else turn.settling(words, now, asking()))
             listen()
         }

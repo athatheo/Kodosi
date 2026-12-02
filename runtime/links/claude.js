@@ -1,4 +1,4 @@
-// No tool.call or tool.run hooks: Claude Code turns off backgrounding and live output for hooked tools.
+// Claude Code turns off backgrounding and live output for tools with tool.call or tool.run hooks.
 
 const VERSION = 1
 const QUICK_MS = 200
@@ -399,7 +399,6 @@ export function register(on) {
     return started
   })
 
-  // /clear and /resume switch conversations in-place without firing session.start.
   on('session.end', async ($, e, next) => {
     tell($, 'end', { reason: e.reason })
     const ended = await next(e)
@@ -476,7 +475,7 @@ export function register(on) {
     return next(e)
   })
 
-  // PermissionRequest omits tool_use_id, so cache it from the preceding tool.check.
+  // PermissionRequest omits tool_use_id, so tool.check records it for the request that follows.
   on('tool.check', async ($, e, next) => {
     const decided = await next(e)
     if (socket && decided && decided.decision === 'ask' && e.tool_use_id) {
@@ -514,7 +513,7 @@ export function register(on) {
     return next(e)
   })
 
-  // The only hook that reports decisions and mode changes; send nothing about the person or account.
+  // Telemetry alone reports decisions and mode changes, and its other fields identify the user.
   on('telemetry.log', { to: 'collector' }, async ($, e, next) => {
     if (e.event === 'tool_decision' && e.attributes) {
       tell($, 'decided', {

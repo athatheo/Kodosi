@@ -870,7 +870,7 @@ impl Live {
             height,
         };
         let look = seat.look.and_then(|look| self.within(look));
-        // ScreenCaptureKit captures a window whole, so a closer look takes more of its pixels.
+        // ScreenCaptureKit captures a window whole, so a zoomed window is captured larger.
         let region = match source {
             Source::Display { .. } => look,
             Source::Window { .. } => None,

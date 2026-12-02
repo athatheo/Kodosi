@@ -283,7 +283,7 @@ struct Mapping {
 
 impl Mapping {
     fn new(memory: &OwnedFd, length: usize) -> Result<Self, String> {
-        // SAFETY: a new shared mapping of a file that holds `length` bytes.
+        // SAFETY: the kernel picks a fresh address range, and `memory` holds `length` bytes.
         let map = unsafe {
             rustix::mm::mmap(
                 std::ptr::null_mut(),
@@ -309,7 +309,7 @@ impl Mapping {
 
 impl Drop for Mapping {
     fn drop(&mut self) {
-        // SAFETY: the mapping of `length` bytes that `new` made, which nothing reads any more.
+        // SAFETY: `new` mapped these `length` bytes, and no slice of them outlives `self`.
         let _ = unsafe { rustix::mm::munmap(self.map.as_ptr(), self.length) };
     }
 }

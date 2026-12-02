@@ -58,5 +58,5 @@ install_tool() {
 
 install_tool swiftlint "$SWIFTLINT_VERSION" "$SWIFTLINT_URL" "$SWIFTLINT_SHA256" swiftlint version
 install_tool swiftformat "$SWIFTFORMAT_VERSION" "$SWIFTFORMAT_URL" "$SWIFTFORMAT_SHA256" swiftformat --version
-# XcodeGen loads its setting presets from ../share and silently omits base build settings without them.
+# XcodeGen reads its setting presets from ../share and silently omits base settings without them.
 install_tool xcodegen "$XCODEGEN_VERSION" "$XCODEGEN_URL" "$XCODEGEN_SHA256" bin/xcodegen --version

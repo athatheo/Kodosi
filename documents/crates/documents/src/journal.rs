@@ -53,7 +53,6 @@ fn open_records(folder: &Path) -> io::Result<std::fs::File> {
         .open(folder.join(RECORDS))
 }
 
-/// `meta.json` goes first, so a folder that is only partly removed no longer counts as a journal.
 fn discard(folder: &Path) -> io::Result<()> {
     if let Err(problem) = std::fs::remove_file(folder.join(META))
         && problem.kind() != io::ErrorKind::NotFound

@@ -287,7 +287,6 @@ fn reach(address: &SocketAddrUnix) -> rustix::io::Result<OwnedFd> {
     Ok(socket)
 }
 
-/// Display managers, and startx through Xorg's root wrapper, run an account's X server as root.
 fn of_account(server: &UCred, own: Uid, number: u32, places: &Places) -> bool {
     if server.uid == own {
         return !marked(&places.processes, server.pid);

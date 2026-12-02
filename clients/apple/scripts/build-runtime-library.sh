@@ -32,7 +32,7 @@ viewer=
 if [[ $1 != macosx ]]; then
     viewer=--no-default-features
     export CARGO_INCREMENTAL=0
-    # Clear Xcode's iOS SDKROOT so Cargo host build scripts compile against the macOS SDK.
+    # With Xcode's iOS SDKROOT set, Cargo builds the host build scripts against the iOS SDK.
     unset SDKROOT
 fi
 export PATH="$HOME/.cargo/bin:$PATH"

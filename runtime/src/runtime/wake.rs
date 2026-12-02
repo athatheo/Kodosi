@@ -171,7 +171,6 @@ fn sleep_warning(ability: WakeAbility, nobody: bool) -> Option<Text> {
 
 fn did_not_wake(roused: &Roused, details: &WakeDetails, helper: Option<&str>) -> Text {
     if roused.signaled {
-        // After a shutdown with Fast Startup, no packet wakes Windows, whatever its firmware says.
         let firmware = match details.system {
             ComputerSystem::Mac => false,
             ComputerSystem::Windows => !details.fast_startup,

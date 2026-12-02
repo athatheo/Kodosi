@@ -101,11 +101,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun SharingQuestion(approval: SharingApproval, answer: (allow: Boolean) -> Unit) {
     val readMillis = approval.readSeconds * 1000L
-    // Keyed by the approval, so a question never takes over the tick or read time of the one before it.
     val gate = key(approval.approvalId) {
         rememberSaveable(saver = ConfirmGate.saver(readMillis)) { ConfirmGate(readMillis) }
     }
-    // A tap or a key meant for what was there a moment ago does not answer a new question.
     var settled by remember(approval.approvalId) { mutableStateOf(false) }
     LaunchedEffect(approval.approvalId) {
         delay(SETTLE_MILLIS)

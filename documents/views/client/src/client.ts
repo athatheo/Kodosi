@@ -188,7 +188,6 @@ export class Client {
     this.rev = 0;
   }
 
-  // A second join makes the document drop this pipe, so the host reconnects with a fresh snapshot.
   private reload(): void {
     this.outOfStep();
     this.join();

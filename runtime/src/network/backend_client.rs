@@ -1540,7 +1540,7 @@ fn path_segment(value: &str) -> Result<String> {
     Ok(url.path().trim_start_matches('/').to_owned())
 }
 
-/// Security invariant: the server can only narrow `shared_with`, never add recipients.
+/// The server can narrow `shared_with` but cannot add recipients to it.
 #[cfg(feature = "host")]
 fn follow_sharing(
     info: &mut LocalPublication,

@@ -685,7 +685,7 @@ fn run_acp(
     ))))
 }
 
-/// Antigravity CLI skips the title when its output is empty, so a space clears an earlier title.
+/// Antigravity CLI ignores an empty title, so a space clears an earlier one.
 async fn internal_title() -> Result<()> {
     use io::Read as _;
     const MOST_BYTES: u64 = 64 * 1024;
@@ -734,7 +734,7 @@ fn title_shell(command: &str) -> tokio::process::Command {
         _ => command.to_owned(),
     };
     let mut shell = tokio::process::Command::new("cmd");
-    // cmd reads its command line as written, which the quoting of an argument would change.
+    // cmd parses its raw command line, which argument quoting would change.
     shell.arg("/c").raw_arg(command);
     shell
 }

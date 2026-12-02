@@ -56,7 +56,7 @@ extension UITerminalView: UIGestureRecognizerDelegate, @preconcurrency UIEditMen
         }
     }
 
-    /// Ghostty reports a hovered link only on a pointer move with Command held, so each probe moves off and back.
+    /// Ghostty reports a link only when the pointer moves with Command held.
     private func link(at point: CGPoint, on surface: TerminalSurface) -> String? {
         let none = ghostty_input_mods_e(rawValue: 0)
         surface.sendMousePos(x: -1, y: -1, mods: none)

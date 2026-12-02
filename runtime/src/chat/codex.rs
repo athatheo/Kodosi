@@ -844,7 +844,6 @@ impl Codex {
         );
     }
 
-    /// Codex makes no item for these requests; secret prompts (`isSecret`) stay in the terminal.
     fn question(&mut self, chat: &mut Chat, event: &Value) {
         let params = event.get("p").unwrap_or(&Value::Null);
         let Some(ask) = event.get("id").and_then(Self::ask_name) else {

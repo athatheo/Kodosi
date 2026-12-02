@@ -82,7 +82,6 @@ final class ChatPictureLoads {
         let most = min(longest, mostSide)
         var side = most
         if let pixels {
-            // Orientations 5 to 8 turn a picture on its side.
             let turned = (properties[kCGImagePropertyOrientation] as? Int ?? 1) > 4
             let upright = turned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
             let fill = max(pixels.width / upright.width, pixels.height / upright.height)

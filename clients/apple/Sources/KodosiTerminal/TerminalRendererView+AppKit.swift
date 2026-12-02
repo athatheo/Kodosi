@@ -170,7 +170,6 @@
         }
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            // AppKit offers key equivalents to every view in the window, hidden SwiftUI terminals too.
             guard window?.firstResponder === self else { return false }
             let modifiers = event.modifierFlags
                 .intersection(.deviceIndependentFlagsMask)

@@ -10,7 +10,7 @@ use stream::viewer::{Input, KeyAction, MouseAction, MouseButton};
 use super::{hand, keys, layout};
 use crate::common::{is_modifier, single};
 
-/// `CGEventKeyboardSetUnicodeString` takes this many UTF-16 units per event at most.
+/// `CGEventKeyboardSetUnicodeString` takes at most this many UTF-16 units per event.
 const TEXT_CHUNK: usize = 20;
 const ALT: u8 = 1;
 const CONTROL: u8 = 2;

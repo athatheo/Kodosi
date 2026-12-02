@@ -1,4 +1,4 @@
-//! Unlike a Unix socket's peer, a Mach message's audit token names the program that sent it.
+//! Unlike Unix socket peer credentials, a Mach message's audit token identifies its sender.
 
 use std::{
     ffi::{CString, c_char, c_int},
@@ -27,7 +27,7 @@ const COMPLEX: u32 = 0x8000_0000;
 const PORT_DESCRIPTOR: u8 = 0;
 const LINK: i32 = 0x4b53_4c4b;
 const VOUCH: i32 = 0x4b53_564f;
-/// Any program can list bootstrap names, so these bytes prove that the host passed the vouch on.
+/// Any program can list bootstrap names, so this secret proves the host handed over the vouch.
 const SECRET: usize = 32;
 const VOUCH_PREFIX: &str = "com.kodosi.screen.vouch.";
 #[cfg(feature = "host")]
@@ -154,7 +154,7 @@ struct Ask<T> {
 impl<T> Drop for Ask<T> {
     fn drop(&mut self) {
         if self.answer != 0 {
-            // SAFETY: this task holds the right to answer.
+            // SAFETY: this task holds the send-once right in `self.answer`.
             unsafe { mach_port_deallocate(task(), self.answer) };
         }
     }
@@ -207,7 +207,7 @@ impl Offer {
                     )
                 };
                 if sent != SUCCESS {
-                    // SAFETY: the message did not go, so this task still holds the right.
+                    // SAFETY: the message was not sent, so this task still holds the right.
                     unsafe { mach_port_deallocate(task(), vouched.remote) };
                 }
                 return checked(sent, "vouch");
@@ -253,7 +253,7 @@ impl Offer {
                     asked: asked.message,
                 });
             }
-            // SAFETY: a message that this task received, which nothing uses afterwards.
+            // SAFETY: this task received the message, and nothing uses it afterwards.
             unsafe { mach_msg_destroy(message) };
         }
     }
@@ -314,7 +314,7 @@ fn answer(mut ask: Ask<Header>, link: OwnedFd) -> io::Result<()> {
         )
     };
     if sent != SUCCESS {
-        // SAFETY: the message did not go, so this task still holds both rights.
+        // SAFETY: the message was not sent, so this task still holds both rights.
         unsafe {
             mach_port_deallocate(task(), port);
             mach_port_deallocate(task(), handed.header.remote);
@@ -350,7 +350,7 @@ fn taken(name: &str, limit: Duration) -> io::Result<(OwnedFd, AuditToken)> {
         && message.link.disposition == PORT_SEND
         && handed.trailer.size >= size::<AuditTrailer>();
     if !whole {
-        // SAFETY: a message that this task received, which nothing uses afterwards.
+        // SAFETY: this task received the message, and nothing uses it afterwards.
         unsafe { mach_msg_destroy(&raw mut handed.message.header) };
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -358,7 +358,7 @@ fn taken(name: &str, limit: Duration) -> io::Result<(OwnedFd, AuditToken)> {
         ));
     }
     let port = message.link.name;
-    // SAFETY: the message carried a send right to `port`, which this task then lets go.
+    // SAFETY: the message carried a send right to `port`, which this task deallocates once.
     let (fd, problem) = unsafe {
         let fd = fileport_makefd(port);
         let problem = (fd < 0).then(io::Error::last_os_error);
@@ -395,7 +395,7 @@ pub fn vouched(vouch: &str, limit: Duration, signer: &Signer) -> io::Result<()> 
         && answer.message.id == VOUCH
         && answer.trailer.size >= size::<AuditTrailer>();
     if !whole {
-        // SAFETY: a message that this task received, which nothing uses afterwards.
+        // SAFETY: this task received the message, and nothing uses it afterwards.
         unsafe { mach_msg_destroy(&raw mut answer.message) };
         return Err(refused());
     }
@@ -412,7 +412,7 @@ fn asked<A, T: Default>(name: &str, mut ask: A, limit: Duration) -> io::Result<R
     checked(found, "find the program that offers")?;
     let answers = Receiver::new()?;
     let header = (&raw mut ask).cast::<Header>();
-    // SAFETY: every ask starts with its header, and `ask` is a whole message of `send_size`.
+    // SAFETY: each ask type begins with a `Header`, and `ask` is `size::<A>()` bytes long.
     let sent = unsafe {
         (*header).bits = COPY_SEND | (MAKE_SEND_ONCE << 8);
         (*header).size = size::<A>();
@@ -467,7 +467,7 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// Compares in the same time whatever the bytes are.
+/// Runs in constant time, so the timing reveals nothing about the secret.
 #[cfg(feature = "host")]
 fn same(one: &[u8; SECRET], other: &[u8; SECRET]) -> bool {
     one.iter()
@@ -477,7 +477,7 @@ fn same(one: &[u8; SECRET], other: &[u8; SECRET]) -> bool {
 }
 
 fn task() -> Port {
-    // SAFETY: the system sets the task's own port before `main`, and never changes it.
+    // SAFETY: the system sets `mach_task_self_` before `main` and does not change it afterwards.
     unsafe { mach_task_self_ }
 }
 

@@ -438,7 +438,7 @@ impl Desked {
             if self.x.flush().is_err() {
                 return;
             }
-            // An order may have read events while it waited for a reply.
+            // Waiting for a reply can queue events inside x11rb, where `poll` does not see them.
             if busy {
                 continue;
             }

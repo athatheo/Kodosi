@@ -42,7 +42,7 @@ impl Clipboard {
         self.last = Some(text.to_owned());
         let pasteboard = NSPasteboard::generalPasteboard();
         pasteboard.clearContents();
-        // SAFETY: an AppKit constant.
+        // SAFETY: `NSPasteboardTypeString` is an immutable AppKit constant.
         let kind = unsafe { NSPasteboardTypeString };
         pasteboard.setString_forType(&NSString::from_str(text), kind);
         self.seen = pasteboard.changeCount();
@@ -53,7 +53,6 @@ fn count() -> isize {
     NSPasteboard::generalPasteboard().changeCount()
 }
 
-/// Reading may make macOS ask the person first, so this runs away from the link's thread.
 pub(super) fn copied() -> Option<String> {
     let pasteboard = NSPasteboard::generalPasteboard();
     if pasteboard.accessBehavior() == NSPasteboardAccessBehavior::AlwaysDeny {
@@ -66,7 +65,7 @@ pub(super) fn copied() -> Option<String> {
     if private {
         return None;
     }
-    // SAFETY: an AppKit constant.
+    // SAFETY: `NSPasteboardTypeString` is an immutable AppKit constant.
     let kind = unsafe { NSPasteboardTypeString };
     let text = pasteboard.stringForType(kind)?.to_string();
     (!text.is_empty() && text.len() <= MOST_CLIPBOARD).then_some(text)

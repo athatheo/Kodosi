@@ -48,7 +48,7 @@ impl Signer {
         // SAFETY: the call succeeded, so `information` holds a retained dictionary.
         let information: CFRetained<CFDictionary> =
             unsafe { CFRetained::from_raw(NonNull::new(information.cast_mut())?) };
-        // SAFETY: signing information maps strings to Core Foundation objects.
+        // SAFETY: signing information maps strings to CF objects, and the key is static.
         let team = unsafe {
             information
                 .cast_unchecked::<CFString, CFType>()
@@ -64,7 +64,7 @@ impl Signer {
     pub(crate) fn trusts(&self, peer: &AuditToken) -> bool {
         match self {
             Self::Team(team) => signed_by(team, peer),
-            // macOS grants a build without a team nothing that a released helper holds.
+            // A build without a team shares no macOS permissions with a released helper.
             Self::NoTeam => true,
         }
     }
@@ -90,7 +90,7 @@ fn signed_by(team: &str, peer: &AuditToken) -> bool {
     let requirement = unsafe { CFRetained::from_raw(requirement) };
     let bytes: Vec<u8> = peer.0.iter().flat_map(|word| word.to_ne_bytes()).collect();
     let token = CFData::from_bytes(&bytes);
-    // SAFETY: a key of the Security framework, which lives as long as the program.
+    // SAFETY: `kSecGuestAttributeAudit` is a static Security framework constant.
     let key = unsafe { kSecGuestAttributeAudit };
     let attributes = CFDictionary::<CFString, CFData>::from_slices(&[key], &[&*token]);
     let mut code = ptr::null_mut();

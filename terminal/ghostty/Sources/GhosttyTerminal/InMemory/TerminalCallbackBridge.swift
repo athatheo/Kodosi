@@ -56,7 +56,7 @@ final class TerminalCallbackBridge {
     func askToShareClipboard() {
         guard let delegate = delegate as? any TerminalSurfaceClipboardReadDelegate else { return }
         delegate.terminalDidRequestClipboardRead { [weak self] allowed in
-            // Send an empty OSC 52 reply when denied so the querying program does not block.
+            // OSC 52 queries wait for a reply, so a denial sends an empty one.
             self?.session?.sendInput(
                 terminalClipboardReport(allowed ? TerminalPasteboardContent.plainText() ?? "" : "")
             )

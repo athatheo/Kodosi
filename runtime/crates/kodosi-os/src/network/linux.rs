@@ -169,7 +169,6 @@ fn router() -> Option<(String, Option<Hardware>)> {
     Some((card, known))
 }
 
-/// The kernel writes each address of this table as the hexadecimal digits of its bytes in memory.
 fn default_route(routes: &str) -> Option<(String, Ipv4Addr)> {
     routes
         .lines()

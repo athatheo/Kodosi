@@ -147,8 +147,6 @@ impl Lane {
     }
 }
 
-/// What this device read for a question. A part stays missing when this device could not read
-/// it, and a missing part asks the owner.
 #[derive(Default)]
 pub(super) struct Facts {
     pub(super) friends: Option<Friends>,
@@ -1636,8 +1634,7 @@ fn computer_of(terminal: &SessionEntry) -> String {
     name.as_deref().map_or_default(shown)
 }
 
-/// How a question names a person: by handle, since anybody can take any name, and with the
-/// name too for a friend whom this account's devices signed.
+/// Anyone can choose any display name, so only a signed friend's name appears beside the handle.
 fn person(facts: &Facts, directory: &Directory, user: &str) -> String {
     let signed = facts
         .friends

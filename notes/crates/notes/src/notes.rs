@@ -174,7 +174,6 @@ impl Notes {
         let Some(replica) = self.units.get_mut(&name) else {
             return Ok(None);
         };
-        // The reply may never come, even across a restart, so the push is saved before it goes out.
         if !replica.unanswered.contains(&replica.local) {
             let mut next = replica.clone();
             if next.unanswered.len() == MOST_UNANSWERED {

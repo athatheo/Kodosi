@@ -993,7 +993,7 @@ fn transport() -> Arc<noq::TransportConfig> {
     acks.ack_eliciting_threshold(VarInt::from_u32(ACK_AFTER))
         .max_ack_delay(Some(ACK_DELAY));
     transport.ack_frequency_config(Some(acks));
-    // A batch of segments leaves at once, and policed mobile links drop the tail of such bursts.
+    // Offloaded segments leave as one burst, and policed mobile links drop the tail of a burst.
     transport.enable_segmentation_offload(false);
     Arc::new(transport)
 }
@@ -1101,8 +1101,7 @@ fn usable(theirs: &[SocketAddr], networks: &[Network], dual: bool) -> Vec<(Socke
     usable
 }
 
-/// The runtime's one UDP socket, shared by the QUIC endpoint and by STUN and hole punching. STUN
-/// answers never reach QUIC: their first byte lacks the QUIC fixed bit, which Kodosi never greases.
+/// STUN answers lack the QUIC fixed bit, and QUIC bit greasing is off, so QUIC does not see them.
 #[derive(Clone, Debug)]
 struct Demux(Arc<Shared>);
 
@@ -1311,8 +1310,7 @@ impl AsyncUdpSocket for Demux {
                     }
                     return Poll::Ready(Ok(1));
                 }
-                // noq retries at once on ConnectionReset and closes the endpoint on other errors,
-                // so cap consecutive resets and report them as NotConnected to avoid spinning.
+                // noq retries at once on ConnectionReset and closes the endpoint on other errors.
                 Err(error) if error.kind() == io::ErrorKind::ConnectionReset => {
                     if shared.resets.fetch_add(1, Ordering::Relaxed) < MOST_RESETS {
                         return Poll::Ready(Err(error));
@@ -1341,8 +1339,7 @@ impl AsyncUdpSocket for Demux {
     }
 }
 
-/// Gives each of noq's tasks its own `writable()` future because Tokio only wakes the last task
-/// that polled a socket's readiness directly.
+/// Tokio wakes only the last task that polled a socket's readiness directly.
 struct Sender {
     shared: Arc<Shared>,
     writable: Option<Pin<Box<dyn Future<Output = io::Result<()>> + Send + Sync>>>,

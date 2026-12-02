@@ -128,7 +128,7 @@ internal object BooxPen {
             if (!drawing) {
                 calls.penState.invoke(null, DRAWING)
                 drawing = true
-                // Another state read back may mean something else to the firmware and leave the screen frozen.
+                // Reading back another state suggests this firmware uses other values, which can freeze the screen.
                 val now = calls.currentPenState?.invoke(null) as? Int
                 check(now == null || now == DRAWING)
             }

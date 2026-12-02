@@ -569,8 +569,6 @@ pub(super) fn chosen_line(
     }
 }
 
-/// On Windows the foreground program's environment is not read, so fall back to the host's own
-/// variable, which the terminal's programs inherit.
 pub(super) fn account_variable(shown: Option<String>, name: &str) -> Option<String> {
     shown.or_else(|| cfg!(windows).then(|| std::env::var(name).ok()).flatten())
 }
@@ -584,8 +582,7 @@ pub(super) fn restart_command(
     notes: &Notes,
 ) -> String {
     let mut words = vec![crate::agents::account_command(agent, home, account)];
-    // Resuming via Codex's server preserves the original permissions and rejects
-    // overriding them on the command line.
+    // A resume through Codex's server keeps the original permissions and rejects permission flags.
     let through_server = agent == Agent::Codex && notes.codex_servers.is_some();
     words.extend(agent.chosen(arguments, changed, !through_server));
     agent.with_context(&words.join(" "), notes)

@@ -47,7 +47,6 @@ struct BrowserInputArea {
             }
         }
 
-        /// `<select>` menus open on mouse-down, so `NSMenu.popUp` swallows the matching mouse-up.
         private func pop(_ menu: BrowserWindow.Menu) {
             guard menu == pageMenu, shownMenu == nil, window != nil,
                   let place = feed.viewPoint(x: menu.x, y: menu.y, in: bounds.size) else { return }
@@ -229,7 +228,6 @@ struct BrowserInputArea {
             key(event, down: false)
         }
 
-        /// macOS skips the pasteboard permission prompt only when reading inside a `paste:` action.
         @objc func paste(_ sender: Any?) {
             if let menu = (sender as? NSMenuItem)?.representedObject as? Int {
                 feed.send(.choose(menu: menu, choice: nil))

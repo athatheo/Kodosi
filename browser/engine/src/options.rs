@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use shared_browser::link::Address;
 
-/// The host's token comes in the `link` file, as other local users can read process arguments.
+/// Other local users can read process arguments, so the host's token comes in the `link` file.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Options {
     pub profile: PathBuf,

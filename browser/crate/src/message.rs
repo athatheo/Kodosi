@@ -29,7 +29,7 @@ pub struct State {
     pub downloads: Vec<Download>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub icons: BTreeMap<String, String>,
-    /// Sent only to a local view hosting the layer, as any process that knows it can show the page.
+    /// Any process that knows this ID can show the page, so only a local hosting view receives it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layer: Option<u32>,
 }

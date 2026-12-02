@@ -103,7 +103,7 @@ abstract class VideoFeed(
         restart()
     }
 
-    // A surface must have no producer once its view lets go of it, so this waits until the decoder lets go of it.
+    // Drawing to a surface after its view releases it is an error, so this waits until the decoder stops using it.
     fun detach() {
         val detached = CountDownLatch(1)
         pipes.execute {
@@ -442,7 +442,7 @@ internal class VideoDecoder(
             var left = WAIT.inWholeNanoseconds
             while (buffers.isEmpty()) {
                 if (left <= 0) {
-                    // A failed Qualcomm decoder tells nobody and keeps the frames that it took.
+                    // A failed Qualcomm decoder reports no error and keeps the frames queued to it.
                     if (!showed) fail()
                     return false
                 }
@@ -540,7 +540,7 @@ internal class VideoDecoder(
             MediaFormat.createVideoFormat(type.mime, width, height).apply {
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, MAX_FRAME)
                 setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-                // Qualcomm's driver refuses a large stream that asks for both realtime priority and full speed.
+                // Qualcomm's driver rejects a large stream that requests both realtime priority and full speed.
                 if (request.isEmpty()) setInteger(MediaFormat.KEY_PRIORITY, REALTIME)
                 request.forEach { (key, value) -> setInteger(key, value) }
                 val supported = next.supportedVendorParameters.toSet()
@@ -642,7 +642,7 @@ internal class VideoDecoder(
         released.await(CLOSE_MS, TimeUnit.MILLISECONDS)
     }
 
-    // MediaFormat crop bounds are inclusive, hence + 1.
+    // MediaFormat crop bounds are inclusive.
     private fun MediaFormat.shownSize(): IntSize? {
         fun side(whole: String, start: String, end: String) = if (containsKey(start) && containsKey(end)) {
             getInteger(end) - getInteger(start) + 1

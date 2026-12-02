@@ -16,7 +16,7 @@ pub(super) fn raise(window: u32, at: CGPoint) -> bool {
     let Some(placed) = sources::placed_window(window) else {
         return false;
     };
-    // SAFETY: the accessibility object of the window's app.
+    // SAFETY: `new_application` accepts any process ID and returns a new element.
     let app = unsafe { AXUIElement::new_application(placed.owner) };
     let Some(windows) = attribute::<CFArray>(&app, "AXWindows") else {
         return false;
@@ -31,7 +31,7 @@ pub(super) fn raise(window: u32, at: CGPoint) -> bool {
         return false;
     };
     let front: &CFType = CFBoolean::new(true);
-    // SAFETY: an action that windows take and an attribute that apps take, with its type.
+    // SAFETY: windows support `AXRaise`, and apps take a `CFBoolean` for `AXFrontmost`.
     unsafe {
         found.perform_action(&CFString::from_static_str("AXRaise"));
         app.set_attribute_value(&CFString::from_static_str("AXFrontmost"), front);
@@ -41,7 +41,7 @@ pub(super) fn raise(window: u32, at: CGPoint) -> bool {
 
 fn attribute<T: ConcreteType>(element: &AXUIElement, name: &'static str) -> Option<CFRetained<T>> {
     let mut value: *const CFType = ptr::null();
-    // SAFETY: `value` is valid to write, and a copied value comes retained.
+    // SAFETY: `value` is valid to write, and the copied value is returned retained.
     let value = unsafe {
         let error = element
             .copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut value));

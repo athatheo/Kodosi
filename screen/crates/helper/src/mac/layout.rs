@@ -53,7 +53,7 @@ fn read() -> Option<HashMap<char, u16>> {
     let source = unsafe { TISCopyCurrentASCIICapableKeyboardLayoutInputSource() }?;
     // SAFETY: the input source is a Core Foundation object that the caller releases.
     let source: CFRetained<CFType> = unsafe { CFRetained::from_raw(source.cast()) };
-    // SAFETY: the source is valid, and the property of a keyboard layout is its data.
+    // SAFETY: `source` is a valid input source, and the key is a static TIS property name.
     let data = unsafe {
         TISGetInputSourceProperty(
             CFRetained::as_ptr(&source).cast(),
@@ -61,14 +61,14 @@ fn read() -> Option<HashMap<char, u16>> {
         )
     }?;
     let layout = data.byte_ptr().cast::<c_void>();
-    // SAFETY: a getter without arguments.
+    // SAFETY: `LMGetKbdType` takes no arguments and only reads the keyboard type.
     let keyboard = u32::from(unsafe { LMGetKbdType() });
     let mut letters = HashMap::new();
     for key in 0..KEYS {
         let mut dead_keys = 0;
         let mut length = 0;
         let mut text = [0_u16; 4];
-        // SAFETY: the layout data lives as long as `source`.
+        // SAFETY: `layout` lives as long as `source`, and `text` has room for the length passed.
         let status = unsafe {
             UCKeyTranslate(
                 layout,

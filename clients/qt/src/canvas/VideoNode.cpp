@@ -163,7 +163,6 @@ public:
                 m_planesOnGpu = false;
             }
         }
-        // Qt Quick samples these next, so they must not point at a texture deleted above.
         luma.hold(m_planes ? m_planes->luma() : nullptr);
         chroma.hold(m_planes ? m_planes->chroma() : nullptr);
     }

@@ -98,7 +98,7 @@ fn start(sandbox: *mut u8) -> i32 {
         log_file: CefString::from(log.to_string_lossy().as_ref()),
         log_severity: LogSeverity::WARNING,
         background_color: engine::OPAQUE_WHITE,
-        // Never rename these: existing encrypted cookies and logins would become unreadable.
+        // Renaming these makes existing encrypted cookies and logins unreadable.
         keychain_service_name: CefString::from("Kodosi Browser Safe Storage"),
         keychain_account_name: CefString::from("Kodosi Browser"),
         ..Default::default()

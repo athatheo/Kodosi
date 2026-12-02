@@ -254,14 +254,12 @@ internal class NotesPage(
         call("hide()")
     }
 
-    // After a lost reply, hiding makes the page send what it still holds, and showing it again reloads the notebook.
     fun renew() {
         if (!shown) return
         call("hide()")
         call("show()")
     }
 
-    // What the page sends on hiding arrives in order after this returns, so the page stays until its own "left" does.
     fun leave() {
         if (closed || leaving != null) return
         lower = {}
@@ -278,7 +276,7 @@ internal class NotesPage(
         }
     }
 
-    // Unsent edits are dropped on purpose: under another account they would be saved to that account's notebook.
+    // Unsent edits are dropped because another account would save them to its own notebook.
     fun abandon() {
         lower()
         close()

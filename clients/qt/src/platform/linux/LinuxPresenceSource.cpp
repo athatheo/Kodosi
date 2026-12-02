@@ -228,7 +228,6 @@ void LinuxPresenceSource::watchSession()
     readSession();
 }
 
-// Lock and Unlock miss some lockers and password unlocks, and light-locker only makes the session inactive.
 void LinuxPresenceSource::readSession()
 {
     auto request = QDBusMessage::createMethodCall(login, m_session, properties, QStringLiteral("GetAll"));

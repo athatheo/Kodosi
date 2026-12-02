@@ -80,7 +80,6 @@ const fn date_system(model: &Model) -> DateSystem {
     }
 }
 
-/// `formualizer` fails the whole workbook on one unparsable formula or external reference.
 fn readable(formula: &str) -> bool {
     parse(format!("={formula}")).is_ok_and(|ast| {
         !ast.get_dependencies()

@@ -18,8 +18,7 @@ use tokio::{
 const TERMINAL_COMMAND_CAPACITY: usize = 64;
 const TERMINAL_COMMAND_SEND_TIMEOUT: Duration = Duration::from_millis(50);
 const COMPRESSION_IDLE: Duration = Duration::from_secs(2);
-/// `ConPTY` starts drawing from the top-left assuming a blank viewport; scroll any restored screen
-/// into scrollback first (`CSI 22 J` + cursor home).
+/// `ConPTY` assumes a blank viewport, so `CSI 22 J` first scrolls a restored screen into scrollback.
 const CONSOLE_START: &[u8] = b"\x1b[22J\x1b[H";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -456,7 +455,6 @@ fn parse_cwd(raw: &[u8]) -> Option<PathBuf> {
         let decoded = String::from_utf8(percent_decode(&rest.as_bytes()[slash..])?).ok()?;
         kodosi_os::fs::path_from_file_url(&rest[..slash], &decoded)?
     } else {
-        // Windows Terminal and ConEmu shell integrations quote the OSC 9;9 path.
         PathBuf::from(text.strip_circumfix('"', '"').unwrap_or(text))
     };
     (path.is_absolute() && path.to_str().is_some_and(is_valid_folder)).then_some(path)

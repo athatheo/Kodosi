@@ -299,7 +299,6 @@ class SessionChat internal constructor(
             if (!awaitsSnapshot) renew()
             return
         }
-        // An ask still in a new snapshot lost its reply in a disconnect, so it must be answerable again.
         frame.snapshot?.let { snapshot ->
             awaitsSnapshot = false
             view.update { it.copy(chat = snapshot, answers = emptyMap(), linked = true, failure = null) }

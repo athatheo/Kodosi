@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// On the Mac a disabled scroll view drops a classic scroll bar, which widens what it shows, so the scroll view itself stays enabled.
+/// On macOS, disabling a scroll view removes its legacy scroll bar and widens the content.
 public struct SteadyScrollView<Content: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     private let axes: Axis.Set

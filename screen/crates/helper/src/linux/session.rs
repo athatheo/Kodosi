@@ -27,7 +27,7 @@ pub(super) const MESSAGES: usize = 64;
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(2);
 const RESTORE_LIMIT: Duration = Duration::from_secs(20);
 const ASK_LIMIT: Duration = Duration::from_mins(5);
-/// GNOME closes the portal session when it locks, which is not the person ending the sharing.
+/// GNOME closes the portal session on screen lock, so a close waits this long to check for a lock.
 const LOCKING: Duration = Duration::from_secs(1);
 pub(super) const FIRST_LOOK: Duration = Duration::from_secs(3);
 const POINTER_SHOWING: Duration = Duration::from_millis(100);
@@ -265,7 +265,6 @@ impl Session {
                 }
             }
             ToHelper::Ask => self.ask().await,
-            // The desktop's portal asks the person at the computer before it shares the screen.
             ToHelper::Owner { .. } => self.tell(FromHelper::Owner { allowed: true }).await,
             ToHelper::Allow { .. } => {
                 self.tell(FromHelper::Allowed {
@@ -790,7 +789,6 @@ fn scale(points: (f64, f64), pixels: (u32, u32)) -> f64 {
     (width / across).max(height / down)
 }
 
-/// The host's sizes come back from its JSON, which may round a point's last bit.
 pub(super) fn same_size(one: (f64, f64), other: (f64, f64)) -> bool {
     const ROUNDING: f64 = 0.001;
     (one.0 - other.0).abs() < ROUNDING && (one.1 - other.1).abs() < ROUNDING

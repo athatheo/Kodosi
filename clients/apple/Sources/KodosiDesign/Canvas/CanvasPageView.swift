@@ -193,7 +193,6 @@ final class CanvasFrame {
         }
     }
 
-    /// WebKit retains the script message handlers past `WebPage` teardown unless they are removed.
     isolated deinit {
         scripts.removeAllScriptMessageHandlers()
     }
@@ -239,7 +238,7 @@ private final class SelectionWatcher: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// WebKit does not distinguish script-triggered clicks in navigation delegates, so links open only after a trusted gesture.
+/// Navigation delegates see script clicks as user clicks, so links need a trusted gesture.
 @MainActor
 final class CanvasLinks: NSObject, WKScriptMessageHandler {
     private static let gestures = """

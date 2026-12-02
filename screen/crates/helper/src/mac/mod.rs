@@ -94,7 +94,7 @@ fn item<T: ConcreteType>(array: &CFArray, index: CFIndex) -> Option<&T> {
     if !(0..array.count()).contains(&index) {
         return None;
     }
-    // SAFETY: the index is in the array.
+    // SAFETY: `index` is in bounds, and the arrays that the helper reads hold CF objects.
     let item = unsafe { array.value_at_index(index).cast::<CFType>().as_ref() }?;
     item.downcast_ref()
 }

@@ -51,7 +51,6 @@ pub(super) fn encoded_claude_directory(directory: &Path) -> Result<String, Strin
         if character.is_ascii_alphanumeric() {
             encoded.push(character);
         } else {
-            // Claude Code replaces every UTF-16 unit outside [A-Za-z0-9].
             encoded.extend(std::iter::repeat_n('-', character.len_utf16()));
         }
     }

@@ -68,7 +68,7 @@ impl Clipboard {
 }
 
 fn sequence() -> u32 {
-    // SAFETY: a getter.
+    // SAFETY: `GetClipboardSequenceNumber` takes no arguments.
     unsafe { GetClipboardSequenceNumber() }
 }
 
@@ -96,7 +96,6 @@ pub(super) fn write(owner: HWND, text: &str) {
     }
 }
 
-/// Reading may wait for the program that copied it, so this runs away from the link's thread.
 pub(super) fn copied() -> Option<String> {
     if !open(None) {
         return None;
@@ -108,7 +107,7 @@ pub(super) fn copied() -> Option<String> {
 }
 
 fn text() -> Option<String> {
-    // SAFETY: the clipboard is open, and its data stays while it is.
+    // SAFETY: the clipboard is open, so its data stays valid while it is read.
     unsafe {
         let memory = HGLOBAL(GetClipboardData(u32::from(CF_UNICODETEXT.0)).ok()?.0);
         let units = GlobalSize(memory) / 2;
@@ -135,7 +134,7 @@ fn private() -> bool {
 }
 
 fn held(name: PCWSTR) -> Option<u32> {
-    // SAFETY: registering a format by its name returns the same number each time.
+    // SAFETY: `name` is a static null-terminated string, and the clipboard is open.
     unsafe {
         let format = RegisterClipboardFormatW(name);
         (format != 0 && IsClipboardFormatAvailable(format).is_ok()).then_some(format)
@@ -143,7 +142,7 @@ fn held(name: PCWSTR) -> Option<u32> {
 }
 
 fn says_no(format: u32) -> bool {
-    // SAFETY: the clipboard is open, so its data stays while it is read.
+    // SAFETY: the clipboard is open, so its data stays valid while it is read.
     unsafe {
         let Ok(data) = GetClipboardData(format) else {
             return false;

@@ -80,7 +80,6 @@ private nonisolated enum TerminalControlPart: LayoutValueKey {
     static let defaultValue = TerminalControlPart.composer
 }
 
-/// Departing controls leave the measured height at once, so exit animations send no intermediate PTY resizes to all participants.
 private nonisolated struct TerminalControlsColumn: Layout {
     let shown: Set<TerminalControlPart>
     let spacing: CGFloat

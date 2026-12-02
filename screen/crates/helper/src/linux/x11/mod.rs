@@ -27,7 +27,7 @@ use self::session::Event;
 
 const SETUP_LIMIT: Duration = Duration::from_secs(5);
 
-/// Once this server goes, another account's server may answer on the same display.
+/// After this server exits, another account's server can take the same display number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Server {
     pid: i32,

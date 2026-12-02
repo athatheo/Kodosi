@@ -114,7 +114,6 @@ const HOSTLESS_TOKENS: [&str; 5] = [
     "CODESPACES",
 ];
 
-/// Prevents leaking global GitHub token env vars to non-`github.com` hosts.
 #[cfg(feature = "host")]
 fn for_host(mut command: tokio::process::Command, host: &str) -> tokio::process::Command {
     if !host.eq_ignore_ascii_case("github.com") {

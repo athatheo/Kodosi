@@ -26,11 +26,11 @@ final class NotificationService: UNNotificationServiceExtension {
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { delivered in
             center.removeDeliveredNotifications(withIdentifiers: pushed.withdrawn(from: delivered.map(\.request)))
-            // Badge 0 in an APNs payload clears all delivered notifications, so the server omits it and the badge resets here.
+            // APNs badge 0 clears every delivered notification, so the server leaves it out.
             if content.badge == nil {
                 center.setBadgeCount(0)
             }
-            // Calling contentHandler lets iOS terminate the extension at once, so this query is a barrier for the removal above.
+            // iOS can end the extension once contentHandler runs, so this query awaits the removal.
             center.getDeliveredNotifications { _ in deliver(content) }
         }
     }

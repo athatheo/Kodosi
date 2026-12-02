@@ -243,7 +243,7 @@ JNIEXPORT jint JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_protocolVers
     return (jint)kodosi_protocol_version();
 }
 
-// Set in native code because an ABI bridge can give the JVM and Rust separate libc environments.
+// A native bridge can give the JVM and Rust separate libc environments, so native code sets the variable.
 JNIEXPORT jboolean JNICALL Java_com_kodosi_mobile_runtime_NativeRuntime_setEnvironment(JNIEnv *env, jclass type,
                                                                                       jstring name, jbyteArray value) {
     (void)type;

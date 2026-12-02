@@ -422,7 +422,6 @@ fn read_store(
     Ok(cookies)
 }
 
-/// Copying the store first means a protected folder fails before macOS asks about the Keychain.
 pub(super) fn read(
     family: &Family,
     folder: &Path,

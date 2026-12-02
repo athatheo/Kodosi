@@ -15,7 +15,7 @@ const BLOCKS: (usize, usize) = (BLOCK, BLOCK);
 const LOG2_FRAME_NUMBERS: u32 = 8;
 const FRAME_NUMBERS: u32 = 1 << LOG2_FRAME_NUMBERS;
 const INITIAL_QUANTIZER: u8 = 26;
-/// Keyframes come only when asked for, but drivers want a period, and some divide by it.
+/// Keyframes come only on request, but drivers expect a period and some divide by it.
 const INTRA_PERIOD: u32 = 1 << 15;
 const HIGH: u32 = 100;
 const CONSTRAINED: u32 = 0b0000_1100;
@@ -32,7 +32,6 @@ const SEQUENCE_FIELDS: u32 = 1 | (1 << 2) | (1 << 5) | ((LOG2_FRAME_NUMBERS - 4)
 const USABILITY_FIELDS: u32 = (1 << 2) | (15 << 3) | (15 << 8) | (1 << 15);
 const PICTURE_FIELDS: u32 = (1 << 1) | (1 << 3) | (1 << 8) | (1 << 9);
 
-/// Low power first: Intel graphics encode faster in it, and newer ones only in it.
 pub(super) fn entrypoint(display: &Display) -> Option<c_int> {
     let offered = display.entrypoints(va::H264_HIGH);
     [va::ENCODE_LOW_POWER, va::ENCODE]
@@ -284,7 +283,7 @@ fn picture_set() -> Vec<u8> {
     bits.ended(&[PICTURE_SET])
 }
 
-/// Mesa takes a slice's unit type only from a slice header written for it.
+/// Mesa reads a slice's NAL unit type only from a packed slice header.
 fn slice_header(frame: &Frame, frame_number: u32) -> (Vec<u8>, usize) {
     let mut bits = Bits::default();
     bits.number(0);

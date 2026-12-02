@@ -47,7 +47,7 @@ pub(super) const fn fast_startup() -> bool {
     false
 }
 
-// The socket interface of macOS gives an app a placeholder for the hardware address of a card.
+// On macOS `getifaddrs` returns a placeholder hardware address for each card.
 fn hardware_cards() -> BTreeMap<String, (Medium, Option<Hardware>)> {
     let all = unsafe { SCNetworkInterfaceCopyAll() };
     if all.is_null() {

@@ -12,7 +12,7 @@ const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const PORTAL_SUSPEND: u32 = 4;
 const POWER_SUPPLIES: &str = "/sys/class/power_supply";
 
-// A logind `sleep` lock is not used: since systemd 257 it also refuses the person's own Suspend.
+// Since systemd 257 a logind `sleep` lock also blocks the user's own suspend, so none is taken.
 pub(super) struct Awake {
     _idle: Option<OwnedFd>,
     _desktop: Option<DesktopHold>,

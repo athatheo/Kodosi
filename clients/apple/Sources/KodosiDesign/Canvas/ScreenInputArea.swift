@@ -203,7 +203,7 @@ extension ScreenFeed {
             follow()
         }
 
-        /// macOS sends no key up for a key that went down with Command, so it goes down and up at once.
+        /// AppKit delivers no key up for a key pressed with Command, so `press` sends both at once.
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             guard window?.firstResponder === self, event.modifierFlags.contains(.command) else { return false }
             if NSApp.mainMenu?.performKeyEquivalent(with: event) == true {

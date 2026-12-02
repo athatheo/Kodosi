@@ -26,7 +26,6 @@ const STEPS = [
 ] as const;
 const LEAST = 0.1;
 const MOST = 4;
-// Chromium reports trackpad pinch as Ctrl+wheel with deltaY ~= -100 * ln(scale).
 const PINCH_STEP = 100;
 const MOST_WHEEL = 25;
 const SAME = 0.001;

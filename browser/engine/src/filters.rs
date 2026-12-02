@@ -9,7 +9,6 @@ use cef::*;
 
 static FILTERS: OnceLock<Engine> = OnceLock::new();
 
-/// `MAIN_FRAME` is left out so that top-level navigations are never blocked.
 const KINDS: [(ResourceType, &str); 18] = [
     (ResourceType::SUB_FRAME, "subdocument"),
     (ResourceType::NAVIGATION_PRELOAD_SUB_FRAME, "subdocument"),

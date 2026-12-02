@@ -139,7 +139,7 @@ public:
     void stop() noexcept;
     void quit(bool update = false) noexcept;
     void stopHostAsync(std::function<void(HostStop)> completion);
-    // Callbacks may fire synchronously under the runtime's lock, so never hold a mutex they take across send().
+    // Callbacks can run synchronously under the runtime's lock, so holding a mutex they take across send() deadlocks.
     [[nodiscard]] Result send(QByteArrayView json) override;
     void watch(const QString& pipe, std::shared_ptr<VideoSink> sink) override;
     void unwatch(const QString& pipe) override;

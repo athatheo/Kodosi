@@ -37,7 +37,7 @@ public struct DocumentViewers: Equatable, Sendable {
     }
 }
 
-/// Explicit `Codable` avoids infinite recursion: the default for a `String` `RawRepresentable` encodes via `rawValue`, which encodes `self`.
+/// The default `Codable` of a `RawRepresentable` encodes `rawValue`, which here encodes `self`.
 extension DocumentViewers: Codable {
     private enum CodingKeys: String, CodingKey {
         case documents, documentPages, darkDocuments, sheets, darkSheets, presentations, pdfs, darkPdfs, texts

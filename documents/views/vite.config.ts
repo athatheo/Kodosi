@@ -5,7 +5,6 @@ import { defineConfig, type Plugin } from "vite";
 
 const LICENSES = "licenses.md";
 
-// Lockdown Mode on Apple's systems turns WebAssembly off, hence the decoders' JavaScript fallbacks.
 const PDFJS_DATA = [
   { name: "CMaps", identifier: "BSD-3-Clause", files: ["cmaps"], licenses: ["cmaps/LICENSE"] },
   {

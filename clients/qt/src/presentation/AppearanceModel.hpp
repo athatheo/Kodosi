@@ -42,7 +42,7 @@ public:
     };
     Q_ENUM(TextSize)
 
-    // QML reads the values of both enums by name alone, so these differ from Preference's.
+    // QML looks up enum values by name across all of a type's enums, so these names differ from Preference's.
     enum class AppFont {
         SystemFont = 0,
         KodosiFont = 1,

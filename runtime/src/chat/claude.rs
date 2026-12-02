@@ -503,7 +503,7 @@ impl Claude {
     ) {
         self.held &= from_chat;
         self.end_writing(chat, None);
-        // Claude Code may rewrite injected prompts, which it takes in order, so the oldest stands in.
+        // Claude Code may rewrite injected prompts, which run in order, so a mismatch is the oldest.
         let handed = from_chat
             .then(|| {
                 let same = self.handed.iter().position(|handed| handed.text == words);
@@ -1688,7 +1688,6 @@ fn described(name: &str, input: &Value, places: &Places) -> ChatTool {
                 }),
             )
         }
-        // Claude Code also uses `ExitPlanMode` to leave plan mode without a plan.
         ToolKind::Plan => (
             "",
             Some(ToolDetail::Plan {

@@ -1153,7 +1153,7 @@ fn write_parts(
         .map_err(|error| error.to_string())
 }
 
-/// A timed-out evaluation also strips cached results, as `LibreOffice` ignores `fullCalcOnLoad`.
+/// `LibreOffice` ignores `fullCalcOnLoad`, so a timed-out evaluation also strips cached results.
 pub(crate) fn write(model: &Model, file: &[u8], time: Duration) -> Result<Vec<u8>, Unwritable> {
     let started = Instant::now();
     let (current, recalculation) = match calculated(model, time) {

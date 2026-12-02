@@ -140,7 +140,7 @@ final class CodeStep {
             case ACCOUNT -> mail(to, "kdsAccountSubject", List.of(realmName()), "kodosi-account.ftl",
                     Map.of("username", owner.getUsername()));
         };
-        // Reset responses must not reveal whether an email was actually sent.
+        // Reset responses look alike whether or not an email went out, so they reveal no accounts.
         boolean shownAsSent = mailed || kind == Kind.RESET;
         String problem = sent.shown() == MailCode.Shown.LATER ? "kdsCodeLater" : shownAsSent ? null : "kdsCodeUnsent";
         return codePage(again && sent.shown() == MailCode.Shown.SENT && shownAsSent, null, problem);

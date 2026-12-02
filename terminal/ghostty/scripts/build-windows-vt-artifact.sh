@@ -34,7 +34,7 @@ OPTIONS=(
     "strip=true"
 )
 
-# With the VT options Zig skips Ghostty's themes archive, which NTFS cannot unpack ("Neon Raincheck: After Hours").
+# With the VT options Zig skips Ghostty's themes archive, which has file names that NTFS rejects.
 ZIG_STORE_DIGEST=$("$ROOT_DIR/scripts/prepare-zig-store.sh" "$SOURCE_DIR" "${OPTIONS[@]/#/-D}")
 
 echo "[*] building Ghostty VT library for $GHOSTTY_WINDOWS_VT_TARGET"

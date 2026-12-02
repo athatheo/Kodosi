@@ -89,7 +89,6 @@ pub struct Encoder(Backend);
 enum Backend {
     #[cfg(target_os = "macos")]
     VideoToolbox(videotoolbox::Encoder),
-    /// No anchors: `OpenH264`'s long-term references need camera mode, which halves text quality.
     #[cfg(not(target_os = "macos"))]
     Pixels {
         encoder: pixels::Encoder,

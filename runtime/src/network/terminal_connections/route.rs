@@ -733,7 +733,7 @@ async fn look(
         }
         let theirs = match tokio::time::timeout(ANSWER_WAIT, answers.recv()).await {
             Ok(Some(theirs)) if own && !theirs.is_empty() => theirs,
-            // Another person's host never learns this device's address, whatever it answers.
+            // Another person's host does not learn this device's address, whatever it answers.
             Ok(Some(_)) | Err(_) if !own => Vec::new(),
             Ok(_) => return,
             Err(_) => Vec::new(),

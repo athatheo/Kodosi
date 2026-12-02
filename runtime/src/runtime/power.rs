@@ -289,7 +289,6 @@ async fn wait_until(at: Option<Instant>) {
     }
 }
 
-/// Linux releases with calls on the message bus, which can block.
 async fn release<Held: Send + 'static>(awake: &mut Option<Held>) {
     if let Some(awake) = awake.take() {
         drop(tokio::task::spawn_blocking(move || drop(awake)).await);

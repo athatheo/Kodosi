@@ -204,7 +204,6 @@ private final class TalkListener {
         audio = TalkAudio()
     }
 
-    /// The speech recognition permission covers sending speech to Apple's servers, so on-device talking does not ask for it.
     static func open(
         names: [String],
         heard: @escaping @MainActor (TalkResult) -> Void,

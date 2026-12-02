@@ -59,13 +59,13 @@ impl Capture {
         frames: Arc<Frames>,
     ) -> Result<Self, String> {
         let (filter, display) = filter(content, wanted.source)?;
-        // SAFETY: a new configuration.
+        // SAFETY: `SCStreamConfiguration::new` has no preconditions.
         let configuration = unsafe { SCStreamConfiguration::new() };
         configure(&configuration, wanted, display);
         frames.shows(display);
         let taker = Taker::new(Arc::clone(&frames));
         let queue = DispatchQueue::new("com.kodosi.screen.frames", None);
-        // SAFETY: the filter and configuration are valid.
+        // SAFETY: the filter and configuration are valid, and `taker` is dropped after the stream.
         let stream = unsafe {
             SCStream::initWithFilter_configuration_delegate(
                 SCStream::alloc(),
@@ -83,7 +83,7 @@ impl Capture {
             )
         }
         .map_err(|error| describe(&error))?;
-        // SAFETY: the completion block takes the error that it is given.
+        // SAFETY: `done` takes the handler's nullable error.
         completed(|done| unsafe { stream.startCaptureWithCompletionHandler(Some(done)) }).await?;
         Ok(Self {
             source: wanted.source,
@@ -97,7 +97,7 @@ impl Capture {
 
     pub(super) async fn update(&self, content: &Content, wanted: Wanted) -> Result<(), String> {
         let display = match wanted.source {
-            // SAFETY: a getter of a snapshot.
+            // SAFETY: `frame` only reads a display of the valid content snapshot.
             Source::Display { id } => Some(
                 content
                     .display(id)
@@ -107,7 +107,7 @@ impl Capture {
             Source::Window { .. } => None,
         };
         configure(&self.configuration, wanted, display);
-        // SAFETY: the configuration is valid, and the completion block takes the error.
+        // SAFETY: the configuration is valid, and `done` takes the handler's nullable error.
         completed(|done| unsafe {
             self.stream
                 .updateConfiguration_completionHandler(&self.configuration, Some(done));
@@ -118,7 +118,7 @@ impl Capture {
     }
 
     pub(super) async fn stop(self) {
-        // SAFETY: the completion block takes the error that it is given.
+        // SAFETY: `done` takes the handler's nullable error.
         let stopped =
             completed(|done| unsafe { self.stream.stopCaptureWithCompletionHandler(Some(done)) })
                 .await;
@@ -133,7 +133,7 @@ fn filter(
     match source {
         Source::Display { id } => {
             let display = content.display(id).ok_or("the display is gone")?;
-            // SAFETY: a filter of a listed display that leaves nothing out.
+            // SAFETY: `display` comes from the content snapshot, and no window is excluded.
             let filter = unsafe {
                 SCContentFilter::initWithDisplay_excludingWindows(
                     SCContentFilter::alloc(),
@@ -141,12 +141,12 @@ fn filter(
                     &NSArray::new(),
                 )
             };
-            // SAFETY: a getter of a snapshot.
+            // SAFETY: `frame` only reads a display of the valid content snapshot.
             Ok((filter, Some(unsafe { display.frame() })))
         }
         Source::Window { id } => {
             let window = content.window(id).ok_or("the window is gone")?;
-            // SAFETY: a filter of a listed window.
+            // SAFETY: `window` is a valid window from the content snapshot.
             let filter = unsafe {
                 SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window)
             };
@@ -173,7 +173,7 @@ fn configure(configuration: &SCStreamConfiguration, wanted: Wanted, display: Opt
         flags: CMTimeFlags::Valid,
         epoch: 0,
     };
-    // SAFETY: setters with values in their documented ranges.
+    // SAFETY: each value is in its setter's documented range, and the color constants are static.
     unsafe {
         configuration.setWidth(wanted.width as usize);
         configuration.setHeight(wanted.height as usize);
@@ -333,7 +333,7 @@ define_class!(
 impl Taker {
     fn new(frames: Arc<Frames>) -> Retained<Self> {
         let this = Self::alloc().set_ivars(frames);
-        // SAFETY: `NSObject`'s `init` takes nothing.
+        // SAFETY: `this` is freshly allocated, and `NSObject`'s `init` takes no arguments.
         unsafe { msg_send![super(this), init] }
     }
 }
@@ -346,7 +346,7 @@ enum Key {
 }
 
 fn frame_info(key: Key) -> &'static CFString {
-    // SAFETY: `ScreenCaptureKit` constants, whose strings are Core Foundation strings.
+    // SAFETY: the constants are static, and an `NSString` is toll-free bridged to `CFString`.
     unsafe {
         let key: &NSString = match key {
             Key::Status => SCStreamFrameInfoStatus,

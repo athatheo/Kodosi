@@ -1,7 +1,7 @@
 import type { ClosedReason, Peer } from "@documents/contract";
 import { say } from "@documents/words";
 
-// The palette and the FNV-1a hash in colorOf must match the native clients.
+// The native clients use the same palette and FNV-1a hash, so a person has one color in every app.
 const PEOPLE_COLORS = ["#3c8db5", "#8573d1", "#2f92a3", "#c2659a", "#b58428", "#b362b6", "#607fcc"];
 const HASH_START = 0xcbf29ce484222325n;
 const HASH_PRIME = 0x100000001b3n;

@@ -306,7 +306,7 @@ if [ "$SKIP_TESTS" -eq 0 ]; then
                 -Demit-test-exe=true -Dtest-shards=1 "${PATCH_TEST_FILTERS[@]}"
         )
 
-        # A filter that matches no test passes and Zig names no test, so the binaries run again to name each one.
+        # A filter matching no test still passes and Zig names no tests, so the binaries run again.
         for test_binary in ghostty-test ghostty-vt-c-test; do
             test_log="$PATCH_TEST_DIR/$test_binary.log"
             if ! (cd "$SOURCE_DIR" && "$PATCH_TEST_DIR/bin/$test_binary") > "$test_log" 2>&1 ||

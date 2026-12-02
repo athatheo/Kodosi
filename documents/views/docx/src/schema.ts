@@ -3,7 +3,6 @@ import { type Extensions, Mark, Node } from "@tiptap/core";
 import { MOST_SPAN } from "./generated/writable";
 import { cssAlign } from "./styles";
 
-/** Without parseHTML, Tiptap parses a same-named attribute such as `id` from pasted HTML. */
 const attribute = (empty: unknown = null) => ({
   default: empty,
   rendered: false,
@@ -99,7 +98,6 @@ function columns(element: HTMLElement): number {
   return cellSpan(element.getAttribute("colspan"));
 }
 
-// Node and mark order must match crates/docx/schema.json.
 const nodes = [
   Node.create({ name: "doc", topNode: true, content: "block+" }),
   Node.create({

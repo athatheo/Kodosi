@@ -1,5 +1,4 @@
-//! Implements `SCReAMv2` (draft-ietf-ccwg-rfc8298bis-screamv2-03), except on purpose: loss without
-//! a queue cuts only what parity and resends miss, and the window grows by time until it reacts.
+//! `SCReAMv2` per draft 03, except that loss without a queue cuts only what parity and resends miss.
 
 use std::{
     any::Any,

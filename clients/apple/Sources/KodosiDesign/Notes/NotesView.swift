@@ -32,7 +32,7 @@ public struct NotesView: View {
                 #endif
                     .allowsHitTesting(takesInput)
                 #if os(iOS)
-                    // WebKit moves the whole page up to bring the caret above the keyboard, which hides the top of the page.
+                    // WebKit moves the whole page up to show the caret above the keyboard, hiding its top.
                     .webViewScrollPosition($document)
                     .webViewOnScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > -$0.contentInsets.top } action: { _, moved in
                         if moved {

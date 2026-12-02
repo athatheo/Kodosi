@@ -30,7 +30,6 @@ impl Body {
     }
 }
 
-/// Empty text has no lines, so a first line added on each of two devices merges as two lines.
 pub(crate) fn lines(text: &str) -> Vec<&str> {
     if text.is_empty() {
         Vec::new()

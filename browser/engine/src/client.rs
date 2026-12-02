@@ -41,7 +41,7 @@ fn id_of(browser: Option<&mut Browser>) -> Option<i64> {
     browser.map(|browser| i64::from(browser.identifier()))
 }
 
-/// Frees the string copy itself, since `CefStringList`'s iterator leaks each one (`cef-rs#516`).
+/// The iterator of `CefStringList` leaks each string it copies, so this frees the copy itself.
 fn first_address(urls: &mut CefStringList) -> Option<String> {
     let list: *mut cef_dll_sys::_cef_string_list_t = urls.into();
     if list.is_null() {
@@ -349,7 +349,7 @@ wrap_download_image_callback! {
             let address = image_url.map_or_default(CefString::to_string);
             let png = image
                 .and_then(|image| {
-                    // CEF requires non-null width/height out pointers or `as_png` returns None.
+                    // `as_png` returns None when the width and height out pointers are null.
                     let (mut width, mut height) = (0, 0);
                     image.as_png(1.0, 1, Some(&mut width), Some(&mut height))
                 })
@@ -387,7 +387,7 @@ wrap_request_handler! {
     }
 
     impl RequestHandler {
-        // CEF handles cookies itself for any request given a handler, past Chromium's settings.
+        // CEF handles cookies itself for any request with a handler, bypassing Chromium's settings.
         fn resource_request_handler(
             &self,
             browser: Option<&mut Browser>,

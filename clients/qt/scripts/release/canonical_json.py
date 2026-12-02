@@ -1,4 +1,3 @@
-# Required for Python 3.9 compatibility when invoked from Xcode builds for macOS and iOS.
 from __future__ import annotations
 
 import json

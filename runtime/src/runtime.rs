@@ -100,7 +100,7 @@ const AGENT_ANSWER: Duration = Duration::from_secs(2);
 const ENTER_PAUSE: Duration = Duration::from_millis(500);
 const STARTING: Duration = Duration::from_secs(20);
 const RECONNECT_PACE: Duration = Duration::from_millis(100);
-// Android takes the network away from an app five seconds after it leaves the screen.
+// Android cuts an app's network access five seconds after the app moves to the background.
 const BACKGROUND_GRACE: Duration = Duration::from_secs(3);
 const DIRECT_QUEUE: usize = 256;
 
@@ -1127,7 +1127,7 @@ impl TerminalTarget {
         }
     }
 
-    // Agents take text and Enter that arrive together as a paste.
+    // Agent CLIs treat text and Enter that arrive together as a paste.
     fn type_line(
         &self,
         text: String,
@@ -1290,7 +1290,6 @@ fn reported_by_host(entry: &SessionEntry) -> bool {
     entry.kind == SessionKind::Remote && entry.is_owner
 }
 
-/// The terminal refuses Enter on purpose while a person types or its agent waits for an answer.
 fn waits_for_a_person(error: &Error) -> bool {
     let words = error.text();
     [
@@ -1337,7 +1336,7 @@ fn waits(entry: &SessionEntry) -> Option<crate::terminal::Waiting> {
         .and_then(|status| status.state.waiting(closing))
 }
 
-// Another computer's session must keep its owner and computer, so nobody else's takes its place.
+// Without matching owner and computer, a session from anyone else could take this one's place.
 fn continues(entry: &SessionEntry, id: &str, owner: Option<&str>, host: Option<&str>) -> bool {
     entry.restored_from.as_deref() == Some(id)
         && (entry.kind == SessionKind::Local

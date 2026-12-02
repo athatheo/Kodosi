@@ -258,7 +258,6 @@ impl Inherited {
         frame(&self.layout).or_else(|| frame(&self.master))
     }
 
-    /// Masters often number placeholders differently from slides and layouts.
     fn in_master(&self, key: &str) -> Option<&Placeholder> {
         let kind = key.split(':').next().unwrap_or(key);
         self.master.get(key).or_else(|| {

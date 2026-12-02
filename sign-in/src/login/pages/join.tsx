@@ -509,7 +509,7 @@ function Steps({
               hide={msgStr("kdsHidePassword")}
               capsLock={msgStr("kdsCapsLock")}
             />
-            {/* Keycloak asks for the password two times: the form sends it again here. */}
+            {/* Keycloak expects the password twice, so this hidden field repeats it. */}
             <input ref={again} type="hidden" id="password-confirm" name="password-confirm" />
             <PolicyTags
               i18n={i18n}

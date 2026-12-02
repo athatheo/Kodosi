@@ -3,7 +3,7 @@
 and its own Cargo.lock, then copy it to <output-dir>. With --notices <dir>, also write its license
 and Rust crate licenses to <dir>. Prints the output binary path."""
 
-# Xcode runs this with its own Python 3.9.
+# Xcode runs this script with its own Python 3.9.
 from __future__ import annotations
 
 import argparse

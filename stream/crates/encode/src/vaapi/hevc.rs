@@ -201,7 +201,6 @@ impl Syntax {
                 buffers,
             )?;
         }
-        // Intel's encoders code inter frames only as B slices with the frame before in both lists.
         let slice_type = match (frame.key, tools.both_lists) {
             (true, _) => SLICE_I,
             (false, true) => SLICE_B,

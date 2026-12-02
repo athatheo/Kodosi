@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.shadow.Shadow
 import kotlin.math.abs
 
-// Compose's shadow modifiers cache a blurred mask per surface size, which leaks one per frame on animating surfaces.
+// Compose's shadow modifiers cache a blurred mask per size, which leaks a mask per frame on animating surfaces.
 
 fun Modifier.dropShadow(shape: Shape, shadow: Shadow): Modifier = drawWithCache {
     val outline = outlinePath(shape, size)

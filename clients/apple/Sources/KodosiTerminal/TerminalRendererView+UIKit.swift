@@ -116,7 +116,6 @@
         }
     }
 
-    /// UIKit would also deliver a long-press text selection released within ~1.5s as a tap.
     @MainActor
     private final class TapAlongside: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {

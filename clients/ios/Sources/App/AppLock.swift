@@ -63,7 +63,6 @@ final class AppLock {
         locked || (enabled && phase != .active)
     }
 
-    /// The system authentication sheet makes the scene `.inactive` and then `.active` again, so `asked` prevents a cancel loop.
     func sceneChanged(to phase: ScenePhase, now: ContinuousClock.Instant = .now) {
         switch phase {
         case .background:

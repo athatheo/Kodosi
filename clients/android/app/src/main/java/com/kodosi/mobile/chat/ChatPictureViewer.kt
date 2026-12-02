@@ -503,7 +503,6 @@ private fun BarIcons(dark: Boolean) {
     }
 }
 
-/** Shares a copy, as the runtime may let its own file go while another app reads it. */
 private suspend fun sharePicture(context: Context, chat: SessionChat, name: String) {
     val copy = try {
         val file = chat.pictureFile(name, small = false)

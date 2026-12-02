@@ -16,7 +16,7 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{KodosiPty, PtyReader, process_start};
 
-// macOS hands a write over in 1 KiB pieces; a Linux read of 4095 bytes found the line buffer full.
+// A macOS pty splits a write into 1 KiB reads, and a 4095-byte Linux read means a full line buffer.
 const PIECE: Option<usize> = if cfg!(target_os = "macos") {
     Some(1024)
 } else if cfg!(windows) {

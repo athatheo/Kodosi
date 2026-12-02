@@ -5,7 +5,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-// The stroke geometry of notes/views/kit/src/ink.ts and shapes.ts, so a wet stroke looks like the page's own.
+// Mirrors the stroke geometry of notes/views/kit/src/ink.ts and shapes.ts so wet ink matches the page.
 
 internal data class PenPoint(val x: Double, val y: Double, val p: Double)
 

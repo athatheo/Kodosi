@@ -203,7 +203,6 @@ pub struct CellChange {
     pub look: Option<Look>,
 }
 
-/// serde cannot deserialize `u32` map keys inside an internally tagged enum.
 fn line_keys<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
     lines: D,
 ) -> Result<BTreeMap<u32, V>, D::Error> {

@@ -144,7 +144,7 @@ pub enum CompressionProgress {
     Complete,
 }
 
-// The decoder allocates from these fields before it validates the rest of the snapshot.
+// Ghostty's decoder allocates from these fields before it validates the rest of the snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SnapshotHeader {
     pub cols: u16,

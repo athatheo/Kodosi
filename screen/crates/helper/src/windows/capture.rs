@@ -146,7 +146,6 @@ struct Duplicated {
     context: ID3D11DeviceContext,
     output: IDXGIOutput5,
     duplication: Option<IDXGIOutputDuplication>,
-    /// DXGI's pictures come unturned.
     rotation: DXGI_MODE_ROTATION,
     width: u32,
     height: u32,
@@ -198,12 +197,12 @@ impl Duplicated {
 
     fn duplicate(&mut self) -> windows::core::Result<()> {
         self.duplication = None;
-        // SAFETY: the device outlives the duplication, which is dropped first.
+        // SAFETY: `self.device` outlives the duplication, and the previous one was dropped above.
         let duplication = unsafe {
             self.output
                 .DuplicateOutput1(&self.device, 0, &[DXGI_FORMAT_B8G8R8A8_UNORM])
         }?;
-        // SAFETY: getters.
+        // SAFETY: both `GetDesc` calls only read the duplication and the output.
         let (described, output) = unsafe { (duplication.GetDesc(), self.output.GetDesc()?) };
         let place = output.DesktopCoordinates;
         self.rotation = described.Rotation;
@@ -238,7 +237,7 @@ impl Duplicated {
 
     fn release(&self) {
         if let Some(duplication) = &self.duplication {
-            // SAFETY: the helper holds a frame, which it no longer reads.
+            // SAFETY: a frame is acquired, and nothing reads it once it is released.
             drop(unsafe { duplication.ReleaseFrame() });
         }
     }

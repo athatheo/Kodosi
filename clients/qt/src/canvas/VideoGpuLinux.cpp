@@ -134,7 +134,7 @@ public:
         av_frame_free(&mapped);
         if (!bound || !fit(rhi, size))
             return false;
-        // OpenGL reads the surface in place, so it stays out of the pool until the picture after next is shown.
+        // OpenGL reads the surface in place, so the frame stays out of the pool until the frame after next is shown.
         m_before = std::exchange(m_frame, std::move(frame));
         return true;
     }

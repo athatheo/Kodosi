@@ -61,14 +61,14 @@ pub(super) fn sources(screens: &[Screen]) -> Sources {
 }
 
 pub(super) fn outputs() -> Vec<(IDXGIAdapter1, IDXGIOutput)> {
-    // SAFETY: a factory of the helper's own.
+    // SAFETY: `CreateDXGIFactory1` takes no pointers and returns a new factory.
     let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
         return Vec::new();
     };
     let mut found = Vec::new();
-    // SAFETY: enumerating stops at the first index that has no adapter.
+    // SAFETY: `EnumAdapters1` accepts any index and fails past the last adapter.
     for adapter in (0..).map_while(|index| unsafe { factory.EnumAdapters1(index) }.ok()) {
-        // SAFETY: enumerating stops at the first index that has no output.
+        // SAFETY: `EnumOutputs` accepts any index and fails past the last output.
         for output in (0..).map_while(|index| unsafe { adapter.EnumOutputs(index) }.ok()) {
             if describe(&output).is_some_and(|described| described.AttachedToDesktop.as_bool()) {
                 found.push((adapter.clone(), output));
@@ -79,7 +79,7 @@ pub(super) fn outputs() -> Vec<(IDXGIAdapter1, IDXGIOutput)> {
 }
 
 pub(super) fn describe(output: &IDXGIOutput) -> Option<DXGI_OUTPUT_DESC> {
-    // SAFETY: a getter.
+    // SAFETY: `GetDesc` only reads the valid `output`.
     unsafe { output.GetDesc() }.ok()
 }
 
@@ -108,7 +108,7 @@ fn screen(output: &IDXGIOutput) -> Option<Screen> {
         cbSize: u32::try_from(size_of::<MONITORINFO>()).ok()?,
         ..MONITORINFO::default()
     };
-    // SAFETY: `monitor` is valid to write and says its size.
+    // SAFETY: `monitor` is valid to write, and its `cbSize` is set.
     let primary = unsafe { GetMonitorInfoW(described.Monitor, &raw mut monitor) }.as_bool()
         && monitor.dwFlags & MONITORINFOF_PRIMARY != 0;
     Some(Screen {

@@ -1,5 +1,3 @@
-// Drawings stay outside editable elements, where handwriting recognition would take the pencil.
-
 import type { Color, Ink, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
 import { capture, erases, finished, NEW_DRAWING, redrawn, tall } from "./drawing";
@@ -375,7 +373,6 @@ export class Editor {
     );
   }
 
-  /** Runs stay in the page, since moving one moves the focus and iOS then restarts its keyboard. */
   private render(): void {
     this.abandon();
     this.armed = -1;
@@ -746,7 +743,6 @@ export class Editor {
     }
     const selected = this.selected();
     const command = event.metaKey || event.ctrlKey;
-    // WebKit sends no `beforeinput` for a Backspace that finds nothing to delete in its own run of text.
     if (
       event.key === "Backspace" &&
       this.editable &&

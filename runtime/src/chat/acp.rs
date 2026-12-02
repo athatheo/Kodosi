@@ -135,7 +135,7 @@ impl Server {
                 error = error.to_string()
             )
         };
-        // In its own process group the server misses the terminal's Ctrl-C, which cancels the turn.
+        // The terminal's Ctrl-C cancels the turn of a server that shares its process group.
         let mut child = tokio::process::Command::new(&command[0])
             .args(&command[1..])
             .stdin(Stdio::piped())

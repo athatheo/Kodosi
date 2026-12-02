@@ -20,7 +20,7 @@ use super::{
 };
 
 const ROLE: &str = "agents";
-/// Below the 30-second request timeout of the agents' link clients.
+/// The agents' link clients time out a request after 30 seconds.
 const HOLD: Duration = Duration::from_secs(20);
 const MOST_CONNECTIONS: usize = 256;
 const MOST_EVENTS: usize = 4096;
@@ -169,7 +169,6 @@ impl CodexAddresses {
         Some(address)
     }
 
-    /// A UUID v7's last 16 hex digits are random and keep socket paths within their length limit.
     fn endpoints(
         namespace: &str,
         session: Uuid,

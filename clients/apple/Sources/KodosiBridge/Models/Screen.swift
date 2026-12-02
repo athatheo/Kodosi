@@ -185,7 +185,7 @@ public extension CommandSink {
         try await ScreenSharing(request("screen.status"))
     }
 
-    /// Only the person's own click on the switch calls this with `true`: the app vouches for that click.
+    /// `true` vouches for the person's own click on the switch, so only that click passes it.
     func shareScreen(_ allowed: Bool) async throws -> ScreenSharing {
         var fields: [String: JSONValue] = ["allowed": .bool(allowed)]
         #if os(macOS)

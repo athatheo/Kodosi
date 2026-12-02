@@ -32,7 +32,7 @@ pub(crate) fn run() {
     } else {
         tokio::task::LocalSet::new().block_on(&runtime, session::serve(arguments));
     }
-    // Reading the host's link blocks a thread, which would keep the helper from quitting.
+    // A thread blocked reading the host's link would otherwise keep the helper from exiting.
     runtime.shutdown_timeout(Duration::ZERO);
 }
 

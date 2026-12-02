@@ -41,8 +41,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 const START_PATIENCE: Duration = Duration::from_secs(3);
 const START_LIMIT: Duration = Duration::from_secs(15);
-/// Windows shows no sign that its shell reads keys, so a typed line may still wait there behind
-/// a slow profile.
+/// Windows shells show no sign of reading keys, so a typed line can wait behind a slow profile.
 const LINE_STARTS_WITHIN: Duration = if kodosi_pty::CONSOLE_HOST {
     Duration::from_secs(15)
 } else {
@@ -373,7 +372,6 @@ impl TerminalSession {
         await_reply(self.send(Request::Read { history, reply }), response)
     }
 
-    /// Leaves the alternate screen, so ask only when the terminal stops.
     pub(crate) fn primary_history(&self) -> impl Future<Output = Result<Vec<u8>>> + Send + use<> {
         let (reply, response) = oneshot::channel();
         await_reply(self.send(Request::PrimaryHistory(reply)), response)
@@ -1140,8 +1138,7 @@ impl LocalActor {
             .resize(size.rows(), size.cols(), width, height)
             .map_err(Error::from)
             .map_err(ResizeError::Rejected)?;
-        // Ghostty clears a prompt after it reflows it, when a long prompt line has become rows
-        // that its clear does not reach. A taller screen clears the prompt before the reflow.
+        // Ghostty's post-reflow prompt clear misses wrapped rows, so a taller screen clears it first.
         if size.cols() != self.size.cols()
             && self
                 .emulator

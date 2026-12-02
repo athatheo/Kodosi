@@ -34,7 +34,7 @@ private struct TabPage: ViewModifier {
     func body(content: Content) -> some View {
         content
             .navigationTitle(title)
-            // Avoid collapsing titles or search bars: popping back to a list scrolled to the bottom can loop bar height and insets and hang the app.
+            // Popping back to a list scrolled to the end can hang the app with collapsing bars.
             .toolbarTitleDisplayMode(inline || namedByTabBar ? .inline : .inlineLarge)
             .toolbar(removing: namedByTabBar ? .title : nil)
             .pageFacts(namedByTabBar ? nil : facts)

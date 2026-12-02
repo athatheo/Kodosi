@@ -120,7 +120,7 @@ pub fn move_to_trash(path: &Path) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     let trash = {
         let mut trash = trash::TrashContext::default();
-        // Avoid Finder AppleScript, which triggers a macOS Automation permission prompt.
+        // The default Finder delete method runs AppleScript, which triggers an Automation prompt.
         trash::macos::TrashContextExtMacos::set_delete_method(
             &mut trash,
             trash::macos::DeleteMethod::NsFileManager,

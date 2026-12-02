@@ -221,7 +221,7 @@ struct FollowsEnd: ViewModifier {
         withTransaction(\.disablesAnimations, true) { position.scrollTo(y: end) }
     }
 
-    /// macOS wheel scrolling fires during `.idle`; on iOS, ignoring `.idle` keeps keyboard animations and programmatic scrolls from breaking follow.
+    /// In `.idle`, macOS reports wheel scrolls, while iOS reports keyboard and programmatic moves.
     private static func leaves(_ phase: ScrollPhase) -> CGFloat {
         switch phase {
         case .tracking, .interacting, .decelerating:

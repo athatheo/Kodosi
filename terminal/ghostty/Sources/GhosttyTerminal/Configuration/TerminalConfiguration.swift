@@ -178,7 +178,6 @@ public struct TerminalConfiguration: Sendable, Hashable {
         builder.withCursorStyleBlink(true)
         builder.withFontSize(14)
         builder.withFontThicken(true)
-        // The views have no selection pasteboard, so Ghostty's default copy-on-select would replace the clipboard.
         builder.withCustom("copy-on-select", "none")
     }
 

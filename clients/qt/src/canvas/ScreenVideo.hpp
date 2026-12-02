@@ -15,7 +15,7 @@ struct CursorPicture {
     QPoint hotspot;
 };
 
-// Wayland ends the app's connection unless a cursor's scale is a whole number that divides its size.
+// Wayland compositors disconnect the app when a cursor's scale is not an integer that divides its size.
 [[nodiscard]] CursorPicture cursorPicture(QSizeF points, QPointF hotspot, qreal deviceScale);
 
 class ScreenVideo : public StreamVideo {

@@ -60,7 +60,7 @@ struct CanvasDocumentView: View {
     }
 }
 
-/// A `WebPage` can only attach to one view at a time, so a second view of the same file gets a dedicated uncached page.
+/// A `WebPage` attaches to one view at a time, so a second view of a file gets an uncached page.
 @MainActor
 public final class CanvasDocumentPages {
     private static let kept = Duration.seconds(300)
@@ -171,7 +171,6 @@ final class CanvasDocumentPage {
         ]
     }
 
-    /// WebKit retains the script message handlers past `WebPage` teardown unless they are removed.
     isolated deinit {
         scripts.removeAllScriptMessageHandlers()
     }

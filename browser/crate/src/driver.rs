@@ -37,7 +37,7 @@ const REFUSED: [&str; 6] = [
 
 const PATH: &str = "/devtools/browser";
 
-/// The token goes in the `Authorization` header, not the URL, which drivers commonly log.
+/// The token travels in the `Authorization` header because drivers often log URLs.
 #[derive(Clone)]
 pub struct Driver {
     address: String,
@@ -510,7 +510,6 @@ impl View {
         }
     }
 
-    /// Places the active tab first because CDP drivers pick the first page on startup.
     fn targets(
         &mut self,
         text: &str,

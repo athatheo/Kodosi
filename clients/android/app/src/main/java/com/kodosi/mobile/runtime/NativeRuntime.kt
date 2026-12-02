@@ -3,7 +3,7 @@ package com.kodosi.mobile.runtime
 import android.content.Context
 import java.nio.ByteBuffer
 
-/** Called on the runtime's threads: each returns quickly, except [onVideoFrame], and buffers live only during it. */
+/** Called on the runtime's threads, where only [onVideoFrame] may block, and buffers are valid only during the call. */
 interface RuntimeCallbacks {
     fun onEvent(json: ByteArray)
 

@@ -95,7 +95,7 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
             }
         }
     ).apply {
-        // Disable double-tap detection so the second tap still reaches onSingleTapUp.
+        // GestureDetector also uses this listener for double taps, whose second tap then skips onSingleTapUp.
         setOnDoubleTapListener(null)
     }
 

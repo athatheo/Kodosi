@@ -7,7 +7,7 @@ import type { KcContext } from "./KcContext";
 
 const { getI18n, ofTypeI18n } = i18nBuilder
   .withThemeName<ThemeName>()
-  // Keycloakify statically parses these calls at build time, so keep the definitions inline.
+  // Keycloakify reads these calls statically at build time and misses definitions made elsewhere.
   .withExtraLanguages({
     ko: { label: "한국어", getMessages: () => import("./ko") },
   })

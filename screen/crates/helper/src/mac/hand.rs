@@ -70,7 +70,7 @@ impl Tap {
             )
         }?;
         let source = CFMachPort::new_run_loop_source(None, Some(&port), 0)?;
-        // SAFETY: a Core Foundation constant.
+        // SAFETY: `kCFRunLoopCommonModes` is an immutable Core Foundation constant.
         let modes = unsafe { kCFRunLoopCommonModes };
         CFRunLoop::main()?.add_source(Some(&source), modes);
         Some(Self {

@@ -142,7 +142,6 @@ fn describe_colours(encoder: &mut H264) -> bool {
     }
 }
 
-/// `OpenH264` rejects a target above the layer's max, so the max rises first and falls last.
 fn set_bitrate(encoder: &mut H264, from: u32, to: u32) -> bool {
     let highest = (ENCODER_OPTION_MAX_BITRATE, SPATIAL_LAYER_0);
     let target = (ENCODER_OPTION_BITRATE, SPATIAL_LAYER_ALL);

@@ -6,9 +6,7 @@ public final class TalkConverter {
 
     public init?(from microphone: AVAudioFormat, to format: AVAudioFormat) {
         guard let converter = AVAudioConverter(from: microphone, to: format) else { return nil }
-        // Without priming the audio keeps the microphone's timing, which the recognizer's word times need.
         converter.primeMethod = .none
-        // The converter turns the discrete, unmixed channels of an audio interface into silence.
         if microphone.channelCount > format.channelCount {
             converter.channelMap = (0 ..< Int(format.channelCount)).map { NSNumber(value: $0) }
         }

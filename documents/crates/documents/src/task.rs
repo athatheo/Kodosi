@@ -70,7 +70,7 @@ fn hash_of(bytes: &[u8]) -> Hash {
     Sha256::digest(bytes).into()
 }
 
-/// 48 bits, so that JavaScript views hold it without losing precision.
+/// The epoch keeps 48 bits so JavaScript views hold it without losing precision.
 fn new_epoch() -> io::Result<u64> {
     Ok(getrandom::u64()? >> 16)
 }
@@ -81,7 +81,7 @@ async fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<std::fs::Metadata>
     let result = async {
         let current = tokio::fs::metadata(path).await?;
         tokio::fs::write(&temporary, bytes).await?;
-        // Windows requires write access on the handle to call `sync_data`.
+        // `sync_data` fails on Windows for a handle without write access.
         tokio::fs::OpenOptions::new()
             .write(true)
             .open(&temporary)

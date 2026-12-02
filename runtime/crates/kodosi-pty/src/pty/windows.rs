@@ -234,7 +234,7 @@ impl KodosiPty {
             &environment,
             working_dir,
         )?;
-        // Our reference would keep the output pipe open after the last process exits.
+        // Holding this reference keeps the output pipe open after the last process exits.
         drop(hresult(unsafe { (api.release)(console.handle) }));
         let (input, requests) = std_mpsc::channel();
         spawn_writer(input_write, requests)?;
@@ -582,7 +582,7 @@ fn start(
     let directory = directory.map(|directory| wide(directory.as_os_str()));
     // A host started in a new process group ignores Ctrl+C, and children inherit that.
     unsafe { SetConsoleCtrlHandler(None, 0) };
-    // Windows refuses to create a packaged app directly in a job while another instance runs.
+    // Windows refuses a job startup attribute for a packaged app while another instance runs.
     if unsafe {
         CreateProcessW(
             application.as_ptr(),
@@ -785,7 +785,6 @@ fn push_argument(line: &mut Vec<u16>, argument: &OsStr) {
     line.push(quote);
 }
 
-// Windows requires environment blocks to be sorted case-insensitively by name.
 fn environment_block(
     inherited: impl IntoIterator<Item = (OsString, OsString)>,
     overrides: &[(&str, &str)],

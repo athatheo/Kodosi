@@ -218,7 +218,6 @@ impl Session {
                 }
             }
             ToHelper::Ask | ToHelper::Forget => {}
-            // Every program of the person's session sees and controls the screen anyway.
             ToHelper::Owner { .. } => self.tell(FromHelper::Owner { allowed: true }).await,
             ToHelper::Allow { .. } => {
                 self.tell(FromHelper::Allowed {

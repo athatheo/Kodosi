@@ -168,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return .terminateLater
     }
 
-    /// macOS quits and relaunches the app when a permission is toggled while the privacy guide is open.
+    /// macOS quits and relaunches the app when a permission changes during the privacy guide.
     static func systemQuits(_ event: NSAppleEventDescriptor?, guiding: Bool) -> Bool {
         if guiding {
             return true

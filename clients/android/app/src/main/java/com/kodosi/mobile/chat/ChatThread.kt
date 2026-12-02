@@ -570,7 +570,6 @@ internal fun Bubble(
     }
     LaunchedEffect(selecting) {
         if (!selecting) return@LaunchedEffect
-        // Selecting needs the container laid out, which it is by the frame after it is composed.
         withFrameNanos {}
         selection.selectAll()
         snapshotFlow { selection.selectedTexts.isEmpty() }.first { it }

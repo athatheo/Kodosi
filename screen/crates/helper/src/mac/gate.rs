@@ -1,5 +1,3 @@
-//! Any program can run a host of the team signed in to any account, so the person allows each one.
-
 use screen::link::ToHelper;
 
 pub(super) struct Gate {

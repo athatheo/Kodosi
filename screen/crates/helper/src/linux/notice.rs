@@ -90,7 +90,6 @@ impl Tray {
         self.notice.send_replace(notice);
     }
 
-    /// Returns once the notice is gone: a notification stays after the helper quits otherwise.
     pub(super) async fn end(&mut self) {
         self.notice = watch::channel(None).0;
         drop((&mut self.task).await);

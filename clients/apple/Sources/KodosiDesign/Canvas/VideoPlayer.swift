@@ -290,7 +290,7 @@ private final class VideoGPU: @unchecked Sendable {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         encoder.endEncoding()
         commands.present(drawable)
-        // The textures must outlive the GPU's reads of the picture.
+        // The GPU reads `luma` and `chroma` until the command buffer completes.
         commands.addCompletedHandler { _ in withExtendedLifetime((luma, chroma)) {} }
         commands.commit()
     }

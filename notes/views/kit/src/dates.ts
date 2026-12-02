@@ -4,7 +4,7 @@ export function dayOf(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Uses noon so that daylight saving shifts never land on a different day. */
+/** Noon keeps daylight saving shifts on the same calendar day. */
 export function dateOf(day: string): Date {
   const [year, month, date] = day.split("-").map(Number);
   return new Date(year ?? 1970, (month ?? 1) - 1, date ?? 1, 12);

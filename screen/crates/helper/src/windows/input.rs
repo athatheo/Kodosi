@@ -21,7 +21,7 @@ use windows::Win32::UI::{
 use super::{keys, sources::Screen};
 use crate::common::{is_modifier, single, typed};
 
-/// A notch of Windows' wheel is 120, which browsers there scroll by 100 pixels.
+/// One wheel notch is 120 units on Windows, and browsers there scroll 100 pixels per notch.
 const WHEEL_PER_PIXEL: f64 = 1.2;
 const ALT: u8 = 1;
 const CONTROL: u8 = 2;
@@ -55,7 +55,7 @@ struct Stroke {
     alt_gr: bool,
 }
 
-/// Held back until a key or a button needs it, as Windows opens a menu for a lone Alt.
+/// A lone Alt opens the menu bar on Windows, so Alt waits until a key or button uses it.
 struct Alt {
     code: String,
     down: bool,
@@ -371,7 +371,7 @@ fn placed(code: &str, key_code: u32) -> Option<Pressed> {
 }
 
 fn layout() -> HKL {
-    // SAFETY: getters; without a window in front, the thread is 0 and the layout the helper's.
+    // SAFETY: no out pointer is passed, and thread 0 selects this thread's layout.
     unsafe { GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)) }
 }
 
@@ -380,13 +380,13 @@ fn stroke(character: char, layout: HKL) -> Option<Stroke> {
     let [unit] = character.encode_utf16(&mut units) else {
         return None;
     };
-    // SAFETY: a lookup in the layout.
+    // SAFETY: `VkKeyScanExW` only reads the layout that `layout` names.
     let found = unsafe { VkKeyScanExW(*unit, layout) };
     if found == -1 {
         return None;
     }
     let [virtual_key, state] = found.to_le_bytes();
-    // SAFETY: as above.
+    // SAFETY: `MapVirtualKeyExW` only reads the layout that `layout` names.
     let scan =
         unsafe { MapVirtualKeyExW(u32::from(virtual_key), MAPVK_VK_TO_VSC_EX, Some(layout)) };
     let scan = u16::try_from(scan).ok().filter(|scan| *scan != 0)?;
@@ -423,7 +423,7 @@ fn strike(inputs: &mut Vec<INPUT>, stroke: Stroke, shifts: &[Pressed]) {
 }
 
 fn types(stroke: Stroke, text: &str, layout: HKL) -> bool {
-    // SAFETY: a lookup in the layout.
+    // SAFETY: `MapVirtualKeyExW` only reads the layout that `layout` names.
     let virtual_key =
         unsafe { MapVirtualKeyExW(u32::from(stroke.scan), MAPVK_VSC_TO_VK_EX, Some(layout)) };
     if virtual_key == 0 {
@@ -437,12 +437,12 @@ fn types(stroke: Stroke, text: &str, layout: HKL) -> bool {
         state[usize::from(VK_CONTROL.0)] = 0x80;
         state[usize::from(VK_MENU.0)] = 0x80;
     }
-    // SAFETY: a getter.
+    // SAFETY: `GetKeyState` takes a key code and no pointers.
     if unsafe { GetKeyState(i32::from(VK_CAPITAL.0)) } & 1 != 0 {
         state[usize::from(VK_CAPITAL.0)] = 1;
     }
     let mut units = [0_u16; 8];
-    // SAFETY: the buffers are as long as their slices say, and the call keeps the keyboard's state.
+    // SAFETY: `state` is the 256-byte key state, and `units` passes its own length.
     let written = unsafe {
         ToUnicodeEx(
             virtual_key,
@@ -500,7 +500,7 @@ fn key(pressed: Pressed, down: bool) -> INPUT {
         },
         Pressed::Virtual(virtual_key) => KEYBDINPUT {
             wVk: VIRTUAL_KEY(virtual_key),
-            // SAFETY: a lookup in the helper's layout.
+            // SAFETY: `MapVirtualKeyExW` only reads the helper's own layout.
             wScan: u16::try_from(unsafe {
                 MapVirtualKeyExW(u32::from(virtual_key), MAPVK_VK_TO_VSC, None)
             })
@@ -519,7 +519,7 @@ fn keyboard(ki: KEYBDINPUT) -> INPUT {
 }
 
 fn mouse(at: (f64, f64), flags: MOUSE_EVENT_FLAGS, turn: i32) -> INPUT {
-    // SAFETY: getters.
+    // SAFETY: `GetSystemMetrics` takes no pointers.
     let (left, top, width, height) = unsafe {
         (
             GetSystemMetrics(SM_XVIRTUALSCREEN),
@@ -566,7 +566,7 @@ fn send(inputs: &[INPUT]) {
     if inputs.is_empty() {
         return;
     }
-    // SAFETY: the inputs are complete and the size is theirs.
+    // SAFETY: every `INPUT` is fully initialized, and the size is `size_of::<INPUT>()`.
     unsafe {
         SendInput(
             inputs,

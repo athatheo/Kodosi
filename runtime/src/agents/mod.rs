@@ -192,7 +192,6 @@ impl Agent {
             (Self::Antigravity, Permissions::Unrestricted) => {
                 Some(&["--dangerously-skip-permissions"])
             }
-            // Copilot CLI cannot start assisted: it exits at --assisted-approval without -p.
             (Self::Copilot | Self::Cursor, Permissions::Auto)
             | (Self::Opencode, Permissions::Unrestricted) => None,
         }
@@ -232,7 +231,7 @@ impl Agent {
         }
     }
 
-    /// Unlike a launch `fastMode` setting, Claude's unlisted `--fast-mode` yields to `/fast off`.
+    /// `/fast off` overrides Claude's unlisted `--fast-mode` but not a `fastMode` launch setting.
     #[cfg(feature = "host")]
     pub(crate) const fn fast_words(self, fast: bool) -> Option<&'static [&'static str]> {
         match (self, fast) {
@@ -562,7 +561,7 @@ pub(crate) const COPILOT_SKILLS: &str = "COPILOT_SKILLS_DIRS";
 pub(crate) const CLAUDE_PLUGINS: &str = "CLAUDE_CODE_PLUGIN_DIRS";
 #[cfg(feature = "host")]
 const OPENCODE_CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
-/// `viewMode` comes first: a running Claude's output is read from the start of these settings.
+/// A running Claude's output mode is recognized by `--settings` that start with `{"viewMode"`.
 #[cfg(feature = "host")]
 const CLAUDE_QUIET: &str = r#"{"viewMode":"focus","tui":"fullscreen","showThinkingSummaries":false,"spinnerTipsEnabled":false,"showTurnDuration":false,"prefersReducedMotion":true,"feedbackSurveyRate":0,"promptSuggestionEnabled":false}"#;
 #[cfg(feature = "host")]
@@ -1476,7 +1475,6 @@ async fn add_account(
         })?
 }
 
-/// Typed line breaks end commands in some shells and typed tabs complete; cmd cannot escape either.
 #[cfg(feature = "host")]
 pub fn quote(shell: &Path, text: &str) -> String {
     let shell = shell_name(shell);
@@ -1524,7 +1522,6 @@ pub(crate) fn quote_part(shell: &str, text: &str) -> String {
         "pwsh" | "powershell" => {
             let mut word = String::from("'");
             for character in text.chars() {
-                // PowerShell also ends a quoted word at the typographic single quotes.
                 if matches!(
                     character,
                     '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}'

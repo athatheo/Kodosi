@@ -24,7 +24,7 @@ pub(super) struct Content(Retained<SCShareableContent>);
     clippy::non_send_fields_in_send_ty,
     reason = "objc2 marks every Objective-C object as !Send"
 )]
-// SAFETY: shareable content is a snapshot that nothing changes once `ScreenCaptureKit` made it.
+// SAFETY: shareable content is an immutable snapshot once `ScreenCaptureKit` creates it.
 unsafe impl Send for Content {}
 
 impl Content {
@@ -33,7 +33,7 @@ impl Content {
         let done = Mutex::new(Some(done));
         let block = RcBlock::new(
             move |content: *mut SCShareableContent, error: *mut NSError| {
-                // SAFETY: each is null or valid during the call.
+                // SAFETY: `content` and `error` are each null or valid during the call.
                 let answer =
                     match unsafe { (Retained::retain(content), error.as_ref()) } {
                         (Some(content), _) => Ok(Self(content)),
@@ -46,7 +46,7 @@ impl Content {
                 }
             },
         );
-        // SAFETY: the block takes what the completion handler gets.
+        // SAFETY: `block` matches the completion handler's content and error parameters.
         unsafe {
             SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(
                 true, true, &block,
@@ -59,12 +59,12 @@ impl Content {
 
     pub(super) fn sources(&self) -> Sources {
         let main = CGMainDisplayID();
-        // SAFETY: getters of a snapshot.
+        // SAFETY: this getter only reads the valid content snapshot.
         let mut displays: Vec<(Display, CGRect)> = unsafe { self.0.displays() }
             .to_vec()
             .iter()
             .map(|display| {
-                // SAFETY: getters of a snapshot.
+                // SAFETY: these getters only read the valid content snapshot.
                 let (id, frame) = unsafe { (display.displayID(), display.frame()) };
                 let display = Display {
                     id,
@@ -76,7 +76,7 @@ impl Content {
             })
             .collect();
         displays.sort_by_key(|(display, _)| display.id != main);
-        // SAFETY: a getter of a snapshot.
+        // SAFETY: this getter only reads the valid content snapshot.
         let windows = unsafe { self.0.windows() }
             .to_vec()
             .iter()
@@ -89,7 +89,7 @@ impl Content {
     }
 
     pub(super) fn display(&self, id: u32) -> Option<Retained<SCDisplay>> {
-        // SAFETY: getters of a snapshot.
+        // SAFETY: these getters only read the valid content snapshot.
         unsafe { self.0.displays() }
             .to_vec()
             .into_iter()
@@ -97,7 +97,7 @@ impl Content {
     }
 
     pub(super) fn window(&self, id: u32) -> Option<Retained<SCWindow>> {
-        // SAFETY: getters of a snapshot.
+        // SAFETY: these getters only read the valid content snapshot.
         unsafe { self.0.windows() }
             .to_vec()
             .into_iter()
@@ -106,7 +106,7 @@ impl Content {
 }
 
 fn listed(window: &SCWindow, displays: &[(Display, CGRect)]) -> Option<Window> {
-    // SAFETY: getters of a snapshot.
+    // SAFETY: these getters only read the valid content snapshot.
     let (layer, shown, frame) =
         unsafe { (window.windowLayer(), window.isOnScreen(), window.frame()) };
     if layer != APP_LAYER
@@ -116,7 +116,7 @@ fn listed(window: &SCWindow, displays: &[(Display, CGRect)]) -> Option<Window> {
     {
         return None;
     }
-    // SAFETY: getters of a snapshot.
+    // SAFETY: these getters only read the valid content snapshot.
     let (id, app, title) = unsafe {
         (
             window.windowID(),
@@ -135,7 +135,7 @@ fn listed(window: &SCWindow, displays: &[(Display, CGRect)]) -> Option<Window> {
         .map_or(1.0, |(display, _)| display.scale);
     Some(Window {
         id,
-        // SAFETY: a getter of a snapshot.
+        // SAFETY: this getter only reads the valid content snapshot.
         app: unsafe { app.applicationName() }.to_string(),
         title: title.map_or_else(String::new, |title| title.to_string()),
         width: frame.size.width,
@@ -202,7 +202,7 @@ fn placed(windows: &CFArray) -> Vec<Placed> {
     (0..windows.count())
         .filter_map(|index| {
             let window = item::<CFDictionary>(windows, index)?;
-            // SAFETY: Core Graphics constants.
+            // SAFETY: the `kCGWindow` keys are immutable Core Graphics constants.
             let (id, owner, layer, bounds) = unsafe {
                 (
                     kCGWindowNumber,

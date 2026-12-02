@@ -17,7 +17,6 @@ public enum FileCopy {
     public static func make(of provider: NSItemProvider) async throws -> URL {
         guard let type = provider.fileType else { throw unreadable }
         return try await withCheckedThrowingContinuation { answer in
-            // The provider's own file goes once this returns.
             _ = provider.loadFileRepresentation(for: type) { file, _, _ in
                 answer.resume(with: Result {
                     guard let file else { throw unreadable }

@@ -39,7 +39,6 @@ pub(crate) fn is_day(day: &str) -> bool {
 
 pub(crate) fn monday(day: &str) -> Option<String> {
     let number = number(day)?;
-    // 1970-01-01 was a Thursday.
     Some(named(number - (number + 3).rem_euclid(7)))
 }
 

@@ -45,7 +45,6 @@
             nil
         }
 
-        /// Acts only when `wanted` changes, and after the current SwiftUI update, as reentrant updates steal focus from the address bar.
         func wantsKeyboard(_ wanted: Bool) {
             guard wanted != keyboard else { return }
             keyboard = wanted

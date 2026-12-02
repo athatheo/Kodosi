@@ -489,7 +489,6 @@ private fun Picture(bytes: ByteArray, name: String, modifier: Modifier) {
     }
 }
 
-/** A name of a file can hold a line break, which would end the line that the agent reads. */
 private fun writtenOut(text: String): String = buildString {
     text.codePoints().forEach { point ->
         val breaks = Character.isISOControl(point) || Character.getType(point) == Character.FORMAT.toInt() ||

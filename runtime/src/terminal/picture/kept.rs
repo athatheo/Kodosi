@@ -81,7 +81,7 @@ fn small_file(folder: &Path, original: PathBuf, name: &str, side: u32) -> Result
         return Ok(small);
     }
     let bytes = read(&original)?;
-    // Some views decode no WebP, so even a small one gets a copy that every view decodes.
+    // Some clients cannot decode WebP, so even a small WebP picture gets a copy in another format.
     let everywhere = super::PictureFormat::of(&bytes) != Some(super::PictureFormat::Webp);
     if everywhere && size_of(&bytes).is_some_and(|(width, height)| width.max(height) <= side) {
         return Ok(original);

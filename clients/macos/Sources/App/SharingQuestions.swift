@@ -134,7 +134,7 @@ final class SharingQuestions {
             window.endSheet(shown.sheet, returnCode: .abort)
         } else if NSApp.modalWindow === shown.sheet {
             NSApp.stopModal(withCode: .abort)
-            // The modal loop sees the stop only with its next event.
+            // `stopModal` takes effect only when the modal loop receives its next event.
             if let wake = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
                                              windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0)
             {

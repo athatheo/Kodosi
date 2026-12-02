@@ -53,7 +53,7 @@ impl Pointing {
         match (source, &self.timer) {
             (Some(_), None) => {
                 let look = RcBlock::new(|_: NonNull<NSTimer>| app::pointing(Self::look));
-                // SAFETY: the block takes the timer that it is given.
+                // SAFETY: `look` matches the timer block type, which takes the firing timer.
                 self.timer = Some(unsafe {
                     NSTimer::scheduledTimerWithTimeInterval_repeats_block(EVERY, true, &look)
                 });
@@ -125,7 +125,7 @@ impl Pointing {
 }
 
 fn identity(image: &NSImage, hotspot: CGPoint) -> Option<u64> {
-    // SAFETY: without a rectangle, context or hints, the image draws at its own size.
+    // SAFETY: the rectangle, context and hints may all be null, which selects the image's size.
     let picture =
         unsafe { image.CGImageForProposedRect_context_hints(ptr::null_mut(), None, None) }?;
     let pixels = CGDataProvider::data(CGImage::data_provider(Some(&picture)).as_deref())?;
@@ -149,11 +149,11 @@ fn picture(image: &NSImage, hotspot: CGPoint, id: u64) -> Option<Shape> {
             f64::from(wide) <= size.width * SHARPEST
         })
         .or_else(|| pictures.first())?;
-    // SAFETY: without a rectangle, context or hints, the picture draws at its own size.
+    // SAFETY: the rectangle, context and hints may all be null, which selects the picture's size.
     let drawn =
         unsafe { sharpest.CGImageForProposedRect_context_hints(ptr::null_mut(), None, None) }?;
     let bitmap = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &drawn);
-    // SAFETY: PNG takes no properties.
+    // SAFETY: PNG encoding accepts an empty properties dictionary.
     let png = unsafe {
         bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
     }?;

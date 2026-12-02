@@ -176,7 +176,7 @@ wrap_task! {
     }
 }
 
-/// Never call into CEF inside `work`, as CEF may run handlers that call `with` again.
+/// A CEF call inside `work` can run a handler that calls `with` again, which then returns `None`.
 pub(crate) fn with<R>(work: impl FnOnce(&mut Engine) -> R) -> Option<R> {
     ENGINE.with(|engine| {
         let mut engine = engine.try_borrow_mut().ok()?;
@@ -257,7 +257,6 @@ impl Capture {
     }
 }
 
-/// Chromium rounds scaled CSS dimensions up (`ceil`) to physical pixels.
 fn drawn_at(size: Size, width: usize, height: usize) -> bool {
     let fits = |points: u32, pixels: usize| {
         u32::try_from(pixels).is_ok_and(|pixels| {

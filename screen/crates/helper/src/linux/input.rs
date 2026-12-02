@@ -95,7 +95,6 @@ async fn run(
     else {
         return;
     };
-    // reis already watches this socket, so the helper watches a copy for room to write.
     let Ok(socket) = context
         .as_fd()
         .try_clone_to_owned()

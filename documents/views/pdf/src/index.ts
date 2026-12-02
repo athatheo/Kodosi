@@ -26,7 +26,7 @@ import {
 } from "@documents/client";
 import type { Changed, ClosedReason, Peer } from "@documents/contract";
 import { ArrowDown, ArrowUp, Eraser, RotateCw, StickyNote, Trash2 } from "lucide";
-// Older host webviews, such as QtWebEngine 6.14, lack APIs that the modern build uses.
+// QtWebEngine 6.14 and other older host webviews lack APIs that the modern build uses.
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import "./pdf.css";
 import { say } from "@documents/words";
@@ -39,7 +39,7 @@ const LOADING = {
   wasmUrl: new URL("wasm/", DATA).href,
   iccUrl: new URL("iccs/", DATA).href,
   enableHWA: true,
-  // The apps' own schemes make pdf.js fetch through the page, which leaves ICC colours unconverted.
+  // pdf.js fetches through the page for custom URL schemes, which leaves ICC colours unconverted.
   useWorkerFetch: true,
   canvasMaxAreaInBytes: MOST_PIXELS * 4,
 };

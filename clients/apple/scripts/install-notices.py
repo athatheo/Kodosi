@@ -2,7 +2,7 @@
 """Install third-party license notices into the macOS or iOS app resources directory.
 Non-Debug builds also bundle Rust runtime crate licenses (one file per crate on iOS)."""
 
-# Xcode runs this with its own Python 3.9.
+# Xcode runs this script with its own Python 3.9.
 from __future__ import annotations
 
 import argparse

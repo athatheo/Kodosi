@@ -68,7 +68,7 @@ VideoGpu::~VideoGpu()
 
 std::shared_ptr<VideoGpu> videoGpu(std::chrono::milliseconds wait)
 {
-    // Never destroyed: at exit it would wait for a search stuck in a driver or close one whose statics are gone.
+    // Leaked so that exit neither waits on a search stuck in a driver nor closes one whose statics are gone.
     static const auto* const search
         = new std::shared_future<std::shared_ptr<VideoGpu>>(std::async(std::launch::async, findVideoGpu).share());
     return search->wait_for(wait) == std::future_status::ready ? search->get() : nullptr;

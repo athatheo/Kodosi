@@ -53,7 +53,7 @@ pub(super) fn serve(
         session.hello(token).await;
         session.run(hearing).await;
     });
-    // Reading the host's link blocks a thread, which would keep the helper from quitting.
+    // A thread blocked reading the host's link would otherwise keep the helper from exiting.
     runtime.shutdown_timeout(Duration::ZERO);
 }
 
@@ -199,7 +199,6 @@ impl Session {
             }
             ToHelper::Clipboard { text } => self.clipboard.put(self.window, &text),
             ToHelper::Ask | ToHelper::Forget => {}
-            // Every program of the person's account sees and controls the screen anyway.
             ToHelper::Owner { .. } => self.tell(FromHelper::Owner { allowed: true }).await,
             ToHelper::Allow { .. } => {
                 self.tell(FromHelper::Allowed {

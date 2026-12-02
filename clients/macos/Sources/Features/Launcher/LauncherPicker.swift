@@ -179,7 +179,6 @@ struct PickerList: View {
             case nil:
                 close()
             case .filter:
-                // AppKit selects all the text of a field that it focuses, so the next key would replace it.
                 Task { caret = TextSelection(insertionPoint: filter.endIndex) }
             case .list:
                 break

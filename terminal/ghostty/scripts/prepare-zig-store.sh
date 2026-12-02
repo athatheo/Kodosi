@@ -17,7 +17,7 @@ if ! command -v zig >/dev/null 2>&1; then
 fi
 
 rm -rf "$SOURCE_DIR/zig-pkg"
-# Zig 0.17 can crash a --system build whose global cache holds package archives, so fetches get their own cache.
+# Zig 0.17 can crash a --system build whose global cache holds package archives.
 FETCH_CACHE_DIR="$PWD/build/cache/zig-fetch"
 FETCH=(--fetch=all)
 if [ $# -gt 0 ]; then

@@ -24,7 +24,7 @@ const MOST_BYTES: usize = 1024 * 1024;
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 const LOCK_RETRY: Duration = Duration::from_millis(50);
 
-/// Copilot CLI exposes no CLI flags or env vars for these; they must be set in `settings.json`.
+/// Copilot CLI reads these only from `settings.json`, with no flag or environment variable.
 fn quiet_values() -> [(&'static str, Value); 4] {
     [
         ("showReasoning", Value::Bool(false)),
@@ -100,7 +100,7 @@ impl QuietSettings {
         true
     }
 
-    /// The backup record goes first, so a crash while writing `settings.json` can still restore it.
+    /// The backup record is written before `settings.json`, so a crash mid-write stays recoverable.
     fn apply(&self, settings: &Path) -> io::Result<()> {
         let _lock = lock_settings(settings)?;
         let (mut members, created) =

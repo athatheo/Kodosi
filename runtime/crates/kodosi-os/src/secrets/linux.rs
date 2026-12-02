@@ -11,7 +11,7 @@ use zbus_secret_service_keyring_store::Store as SecretService;
 use zeroize::Zeroizing;
 
 const OPENING: Duration = Duration::from_secs(10);
-// KDE's Secret Service rejects ~1 in 256 handshakes of `secret-service` 5 (secret-service-rs#127).
+// KDE's Secret Service rejects about 1 in 256 handshakes from `secret-service` 5.
 const OPENINGS: usize = 3;
 const REFUSED_ARGUMENTS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
 

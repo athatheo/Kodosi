@@ -417,7 +417,7 @@ impl<T: Transport> Viewer<T> {
         }
     }
 
-    /// A 404 counts as closed, since the session's teardown can race ahead of the close reply.
+    /// A 404 counts as closed because session teardown can race ahead of the close reply.
     fn settle(&mut self, error: &Error) {
         if !self.ended && !matches!(error, Error::Backend { status: 404, .. }) {
             return;

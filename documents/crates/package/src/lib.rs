@@ -44,7 +44,7 @@ fn u16_at(file: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_le_bytes(file.get(at..at + 2)?.try_into().ok()?))
 }
 
-/// Word and `SharePoint` mismatch header times; Hancell writes `0x5455` fields `zip` can't read.
+/// Word, `SharePoint` and Hancell write local headers that the `zip` crate rejects.
 fn without_local_time(file: &[u8], local: usize, central: usize, copy: &mut Option<Vec<u8>>) {
     let time = local + TIME_IN_LOCAL_HEADER..local + TIME_IN_LOCAL_HEADER + TIME_BYTES;
     let central_time =

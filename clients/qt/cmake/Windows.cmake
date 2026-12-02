@@ -12,7 +12,7 @@ else()
     set(KODOSI_WINDOWS_ARCH "x64")
 endif()
 
-# Rust links the release C runtime in every profile; the empty entry keeps the unconfigured imports.
+# Rust links the release C runtime in every profile, and the empty entry keeps imports that lack configurations.
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG RelWithDebInfo "")
 
@@ -45,7 +45,7 @@ set(KODOSI_QT_SBOM_MODULES qtbase qtdeclarative qtsvg qtpositioning qtwebchannel
 set(KODOSI_PROVIDER_ICON_LICENSE_DIR doc/provider-icons)
 set(KODOSI_FONT_LICENSE_DIR doc/fonts)
 set(KODOSI_CONPTY_DIR "${PROJECT_BINARY_DIR}/conpty")
-# Windows installs an unsigned package only when its publisher carries this OID.
+# Windows installs an unsigned package only when its publisher includes this OID.
 set(KODOSI_MSIX_PUBLISHER "CN=Kodosi Development, OID.2.25.311729368913984317654407730594956997722=1"
     CACHE STRING "MSIX publisher, equal to the signing certificate subject")
 

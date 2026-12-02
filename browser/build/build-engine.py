@@ -49,7 +49,6 @@ ENTITLEMENTS = {
     },
 }
 MINIMUM_MAC = "13.0"
-# The SUID sandbox helper works only when root owns it, which a download never is.
 CEF_LEFT_OUT = {
     "include",
     "cmake",

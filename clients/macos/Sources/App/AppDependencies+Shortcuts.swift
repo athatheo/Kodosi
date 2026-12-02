@@ -20,7 +20,7 @@ extension AppDependencies {
               chord.key != "↩" || !(event.window?.firstResponder is NSText || notes.raised)
         else { return false }
         guard canPerform(action) else {
-            // The menus would take the Minimize keys for Close and close the window.
+            // Unhandled Minimize keys would reach the menus' Close item and close the window.
             return action.actsOnStage && workbench.stageTakesKeys && workbench.section != .sessions
         }
         DispatchQueue.main.async { self.perform(action, number: number) }

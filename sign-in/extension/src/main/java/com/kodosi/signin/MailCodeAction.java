@@ -14,7 +14,7 @@ import org.keycloak.services.validation.Validation;
 public final class MailCodeAction implements RequiredActionProvider, RequiredActionFactory {
     static final String ID = "kodosi-mail-code";
 
-    // Report SUPPORTED so kc_action naming this pending action cannot bypass it (Keycloak CVE-2026-118959).
+    // Unless this reports SUPPORTED, a kc_action naming the pending action bypasses it.
     @Override
     public InitiatedActionSupport initiatedActionSupport() {
         return InitiatedActionSupport.SUPPORTED;

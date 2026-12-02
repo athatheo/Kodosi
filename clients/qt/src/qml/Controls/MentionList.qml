@@ -76,7 +76,7 @@ Item {
                     const list = root
                     const row = suggestion
                     const target = modelData
-                    // Qt crashes if the menu taking the focus rebuilds the list while this row still handles the event.
+                    // Qt crashes if the menu takes focus and rebuilds the list while this row handles the event.
                     Qt.callLater(() => list.menuRequested(target, row, position))
                 }
             }

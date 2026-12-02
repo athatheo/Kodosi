@@ -233,7 +233,7 @@ final class TerminalSurfaceCoordinator {
             return false
         }
 
-        // surface.size() reports the host's grid, not what fits the view, so only its cell size is used.
+        // surface.size() gives the host's grid, not the view's, so only its cell size is used.
         let surfaceSize = (configuration?.terminalConfiguration ?? TerminalConfiguration()).grid(
             widthPixels: pixelWidth,
             heightPixels: pixelHeight,

@@ -162,7 +162,6 @@ pub(crate) fn key(event: Key<'_>, mac: bool) -> Value {
     value
 }
 
-/// macOS sends Cmd editing shortcuts through the app's menu bar, which a windowless browser lacks.
 fn editing_command(key: &str, modifiers: u8) -> Option<&'static str> {
     if modifiers & META == 0 {
         return None;

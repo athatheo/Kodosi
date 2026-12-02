@@ -508,7 +508,6 @@ dependencies {
     }
 }
 
-// Globs make ktlint walk their common parent directory, including build output that other tasks write concurrently.
 val ktlintSources = files(
     fileTree("src") { include("**/*.kt") },
     "build.gradle.kts",

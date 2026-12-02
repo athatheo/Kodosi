@@ -129,7 +129,6 @@ fn launched(app: &AppHandle, files: &[PathBuf]) -> tauri::Result<()> {
     Ok(())
 }
 
-/// macOS webviews get cut, copy, paste, and select-all shortcuts only from a native Edit menu.
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item = |id: &str, text: &str, keys: &str| {
         MenuItemBuilder::with_id(id, text)
@@ -227,7 +226,7 @@ fn show(app: &AppHandle, file: &Path) -> tauri::Result<()> {
     );
     let label = app.state::<App>().add(file);
     let opener = app.clone();
-    // Tauri sends the CSP only with HTML, which would leave workers such as pdf.js's without one.
+    // Tauri adds the CSP only to HTML responses, so workers would otherwise run without one.
     let policy = app
         .config()
         .app

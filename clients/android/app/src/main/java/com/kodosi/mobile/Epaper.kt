@@ -11,8 +11,6 @@ enum class EpaperMaker(val title: String) {
     companion object {
         val device: EpaperMaker? by lazy { of(Build.BRAND, Build.MANUFACTURER) }
 
-        // Some BOOX models name their chip maker as the manufacturer, so the brand counts too. Neither Hisense, which
-        // also sells LCD phones, nor the refresh rate, which e-paper reports like any phone, says e-paper.
         fun of(brand: String?, manufacturer: String?): EpaperMaker? {
             val names = listOfNotNull(brand, manufacturer).map { it.lowercase(Locale.ROOT) }
             return when {

@@ -135,7 +135,7 @@ pub trait Format: 'static {
 
     fn guide() -> Guide;
 
-    /// A change that must not stay in history, such as a redaction, saves at once to a new journal.
+    /// A sealing change such as a redaction saves at once, so no journal keeps what it removed.
     fn seals(_change: &Self::Change) -> bool {
         false
     }

@@ -556,7 +556,7 @@ pub(crate) struct Display {
 
 // SAFETY: libva is thread-safe per display, and one thread at a time uses a context or surface.
 unsafe impl Send for Display {}
-// SAFETY: as above.
+// SAFETY: libva is thread-safe per display, and one thread at a time uses a context or surface.
 unsafe impl Sync for Display {}
 
 impl Display {
@@ -916,7 +916,7 @@ impl Display {
             // SAFETY: while mapped, the segments form a list, each pointing at `size` valid bytes.
             while let Some(current) = unsafe { segment.as_ref() } {
                 if !current.data.is_null() {
-                    // SAFETY: as above.
+                    // SAFETY: while mapped, each segment points at `size` valid bytes.
                     let bytes =
                         unsafe { std::slice::from_raw_parts(current.data, current.size as usize) };
                     into.extend_from_slice(bytes);

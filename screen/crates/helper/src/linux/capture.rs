@@ -62,7 +62,7 @@ pub(super) struct Video {
 
 enum Order {
     Show(Wanted, Arc<Frames>),
-    /// `KWin` at times sends no picture for a move of the pointer alone.
+    /// `KWin` sometimes sends no frame when only the pointer moves.
     Point((f64, f64)),
     Redraw,
     Hide,
@@ -188,7 +188,7 @@ fn work(
         }
     });
     main.run();
-    // Each stream goes before its connection, and each listener before what it listens to.
+    // PipeWire needs each stream dropped before its core and each listener before its object.
     shown.borrow_mut().take();
     drop(orders);
     drop(ended);
@@ -248,7 +248,7 @@ impl Shown {
             })
             .register()
             .map_err(|error| error.to_string())?;
-        // Metadata asked later would remake the buffers, losing the first frame's pointer picture.
+        // Metadata requested later reallocates the buffers and loses the first cursor bitmap.
         let params: Vec<Vec<u8>> = imports
             .then(|| format(Some(LINEAR)))
             .into_iter()
@@ -304,7 +304,7 @@ fn copy(stream: &pw::stream::Stream) {
 impl Drop for Shown {
     fn drop(&mut self) {
         if let Some(held) = self.drawing.borrow_mut().held.take() {
-            // SAFETY: the stream lent the buffer and has it back once.
+            // SAFETY: `held` was dequeued from this stream and has not been queued back.
             unsafe { self.stream.queue_raw_buffer(held.as_ptr()) };
         }
         drop(self.stream.disconnect());
@@ -437,17 +437,17 @@ impl Drawing {
                 break;
             };
             let scale = self.pixels_per_point();
-            // SAFETY: the stream lent the buffer, which stays valid until it goes back.
+            // SAFETY: `buffer` is dequeued, and `lent` is not used after `buffer` is queued back.
             let lent = unsafe { Lent::of(buffer) };
             self.pointer.look(&lent, scale, self.wanted.origin);
             if lent.shows_video() {
                 changed = (changed + lent.changed(self.format)).min(1.0);
                 if let Some(older) = newest.replace(buffer) {
-                    // SAFETY: the stream lent the buffer and has it back once.
+                    // SAFETY: `older` was dequeued from `stream` and has not been queued back.
                     unsafe { stream.queue_raw_buffer(older.as_ptr()) };
                 }
             } else {
-                // SAFETY: as above.
+                // SAFETY: `buffer` was dequeued from `stream` and has not been queued back.
                 unsafe { stream.queue_raw_buffer(buffer.as_ptr()) };
             }
         }
@@ -455,7 +455,7 @@ impl Drawing {
             return;
         };
         if let Some(earlier) = self.held.replace(newest) {
-            // SAFETY: as above.
+            // SAFETY: `earlier` was dequeued from `stream` and has not been queued back.
             unsafe { stream.queue_raw_buffer(earlier.as_ptr()) };
         }
         self.draw(changed);
@@ -475,7 +475,7 @@ impl Drawing {
         if !self.fits(format) {
             return;
         }
-        // SAFETY: the stream lent the held buffer until the helper gives it back.
+        // SAFETY: `held` stays dequeued while `lent` is in use.
         let lent = unsafe { Lent::of(held) };
         if let Some(buffer) = lent.dmabuf(format) {
             if !self.unimportable {
@@ -595,9 +595,9 @@ struct Lent<'b> {
 impl Lent<'_> {
     /// # Safety
     ///
-    /// The stream lent `buffer`, and the result goes before the buffer goes back.
+    /// `buffer` is dequeued, and the result is dropped before `buffer` is queued back.
     unsafe fn of(buffer: NonNull<pw_sys::pw_buffer>) -> Self {
-        // SAFETY: a lent buffer has its SPA buffer, which lives as long as the lending.
+        // SAFETY: a dequeued `pw_buffer` points to its `spa_buffer` until it is queued back.
         let buffer = unsafe { &*buffer.as_ref().buffer };
         Self { buffer }
     }
@@ -606,13 +606,13 @@ impl Lent<'_> {
         if self.buffer.n_datas == 0 || self.buffer.datas.is_null() {
             return None;
         }
-        // SAFETY: the buffer has at least one data.
+        // SAFETY: `datas` is non-null and points to at least one `spa_data`.
         Some(unsafe { &*self.buffer.datas })
     }
 
     fn chunk(&self) -> Option<&spa_sys::spa_chunk> {
         let data = self.data()?;
-        // SAFETY: a data's chunk is null or valid.
+        // SAFETY: `chunk` is null or points to a chunk that lives as long as the buffer.
         unsafe { data.chunk.as_ref() }
     }
 
@@ -647,7 +647,7 @@ impl Lent<'_> {
         let chunk = self.chunk()?;
         let fd = i32::try_from(data.fd).ok().filter(|fd| *fd >= 0)?;
         Some(Dmabuf {
-            // SAFETY: the stream keeps the buffer's descriptor open while it lends the buffer.
+            // SAFETY: the stream keeps the buffer's descriptor open while the buffer is dequeued.
             fd: unsafe { BorrowedFd::borrow_raw(fd) },
             width: format.width,
             height: format.height,
@@ -674,7 +674,7 @@ impl Lent<'_> {
         {
             return None;
         }
-        // SAFETY: the stream mapped `maxsize` bytes at `data`, which hold the frame.
+        // SAFETY: the stream mapped `maxsize` bytes at `data`, and `offset + length` fits in them.
         let pixels =
             unsafe { std::slice::from_raw_parts(data.data.cast::<u8>().add(offset), length) };
         Some((pixels, stride))
@@ -742,7 +742,7 @@ impl Lent<'_> {
 ///
 /// The metadata holds a `T` at `offset`.
 unsafe fn read<T>(meta: NonNull<u8>, offset: usize) -> T {
-    // SAFETY: as the caller promises.
+    // SAFETY: the caller guarantees that the metadata holds a `T` at `offset`.
     unsafe { meta.as_ptr().add(offset).cast::<T>().read_unaligned() }
 }
 
@@ -803,7 +803,6 @@ struct Pointing {
     told: Known,
     shapes: HashSet<u64>,
     shape: Option<u64>,
-    /// The desktop sends each pointer picture once, so this waits for room on the link.
     unsent: Option<Shape>,
 }
 

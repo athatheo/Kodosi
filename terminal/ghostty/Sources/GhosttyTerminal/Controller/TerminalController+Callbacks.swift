@@ -83,7 +83,6 @@ private enum TerminalCallbacks {
             .takeUnretainedValue()
         let snapshot = copyTerminalAction(action)
         if Thread.isMainThread, case let .mouseOverLink(url) = snapshot {
-            // Set hoverLink synchronously; tap link lookup reads it right after sendMousePos.
             MainActor.assumeIsolated { bridge.hoverLink = url }
         }
         Task { @MainActor in

@@ -209,7 +209,7 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         val (x, y) = event.getX(index) / ink.scale to event.getY(index) / ink.scale
         outbox.addLast(Outgoing(number) { page.penDown(x, y) })
         flush()
-        // The system leaves a pencil's moves unbatched only when asked at a gesture's first touch or at a move.
+        // requestUnbufferedDispatch takes effect only on a gesture's first touch or on a move.
         return Pen(pointer, shape, number, unbuffered = event.actionMasked == MotionEvent.ACTION_DOWN)
     }
 
@@ -269,7 +269,7 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         )
         addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         view.eagerInit()
-        // On e-paper a prediction that turns out wrong stays on the screen as a ghost.
+        // On e-paper, a wrong prediction stays on the screen as a ghost.
         if (!page.paper) predictor = MotionEventPredictor.newInstance(this)
         shapes = view
     }

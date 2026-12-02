@@ -498,7 +498,6 @@ fun ListLine(
             }
         }
     ) { items, constraints ->
-        // Menus measure rows with unbounded width; avoid arithmetic on Constraints.Infinity.
         val bounded = constraints.hasBoundedWidth
         val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
         val mark = items[0].measure(loose)

@@ -185,7 +185,7 @@ fn open_store(store: &Path) -> rusqlite::Result<Connection> {
     Ok(connection)
 }
 
-/// Not `std::fs::copy`, which fails on macOS copying another app's extended attributes.
+/// `std::fs::copy` fails on macOS when it copies another app's extended attributes.
 fn copy_data(from: &Path, to: &Path) -> io::Result<()> {
     let mut source = std::fs::File::open(from)?;
     let mut target = std::fs::File::create(to)?;

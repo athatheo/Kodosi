@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
-// Android lint knows only the deprecated onNewToken, not onRegistered that replaces it.
+// Android lint expects the deprecated onNewToken and does not know onRegistered, which replaces it.
 @SuppressLint("MissingFirebaseInstanceTokenRefresh")
 class MessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {

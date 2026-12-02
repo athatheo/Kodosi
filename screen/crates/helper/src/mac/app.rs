@@ -79,7 +79,6 @@ pub(super) fn follow(source: Option<Source>) {
     });
 }
 
-/// macOS stops a tap that it finds slow; it hears again at once.
 pub(super) fn listen_again() {
     with(|shell| shell.listen(true));
 }
@@ -127,7 +126,7 @@ impl Shell {
         who.setEnabled(false);
         menu.addItem(&who);
         menu.addItem(&NSMenuItem::separatorItem(self.main));
-        // SAFETY: `stop:` is the stop button's action, and the button lives as long as the app.
+        // SAFETY: `self.stop` implements `stop:` and lives as long as the app.
         let stop = unsafe {
             let stop = NSMenuItem::initWithTitle_action_keyEquivalent(
                 NSMenuItem::alloc(self.main),
@@ -180,7 +179,7 @@ define_class!(
 impl StopButton {
     fn new(main: MainThreadMarker, events: mpsc::UnboundedSender<Event>) -> Retained<Self> {
         let this = Self::alloc(main).set_ivars(events);
-        // SAFETY: `NSObject`'s `init` takes nothing.
+        // SAFETY: `this` is freshly allocated, and `NSObject`'s `init` takes no arguments.
         unsafe { msg_send![super(this), init] }
     }
 }
@@ -210,15 +209,14 @@ define_class!(
 impl Changes {
     fn observe(main: MainThreadMarker, events: mpsc::UnboundedSender<Event>) -> Retained<Self> {
         let this = Self::alloc(main).set_ivars(events);
-        // SAFETY: `NSObject`'s `init` takes nothing.
+        // SAFETY: `this` is freshly allocated, and `NSObject`'s `init` takes no arguments.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
         let distributed = NSDistributedNotificationCenter::defaultCenter();
         for name in [
             ns_string!("com.apple.screenIsLocked"),
             ns_string!("com.apple.screenIsUnlocked"),
         ] {
-            // SAFETY: `changed:` takes the notification, and the observer lives as long as the
-            // app.
+            // SAFETY: `changed:` takes the notification, and `this` lives as long as the app.
             unsafe {
                 distributed.addObserver_selector_name_object(
                     &this,
@@ -228,7 +226,7 @@ impl Changes {
                 );
             }
         }
-        // SAFETY: as above.
+        // SAFETY: `layoutChanged:` takes the notification, and `this` lives as long as the app.
         unsafe {
             distributed.addObserver_selector_name_object(
                 &this,
@@ -240,7 +238,7 @@ impl Changes {
             );
         }
         let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
-        // SAFETY: AppKit's notification names, which live as long as the app.
+        // SAFETY: AppKit's notification name constants live for the whole program.
         let names = unsafe {
             [
                 NSWorkspaceScreensDidSleepNotification,
@@ -250,7 +248,7 @@ impl Changes {
             ]
         };
         for name in names {
-            // SAFETY: as above.
+            // SAFETY: `changed:` takes the notification, and `this` lives as long as the app.
             unsafe {
                 workspace.addObserver_selector_name_object(&this, sel!(changed:), Some(name), None);
             }

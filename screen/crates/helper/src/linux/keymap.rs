@@ -69,7 +69,7 @@ impl Keymap {
 
 fn strokes(text: &[u8], group: u32) -> Option<HashMap<u32, Stroke>> {
     let xkb = xkbcommon_option()?;
-    // SAFETY: libxkbcommon's calls take the objects that it made, each released once.
+    // SAFETY: each xkb object is used before its single unref, and `text` goes with its length.
     unsafe {
         let context = (xkb.xkb_context_new)(xkb_context_flags::XKB_CONTEXT_NO_FLAGS);
         if context.is_null() {

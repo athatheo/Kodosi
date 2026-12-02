@@ -23,7 +23,6 @@ aggregateTargets:
         script: |
           "$PROJECT_DIR/../apple/scripts/build-runtime-library.sh" "$PLATFORM_NAME" "$CONFIGURATION" "$BUILT_PRODUCTS_DIR"
 
-# Linked worktrees share Xcode's compilation cache for Debug builds; shipped builds compile fresh.
 settings:
   configs:
     Debug:

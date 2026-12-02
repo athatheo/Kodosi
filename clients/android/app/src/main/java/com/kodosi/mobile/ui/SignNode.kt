@@ -97,7 +97,7 @@ internal fun Modifier.sign(sign: SignNode, reach: Dp = 0.dp, draw: DrawScope.() 
     }
 }
 
-// AndroidUiDispatcher does not implement Delay, so switch to Main.immediate to use the main looper.
+// AndroidUiDispatcher does not implement Delay, so delays under it are not timed on the main looper.
 internal suspend fun onMainLooper(steps: suspend CoroutineScope.() -> Unit) =
     withContext(Dispatchers.Main.immediate, steps)
 

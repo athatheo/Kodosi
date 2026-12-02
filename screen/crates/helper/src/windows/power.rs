@@ -71,7 +71,7 @@ pub(super) fn session_away() -> Option<Away> {
             .WTSInfoExLevel1;
         (level.SessionState, level.SessionFlags)
     });
-    // SAFETY: the buffer that Windows gave above, freed once.
+    // SAFETY: `buffer` came from `WTSQuerySessionInformationW` above and is freed once.
     unsafe { WTSFreeMemory(buffer.0.cast()) };
     let (state, flags) = level?;
     if state != WTSActive {
@@ -84,7 +84,7 @@ pub(super) fn session_away() -> Option<Away> {
 }
 
 fn shows_default_desktop() -> bool {
-    // SAFETY: the desktop is closed below.
+    // SAFETY: `OpenInputDesktop` takes no pointers, and the handle is closed below.
     let Ok(desktop) =
         (unsafe { OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) })
     else {
@@ -92,7 +92,7 @@ fn shows_default_desktop() -> bool {
     };
     let mut name = [0_u16; 64];
     let mut needed = 0;
-    // SAFETY: `name` holds as many bytes as the call is told, and `needed` is valid to write.
+    // SAFETY: `name` has room for the byte count passed, and `needed` is valid to write.
     let read = unsafe {
         GetUserObjectInformationW(
             HANDLE(desktop.0),
@@ -102,7 +102,7 @@ fn shows_default_desktop() -> bool {
             Some(&raw mut needed),
         )
     };
-    // SAFETY: the desktop opened above.
+    // SAFETY: `desktop` was opened above and is closed once.
     drop(unsafe { CloseDesktop(desktop) });
     let end = name
         .iter()
@@ -121,7 +121,7 @@ pub(super) fn wake() {
             },
         },
     };
-    // SAFETY: one complete input of the size given.
+    // SAFETY: `nudge` is a fully initialized `INPUT`, and the size is `size_of::<INPUT>()`.
     unsafe {
         SendInput(
             &[nudge],
@@ -155,11 +155,11 @@ impl Power {
         let Ok(request) = (unsafe { PowerCreateRequest(&raw const reason) }) else {
             return;
         };
-        // SAFETY: the request made above.
+        // SAFETY: `request` is the valid handle created above.
         if unsafe { PowerSetRequest(request, PowerRequestDisplayRequired) }.is_ok() {
             self.awake = Some(request);
         } else {
-            // SAFETY: as above, closed once.
+            // SAFETY: `request` is the valid handle created above, closed once here.
             drop(unsafe { CloseHandle(request) });
         }
     }

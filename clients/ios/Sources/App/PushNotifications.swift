@@ -114,7 +114,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         return !withdrawn.isEmpty
     }
 
-    /// Keep these delegate methods on `@MainActor`: UIKit terminates the app if their callbacks complete off the main thread.
+    /// UIKit terminates the app when these delegate callbacks complete off the main thread.
     func userNotificationCenter(
         _: UNUserNotificationCenter, willPresent _: UNNotification,
     ) async -> UNNotificationPresentationOptions {

@@ -211,7 +211,6 @@ private fun OwnerChoices(
                     people.friends.forEach { friend ->
                         val selected = friend.userId in chosen
                         val changedIdentity = friend.identityState == "changed"
-                        // A changed identity may be someone else's, so it gets no new access until it is trusted.
                         val blocked = changedIdentity && !selected
                         CheckRow(
                             friend.name,

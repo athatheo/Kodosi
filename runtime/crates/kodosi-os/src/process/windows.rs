@@ -151,7 +151,7 @@ impl EndRequest {
 
 pub(super) fn detach(command: &mut std::process::Command) {
     command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    // The detached child must not hold the pipes of a caller that reads this process's output.
+    // A detached child that inherits these handles keeps the caller's output pipes open.
     for kind in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
         let handle = unsafe { GetStdHandle(kind) };
         if !handle.is_null() && handle != INVALID_HANDLE_VALUE {

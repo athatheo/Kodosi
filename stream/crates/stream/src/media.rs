@@ -409,7 +409,7 @@ fn crossing(bytes: usize, pacing: u64) -> Duration {
     Duration::from_micros(bits.saturating_mul(1_000_000) / pacing.max(1))
 }
 
-/// Reed-Solomon takes parts of an even number of bytes.
+/// `reed_solomon_simd` accepts only shards of an even number of bytes.
 fn part_bytes(length: usize, originals: usize) -> usize {
     (length.div_ceil(originals.max(1)) + 1) & !1
 }

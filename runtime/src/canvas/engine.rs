@@ -391,9 +391,7 @@ async fn install(engines: &Path, progress: impl Fn(u8) + Send) -> Result<PathBuf
     Ok(program)
 }
 
-/// Reject downgrades to older versions: a valid signature proves authenticity, not freshness,
-/// so whoever controls the update site could otherwise replay an older feed with known
-/// vulnerabilities.
+/// A valid signature does not prove freshness, so the update site could replay an older feed.
 async fn kept(engines: &Path, offered: &str) -> Option<PathBuf> {
     let (version, program) = installed(engines).await?;
     (!newer(offered, &version)).then_some(program)
@@ -422,7 +420,7 @@ async fn feed(client: &reqwest::Client) -> Result<Feed, Text> {
     read_feed(&bytes)
 }
 
-/// Verify `feed.link` inside the signed payload because the signature does not cover the URL.
+/// The signature does not cover the feed's URL, so the signed `link` field identifies the feed.
 fn read_feed(bytes: &[u8]) -> Result<Feed, Text> {
     let feed: Feed = serde_json::from_slice(bytes).map_err(|_| no_engine())?;
     if feed.link == LINK {

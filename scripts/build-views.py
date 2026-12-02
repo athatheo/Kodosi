@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the view bundle of a library when its sources change and copy it to <output-dir>."""
 
-# Xcode runs this with its own Python 3.9.
+# Xcode runs this script with its own Python 3.9.
 from __future__ import annotations
 
 import argparse

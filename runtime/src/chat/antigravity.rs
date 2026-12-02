@@ -197,7 +197,6 @@ impl Antigravity {
             ("prompt", result) if self.is_latest(name) => self.end_turn(chat, result, event, at),
             ("mode" | "option", Some(result)) => {
                 self.took(chat, result);
-                // The model decides the efforts on offer, so the effort waits for its options.
                 if name == "model" {
                     self.starting = false;
                     self.choose_effort();

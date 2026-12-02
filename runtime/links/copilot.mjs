@@ -379,7 +379,7 @@ async function change(command) {
 async function run(command) {
   if (command.do === 'change') return change(command)
   if (command.do === 'stop') {
-    // The abort clears the messages that Copilot has not read yet; Kodosi sends them after the stop.
+    // Copilot's abort drops unread messages, so they are withdrawn first and resent after the stop.
     for (const n of Array.isArray(command.back) ? command.back : []) await takeBack(n)
     try {
       await session.abort()
@@ -469,7 +469,7 @@ async function decide(request) {
   return answer && answer.decision ? answer.decision : { kind: 'no-result' }
 }
 
-// Forms and plan exits have no "no-result", so a promise that never settles leaves them to the terminal.
+// Forms and plan exits have no "no-result", so an unsettled promise leaves them to the terminal.
 const UNANSWERED = new Promise(() => {})
 
 async function form(context) {

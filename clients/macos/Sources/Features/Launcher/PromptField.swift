@@ -66,7 +66,7 @@ struct PromptField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PromptField
         var focus = 0
-        /// The window's undo manager keeps a freed text view's typing, and Undo then crashes the app.
+        /// Undo through the window's undo manager after this text view is freed crashes the app.
         let undo = UndoManager()
 
         init(_ parent: PromptField) {

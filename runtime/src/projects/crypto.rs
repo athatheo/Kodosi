@@ -50,7 +50,7 @@ pub(crate) struct Recipient {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct State {
-    /// Signed field name stays `"roomId"` because member signatures and state hashes cover it.
+    /// Member signatures and state hashes cover this serialized name.
     #[serde(rename = "roomId")]
     pub project_id: Uuid,
     pub owner_user_id: String,
@@ -83,7 +83,7 @@ pub(crate) struct VerifiedState {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Content {
-    /// Signed field name stays `"roomId"` because content signatures cover the serialized JSON.
+    /// Content signatures cover this serialized name.
     #[serde(rename = "roomId")]
     pub project_id: Uuid,
     pub id: Uuid,

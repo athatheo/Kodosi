@@ -56,7 +56,6 @@
       toHost({ type: "copied", text });
       event.clipboardData?.clearData();
       event.preventDefault();
-      // A cancelled cut keeps its text, and execCommand cannot run inside the cut event.
       if (cuts && !own) soon(() => command("delete"), 0);
     };
     on(event.type, last);
@@ -69,7 +68,6 @@
     }, 0);
   }
 
-  // Intercept Async Clipboard API writes, which do not fire DOM copy events.
   function ownClipboard() {
     if (!navigator.clipboard) return;
     const clipboard = Object.getPrototypeOf(navigator.clipboard);
