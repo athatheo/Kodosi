@@ -57,7 +57,7 @@ struct HistoryMessageView: View {
                 HStack(spacing: 6) {
                     Image(icon: .tools).font(scaled: 9, weight: .semibold)
                     Text(entry.toolName ?? String(localized: "Tool")).lineLimit(1)
-                    Image(icon: .chevronRight).font(scaled: 7, weight: .bold).rotationEffect(.degrees(expanded ? 90 : 0))
+                    Image(icon: .disclosure).font(scaled: 7, weight: .bold).rotationEffect(.degrees(expanded ? 90 : 0))
                 }
                 .appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
                 .padding(.horizontal, 9).frame(height: 22).background(theme.colors.ink.opacity(0.07), in: Capsule())

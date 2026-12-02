@@ -252,8 +252,8 @@ Item {
                         KIcon {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "chevron-up"
-                            rotation: tasks.open ? 180 : 0
+                            name: "disclosure"
+                            rotation: tasks.open ? 90 : 0
                             color: root.look.inkFaint
 
                             Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -368,7 +368,7 @@ Item {
                         KIcon {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "friends"
+                            name: "agents"
                             color: root.look.inkMuted
                         }
                         PlainLabel {
@@ -383,8 +383,8 @@ Item {
                         KIcon {
                             Layout.preferredWidth: KodosiTheme.scaled(11)
                             Layout.preferredHeight: KodosiTheme.scaled(11)
-                            name: "chevron-up"
-                            rotation: helpers.open ? 180 : 0
+                            name: "disclosure"
+                            rotation: helpers.open ? 90 : 0
                             color: root.look.inkFaint
 
                             Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -598,7 +598,7 @@ Item {
                             width: 10
                             height: 10
                             name: waiting.terminal ? "terminal" : waiting.refusal.length > 0 ? "warning"
-                                : waiting.given.length > 0 ? "check" : "history"
+                                : waiting.given.length > 0 ? "check" : "clock"
                             color: !waiting.terminal && waiting.refusal.length > 0 ? root.look.caution : root.look.inkFaint
                             Accessible.role: Accessible.StaticText
                             Accessible.name: waiting.terminal ? qsTr("Command needs terminal view")

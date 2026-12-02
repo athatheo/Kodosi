@@ -41,7 +41,7 @@ struct BrowserSettingsView: View {
             }
             ListGroup(footer: "Kodosi Browser starts again when you change one of these, and its open pages load again.") {
                 privacyChoice("Form predictions from Google", "Sends Google a code of each form to learn what its fields are for",
-                              symbol: .note, tint: TileTint.green, isOn: privacy(\.formPredictions))
+                              symbol: .form, tint: TileTint.green, isOn: privacy(\.formPredictions))
                     .accessibilityIdentifier("settings.browser.formPredictions")
                 privacyChoice("Cross-site cookies", "Sites shown inside a page, such as YouTube or Google, know you there",
                               symbol: .eye, tint: TileTint.purple, isOn: privacy(\.crossSiteCookies))
@@ -72,7 +72,7 @@ struct BrowserSettingsView: View {
                 }
             }
             ListGroup {
-                ListRow(String(localized: "Copied sign-ins"), subtitle: copiedLine, symbol: .key.fill, tint: TileTint.amber) {
+                ListRow(String(localized: "Copied sign-ins"), subtitle: copiedLine, symbol: .key, tint: TileTint.amber) {
                     step(String(localized: "Remove"), key: "forget", identifier: "settings.browser.forget", disabled: (status?.sites ?? 0) == 0) {
                         _ = try await deps.canvas.removeCopiedSignIns()
                         done = [:]
@@ -80,7 +80,7 @@ struct BrowserSettingsView: View {
                 }
                 ListRow(String(localized: "Browsing data"),
                         subtitle: done[Self.clearKey] ?? String(localized: "Sign-ins and site data of your private sessions"),
-                        symbol: .trash.fill, tint: TileTint.red)
+                        symbol: .trash, tint: TileTint.red)
                 {
                     Button("Remove All…") { clearing = true }
                         .buttonStyle(.kodosi(.secondary, size: .small))

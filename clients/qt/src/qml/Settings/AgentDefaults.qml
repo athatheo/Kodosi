@@ -310,7 +310,7 @@ ListGroup {
         visible: root.plan !== null && (root.plan.outputs || []).length > 0
         title: qsTr("Verbosity")
         detail: root.outputDetail(root.output)
-        iconName: "menu"
+        iconName: "lines"
         tint: KodosiTheme.tileGraphite
         options: (root.plan ? root.plan.outputs || [] : []).map(id => ({ value: id, label: root.outputLabel(id) }))
         current: root.output

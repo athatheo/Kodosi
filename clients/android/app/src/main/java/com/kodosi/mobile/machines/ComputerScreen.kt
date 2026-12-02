@@ -58,9 +58,9 @@ import kotlinx.coroutines.launch
 private class AwakeChoice(val value: String, @StringRes val title: Int, val symbol: AppSymbol, val tint: Color)
 
 private val awakeChoices = listOf(
-    AwakeChoice("agents", R.string.keep_awake_agents, AppSymbol.SPARKLE, TileTint.blue),
-    AwakeChoice("always", R.string.keep_awake_always, AppSymbol.SUN, TileTint.orange),
-    AwakeChoice("never", R.string.keep_awake_never, AppSymbol.MOON, TileTint.purple)
+    AwakeChoice("agents", R.string.keep_awake_agents, AppSymbol.AGENTS, TileTint.blue),
+    AwakeChoice("always", R.string.keep_awake_always, AppSymbol.AWAKE, TileTint.orange),
+    AwakeChoice("never", R.string.keep_awake_never, AppSymbol.ASLEEP, TileTint.purple)
 )
 
 @Composable
@@ -104,7 +104,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconTile(AppSymbol.COMPUTER, TileTint.graphite, 56.dp)
+                    IconTile(computerSymbol(power?.system), TileTint.graphite, 56.dp)
                     Text(device.label, style = KodosiType.title, color = colors.ink, textAlign = TextAlign.Center)
                     val kind = computerKind(power, online)
                     if (kind.isNotEmpty()) {
@@ -162,7 +162,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                         ListLine(
                             stringResource(R.string.wake_from_sleep),
                             subtitle = power.note.takeIf { wakes == "blocked" },
-                            leading = { IconTile(AppSymbol.CLOCK, TileTint.teal) }
+                            leading = { IconTile(AppSymbol.ALARM, TileTint.teal) }
                         ) {
                             when (wakes) {
                                 "tested" -> StatusSign(StatusForm.DONE, 14.dp)
@@ -185,7 +185,7 @@ fun ComputerScreen(model: AppModel, id: String, back: (() -> Unit)?) {
                     ListGroup {
                         ListLine(
                             stringResource(R.string.computer_agents),
-                            leading = { IconTile(AppSymbol.SPARKLE, TileTint.blue) }
+                            leading = { IconTile(AppSymbol.AGENTS, TileTint.blue) }
                         ) {
                             agents.forEach { agent ->
                                 val kind = AgentKind.of(agent.agent)

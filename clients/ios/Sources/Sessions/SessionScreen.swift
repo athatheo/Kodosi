@@ -136,7 +136,8 @@ private struct SessionScreenContent: View {
             ToolbarItem(placement: .principal) {
                 if let session {
                     SessionTitle(
-                        session: session, sign: model.sessions.sign(of: session), unreachable: model.unreachable(session),
+                        session: session, system: model.power.system(of: session.hostDeviceId), sign: model.sessions.sign(of: session),
+                        unreachable: model.unreachable(session),
                         rename: session.isOwner ? { prompt = .rename(session) } : nil, reconnect: model.account.retryConnection,
                         showChanges: { model.sessions.showChanges(session) },
                     )

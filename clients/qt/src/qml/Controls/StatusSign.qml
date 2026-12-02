@@ -61,7 +61,9 @@ Item {
             KIcon {
                 width: glyph.width
                 height: glyph.height
-                name: root.form === "done" ? "check" : root.form === "failed" ? "warning" : root.form === "hand" ? "wave" : root.form
+                name: root.form === "done" ? "check" : root.form === "failed" ? "warning" : root.form === "hand" ? "wave"
+                    : root.form === "question" ? "ask" : root.form
+                solid: true
                 color: root.tint
             }
         }

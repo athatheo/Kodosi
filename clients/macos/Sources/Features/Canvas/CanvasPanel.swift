@@ -253,7 +253,7 @@ struct CanvasPanel: View {
             }
         }
         if session.canControl, AgentKind(program: session.program).isAgent {
-            Button(session.askTitle, icon: .message) { ask(about: .item(item), words: nil) }
+            Button(session.askTitle, icon: .messageAgent) { ask(about: .item(item), words: nil) }
         }
         Divider()
         Button("Remove from Canvas", icon: .close) { remove([item.key]) }

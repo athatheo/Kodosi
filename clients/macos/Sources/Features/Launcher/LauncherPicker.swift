@@ -10,7 +10,7 @@ struct PickerRow: Identifiable, Equatable {
     enum Icon: Equatable {
         case none, folder
         case account(initial: String, key: String, signedIn: Bool, tint: Color)
-        case device(String)
+        case device(ComputerPower.System?)
         case slot(KodosiIcon)
     }
 
@@ -307,11 +307,11 @@ struct PickerIcon: View {
         case .none:
             EmptyView()
         case .folder:
-            IconTile(symbol: .folder.fill, tint: TileTint.teal, size: 26)
+            IconTile(symbol: .folder, tint: TileTint.teal, size: 26)
         case let .account(initial, key, signedIn, tint):
             AccountMark(initial: initial, key: key, signedIn: signedIn, size: 26, usage: usage, loading: loadsUsage, tint: tint)
-        case let .device(label):
-            IconTile(symbol: DeviceGlyph.symbol(for: label), tint: TileTint.graphite, size: 26)
+        case let .device(system):
+            IconTile(symbol: .computer(system), tint: TileTint.graphite, size: 26)
         case let .slot(symbol):
             SlotMark(symbol: symbol, round: symbol != .folder, size: 26)
         }

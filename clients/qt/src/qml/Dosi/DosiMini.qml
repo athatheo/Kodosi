@@ -12,7 +12,7 @@ Item {
     readonly property var session: kind === "terminal" && tool.sessionId ? Models.Sessions.presentationForSession(tool.sessionId) : null
     readonly property var stack: kind === "terminals" ? Models.Sessions.listedSessions.slice(0, 3)
         : kind === "projects" ? Models.Projects.projects.slice(0, 3) : []
-    readonly property string glyph: kind === "terminal" ? "terminal" : kind === "url" ? "link" : kind === "file" ? "doc"
+    readonly property string glyph: kind === "terminal" ? "terminal" : kind === "url" ? "web" : kind === "file" ? "doc"
         : kind === "query" ? "search" : kind === "command" ? "prompt" : tool.icon || "tools"
 
     implicitWidth: stack.length > 0 ? 14 + (stack.length - 1) * 9 : 14

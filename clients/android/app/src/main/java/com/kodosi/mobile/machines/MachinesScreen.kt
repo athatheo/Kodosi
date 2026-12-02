@@ -68,7 +68,7 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
                             ListLine(
                                 machine.label,
                                 subtitle = computerKind(power, online).ifEmpty { null },
-                                leading = { IconTile(AppSymbol.COMPUTER, TileTint.graphite) }
+                                leading = { IconTile(computerSymbol(power?.system), TileTint.graphite) }
                             ) {
                                 if (power?.waking == true) {
                                     Text(
@@ -94,6 +94,14 @@ fun MachinesScreen(model: AppModel, back: (() -> Unit)?, open: (String) -> Unit)
             }
         }
     }
+}
+
+/** A computer by the system that it runs. A computer whose system Kodosi does not know has the icon of My machines. */
+fun computerSymbol(system: String?): AppSymbol = when (system) {
+    "mac" -> AppSymbol.COMPUTER_MAC
+    "windows" -> AppSymbol.COMPUTER_WINDOWS
+    "linux" -> AppSymbol.COMPUTER_LINUX
+    else -> AppSymbol.COMPUTER
 }
 
 /** What a computer is and that it sleeps or is offline, as the few words under its name. */

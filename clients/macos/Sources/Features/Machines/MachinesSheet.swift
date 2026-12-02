@@ -19,7 +19,7 @@ struct Machine: Identifiable, Equatable {
     }
 
     var symbol: KodosiIcon {
-        DeviceGlyph.symbol(for: name)
+        own ? .computerMac : .computer(power?.system)
     }
 
     var tint: Color {
@@ -131,7 +131,7 @@ private struct MachineSign: View {
 
     var body: some View {
         if !machine.online {
-            Image(icon: machine.asleep ? .asleep.fill : .offline).font(scaled: 11, weight: .semibold)
+            Image(icon: machine.asleep ? .asleep : .offline).font(scaled: 11, weight: .semibold)
                 .foregroundStyle(theme.colors.inkFaint)
         }
     }
@@ -169,7 +169,7 @@ private struct MachinePage: View {
                     if let keepAwake {
                         ListRow(String(localized: "Stay awake"),
                                 subtitle: keepAwake == .always ? String(localized: "On battery, only while agents work.") : nil,
-                                symbol: .sun, tint: TileTint.orange)
+                                symbol: .awake, tint: TileTint.orange)
                         {
                             SegmentedPill(selection: Binding(get: { keepAwake }, set: keep), options: [
                                 SegmentOption(value: KeepAwake.agents, title: String(localized: "While agents work")),
@@ -186,7 +186,7 @@ private struct MachinePage: View {
                             .accessibilityIdentifier("panel.machines.wakes")
                     }
                     if !agents.isEmpty {
-                        ListRow(String(localized: "Agents"), symbol: .agent, tint: TileTint.blue) {
+                        ListRow(String(localized: "Agents"), symbol: .agents, tint: TileTint.blue) {
                             HStack(spacing: 6) {
                                 ForEach(agents) { agent in
                                     AgentMark(kind: agent.kind, size: 24).tip(verbatim: agent.kind.label)

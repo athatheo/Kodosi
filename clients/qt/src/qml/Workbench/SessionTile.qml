@@ -286,7 +286,7 @@ Item {
                     readonly property string host: root.projectEmbedded || root.session.kind === "remote" ? root.session.hostLabel || "" : ""
                     readonly property string place: root.projectEmbedded ? root.session.folderName || "" : root.session.placeName || ""
                     readonly property string placeGlyph: root.projectEmbedded ? "folder"
-                        : root.session.placeKind === "container" || root.session.placeKind === "vm" ? "repository" : "server"
+                        : root.session.placeKind === "container" || root.session.placeKind === "vm" ? "container" : "server"
 
                     Layout.fillWidth: false
                     Layout.maximumWidth: Math.max(80, root.width * 0.45)
@@ -303,7 +303,7 @@ Item {
                         Layout.preferredWidth: KodosiTheme.scaled(11)
                         Layout.preferredHeight: KodosiTheme.scaled(11)
                         visible: location.host.length > 0
-                        name: "laptop"
+                        name: Models.Devices.computerIcons[root.session.hostDeviceId || ""] || "machines"
                         color: root.look.inkMuted
                     }
                     PlainLabel {
@@ -513,7 +513,7 @@ Item {
                     KIconButton {
                         Accessible.id: objectName
                         Accessible.name: qsTr("Minimize")
-                        glyph: "remove"
+                        glyph: "minimize"
                         size: 26
                         terminalLook: root.look
                         visible: !root.canvasOpen
@@ -523,7 +523,7 @@ Item {
                     KIconButton {
                         Accessible.id: objectName
                         Accessible.name: root.zoomed ? qsTr("Return to tiles") : qsTr("Zoom")
-                        glyph: "focus"
+                        glyph: root.zoomed ? "shrink" : "expand"
                         size: 26
                         terminalLook: root.look
                         active: root.zoomed
@@ -1054,7 +1054,7 @@ Item {
         KMenuItem {
             Accessible.id: objectName
             enabled: terminal.terminalReady
-            iconName: "doc"
+            iconName: "paste"
             objectName: root.objectName + ".paste"
             text: qsTr("Paste")
 

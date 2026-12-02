@@ -138,13 +138,14 @@ struct AgentTabs: View {
 struct ComputerKey: View {
     @Environment(\.theme) private var theme
     let name: String
+    let system: ComputerPower.System?
     let open: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                DeviceGlyph(label: name).squash(trigger: name)
+                Image(icon: .computer(system)).squash(trigger: name)
                 Text(verbatim: name).lineLimit(1).contentTransition(.interpolate)
                 Image(icon: .chevronDown)
                     .font(scaled: 8, weight: .bold)

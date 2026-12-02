@@ -106,7 +106,7 @@ struct RestoringView: View {
     var body: some View {
         VStack(spacing: 20) {
             if updates {
-                IconTile(symbol: .download.fill, tint: theme.colors.accent, size: 56)
+                IconTile(symbol: .download, tint: theme.colors.accent, size: 56)
             } else {
                 KodosiWordmark(size: 26)
             }
@@ -142,7 +142,7 @@ struct StartFailureView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            IconTile(symbol: .warning.fill, tint: theme.colors.caution, size: 56)
+            IconTile(symbol: .warning, tint: theme.colors.caution, size: 56)
             VStack(spacing: 8) {
                 Text("Kodosi stopped")
                     .appTextStyle(.title)

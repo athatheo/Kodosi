@@ -105,8 +105,8 @@ extension VideoAway {
         case .sharingOff: .eyeOff
         case .offline: .offline
         case .locked: .lock
-        case .anotherAccount: .friends
-        case .asleep: .moon
+        case .anotherAccount: .person
+        case .asleep: .asleep
         case .unrecorded: .recording
         }
     }

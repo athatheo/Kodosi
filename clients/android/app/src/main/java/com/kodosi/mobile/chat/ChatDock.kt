@@ -447,7 +447,7 @@ private fun ChatTasks(tasks: List<ChatTask>, modifier: Modifier = Modifier) {
     val done = tasks.count { it.state == TaskState.DONE }
     val current = tasks.firstOrNull { it.state == TaskState.WORKING }
         ?: tasks.firstOrNull { it.state == TaskState.PENDING }
-    val turn by animateFloatAsState(if (open) 90f else -90f, snappy(), label = "tasks chevron")
+    val turn by animateFloatAsState(if (open) 90f else 0f, snappy(), label = "tasks chevron")
     val spoken = pluralStringResource(R.plurals.chat_tasks_done, done, done, tasks.size)
     val action = stringResource(if (open) R.string.chat_hide_tasks else R.string.chat_show_tasks)
     Column(
@@ -470,7 +470,13 @@ private fun ChatTasks(tasks: List<ChatTask>, modifier: Modifier = Modifier) {
                 if (!open && current != null) RollingText(current.text, KodosiType.footnote, colors.ink)
             }
             Spacer(Modifier.width(6.dp))
-            AppIcon(AppSymbol.FORWARD, Modifier.size(8.dp).graphicsLayer { rotationZ = turn }, tint = colors.inkFaint)
+            AppIcon(
+                AppSymbol.DISCLOSURE,
+                Modifier.size(8.dp).graphicsLayer {
+                    rotationZ = turn
+                },
+                tint = colors.inkFaint
+            )
         }
         Unfolding(open) {
             Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -538,7 +544,7 @@ private fun ChatHelpers(helpers: List<ChatHelper>, agent: AgentKind, modifier: M
     val colors = KodosiTheme.colors
     var open by rememberSaveable { mutableStateOf(true) }
     var saying by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    val turn by animateFloatAsState(if (open) 90f else -90f, snappy(), label = "helpers chevron")
+    val turn by animateFloatAsState(if (open) 90f else 0f, snappy(), label = "helpers chevron")
     val action = stringResource(if (open) R.string.chat_hide_helpers else R.string.chat_show_helpers)
     Column(
         modifier.fillMaxWidth().raised(colors, RoundedCornerShape(Radius.control)).padding(horizontal = 12.dp)
@@ -552,7 +558,7 @@ private fun ChatHelpers(helpers: List<ChatHelper>, agent: AgentKind, modifier: M
             ) { open = !open },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AppIcon(AppSymbol.FRIENDS, Modifier.size(12.dp), tint = colors.inkMuted)
+            AppIcon(AppSymbol.AGENTS, Modifier.size(12.dp), tint = colors.inkMuted)
             Spacer(Modifier.width(7.dp))
             Text(
                 pluralStringResource(R.plurals.chat_helpers, helpers.size, helpers.size),
@@ -563,7 +569,13 @@ private fun ChatHelpers(helpers: List<ChatHelper>, agent: AgentKind, modifier: M
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(6.dp))
-            AppIcon(AppSymbol.FORWARD, Modifier.size(8.dp).graphicsLayer { rotationZ = turn }, tint = colors.inkFaint)
+            AppIcon(
+                AppSymbol.DISCLOSURE,
+                Modifier.size(8.dp).graphicsLayer {
+                    rotationZ = turn
+                },
+                tint = colors.inkFaint
+            )
         }
         Unfolding(open) {
             Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -730,7 +742,7 @@ private fun FactsLine(
         if (facts.background > 0) {
             FactKey(null, open = false) {
                 Count(
-                    AppSymbol.REFRESH,
+                    AppSymbol.SYNC,
                     facts.background,
                     pluralStringResource(R.plurals.chat_background_commands, facts.background, facts.background)
                 )

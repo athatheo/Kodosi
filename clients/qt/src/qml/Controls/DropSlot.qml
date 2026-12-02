@@ -53,7 +53,7 @@ Item {
                 anchors.centerIn: parent
                 width: 18
                 height: 18
-                name: "chevron-down"
+                name: "arrow-down"
                 color: KodosiTheme.accentInk
             }
         }

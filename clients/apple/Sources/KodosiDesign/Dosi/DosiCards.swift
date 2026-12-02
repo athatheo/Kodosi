@@ -49,7 +49,7 @@ struct DosiQuestionView: View {
             if let answer = question.answer {
                 HStack(spacing: 7) {
                     if answer.isEmpty {
-                        Image(icon: .remove).font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.inkFaint)
+                        Image(icon: .empty).font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.inkFaint)
                     } else {
                         Image(icon: .check).font(mac: 9, ios: .caption2, weight: .bold).foregroundStyle(theme.colors.ready)
                     }
@@ -183,7 +183,7 @@ struct DosiAway: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            DeviceGlyph(label: computer).font(mac: 10, ios: .caption2, weight: .medium)
+            Image(icon: .machines).font(mac: 10, ios: .caption2, weight: .medium)
             Text("Working on \(computer)", bundle: .module)
         }
         .appTextStyle(.caption).foregroundStyle(theme.colors.inkFaint)

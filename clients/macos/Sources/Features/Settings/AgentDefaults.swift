@@ -56,7 +56,7 @@ struct AgentDefaults: View {
             if !plan.outputs.isEmpty {
                 let output = plan.output
                 ModeSetting(
-                    title: String(localized: "Verbosity"), detail: output.detail, symbol: output.symbol, tint: TileTint.graphite,
+                    title: String(localized: "Verbosity"), detail: output.detail, symbol: .lines, tint: TileTint.graphite,
                     options: plan.outputs.map { SegmentOption(value: $0, title: $0.label) }, current: output,
                     identifier: "settings.agents.output",
                 ) { output in
