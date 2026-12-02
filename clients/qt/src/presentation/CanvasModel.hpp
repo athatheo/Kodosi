@@ -185,18 +185,12 @@ private:
         QByteArray type;
         QByteArray data;
     };
-    struct Upload {
-        QString sessionId;
-        QString name;
-        QByteArray data;
-        qsizetype offset = 0;
-        bool forPage = false;
-    };
     struct Giving {
         qsizetype waiting = 0;
         QStringList paths;
     };
-    enum class Asked { Read, Act, Wake, Remove, Attach };
+    // `Give` attaches a file for a page of the browser, which the canvas does not show.
+    enum class Asked { Read, Act, Wake, Remove, Attach, Give };
     struct Request {
         Asked asked;
         QString sessionId;
@@ -230,7 +224,6 @@ private:
     QStringList m_storedOrder;
     QHash<QString, Reading> m_readings;
     QHash<QString, Request> m_requests;
-    QHash<QString, Upload> m_uploads;
     QHash<QString, Giving> m_giving;
     bool m_browserKnown = false;
     QStringList m_browserSources;
@@ -267,8 +260,7 @@ private:
     [[nodiscard]] bool showsScreen(const QString& sessionId) const;
     void settle(const QString& sessionId);
     void touch();
-    bool upload(const QString& sessionId, const QUrl& file, bool forPage);
-    bool sendPart(const QString& upload);
+    bool attach(const QString& sessionId, const QUrl& file, Asked asked);
     void gave(const QString& sessionId, const QString& path);
     void askBrowserStatus();
     void askScreen(const QString& type, QJsonObject fields = {});

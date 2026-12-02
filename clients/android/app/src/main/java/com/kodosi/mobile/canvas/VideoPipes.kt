@@ -37,6 +37,10 @@ class VideoPipes(
     @Volatile
     var runtime: VideoRuntime? = null
 
+    /** Whether the feeds show only a few pictures a second, for an e-paper display. */
+    @Volatile
+    var paced = false
+
     private val work = CoroutineScope(SupervisorJob() + dispatcher)
     private val links = mutableListOf<DocumentLink>()
     private val feeds = mutableListOf<VideoFeed>()

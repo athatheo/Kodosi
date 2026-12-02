@@ -252,6 +252,14 @@
     <string name="automatic">Auto</string>
     <string name="light">Clair</string>
     <string name="dark">Sombre</string>
+    <string name="epaper_display">Écran à encre électronique</string>
+    <string name="on">Oui</string>
+    <string name="off">Non</string>
+    <string name="epaper_found">Activé sur ce %1$s</string>
+    <string name="boox_fast_pen">Stylet rapide</string>
+    <string name="boox_fast_pen_description">Dans Mes notes, l\'écran BOOX dessine vos traits pendant que vous écrivez. Expérimental.</string>
+    <string name="boox_notifications">Pour recevoir les notifications sur un BOOX, laissez Kodosi actif en arrière-plan dans Optimisation des apps et désactivez le gel des apps.</string>
+    <string name="refresh_screen">Rafraîchir l\'écran</string>
     <string name="smaller">Plus petit</string>
     <string name="default_value">Par défaut</string>
     <string name="larger">Plus grand</string>
@@ -320,8 +328,14 @@
     <string name="remove_from_canvas">Retirer du canvas</string>
     <string name="remove_all_from_canvas">Tout retirer du canvas</string>
     <string name="move_to_trash">Placer dans la corbeille</string>
-    <string name="file_too_large">Le canvas accepte les fichiers jusqu\'à 32 Mo.</string>
+    <string name="file_too_large">Kodosi envoie des fichiers jusqu\'à %1$d Mo.</string>
     <string name="file_unavailable">Ce fichier n\'est pas disponible.</string>
+    <string name="file_unreadable">Kodosi ne peut pas lire ce fichier.</string>
+    <plurals name="paste_too_many_files">
+        <item quantity="one">Kodosi envoie jusqu’à %1$d fichier à la fois à une session d’un autre ordinateur.</item>
+        <item quantity="many">Kodosi envoie jusqu’à %1$d fichiers à la fois à une session d’un autre ordinateur.</item>
+        <item quantity="other">Kodosi envoie jusqu’à %1$d fichiers à la fois à une session d’un autre ordinateur.</item>
+    </plurals>
     <string name="uploading">Envoi du fichier</string>
     <string name="loading">Chargement</string>
     <string name="reading_usage">Lecture de l\'utilisation du forfait</string>
@@ -662,14 +676,16 @@
     <string name="chat_recap">Récapitulatif</string>
     <string name="chat_reads_before_next_step">%1$s le lit avant sa prochaine étape.</string>
     <string name="chat_reads_after_turn">%1$s le lit à la fin de son tour.</string>
-    <string name="chat_add_picture">Ajouter une image</string>
+    <string name="chat_attach">Joindre</string>
+    <string name="photos">Photos</string>
     <string name="chat_picture">Image</string>
+    <string name="chat_file">Fichier</string>
     <string name="chat_picture_of">%1$d sur %2$d</string>
     <string name="picture_unreadable">Kodosi ne peut pas lire cette image.</string>
-    <plurals name="chat_pictures_too_many">
-        <item quantity="one">Un message accepte jusqu’à %1$d image, %2$d Mo au total.</item>
-        <item quantity="many">Un message accepte jusqu’à %1$d images, %2$d Mo au total.</item>
-        <item quantity="other">Un message accepte jusqu’à %1$d images, %2$d Mo au total.</item>
+    <plurals name="chat_files_too_many">
+        <item quantity="one">Un message accepte jusqu’à %1$d fichier, %2$d Mo au total.</item>
+        <item quantity="many">Un message accepte jusqu’à %1$d fichiers, %2$d Mo au total.</item>
+        <item quantity="other">Un message accepte jusqu’à %1$d fichiers, %2$d Mo au total.</item>
     </plurals>
     <string name="chat_waiting_for">En attente de %1$s</string>
     <string name="chat_needs_terminal_view">La commande demande la vue terminal</string>

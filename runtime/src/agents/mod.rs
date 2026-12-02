@@ -1205,7 +1205,7 @@ pub(crate) fn variable_word(shell: &Path, prefix: &str, variable: &str) -> Strin
 }
 
 #[cfg(feature = "host")]
-fn shell_name(shell: &Path) -> String {
+pub(crate) fn shell_name(shell: &Path) -> String {
     shell
         .file_stem()
         .and_then(|name| name.to_str())
@@ -1591,7 +1591,7 @@ fn escape(shell: &str, line_break: bool) -> &'static str {
 }
 
 #[cfg(feature = "host")]
-fn quote_part(shell: &str, text: &str) -> String {
+pub(crate) fn quote_part(shell: &str, text: &str) -> String {
     match shell {
         "fish" => format!("'{}'", text.replace('\\', r"\\").replace('\'', r"\'")),
         "pwsh" | "powershell" => {

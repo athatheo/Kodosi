@@ -33,17 +33,29 @@ and ergonomics:
 - Animations follow the system animator scale, and looping indicators stay still inside decorative
   illustrations and in battery-saver mode. Section selectors use a recessed track with a sliding
   raised thumb showing only the active label. Message composers lift on focus and keep their send
-  button inside the field. The chat composer shows the pictures of the next message as thumbnails
-  above the words, each with a small raised remove key, and a spinner in the place of a picture
-  that still gets ready, which Send waits for. The chat's pictures show as thumbnails that keep
-  their room in a quiet fill while they come: above the words of their message, as small squares in
-  the queue, in a row of an opened tool step, and larger in a row of their own for those that the
-  agent shows, with its words under them. A picture that does not come keeps a tile with a picture
-  glyph. A picture opens large on a raised card over the app's ground, which covers the chat and
-  fades as a drag down takes the picture away.
+  button inside the field. The chat composer shows the files of the next message above the words,
+  pictures as thumbnails and other files as tiles with their icon and name, each with a small raised
+  remove key, and a spinner in the place of a file that still gets ready, which Send waits for. The
+  chat's pictures show as thumbnails that keep their room in a quiet fill while they come: above the
+  words of their message, as small squares in the queue, in a row of an opened tool step, and larger
+  in a row of their own for those that the agent shows, with its words under them. A picture that
+  does not come keeps a tile with a picture glyph, and a message shows a tile with a file glyph and
+  the name for each of its other files. A picture opens large on a raised card over the app's
+  ground, which covers the chat and fades as a drag down takes the picture away.
+- On an e-paper display the app draws for the panel rather than for glass: every animation ends at
+  once, as with the system's Remove animations, and nothing ripples, stretches, or breathes. Colors
+  turn to paper and ink, with grays the panel shows without dithering and text dark enough for its
+  fast black-and-white modes. Surfaces are flat, with outlines in place of shadows, bevels,
+  gradients, and scrims, and floating ones such as dialogs and menus carry a heavier ink outline.
+  The compact bar stays open while a page scrolls. Terminals follow the app's light or dark rather
+  than the host computer's, and their colors are mapped so text stays dark and backgrounds stay
+  light, with reverse video and selections as solid ink. Automatic appearance means light, since a
+  dark page ghosts more.
 - My notes is paper in the lifted color. On phones the paper fills the screen behind the system
   bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
-  sheet, shadow, and index tabs instead of a native card.
+  sheet, shadow, and index tabs instead of a native card. A pen's toolbox is a raised pill like a
+  selected tab, with the tool in hand tinted copper and a dot in the pen's color and width. The
+  strokes that the app draws while the pen moves have the page's own outline.
 - Sign-in, file picking/saving, notification preferences, and biometric prompts delegate to native
   Android system UI. Error states show their explanation and recovery action inline.
 - Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside

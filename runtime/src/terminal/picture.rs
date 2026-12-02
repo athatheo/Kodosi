@@ -1,7 +1,7 @@
 use aws_lc_rs::digest::{SHA256, digest};
 use bytes::Bytes;
-use serde::{Deserialize, Serialize};
 
+use super::files::{MOST_FILE_BYTES, SentFile, read_most, too_large};
 use crate::{Error, Result, hex::hex, text::Text};
 
 #[cfg(feature = "host")]
@@ -11,20 +11,17 @@ mod metadata;
 #[cfg(feature = "host")]
 pub(crate) use kept::{part as picture_part, read as read_picture};
 
-pub const TERMINAL_PICTURE_MAX_BYTES: usize = 32 * 1024 * 1024;
-/// The pictures of one chat message, and their bytes together.
-pub const MOST_MESSAGE_PICTURES: usize = 8;
-pub const MOST_MESSAGE_PICTURE_BYTES: usize = 32 * 1024 * 1024;
 /// The agents' own vision scales a larger picture down before it reads it.
 pub const MOST_PICTURE_SIDE: u32 = 2048;
-/// Keeps eight pictures well within the bytes of one message.
+/// Keeps the most files of a message, as pictures, well within the bytes of one message.
 pub const MOST_KEPT_PICTURE_BYTES: u64 = 3 * 1024 * 1024;
 /// Out of 100, for a picture that an app encodes again as a JPEG.
 pub const PICTURE_QUALITY: u8 = 80;
 /// Enough of a picture's first bytes to reach its pixels past the metadata before them.
 pub const PICTURE_HEAD_BYTES: usize = 64 * 1024;
 const _: () = assert!(
-    MOST_MESSAGE_PICTURES as u64 * MOST_KEPT_PICTURE_BYTES < MOST_MESSAGE_PICTURE_BYTES as u64
+    super::files::MOST_MESSAGE_FILES as u64 * MOST_KEPT_PICTURE_BYTES
+        < super::files::MOST_MESSAGE_BYTES as u64
 );
 
 /// The longest side at which an app encodes a picture again before it goes to an agent.
@@ -46,51 +43,16 @@ pub fn picture_side(head: &[u8], width: u32, height: u32, bytes: u64) -> Option<
     })
 }
 
-pub(crate) fn too_many_pictures() -> Text {
-    text!(
-        "A message takes up to {most} pictures, {megabytes} MB in all.",
-        most = MOST_MESSAGE_PICTURES,
-        megabytes = MOST_MESSAGE_PICTURE_BYTES >> 20,
-    )
-}
-
 pub(crate) fn unreadable_picture() -> Text {
     text!("Kodosi cannot read a picture of this message. Add it again.")
 }
 
-/// The pictures of one chat message, as a message takes them: without their metadata.
-pub(crate) fn message_pictures(pictures: Vec<Bytes>) -> Result<Vec<Picture>> {
-    if pictures.len() > MOST_MESSAGE_PICTURES
-        || pictures.iter().map(Bytes::len).sum::<usize>() > MOST_MESSAGE_PICTURE_BYTES
-    {
-        return Err(Error::Text(too_many_pictures()));
-    }
-    pictures
-        .into_iter()
-        .map(|bytes| Picture::bare(bytes, unreadable_picture))
-        .collect()
+/// A picture of a chat message, as a message takes it: without its metadata.
+pub(crate) fn message_picture(bytes: Bytes) -> Result<Picture> {
+    Picture::bare(bytes, unreadable_picture)
 }
 
-/// Reads the pictures of one chat message from their files on this computer.
-pub(crate) fn read_message_pictures(files: &[String]) -> Result<Vec<Picture>> {
-    use std::io::Read as _;
-    let mut left = MOST_MESSAGE_PICTURE_BYTES;
-    let mut pictures = Vec::with_capacity(files.len());
-    for file in files {
-        let mut bytes = Vec::new();
-        std::fs::File::open(file)
-            .and_then(|file| file.take(left as u64 + 1).read_to_end(&mut bytes))
-            .map_err(|_| Error::Text(unreadable_picture()))?;
-        left = left
-            .checked_sub(bytes.len())
-            .ok_or_else(|| Error::Text(too_many_pictures()))?;
-        pictures.push(Bytes::from(bytes));
-    }
-    message_pictures(pictures)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PictureFormat {
     Png,
     Jpeg,
@@ -142,8 +104,8 @@ pub struct Picture {
 
 impl Picture {
     pub(crate) fn new(bytes: Bytes) -> Result<Self> {
-        if bytes.len() > TERMINAL_PICTURE_MAX_BYTES {
-            return Err(Error::Text(text!("Kodosi sends pictures up to 32 MB.")));
+        if bytes.len() > MOST_FILE_BYTES {
+            return Err(Error::Text(too_large()));
         }
         let format = PictureFormat::of(&bytes)
             .ok_or_else(|| Error::Text(text!("Kodosi pastes PNG, JPEG, GIF and WebP pictures.")))?;
@@ -174,11 +136,7 @@ impl Picture {
     /// Reads the picture that a person pastes into a terminal.
     pub(crate) async fn read(path: String) -> Result<Self> {
         tokio::task::spawn_blocking(move || {
-            use std::io::Read as _;
-            let file = std::fs::File::open(&path)?;
-            let mut bytes = Vec::new();
-            file.take(TERMINAL_PICTURE_MAX_BYTES as u64 + 1)
-                .read_to_end(&mut bytes)?;
+            let bytes = read_most(std::path::Path::new(&path), MOST_FILE_BYTES)?;
             Self::bare(Bytes::from(bytes), || {
                 text!("Kodosi cannot read this picture.")
             })
@@ -187,9 +145,13 @@ impl Picture {
         .map_err(|error| Error::Other(format!("The picture could not be read: {error}")))?
     }
 
-    #[cfg(feature = "host")]
+    /// Its file's name, which its content gives it.
     pub(crate) fn name(&self) -> String {
-        name(&self.digest, self.format)
+        format!(
+            "picture-{}.{}",
+            hex(&self.digest[..8]),
+            self.format.extension()
+        )
     }
 
     /// Its upright size in pixels, or 0 by 0 when its header does not tell.
@@ -198,17 +160,31 @@ impl Picture {
         kept::size_of(&self.bytes).unwrap_or_default()
     }
 
-    pub(crate) fn sha256(&self) -> String {
-        hex(&self.digest)
+    /// The picture as a file, named by its content.
+    pub(crate) fn into_file(self) -> SentFile {
+        SentFile {
+            name: self.name(),
+            bytes: self.bytes,
+            digest: self.digest,
+        }
     }
 }
 
-#[cfg(feature = "host")]
-pub(crate) fn name(digest: &[u8; 32], format: PictureFormat) -> String {
-    format!("picture-{}.{}", hex(&digest[..8]), format.extension())
+impl SentFile {
+    /// The file as it leaves this computer for a terminal or an agent of another: a picture
+    /// without its metadata, as a picture that a person pastes, under the file's own name.
+    pub(crate) fn bare(self) -> Result<Self> {
+        if PictureFormat::of(&self.bytes).is_none() {
+            return Ok(self);
+        }
+        let picture = Picture::bare(self.bytes, unreadable_picture)
+            .map_err(|_| Error::Text(super::files::unreadable(&self.name)))?;
+        Self::new(picture.bytes, self.name)
+    }
 }
 
-/// Whether `name` is the name of a picture's file as `name` makes it, which names no other file.
+/// Whether `name` is the name of a picture's file as `Picture::name` makes it, which names no other
+/// file.
 pub(crate) fn is_picture_name(name: &str) -> bool {
     let Some((hash, extension)) = name
         .strip_prefix("picture-")
@@ -258,7 +234,9 @@ pub(crate) fn keep_within(folders: &[std::path::PathBuf], most: u64, kept: &std:
     }
 }
 
-/// Uses the short space-free IPC directory on Unix so pasted picture paths rarely need quoting.
+/// The folder of the pictures that the chats of this computer's sessions show, which the host
+/// empties when it starts. Uses the short space-free IPC directory on Unix so the paths of these
+/// pictures rarely need quoting.
 #[cfg(feature = "host")]
 pub(crate) fn pictures_root(data_root: &std::path::Path) -> std::path::PathBuf {
     #[cfg(unix)]
@@ -277,37 +255,6 @@ pub(crate) fn save(folder: &std::path::Path, picture: &Picture) -> Result<std::p
         kept::keep_within(folder, &path);
     }
     Ok(path)
-}
-
-/// Saves each picture in `folder` and gives their files, or `None` when one was not saved.
-#[cfg(feature = "host")]
-pub(crate) fn save_all(folder: &std::path::Path, pictures: &[Picture]) -> Option<Vec<String>> {
-    pictures
-        .iter()
-        .map(|picture| {
-            match save(folder, picture).map(|path| path.into_os_string().into_string()) {
-                Ok(Ok(file)) => Some(file),
-                Ok(Err(_)) => {
-                    tracing::warn!("a picture has a path that is not UTF-8");
-                    None
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "a picture was not saved");
-                    None
-                }
-            }
-        })
-        .collect()
-}
-
-#[cfg(feature = "host")]
-pub(crate) fn paste_text(path: &std::path::Path) -> String {
-    let text = path.to_string_lossy();
-    if text.contains(char::is_whitespace) {
-        format!("\"{text}\"")
-    } else {
-        text.into_owned()
-    }
 }
 
 /// Pictures with what cameras and apps keep beside their pixels, such as where a photo was taken.
@@ -395,22 +342,23 @@ pub(crate) mod fixtures {
 mod tests {
     use super::{fixtures::*, *};
 
-    #[cfg(feature = "host")]
     #[test]
     fn a_picture_is_known_by_its_first_bytes_and_named_by_its_content() {
         let png = Picture::new(Bytes::from_static(b"\x89PNG\r\n\x1a\nrest")).unwrap();
         assert_eq!(png.format, PictureFormat::Png);
-        assert_eq!(png.name(), format!("picture-{}.png", hex(&png.digest[..8])));
+        let name = png.clone().into_file().name;
+        assert_eq!(name, format!("picture-{}.png", hex(&png.digest[..8])));
         assert_eq!(
-            png.name(),
+            name,
             Picture::new(Bytes::from_static(b"\x89PNG\r\n\x1a\nrest"))
                 .unwrap()
-                .name()
+                .into_file()
+                .name
         );
         let webp = Picture::new(Bytes::from_static(b"RIFF\0\0\0\0WEBPVP8 ")).unwrap();
         assert_eq!(webp.format, PictureFormat::Webp);
         assert!(Picture::new(Bytes::from_static(b"%PDF-1.7")).is_err());
-        assert!(Picture::new(Bytes::from(vec![0xff; TERMINAL_PICTURE_MAX_BYTES + 1])).is_err());
+        assert!(Picture::new(Bytes::from(vec![0xff; MOST_FILE_BYTES + 1])).is_err());
     }
 
     #[test]
@@ -480,17 +428,17 @@ mod tests {
     #[test]
     fn a_picture_reaches_an_agent_without_where_it_was_taken_and_with_its_pixels() {
         let pictures = [PHOTO, EXPORTED, LOCATED, SCREENSHOT];
-        let sent = message_pictures(
-            pictures
-                .iter()
-                .map(|&picture| Bytes::from_static(picture))
-                .collect(),
-        )
-        .expect("the pictures");
+        let sent = pictures
+            .iter()
+            .map(|&picture| message_picture(Bytes::from_static(picture)))
+            .collect::<Result<Vec<_>>>()
+            .expect("the pictures");
         for (picture, sent) in pictures.into_iter().zip(&sent) {
             assert_bare(picture, sent);
             assert_eq!(
-                message_pictures(vec![sent.bytes.clone()]).expect("the picture")[0].bytes,
+                message_picture(sent.bytes.clone())
+                    .expect("the picture")
+                    .bytes,
                 sent.bytes,
                 "a picture that left once leaves again as it is"
             );
@@ -499,11 +447,7 @@ mod tests {
 
     #[test]
     fn a_gif_reaches_an_agent_without_its_comments_and_xmp() {
-        let [sent] = <[Picture; 1]>::try_from(
-            message_pictures(vec![Bytes::from_static(LOCATED_GIF)]).expect("the picture"),
-        )
-        .ok()
-        .expect("one picture");
+        let sent = message_picture(Bytes::from_static(LOCATED_GIF)).expect("the picture");
         let has = |part: &[u8]| sent.bytes.windows(part.len()).any(|window| window == part);
         for metadata in [
             &b"XMP DataXMP"[..],
@@ -546,10 +490,7 @@ mod tests {
         webp.extend_from_slice(b"WEBP");
         webp.extend_from_slice(&body);
 
-        let [sent] =
-            <[Picture; 1]>::try_from(message_pictures(vec![webp.into()]).expect("the picture"))
-                .ok()
-                .expect("one picture");
+        let sent = message_picture(webp.into()).expect("the picture");
 
         let mut flagged = header;
         flagged[8] = 0x10;

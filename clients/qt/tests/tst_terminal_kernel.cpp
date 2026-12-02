@@ -11,6 +11,7 @@
 #include <QClipboard>
 #include <QDir>
 #include <QDesktopServices>
+#include <QDropEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFocusEvent>
@@ -381,6 +382,7 @@ private slots:
     void terminalViewGatesDeniedCommandsAndRevocation();
     void terminalViewPastesClipboardThroughBoundedAuthority();
     void terminalViewPastesAPictureAsItGoesToAnAgent();
+    void terminalViewPastesAndTakesDroppedFilesByTheirPaths();
     void terminalViewGivesTheCopyKeyToTheProgramWhenNothingIsSelected();
     void terminalProgramsWriteTheClipboardAndTheFocusedViewOfTheirOwnTerminalAnswersReads();
     void terminalProgramsReadTheClipboardOnlyWhenAllowed();
@@ -935,6 +937,52 @@ void TerminalKernelTest::terminalViewPastesAPictureAsItGoesToAnAgent()
     const auto bytes = sent.readAll();
     QVERIFY(!bytes.contains("Exif"));
     QCOMPARE(QImage::fromData(bytes).size(), QSize(16, 32));
+}
+
+void TerminalKernelTest::terminalViewPastesAndTakesDroppedFilesByTheirPaths()
+{
+    kodosi::TerminalSessionRegistry registry;
+    FakeTerminalDispatcher dispatcher;
+    kodosi::TerminalView view(m_window.contentItem());
+    const kodosi::TerminalSubscription subscription {
+        QStringLiteral("files"),
+        QStringLiteral("files-subscription"),
+        23,
+    };
+    view.setWidth(800);
+    view.setHeight(400);
+    view.setTerminalInteraction(true, false);
+    QVERIFY(view.attach(registry, dispatcher, subscription, QStringLiteral("files-incarnation")));
+    makeTerminalReady(registry, subscription);
+    QSignalSpy pasted(&view, &kodosi::TerminalView::filesPasted);
+    const auto notes = QStringLiteral("/work/notes and plans.md");
+    const QStringList paths { QDir::toNativeSeparators(notes) };
+    auto* copied = new QMimeData;
+    copied->setUrls({ QUrl::fromLocalFile(notes), QUrl(QStringLiteral("https://kodosi.com/")) });
+    copied->setText(notes);
+    QGuiApplication::clipboard()->setMimeData(copied);
+
+    view.pasteFromClipboard();
+
+    QCOMPARE(pasted.count(), 1);
+    QCOMPARE(pasted.constFirst().constFirst().toStringList(), paths);
+    QVERIFY(dispatcher.inputCommands.isEmpty());
+
+    QMimeData dropped;
+    dropped.setUrls({ QUrl::fromLocalFile(notes) });
+    QDropEvent drop(QPointF(10, 10), Qt::CopyAction | Qt::MoveAction, &dropped, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&view, &drop);
+    QVERIFY(drop.isAccepted());
+    QCOMPARE(drop.dropAction(), Qt::CopyAction);
+    QCOMPARE(pasted.count(), 2);
+    QCOMPARE(pasted.constLast().constFirst().toStringList(), paths);
+
+    QMimeData linked;
+    linked.setUrls({ QUrl(QStringLiteral("https://kodosi.com/")) });
+    QDropEvent link(QPointF(10, 10), Qt::CopyAction, &linked, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&view, &link);
+    QVERIFY(!link.isAccepted());
+    QCOMPARE(pasted.count(), 2);
 }
 
 void TerminalKernelTest::terminalViewGivesTheCopyKeyToTheProgramWhenNothingIsSelected()

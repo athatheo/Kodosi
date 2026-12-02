@@ -4449,6 +4449,14 @@
         <source>Open devices</source>
         <translation>Άνοιγμα συσκευών</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>Αποστολή του %1 στο %2</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>Το %1 στάλθηκε στο %2</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -5292,6 +5300,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Το Kodosi δεν μπορεί να διαβάσει αυτό το αρχείο.</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5371,14 +5383,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Το Kodosi έλαβε μια απάντηση του canvas που δεν μπορεί να διαβάσει.</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Το Kodosi δεν μπόρεσε να διαβάσει αυτό το αρχείο.</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>Το canvas δέχεται αρχεία έως 32 MB.</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5794,10 +5798,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>Ένα μήνυμα παίρνει έως %1 εικόνες, συνολικά έως %2 MB.</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>Έγκριση</translation>
     </message>
@@ -5851,6 +5851,10 @@
     <message>
         <source>worked for %1</source>
         <translation>δούλεψε για %1</translation>
+    </message>
+    <message>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>Ένα μήνυμα παίρνει έως %1 αρχεία, συνολικά έως %2 MB.</translation>
     </message>
 </context>
 <context>

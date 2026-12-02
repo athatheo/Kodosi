@@ -267,37 +267,56 @@ Claude Code takes a plugin's prompt into its own queue while it works, which its
 gives the queued prompts to the model when the turn ends, while a prompt typed in its terminal joins
 the turn at the next step.
 
-The pictures of a message come with it from the app, and a picture pasted into a terminal goes to
-its agent the same way. Only the apps have the codecs of the pictures that people take, such as
-HEIC, so each app makes a picture ready for an agent by one rule of the runtime, which it reads
-through the runtime's library: a picture in a format and a size that every agent reads, and that its
-EXIF does not turn, goes as it is, and any other is encoded again, upright, as small as the agents'
-vision reads it and within the bytes that the runtime keeps for one. The app reads and encodes
-pictures off its main thread and hands the runtime their files. The runtime takes the metadata out
-of every picture, such as where a photo was taken, before it leaves the computer. It keeps only the
-EXIF orientation of a picture that reaches it on its side without an app, such as a photo pasted
-with `kodosi session picture <session> <file>`. The chat answers each message: the app clears a
-message from its composer only once the chat took it, and otherwise says why. The runtime waits for
-the answer as long as the pictures take to upload. The app keeps one id with a draft while it sends
-the draft again unchanged, and the chat remembers the ids of the messages that it took, so that a
-message that may have arrived and is sent again reaches the agent once. The session's computer saves
-the pictures once the chat takes the message and keeps them as files while the session runs.
-Codex and Copilot CLI get the files as their own picture input. Claude Code takes only text from a
-plugin, so the message names each file in a line from Kodosi, and Claude Code reads the picture
-with its Read tool.
+The pictures and other files of a message come with it from the app, and a picture or a file pasted
+into a terminal reaches the session's computer the same way. Only the apps have the codecs of the
+pictures that people take, such as HEIC, so each app makes a picture ready for an agent by one rule
+of the runtime, which it reads through the runtime's library: a picture in a format and a size that
+every agent reads, and that its EXIF does not turn, goes as it is, and any other is encoded again,
+upright, as small as the agents' vision reads it and within the bytes that the runtime keeps for
+one. The app reads and encodes pictures off its main thread and hands the runtime their files. The
+runtime takes the metadata out of every picture, such as where a photo was taken, before it leaves
+the computer for an agent or a terminal of another, also out of a picture that goes as a file, and
+keeps only the EXIF orientation of a picture that reaches it on its side without an app. Any other
+file goes as it is, under its own name, as does a file for the canvas. The chat answers each
+message: the app clears a message from its composer only once the chat took it, and otherwise says
+why. The runtime waits for the answer as long as the files take to upload. The app keeps one id with
+a draft while it sends the draft again unchanged, and the chat remembers the ids of the messages
+that it took, so that a message that may have arrived and is sent again reaches the agent once.
+Codex and Copilot CLI get the pictures as their own picture input. Claude Code takes only text from
+a plugin, so the message names each picture in a line from Kodosi, and Claude Code reads the picture
+with its Read tool. Every agent gets each other file as a line from Kodosi that names its path, and
+reads it with its own tools.
+
+A file dropped or pasted onto a terminal of the same computer goes in as its path, escaped for the
+shell. For a session of another computer, the runtime sends the file over the session's encrypted
+channel instead, one file at a time at the measured speed of the link, and the host pastes the path
+of its copy; `kodosi session file <session> <file>...` does the same for agents and scripts. A file
+that a person adds to the canvas of a session of another computer goes the same way, while the
+pictures and files of a chat message travel inside the message on the chat's pipe.
+
+The session's computer keeps the pictures and files of pastes and messages in a private folder of
+the session in the host's data folder, where each keeps its name and a file of the same name with
+other bytes gets a number. Agents keep only the path of a file in their conversation and read it
+again when they need it, also after they compacted the conversation or resumed it, so the session
+keeps the folder until it closes, also across restarts of the host or of the computer after which it
+comes back under another id. The runtime types each path as the session's shell reads it: in the
+quotes of PowerShell or cmd, so that neither runs or expands part of a name, and else as Ghostty
+types the path of a file dropped on it, so that agents take a picture's path as the picture.
 
 The chat shows the pictures themselves: those that people send or paste into an agent's terminal,
 those that a tool gives an agent, such as a screenshot that it looked at, and those that an agent
 draws or that an MCP tool addresses to the user alone. An agent's link reports each picture's bytes
 once, or the host reads the file that the agent names, without changing it. The host takes out the
-picture's metadata and keeps it in the session's folder under a name from its content, and the
-chat carries only that name and the picture's upright size, so that a view keeps its room before
-the picture comes. A picture that a tool gave the agent shows once a person opens that tool call;
-one that the agent drew or that is addressed to the user shows on its own. A session keeps its
-pictures within a room of their own and lets go of those used least lately, and the agents keep the
-conversations, so a chat that links again reads the pictures back out of the agent's record where
-the agent keeps them. The chat never loads a picture from a web address that an agent's words name,
-since a request to that address could carry what the agent read to someone else.
+picture's metadata and keeps it under a name from its content in a folder of the chat's pictures,
+while a picture that a person pasted or sent shows from the session's files. The chat carries only
+that name and the picture's upright size, so that a view keeps its room before the picture comes. A
+picture that a tool gave the agent shows once a person opens that tool call; one that the agent drew
+or that is addressed to the user shows on its own. A session keeps the pictures of its chat within a
+room of their own and lets go of those used least lately, and the host empties their folder when it
+starts. The agents keep the conversations, so a chat that links again reads the pictures back out of
+the agent's record where the agent keeps them. The chat never loads a picture from a web address
+that an agent's words name, since a request to that address could carry what the agent read to
+someone else.
 
 A view shows a small copy of each picture until a person opens it. The session's computer makes a
 small copy only when a viewer first asks for one, one at a time, and keeps it beside the picture,
@@ -312,9 +331,10 @@ session list has them. A message that names one with `@` reaches the agent as th
 followed by one short Kodosi line for each named agent: its agent kind and the command that shows
 its details. A hand-off asks the agent to continue another agent's work and to read that agent's
 conversation with `kodosi session read <session> --conversation`, which takes it from the other
-session's chat without a message to its agent, with the files of its pictures when that session runs
-on the same computer. The host reads its own lines back out of the agent's record, so the chat shows
-the person's words, the named agents and the pictures apart, also after a restart.
+session's chat without a message to its agent, with the paths of its pictures and files when that
+session runs on the same computer. The host reads its own lines back out of the agent's record, so
+the chat shows the person's words, the named agents, the pictures and the files apart, also after a
+restart.
 
 The host also reports which view an agent primarily runs in: the terminal, or the chat for an agent
 whose chat is a session of its own, which switches back to the terminal while it waits for sign-in.
@@ -592,6 +612,23 @@ every app. Its messages go through the app to the runtime, which answers from th
 A view sends one edit of a page at a time and names the revision it edited, so the notebook can
 merge an edit that crossed a change from another device. When the notebook opens on a new day,
 and when midnight passes while it is open, unfinished tasks from earlier days move to that day.
+
+A drawing is a list of strokes in the units of a drawing a thousand wide, so it looks the same on
+every screen. A stroke names its tool and color only when they are not the pen's and the ink's,
+and a stroke that the lasso moves or recolors comes back under a new ID, so it merges as a new
+stroke. Since a stroke never changes under its ID, the view keeps each stroke's shape on the page
+and draws again only the strokes that changed, which on an e-paper screen also keeps the rest of
+the page from being updated. The view recognizes the pen's gestures, such as a scribble that
+erases, itself, the same on every app.
+
+A web view shows a stroke frames after the pen moved. An app on a device with a pen can draw the
+strokes itself instead: the view tells it where the pen draws and with what, the app draws each
+stroke over the view with the view's own outline while the pen moves, and hands each stroke to the
+view as it ends, in the order they were drawn. The view keeps still while the app draws, takes the
+stroke as if its own pen had drawn it, and tells the app once it shows the stroke, so the stroke
+never blinks or doubles. The marker's see-through strokes stay with the view, which lays them all
+in one layer under the pen's.
+The Android app does this, and on a BOOX it can let the e-paper panel draw the stroke instead.
 
 ## Localization
 

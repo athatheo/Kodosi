@@ -4419,6 +4419,14 @@
         <source>Open devices</source>
         <translation>打开设备列表</translation>
     </message>
+    <message>
+        <source>Sending %1 to %2</source>
+        <translation>正在发送 %1 到 %2</translation>
+    </message>
+    <message>
+        <source>%1 sent to %2</source>
+        <translation>%1 已发送到 %2</translation>
+    </message>
 </context>
 <context>
     <name>SettingsView</name>
@@ -5255,6 +5263,10 @@
         <source>Kodosi cannot read this picture.</source>
         <translation>Kodosi 无法读取此图片。</translation>
     </message>
+    <message>
+        <source>Kodosi cannot read this file.</source>
+        <translation>Kodosi 无法读取此文件。</translation>
+    </message>
 </context>
 <context>
     <name>kodosi::AppearanceModel</name>
@@ -5333,14 +5345,6 @@
     <message>
         <source>Kodosi got a canvas answer it cannot read.</source>
         <translation>Kodosi 收到了无法读取的画布响应。</translation>
-    </message>
-    <message>
-        <source>Kodosi could not read this file.</source>
-        <translation>Kodosi 无法读取此文件。</translation>
-    </message>
-    <message>
-        <source>The canvas takes files up to 32 MB.</source>
-        <translation>画布只接受 32 MB 以内的文件。</translation>
     </message>
     <message>
         <source>Up to date</source>
@@ -5755,10 +5759,6 @@
 <context>
     <name>kodosi::SessionChat</name>
     <message>
-        <source>A message takes up to %1 pictures, %2 MB in all.</source>
-        <translation>一条消息最多可包含 %1 张图片，合计不超过 %2 MB。</translation>
-    </message>
-    <message>
         <source>Approve</source>
         <translation>批准</translation>
     </message>
@@ -5811,6 +5811,10 @@
     <message>
         <source>worked for %1</source>
         <translation>工作了 %1</translation>
+    </message>
+    <message>
+        <source>A message takes up to %1 files, %2 MB in all.</source>
+        <translation>一条消息最多可包含 %1 个文件，合计不超过 %2 MB。</translation>
     </message>
 </context>
 <context>

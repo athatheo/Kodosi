@@ -72,9 +72,11 @@ class TerminalKernel : AutoCloseable {
         true
     }
 
-    // Returns null until the first checkpoint is installed.
-    fun frame(): TerminalFrame? = synchronized(this) {
+    // Returns null until the first checkpoint is installed. While [holding], synchronized output keeps the last frame
+    // in place for up to HOLD_LIMIT_MILLIS, as in Ghostty, so a program's update shows whole.
+    fun frame(holding: Boolean = false): TerminalFrame? = synchronized(this) {
         if (handle == 0L) return null
+        if (holding && heldFor() in 0 until HOLD_LIMIT_MILLIS) return shown
         val now = SystemClock.uptimeMillis()
         if (!changed && now < animationDue) return shown
         changed = false
@@ -94,6 +96,9 @@ class TerminalKernel : AutoCloseable {
         }
         shown
     }
+
+    /** How long synchronized output has held back the screen, or -1 when it does not. */
+    fun heldFor(): Long = synchronized(this) { if (handle == 0L) -1 else nativeHeldFor(handle) }
 
     fun images(): List<TerminalImage> = synchronized(this) {
         if (handle == 0L) return emptyList()
@@ -202,6 +207,7 @@ class TerminalKernel : AutoCloseable {
 
     companion object {
         const val OK = 0
+        const val HOLD_LIMIT_MILLIS = 1000L
         private const val CLOSED = 1
         private const val NO_ANIMATION = Long.MAX_VALUE
 
@@ -276,6 +282,8 @@ class TerminalKernel : AutoCloseable {
         private external fun nativeImage(handle: Long, id: Long, generation: Long, maximumPixels: Long): Bitmap?
 
         @JvmStatic private external fun nativeTick(handle: Long, now: Long): Long
+
+        @JvmStatic private external fun nativeHeldFor(handle: Long): Long
 
         @JvmStatic private external fun nativeClipboard(handle: Long): ByteArray?
     }

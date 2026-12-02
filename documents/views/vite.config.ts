@@ -45,6 +45,25 @@ const PDFJS_DATA = [
   },
 ];
 
+// Bun leaves out a patch whose version no longer matches, so an update of pdf.js would quietly drop
+// the PDF view's patch of it. The build stops instead, until `bun patch pdfjs-dist` makes the patch
+// again for the new version, or the patch goes once pdf.js does the same itself.
+function pdfjsPatch(): Plugin {
+  const pdfjs = createRequire(new URL("pdf/package.json", import.meta.url));
+  const { version } = pdfjs("pdfjs-dist/package.json") as { version: string };
+  const { patchedDependencies = {} } = JSON.parse(
+    readFileSync(new URL("package.json", import.meta.url), "utf8"),
+  ) as { patchedDependencies?: Record<string, string> };
+  return {
+    name: "pdfjs-patch",
+    buildStart() {
+      if (!(`pdfjs-dist@${version}` in patchedDependencies)) {
+        this.error(`pdfjs-dist ${version} has no patch in patches/.`);
+      }
+    },
+  };
+}
+
 function pdfjsData(): Plugin {
   const pdfjs = createRequire(new URL("pdf/package.json", import.meta.url));
   const root = dirname(pdfjs.resolve("pdfjs-dist/package.json"));
@@ -82,7 +101,7 @@ function pdfjsData(): Plugin {
 export default defineConfig({
   root: "kit",
   base: "./",
-  plugins: [pdfjsData()],
+  plugins: [pdfjsPatch(), pdfjsData()],
   build: {
     outDir: "../dist",
     emptyOutDir: true,

@@ -19,7 +19,7 @@ class SessionCatalogModel final : public QAbstractListModel {
     Q_PROPERTY(QVariantList listedSessions READ listedSessions NOTIFY folderGroupsChanged FINAL)
     Q_PROPERTY(QStringList attention READ attention NOTIFY attentionChanged FINAL)
     Q_PROPERTY(QStringList unseen READ unseen NOTIFY attentionChanged FINAL)
-    Q_PROPERTY(QVariantMap pictures READ pictures NOTIFY picturesChanged FINAL)
+    Q_PROPERTY(QVariantMap sending READ sending NOTIFY sendingChanged FINAL)
     Q_PROPERTY(AuthorityState authorityState READ authorityState NOTIFY authorityStateChanged FINAL)
     Q_PROPERTY(QString authorityError READ authorityError NOTIFY authorityStateChanged FINAL)
 public:
@@ -103,8 +103,10 @@ public:
     // The sessions whose state waits for the person or that they marked unread. Only attention
     // notifies.
     [[nodiscard]] QStringList unseen() const { return m_unseen; }
-    [[nodiscard]] QVariantMap pictures() const { return m_pictures; }
-    void receivePicture(const QJsonObject& event);
+    // The file on its way to each session of another computer: its name, which a pasted picture
+    // lacks, the part of it sent, and whether it arrived.
+    [[nodiscard]] QVariantMap sending() const { return m_sending; }
+    void receiveFile(const QJsonObject& event);
     [[nodiscard]] QStringList visible() const;
     Q_INVOKABLE void setVisible(const QString& id, bool visible);
     [[nodiscard]] bool waiting(const QString& id) const;
@@ -145,8 +147,8 @@ signals:
     void authoritativeSnapshotApplied();
     void attentionChanged();
     void visibleChanged();
-    void picturesChanged();
-    void pictureFailed(const QString& sessionId, const QString& message);
+    void sendingChanged();
+    void sendFailed(const QString& sessionId, const QString& message);
     void sessionsHidden(const QStringList& sessionIds);
 
 private:
@@ -159,7 +161,7 @@ private:
     mutable std::optional<QVariantList> m_groupsCache;
     QStringList m_attention;
     QStringList m_unseen;
-    QVariantMap m_pictures;
+    QVariantMap m_sending;
     QHash<QString, int> m_views;
     AuthorityState m_state = Loading;
     QString m_error;

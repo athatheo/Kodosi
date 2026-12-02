@@ -143,4 +143,9 @@ QString unreadablePicture()
     return QCoreApplication::translate("kodosi::AgentPictures", "Kodosi cannot read this picture.");
 }
 
+QString unreadableFile()
+{
+    return QCoreApplication::translate("kodosi::AgentPictures", "Kodosi cannot read this file.");
+}
+
 }

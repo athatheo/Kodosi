@@ -31,8 +31,6 @@ public final class CanvasStore {
     }
 
     private static let mostStoredBytes = 64 * 1024 * 1024
-    private static let mostFileBytes = 32 * 1024 * 1024
-    private static let partBytes = 256 * 1024
 
     private let commands: CommandSink
     private let videoPipes: VideoPipes
@@ -521,33 +519,23 @@ public final class CanvasStore {
         try await pick(upload(file, to: session), in: session)
     }
 
+    /// Adds the file at `file` to the session's folder as it is, for its canvas, or for the `page` of
+    /// its browser that asked for a file, and gives the file's path there. The Mac gives the runtime
+    /// the file itself; an iPhone or iPad gives a copy, as the file may belong to another app.
     func upload(_ file: URL, to session: String, page: Bool = false) async throws -> String? {
-        let granted = file.startAccessingSecurityScopedResource()
-        defer {
-            if granted {
-                file.stopAccessingSecurityScopedResource()
-            }
-        }
-        let data = try Data(contentsOf: file, options: .mappedIfSafe)
-        guard data.count <= Self.mostFileBytes else {
-            throw RuntimeError.operation(String(localized: "The canvas takes files up to 32 MB.", bundle: .module))
-        }
+        #if os(iOS)
+            let given = try await FileCopy.make(of: file)
+            defer { FileCopy.remove([given]) }
+        #else
+            let given = file
+        #endif
         if !page {
             closed[session]?[.files] = nil
         }
-        let upload = UUIDv7.generate()
-        var offset = 0
-        var key: String?
-        repeat {
-            let end = min(offset + Self.partBytes, data.count)
-            key = try await ask(session, .object([
-                "type": .string("attach"), "upload": .string(upload), "name": .string(file.lastPathComponent),
-                "offset": .uint(UInt64(offset)), "data": .string(data[offset ..< end].base64EncodedString()),
-                "last": .bool(end == data.count), "page": .bool(page),
-            ])).key
-            offset = end
-        } while offset < data.count
-        return key
+        let event = try await commands.request("canvas.attach", [
+            "sessionId": .string(session), "path": .string(given.path), "page": .bool(page),
+        ])
+        return try event.value("answer", as: Answer.self).key
     }
 
     public func remove(_ keys: [String], in session: String) async throws {

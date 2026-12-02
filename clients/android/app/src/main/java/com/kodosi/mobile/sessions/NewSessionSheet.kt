@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -38,7 +37,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -96,6 +94,7 @@ import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.IconTile
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiDialog
+import com.kodosi.mobile.ui.KodosiSheet
 import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
@@ -161,18 +160,14 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
             failure = error.localizedMessage ?: model.words.didNotWork
         }
     }
-    ModalBottomSheet(
+    KodosiSheet(
         onDismissRequest = { if (!busy) dismiss() },
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
         ),
-        sheetMaxWidth = 600.dp,
         sheetGesturesEnabled = !busy,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy, shouldDismissOnClickOutside = !busy),
-        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
-        containerColor = colors.surface,
-        tonalElevation = 0.dp
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy, shouldDismissOnClickOutside = !busy)
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding()) {
             Row(
@@ -321,7 +316,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                 item {
                                     // All terminals on a host share that host's theme.
                                     val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
-                                    FirstPrompt(agent, prompt, !busy, known?.look ?: TerminalLook.DARK)
+                                    FirstPrompt(agent, prompt, !busy, shownLook(known?.look ?: TerminalLook.DARK))
                                 }
                             }
                             failure?.let { error ->

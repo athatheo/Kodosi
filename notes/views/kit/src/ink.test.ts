@@ -11,7 +11,7 @@ const line = [
 ];
 
 test("a stroke comes back from its packed steps where the pencil went", () => {
-  const back = unpack(pack(7, 8, line));
+  const back = unpack(pack(7, { width: 8 }, line));
   expect(back.map((point) => [point.x, point.y])).toEqual([
     [10, 10],
     [20, 10],
@@ -37,7 +37,7 @@ test("a stroke is a closed shape, and a dot is a circle", () => {
 });
 
 test("a gesture made while another device changed the drawing keeps both", () => {
-  const stroke = (id: number) => pack(id, 5, line);
+  const stroke = (id: number) => pack(id, { width: 5 }, line);
   const from = { height: 240, strokes: [stroke(1), stroke(2)] };
   const drawn = { height: 480, strokes: [stroke(2), stroke(4)] };
   const kept = { height: 240, strokes: [stroke(1), stroke(2), stroke(3)] };

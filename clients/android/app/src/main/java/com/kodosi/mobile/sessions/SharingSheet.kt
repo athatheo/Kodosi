@@ -18,10 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -63,6 +61,7 @@ import com.kodosi.mobile.ui.CheckRow
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.IconTile
 import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiSheet
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.ListButton
@@ -73,7 +72,6 @@ import com.kodosi.mobile.ui.OfflineNote
 import com.kodosi.mobile.ui.PersonAvatar
 import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.ProjectMark
-import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.raised
@@ -99,18 +97,14 @@ fun SharingSheet(model: AppModel, session: RuntimeSession, dismiss: () -> Unit, 
     )
     var saving by remember { mutableStateOf(false) }
     val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { dismiss() } }
-    ModalBottomSheet(
+    KodosiSheet(
         onDismissRequest = { if (!saving) dismiss() },
         sheetState = sheet,
-        sheetMaxWidth = 600.dp,
         sheetGesturesEnabled = !saving,
         properties = ModalBottomSheetProperties(
             shouldDismissOnBackPress = !saving,
             shouldDismissOnClickOutside = !saving
-        ),
-        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
-        containerColor = colors.surface,
-        tonalElevation = 0.dp
+        )
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())

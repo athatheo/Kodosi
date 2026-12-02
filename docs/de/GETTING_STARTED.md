@@ -95,6 +95,11 @@ entfernten Sessions wird dabei der Übertragungsfortschritt angezeigt. Die eigen
 Einfüge-Tastenkombination eines Agents (etwa Strg+V in Claude Code) liest weiterhin die
 Zwischenablage des Computers, auf dem der Agent läuft.
 
+Um einem Agent eine andere Datei zu geben, ziehe sie auf das Terminal oder füge eine kopierte Datei
+ein. In einer Session auf deinem eigenen Computer tippt Kodosi den Pfad der Datei; in einer Session
+auf einem anderen Computer sendet Kodosi die Datei zuerst dorthin, bis 32 MB pro Datei, und tippt
+den Pfad der Kopie, die die Session behält, bis sie geschlossen wird.
+
 Um einem Agent eine eigene Kopie eines Git-Repositorys zu geben, fahre in der Seitenleiste über den
 Repository-Ordner, klicke auf den Branch-Button und gib einen Branch-Namen ein. Kodosi öffnet die
 Session in einem neuen Git-Worktree und entfernt diesen beim Schließen der Session automatisch
@@ -214,12 +219,13 @@ seinem Chat geöffnet wird. Lass **Für alle Agents als Standard verwenden** ang
 Antwort zu behalten. Ändern kannst du sie später unter **Öffnet in**, wenn du eine Session startest,
 oder auf einem Computer unter **Einstellungen › Agents**.
 
-Um Bilder mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein, ziehe sie auf den
-Chat oder wähle sie auf dem iPhone, iPad und Android mit der Bild-Taste aus. Kodosi komprimiert sie
-vor dem Senden. Die Kopieren-Taste unter der Antwort, mit der ein Schritt endet, kopiert diese
-Antwort so, wie sie geschrieben ist; auf einem Computer erscheint dieselbe Taste neben einer deiner
-Nachrichten, wenn du mit dem Zeiger darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine
-Nachricht gedrückt, auch eine, die noch auf den Agent wartet, um sie zu kopieren.
+Um Bilder oder andere Dateien mit deiner Nachricht zu senden, füge sie in das Nachrichtenfeld ein,
+ziehe sie auf den Chat oder wähle sie auf dem iPhone, iPad und Android mit der Anhängen-Taste aus.
+Kodosi komprimiert Bilder vor dem Senden und sendet andere Dateien unverändert. Die Kopieren-Taste
+unter der Antwort, mit der ein Schritt endet, kopiert diese Antwort so, wie sie geschrieben ist; auf
+einem Computer erscheint dieselbe Taste neben einer deiner Nachrichten, wenn du mit dem Zeiger
+darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine Nachricht gedrückt, auch eine, die
+noch auf den Agent wartet, um sie zu kopieren.
 
 Der Chat zeigt die Bilder selbst: deine, die in das Terminal des Agents eingefügten, die ein
 Werkzeug dem Agent gegeben hat, in diesem Schritt, und die, die der Agent zeichnet, für sich. Klicke

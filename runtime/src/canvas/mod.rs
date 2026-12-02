@@ -233,16 +233,6 @@ pub enum CanvasRequest {
     Trash {
         key: String,
     },
-    Attach {
-        upload: String,
-        name: String,
-        offset: u64,
-        data: String,
-        last: bool,
-        /// When true, saves any file type into the session's folder (e.g., for browser file
-        /// inputs) without adding it to the canvas.
-        page: bool,
-    },
     Act {
         action: BrowserAct,
     },
@@ -394,16 +384,6 @@ impl CanvasRequest {
             Self::Read { key, .. } | Self::Trash { key } => bounded(key, MOST_KEY),
             Self::Remove { keys } => {
                 keys.len() <= MOST_ITEMS && keys.iter().all(|key| bounded(key, MOST_KEY))
-            }
-            Self::Attach {
-                upload, name, data, ..
-            } => {
-                uuid::Uuid::parse_str(upload).is_ok()
-                    && !name.is_empty()
-                    && bounded(name, MOST_NAME)
-                    && !matches!(name.as_str(), "." | "..")
-                    && !name.contains(['/', '\\', ':', '\0'])
-                    && data.len() <= PART_BYTES.div_ceil(3) * 4
             }
             Self::Act {
                 action: BrowserAct::Wake,

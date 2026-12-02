@@ -551,6 +551,10 @@ struct Local {
     /// When the terminal's branch folder was counted last.
     counted: Option<tokio::time::Instant>,
     counting: bool,
+    /// The folder of the files that people sent to the session, and the session that it is named
+    /// after: the first one, which this one came back as after restarts of the host, so that its
+    /// agent finds the files where it read them before.
+    files: (Uuid, PathBuf),
 }
 
 #[cfg(feature = "host")]
@@ -558,6 +562,7 @@ impl Local {
     fn stop(&self, comes_back: bool) -> impl Future<Output = ()> + use<> {
         let terminal = self.terminal.clone();
         let worktree = self.worktree.clone().filter(|_| !comes_back);
+        let files = (!comes_back).then(|| self.files.1.clone());
         async move {
             if terminal.close().await.is_err() {
                 terminal.cancel();
@@ -565,6 +570,9 @@ impl Local {
             terminal.canvas.end(!comes_back).await;
             if let Some(worktree) = worktree {
                 crate::worktree::remove_unchanged(worktree).await;
+            }
+            if let Some(files) = files {
+                remove_files(files).await;
             }
         }
     }
@@ -1008,15 +1016,70 @@ impl TerminalTarget {
         }
     }
 
-    fn paste_picture(
+    /// Pastes `paste` as a person does. Files go to a session of another computer, and their
+    /// paths, of this computer, go to one of this computer as they are.
+    fn paste(
         &self,
-        picture: crate::terminal::Picture,
+        paste: crate::terminal::Paste,
     ) -> Pin<Box<dyn Future<Output = Result<()>> + Send>> {
         match self {
             #[cfg(feature = "host")]
-            Self::Local(terminal) => Box::pin(terminal.paste_picture(picture)),
-            Self::Remote(terminal) => Box::pin(terminal.picture(picture)),
+            Self::Local(terminal) => {
+                let terminal = terminal.clone();
+                Box::pin(async move {
+                    if let crate::terminal::Paste::Files(paths) = &paste {
+                        crate::terminal::all_there(paths.clone()).await?;
+                    }
+                    terminal.paste(paste).await
+                })
+            }
+            Self::Remote(terminal) => {
+                let terminal = terminal.clone();
+                Box::pin(async move {
+                    match paste {
+                        crate::terminal::Paste::Picture(picture) => {
+                            terminal.paste_picture(picture).await
+                        }
+                        crate::terminal::Paste::Files(paths) => {
+                            if paths.len() > crate::terminal::MOST_PASTED_FILES {
+                                return Err(Error::Refused(text!(
+                                    "Kodosi sends up to {most} files at a time to a session of another computer.",
+                                    most = crate::terminal::MOST_PASTED_FILES
+                                )));
+                            }
+                            let mut files = Vec::with_capacity(paths.len());
+                            for path in paths {
+                                files.push(crate::terminal::SentFile::read(path, true).await?);
+                            }
+                            terminal.paste_files(files).await
+                        }
+                    }
+                })
+            }
         }
+    }
+
+    /// Adds the file at `path` to the session's folder and gives its path there; the canvas shows
+    /// it, unless it is for a `page` of the browser.
+    fn attach(
+        &self,
+        path: PathBuf,
+        page: bool,
+    ) -> Pin<Box<dyn Future<Output = std::result::Result<String, crate::text::Text>> + Send>> {
+        let target = self.clone();
+        Box::pin(async move {
+            let file = crate::terminal::SentFile::read(path, false)
+                .await
+                .map_err(|error| error.text())?;
+            match target {
+                #[cfg(feature = "host")]
+                Self::Local(terminal) => terminal.canvas.attach(file, page).await,
+                Self::Remote(terminal) => terminal
+                    .attach(file, page)
+                    .await
+                    .map_err(|error| error.text()),
+            }
+        })
     }
 
     fn canvas(
@@ -1579,7 +1642,8 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     {
         crate::canvas::close_left(&config.data_root).await;
         crate::canvas::keep_profiles(&config.data_root, &restore.returning());
-        remove_pictures(&config.data_root).await;
+        keep_files(&config.data_root, restore.returning_files()).await;
+        remove_files(crate::terminal::pictures_root(&config.data_root)).await;
     }
     pictures::forget_all(&config.data_root).await;
     #[cfg(feature = "host")]
@@ -2513,7 +2577,7 @@ impl Runtime {
         #[cfg(feature = "host")]
         crate::canvas::close_left(&self.config.data_root).await;
         #[cfg(feature = "host")]
-        remove_pictures(&self.config.data_root).await;
+        remove_files(crate::terminal::pictures_root(&self.config.data_root)).await;
         #[cfg(feature = "host")]
         self.restore.saved().await;
         #[cfg(feature = "host")]
@@ -2676,6 +2740,7 @@ impl Runtime {
                     owner: self.terminals_owner.clone(),
                     line,
                     worktree: local.worktree.clone(),
+                    files: (local.files.0 != id).then_some(local.files.0),
                     canvas: local
                         .terminal
                         .canvas
@@ -2728,6 +2793,7 @@ impl Runtime {
                 None,
                 Some(self.restore.screen_file(saved.id)),
                 saved.quiet_settings.clone(),
+                Some(saved.files.unwrap_or(saved.id)),
                 saved.chat,
             ) {
                 Ok(id) => {
@@ -4257,7 +4323,11 @@ impl Runtime {
         self.launcher.release_quiet(id);
         let (published, worktree) = self.local.remove(&id).map_or((false, None), |local| {
             let canvas = local.terminal.canvas.clone();
-            tokio::spawn(async move { canvas.end(true).await });
+            let files = local.files.1;
+            tokio::spawn(async move {
+                canvas.end(true).await;
+                remove_files(files).await;
+            });
             (local.published, local.worktree)
         });
         if published || self.publishing.contains(&id) {
@@ -4614,10 +4684,11 @@ impl Runtime {
                 instance_id,
                 reason,
             } => self.remote_lost(id, incarnation, instance_id, reason, false),
-            SessionChange::Picture {
+            SessionChange::File {
                 id,
                 incarnation,
                 instance_id,
+                name,
                 state,
                 sent,
                 total,
@@ -4627,7 +4698,7 @@ impl Runtime {
                     connection.incarnation_id == incarnation
                         && connection.instance_id == instance_id
                 }) {
-                    self.emit(json!({"type":"session.picture", "sessionId":id,
+                    self.emit(json!({"type":"session.file", "sessionId":id, "name":name,
                         "state":state, "sent":sent, "total":total, "message":message}));
                 }
             }
@@ -4841,8 +4912,29 @@ impl Runtime {
     }
 }
 
+/// Removes the folders of the files that people sent to sessions, but those of the sessions that
+/// come back.
 #[cfg(feature = "host")]
-async fn remove_pictures(data_root: &Path) {
-    let pictures = crate::terminal::pictures_root(data_root);
-    drop(tokio::task::spawn_blocking(move || std::fs::remove_dir_all(pictures)).await);
+async fn keep_files(data_root: &Path, returning: HashSet<Uuid>) {
+    let root = crate::terminal::files_root(data_root);
+    drop(
+        tokio::task::spawn_blocking(move || {
+            for folder in std::fs::read_dir(root).into_iter().flatten().flatten() {
+                let kept = folder
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| Uuid::parse_str(name).ok())
+                    .is_some_and(|id| returning.contains(&id));
+                if !kept {
+                    drop(std::fs::remove_dir_all(folder.path()));
+                }
+            }
+        })
+        .await,
+    );
+}
+
+#[cfg(feature = "host")]
+async fn remove_files(folder: PathBuf) {
+    drop(tokio::task::spawn_blocking(move || std::fs::remove_dir_all(folder)).await);
 }

@@ -14,7 +14,8 @@ from any device, and let a friend or another agent jump into the same work.
 
 ### Every session in one place
 Sessions from all your computers, plus sessions friends share with you, appear side by side on
-every device. Each session is a real shell running on the computer that hosts it.
+every device. Each session is a real shell running on the computer that hosts it. A file that you
+drop or paste into a session goes to that computer, and Kodosi types its path there.
 
 ### Attention and status
 Each session surfaces what its running program reports: working, waiting for input, done, or
@@ -25,11 +26,11 @@ read without opening it; the mark shows on all your devices until you open it on
 ### Chat view
 Any session running a supported agent can also be viewed as a chat: your messages, the agent's
 replies and actions, the helpers working for it, and its prompts with clickable answer buttons.
-Pictures that you paste, drop or pick go with your message to the agents that take pictures, at
-the size that the agents read and without where a photo was taken. The chat shows the pictures
-themselves: yours, those pasted into the agent's terminal, those that a tool gave the agent, inside
-that step, and those that the agent draws or that a tool addresses to you, on their own. Opening
-one shows it large in place, from where you move through the chat's pictures.
+Pictures and other files that you paste, drop or pick go with your message: pictures at the size
+that the agents read and without where a photo was taken, other files as they are. The chat shows
+the pictures themselves: yours, those pasted into the agent's terminal, those that a tool gave the
+agent, inside that step, and those that the agent draws or that a tool addresses to you, on their
+own. Opening one shows it large in place, from where you move through the chat's pictures.
 You can switch freely between its terminal and its chat, and anything you do in one shows
 up in the other. The first time you start an agent that has a chat, Kodosi asks whether it opens
 in its terminal or in its chat, and offers to keep the answer for every agent. Typing `@` in a chat
@@ -60,6 +61,12 @@ device says so beside the picture, with where the person at the computer allows 
 Everyone has a notebook of their own: a page for each day with what the day is for and its tasks,
 pages they name themselves, and pages of prompts ready to copy into a session. It opens as a
 single page over the app, syncs across the person's devices, and is never shared with anyone.
+
+A pen writes and draws on any page, while fingers keep scrolling it. Once a pen comes near, the
+page offers its toolbox: a pen and a marker in a few colors and widths, an eraser, a lasso, and
+undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the
+lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of
+three redoes. Phones without a pen never see any of it.
 
 ### Dosi
 Dosi is your meta-agent for managing other agents. It sees all your sessions, agents, and

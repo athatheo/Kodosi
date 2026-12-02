@@ -7,7 +7,7 @@ use super::{
     media,
     peers::Media,
     route::{Finder, Path, Paths, Role, Route},
-    wire::{ControlResult, Frame, PICTURE_PART, PictureOffer, PictureState, PictureStep},
+    wire::{ControlResult, FILE_PART, FileArrival, FileOffer, FileStep, FileUse, Frame},
     *,
 };
 use crate::network::untrusted;
@@ -17,19 +17,19 @@ const ACKNOWLEDGE_BYTES: u64 = 4 * 1024;
 const ACKNOWLEDGE_DELAY: Duration = Duration::from_millis(100);
 const UNCONFIRMED_INPUT: u64 = 64 * 1024;
 const PROGRESS_SPACING: Duration = Duration::from_millis(100);
-const PICTURE_TRANSIT_SECONDS: f64 = 0.5;
+const FILE_TRANSIT_SECONDS: f64 = 0.5;
 
-fn picture_not_confirmed() -> Text {
-    text!("The other computer did not confirm the picture. Paste it again.")
+fn file_not_confirmed() -> Text {
+    text!("The other computer did not confirm the file. Send it again.")
 }
 
-/// Paces picture uploads at 2x BDP (capped at `PICTURE_TRANSIT_SECONDS`) so the link stays full
+/// Paces file uploads at 2x BDP (capped at `FILE_TRANSIT_SECONDS`) so the link stays full
 /// without queuing more than ~1 RTT ahead of keystrokes. Delivery rate is computed from the
 /// host's arrival timestamps so ack jitter or coalescing does not distort it.
 struct Upload {
     id: Uuid,
-    picture: crate::terminal::Picture,
-    reply: oneshot::Sender<Result<()>>,
+    file: crate::terminal::SentFile,
+    reply: oneshot::Sender<Result<Option<String>>>,
     asked: bool,
     sent: u64,
     received: u64,
@@ -46,13 +46,13 @@ struct Upload {
 impl Upload {
     fn new(
         id: Uuid,
-        picture: crate::terminal::Picture,
-        reply: oneshot::Sender<Result<()>>,
+        file: crate::terminal::SentFile,
+        reply: oneshot::Sender<Result<Option<String>>>,
         now: tokio::time::Instant,
     ) -> Self {
         Self {
             id,
-            picture,
+            file,
             reply,
             asked: false,
             sent: 0,
@@ -67,20 +67,20 @@ impl Upload {
     }
 
     fn wants_part(&self) -> bool {
-        let transit = (2.0 * self.round_trip.as_secs_f64()).min(PICTURE_TRANSIT_SECONDS);
+        let transit = (2.0 * self.round_trip.as_secs_f64()).min(FILE_TRANSIT_SECONDS);
         self.asked
-            && self.sent < self.picture.bytes.len() as u64
+            && self.sent < self.file.bytes.len() as u64
             && (self.sent == self.received
                 || ((self.sent - self.received) as f64) < self.speed * transit)
     }
 
     fn part(&mut self, now: tokio::time::Instant) -> Result<Frame> {
-        let start = usize::try_from(self.sent).map_err(|_| Error::Text(picture_not_confirmed()))?;
-        let end = self.picture.bytes.len().min(start + PICTURE_PART);
-        let frame = Frame::PicturePart {
+        let start = usize::try_from(self.sent).map_err(|_| Error::Text(file_not_confirmed()))?;
+        let end = self.file.bytes.len().min(start + FILE_PART);
+        let frame = Frame::FilePart {
             id: self.id,
             offset: self.sent,
-            bytes: self.picture.bytes.slice(start..end),
+            bytes: self.file.bytes.slice(start..end),
         };
         self.sent = end as u64;
         self.parts.push_back((self.sent, now));
@@ -90,7 +90,7 @@ impl Upload {
     fn received(&mut self, received: u64, at: u64, now: tokio::time::Instant) -> Result<()> {
         if received < self.received || received > self.sent {
             return Err(invalid(
-                "The host confirmed bytes of the picture that were not sent.",
+                "The host confirmed bytes of the file that were not sent.",
             ));
         }
         self.received = received;
@@ -550,7 +550,7 @@ impl<T: Transport> Viewer<T> {
             }
         }
         if let Some(upload) = self.upload.take_if(|upload| upload.deadline <= now) {
-            drop(upload.reply.send(Err(Error::Text(picture_not_confirmed()))));
+            drop(upload.reply.send(Err(Error::Text(file_not_confirmed()))));
         }
         Ok(())
     }
@@ -606,7 +606,12 @@ impl<T: Transport> Viewer<T> {
                 self.input_sent += length;
                 drop(reply.send(Ok(Value::Null)));
             }
-            RemoteRequest::Picture { picture, reply } => self.offer(picture, reply).await?,
+            RemoteRequest::File {
+                file,
+                to,
+                following,
+                reply,
+            } => self.offer(file, to, following, reply).await?,
             RemoteRequest::Delivered { reply } => {
                 self.deliveries.push_back((self.input_sent, reply));
                 self.confirm_deliveries();
@@ -680,7 +685,7 @@ impl<T: Transport> Viewer<T> {
                 self.channel.send(&Frame::PipeClose { pipe }).await?;
             }
             RemoteRequest::Control { .. }
-            | RemoteRequest::Picture { .. }
+            | RemoteRequest::File { .. }
             | RemoteRequest::Delivered { .. }
             | RemoteRequest::Checkpoint => {}
         }
@@ -857,7 +862,7 @@ impl<T: Transport> Viewer<T> {
             }
             Frame::MediaOffer { pipe, flow } => self.view(pipe, flow),
             frame @ Frame::PathAnswer { .. } => self.finder.heard(frame),
-            Frame::PictureState(state) => self.picture_state(state).await?,
+            Frame::FileArrival(arrival) => self.file_arrival(arrival).await?,
             _ => return Err(invalid("Unsupported terminal host frame.")),
         }
         Ok(())
@@ -865,12 +870,14 @@ impl<T: Transport> Viewer<T> {
 
     async fn offer(
         &mut self,
-        picture: crate::terminal::Picture,
-        reply: oneshot::Sender<Result<()>>,
+        file: crate::terminal::SentFile,
+        to: FileUse,
+        following: bool,
+        reply: oneshot::Sender<Result<Option<String>>>,
     ) -> Result<()> {
         if !self.started {
             drop(reply.send(Err(Error::Text(text!(
-                "Wait for the terminal snapshot before sending a picture."
+                "Wait for the terminal snapshot before sending a file."
             )))));
             return Ok(());
         }
@@ -880,14 +887,16 @@ impl<T: Transport> Viewer<T> {
         }
         let id = Uuid::now_v7();
         self.channel
-            .send(&Frame::Picture(PictureOffer {
+            .send(&Frame::File(FileOffer {
                 id,
-                size: picture.bytes.len() as u64,
-                sha256: picture.sha256(),
-                format: picture.format,
+                size: file.bytes.len() as u64,
+                sha256: file.sha256(),
+                name: file.name.clone(),
+                to,
+                following,
             }))
             .await?;
-        self.upload = Some(Upload::new(id, picture, reply, tokio::time::Instant::now()));
+        self.upload = Some(Upload::new(id, file, reply, tokio::time::Instant::now()));
         Ok(())
     }
 
@@ -899,35 +908,39 @@ impl<T: Transport> Viewer<T> {
         self.channel.send(&frame).await.map(|_| ())
     }
 
-    async fn picture_state(&mut self, state: PictureState) -> Result<()> {
-        let Some(upload) = self.upload.as_mut().filter(|upload| upload.id == state.id) else {
+    async fn file_arrival(&mut self, arrival: FileArrival) -> Result<()> {
+        let Some(upload) = self
+            .upload
+            .as_mut()
+            .filter(|upload| upload.id == arrival.id)
+        else {
             return Ok(());
         };
         let now = tokio::time::Instant::now();
-        let total = upload.picture.bytes.len() as u64;
-        match state.step {
-            PictureStep::Receiving => {
-                upload.received(state.received, state.at, now)?;
+        let total = upload.file.bytes.len() as u64;
+        match arrival.step {
+            FileStep::Receiving => {
+                upload.received(arrival.received, arrival.at, now)?;
                 upload.asked = true;
                 upload.deadline = now + CONTROL_TIMEOUT;
-                if upload.told + PROGRESS_SPACING <= now || state.received == total {
+                if upload.told + PROGRESS_SPACING <= now || arrival.received == total {
                     upload.told = now;
-                    self.update(RemoteUpdate::Picture {
-                        sent: state.received,
+                    self.update(RemoteUpdate::File {
+                        sent: arrival.received,
                         total,
                     })
                     .await?;
                 }
             }
-            PictureStep::Pasted => {
+            FileStep::Done => {
                 if let Some(upload) = self.upload.take() {
-                    drop(upload.reply.send(Ok(())));
+                    drop(upload.reply.send(Ok(arrival.key)));
                 }
             }
-            PictureStep::Refused => {
+            FileStep::Refused => {
                 if let Some(upload) = self.upload.take() {
-                    drop(upload.reply.send(Err(state.message.map_or_else(
-                        || Error::Text(text!("The other computer refused the picture.")),
+                    drop(upload.reply.send(Err(arrival.message.map_or_else(
+                        || Error::Text(text!("The other computer refused the file.")),
                         Error::Text,
                     ))));
                 }

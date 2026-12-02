@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 
+class QFileInfo;
 class QIODevice;
 class QMimeData;
 
@@ -48,10 +49,11 @@ class SessionChat final : public QObject {
     Q_PROPERTY(QVariantList settings READ settings NOTIFY settingsChanged FINAL)
     Q_PROPERTY(QVariantList peers READ peers NOTIFY peersChanged FINAL)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged FINAL)
-    Q_PROPERTY(QVariantList pictures READ pictures NOTIFY picturesChanged FINAL)
-    Q_PROPERTY(int preparing READ preparing NOTIFY picturesChanged FINAL)
+    Q_PROPERTY(QVariantList pictures READ pictures NOTIFY attachedChanged FINAL)
+    Q_PROPERTY(QVariantList files READ files NOTIFY attachedChanged FINAL)
+    Q_PROPERTY(int preparing READ preparing NOTIFY attachedChanged FINAL)
     Q_PROPERTY(bool sending READ sending NOTIFY sendingChanged FINAL)
-    Q_PROPERTY(QString pictureRefusal READ pictureRefusal NOTIFY picturesChanged FINAL)
+    Q_PROPERTY(QString refusal READ refusal NOTIFY attachedChanged FINAL)
     Q_PROPERTY(QStringList opened READ opened NOTIFY openedChanged FINAL)
 
 public:
@@ -89,26 +91,31 @@ public:
     void setDraft(const QString& draft);
     // The pictures that go with the draft, each with a small picture of it to show.
     [[nodiscard]] QVariantList pictures() const;
+    // The other files that go with the draft as they are, each with its name.
+    [[nodiscard]] QVariantList files() const;
     // The pictures that get ready for the draft, which a message waits for.
     [[nodiscard]] int preparing() const { return static_cast<int>(m_waiting.size()); }
     // The runtime does not have the message that the person sent yet.
     [[nodiscard]] bool sending() const { return !m_sent.request.isEmpty(); }
-    // Why a picture that the person added last did not join the draft, or the message did not go.
-    [[nodiscard]] QString pictureRefusal() const { return m_pictureRefusal; }
+    // Why a file that the person added last did not join the draft, or the message did not go.
+    [[nodiscard]] QString refusal() const { return m_refusal; }
     [[nodiscard]] QStringList opened() const { return m_opened; }
 
     // Reference-counted subscription; multiple views share a single pipe.
     Q_INVOKABLE void watch();
     Q_INVOKABLE void unwatch();
-    // Sends the draft with its pictures once they are ready; if an ask is pending, submits the
-    // draft's words as a text denial instead and keeps the pictures. The words and the pictures stay
-    // in the draft until the runtime has the message. Returns true if it goes.
+    // Sends the draft with its files once its pictures are ready; if an ask is pending, submits the
+    // draft's words as a text denial instead and keeps the files. The words and the files stay in
+    // the draft until the runtime has the message. Returns true if it goes.
     Q_INVOKABLE bool submit();
-    // Adds the pictures of the clipboard to the draft. False when it holds none, so that the text
-    // field pastes its text.
-    Q_INVOKABLE bool pastePictures();
-    Q_INVOKABLE void addPictures(const QList<QUrl>& files);
+    // Adds the files or the picture of the clipboard to the draft. False when it holds neither, so
+    // that the text field pastes its text.
+    Q_INVOKABLE bool pasteFiles();
+    // Adds files of this computer to the draft: a picture that this computer reads as one, and any
+    // other file as it is.
+    Q_INVOKABLE void addFiles(const QList<QUrl>& files);
     Q_INVOKABLE void removePicture(int index);
+    Q_INVOKABLE void removeFile(int index);
     // Expects `kind`: "allow", "always", "deny" (optional `text`), "answers" (`answers` label
     // lists), or "plan" (`choice`).
     Q_INVOKABLE void answer(const QString& ask, const QVariantMap& answer);
@@ -152,7 +159,7 @@ signals:
     void settingsChanged();
     void peersChanged();
     void draftChanged();
-    void picturesChanged();
+    void attachedChanged();
     void sendingChanged();
     void openedChanged();
     // The chat came whole from the session's computer again, as after its pipe broke or fell
@@ -187,21 +194,38 @@ private:
         qint64 bytes = 0;
         QString thumbnail;
     };
-    // A message on its way: its request, the draft that it came from, and the files of its pictures.
+    struct File {
+        QString path;
+        QString name;
+        qint64 bytes = 0;
+    };
+    // A picture that gets ready for the draft, and the file that it came from, if any, which goes
+    // as it is when this computer reads no picture in it.
+    struct Waiting {
+        std::function<std::unique_ptr<QIODevice>()> open;
+        QString file;
+    };
+    // A message on its way: its request, the draft that it came from, the files of its pictures,
+    // and its other files.
     struct Sent {
         QString request;
         QString draft;
+        QStringList pictures;
         QStringList files;
     };
 
     [[nodiscard]] static std::optional<Snapshot> snapshotFrom(const QJsonObject& value);
     [[nodiscard]] static bool apply(Snapshot& chat, const QJsonObject& change);
-    [[nodiscard]] bool addPicturesOf(const QMimeData& mime);
-    // Makes the picture that `open` gives ready off the GUI thread after the pictures given before
-    // it, then adds it to the draft.
-    void prepare(std::function<std::unique_ptr<QIODevice>()> open);
+    [[nodiscard]] bool addFilesOf(const QMimeData& mime);
+    // Makes the picture ready off the GUI thread after the pictures given before it, then adds it
+    // to the draft.
+    void prepare(Waiting waiting);
     void prepareNext();
     void take(const std::optional<Picture>& picture, const QString& file);
+    void attach(const QFileInfo& file);
+    // The pictures and files of the draft, the pictures that get ready among them.
+    [[nodiscard]] qsizetype attached() const;
+    [[nodiscard]] qint64 attachedBytes() const;
     [[nodiscard]] static std::optional<Picture> ready(QIODevice& source, const QString& file);
     void request(const QJsonObject& request);
     void renew();
@@ -234,9 +258,10 @@ private:
     QList<Picture> m_pictures;
     // One picture gets ready at a time, in the order that the person gave them, so that a few large
     // photos never take much memory at once.
-    QList<std::function<std::unique_ptr<QIODevice>()>> m_waiting;
+    QList<Waiting> m_waiting;
+    QList<File> m_files;
     Sent m_sent;
-    QString m_pictureRefusal;
+    QString m_refusal;
     QStringList m_opened;
     QHash<QString, Prose> m_prose;
     QStringList m_shownFiles;

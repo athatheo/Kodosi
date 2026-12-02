@@ -40,7 +40,7 @@ impl SessionChat {
     #[cfg(test)]
     pub(crate) fn alone() -> Self {
         Self {
-            handle: ChatHandle::spawn(String::new(), None, None),
+            handle: ChatHandle::spawn(String::new(), None, None, None),
             variables: Vec::new(),
         }
     }
@@ -50,7 +50,7 @@ impl SessionChat {
 pub(crate) struct Links {
     rooms: Rooms,
     peers: Arc<watch::Sender<Peers>>,
-    /// The folder of the pictures that the sessions of this computer keep.
+    /// The folder of the pictures that the chats of this computer's sessions show.
     pictures: Option<Arc<Path>>,
     addresses: Arc<[(&'static str, String)]>,
     codex: Option<CodexAddresses>,
@@ -105,7 +105,8 @@ impl Links {
         }
     }
 
-    pub(crate) fn room(&self, session: Uuid) -> SessionChat {
+    /// The chat of `session`, which keeps the files of its messages in `files`.
+    pub(crate) fn room(&self, session: Uuid, files: PathBuf) -> SessionChat {
         let pictures = self
             .pictures
             .as_ref()
@@ -113,6 +114,7 @@ impl Links {
         let handle = ChatHandle::spawn(
             session.to_string(),
             Some(self.peers.subscribe()),
+            Some(files),
             pictures.clone(),
         );
         {

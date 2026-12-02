@@ -298,16 +298,16 @@ struct SessionTileView: View {
             .animation(theme.motion.spring, value: waits)
         }
         .overlay(alignment: .bottomTrailing) {
-            let picture = manager.picture(for: session.id)
+            let file = manager.file(for: session.id)
             ZStack {
-                if let picture, let computer = session.otherComputer {
-                    PictureNotice(computer: computer, fraction: picture.fraction, arrived: picture.arrived)
+                if let file, let computer = session.otherComputer {
+                    FileNotice(name: file.name, computer: computer, fraction: file.fraction, arrived: file.arrived)
                         .padding(10)
                         .transition(.opacity.combined(with: .offset(y: 8))
                             .combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
                 }
             }
-            .animation(theme.motion.spring, value: picture == nil)
+            .animation(theme.motion.spring, value: file == nil)
             .allowsHitTesting(false)
         }
     }

@@ -15,7 +15,7 @@ pub(crate) use frame::answer_fits;
 #[cfg(feature = "host")]
 pub(crate) use frame::{Accept, OUTPUT_FRAME, Refuse};
 pub(crate) use frame::{
-    ControlResult, Frame, PICTURE_PART, PIPE_PART, PictureOffer, PictureState, PictureStep,
+    ControlResult, FILE_PART, FileArrival, FileOffer, FileStep, FileUse, Frame, PIPE_PART,
 };
 #[cfg(any(feature = "host", test))]
 pub(crate) use frame::{End, KEYFRAME_PART};

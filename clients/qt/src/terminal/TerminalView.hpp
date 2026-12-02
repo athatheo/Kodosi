@@ -5,6 +5,7 @@
 #include "terminal/TerminalSessionRegistry.hpp"
 
 #include <QClipboard>
+#include <QDropEvent>
 #include <QFont>
 #include <QJsonObject>
 #include <QMimeData>
@@ -12,6 +13,7 @@
 #include <QList>
 #include <QPoint>
 #include <QQuickItem>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QVariant>
@@ -151,6 +153,8 @@ signals:
     void linkQuestionRequested(QUrl link, QString target);
     void linkRefused(QString target, QString reason);
     void picturePasted(QString path);
+    // The paths of files of this computer that the person pasted or dropped.
+    void filesPasted(QStringList paths);
 
 protected:
     bool event(QEvent* event) override;
@@ -172,6 +176,9 @@ protected:
     void hoverMoveEvent(QHoverEvent* event) override;
     void hoverLeaveEvent(QHoverEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private:
     enum class CellHitTest {
@@ -249,6 +256,7 @@ private:
     // The last pictures that the view pasted, whose files the runtime may still read.
     std::deque<QString> m_pictures;
     void pastePicture(const QMimeData& mime);
+    [[nodiscard]] bool takesFiles(const QDropEvent& event) const;
     qsizetype m_queuedInputBytes = 0;
     bool m_inputRetryQueued = false;
     std::uint8_t m_inputBackoffStep = 0;

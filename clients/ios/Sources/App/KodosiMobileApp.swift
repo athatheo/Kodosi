@@ -10,6 +10,7 @@ struct KodosiMobileApp: App {
 
     init() {
         BarAppearance.apply()
+        FileCopy.removeLeft()
     }
 
     var body: some Scene {

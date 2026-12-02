@@ -1,5 +1,5 @@
 use super::super::{
-    BlockedKind, ContextPlace, PlaceKind, ProgramState, ProgramStatus,
+    BlockedKind, ContextPlace, Picture, PlaceKind, ProgramState, ProgramStatus,
     TERMINAL_REMOTE_IMAGE_DATA_MAX_BYTES, TERMINAL_REMOTE_IMAGE_DATA_MIN_BYTES,
 };
 use super::*;
@@ -40,7 +40,7 @@ async fn shell_with(
         CanvasHandle::spawn(Uuid::now_v7(), &std::env::temp_dir(), services),
         SessionChat::alone(),
         watch::channel(TerminalLook::Dark).1,
-        directory.join("pictures"),
+        directory.join("files"),
         changes,
     )
     .await
@@ -621,6 +621,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         account: None,
         agent: RunningAgent::default(),
         clear_line: "\x05\x15",
+        shell: "zsh".to_owned(),
         start: None,
         typed_line: None,
         output_at: None,
@@ -646,7 +647,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
         chat,
         host_look: watch::channel(TerminalLook::Dark).1,
         look: TerminalLook::Dark,
-        pictures: std::env::temp_dir().join(Uuid::now_v7().to_string()),
+        files: std::env::temp_dir().join(Uuid::now_v7().to_string()),
         saving: JoinSet::new(),
         stopped: false,
         rested: false,
@@ -1375,7 +1376,8 @@ async fn spinner_frames_of_one_title_are_published_once() {
 }
 
 #[tokio::test]
-async fn a_pasted_picture_is_saved_once_and_its_path_is_pasted_as_the_program_asked() {
+async fn a_pasted_picture_is_kept_once_and_its_path_and_those_of_files_go_in_as_the_program_asked()
+{
     let (session, _changes, _root) = shell(
         r"stty raw -echo
 printf '\033[?2004hPASTE-READY'
@@ -1388,7 +1390,7 @@ exec /bin/cat",
     bytes.resize(70_000, 5);
     let picture = Picture::new(Bytes::from(bytes.clone())).expect("picture");
     session
-        .paste_picture(picture.clone())
+        .paste(Paste::Picture(picture.clone()))
         .await
         .expect("pasted picture");
     let echoed = wait_text(&mut subscription, b"\x1b[201~").await;
@@ -1405,11 +1407,29 @@ exec /bin/cat",
     let path = PathBuf::from(std::str::from_utf8(&echoed[start..end]).expect("pasted path"));
     assert_eq!(
         path.file_name().and_then(|name| name.to_str()),
-        Some(picture.name().as_str())
+        Some(picture.clone().into_file().name.as_str())
     );
     assert_eq!(std::fs::read(&path).expect("saved picture"), bytes);
-    session.paste_picture(picture).await.expect("pasted again");
+    session
+        .paste(Paste::Picture(picture))
+        .await
+        .expect("pasted again");
     wait_text(&mut subscription, path.to_str().expect("path").as_bytes()).await;
+    session
+        .paste(Paste::Files(vec![
+            PathBuf::from("/work/A plan.md"),
+            PathBuf::from("/work/notes.txt"),
+        ]))
+        .await
+        .expect("pasted files");
+    wait_text(
+        &mut subscription,
+        b"\x1b[200~/work/A\\ plan.md /work/notes.txt\x1b[201~",
+    )
+    .await;
     session.close().await.expect("close");
-    assert!(!path.exists());
+    assert!(
+        path.exists(),
+        "the files outlive the terminal: a session that comes back after a restart of the host keeps them"
+    );
 }

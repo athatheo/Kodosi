@@ -213,6 +213,16 @@ final class FeedRuntime {
         return request["request"] as? [String: Any] ?? [:]
     }
 
+    /// Answers the next file that the canvas adds, as its computer keeps it at `key`, and returns
+    /// what it asked.
+    func attach(as key: String) async throws -> [String: Any] {
+        let request = try await log.next("canvas.attach")
+        try commands.receive(Self.event("canvas.result", [
+            "requestId": request["requestId"] ?? "", "operation": "canvas.attach", "answer": ["answer": "attached", "key": key],
+        ]))
+        return request
+    }
+
     /// The requests that the canvas made and that nothing answered yet.
     func unanswered() -> Int {
         var count = 0

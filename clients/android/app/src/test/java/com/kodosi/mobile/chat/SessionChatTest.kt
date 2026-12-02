@@ -10,6 +10,7 @@ import com.kodosi.mobile.runtime.TestWords
 import com.kodosi.mobile.runtime.answer
 import com.kodosi.mobile.runtime.event
 import com.kodosi.mobile.runtime.string
+import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -128,7 +129,7 @@ class SessionChatTest {
         assertTrue(chat.submit("The staging one", this) { answered = it })
         assertTrue(answered)
         assertEquals("answer", request().string("do"))
-        assertEquals(listOf(picture), chat.pictures.value)
+        assertEquals(listOf(picture), chat.attached.value)
 
         send(
             """{"update":{"revision":2,"changes":[{"change":"asks","asks":[]},{"change":"state","state":"working"}]}}"""
@@ -139,15 +140,12 @@ class SessionChatTest {
         val message = sent.last("chat.send")
         assertEquals(pipe, message.string("pipe"))
         assertEquals("", message.string("text"))
-        assertEquals(
-            listOf(picture.file.absolutePath),
-            message.getValue("pictures").jsonArray.map { it.jsonPrimitive.content }
-        )
-        assertEquals(listOf(picture), chat.pictures.value)
+        assertEquals(listOf(picture.file.absolutePath), message.paths("pictures"))
+        assertEquals(listOf(picture), chat.attached.value)
         sent.reply("chat.send")
         runCurrent()
         assertEquals(true, taken)
-        assertTrue(chat.pictures.value.isEmpty())
+        assertTrue(chat.attached.value.isEmpty())
     }
 
     @Test
@@ -164,13 +162,32 @@ class SessionChatTest {
         val lost = failed()
 
         assertEquals(false, taken)
-        assertEquals(listOf(picture), chat.pictures.value)
+        assertEquals(listOf(picture), chat.attached.value)
         assertEquals("The message did not go out.", chat.unsent.value)
         assertTrue(chat.submit(chat.draft, this) {})
         assertEquals("the same draft is the same message", lost, failed())
         chat.draft = "What is on it now?"
         assertTrue(chat.submit(chat.draft, this) {})
         assertNotEquals("an edited draft is another message", lost, failed())
+    }
+
+    @Test
+    fun aMessageSendsItsPicturesAsPicturesAndItsOtherFilesAsFiles() = runTest {
+        watch()
+        send("""{"snapshot":{"revision":1,"state":"idle","facts":{},"items":[]}}""")
+        val picture = picture()
+        val notes = DraftFile(File(folder.newFolder(), "notes.txt").apply { writeText("plan") }, 4)
+        assertTrue(chat.attach({ notes }) { _, _ -> true })
+        assertTrue(chat.attach({ picture }) { _, _ -> true })
+
+        assertTrue(chat.submit("Read these", this) {})
+        runCurrent()
+        val message = sent.last("chat.send")
+        assertEquals(listOf(picture.file.absolutePath), message.paths("pictures"))
+        assertEquals(listOf(notes.file.absolutePath), message.paths("files"))
+        sent.reply("chat.send")
+        runCurrent()
+        assertTrue(chat.attached.value.isEmpty())
     }
 
     @Test
@@ -299,6 +316,8 @@ class SessionChatTest {
         val file = folder.newFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }
         return DraftPicture(file, 3, ColorPainter(Color.Black))
     }
+
+    private fun JsonObject.paths(key: String) = getValue(key).jsonArray.map { it.jsonPrimitive.content }
 
     private fun request(): JsonObject = RuntimeJson.parseToJsonElement(
         Base64.getDecoder().decode(sent.last("document.send").string("data")).decodeToString()

@@ -252,6 +252,14 @@
     <string name="automatic">Αυτόματο</string>
     <string name="light">Ανοιχτόχρωμο</string>
     <string name="dark">Σκουρόχρωμο</string>
+    <string name="epaper_display">Οθόνη ηλεκτρονικού χαρτιού</string>
+    <string name="on">Ναι</string>
+    <string name="off">Όχι</string>
+    <string name="epaper_found">Ενεργό σε αυτό το %1$s</string>
+    <string name="boox_fast_pen">Γρήγορη γραφίδα</string>
+    <string name="boox_fast_pen_description">Στις σημειώσεις σας, η οθόνη BOOX σχεδιάζει τις γραμμές σας καθώς γράφετε. Πειραματικό.</string>
+    <string name="boox_notifications">Για να λαμβάνετε ειδοποιήσεις σε ένα BOOX, επιτρέψτε στο Kodosi να μένει ενεργό στο παρασκήνιο στη Βελτιστοποίηση εφαρμογών και απενεργοποιήστε το Πάγωμα εφαρμογών.</string>
+    <string name="refresh_screen">Ανανέωση οθόνης</string>
     <string name="smaller">Μικρότερο</string>
     <string name="default_value">Προεπιλογή</string>
     <string name="larger">Μεγαλύτερο</string>
@@ -320,8 +328,13 @@
     <string name="remove_from_canvas">Αφαίρεση από το canvas</string>
     <string name="remove_all_from_canvas">Αφαίρεση όλων από το canvas</string>
     <string name="move_to_trash">Μετακίνηση στον κάδο</string>
-    <string name="file_too_large">Το canvas δέχεται αρχεία έως 32 MB.</string>
+    <string name="file_too_large">Το Kodosi στέλνει αρχεία έως %1$d MB.</string>
     <string name="file_unavailable">Αυτό το αρχείο δεν είναι διαθέσιμο.</string>
+    <string name="file_unreadable">Το Kodosi δεν μπορεί να διαβάσει αυτό το αρχείο.</string>
+    <plurals name="paste_too_many_files">
+        <item quantity="one">Το Kodosi στέλνει έως %1$d αρχείο τη φορά σε μια συνεδρία άλλου υπολογιστή.</item>
+        <item quantity="other">Το Kodosi στέλνει έως %1$d αρχεία τη φορά σε μια συνεδρία άλλου υπολογιστή.</item>
+    </plurals>
     <string name="uploading">Αποστολή αρχείου</string>
     <string name="loading">Φόρτωση</string>
     <string name="reading_usage">Διαβάζει τη χρήση του πλάνου</string>
@@ -639,13 +652,15 @@
     <string name="chat_recap">Ανακεφαλαίωση</string>
     <string name="chat_reads_before_next_step">Το %1$s το διαβάζει πριν από το επόμενο βήμα του.</string>
     <string name="chat_reads_after_turn">Το %1$s το διαβάζει όταν τελειώσει τη σειρά του.</string>
-    <string name="chat_add_picture">Προσθήκη εικόνας</string>
+    <string name="chat_attach">Επισύναψη</string>
+    <string name="photos">Φωτογραφίες</string>
     <string name="chat_picture">Εικόνα</string>
+    <string name="chat_file">Αρχείο</string>
     <string name="chat_picture_of">%1$d από %2$d</string>
     <string name="picture_unreadable">Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</string>
-    <plurals name="chat_pictures_too_many">
-        <item quantity="one">Ένα μήνυμα παίρνει έως %1$d εικόνα, συνολικά έως %2$d MB.</item>
-        <item quantity="other">Ένα μήνυμα παίρνει έως %1$d εικόνες, συνολικά έως %2$d MB.</item>
+    <plurals name="chat_files_too_many">
+        <item quantity="one">Ένα μήνυμα παίρνει έως %1$d αρχείο, συνολικά έως %2$d MB.</item>
+        <item quantity="other">Ένα μήνυμα παίρνει έως %1$d αρχεία, συνολικά έως %2$d MB.</item>
     </plurals>
     <string name="chat_waiting_for">Περιμένει το %1$s</string>
     <string name="chat_needs_terminal_view">Η εντολή χρειάζεται την προβολή τερματικού</string>

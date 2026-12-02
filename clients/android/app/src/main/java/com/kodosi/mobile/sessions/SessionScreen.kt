@@ -1,6 +1,8 @@
 package com.kodosi.mobile.sessions
 
+import android.content.Context
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -79,9 +81,11 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.kodosi.mobile.AgentPictures
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
+import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.account.ComputerPower
 import com.kodosi.mobile.chat.SessionChatView
 import com.kodosi.mobile.machines.computerSymbol
+import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
@@ -99,6 +103,7 @@ import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.ListButton
 import com.kodosi.mobile.ui.ListLine
+import com.kodosi.mobile.ui.LocalScreenRefresh
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.MessageComposer
 import com.kodosi.mobile.ui.ProgressCaption
@@ -114,12 +119,27 @@ import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import com.kodosi.mobile.ui.terminalTile
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * The look of a terminal whose computer shows [host]. On e-paper the terminal follows the app's own light or dark
+ * instead, since a dark page ghosts and flashes more.
+ */
+@Composable
+internal fun shownLook(host: TerminalLook): TerminalLook {
+    val colors = KodosiTheme.colors
+    return when {
+        !colors.paper -> host
+        colors.isDark -> TerminalLook.DARK
+        else -> TerminalLook.LIGHT
+    }
+}
 
 @Composable
 fun SessionScreen(
@@ -140,9 +160,11 @@ fun SessionScreen(
     val session = remember(sessionId) {
         model.sessions.state.map { catalog -> catalog.sessions.firstOrNull { it.id == sessionId } }
     }.collectAsStateWithLifecycle(model.sessions.session(sessionId)).value
-    val look by remember(sessionId) {
+    val hostLook by remember(sessionId) {
         model.sessions.state.mapNotNull { catalog -> catalog.sessions.firstOrNull { it.id == sessionId }?.look }
     }.collectAsStateWithLifecycle(model.sessions.session(sessionId)?.look ?: TerminalLook.DARK)
+    val epaper = colors.paper
+    val look = shownLook(hostLook)
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var control by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(false) }
@@ -261,7 +283,7 @@ fun SessionScreen(
             ) {
                 AndroidView(
                     factory = { context ->
-                        TerminalView(context, connection, scope).also { created ->
+                        TerminalView(context, connection, scope, epaper).also { created ->
                             created.onControlChanged = { control = it }
                             created.onSelectionChanged = { selected = it }
                             created.onClipboardRead = { clipboardAnswer = it }
@@ -274,24 +296,10 @@ fun SessionScreen(
                         it.fontSize(textSize)
                         it.look(look)
                         it.onLink = { address -> links.open(address, session?.hostName) }
-                        it.onPastePicture = { uri ->
+                        it.onPasteFiles = { items ->
                             val target = session
                             if (target?.canControl == true) {
-                                scope.launch {
-                                    model.runAction {
-                                        val file = AgentPictures.file(context)
-                                        try {
-                                            AgentPictures.ready(context, uri, file)
-                                            model.sessions.act(
-                                                "session.picture",
-                                                target,
-                                                fields("path" to file.absolutePath)
-                                            )
-                                        } finally {
-                                            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
-                                        }
-                                    }
-                                }
+                                scope.launch { model.runAction { pasteFiles(model, context, target, items) } }
                             }
                         }
                     },
@@ -450,6 +458,35 @@ fun SessionScreen(
     }
 }
 
+/**
+ * Pastes into [session]'s terminal the [items] of a paste or a drop: one picture as a picture, which goes as agents read
+ * it, and else each item as a file under its own name.
+ */
+private suspend fun pasteFiles(model: AppModel, context: Context, session: RuntimeSession, items: List<Uri>) {
+    val picture = items.singleOrNull()?.takeIf { AgentPictures.decodes(context, it) }
+    if (picture != null) {
+        val file = AgentPictures.file(context)
+        try {
+            AgentPictures.ready(context, picture, file)
+            model.sessions.act("session.picture", session, fields("path" to file.absolutePath))
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
+        }
+        return
+    }
+    if (items.size > SentFiles.MOST_PASTED) {
+        val most = SentFiles.MOST_PASTED
+        throw RuntimeFailure(context.resources.getQuantityString(R.plurals.paste_too_many_files, most, most))
+    }
+    val files = mutableListOf<File>()
+    try {
+        for (item in items) files += SentFiles.copy(context, item)
+        model.sessions.act("session.files", session, fields("paths" to files.map(File::getAbsolutePath)))
+    } finally {
+        files.forEach { SentFiles.discard(it) }
+    }
+}
+
 @Composable
 private fun CanvasNotice(session: RuntimeSession, key: String, open: () -> Unit, dismiss: () -> Unit) {
     val colors = KodosiTheme.colors
@@ -552,6 +589,12 @@ private fun SessionActions(
                             back()
                         }
                     }
+                })
+            }
+            LocalScreenRefresh.current?.let { refresh ->
+                KodosiMenuItem(text = { Text(stringResource(R.string.refresh_screen)) }, onClick = {
+                    menu = false
+                    refresh()
                 })
             }
             if (view != null) {
@@ -867,8 +910,17 @@ private fun KeyCap(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val fill = if (on) colors.accentSoft else colors.lifted
-    val ink = if (on) colors.accentStrong else colors.inkMuted
+    // On e-paper a key that is on turns to ink, since fast updates turn a light fill white.
+    val fill = when {
+        on && colors.paper -> colors.ink
+        on -> colors.accentSoft
+        else -> colors.lifted
+    }
+    val ink = when {
+        on && colors.paper -> colors.raised
+        on -> colors.accentStrong
+        else -> colors.inkMuted
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier

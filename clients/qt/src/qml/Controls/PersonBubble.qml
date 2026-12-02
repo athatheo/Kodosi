@@ -12,6 +12,7 @@ Item {
     property var parts: Mentions.said(root.text, [])
     property var handoff: null
     property var pictures: []
+    property var files: []
     property Models.SessionChat chat: null
     property Look look: KodosiTheme.look
     readonly property real widest: Math.max(0, width - 56 - 24)
@@ -71,6 +72,11 @@ Item {
                     look: root.look
                     widest: root.widest
                 }
+            }
+            ChatFiles {
+                files: root.files
+                widest: root.widest
+                look: root.look
             }
         }
     }
