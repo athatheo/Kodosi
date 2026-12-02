@@ -12,7 +12,7 @@ struct DosiThought: View {
         VStack(alignment: .leading, spacing: 5) {
             Button { open.toggle() } label: {
                 HStack(spacing: 6) {
-                    Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
+                    Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(open ? 90 : 0))
                     Text(live ? String(localized: "thinking", bundle: .module)
                         : seconds.map { String(localized: "thought for \($0)s", bundle: .module) } ?? String(localized: "thought", bundle: .module))
@@ -103,7 +103,7 @@ struct DosiMini: View {
         case .query:
             glyph(.search)
         case .command:
-            glyph(.chevronRight)
+            glyph(.prompt)
         default:
             glyph(DosiWords.deed(action).symbol)
         }
@@ -170,7 +170,7 @@ struct DosiReceipt: View {
                 .help(tool.target?.value ?? "")
                 if tool.output != nil {
                     Button { open.toggle() } label: {
-                        Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
+                        Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
                             .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                             .frame(width: 18).controlHeight(22).touchTarget(Rectangle())
                     }
@@ -221,7 +221,7 @@ struct DosiToolGroup: View {
                     Text(DosiWords.summary(tools)).font(mac: 11, ios: .caption, design: .monospaced)
                         .foregroundStyle(running ? theme.colors.ink : theme.colors.inkMuted).lineLimit(1)
                     DosiToolStatus(status: running ? .running : failed ? .failed : .done)
-                    Image(icon: .chevronRight).font(mac: 8, ios: .caption2, weight: .bold)
+                    Image(icon: .disclosure).font(mac: 8, ios: .caption2, weight: .bold)
                         .rotationEffect(.degrees(shown ? 90 : 0)).foregroundStyle(theme.colors.inkFaint)
                 }
                 .controlHeight(22).touchTarget(Rectangle())

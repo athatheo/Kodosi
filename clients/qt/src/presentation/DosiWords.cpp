@@ -30,7 +30,7 @@ DosiWords::Deed DosiWords::deed(const QString& action)
         return { phrase(tr("read"), tr("read %1")), phrase(tr("reading"), tr("reading %1")), QStringLiteral("doc") };
     if (action == QStringLiteral("type"))
         return { phrase(tr("typed in"), tr("typed in %1")), phrase(tr("typing in"), tr("typing in %1")),
-            QStringLiteral("prompt"), phrase(tr("typed"), tr("typed %1")), phrase(tr("typing"), tr("typing %1")) };
+            QStringLiteral("keyboard"), phrase(tr("typed"), tr("typed %1")), phrase(tr("typing"), tr("typing %1")) };
     if (action == QStringLiteral("press"))
         return { phrase(tr("pressed keys in"), tr("pressed keys in %1")),
             phrase(tr("pressing keys in"), tr("pressing keys in %1")), QStringLiteral("command"),
@@ -40,7 +40,7 @@ DosiWords::Deed DosiWords::deed(const QString& action)
             QStringLiteral("play") };
     if (action == QStringLiteral("interrupt"))
         return { phrase(tr("interrupted"), tr("interrupted %1")), phrase(tr("interrupting"), tr("interrupting %1")),
-            QStringLiteral("stop") };
+            QStringLiteral("stop.fill") };
     if (action == QStringLiteral("close"))
         return { phrase(tr("closed"), tr("closed %1")), phrase(tr("closing"), tr("closing %1")), QStringLiteral("close") };
     if (action == QStringLiteral("show"))
@@ -48,14 +48,14 @@ DosiWords::Deed DosiWords::deed(const QString& action)
             QStringLiteral("windows") };
     if (action == QStringLiteral("wait"))
         return { phrase(tr("waited for"), tr("waited for %1")), phrase(tr("waiting for"), tr("waiting for %1")),
-            QStringLiteral("history") };
+            QStringLiteral("clock") };
     if (action == QStringLiteral("post"))
         return { phrase(tr("posted in"), tr("posted in %1")), phrase(tr("posting in"), tr("posting in %1")),
-            QStringLiteral("chat"), phrase(tr("posted"), tr("posted %1")), phrase(tr("posting"), tr("posting %1")) };
+            QStringLiteral("chats"), phrase(tr("posted"), tr("posted %1")), phrase(tr("posting"), tr("posting %1")) };
     if (action == QStringLiteral("run"))
-        return { phrase(tr("ran"), tr("ran %1")), phrase(tr("running"), tr("running %1")), QStringLiteral("terminal") };
+        return { phrase(tr("ran"), tr("ran %1")), phrase(tr("running"), tr("running %1")), QStringLiteral("prompt") };
     if (action == QStringLiteral("write"))
-        return { phrase(tr("wrote"), tr("wrote %1")), phrase(tr("writing"), tr("writing %1")), QStringLiteral("edit") };
+        return { phrase(tr("wrote"), tr("wrote %1")), phrase(tr("writing"), tr("writing %1")), QStringLiteral("compose") };
     if (action == QStringLiteral("edit"))
         return { phrase(tr("changed"), tr("changed %1")), phrase(tr("changing"), tr("changing %1")),
             QStringLiteral("edit") };
@@ -64,13 +64,13 @@ DosiWords::Deed DosiWords::deed(const QString& action)
             QStringLiteral("search") };
     if (action == QStringLiteral("fetch"))
         return { phrase(tr("fetched"), tr("fetched %1")), phrase(tr("fetching"), tr("fetching %1")),
-            QStringLiteral("link") };
+            QStringLiteral("web") };
     if (action == QStringLiteral("plan"))
         return { phrase(tr("planned"), tr("planned %1")), phrase(tr("planning"), tr("planning %1")),
             QStringLiteral("tasks") };
     if (action == QStringLiteral("delegate"))
         return { phrase(tr("asked a helper"), tr("asked a helper about %1")),
-            phrase(tr("asking a helper"), tr("asking a helper about %1")), QStringLiteral("friends") };
+            phrase(tr("asking a helper"), tr("asking a helper about %1")), QStringLiteral("agents") };
     return { phrase(tr("used"), tr("used %1")), phrase(tr("using"), tr("using %1")), QStringLiteral("tools") };
 }
 

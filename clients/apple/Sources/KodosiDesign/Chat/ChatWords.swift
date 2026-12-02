@@ -27,7 +27,7 @@ enum ChatWords {
     static func symbol(_ kind: ChatToolKind) -> KodosiIcon {
         switch kind {
         case .question: .ask
-        case .skill: .agents
+        case .skill: .tools
         default: deed(kind).symbol
         }
     }

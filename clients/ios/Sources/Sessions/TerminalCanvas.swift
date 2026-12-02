@@ -212,7 +212,7 @@ struct CanvasScreen: View {
             Button("Save a Copy…", icon: .save) { save(item, from: session) }
         }
         if session.canControl, session.agent.isAgent {
-            Button(session.askTitle, icon: .message) { ask(about: .item(item), words: nil, in: session) }
+            Button(session.askTitle, icon: .messageAgent) { ask(about: .item(item), words: nil, in: session) }
         }
         Divider()
         Button("Remove from Canvas", icon: .close, role: .destructive) { remove([item.key], from: session) }

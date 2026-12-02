@@ -83,39 +83,32 @@ Item {
         color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
         source: root.kind === "shell" ? "" : "qrc:/qt/qml/Kodosi/qml/assets/providers/" + root.kind + (root.kind === "claude" ? "-mark.svg" : "-dark.svg")
     }
+    KIcon {
+        anchors.centerIn: parent
+        visible: root.kind === "shell" && !root.asRoot
+        width: Math.round(root.size * 0.68)
+        height: width
+        name: "prompt"
+        color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
+    }
     Row {
         anchors.centerIn: parent
-        visible: root.kind === "shell"
-        spacing: root.size * 0.03
+        visible: root.kind === "shell" && root.asRoot
+        spacing: root.size * 0.05
 
-        Item {
-            visible: !root.asRoot
-            width: root.size * 0.44
-            height: width
-
-            KIcon {
-                anchors.centerIn: parent
-                width: root.size * 0.7
-                height: width
-                name: "chevron-right"
-                color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
-            }
-        }
-        Text {
-            visible: root.asRoot
+        KIcon {
             anchors.verticalCenter: parent.verticalCenter
-            text: "#"
-            textFormat: Text.PlainText
+            width: Math.round(root.size * 0.53)
+            height: width
+            name: "hash"
             color: root.dimmed ? KodosiTheme.alpha(KodosiTheme.darkLook.caution, 0.7) : KodosiTheme.darkLook.caution
-            font.pixelSize: Math.max(1, Math.round(root.size * 0.46))
-            font.weight: Font.Black
         }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: root.size * 0.15
             height: root.size * 0.36
             radius: root.size * 0.03
-            color: root.dimmed ? KodosiTheme.alpha(KodosiTheme.accent, 0.6) : KodosiTheme.mix(KodosiTheme.accent, "#ffffff", 0.25)
+            color: root.dimmed ? KodosiTheme.mix(root.tint, KodosiTheme.ink, 0.35) : "#ffffff"
         }
     }
 }

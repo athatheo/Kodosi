@@ -108,7 +108,7 @@ struct SessionEnded: View {
     let back: () -> Void
 
     var body: some View {
-        SessionStateCard(symbol: .asleep, title: String(localized: "This session has ended."), message: nil, working: false) {
+        SessionStateCard(symbol: .boltOff, title: String(localized: "This session has ended."), message: nil, working: false) {
             Button("Back to sessions", action: back)
                 .buttonStyle(.kodosi(.secondary))
                 .accessibilityIdentifier("terminal.ended.back")

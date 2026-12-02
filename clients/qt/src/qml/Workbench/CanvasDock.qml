@@ -38,7 +38,7 @@ Row {
         return section === "browser" ? qsTr("Browser") : section === "screen" ? qsTr("Screen") : qsTr("Files");
     }
     function icon(section: string): string {
-        return section === "browser" ? "browser-a" : section === "screen" ? "display" : "copy";
+        return section === "browser" ? "browser-a" : section === "screen" ? "display" : "stack";
     }
     function tell(section: string, words: string): void {
         toldSection = section;

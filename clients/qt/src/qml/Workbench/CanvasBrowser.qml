@@ -361,7 +361,7 @@ Item {
 
                 visible: root.browser.ownSignIns === true
                 text: qsTr("Shared")
-                iconName: "friends"
+                iconName: "shared.fill"
                 objectName: "canvas.browser.shared"
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
@@ -652,7 +652,7 @@ Item {
                 }
                 KMenuItem {
                     text: qsTr("Paste")
-                    iconName: "doc"
+                    iconName: "paste"
                     visible: !!pageMenu.context
                     onTriggered: {
                         pageMenu.choose();
@@ -668,7 +668,7 @@ Item {
                     id: ask
 
                     text: root.askTitle
-                    iconName: "chat"
+                    iconName: "message-agent"
                     visible: !!pageMenu.context && root.askTitle.length > 0
                     onTriggered: {
                         const words = pageMenu.context.selection || pageMenu.context.link || "";

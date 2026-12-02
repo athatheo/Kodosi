@@ -115,7 +115,7 @@ struct ProjectRepositoriesSection: View {
     }
 
     private func row(_ repository: ProjectRepository) -> some View {
-        ListRow(repository.name, subtitle: repository.host, symbol: .repository.fill, tint: TileTint.purple) {
+        ListRow(repository.name, subtitle: repository.host, symbol: .repository, tint: TileTint.purple) {
             Image(icon: .open)
                 .font(.system(size: arrow, weight: .semibold))
                 .foregroundStyle(theme.colors.inkFaint)

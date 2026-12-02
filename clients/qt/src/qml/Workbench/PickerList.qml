@@ -178,7 +178,7 @@ FocusScope {
                 IconTile {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: row.modelData.icon === "device"
-                    iconName: "laptop"
+                    iconName: row.modelData.glyph || "machines"
                     tint: KodosiTheme.tileGraphite
                     size: 26
                 }

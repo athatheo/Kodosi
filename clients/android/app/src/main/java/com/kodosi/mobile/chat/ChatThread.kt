@@ -416,7 +416,7 @@ private fun AgentRow(row: ChatRow, hold: () -> Unit) {
             }
 
             is ChatNote.Recap -> Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-                AppIcon(AppSymbol.TEXT, Modifier.padding(top = 3.dp).size(12.dp), tint = colors.inkFaint)
+                AppIcon(AppSymbol.TEXT_APPEND, Modifier.padding(top = 3.dp).size(12.dp), tint = colors.inkFaint)
                 Spacer(Modifier.width(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
@@ -499,7 +499,8 @@ private fun MessageKeys(text: String) {
             if (reads) AppSymbol.STOP else AppSymbol.SPEAKER,
             if (reads) R.string.stop_reading else R.string.read_aloud,
             { if (reads) MessageReader.stop() else scope.launch { MessageReader.read(context, text) } },
-            face = 30.dp
+            face = 30.dp,
+            solid = reads
         )
     }
 }

@@ -30,7 +30,7 @@ struct DevicesSection: View {
                 ForEach(account.deviceRequests) { request in
                     Button { approving = true } label: {
                         ListRow(request.deviceLabel, subtitle: String(localized: "Waiting for approval"),
-                                symbol: DeviceGlyph.symbol(for: request.deviceLabel), tint: TileTint.graphite)
+                                symbol: .pair, tint: TileTint.graphite)
                         {
                             StatusSign(form: .hand)
                         }
@@ -40,7 +40,7 @@ struct DevicesSection: View {
                 }
                 Button { approving = true } label: {
                     ListRow(String(localized: "Add a device"), subtitle: String(localized: "Scan or enter the code that the new device shows"),
-                            symbol: .install, tint: theme.colors.accent)
+                            symbol: .pair, tint: theme.colors.accent)
                     {
                         Disclosure()
                     }
@@ -95,7 +95,7 @@ struct DeviceRow: View {
     var body: some View {
         if let power, !isThisDevice {
             NavigationLink(value: ComputerRoute(deviceId: device.deviceId)) {
-                ListRow(device.title, subtitle: subtitle, symbol: DeviceGlyph.symbol(for: device.label), tint: TileTint.graphite) {
+                ListRow(device.title, subtitle: subtitle, symbol: .computer(power.system), tint: TileTint.graphite) {
                     if let busy = power.busy {
                         Text(verbatim: busy.label).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                             .accessibilityIdentifier("settings.devices.busy.\(device.deviceId)")
@@ -107,7 +107,7 @@ struct DeviceRow: View {
             .buttonStyle(ListRowButtonStyle())
             .accessibilityIdentifier("settings.devices.open.\(device.deviceId)")
         } else {
-            ListRow(device.title, subtitle: subtitle, symbol: device.recoveryKey ? .key.fill : DeviceGlyph.symbol(for: device.label),
+            ListRow(device.title, subtitle: subtitle, symbol: device.recoveryKey ? .key : isThisDevice ? .phone : .pair,
                     tint: isThisDevice ? TileTint.orange : TileTint.graphite)
             {
                 if removable {

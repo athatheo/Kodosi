@@ -76,7 +76,7 @@ struct ProjectInfoSheet: View {
                         .accessibilityIdentifier("projects.clear")
                         Button { confirmingEnd = true } label: {
                             ListRow(owner ? String(localized: "Delete project…") : String(localized: "Leave project…"),
-                                    symbol: owner ? .trash.fill : .leave, tint: TileTint.red,
+                                    symbol: owner ? .trash : .leave, tint: TileTint.red,
                                     titleColor: theme.colors.danger)
                         }
                         .buttonStyle(ListRowButtonStyle())

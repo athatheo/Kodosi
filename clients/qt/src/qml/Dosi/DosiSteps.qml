@@ -94,8 +94,8 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: KodosiTheme.scaled(11)
                 height: KodosiTheme.scaled(11)
-                name: "chevron-down"
-                rotation: root.shown ? 0 : -90
+                name: "disclosure"
+                rotation: root.shown ? 90 : 0
                 color: KodosiTheme.inkFaint
 
                 Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
@@ -298,8 +298,8 @@ Column {
                         anchors.centerIn: parent
                         width: KodosiTheme.scaled(11)
                         height: KodosiTheme.scaled(11)
-                        name: "chevron-down"
-                        rotation: receipt.output ? 0 : -90
+                        name: "disclosure"
+                        rotation: receipt.output ? 90 : 0
                         color: KodosiTheme.inkFaint
 
                         Behavior on rotation { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }

@@ -53,7 +53,7 @@ struct GeneralSettingsView: View {
         @Bindable var settings = deps.settings
         VStack(alignment: .leading, spacing: 22) {
             ListGroup(footer: updatesFooter) {
-                ListRow(String(localized: "Version"), subtitle: version, symbol: .appBadge, tint: TileTint.blue) {
+                ListRow(String(localized: "Version"), subtitle: version, symbol: .about, tint: TileTint.blue) {
                     Button("Check for Updates…") { updater.check() }
                         .disabled(!updater.started)
                         .accessibilityIdentifier("settings.updates.check")
@@ -108,7 +108,7 @@ struct GeneralSettingsView: View {
             ListGroup(footer: commandFooter) {
                 ListRow(String(localized: "Command line"),
                         subtitle: deps.commandLink ?? String(localized: "Only in Kodosi terminals"),
-                        monoSubtitle: deps.commandLink != nil, symbol: .terminal, tint: TileTint.graphite)
+                        monoSubtitle: deps.commandLink != nil, symbol: .prompt, tint: TileTint.graphite)
             }
             ScreenSharingGroup()
             PermissionsGroup()

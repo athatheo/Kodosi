@@ -96,6 +96,11 @@ public final class PowerStore {
         }
     }
 
+    /// The system that a computer of the person runs, as the computer said. A computer of a friend says nothing.
+    public func system(of deviceId: String?) -> ComputerPower.System? {
+        deviceId.flatMap { computers[$0]?.system }
+    }
+
     /// The computers that sleep and that a wake can reach now, and the ones that wake now.
     public func asleep(among devices: [MyDeviceEntry]) -> [MyDeviceEntry] {
         devices.filter { computers[$0.deviceId]?.away == .asleep }

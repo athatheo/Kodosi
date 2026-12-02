@@ -114,7 +114,7 @@ private struct ProjectSessions: View {
                                     open(session)
                                 } detail: {
                                     HStack(spacing: 4) {
-                                        DeviceGlyph(label: session.hostLabel).font(scaled: 9, weight: .medium)
+                                        Image(icon: .computer(deps.hostSystem(session.hostDeviceId))).font(scaled: 9, weight: .medium)
                                         SessionActivityText(session: session, fallback: session.hostLabel,
                                                             naming: session.leadingSummary(summaryFirst) != nil)
                                     }
