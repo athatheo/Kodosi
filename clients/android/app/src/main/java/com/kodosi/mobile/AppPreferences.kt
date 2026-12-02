@@ -12,6 +12,9 @@ data class Preferences(
     val appearance: String = "system",
     /** The font of the app's own text: "system", or "kodosi" for Kodosi NF. */
     val appFont: String = "system",
+    val epaper: String = "automatic",
+    /** On a BOOX, its screen draws the pencil's strokes in My notes itself. */
+    val booxFastPen: Boolean = false,
     val textSize: Int = 0,
     val keepScreenOn: Boolean = false,
     val lock: Boolean = false,
@@ -35,6 +38,8 @@ class AppPreferences(context: Context) {
             Preferences(
                 saved.getString("appearance", "system").orEmpty(),
                 saved.getString("appFont", "system").orEmpty(),
+                saved.getString("epaper", "automatic").orEmpty(),
+                saved.getBoolean("booxFastPen", false),
                 saved.getInt("textSize", 0),
                 saved.getBoolean("keepScreenOn", false),
                 saved.getBoolean("lock", false),
@@ -112,6 +117,8 @@ class AppPreferences(context: Context) {
         saved.edit {
             putString("appearance", next.appearance)
             putString("appFont", next.appFont)
+            putString("epaper", next.epaper)
+            putBoolean("booxFastPen", next.booxFastPen)
             putInt("textSize", next.textSize)
             putBoolean("keepScreenOn", next.keepScreenOn)
             putBoolean("lock", next.lock)

@@ -99,6 +99,7 @@ import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.ListButton
 import com.kodosi.mobile.ui.ListLine
+import com.kodosi.mobile.ui.LocalScreenRefresh
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.MessageComposer
 import com.kodosi.mobile.ui.ProgressCaption
@@ -121,6 +122,20 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * The look of a terminal whose computer shows [host]. On e-paper the terminal follows the app's own light or dark
+ * instead, since a dark page ghosts and flashes more.
+ */
+@Composable
+internal fun shownLook(host: TerminalLook): TerminalLook {
+    val colors = KodosiTheme.colors
+    return when {
+        !colors.paper -> host
+        colors.isDark -> TerminalLook.DARK
+        else -> TerminalLook.LIGHT
+    }
+}
+
 @Composable
 fun SessionScreen(
     model: AppModel,
@@ -140,9 +155,11 @@ fun SessionScreen(
     val session = remember(sessionId) {
         model.sessions.state.map { catalog -> catalog.sessions.firstOrNull { it.id == sessionId } }
     }.collectAsStateWithLifecycle(model.sessions.session(sessionId)).value
-    val look by remember(sessionId) {
+    val hostLook by remember(sessionId) {
         model.sessions.state.mapNotNull { catalog -> catalog.sessions.firstOrNull { it.id == sessionId }?.look }
     }.collectAsStateWithLifecycle(model.sessions.session(sessionId)?.look ?: TerminalLook.DARK)
+    val epaper = colors.paper
+    val look = shownLook(hostLook)
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var control by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(false) }
@@ -261,7 +278,7 @@ fun SessionScreen(
             ) {
                 AndroidView(
                     factory = { context ->
-                        TerminalView(context, connection, scope).also { created ->
+                        TerminalView(context, connection, scope, epaper).also { created ->
                             created.onControlChanged = { control = it }
                             created.onSelectionChanged = { selected = it }
                             created.onClipboardRead = { clipboardAnswer = it }
@@ -552,6 +569,12 @@ private fun SessionActions(
                             back()
                         }
                     }
+                })
+            }
+            LocalScreenRefresh.current?.let { refresh ->
+                KodosiMenuItem(text = { Text(stringResource(R.string.refresh_screen)) }, onClick = {
+                    menu = false
+                    refresh()
                 })
             }
             if (view != null) {
@@ -867,8 +890,17 @@ private fun KeyCap(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val fill = if (on) colors.accentSoft else colors.lifted
-    val ink = if (on) colors.accentStrong else colors.inkMuted
+    // On e-paper a key that is on turns to ink, since fast updates turn a light fill white.
+    val fill = when {
+        on && colors.paper -> colors.ink
+        on -> colors.accentSoft
+        else -> colors.lifted
+    }
+    val ink = when {
+        on && colors.paper -> colors.raised
+        on -> colors.accentStrong
+        else -> colors.inkMuted
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier

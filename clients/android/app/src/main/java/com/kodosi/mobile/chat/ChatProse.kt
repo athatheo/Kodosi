@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -75,6 +76,7 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.linkTo
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -255,7 +257,8 @@ internal val LocalProseShown = staticCompositionLocalOf<List<String>> { emptyLis
 
 @Composable
 internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifier) {
-    val blocks = rememberBlocks(text, LocalProseFolder.current, LocalProseShown.current)
+    val shown = if (live && KodosiTheme.colors.paper) stepped(text) else text
+    val blocks = rememberBlocks(shown, LocalProseFolder.current, LocalProseShown.current)
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
             ProseRow(block, blocks.getOrNull(index - 1), live && index == blocks.lastIndex)
@@ -265,6 +268,22 @@ internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifie
         }
     }
 }
+
+/** Words that stream, in steps on e-paper, where each change is a slow panel update. */
+@Composable
+private fun stepped(text: String): String {
+    var shown by remember { mutableStateOf(text) }
+    val latest by rememberUpdatedState(text)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(STREAM_STEP_MILLIS)
+            shown = latest
+        }
+    }
+    return shown
+}
+
+private const val STREAM_STEP_MILLIS = 1000L
 
 /**
  * The blocks of an agent's words. The first words read at once, and words that change, as an answer that streams, read

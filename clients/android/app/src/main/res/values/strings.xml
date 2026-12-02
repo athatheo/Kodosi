@@ -262,6 +262,14 @@
     <string name="system_font">System</string>
     <string name="light">Light</string>
     <string name="dark">Dark</string>
+    <string name="epaper_display">E-paper display</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="epaper_found">On for this %1$s</string>
+    <string name="boox_fast_pen">Fast pen</string>
+    <string name="boox_fast_pen_description">In My notes, the BOOX screen draws your strokes as you write. Experimental.</string>
+    <string name="boox_notifications">For notifications on a BOOX, let Kodosi stay active in the background under App Optimization, and turn App Freeze off.</string>
+    <string name="refresh_screen">Refresh screen</string>
     <string name="smaller">Smaller</string>
     <string name="default_value">Default</string>
     <string name="larger">Larger</string>

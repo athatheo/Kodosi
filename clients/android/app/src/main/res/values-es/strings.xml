@@ -254,6 +254,14 @@
     <string name="system_font">Sistema</string>
     <string name="light">Claro</string>
     <string name="dark">Oscuro</string>
+    <string name="epaper_display">Pantalla de tinta electrónica</string>
+    <string name="on">Sí</string>
+    <string name="off">No</string>
+    <string name="epaper_found">Activado en este %1$s</string>
+    <string name="boox_fast_pen">Lápiz rápido</string>
+    <string name="boox_fast_pen_description">En Mis notas, la pantalla BOOX dibuja tus trazos mientras escribes. Experimental.</string>
+    <string name="boox_notifications">Para recibir notificaciones en un BOOX, deja que Kodosi siga activo en segundo plano en Optimización de apps y desactiva Congelar apps.</string>
+    <string name="refresh_screen">Refrescar pantalla</string>
     <string name="smaller">Más pequeño</string>
     <string name="default_value">Predeterminado</string>
     <string name="larger">Más grande</string>

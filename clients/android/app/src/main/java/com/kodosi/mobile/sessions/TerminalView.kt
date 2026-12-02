@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
+import android.os.SystemClock
 import android.text.Html
 import android.text.InputType
 import android.view.ActionMode
@@ -38,8 +39,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @SuppressLint("ViewConstructor")
-class TerminalView(context: Context, private val connection: TerminalConnection, scope: CoroutineScope) :
-    View(context) {
+class TerminalView(
+    context: Context,
+    private val connection: TerminalConnection,
+    scope: CoroutineScope,
+    private val epaper: Boolean = false
+) : View(context) {
     // One-shot Ctrl modifier toggled from the soft key row; cleared after the next key press.
     var control = false
         set(value) {
@@ -77,7 +82,34 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
     private val frameUpdate = Runnable {
         frameQueued.set(false)
         clipboard()
-        postInvalidateOnAnimation()
+        if (epaper) paperUpdate() else postInvalidateOnAnimation()
+    }
+
+    // Each redraw is a slow panel update on e-paper, so what the person types shows at once, and program output at
+    // most a few times a second, always ending on its latest state.
+    private var paper: PaperInk? = null
+    private var typedAt = 0L
+    private var flushedAt = 0L
+    private val flush = object : Runnable {
+        override fun run() {
+            val held = connection.kernel.heldFor()
+            if (held in 0 until TerminalKernel.HOLD_LIMIT_MILLIS) {
+                postDelayed(this, TerminalKernel.HOLD_LIMIT_MILLIS - held)
+                return
+            }
+            flushedAt = SystemClock.uptimeMillis()
+            postInvalidateOnAnimation()
+        }
+    }
+
+    private fun paperUpdate() {
+        removeCallbacks(flush)
+        val now = SystemClock.uptimeMillis()
+        if (now - typedAt < ECHO_MILLIS) {
+            flush.run()
+        } else {
+            postDelayed(flush, (flushedAt + OUTPUT_MILLIS - now).coerceAtLeast(0))
+        }
     }
 
     private val gestures = GestureDetector(
@@ -183,10 +215,16 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
     }
 
     fun look(next: TerminalLook) {
+        val onPaper = epaper && next == TerminalLook.LIGHT
+        if (onPaper != (paper != null)) {
+            paper = if (onPaper) PaperInk() else null
+            invalidate()
+        }
         if (connection.kernel.look(next)) invalidate()
     }
 
     fun paste(content: String, enter: Boolean = false): Boolean {
+        typedAt = SystemClock.uptimeMillis()
         val bytes = connection.kernel.encodePaste(content) ?: return false
         val end = if (enter) connection.kernel.encodeKey(TerminalKernel.Key.ENTER) ?: return false else byteArrayOf()
         return connection.send(bytes + end)
@@ -312,6 +350,7 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
     }
 
     private fun send(key: TerminalKernel.Key, modifiers: Int) {
+        typedAt = SystemClock.uptimeMillis()
         connection.kernel.encodeKey(key, modifiers)?.let(connection::send)
     }
 
@@ -355,6 +394,7 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
     }
 
     private fun mouse(action: Int, event: MotionEvent, button: Int) {
+        typedAt = SystemClock.uptimeMillis()
         val frame = connection.kernel.frame() ?: return
         val modifiers = (if (event.metaState and KeyEvent.META_SHIFT_ON != 0) TerminalKernel.Modifier.SHIFT else 0) or
             (if (event.metaState and KeyEvent.META_CTRL_ON != 0) TerminalKernel.Modifier.CONTROL else 0) or
@@ -383,8 +423,8 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
     }
 
     override fun onDraw(canvas: Canvas) {
-        val frame = connection.kernel.frame() ?: return
-        canvas.drawColor(frame.background)
+        val frame = connection.kernel.frame(holding = epaper) ?: return
+        canvas.drawColor(if (paper != null) PaperInk.PAPER else frame.background)
         val images = connection.kernel.images()
         canvas.withTranslation(0f, -top(frame).toFloat()) {
             fun pictures(layer: Int) {
@@ -399,7 +439,8 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
             pictures(2)
             drawCursor(this, frame)
         }
-        connection.kernel.animationDelay?.let { postInvalidateDelayed(it.coerceAtLeast(8)) }
+        // E-paper shows an animated picture's frame of the moment rather than redrawing for its next one.
+        if (!epaper) connection.kernel.animationDelay?.let { postInvalidateDelayed(it.coerceAtLeast(8)) }
     }
 
     // When the view is shorter than the PTY, anchor to the bottom rows unless the cursor is higher.
@@ -414,9 +455,9 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
         val y = row * cellHeight
         var column = 0
         while (column < frame.cols) {
-            val color = frame.background(column, row)
+            val color = background(frame, column, row)
             var end = column + 1
-            while (end < frame.cols && frame.background(end, row) == color) end++
+            while (end < frame.cols && background(frame, end, row) == color) end++
             if (color != 0) {
                 fill.color = color
                 canvas.drawRect(
@@ -442,13 +483,13 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
                 column++
                 continue
             }
-            val color = frame.foreground(column, row)
+            val color = foreground(frame, column, row)
             val style = frame.style(column, row)
             run.setLength(0)
             run.append(content)
             var end = column + 1
             if (width == 1) {
-                while (end < frame.cols && frame.width(end, row) == 1 && frame.foreground(end, row) == color &&
+                while (end < frame.cols && frame.width(end, row) == 1 && foreground(frame, end, row) == color &&
                     frame.style(end, row) == style
                 ) {
                     run.append(frame.text(end, row) ?: " ")
@@ -465,6 +506,16 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
             decorate(canvas, style, x, span, row * cellHeight.toFloat())
             column = end
         }
+    }
+
+    private fun background(frame: TerminalFrame, column: Int, row: Int): Int {
+        val color = frame.background(column, row)
+        return paper?.background(color, frame.reversed(column, row)) ?: color
+    }
+
+    private fun foreground(frame: TerminalFrame, column: Int, row: Int): Int {
+        val color = frame.foreground(column, row)
+        return paper?.text(color, frame.reversed(column, row)) ?: color
     }
 
     private fun paint(color: Int, style: Int) {
@@ -503,13 +554,13 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
         val top = (cursor.row * cellHeight).toFloat()
         val right = left + cellWidth * if (wide) 2 else 1
         val bottom = top + cellHeight
-        fill.color = frame.cursorColor
+        fill.color = if (paper != null) PaperInk.INK else frame.cursorColor
         val style = if (hasFocus()) cursor.style else TerminalFrame.CursorStyle.HOLLOW
         when (style) {
             TerminalFrame.CursorStyle.BLOCK -> {
                 canvas.drawRect(left, top, right, bottom, fill)
                 val content = frame.text(column, cursor.row) ?: return
-                paint(frame.background, frame.style(column, cursor.row))
+                paint(if (paper != null) PaperInk.PAPER else frame.background, frame.style(column, cursor.row))
                 val glyph = if (wide) left + max(0f, (right - left - text.measureText(content)) / 2) else left
                 canvas.drawText(content, glyph, top + baseline, text)
             }
@@ -582,6 +633,7 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
 
     private fun type(content: String, modifiers: Int = if (control) TerminalKernel.Modifier.CONTROL else 0) {
         if (content.isEmpty()) return
+        typedAt = SystemClock.uptimeMillis()
         val modified = modifiers and (TerminalKernel.Modifier.CONTROL or TerminalKernel.Modifier.ALT) != 0
         control = false
         for (piece in content.split('\n').withIndex()) {
@@ -630,6 +682,10 @@ class TerminalView(context: Context, private val connection: TerminalConnection,
 
     companion object {
         const val MINIMUM_ROWS = 10
+
+        // Output this soon after a key counts as its echo, as herdr-boox finds on BOOX panels.
+        private const val ECHO_MILLIS = 300L
+        private const val OUTPUT_MILLIS = 333L
         private const val MODIFIER_META = KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK
         private const val FONT_SIZE_DP = 12f
         private const val MAX_DELETE = 64

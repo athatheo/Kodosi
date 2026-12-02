@@ -72,6 +72,7 @@ import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.SelectableWords
 import com.kodosi.mobile.ui.Unfolding
 import com.kodosi.mobile.ui.fade
+import com.kodosi.mobile.ui.paperEdge
 import com.kodosi.mobile.ui.raised
 import com.kodosi.mobile.ui.snappy
 import kotlinx.coroutines.CancellationException
@@ -315,15 +316,13 @@ private fun DosiItemView(model: AppModel, item: DosiItem, open: (String, String)
         "person" -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Spacer(Modifier.width(48.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                val shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 4.dp)
                 SelectionContainer {
                     PersonWords(
                         body.string("text").orEmpty(),
                         emptyList(),
                         colors.accentSoft,
-                        Modifier.background(
-                            colors.accentSoft,
-                            RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 4.dp)
-                        )
+                        Modifier.background(colors.accentSoft, shape).paperEdge(colors, shape)
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }

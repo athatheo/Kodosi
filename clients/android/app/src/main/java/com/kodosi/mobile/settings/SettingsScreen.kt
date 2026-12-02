@@ -46,6 +46,7 @@ import com.kodosi.mobile.AppLanguage
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.BarLayout
 import com.kodosi.mobile.BuildConfig
+import com.kodosi.mobile.EpaperMaker
 import com.kodosi.mobile.Place
 import com.kodosi.mobile.R
 import com.kodosi.mobile.RestPlaces
@@ -54,6 +55,7 @@ import com.kodosi.mobile.account.Device
 import com.kodosi.mobile.account.DeviceCode
 import com.kodosi.mobile.machines.computerKind
 import com.kodosi.mobile.machines.computerSymbol
+import com.kodosi.mobile.notes.BooxPen
 import com.kodosi.mobile.sessions.TerminalPreview
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -341,6 +343,37 @@ internal fun SettingsScreen(
                             model.preferences.update { it.copy(appFont = listOf("system", "kodosi")[index]) }
                         }
                     }
+                    ListLine(
+                        stringResource(R.string.epaper_display),
+                        subtitle = EpaperMaker.device?.takeIf { preferences.epaper == "automatic" }?.let {
+                            stringResource(R.string.epaper_found, it.title)
+                        },
+                        leading = { IconTile(AppSymbol.DISPLAY, TileTint.graphite) }
+                    ) {
+                        SegmentedPill(
+                            listOf(
+                                SegmentOption(stringResource(R.string.automatic)),
+                                SegmentOption(stringResource(R.string.on)),
+                                SegmentOption(stringResource(R.string.off))
+                            ),
+                            when (preferences.epaper) {
+                                "on" -> 1
+                                "off" -> 2
+                                else -> 0
+                            }
+                        ) { index ->
+                            model.preferences.update { it.copy(epaper = listOf("automatic", "on", "off")[index]) }
+                        }
+                    }
+                    if (BooxPen.available) {
+                        SwitchRow(
+                            stringResource(R.string.boox_fast_pen),
+                            preferences.booxFastPen,
+                            { on -> model.preferences.update { it.copy(booxFastPen = on) } },
+                            leading = { IconTile(AppSymbol.PENCIL, TileTint.graphite) },
+                            subtitle = stringResource(R.string.boox_fast_pen_description)
+                        )
+                    }
                     ListLine(stringResource(R.string.size), leading = {
                         IconTile(AppSymbol.TEXT_SIZE, TileTint.teal)
                     }) {
@@ -470,7 +503,14 @@ internal fun SettingsScreen(
                 }
             }
             item {
-                ListGroup(title = stringResource(R.string.notifications)) {
+                ListGroup(
+                    title = stringResource(R.string.notifications),
+                    footer = if (EpaperMaker.device == EpaperMaker.BOOX) {
+                        stringResource(R.string.boox_notifications)
+                    } else {
+                        null
+                    }
+                ) {
                     SwitchRow(
                         stringResource(R.string.notifications),
                         preferences.notifications,

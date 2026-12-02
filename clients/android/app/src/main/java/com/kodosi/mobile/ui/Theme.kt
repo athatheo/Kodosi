@@ -5,10 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.LocalTonalElevationEnabled
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -26,6 +28,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -64,7 +67,9 @@ data class KodosiColors(
     val onDanger: Color,
     val highlight: Color,
     val lowlight: Color,
-    val shadow: Color
+    val shadow: Color,
+    /** Drawn for e-paper: flat surfaces with outlines in place of shadows, bevels, and gradients. */
+    val paper: Boolean = false
 ) {
     val sheet: Color get() = androidx.compose.ui.graphics.lerp(raised, surface, 0.45f)
 }
@@ -125,7 +130,47 @@ val LightColors = KodosiColors(
     shadow = Color(0xFF2E1F0F)
 )
 
-val TerminalLook.colors: KodosiColors get() = if (this == TerminalLook.LIGHT) LightColors else DarkColors
+// Grays sit on the 16 levels of an e-paper panel (multiples of 0x11) so they draw without dithering, and text and
+// lines stay at #555 or darker so they hold in the fast black-and-white refresh modes, which turn lighter grays white.
+val PaperColors = KodosiColors(
+    isDark = false,
+    ground = Color.White,
+    surface = Color.White,
+    raised = Color.White,
+    lifted = Color.White,
+    well = Color(0xFFEEEEEE),
+    terminal = Color.White,
+    hairline = Color(0xFF555555),
+    ink = Color.Black,
+    inkMuted = Color(0xFF333333),
+    inkFaint = Color(0xFF555555),
+    accent = Color(0xFF8C3A10),
+    accentHover = Color(0xFF7D330D),
+    accentStrong = Color(0xFF6E2C0B),
+    accentSoft = Color(0xFFDDDDDD),
+    onAccent = Color.White,
+    glowOrange = Color(0xFF8C3A10),
+    ready = Color(0xFF1F6B42),
+    caution = Color(0xFF6B5010),
+    danger = Color(0xFF9E2A22),
+    dangerSoft = Color(0xFFEEEEEE),
+    onDanger = Color.White,
+    highlight = Color.Transparent,
+    lowlight = Color.Transparent,
+    shadow = Color.Transparent,
+    paper = true
+)
+
+val PaperDarkColors = DarkColors.copy(shadow = Color.Transparent, paper = true)
+
+private fun palette(dark: Boolean, epaper: Boolean): KodosiColors = when {
+    !epaper -> if (dark) DarkColors else LightColors
+    dark -> PaperDarkColors
+    else -> PaperColors
+}
+
+val TerminalLook.colors: KodosiColors
+    @Composable get() = palette(this == TerminalLook.DARK, LocalEpaper.current)
 
 object Radius {
     val xs = 6.dp
@@ -210,6 +255,9 @@ object KodosiType {
 fun appFamily(font: String): FontFamily? = if (font == "kodosi") KodosiType.kodosi else null
 
 private val LocalColors = staticCompositionLocalOf { DarkColors }
+
+/** Whether the app draws for an e-paper display: still, flat, and in paper colors. */
+val LocalEpaper = staticCompositionLocalOf { false }
 internal val LocalReducedMotion = staticCompositionLocalOf { false }
 internal val LocalPowerSaving = staticCompositionLocalOf { false }
 
@@ -220,8 +268,9 @@ object KodosiTheme {
 
 @Composable
 fun KodosiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val colors = if (dark) DarkColors else LightColors
-    val inverse = if (dark) LightColors else DarkColors
+    val epaper = LocalEpaper.current
+    val colors = palette(dark, epaper)
+    val inverse = palette(!dark, epaper)
     val motion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle(
         minActiveState = Lifecycle.State.CREATED
@@ -312,10 +361,23 @@ fun KodosiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
             LocalContentColor provides colors.ink,
             LocalReducedMotion provides reduced,
             LocalPowerSaving provides powerSaving,
-            LocalTonalElevationEnabled provides false,
-            content = content
-        )
+            LocalTonalElevationEnabled provides false
+        ) {
+            if (epaper) StillTouches(content) else content()
+        }
     }
+}
+
+// Ripples, the overscroll stretch, and a blinking caret run frames of their own beyond the motion scale, and each
+// frame is a slow panel update on e-paper.
+@Composable
+private fun StillTouches(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalRippleConfiguration provides null,
+        LocalOverscrollFactory provides null,
+        LocalCursorBlinkEnabled provides false,
+        content = content
+    )
 }
 
 @Composable

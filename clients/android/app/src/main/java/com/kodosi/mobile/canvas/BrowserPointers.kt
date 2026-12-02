@@ -1,5 +1,6 @@
 package com.kodosi.mobile.canvas
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.snap
@@ -45,6 +46,7 @@ import com.kodosi.mobile.runtime.objects
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.ui.AgentMark
+import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.dropShadow
@@ -57,7 +59,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
-internal fun BrowserPointers(window: JsonObject, browser: CanvasBrowser, feed: BrowserFeed) {
+internal fun BrowserPointers(latest: JsonObject, browser: CanvasBrowser, feed: BrowserFeed) {
+    val window = sampled(latest, POINTERS_MILLIS)
     BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics {}) {
         val width = window.number("width")?.toFloat() ?: return@BoxWithConstraints
         val height = window.number("height")?.toFloat() ?: return@BoxWithConstraints
@@ -81,6 +84,25 @@ internal fun BrowserPointers(window: JsonObject, browser: CanvasBrowser, feed: B
         AgentPointer(browser, feed, project)
     }
 }
+
+/**
+ * On e-paper, [value] as it was at most [every] milliseconds ago, so that what moves all the time, like another
+ * person's pointer, redraws the slow panel a few times a second.
+ */
+@Composable
+private fun <T> sampled(value: T, every: Long): T {
+    if (!KodosiTheme.colors.paper) return value
+    var shown by remember { mutableStateOf(value) }
+    var shownAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(value) {
+        delay(shownAt + every - SystemClock.uptimeMillis())
+        shown = value
+        shownAt = SystemClock.uptimeMillis()
+    }
+    return shown
+}
+
+private const val POINTERS_MILLIS = 333L
 
 @Composable
 private fun HumanPointer(target: Offset, name: String, tint: Color) {
@@ -189,12 +211,22 @@ private val pointerShape: Shape = GenericShape { size, _ -> addPath(pointerPath(
 
 @Composable
 private fun PointerArrow(tint: Color, pressed: Boolean) {
+    val paper = KodosiTheme.colors.paper
     Box(
         Modifier.size(15.dp, 21.dp).graphicsLayer {
             scaleX = if (pressed) 0.86f else 1f
             scaleY = scaleX
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-        }.dropShadow(pointerShape, Shadow(1.5.dp, Color.Black.copy(alpha = 0.35f), offset = DpOffset(0.6.dp, 1.2.dp)))
+        }.then(
+            if (paper) {
+                Modifier
+            } else {
+                Modifier.dropShadow(
+                    pointerShape,
+                    Shadow(1.5.dp, Color.Black.copy(alpha = 0.35f), offset = DpOffset(0.6.dp, 1.2.dp))
+                )
+            }
+        )
             .drawWithCache {
                 val path = pointerPath(size.width, size.height)
                 onDrawBehind {
