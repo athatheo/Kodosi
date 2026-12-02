@@ -12,16 +12,21 @@ import { Book } from "./book";
 import { dayOf, mondayOf } from "./dates";
 import { button, make } from "./dom";
 import { Editor } from "./editor";
+import { Handover, type InkHost } from "./handover";
 import { Head } from "./head";
 import { blocks, parse, print } from "./lines";
 import { Margin } from "./margin";
 import { DAYS, Tabs } from "./tabs";
+import { listenForTaps } from "./taps";
+import { Toolbox } from "./toolbox";
 import { Week } from "./week";
 
 interface Host {
   /** Dismisses the page. */
   close(): void;
   copy(text: string): Promise<void>;
+  /** A host that draws the pencil's strokes itself. */
+  readonly ink?: InkHost | undefined;
 }
 
 const SAID_FOR = 2000;
@@ -38,6 +43,9 @@ export class Sheet {
   private readonly margin: Margin;
   private readonly tabs: Tabs;
   private readonly week: Week;
+  private readonly toolbox: Toolbox;
+  /** Hands the pencil to a host that draws strokes itself. */
+  readonly pen: Handover | undefined;
   private readonly desk = make("div", "desk");
   private readonly scroll = make("div", "scroll");
   private readonly head: Head;
@@ -86,12 +94,33 @@ export class Sheet {
       added: (name, kind) => this.add(name, kind),
     });
     this.week = new Week({ picked: (day) => this.go(day) });
+    this.toolbox = new Toolbox({
+      changed: () => {
+        this.editor.mode = this.toolbox.doing;
+        this.editor.nib = this.toolbox.pen;
+        this.pen?.update();
+      },
+      painted: (color) => this.editor.paint(color),
+      undo: () => this.editor.undo(),
+      redo: () => this.editor.redo(),
+    });
     this.head = new Head({
       renamed: (name) => this.rename(name),
       named: () => this.editor.focusEnd(),
       removed: () => this.remove(),
     });
     this.build();
+    this.pen = host.ink
+      ? new Handover(host.ink, {
+          editor: this.editor,
+          scroll: this.scroll,
+          said: this.said,
+          popovers: [this.toolbox.choices, this.tabs.menu],
+        })
+      : undefined;
+    // A host that draws the pencil's strokes runs on a device with a pencil. Its toolbox shows from the start, as
+    // showing it later would move the page under a stroke that the host is drawing.
+    if (this.pen) this.toolbox.show();
     this.draw();
   }
 
@@ -126,6 +155,7 @@ export class Sheet {
     this.book.close();
     this.desk.inert = true;
     delete document.documentElement.dataset.shown;
+    this.pen?.update();
   }
 
   private build(): void {
@@ -135,10 +165,11 @@ export class Sheet {
     this.week.root.setAttribute("aria-label", say("Days"));
     column.append(this.editor.root, this.editor.rest, this.margin.root);
     this.scroll.append(this.head.root, column);
-    paper.append(this.scroll, this.week.root, this.said);
+    this.editor.scroller = this.scroll;
+    paper.append(this.toolbox.root, this.scroll, this.week.root, this.said);
     this.desk.append(this.tabs.root, paper);
     this.desk.inert = true;
-    document.body.append(this.desk, this.tabs.menu);
+    document.body.append(this.desk, this.tabs.menu, this.toolbox.choices);
     column.addEventListener("pointermove", (event) => this.point(event));
     column.addEventListener("pointerleave", () => this.hover(null));
     document.addEventListener("selectionchange", () => this.offer());
@@ -148,9 +179,31 @@ export class Sheet {
     document.addEventListener("keydown", (event) => {
       // Escape also cancels an IME composition, and Safari reports that only through the legacy key code.
       if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
-      if (this.tabs.menu.matches(":popover-open")) return;
+      if ([this.tabs.menu, this.toolbox.choices].some((open) => open.matches(":popover-open")))
+        return;
       event.preventDefault();
-      this.host.close();
+      if (!this.editor.unchoose()) this.host.close();
+    });
+    // The toolbox stays out of the way until a pencil comes near, so phones and fingers never see it. A pen also pans
+    // a page as a finger does unless the drawings forbid panning, which on a laptop with a touch screen would stop
+    // the finger too, so they forbid it only from the moment a pen shows up.
+    for (const sign of ["pointerover", "pointerdown"] as const) {
+      document.addEventListener(
+        sign,
+        (event) => {
+          const root = document.documentElement;
+          if (event.pointerType === "pen") {
+            root.dataset.pen = "";
+            this.toolbox.show();
+          } else if (event.pointerType === "touch") delete root.dataset.pen;
+        },
+        true,
+      );
+    }
+    listenForTaps((fingers) => {
+      if (this.toolbox.root.hidden || !this.editor.writable) return;
+      if (fingers === 2) this.editor.undo();
+      else if (fingers === 3) this.editor.redo();
     });
     // In the desk frame the app shows around the sheet, so a press there dismisses the page.
     document.addEventListener("pointerdown", (event) => {
@@ -235,6 +288,7 @@ export class Sheet {
     this.written = body.text.trim() !== "";
     this.dress();
     this.drawWeek();
+    this.settled();
     if (here && this.wantsFocus) this.focus();
   }
 
@@ -251,11 +305,18 @@ export class Sheet {
       return;
     }
     this.dress();
+    this.settled();
     const written = text.trim() !== "";
     if (written !== this.written) {
       this.written = written;
       this.drawWeek();
     }
+  }
+
+  /** After the page changed: what undo and redo can do, and where the pencil draws. */
+  private settled(): void {
+    this.toolbox.history(this.editor.canUndo, this.editor.canRedo);
+    this.pen?.update();
   }
 
   private select(tab: string, focus: boolean): void {
@@ -445,12 +506,14 @@ export class Sheet {
       this.said.append(key);
     }
     this.silence = setTimeout(() => this.quiet(), action ? ACTS_FOR : SAID_FOR);
+    this.pen?.update();
   }
 
   private quiet(): void {
     clearTimeout(this.silence);
     this.silence = undefined;
     this.rest();
+    this.pen?.update();
   }
 
   /** Between short messages, the status line says what keeps the notes from opening or from syncing. */

@@ -418,9 +418,15 @@ fun KodosiSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: St
         ) {
             Box(
                 Modifier.offset { IntOffset((2.dp + 18.dp * position).roundToPx(), 0) }.size(24.dp)
-                    .dropShadow(
-                        CircleShape,
-                        Shadow(1.5.dp, Color.Black.copy(alpha = 0.25f), offset = DpOffset(0.dp, 1.dp))
+                    .then(
+                        if (colors.paper) {
+                            Modifier.border(1.dp, colors.hairline, CircleShape)
+                        } else {
+                            Modifier.dropShadow(
+                                CircleShape,
+                                Shadow(1.5.dp, Color.Black.copy(alpha = 0.25f), offset = DpOffset(0.dp, 1.dp))
+                            )
+                        }
                     )
                     .background(Color.White, CircleShape)
             )

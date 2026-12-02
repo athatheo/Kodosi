@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <ghostty/vt.h>
 
@@ -47,6 +48,8 @@ enum {
     CELL_UNDERLINE = 1 << 2,
     CELL_STRIKETHROUGH = 1 << 3,
     CELL_OVERLINE = 1 << 4,
+    // Reverse video or selected text, which e-paper draws as a solid ink fill.
+    CELL_REVERSED = 1 << 15,
 };
 
 #define FRAME_HEADER_BYTES 24
@@ -77,6 +80,8 @@ typedef struct {
     size_t clipboard_len;
     uint8_t clipboard_kind;
     bool clipboard_read;
+    // When synchronized output (mode 2026) began to hold back the screen, in monotonic milliseconds, or 0.
+    int64_t held_since;
 } Kernel;
 
 static JavaVM *java_vm;
@@ -167,6 +172,22 @@ static void clipboard_write(GhosttyTerminal terminal, void *userdata, const Ghos
         }
     }
     write->reply(write, &reply);
+}
+
+static int64_t monotonic_millis(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+static void render_hold(GhosttyTerminal terminal, void *userdata, bool held) {
+    (void)terminal;
+    Kernel *kernel = userdata;
+    if (!held) {
+        kernel->held_since = 0;
+    } else if (kernel->held_since == 0) {
+        kernel->held_since = monotonic_millis();
+    }
 }
 
 static void clipboard_read(GhosttyTerminal terminal, void *userdata, const GhosttyClipboardRead *read) {
@@ -340,6 +361,9 @@ static GhosttyResult configure(GhosttyTerminal terminal, bool console, Kernel *k
         result = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_CLIPBOARD_READ, (const void *)clipboard_read);
     }
     if (result == GHOSTTY_SUCCESS) {
+        result = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_RENDER_HOLD, (const void *)render_hold);
+    }
+    if (result == GHOSTTY_SUCCESS) {
         result = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &image_limit);
     }
     if (result == GHOSTTY_SUCCESS) {
@@ -381,6 +405,7 @@ static void release(Kernel *kernel) {
     kernel->clipboard_len = 0;
     kernel->clipboard_kind = 0;
     kernel->clipboard_read = false;
+    kernel->held_since = 0;
 }
 
 static jint install(Kernel *kernel, const uint8_t *snapshot, size_t size, uint64_t next_sequence, int rows, int cols,
@@ -647,7 +672,8 @@ static jint frame(Kernel *kernel, Output *output) {
             }
             uint32_t fg = rgb(foreground);
             uint32_t bg = has_background ? rgb(background) : 0;
-            if (style.flags & GHOSTTY_STYLE_FLAG_INVERSE) {
+            bool reversed = style.flags & GHOSTTY_STYLE_FLAG_INVERSE;
+            if (reversed) {
                 uint32_t swapped = has_background ? bg : rgb(colors.background);
                 bg = fg;
                 fg = swapped;
@@ -656,6 +682,7 @@ static jint frame(Kernel *kernel, Output *output) {
                 fg = (fg & 0x00FFFFFFu) | 0xA0000000u;
             }
             if (selected == GHOSTTY_SUCCESS && index >= selection.start_x && index <= selection.end_x) {
+                reversed = true;
                 bg = look->selection_background;
                 if (look->selection_foreground != 0) {
                     fg = look->selection_foreground;
@@ -670,7 +697,8 @@ static jint frame(Kernel *kernel, Output *output) {
                              (style.flags & GHOSTTY_STYLE_FLAG_ITALIC ? CELL_ITALIC : 0) |
                              (GHOSTTY_STYLE_UNDERLINE(style) != 0 ? CELL_UNDERLINE : 0) |
                              (style.flags & GHOSTTY_STYLE_FLAG_STRIKETHROUGH ? CELL_STRIKETHROUGH : 0) |
-                             (style.flags & GHOSTTY_STYLE_FLAG_OVERLINE ? CELL_OVERLINE : 0);
+                             (style.flags & GHOSTTY_STYLE_FLAG_OVERLINE ? CELL_OVERLINE : 0) |
+                             (reversed ? CELL_REVERSED : 0);
             put32(cell, fg);
             put32(cell + 4, bg);
             put16(cell + 8, flags);
@@ -1124,6 +1152,17 @@ JNIEXPORT jbyteArray JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nati
         kernel->clipboard_kind = 0;
         kernel->clipboard_read = false;
     }
+    pthread_mutex_unlock(&kernel->lock);
+    return result;
+}
+
+JNIEXPORT jlong JNICALL Java_com_kodosi_mobile_sessions_TerminalKernel_nativeHeldFor(JNIEnv *env, jclass type,
+                                                                                      jlong handle) {
+    (void)env;
+    (void)type;
+    Kernel *kernel = kernel_of(handle);
+    pthread_mutex_lock(&kernel->lock);
+    jlong result = kernel->held_since == 0 ? -1 : (jlong)(monotonic_millis() - kernel->held_since);
     pthread_mutex_unlock(&kernel->lock);
     return result;
 }

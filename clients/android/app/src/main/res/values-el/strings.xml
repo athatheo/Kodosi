@@ -252,6 +252,14 @@
     <string name="automatic">Αυτόματο</string>
     <string name="light">Ανοιχτόχρωμο</string>
     <string name="dark">Σκουρόχρωμο</string>
+    <string name="epaper_display">Οθόνη ηλεκτρονικού χαρτιού</string>
+    <string name="on">Ναι</string>
+    <string name="off">Όχι</string>
+    <string name="epaper_found">Ενεργό σε αυτό το %1$s</string>
+    <string name="boox_fast_pen">Γρήγορη γραφίδα</string>
+    <string name="boox_fast_pen_description">Στις σημειώσεις σας, η οθόνη BOOX σχεδιάζει τις γραμμές σας καθώς γράφετε. Πειραματικό.</string>
+    <string name="boox_notifications">Για να λαμβάνετε ειδοποιήσεις σε ένα BOOX, επιτρέψτε στο Kodosi να μένει ενεργό στο παρασκήνιο στη Βελτιστοποίηση εφαρμογών και απενεργοποιήστε το Πάγωμα εφαρμογών.</string>
+    <string name="refresh_screen">Ανανέωση οθόνης</string>
     <string name="smaller">Μικρότερο</string>
     <string name="default_value">Προεπιλογή</string>
     <string name="larger">Μεγαλύτερο</string>

@@ -613,6 +613,23 @@ A view sends one edit of a page at a time and names the revision it edited, so t
 merge an edit that crossed a change from another device. When the notebook opens on a new day,
 and when midnight passes while it is open, unfinished tasks from earlier days move to that day.
 
+A drawing is a list of strokes in the units of a drawing a thousand wide, so it looks the same on
+every screen. A stroke names its tool and color only when they are not the pen's and the ink's,
+and a stroke that the lasso moves or recolors comes back under a new ID, so it merges as a new
+stroke. Since a stroke never changes under its ID, the view keeps each stroke's shape on the page
+and draws again only the strokes that changed, which on an e-paper screen also keeps the rest of
+the page from being updated. The view recognizes the pen's gestures, such as a scribble that
+erases, itself, the same on every app.
+
+A web view shows a stroke frames after the pen moved. An app on a device with a pen can draw the
+strokes itself instead: the view tells it where the pen draws and with what, the app draws each
+stroke over the view with the view's own outline while the pen moves, and hands each stroke to the
+view as it ends, in the order they were drawn. The view keeps still while the app draws, takes the
+stroke as if its own pen had drawn it, and tells the app once it shows the stroke, so the stroke
+never blinks or doubles. The marker's see-through strokes stay with the view, which lays them all
+in one layer under the pen's.
+The Android app does this, and on a BOOX it can let the e-paper panel draw the stroke instead.
+
 ## Localization
 
 Each component localizes its own strings. Client apps bundle their own UI translations, while the

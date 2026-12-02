@@ -140,6 +140,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "pdfjs-dist@6.5.438": "patches/pdfjs-dist@6.5.438.patch",
+  },
   "overrides": {
     "prosemirror-model": "catalog:",
     "prosemirror-transform": "catalog:",

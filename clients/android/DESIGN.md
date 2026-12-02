@@ -42,9 +42,20 @@ and ergonomics:
   does not come keeps a tile with a picture glyph, and a message shows a tile with a file glyph and
   the name for each of its other files. A picture opens large on a raised card over the app's
   ground, which covers the chat and fades as a drag down takes the picture away.
+- On an e-paper display the app draws for the panel rather than for glass: every animation ends at
+  once, as with the system's Remove animations, and nothing ripples, stretches, or breathes. Colors
+  turn to paper and ink, with grays the panel shows without dithering and text dark enough for its
+  fast black-and-white modes. Surfaces are flat, with outlines in place of shadows, bevels,
+  gradients, and scrims, and floating ones such as dialogs and menus carry a heavier ink outline.
+  The compact bar stays open while a page scrolls. Terminals follow the app's light or dark rather
+  than the host computer's, and their colors are mapped so text stays dark and backgrounds stay
+  light, with reverse video and selections as solid ink. Automatic appearance means light, since a
+  dark page ghosts more.
 - My notes is paper in the lifted color. On phones the paper fills the screen behind the system
   bars. On wide windows the app dims behind it as behind a dialog, and the page draws its own
-  sheet, shadow, and index tabs instead of a native card.
+  sheet, shadow, and index tabs instead of a native card. A pen's toolbox is a raised pill like a
+  selected tab, with the tool in hand tinted copper and a dot in the pen's color and width. The
+  strokes that the app draws while the pen moves have the page's own outline.
 - Sign-in, file picking/saving, notification preferences, and biometric prompts delegate to native
   Android system UI. Error states show their explanation and recovery action inline.
 - Talking in a chat replaces the composer with a talk bar: bars that rise with your voice beside

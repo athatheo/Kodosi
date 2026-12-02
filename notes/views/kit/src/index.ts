@@ -4,8 +4,9 @@ import { language, useLanguage } from "@notes/words";
 import { Sheet } from "./sheet";
 
 /**
- * CSS custom properties without the leading "--", plus two optional settings of the app: `scheme` ("light" or
- * "dark") and `motion` ("reduce" when the person asked the app for less motion).
+ * CSS custom properties without the leading "--", plus three optional settings of the app: `scheme` ("light" or
+ * "dark"), `motion` ("reduce" when the person asked the app for less motion), and `paper` ("on" on an e-paper
+ * screen).
  */
 type Theme = Readonly<Record<string, string>>;
 
@@ -21,6 +22,13 @@ export interface Options {
   close?(): void;
   /** Writes text to the system clipboard. Without it, the page uses the browser's clipboard API. */
   copy?(text: string): void;
+  /**
+   * A host that draws the pencil's strokes itself gets, as JSON, where it takes the pencil and what the pencil
+   * draws with, each time that changes, and draws there through `Hosted.pen`.
+   */
+  ink?(state: string): void;
+  /** The page shows the host's stroke `stroke` now, so the host stops drawing it. */
+  drawn?(stroke: number): void;
 }
 
 export interface Hosted {
@@ -31,12 +39,19 @@ export interface Hosted {
   hide(): void;
   restyle(theme: Theme): void;
   rescale(scale: number): void;
+  /** Strokes that the host draws, in CSS pixels of the viewport. */
+  pen: {
+    down(x: number, y: number): void;
+    /** `points` holds `x`, `y` and the pressure from 0 to 1 of each point, one after another. */
+    up(stroke: number, points: readonly number[], straight: boolean): void;
+    cancel(): void;
+  };
 }
 
 function restyle(theme: Theme): void {
   const root = document.documentElement;
   for (const [name, value] of Object.entries(theme)) {
-    if (name === "scheme" || name === "motion") root.dataset[name] = value;
+    if (name === "scheme" || name === "motion" || name === "paper") root.dataset[name] = value;
     else root.style.setProperty(`--${name}`, value);
   }
 }
@@ -53,10 +68,12 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
     .catch(console.error)
     .then(() => {
       document.documentElement.lang = language();
+      const { ink, drawn } = options;
       const host = {
         close: () => options.close?.(),
         copy: async (text: string) =>
           options.copy ? options.copy(text) : navigator.clipboard.writeText(text),
+        ink: ink && drawn ? { ink, drawn } : undefined,
       };
       const sheet = new Sheet(host, (message) => post(JSON.stringify(message)));
       options.ready?.();
@@ -66,8 +83,17 @@ export function hosted(options: Options, post: (frame: string) => void): Hosted 
     deliver: (frame) => void sheet.then((page) => page.take(JSON.parse(frame) as ToView)),
     show: () => void sheet.then((page) => page.show()),
     hide: () => void sheet.then((page) => page.hide()),
-    restyle,
+    restyle: (theme) => {
+      restyle(theme);
+      void sheet.then((page) => page.pen?.update());
+    },
     rescale,
+    pen: {
+      down: (x, y) => void sheet.then((page) => page.pen?.down(x, y)),
+      up: (stroke, points, straight) =>
+        void sheet.then((page) => page.pen?.up(stroke, points, straight)),
+      cancel: () => void sheet.then((page) => page.pen?.cancel()),
+    },
   };
 }
 

@@ -34,6 +34,11 @@ fun Modifier.raised(
     fill: Color = colors.raised,
     elevation: Elevation = Elevation.RESTING
 ): Modifier {
+    if (colors.paper) {
+        val face = background(fill, shape)
+        if (elevation == Elevation.RESTING) return face.border(1.dp, colors.hairline, shape)
+        return face.paperOutline(colors, shape)
+    }
     val dark = colors.isDark
     val contact = when (elevation) {
         Elevation.RESTING -> Shadow(
@@ -91,15 +96,26 @@ fun Modifier.raised(
         .border(0.5.dp, colors.hairline.copy(alpha = if (dark) 0.5f else 0.7f), shape)
 }
 
-fun Modifier.well(colors: KodosiColors, shape: Shape = RoundedCornerShape(Radius.control)) = this
-    .background(colors.well, shape)
-    .innerShadow(
-        shape,
-        Shadow(2.dp, colors.shadow.copy(alpha = if (colors.isDark) 0.5f else 0.1f), offset = DpOffset(0.dp, 1.dp))
-    )
-    .border(0.5.dp, colors.hairline.copy(alpha = if (colors.isDark) 0.35f else 0.45f), shape)
+/** The edge that a filled shape such as a message keeps on e-paper, where fast updates turn light fills white. */
+fun Modifier.paperEdge(colors: KodosiColors, shape: Shape): Modifier =
+    if (colors.paper) border(1.dp, colors.hairline, shape) else this
+
+/** The outline that sets a floating surface apart on e-paper, where no shadow or scrim does. */
+fun Modifier.paperOutline(colors: KodosiColors, shape: Shape): Modifier =
+    if (colors.paper) border(2.dp, colors.ink, shape) else this
+
+fun Modifier.well(colors: KodosiColors, shape: Shape = RoundedCornerShape(Radius.control)): Modifier {
+    if (colors.paper) return background(colors.well, shape).border(1.dp, colors.hairline, shape)
+    return background(colors.well, shape)
+        .innerShadow(
+            shape,
+            Shadow(2.dp, colors.shadow.copy(alpha = if (colors.isDark) 0.5f else 0.1f), offset = DpOffset(0.dp, 1.dp))
+        )
+        .border(0.5.dp, colors.hairline.copy(alpha = if (colors.isDark) 0.35f else 0.45f), shape)
+}
 
 fun Modifier.bezel(colors: KodosiColors, shape: Shape, fill: Color, quiet: Boolean = false): Modifier {
+    if (colors.paper) return background(fill, shape).border(1.dp, colors.hairline, shape)
     val dark = colors.isDark
     return dropShadow(
         shape,
@@ -170,6 +186,7 @@ fun Modifier.groundBackdrop(colors: KodosiColors): Modifier = drawWithCache {
     )
     onDrawBehind {
         drawRect(colors.ground)
+        if (colors.paper) return@onDrawBehind
         drawRect(light)
         drawRect(
             grain,
@@ -182,6 +199,7 @@ fun Modifier.groundBackdrop(colors: KodosiColors): Modifier = drawWithCache {
 // Uses [colors] for the outer shadow on the app surface and [look] for the terminal's own theme.
 fun Modifier.terminalTile(colors: KodosiColors, radius: Dp = Radius.tile, look: KodosiColors = colors): Modifier {
     val shape = RoundedCornerShape(radius)
+    if (colors.paper) return background(look.terminal, shape).border(1.dp, look.hairline, shape)
     return dropShadow(
         shape,
         Shadow(10.dp, colors.shadow.copy(alpha = if (colors.isDark) 0.5f else 0.14f), offset = DpOffset(3.dp, 6.dp))

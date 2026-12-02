@@ -62,6 +62,12 @@ Everyone has a notebook of their own: a page for each day with what the day is f
 pages they name themselves, and pages of prompts ready to copy into a session. It opens as a
 single page over the app, syncs across the person's devices, and is never shared with anyone.
 
+A pen writes and draws on any page, while fingers keep scrolling it. Once a pen comes near, the
+page offers its toolbox: a pen and a marker in a few colors and widths, an eraser, a lasso, and
+undo and redo. A scribble over strokes erases them, a line held still at its end straightens, the
+lasso moves, recolors, or removes the strokes it surrounds, and a tap of two fingers undoes, of
+three redoes. Phones without a pen never see any of it.
+
 ### Dosi
 Dosi is your meta-agent for managing other agents. It sees all your sessions, agents, and
 projects, acts on them via the `kodosi` CLI, and asks you to pick from clear choices when a
