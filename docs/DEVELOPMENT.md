@@ -61,7 +61,7 @@ Run from the repository root (`just --list` shows every available recipe):
 | `just mac-build`, `just mac-check` | Build or check the macOS app |
 | `just mac-release-build`, `just ios-device-build` | Build the Release macOS app or the Release iOS app for devices, as a release does |
 | `just linux-build`, `just linux-check` | Build or fully check the Linux app |
-| `just windows-check` | Build and check the Windows app on Windows, or on the Windows computer that `git config kodosi.windows-check` names |
+| `just windows-check` | Build and check the Windows app |
 | `just windows-rust-lint` | Cross-lint the Windows Rust runtime in Docker from any host |
 | `just ios-build`, `just ios-check` | Build or check the iOS app |
 | `just android-build`, `just android-check` | Build or fully check the Android app |
@@ -105,11 +105,12 @@ checks that run together slow each other and fail tests that have time limits.
   git config kodosi.windows-check <user>@<computer>:<folder>
   ```
 
-  `just linux-check` or `just windows-check`, and so `just check`, then copies the working tree to
-  that folder with `rsync`, which both computers need and Git for Windows lacks, deletes there what
-  left the working tree, and runs the check there. With no such computer, `just check` names the
-  check that it cannot run. Trigger the `Linux app` or `Windows app` workflow manually against your
-  branch and wait for it to pass:
+  The branch's scripts and tests run there as that user, so make it an account of its own, without
+  release or signing access. `just linux-check` or `just windows-check`, and so `just check`, then
+  copies the working tree to that folder with `rsync`, which both computers need and Git for Windows
+  lacks, deletes there what left the working tree, and runs the check there. With no such computer,
+  `just check` names the check that it cannot run. Trigger the `Linux app` or `Windows app` workflow
+  manually against your branch and wait for it to pass:
 
   ```sh
   gh workflow run "Linux app" --ref <branch>

@@ -20,12 +20,29 @@ COPIED = ".tools/copied-files"
 # A connection that stops answering ends the check, which then gives back its turn.
 SSH = ["ssh", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
 # Runs in sh there. The copy deletes what left the working tree, so it goes only into an empty folder
-# or one that it copied to before, and never into the home folder or one that holds it.
+# or one that it copied to before, and never into the home folder or one that holds it. Inside a Git
+# checkout, the scripts there would take that checkout's tools and locks for their own.
 PREPARE = """mkdir -p {folder} && cd {folder} || exit
 here=$(pwd -P) home=$(cd && pwd -P)
 case "$home/" in "${{here%/}}"/*) echo "it is your home folder or holds it"; exit 3 ;; esac
+above=$here
+while [ ! -e "${{above%/}}/.git" ] && [ "$above" != / ]; do above=$(dirname "$above"); done
+if [ -e "${{above%/}}/.git" ]; then echo "it is inside the Git checkout $above"; exit 3; fi
 if [ ! -e {copied} ] && [ -n "$(ls -A)" ]; then echo "it holds files that this check did not copy"; exit 3; fi
 mkdir -p .tools && touch {copied} && printf "%s\\0" "$here" && cat {copied}"""
+# Runs in sh there for the files that left the working tree, so it can run again: it deletes each that
+# is a file or a link, keeps a folder that took the place of one, and deletes the folders that it empties.
+DELETE = """for name; do
+  shift
+  if [ -L "$name" ] || [ ! -d "$name" ]; then set -- "$@" "$name"; fi
+done
+[ $# -eq 0 ] || rm -f -- "$@" || exit
+for name; do
+  shift
+  case $name in */*) set -- "$@" "${name%/*}" ;; esac
+done
+[ $# -eq 0 ] || rmdir -p -- "$@" 2>/dev/null
+exit 0"""
 
 
 def place(recipe: str) -> tuple[str, str]:
@@ -55,9 +72,9 @@ def there(computer: str, command: str, *, given: bytes | None = None) -> bytes:
 
 def copy(computer: str, folder: str, names: list[bytes], *options: str) -> None:
     """Copy these files of the working tree there. A file that keeps its content keeps its time there,
-    so the build there sees only real changes."""
+    so the build there sees only real changes, and a file that takes the place of a folder replaces it."""
     subprocess.run(
-        ["rsync", "--recursive", *options, "--checksum", "--from0", "--files-from=-", "-e", shlex.join(SSH)]
+        ["rsync", "--recursive", "--force", *options, "--checksum", "--from0", "--files-from=-", "-e", shlex.join(SSH)]
         + ["./", f"{computer}:{folder}/"],
         input=b"\0".join(names),
         cwd=ROOT,
@@ -102,15 +119,18 @@ def main() -> None:
     with file_lock(shared_root(ROOT) / ".tools" / f"{recipe}.elsewhere.lock"):
         folder, before = prepare(recipe, computer, folder)
         remote = shlex.quote(folder)
+        # Windows OpenSSH may never end the input of a command there, so each reads only the bytes it is given.
+        # What left the working tree goes before the copy: where names ignore case, a file renamed only in
+        # case is the same file there, so the copy brings it back under its new name.
+        gone = b"\0".join(sorted(set(before) - {*files, *links, b""}))
+        if gone:
+            delete = f"xargs -0 sh -c {shlex.quote(DELETE)} sh"
+            there(computer, f"cd {remote} && head -c {len(gone)} | {delete}", given=gone)
         copy(computer, folder, files, "--perms")
         # rsync on Windows fails where it cannot set the permissions of a link, so links go without them.
         # Git Bash would make each a copy of the file that it names, so they become links of its own kind.
         if links:
             copy(computer, folder, links, "--links", "--rsync-path=MSYS=winsymlinks:sys rsync")
-        # Windows OpenSSH may never end the input of a command there, so each reads only the bytes it is given.
-        gone = b"\0".join(sorted(set(before) - {*files, *links, b""}))
-        if gone:
-            there(computer, f"cd {remote} && head -c {len(gone)} | xargs -0 rm -f --", given=gone)
         there(computer, f"head -c {len(copied)} > {remote}/{COPIED}", given=copied)
         command = f"cd {remote} && exec bash -lc {shlex.quote('just ' + recipe)}"
         check = subprocess.run([*SSH, computer, command], check=False)
