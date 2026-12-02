@@ -195,6 +195,8 @@ Item {
                 sessionId: root.sessionId
             }
             RowLayout {
+                id: headerRow
+
                 anchors.fill: parent
                 anchors.leftMargin: root.projectEmbedded ? 11 : 9
                 anchors.rightMargin: root.canvasOpen ? 16 : 6
@@ -352,13 +354,35 @@ Item {
                     ToolTip.delay: Tip.delay
                     onClicked: Models.SessionActions.showChanges(root.sessionId)
                 }
-                ActivityLine {
+                // RowLayout has no layout priorities, so this item gives Dosi's keys their room before
+                // the activity line takes what is left. A line squeezed below a few letters gives way.
+                Item {
+                    id: activityAndKeys
+
+                    readonly property real gap: dosiKeys.visible ? headerRow.spacing : 0
+
                     Layout.fillWidth: true
-                    session: root.session
-                    color: root.look.inkMuted
-                }
-                DosiKeys {
-                    sessionId: root.sessionId
+                    Layout.minimumWidth: dosiKeys.visible ? dosiKeys.narrowest : 0
+                    implicitWidth: activityLine.implicitWidth + gap + (dosiKeys.visible ? dosiKeys.widest : 0)
+                    implicitHeight: Math.max(activityLine.implicitHeight, dosiKeys.visible ? dosiKeys.implicitHeight : 0)
+
+                    ActivityLine {
+                        id: activityLine
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(0, activityAndKeys.width - activityAndKeys.gap - (dosiKeys.visible ? dosiKeys.width : 0))
+                        visible: width >= implicitWidth || width >= KodosiTheme.scaled(28)
+                        session: root.session
+                        color: root.look.inkMuted
+                    }
+                    DosiKeys {
+                        id: dosiKeys
+
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        sessionId: root.sessionId
+                        room: activityAndKeys.width
+                    }
                 }
                 KButton {
                     visible: root.session.offersContinue === true
