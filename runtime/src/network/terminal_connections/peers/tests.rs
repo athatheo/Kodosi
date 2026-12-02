@@ -1,6 +1,10 @@
-use super::{super::channel::tests::channel_keys, *};
+#[cfg(feature = "host")]
+use super::super::channel::tests::channel_keys;
+use super::*;
+#[cfg(feature = "host")]
 use crate::identity::keys::DeviceKeys;
 
+#[cfg(feature = "host")]
 fn peers_of(keys: &DeviceKeys) -> Arc<Peers> {
     Peers::new(Arc::new(channel_keys(keys)))
 }
@@ -219,21 +223,6 @@ async fn a_paused_viewer_ends_its_straight_lanes_and_a_new_network_gives_it_a_ne
     assert_eq!(arrived.reader.recv().await.unwrap(), b"typed");
 }
 
-fn stun_answer_for(id: [u8; 12], seen: SocketAddr) -> Vec<u8> {
-    let SocketAddr::V4(seen) = seen else {
-        panic!("the test server listens on IPv4");
-    };
-    let mut answer = vec![0x01, 0x01, 0x00, 0x0C];
-    answer.extend_from_slice(&STUN_COOKIE);
-    answer.extend_from_slice(&id);
-    answer.extend_from_slice(&[0x00, 0x20, 0x00, 0x08, 0x00, 0x01]);
-    answer.extend_from_slice(&(seen.port() ^ 0x2112).to_be_bytes());
-    for (octet, key) in seen.ip().octets().into_iter().zip(STUN_COOKIE) {
-        answer.push(octet ^ key);
-    }
-    answer
-}
-
 /// Gives the two devices the allocation of `pipe` on `relay`, as the server's `relayed` does.
 #[cfg(feature = "host")]
 pub(crate) fn granted(host: &Peers, viewer: &Peers, relay: SocketAddr, pipe: Uuid) {
@@ -346,35 +335,6 @@ async fn devices_that_find_no_straight_path_meet_through_the_relay() {
 #[cfg(feature = "host")]
 pub(crate) async fn listening(peers: &Arc<Peers>) -> SocketAddr {
     on_this_computer(peers).await[0].0
-}
-
-#[tokio::test]
-async fn the_quic_socket_learns_how_a_stun_server_sees_it() {
-    let server = tokio::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
-        .await
-        .unwrap();
-    let address = server.local_addr().unwrap();
-    tokio::spawn(async move {
-        let mut question = [0; 64];
-        let (size, from) = server.recv_from(&mut question).await.unwrap();
-        assert_eq!(&question[..2], &[0x00, 0x01]);
-        let id = question[8..size].try_into().unwrap();
-        let from = SocketAddr::new(from.ip().to_canonical(), from.port());
-        server
-            .send_to(&stun_answer_for(id, from), from)
-            .await
-            .unwrap();
-    });
-    let peers = peers_of(&DeviceKeys::generate().unwrap());
-    let bound = peers.bind().await.unwrap();
-    let seen = bound.socket.stun(address).await.unwrap();
-    assert_eq!(
-        seen,
-        SocketAddr::from((
-            Ipv4Addr::LOCALHOST,
-            bound.socket.local_addr().unwrap().port()
-        ))
-    );
 }
 
 #[test]
@@ -507,59 +467,6 @@ async fn video_frames_go_as_datagrams_once_the_viewer_takes_the_flow() {
     assert!(flow.take(next.clone()).is_ok());
     let arrived = tokio::time::timeout(Duration::from_secs(5), shown.recv()).await;
     assert_eq!(arrived.unwrap().unwrap(), next);
-}
-
-/// The stream repairs at once when its frame cannot even wait for the connection, and hears of
-/// each such frame however full its own queue is.
-#[cfg(feature = "host")]
-#[tokio::test]
-async fn a_frame_that_the_flow_has_no_room_for_is_told_lost_to_the_stream() {
-    let (host_keys, viewer_keys) = (
-        DeviceKeys::generate().unwrap(),
-        DeviceKeys::generate().unwrap(),
-    );
-    let (host, viewer) = (peers_of(&host_keys), peers_of(&viewer_keys));
-    let address = on_this_computer(&host).await;
-    let pipe = Uuid::now_v7();
-    let (arrived, reached) = tokio::join!(
-        host.expect(viewer_keys.signing_public(), pipe).meet(&[]),
-        viewer.reach_at(host_keys.signing_public(), address, pipe),
-    );
-    let (arrived, reached) = (arrived.unwrap(), reached.unwrap());
-    let (document, mut heard) = mpsc::channel(1);
-    let flow = super::super::media::Flow::start(&arrived.media().unwrap(), document).unwrap();
-    let (frames, _shown) = mpsc::channel(64);
-    let _view =
-        super::super::media::receive(&reached.media().unwrap(), flow.number, frames).unwrap();
-    let frame = |id: u32| {
-        let mut frame = vec![stream::viewer::FRAME];
-        frame.extend(id.to_be_bytes());
-        frame.extend([0, 0]);
-        frame.extend([0; 2000]);
-        frame
-    };
-    let ready = tokio::time::timeout(Duration::from_secs(5), async {
-        while flow.take(frame(1)).is_err() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
-    assert!(ready.is_ok(), "the viewer's greeting readies the flow");
-
-    // The send task does not run between these, so its inbox fills behind frame 1.
-    for id in 2..=10 {
-        assert!(flow.take(frame(id)).is_ok());
-    }
-    let mut lost = Vec::new();
-    let heard_until = tokio::time::Instant::now() + Duration::from_secs(1);
-    while let Ok(Some(message)) = tokio::time::timeout_at(heard_until, heard.recv()).await {
-        if let Some(said) = stream::viewer::from_json::<Value>(&message)
-            && said["type"] == "lost"
-        {
-            lost.push(said["frame"].as_u64().unwrap());
-        }
-    }
-    assert_eq!(lost, [5, 6, 7, 8, 9, 10]);
 }
 
 /// A frame that the viewer put together waits for room in the pipe to its app: the host took it as

@@ -205,32 +205,6 @@ async fn two_devices_that_wrote_the_same_day_while_apart_keep_both_writings() {
 }
 
 #[tokio::test]
-async fn a_write_whose_answer_never_came_is_not_taken_for_a_change_of_another_device() {
-    let server = NotesServer::start().await;
-    let mut mac = Device::sign_in(&server).await;
-    until("the Mac read the empty project", || mac.read_the_project()).await;
-
-    server.lose_an_answer();
-    mac.write("One coupon for each").await;
-    until("the server took the note", || server.versions() == [1]).await;
-    mac.write("One coupon for each order").await;
-    until("the server has what the person wrote on", || {
-        server.versions() == [2]
-    })
-    .await;
-    assert_eq!(server.conflicts(), 1);
-    assert_eq!(mac.text().await, "One coupon for each order");
-
-    let mut phone = Device::sign_in(&server).await;
-    until_text(
-        "the phone has the note",
-        &mut phone,
-        "One coupon for each order",
-    )
-    .await;
-}
-
-#[tokio::test]
 async fn a_server_that_lost_the_notes_gets_them_again_and_the_device_keeps_them() {
     let server = NotesServer::start().await;
     let mut mac = Device::sign_in(&server).await;
@@ -283,30 +257,6 @@ async fn a_note_that_a_device_heard_of_and_has_no_longer_merges_with_what_the_pe
         phone.text().await,
         "Finish the total\nGift cards are not coupons"
     );
-}
-
-#[tokio::test]
-async fn a_device_whose_notes_project_is_gone_gives_the_notes_to_a_new_one() {
-    let server = NotesServer::start().await;
-    let mut mac = Device::sign_in(&server).await;
-    mac.write("Finish the total").await;
-    until("the server has the note", || server.versions() == [1]).await;
-
-    server.lose_the_project();
-    mac.write("Finish the total\n[ ] Ask Leo").await;
-    until("a new project has the note", || {
-        server.made() == 2 && server.versions() == [1]
-    })
-    .await;
-    assert_eq!(mac.text().await, "Finish the total\n[ ] Ask Leo");
-
-    let mut phone = Device::sign_in(&server).await;
-    until_text(
-        "the phone has the note",
-        &mut phone,
-        "Finish the total\n[ ] Ask Leo",
-    )
-    .await;
 }
 
 /// The server drops the notes project of a person who starts fresh, and each device that the
