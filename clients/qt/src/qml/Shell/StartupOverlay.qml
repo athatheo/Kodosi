@@ -65,7 +65,6 @@ KPopover {
                     id: mark
                     anchors.centerIn: parent
                     size: 24
-                    blinks: true
                     visible: !root.failed
                     objectName: "startup.busy"
                     Accessible.id: objectName

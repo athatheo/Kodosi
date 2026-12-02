@@ -56,7 +56,7 @@ struct RootView: View {
                 AppShell()
             case let .error(message):
                 EmptyState(title: "Kodosi could not start") {
-                    KodosiWordmark(size: 24, blinks: false)
+                    KodosiWordmark(size: 24)
                 } actions: {
                     VStack(spacing: 16) {
                         Text(message).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
@@ -68,7 +68,7 @@ struct RootView: View {
                 }
             case let .hostOutdated(failure):
                 EmptyState(title: "Kodosi was updated") {
-                    KodosiWordmark(size: 24, blinks: false)
+                    KodosiWordmark(size: 24)
                 } actions: {
                     VStack(spacing: 16) {
                         Text(Self.describe(failure)).appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)

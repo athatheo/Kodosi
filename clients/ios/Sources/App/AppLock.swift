@@ -137,7 +137,7 @@ struct LockCover: View {
         ZStack {
             GroundBackdrop()
             VStack(spacing: 20) {
-                KodosiWordmark(size: 30, blinks: false)
+                KodosiWordmark(size: 30)
                 if model.lock.locked {
                     Text("Kodosi is locked")
                         .appTextStyle(.body)

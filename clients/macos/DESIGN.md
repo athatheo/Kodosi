@@ -71,9 +71,9 @@ components:
 
 The interface is a warm workbench lit from the top left. The sidebar sits on the base ground, a
 single inset frame holds the active workspace, raised controls sit above the surface, and text
-inputs sink into recessed wells. The copper cursor is the sole brand motif: it closes the
-wordmark, marks the placeholder slot for a new session, and is the origin when a new
-session opens. Screens lead with the actual objects of work, keeping copy minimal.
+inputs sink into recessed wells. The copper cursor is the sole brand motif: it marks the
+placeholder slot for a new session and is the origin when a new session opens. Screens lead with
+the actual objects of work, keeping copy minimal.
 
 ## Colors
 

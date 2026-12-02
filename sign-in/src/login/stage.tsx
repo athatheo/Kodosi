@@ -46,9 +46,7 @@ export function Stage({
   title,
   lead,
   sign,
-  rest,
   banner,
-  ended,
   wrong,
   problem,
   attempt = 0,
@@ -65,9 +63,7 @@ export function Stage({
   title: ReactNode;
   lead?: ReactNode;
   sign?: "done" | "failed";
-  rest?: boolean;
   banner?: boolean;
-  ended?: boolean;
   wrong?: boolean;
   problem?: string | undefined;
   attempt?: number;
@@ -83,7 +79,7 @@ export function Stage({
   const shell = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [answered, setAnswered] = useState<string | null>(null);
-  const cursor = useCursor({ rest, busy: busy || !!waits });
+  const cursor = useCursor({ busy: busy || !!waits });
   const name = tab ?? (typeof title === "string" ? title : msgStr("kdsSignIn"));
 
   const said =
@@ -111,14 +107,6 @@ export function Stage({
   useLayoutEffect(() => (bannerAtStart ? undefined : dropDrawn()), [bannerAtStart]);
 
   useLayoutEffect(() => {
-    if (!ended) return;
-    document.documentElement.dataset.ended = "";
-    return () => {
-      delete document.documentElement.dataset.ended;
-    };
-  }, [ended]);
-
-  useLayoutEffect(() => {
     const leave = () => handOver(shell.current, cursor.current?.box() ?? null, name);
     const back = (event: PageTransitionEvent) => {
       if (event.persisted) setBusy(false);
@@ -139,60 +127,37 @@ export function Stage({
 
   useLayoutEffect(() => {
     const logo = document.getElementById("logo");
-    if (!logo || !banner) return;
-    const parts = [...logo.children];
-    const from = parts.map((part) => part.getBoundingClientRect());
+    const mark = logo?.firstElementChild;
+    if (!logo || !mark || !banner) return;
+    const was = mark.getBoundingClientRect();
     logo.dataset.banner = "";
     const drawn = document.getElementById("carry");
-    const home = document.getElementById("cursor-home")?.getBoundingClientRect();
-    let into: Animation | undefined;
-    if (drawn && home && continues && !still()) {
-      const box = drawn.getBoundingClientRect();
-      drawn.style.transformOrigin = "0 0";
-      into = play(
-        drawn,
-        [
-          { transform: "none", opacity: 1 },
-          {
-            transform: `translate(${home.left - box.left}px, ${home.top - box.top}px) scale(${home.width / box.width}, ${home.height / box.height})`,
-            backgroundColor: "var(--accent)",
-            opacity: 1,
-            offset: 0.85,
-          },
-          {
-            transform: `translate(${home.left - box.left}px, ${home.top - box.top}px) scale(${home.width / box.width}, ${home.height / box.height})`,
-            backgroundColor: "var(--accent)",
-            opacity: 0,
-          },
-        ],
-        springSoft,
-        { fill: "forwards" },
-      );
-      into.finished.then(
+    let fades: Animation | undefined;
+    if (drawn && continues && !still()) {
+      fades = play(drawn, [{ opacity: 1 }, { opacity: 0 }], springSoft, { fill: "forwards" });
+      fades.finished.then(
         () => drawn.remove(),
         () => drawn.remove(),
       );
     } else dropDrawn();
-    const moves = continues
-      ? parts.map((part, i) => {
-          const to = part.getBoundingClientRect();
-          const was = from[i] as DOMRect;
-          return play(
-            part,
-            [
-              {
-                transformOrigin: "0 0",
-                transform: `translate(${was.left - to.left}px, ${was.top - to.top}px) scale(${was.width / to.width})`,
-              },
-              { transformOrigin: "0 0", transform: "none" },
-            ],
-            springSoft,
-          );
-        })
-      : [];
+    let grows: Animation | undefined;
+    if (continues) {
+      const to = mark.getBoundingClientRect();
+      grows = play(
+        mark,
+        [
+          {
+            transformOrigin: "0 0",
+            transform: `translate(${was.left - to.left}px, ${was.top - to.top}px) scale(${was.width / to.width})`,
+          },
+          { transformOrigin: "0 0", transform: "none" },
+        ],
+        springSoft,
+      );
+    }
     return () => {
-      for (const move of moves) move.cancel();
-      into?.cancel();
+      grows?.cancel();
+      fades?.cancel();
       delete logo.dataset.banner;
     };
   }, [banner, continues]);

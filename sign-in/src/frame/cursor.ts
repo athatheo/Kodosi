@@ -2,7 +2,6 @@ import { type Box, carried } from "./carry";
 import { MOVES, spring, still } from "./motion";
 
 export interface Cursor {
-  waits(on: boolean): void;
   works(on: boolean): void;
   box(): Box | null;
   destroy(): void;
@@ -10,10 +9,7 @@ export interface Cursor {
 
 const TYPED = ".row-input, .handle-input, .code-input";
 const IDLE_MS = 600;
-const INTRO_MS = 950;
 const SIDES = ["x", "y", "w", "h"] as const;
-
-const idle: Cursor = { waits() {}, works() {}, box: () => null, destroy() {} };
 
 interface Metrics {
   type: string;
@@ -75,48 +71,42 @@ function measure(field: HTMLInputElement): Metrics {
 }
 
 export function liveCursor(): Cursor {
-  const home = document.getElementById("cursor-home");
-  if (!home) return idle;
   const root = document.documentElement;
   const reduced = still();
   const fine = matchMedia("(pointer: fine)").matches;
   const { stiffness, damping, mass = 1 } = spring;
 
-  const homeBox = (): Box => {
-    const box = home.getBoundingClientRect();
-    return { x: box.left + scrollX, y: box.top + scrollY, w: box.width, h: box.height };
-  };
-
   let node = document.getElementById("cursor");
   const from = carried();
-  let at: Box = node && from ? { x: from.cx, y: from.cy, w: from.cw, h: from.ch } : homeBox();
+  let start: Box | null = node && from ? { x: from.cx, y: from.cy, w: from.cw, h: from.ch } : null;
   // Resume from the existing cursor position when React StrictMode double-mounts in development.
   if (node?.dataset.x) {
-    at = {
-      x: Number(node.dataset.x),
-      y: Number(node.dataset.y),
-      w: Number(node.dataset.w),
-      h: Number(node.dataset.h),
-    };
+    start = node.hasAttribute("data-hidden")
+      ? null
+      : {
+          x: Number(node.dataset.x),
+          y: Number(node.dataset.y),
+          w: Number(node.dataset.w),
+          h: Number(node.dataset.h),
+        };
   }
-  const arrives = root.classList.contains("arrive") && !reduced;
-  const arrived = Number.parseFloat(root.style.getPropertyValue("--arrived")) || 0;
   if (!node) {
+    const arrived = Number.parseFloat(root.style.getPropertyValue("--arrived")) || 0;
     node = document.createElement("div");
     node.id = "cursor";
     node.setAttribute("aria-hidden", "true");
-    if (arrives) node.style.animationDelay = `${0.52 - arrived - performance.now() / 1000}s`;
+    if (root.classList.contains("arrive") && !reduced)
+      node.style.animationDelay = `${0.52 - arrived - performance.now() / 1000}s`;
     document.body.appendChild(node);
   }
-  root.classList.add("cursor-live");
   const cursor = node;
-  const holdUntil = arrives ? INTRO_MS - arrived * 1000 : 0;
 
+  let at: Box = start ?? { x: 0, y: 0, w: 0, h: 0 };
+  let shown = start !== null;
   const speed: Box = { x: 0, y: 0, w: 0, h: 0 };
   let field: HTMLInputElement | null = null;
   let metrics: Metrics | null = null;
   let composing = false;
-  let waiting = true;
   let working = false;
   let quiet = false;
   let frame = 0;
@@ -154,8 +144,10 @@ export function liveCursor(): Cursor {
     };
   };
 
-  const held = () => performance.now() < holdUntil;
-  const goal = (): Box => (held() ? null : caretBox()) ?? homeBox();
+  const show = (on: boolean) => {
+    shown = on;
+    cursor.toggleAttribute("data-hidden", !on);
+  };
 
   const draw = () => {
     const long = Math.min(Math.abs(speed.x) * 0.012, at.w * 2);
@@ -176,7 +168,16 @@ export function liveCursor(): Cursor {
   const step = (now: number) => {
     let time = reduced ? 0 : Math.min((now - last) / 1000, 0.6);
     last = now;
-    const to = goal();
+    const to = caretBox();
+    if (!to) {
+      show(false);
+      frame = now < watchUntil ? requestAnimationFrame(step) : 0;
+      return;
+    }
+    if (!shown) {
+      at = { ...to };
+      speed.x = speed.y = speed.w = speed.h = 0;
+    }
     let moves = false;
     while (time > 0) {
       const dt = Math.min(time, 1 / 120);
@@ -193,6 +194,7 @@ export function liveCursor(): Cursor {
       speed.x = speed.y = speed.w = speed.h = 0;
     }
     draw();
+    show(true);
     frame = moves || now < watchUntil ? requestAnimationFrame(step) : 0;
   };
 
@@ -204,12 +206,9 @@ export function liveCursor(): Cursor {
   };
 
   const mood = () => {
-    const inField = !!field && !held() && !composing;
-    field?.toggleAttribute("data-block", inField);
+    field?.toggleAttribute("data-block", !composing);
     cursor.toggleAttribute("data-works", working);
-    cursor.toggleAttribute("data-blinks", !working && (inField ? quiet : waiting));
-    cursor.toggleAttribute("data-glows", !inField);
-    root.classList.toggle("cursor-away", inField);
+    cursor.toggleAttribute("data-blinks", !working && quiet);
   };
 
   const typed = () => {
@@ -272,34 +271,22 @@ export function liveCursor(): Cursor {
 
   const first = document.activeElement;
   if (first instanceof HTMLInputElement) enter({ target: first } as unknown as FocusEvent);
-  const release = window.setTimeout(
-    () => {
-      mood();
-      watch();
-    },
-    Math.max(0, holdUntil - performance.now()),
-  );
-  draw();
+  if (shown) draw();
+  show(shown);
   mood();
   watch(1400);
 
   return {
-    waits(on) {
-      waiting = on;
-      mood();
-    },
     works(on) {
       working = on;
       mood();
     },
-    box: () => ({ x: at.x - scrollX, y: at.y - scrollY, w: at.w, h: at.h }),
+    box: () => (shown ? { x: at.x - scrollX, y: at.y - scrollY, w: at.w, h: at.h } : null),
     destroy() {
       listening.abort();
       clearTimeout(quietTimer);
-      clearTimeout(release);
       cancelAnimationFrame(frame);
       field?.removeAttribute("data-block");
-      root.classList.remove("cursor-away");
     },
   };
 }
