@@ -6,8 +6,6 @@ import Kodosi.Models 1.0 as Models
 
 QtObject {
     readonly property string terminalLink: "kodosi-mention://terminal/"
-    // A text draws the boxes of this many chips at most, since each box is an item; the words of any
-    // mention after them keep the ink and the link of a chip.
     readonly property int mostChips: 256
 
     function targets(members: var, sessionIds: var): var {
@@ -29,7 +27,6 @@ QtObject {
         return peers.map(peer => ({ id: peer.terminal, name: peer.name, detail: peer.place, kind: "terminal", program: peer.agent }))
     }
 
-    // A chip opens the terminal of a named agent only while the chat reaches that agent.
     function mentionTargets(mentions: var, peers: var): var {
         return mentions.map(mention => ({ id: (peers.find(peer => peer.name === mention.name) || { terminal: "" }).terminal,
             name: mention.name, kind: "terminal", program: mention.agent }))
@@ -39,9 +36,6 @@ QtObject {
         return character.toLowerCase() !== character.toUpperCase() || /[0-9_]/.test(character)
     }
 
-    // The runs that the runtime reads from a person's words, which can mention each of `targets` by
-    // its name or its handle. Each part has its words, its words as rich text, and the target that it
-    // mentions, if any.
     function said(text: string, targets: var): var {
         const names = []
         const named = []
@@ -88,7 +82,6 @@ QtObject {
         return link.startsWith(terminalLink) ? link.substring(terminalLink.length) : ""
     }
 
-    // Where each mention stands in the words that `html` shows.
     function chips(parts: var, selfId: string, look: Look): var {
         const result = []
         let at = 0
@@ -120,7 +113,6 @@ QtObject {
             && target.name.toLowerCase().includes(needle))).slice(0, 6)
     }
 
-    // The text with an `@` at its end for a new mention, unless it ends with the start of one.
     function start(text: string): string {
         if (query(text).length > 0)
             return text

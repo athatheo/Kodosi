@@ -51,7 +51,6 @@ REQUIRED_FILES = (
     "translations/qtwebengine_locales/en-US.pak",
 )
 QML_IMPORT = re.compile(r"^\s*import\s+([A-Za-z][\w.]*)", re.MULTILINE)
-# Require C runtime DLLs to be bundled because System32 may contain an older version.
 C_RUNTIME = re.compile(r"(vcruntime|msvcp|concrt|vccorlib)\d")
 QT_SBOM_MODULES = ("qtbase", "qtdeclarative", "qtsvg", "qtpositioning", "qtwebchannel", "qtmultimedia")
 QT_SBOM_FORMATS = ("spdx", "spdx.json", "cdx.json")

@@ -11,8 +11,6 @@
 
 namespace kodosi {
 namespace {
-// Puts the sessions with these ids in this order in the places that they take, so the others stay
-// where they are.
 QVector<SessionCatalogModel::Session> arranged(QVector<SessionCatalogModel::Session> sessions, const QStringList& ids)
 {
     const QSet<QString> wanted(ids.cbegin(), ids.cend());
@@ -33,7 +31,6 @@ QVector<SessionCatalogModel::Session> arranged(QVector<SessionCatalogModel::Sess
     }
     return sessions;
 }
-// A Windows host writes `C:\…` or `\\server\share\…`, and Qt writes the same folder with `/`.
 QString withSlashes(QString path)
 {
     const bool drive = path.size() > 2 && path.at(0).unicode() < 0x80 && path.at(0).isLetter()
@@ -730,8 +727,6 @@ void SessionCatalogModel::apply(const QJsonObject& event)
             hidden.append(next.id);
     }
     const bool attentionMoved = attention != m_attention || unseen != m_unseen;
-    // A program that animates its title sends a snapshot for each frame. When nothing
-    // that Kodosi shows changed, keep the views as they are.
     if (m_state == Loaded && !attentionMoved && samePresentation(m_sessions, result)) {
         m_sessions = std::move(result);
         emit authoritativeSnapshotApplied();

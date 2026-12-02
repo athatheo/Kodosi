@@ -39,7 +39,6 @@ constexpr EGLint fourcc(char a, char b, char c, char d)
         | static_cast<uint32_t>(c) << 16U | static_cast<uint32_t>(d) << 24U);
 }
 
-// The DRM formats of NV12's planes, from drm_fourcc.h.
 constexpr std::array planeFormats { fourcc('R', '8', ' ', ' '), fourcc('G', 'R', '8', '8') };
 constexpr uint64_t invalidModifier = 0x00ffffffffffffffULL;
 
@@ -57,8 +56,6 @@ bool hasExtension(const char* extensions, std::string_view name)
     return false;
 }
 
-// The render node of the GPU that Qt Quick draws with. Nothing when Qt cannot take a DMA-BUF, and empty
-// when EGL does not name the GPU.
 std::optional<QByteArray> qtRenderNode()
 {
     QOpenGLContext context;
@@ -96,7 +93,6 @@ QSize planeSize(QSize size, size_t plane)
     return plane == 0 ? size : QSize((size.width() + 1) / 2, (size.height() + 1) / 2);
 }
 
-// The VA-API decoder's surfaces, which OpenGL samples in place through DMA-BUF.
 class VaapiPlanes final : public VideoPlanes {
 public:
     VaapiPlanes(QOpenGLContext& context, EGLDisplay display)
@@ -138,8 +134,7 @@ public:
         av_frame_free(&mapped);
         if (!bound || !fit(rhi, size))
             return false;
-        // OpenGL reads the decoder's surface in place, so the surface stays out of the decoder's pool until
-        // the picture after the next one is on screen.
+        // OpenGL reads the surface in place, so it stays out of the pool until the picture after next is shown.
         m_before = std::exchange(m_frame, std::move(frame));
         return true;
     }
@@ -148,8 +143,6 @@ public:
     [[nodiscard]] QRhiTexture* chroma() const override { return m_planes[1].get(); }
 
 private:
-    // Points the plane's texture at its part of the surface. A surface exported layer by layer has a layer
-    // for each plane; otherwise its one layer holds both.
     bool bind(const AVDRMFrameDescriptor& surface, size_t plane, QSize size)
     {
         const bool layered = surface.nb_layers >= 2;
@@ -177,7 +170,6 @@ private:
         gl->glBindTexture(GL_TEXTURE_2D, m_textures.at(plane));
         m_targetTexture(GL_TEXTURE_2D, image);
         gl->glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
-        // The texture keeps the buffer that the image named.
         m_destroyImage(m_display, image);
         return true;
     }

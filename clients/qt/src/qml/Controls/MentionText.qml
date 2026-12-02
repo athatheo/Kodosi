@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import Kodosi 1.0
 import QtQuick
 
-// The mentions in `parts`, as Mentions.said reads the words, show as chips behind the text.
 TextEdit {
     id: root
 

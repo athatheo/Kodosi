@@ -29,7 +29,6 @@ Item {
         ? current.key + "\n" + current.item.revision : ""
     readonly property bool local: session.kind === "local"
     readonly property bool hostOffline: session.kind === "remote" && session.status === "offline"
-    // Whether the person at the computer shares its screen, which stays on the canvas while not.
     readonly property bool screenShared: !!canvas && !!canvas.screen && canvas.screen.shared === true
     readonly property bool agent: Models.DesktopSettings.agentOf(session.program || "") !== "shell"
     property string readyKey: ""
@@ -123,8 +122,7 @@ Item {
     Accessible.name: qsTr("Canvas of %1").arg(session.name || qsTr("Session"))
 
     onLoadKeyChanged: load()
-    // Defer updates because onCurrentKeyChanged runs before dependent bindings (e.g. current,
-    // documentView) re-evaluate for the new key.
+    // Deferred, because onCurrentKeyChanged runs before bindings such as current and documentView update.
     onCurrentKeyChanged: {
         Qt.callLater(placeDocument);
         Qt.callLater(renewView);
@@ -638,7 +636,6 @@ Item {
             offline: root.hostOffline
         }
     }
-    // Other devices show this computer's screen; this one only says that it is on the canvas.
     Component {
         id: hereScreenView
 

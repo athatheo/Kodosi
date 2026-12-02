@@ -336,7 +336,6 @@ Column {
             }
         }
     }
-    // The pictures that the call gave the agent show only in the open step, so they come only then.
     Loader {
         x: 21
         active: root.open && (root.step.pictures || []).length > 0

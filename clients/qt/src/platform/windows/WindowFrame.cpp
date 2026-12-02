@@ -22,7 +22,6 @@ COLORREF colorRef(const QColor& color)
     return RGB(color.red(), color.green(), color.blue());
 }
 
-// Windows will not reveal an auto-hide taskbar behind a window that covers the full monitor.
 void leaveAutoHideTaskbars(HWND hwnd, RECT& client)
 {
     APPBARDATA state {};
@@ -131,8 +130,7 @@ bool WindowFrame::fitClient(void* parameters) const
     return true;
 }
 
-// Qt 6.12 synthesizes a duplicate mouse press when hit-testing expanded client areas, so handle
-// WM_NCHITTEST directly and treat everything inside the resize border as HTCLIENT.
+// Qt 6.12 synthesizes a duplicate mouse press when hit-testing expanded client areas, so handle WM_NCHITTEST.
 qintptr WindowFrame::hitTest(int x, int y) const
 {
     const auto hwnd = static_cast<HWND>(m_handle);

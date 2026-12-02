@@ -3,8 +3,6 @@ pragma ComponentBehavior: Bound
 import Kodosi 1.0
 import QtQuick
 
-// The files of a message other than its pictures: a chip with its name for each, in rows no wider
-// than `widest`.
 Flow {
     id: root
 
@@ -12,7 +10,6 @@ Flow {
     property real size: 26
     property real widest: Number.POSITIVE_INFINITY
     property Look look: KodosiTheme.look
-    // A chip holds words, so it grows with the text size.
     readonly property real side: KodosiTheme.scaled(size)
     readonly property real gap: Math.round(side * 0.22)
     readonly property real mark: Math.round(side * 0.56)

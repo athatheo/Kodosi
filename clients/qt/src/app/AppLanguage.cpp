@@ -14,9 +14,7 @@ QString g_current = QStringLiteral("en");
 QTranslator* g_own = nullptr;
 QTranslator* g_qt = nullptr;
 
-// Provide fallback translations for Qt's built-in dialog and edit-menu strings, since Qt lacks
-// Greek translations and only translates text-edit actions in German. Qt's own translator is
-// installed last so its translations take precedence where present.
+// Fallback translations for Qt's own dialog and edit-menu texts, which Qt lacks in some of the app's languages.
 [[maybe_unused]] constexpr std::array qtTexts {
     QT_TRANSLATE_NOOP("QPlatformTheme", "OK"),
     QT_TRANSLATE_NOOP("QPlatformTheme", "Cancel"),
@@ -33,7 +31,6 @@ QTranslator* g_qt = nullptr;
     QT_TRANSLATE_NOOP("SelectAllAction", "Select All"),
 };
 
-// Qt uses the region code (zh_CN) for Simplified Chinese.
 QString qtName(const QString& tag)
 {
     return tag == QStringLiteral("zh-Hans") ? QStringLiteral("zh_CN") : tag;

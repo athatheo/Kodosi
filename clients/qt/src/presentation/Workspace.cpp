@@ -25,8 +25,6 @@ QString requestId()
     return QUuid::createUuidV7().toString(QUuid::WithoutBraces);
 }
 
-// Suppress error banners for background refreshes and state reports; the runtime retries on
-// reconnect and the app re-sends on the next change.
 bool isRefresh(const QString& operation)
 {
     static const QStringList refreshes { QStringLiteral("session.list"), QStringLiteral("auth.refresh"),
@@ -149,7 +147,6 @@ void Workspace::reportLook()
 void Workspace::attachCanvas(CanvasModel& canvas)
 {
     m_canvas = &canvas;
-    // Queue followCanvas so focus and stage changes settle before deciding whether to auto-open.
     connect(&m_sessions, &SessionCatalogModel::authoritativeSnapshotApplied, this, &Workspace::followCanvas,
         Qt::QueuedConnection);
     connect(&m_sessions, &SessionCatalogModel::visibleChanged, this, &Workspace::followCanvas, Qt::QueuedConnection);
@@ -260,8 +257,6 @@ void Workspace::clearAccountData(bool clearLinks, const QString& userId)
     notifyBusy();
 }
 
-// Drop pending project.open requests without clearing the selection; the post-resync project list
-// snapshot will reopen the selected project.
 void Workspace::abandonPending(const QString& message)
 {
     const auto epoch = m_account.m_epoch.value_or(0);
@@ -359,7 +354,6 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     if (type == QStringLiteral("system.ready")) {
         m_hostReady = true;
         m_restoreAsked = false;
-        // The host sends its open questions again right after this event.
         m_sharing.reset();
         m_reportedLook.clear();
         reportLook();
@@ -625,7 +619,6 @@ void Workspace::apply(const QJsonObject& event, std::uint64_t accountEpoch)
     if (type == QStringLiteral("friends.error") && m_people.answerReport(event))
         return;
 
-    // The owner said no in the app, or let the question run out, so the request ends without a notice.
     auto quiet = event.value(QStringLiteral("refused")).toBool();
     const auto pendingIt = m_pending.constFind(id);
     if (pendingIt != m_pending.cend()) {

@@ -39,7 +39,6 @@ constexpr qint64 longTurn = 30000;
 constexpr qsizetype longCommand = 96;
 constexpr qsizetype mostChangeLines = 40;
 constexpr qsizetype mostAskLines = 14;
-// Three times the size at which the draft shows a picture.
 constexpr int thumbnailPixels = 144;
 
 QString tooManyFiles()
@@ -49,7 +48,6 @@ QString tooManyFiles()
         .arg(KODOSI_MESSAGE_MAX_BYTES >> 20);
 }
 
-// The picture of `file`, read only as large as its thumbnail needs.
 QImage smallPicture(QIODevice& file)
 {
     QImageReader reader(&file);
@@ -60,7 +58,6 @@ QImage smallPicture(QIODevice& file)
     return reader.read();
 }
 
-// The middle square of a picture as the address of a small PNG.
 QString thumbnail(const QImage& picture)
 {
     const auto side = std::min(picture.width(), picture.height());
@@ -75,8 +72,6 @@ QString text(const QJsonObject& object, const char* key)
     return object.value(QLatin1StringView(key)).toString();
 }
 
-// The pictures of a message, a tool call or the agent, each with the id of the place where the chat
-// shows it and, for the agent's, what the agent said that they show.
 QVariantList shownPictures(const QJsonValue& pictures, const QString& place, const QString& words = {})
 {
     QVariantList shown;
@@ -97,7 +92,6 @@ QJsonObject body(const QJsonObject& item)
     return item.value(QStringLiteral("body")).toObject();
 }
 
-// The names of the files other than pictures that went with a message.
 QStringList fileNames(const QJsonObject& message)
 {
     QStringList names;
@@ -155,12 +149,9 @@ struct TurnClose {
     QString how = QStringLiteral("done");
     qint64 ms = 0;
 
-    // The turn stopped, failed or took long, which its row says in words.
     [[nodiscard]] bool says() const { return how != QStringLiteral("done") || ms >= longTurn; }
 };
 
-// The chat as a person reads it: what the agent writes during a turn shows as the agent's words, and
-// the steps between them fold into one row each.
 struct Row {
     QString id;
     QString kind;
@@ -169,7 +160,6 @@ struct Row {
     QList<QJsonObject> work;
     QString text;
     bool live = false;
-    // On the last words of a turn that ended, and on the row of a turn that ended with no words.
     std::optional<TurnClose> close;
 
     [[nodiscard]] bool agents() const
@@ -201,7 +191,6 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
 {
     QList<Row> rows;
     QList<QJsonObject> turn;
-    // `closing` is the item that ended the turn, when one did.
     const auto fold = [&](bool ended, const QJsonObject* closing = nullptr, const TurnClose& close = {}) {
         std::optional<qsizetype> answer;
         if (ended) {
@@ -516,7 +505,6 @@ bool SessionChat::answered(const QJsonObject& event)
         return false;
     const auto sent = std::exchange(m_sent, {});
     if (event.value(QStringLiteral("type")).toString() == QStringLiteral("chat.result")) {
-        // Words that the person typed after the message stay in the draft.
         if (m_draft.startsWith(sent.draft)) {
             auto start = sent.draft.size();
             while (start < m_draft.size() && m_draft.at(start).isSpace())
@@ -567,8 +555,6 @@ bool SessionChat::pasteFiles()
     return mime != nullptr && addFilesOf(*mime);
 }
 
-// Files come first, then a picture, then words: a browser's copy of a picture also holds its
-// address as words.
 bool SessionChat::addFilesOf(const QMimeData& mime)
 {
     QList<QUrl> files;
@@ -755,7 +741,6 @@ void SessionChat::askSettings()
 
 void SessionChat::set(const QString& key, const QString& value)
 {
-    // The change shows at once; the host's next update keeps it or puts the setting back.
     if (m_chat) {
         for (qsizetype index = 0; index < m_chat->settings.size(); ++index) {
             auto setting = m_chat->settings.at(index).toObject();
@@ -811,7 +796,6 @@ void SessionChat::setLinked(bool linked)
     emit stateChanged();
 }
 
-// Reopen the pipe to fetch a fresh snapshot from the host after a missed or unreadable update.
 void SessionChat::renew()
 {
     if (!m_documents || m_pipe.isEmpty())
@@ -921,8 +905,6 @@ void SessionChat::receive(const QByteArray& frame)
         }
         m_awaitsSnapshot = false;
         m_chat = std::move(chat);
-        // The host removes an ask once it processes the answer, and sends during a broken pipe are
-        // lost, so any ask still present in a fresh snapshot has not been answered yet.
         m_answers.clear();
         m_failure.clear();
         m_linked = true;
@@ -1176,8 +1158,6 @@ void SessionChat::shape()
     QVariantList lines;
     QVariantList album;
     QSet<QString> inAlbum;
-    // A picture opens once in the viewer, though a tool may read the picture that a person sent, and
-    // not at all when the chat never got its bytes.
     const auto addToAlbum = [&album, &inAlbum](const QVariantList& pictures) {
         for (const auto& picture : pictures) {
             const auto name = picture.toMap().value(QStringLiteral("name")).toString();
@@ -1540,7 +1520,6 @@ SessionChat* SessionChats::byPipe(const QString& pipe) const
     return nullptr;
 }
 
-// Retain each session's chat (and unsent draft) until the session closes and no view watches it.
 void SessionChats::forgetClosed()
 {
     for (auto entry = m_chats.begin(); entry != m_chats.end();) {

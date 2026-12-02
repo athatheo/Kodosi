@@ -36,7 +36,6 @@ PLUGINS = (
     "plugins/platformthemes/libqxdgdesktopportal.so",
     "qml/QtQuick/Controls/libqtquickcontrols2plugin.so",
 )
-# Loaded or spawned at runtime, so dynamic library linking does not detect these dependencies.
 DEBIAN_DEPENDENCIES = ("libopengl0", "desktop-file-utils", "xdg-desktop-portal", "xdg-utils")
 
 

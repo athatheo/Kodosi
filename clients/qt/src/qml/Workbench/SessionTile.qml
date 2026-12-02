@@ -73,7 +73,6 @@ Item {
         else
             Models.SessionActions.pickFace(sessionId, face);
     }
-    // No other control has the keys: they are in this tile, or the view that had them just went away.
     function keysAreFree(): bool {
         const focused = Window.activeFocusItem;
         for (let item = focused; item; item = item.parent) {
@@ -113,7 +112,6 @@ Item {
         forceTerminalFocus();
     }
 
-    // The runtime answers a pick with the face to show, and an agent can change its face by itself.
     onShownFaceChanged: {
         if (active && keysAreFree())
             Qt.callLater(forceTerminalFocus);
@@ -354,8 +352,6 @@ Item {
                     ToolTip.delay: Tip.delay
                     onClicked: Models.SessionActions.showChanges(root.sessionId)
                 }
-                // RowLayout has no layout priorities, so this item gives Dosi's keys their room before
-                // the activity line takes what is left. A line squeezed below a few letters gives way.
                 Item {
                     id: activityAndKeys
 
@@ -648,7 +644,6 @@ Item {
                 property var shown: null
                 readonly property string host: root.session.hostLabel || ""
                 readonly property bool arrived: !!shown && shown.arrived
-                // A pasted picture has no name.
                 readonly property string label: shown && shown.name
                     ? (arrived ? qsTr("%1 sent to %2").arg(shown.name, host) : qsTr("Sending %1 to %2").arg(shown.name, host))
                     : (arrived ? qsTr("Picture sent to %1").arg(host) : qsTr("Sending picture to %1").arg(host))
@@ -975,7 +970,6 @@ Item {
         radius: KodosiTheme.radiusTile
         dashed: false
         objectName: root.objectName + ".drop"
-        // The chat takes the terminals that are dropped on it.
         containmentMask: QtObject {
             function contains(spot: point): bool {
                 return spot.x >= 0 && spot.y >= 0 && spot.x < placing.width

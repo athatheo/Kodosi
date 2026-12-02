@@ -17,11 +17,9 @@ ProjectsModel::ProjectsModel(Workspace& workspace, SessionCatalogModel& sessions
     , m_sessions(sessions)
 {
     connect(&sessions, &SessionCatalogModel::authorityStateChanged, this, &ProjectsModel::selectionChanged);
-    // Queued, because a switch to the projects comes before the opening of the chosen project, and
-    // the project chosen before must not count as read in between.
+    // Queued, so the project chosen before does not count as read before the chosen one opens.
     connect(&workspace.m_desktop, &DesktopStateModel::activeViewChanged, this, &ProjectsModel::readWatched,
         Qt::QueuedConnection);
-    // Leaving the app ends a look, so that coming back starts a new one.
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, &ProjectsModel::readWatched);
 }
 

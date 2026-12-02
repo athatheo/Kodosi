@@ -14,8 +14,6 @@ ApplicationWindow {
     readonly property string notice: Models.AppState.error || Models.DesktopState.lastError || Models.DesktopFiles.errorMessage
     readonly property bool updateNotice: Models.ApplicationLifecycle.updateInstalled && !updateNoticeDismissed
     property bool updateNoticeDismissed: false
-    // Windows only applies a staged MSIX update once all Kodosi processes exit, including a
-    // foreground `kodosi host`.
     readonly property string updateText: Qt.platform.os === "windows" && Models.ApplicationLifecycle.hostForeground
         ? qsTr("Kodosi was updated. Stop the kodosi host command, then restart Kodosi.")
         : qsTr("Kodosi was updated. Restart it to use the new version.")
@@ -128,8 +126,6 @@ ApplicationWindow {
     visible: true
     width: 1280
 
-    // People expect different things of a closed window, so the first close while this computer's
-    // sessions run asks whether Kodosi keeps running in the system tray.
     onClosing: close => {
         close.accepted = false;
         if (Models.Tray.available && !Models.DesktopSettings.keepRunningChosen
@@ -180,8 +176,6 @@ ApplicationWindow {
         value: window.visible && window.visibility !== Window.Minimized
     }
 
-    // The title bar that the window draws on Windows stays usable while a page such as My notes
-    // covers the app, so it lies outside the part that the page turns off.
     Item {
         visible: window.drawsTitleBar
         anchors.left: parent.left
@@ -206,8 +200,6 @@ ApplicationWindow {
 
             readonly property real reach: 560
 
-            // Clamp the shape to the radial gradient's reach so the rest of the window avoids
-            // transparent overdraw.
             width: Math.min(parent.width, light.centerX + reach)
             height: Math.min(parent.height, light.centerY + reach)
             preferredRendererType: Shape.CurveRenderer

@@ -30,7 +30,6 @@ public:
     void watch(const QString& pipe, std::shared_ptr<kodosi::VideoSink> sink) override { watched.insert(pipe, std::move(sink)); }
     void unwatch(const QString& pipe) override { watched.remove(pipe); }
     QJsonObject request() const { return values.last().value(QStringLiteral("request")).toObject(); }
-    // The newest command of the given type.
     QJsonObject last(const QString& type) const
     {
         for (auto value = values.crbegin(); value != values.crend(); ++value) {
@@ -44,7 +43,6 @@ public:
         return std::ranges::count_if(
             values, [&type](const QJsonObject& value) { return value.value(QStringLiteral("type")).toString() == type; });
     }
-    // Answers the newest open, so that its video goes to the view, and opens the pipe.
     QString answerOpen(kodosi::CanvasDocuments& documents) const
     {
         const auto open = last(QStringLiteral("document.open"));
@@ -55,12 +53,10 @@ public:
         documents.apply({ { QStringLiteral("type"), QStringLiteral("document.opened") }, { QStringLiteral("pipe"), pipe } });
         return pipe;
     }
-    // A message of the stream, as the runtime hands it to the view's decoder.
     void say(const QString& pipe, const QJsonObject& message) const
     {
         watched.value(pipe)->hand(QJsonDocument(message).toJson(QJsonDocument::Compact));
     }
-    // The newest message of the given type that the app sent down a video pipe.
     QJsonObject told(const QString& type) const
     {
         QJsonObject newest;
@@ -106,7 +102,6 @@ QJsonObject answer(const Commands& commands, QJsonObject answer)
         { QStringLiteral("answer"), answer } };
 }
 
-// The screen's state.
 QJsonObject screen(QJsonObject state)
 {
     state.insert(QStringLiteral("source"), QJsonObject { { QStringLiteral("kind"), QStringLiteral("display") }, { QStringLiteral("id"), 1 } });
@@ -117,7 +112,6 @@ QJsonObject screen(QJsonObject state)
     return state;
 }
 
-// A decoder that the tests hand to a video pipe.
 class Decoder final : public kodosi::VideoSink {
 public:
     bool take(const Frame&) noexcept override { return true; }
@@ -564,7 +558,6 @@ private slots:
 
     void aComputersPointerBecomesACursorAtAWholeScaleWhateverTheComputerSays()
     {
-        // A display at half a pixel per point sends a 32-pixel picture that is 64 points wide.
         const auto half = kodosi::cursorPicture(QSizeF(64, 64), QPointF(10.4, 20.6), 1);
         QCOMPARE(half.pixels, QSize(64, 64));
         QCOMPARE(half.scale, 1);
@@ -601,7 +594,6 @@ private slots:
             return commands.told(QStringLiteral("input")).value(QStringLiteral("input")).toObject().value(QStringLiteral("deltaY")).toDouble();
         };
 
-        // A notch down on Wayland: an angle of 120 and 15 pixels.
         QCOMPARE(scrolled(QPoint(0, -15), QPoint(0, -120), Qt::NoScrollPhase), 100.0);
         QCOMPARE(scrolled(QPoint(), QPoint(0, 120), Qt::NoScrollPhase), -100.0);
         QCOMPARE(scrolled(QPoint(0, -7), QPoint(0, -84), Qt::ScrollUpdate), 7.0);

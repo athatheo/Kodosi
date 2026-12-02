@@ -70,11 +70,9 @@ public:
     [[nodiscard]] bool summaryFirst() const noexcept;
     [[nodiscard]] TextSize textSize() const noexcept;
     [[nodiscard]] qreal textScale() const noexcept;
-    // The family that the font database gives Kodosi NF, which sets people's initials.
     [[nodiscard]] QString initialsFamily() const;
     void setInitialsFamily(const QString& family);
     [[nodiscard]] AppFont appFont() const noexcept;
-    // The family of the app's own text: Kodosi NF when the person chose it, else the system's.
     [[nodiscard]] QString fontFamily() const;
     void setFontFamilies(const QString& system, const QString& kodosi);
     [[nodiscard]] QString settingsError() const;
@@ -87,8 +85,6 @@ public:
     Q_INVOKABLE [[nodiscard]] bool setAppFont(int font);
     Q_INVOKABLE [[nodiscard]] static int stableIndex(const QString& key, int count);
     Q_INVOKABLE [[nodiscard]] static int stableBits(const QString& key);
-    // Only promote an agent's summary above the terminal name when the subtitle line is free to
-    // show the terminal name instead of a connection or status message.
     Q_INVOKABLE [[nodiscard]] static QString leadingSummary(const QVariantMap& session, bool summaryFirst);
 
     void followSystemColorScheme(Qt::ColorScheme scheme);

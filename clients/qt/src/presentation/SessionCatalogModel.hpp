@@ -59,18 +59,13 @@ public:
         QString status;
         QString connectionState;
         QString look;
-        // Where the agent that reports to the terminal's chat works, while one does.
         QString face;
-        // The face that this computer shows: the person's pick while it holds, else where the agent works.
         QString shownFace;
-        // The helpers of the terminal's agent that work now.
         int helpers = 0;
         bool stalled = false;
         bool direct = false;
         bool showsScreen = false;
-        // The agent stopped in the middle of a task when its computer's Kodosi stopped.
         bool stopped = false;
-        // The lines that the terminal's branch folder added and removed, or -1 without changes.
         int added = -1;
         int removed = -1;
         QString message;
@@ -100,19 +95,13 @@ public:
     [[nodiscard]] QVariantList sessions() const;
     [[nodiscard]] QVariantList listedSessions() const;
     [[nodiscard]] QStringList attention() const { return m_attention; }
-    // The sessions whose state waits for the person or that they marked unread. Only attention
-    // notifies.
     [[nodiscard]] QStringList unseen() const { return m_unseen; }
-    // The file on its way to each session of another computer: its name, which a pasted picture
-    // lacks, the part of it sent, and whether it arrived.
     [[nodiscard]] QVariantMap sending() const { return m_sending; }
     void receiveFile(const QJsonObject& event);
     [[nodiscard]] QStringList visible() const;
     Q_INVOKABLE void setVisible(const QString& id, bool visible);
     [[nodiscard]] bool waiting(const QString& id) const;
     [[nodiscard]] QString attentionText(const QString& id) const;
-    // The last part of a folder path between separators, or the path if it has none, for
-    // example `/`. Hosts report `/…` on Linux and macOS, and `C:\…` or `\\server\share\…` on Windows.
     Q_INVOKABLE [[nodiscard]] static QString folderName(const QString& path);
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex&, int role) const override;
@@ -128,14 +117,8 @@ public:
     [[nodiscard]] std::optional<PresentationSession> presentationSession(const QString& id) const;
     [[nodiscard]] std::optional<QString> incarnationForSession(const QString& id) const;
     void apply(const QJsonObject& event);
-    // The person put these sessions, which share a list in the sidebar, in this order. The list
-    // keeps it until the runtime answers the request, also through a list that the runtime sent
-    // before it took the order.
     void arrange(const QStringList& ids, const QString& request);
-    // The runtime answered this request of an order: its lists have the order from then on, or
-    // keep theirs when it refused, and so does this list then.
     void answered(const QString& request, bool refused);
-    // The answer is lost, as when the app fell behind the runtime.
     void forgetArrangement();
     void resetRuntimeAuthority();
     void beginRefresh();

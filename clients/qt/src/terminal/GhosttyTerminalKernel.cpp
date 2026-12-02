@@ -489,8 +489,6 @@ std::optional<Qt::CursorShape> programPointer(const GhosttyMouseShape shape)
 
 using ViewCapture = std::expected<CapturedView, GhosttyTerminalKernel::Failure>;
 
-// Ghostty stores Kitty animation frames without an internal timer; tick advances to the due
-// frame and returns the timestamp of the next frame.
 std::optional<std::chrono::steady_clock::time_point> advanceImageAnimations(
     const GhosttyTerminal terminal)
 {
@@ -819,8 +817,6 @@ FrameResult extractFrame(
     return buildFrame(renderState, *view, nextSequence, viewportRevision, displayRevision);
 }
 
-// A snapshot may end after READY and its image pixels without any history pages; once any
-// history page arrives, the decoder must run through FINISH.
 GhosttyResult restoreSnapshotHistory(const GhosttySnapshotDecoder decoder, const std::size_t size)
 {
     bool history = false;
@@ -1001,8 +997,6 @@ public:
         }
     }
 
-    // Leaving the read callback unanswered makes Ghostty emit an empty OSC 52 reply, which
-    // recordClipboardRead captures for the focused view to answer later.
     static void deferClipboardRead(const GhosttyTerminal, void* const, const GhosttyClipboardRead* const) {}
 
     static void recordClipboardRead(
@@ -1352,11 +1346,9 @@ public:
     std::uint64_t viewportRevision = 0;
     std::uint64_t displayRevision = 0;
     Frame currentFrame;
-    // True when terminal output has been written since currentFrame was built.
     bool outputPending = false;
     std::optional<std::chrono::steady_clock::time_point> renderHeldSince;
     std::optional<ViewCapture> heldView;
-    // View captured at the start of the active render hold, used to build pending output frames.
     std::optional<ViewCapture> outputHeldView;
     TerminalKernelSettings settings;
     TerminalClipboardOperations clipboard;

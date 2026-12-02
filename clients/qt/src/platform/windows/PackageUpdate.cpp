@@ -86,7 +86,6 @@ std::optional<std::wstring> newerBundle(const XmlDocument& installer, const std:
     return std::wstring(uri);
 }
 
-// Worker threads deliver results asynchronously and may outlive PackageUpdate.
 struct PackageUpdate::Relay {
     std::mutex mutex;
     PackageUpdate* update = nullptr;
@@ -152,8 +151,7 @@ bool PackageUpdate::openAgainAfterExit()
         return false;
     const std::wstring system(folder.data(), size);
     const auto program = system + LR"(\WindowsPowerShell\v1.0\powershell.exe)";
-    // MSIX only applies a staged update when no process in the package is running, so launch an
-    // external PowerShell process to wait for exit before restarting the app.
+    // MSIX applies a staged update only when no process of the package runs, so PowerShell waits for this one.
     auto line = std::format(LR"("{}" -NoProfile -NonInteractive -Command "Wait-Process -Id {} -ErrorAction Ignore; )"
                             LR"(Start-Process 'shell:AppsFolder\{}'")",
         program, GetCurrentProcessId(), app);

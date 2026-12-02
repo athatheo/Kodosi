@@ -43,7 +43,6 @@ public:
         std::uint64_t incarnation,
         GhosttyTerminalKernel::Frame frame);
     [[nodiscard]] GhosttyTerminalKernel::Frame take(std::uint64_t incarnation);
-    // Marks unmaterialized output pending; returns true if the caller must schedule a drain.
     [[nodiscard]] bool markOutput(std::uint64_t incarnation);
     [[nodiscard]] bool takeOutput(std::uint64_t incarnation);
 
@@ -141,8 +140,6 @@ signals:
     void asksBeforeClipboardReadChanged();
     void otherComputerChanged();
     void frameChanged();
-    // Not emitted on window-activation focus restoration, since the window may be activating for a
-    // different terminal.
     void focused();
     void terminalError(QString message);
     void operationError(QString message);
@@ -153,7 +150,6 @@ signals:
     void linkQuestionRequested(QUrl link, QString target);
     void linkRefused(QString target, QString reason);
     void picturePasted(QString path);
-    // The paths of files of this computer that the person pasted or dropped.
     void filesPasted(QStringList paths);
 
 protected:
@@ -238,8 +234,6 @@ private:
     QString m_pendingFocusRequestId;
     bool m_focusClaimed = false;
     bool m_focusMovedHere = false;
-    // Pending focus request is a reconnect restoration (returning=true) that does not claim resize
-    // ownership.
     bool m_focusReturning = false;
     bool m_terminalReady = false;
     bool m_focusRetryQueued = false;
@@ -251,9 +245,6 @@ private:
     bool m_asksBeforeClipboardRead = true;
     QString m_otherComputer;
     std::deque<QByteArray> m_inputQueue;
-    // Temporary files for the most recently pasted images, kept so the host can still read them
-    // after the paste.
-    // The last pictures that the view pasted, whose files the runtime may still read.
     std::deque<QString> m_pictures;
     void pastePicture(const QMimeData& mime);
     [[nodiscard]] bool takesFiles(const QDropEvent& event) const;

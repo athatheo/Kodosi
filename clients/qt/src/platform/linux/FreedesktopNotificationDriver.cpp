@@ -85,7 +85,6 @@ FreedesktopNotificationDriver::FreedesktopNotificationDriver(QObject* parent)
         });
 }
 
-// Close open notifications on exit because a future instance cannot handle their clicks.
 FreedesktopNotificationDriver::~FreedesktopNotificationDriver()
 {
     QList<QDBusPendingCall> closing;
@@ -122,8 +121,6 @@ void FreedesktopNotificationDriver::post(
     hints.insert(
         QStringLiteral("desktop-entry"),
         QStringLiteral("com.kodosi.Kodosi"));
-    // Low urgency suppresses popups on desktop shells, and GNOME only plays a sound when one is
-    // explicitly specified.
     hints.insert(QStringLiteral("urgency"),
         QVariant::fromValue(static_cast<uchar>(notification.cue == NotificationCue::List ? 0 : 1)));
     if (notification.cue == NotificationCue::Sound)
@@ -230,8 +227,7 @@ void FreedesktopNotificationDriver::onNotificationClosed(
     const uint id,
     const uint reason)
 {
-    // Expired notifications can remain in the notification center, where clicks still invoke them
-    // and withdraw() must still close them.
+    // An expired notification can stay in the notification center, where clicks and withdraw() still reach it.
     constexpr uint expired = 1;
     if (reason == expired)
         return;

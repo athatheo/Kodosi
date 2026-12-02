@@ -17,7 +17,6 @@ Menu {
     }
 
     function popupFor(item: Item, position: point): void {
-        // Keyboard context menus have no cursor position on Windows, so anchor below the item.
         popup(item.mapToItem(parent, item.contains(position) ? position : Qt.point(0, item.height + 4)))
     }
 

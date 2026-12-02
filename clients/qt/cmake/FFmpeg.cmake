@@ -1,6 +1,3 @@
-# Qt Multimedia ships FFmpeg, built by Qt with the decoders of every GPU, but without its headers or Windows
-# import libraries. The headers come from the same FFmpeg release, and the import libraries from the
-# functions that Kodosi calls.
 string(JSON KODOSI_FFMPEG_VERSION GET "${KODOSI_DEPENDENCIES}" frameworks ffmpeg version)
 string(JSON ffmpeg_source GET "${KODOSI_DEPENDENCIES}" frameworks ffmpeg source)
 string(JSON ffmpeg_sha256 GET "${KODOSI_DEPENDENCIES}" frameworks ffmpeg sha256)
@@ -23,8 +20,6 @@ if(NOT EXISTS "${ffmpeg_include}/libavutil/avconfig.h")
         DESTINATION "${ffmpeg_include}")
     file(REMOVE_RECURSE "${ffmpeg_root}/source")
     file(REMOVE "${archive}")
-    # FFmpeg's configure writes this header. Every processor that Kodosi runs on is little-endian and
-    # reads unaligned memory fast.
     file(WRITE "${ffmpeg_include}/libavutil/avconfig.h"
         "#ifndef AVUTIL_AVCONFIG_H\n#define AVUTIL_AVCONFIG_H\n"
         "#define AV_HAVE_BIGENDIAN 0\n#define AV_HAVE_FAST_UNALIGNED 1\n#endif\n")
@@ -46,8 +41,6 @@ foreach(library avcodec avutil)
     if(WIN32)
         set(dll "${library}-${ffmpeg_${library}_major}.dll")
         set(import_library "${ffmpeg_root}/${library}.lib")
-        # llvm-lib takes the DLL's name only from the definitions' LIBRARY statement; without one,
-        # every import names an empty DLL and the program cannot start.
         set(definitions "${ffmpeg_root}/${library}.def")
         file(READ "${PROJECT_SOURCE_DIR}/cmake/ffmpeg/${library}.def" exports)
         file(WRITE "${definitions}" "LIBRARY ${dll}\n${exports}")
@@ -65,9 +58,7 @@ foreach(library avcodec avutil)
         set_target_properties(FFmpeg::${library} PROPERTIES
             IMPORTED_LOCATION "${QT6_INSTALL_PREFIX}/lib/${soname}"
             IMPORTED_SONAME "${soname}"
-            # The libraries need Qt's stubs for libva and OpenSSL, which lie beside them. The OpenSSL
-            # stub defines no functions: libavutil binds its random bytes, which decoding never asks for,
-            # only when it calls them.
+            # Qt's OpenSSL stub defines no functions, which libavutil binds lazily and decoding never calls.
             INTERFACE_LINK_OPTIONS "LINKER:-rpath-link,${QT6_INSTALL_PREFIX}/lib;LINKER:--allow-shlib-undefined"
         )
     endif()
@@ -82,7 +73,6 @@ if(WIN32)
         "${QT6_INSTALL_PREFIX}/bin/swresample-${ffmpeg_swresample_major}.dll"
     )
 else()
-    # Qt's FFmpeg reaches libva through these stubs, which load libva only when the system has it.
     add_library(FFmpeg::va SHARED IMPORTED)
     set_target_properties(FFmpeg::va PROPERTIES
         IMPORTED_LOCATION "${QT6_INSTALL_PREFIX}/lib/libQt6FFmpegStub-va.so.2"

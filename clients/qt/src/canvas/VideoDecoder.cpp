@@ -15,8 +15,6 @@ Q_LOGGING_CATEGORY(kodosiVideo, "kodosi.video")
 
 namespace kodosi {
 namespace {
-// Frames that this process holds beyond the decoder's own references: the newest waiting to be shown,
-// the one on screen and the one before it, which the GPU may still read.
 constexpr int heldFrames = 3;
 
 AVPixelFormat chooseFormat(AVCodecContext* context, const AVPixelFormat* offered)
@@ -70,8 +68,7 @@ VideoGpu::~VideoGpu()
 
 std::shared_ptr<VideoGpu> videoGpu(std::chrono::milliseconds wait)
 {
-    // Never destroyed: at exit it would wait for a search stuck in a driver, or close a driver whose own
-    // statics are gone.
+    // Never destroyed: at exit it would wait for a search stuck in a driver or close one whose statics are gone.
     static const auto* const search
         = new std::shared_future<std::shared_ptr<VideoGpu>>(std::async(std::launch::async, findVideoGpu).share());
     return search->wait_for(wait) == std::future_status::ready ? search->get() : nullptr;
@@ -85,8 +82,6 @@ std::unique_ptr<VideoDecoder> VideoDecoder::open(VideoCodec codec, const std::sh
     auto* context = avcodec_alloc_context3(decoder);
     if (context == nullptr)
         return nullptr;
-    // Kodosi's encoders never reorder frames, so each one is shown as soon as it decodes. Threads that
-    // decode whole frames at once would each hold one back.
     context->flags |= AV_CODEC_FLAG_LOW_DELAY;
     context->thread_type = FF_THREAD_SLICE;
     const bool onGpu = gpu && gpu->decodes(codec);

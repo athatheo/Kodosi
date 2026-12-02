@@ -8,7 +8,6 @@
 
 namespace kodosi {
 
-// Delivery level: banner with sound, silent banner, or notification center only.
 enum class NotificationCue { Sound, Banner, List };
 
 struct DesktopNotification {
@@ -33,7 +32,6 @@ public:
     using QObject::QObject;
     ~DesktopNotificationDriver() override = default;
 
-    // Posting with the key of an active notification replaces it in place.
     virtual void post(const DesktopNotification& notification) = 0;
     virtual void withdraw(const QString& key) = 0;
 

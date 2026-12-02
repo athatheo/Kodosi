@@ -51,14 +51,11 @@ public:
     Q_INVOKABLE bool close(const QString& sessionId);
     Q_INVOKABLE bool hide(const QString& sessionId);
     Q_INVOKABLE bool rename(const QString& sessionId, const QString& name);
-    // Lets the terminal's agent go on with the task that a restart cut off.
     Q_INVOKABLE bool continueTask(const QString& sessionId);
-    // Shows what the terminal's branch folder changed on its canvas.
     Q_INVOKABLE bool showChanges(const QString& sessionId);
     Q_INVOKABLE bool changeAgent(const QString& sessionId, const QVariantMap& change);
     Q_INVOKABLE bool input(const QString& sessionId, const QString& text);
     Q_INVOKABLE bool pastePicture(const QString& sessionId, const QString& path);
-    // Pastes the first files that a paste takes, by their paths on this computer.
     Q_INVOKABLE bool pasteFiles(const QString& sessionId, const QStringList& paths);
     Q_INVOKABLE bool takeCreated(const QString& sessionId);
     Q_INVOKABLE void giveTypedKeys(const QString& sessionId);
@@ -69,8 +66,6 @@ public:
         const QStringList& expectedUserIds = {});
     Q_INVOKABLE bool leave(const QString& sessionId);
     Q_INVOKABLE bool attachProject(const QString& sessionId, const QString& projectId);
-    // The terminal shows in the project only once it is in, since the runtime may ask the owner
-    // first.
     Q_INVOKABLE bool dropOnProject(const QString& sessionId, const QString& projectId);
 
 signals:

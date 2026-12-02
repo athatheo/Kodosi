@@ -5,8 +5,6 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Kodosi.Models 1.0 as Models
 
-// Pad the footer so the latest user message can scroll to the top of the viewport while the
-// agent's reply grows underneath it.
 Item {
     id: root
 
@@ -38,7 +36,6 @@ Item {
             list.positionViewAtEnd()
         }
     }
-    // Stop auto-scrolling when the user expands a step so the viewport stays anchored on it.
     function hold(): void {
         following = false
     }
@@ -73,16 +70,12 @@ Item {
         target: root.chat
     }
 
-    // What closes a turn under its last words: the key that copies the words, how the turn ended
-    // when it did not just end, and how long it took when that was long.
     component TurnFoot: Row {
         id: foot
 
         required property var line
-        // The turn left words, which the key takes.
         property bool keys: false
 
-        // The sign of the key stands on the edge of the words above it.
         leftPadding: keys ? -6 : 0
         spacing: 8
 
@@ -234,7 +227,6 @@ Item {
                     onLinkActivated: link => root.linkActivated(link)
                     onPictureOpened: name => root.pictureOpened(name)
 
-                    // The key stands in the free room before the bubble, so it never covers a word.
                     CopyKey {
                         x: mine.bubbleStart - width - 6
                         y: mine.height - height - 5
@@ -256,7 +248,6 @@ Item {
                     readonly property string text: entry.line.text || ""
                     readonly property var parts: Mentions.said(other.text,
                         Mentions.mentionTargets(entry.line.mentions || [], root.chat.peers))
-                    // The words start under the pictures, which stand under the name.
                     readonly property real wordsTop: tiles.visible ? tiles.y + tiles.height + 6 : who.height + 4
                     readonly property real wordsEnd: handed.active ? handed.y + handed.height
                         : words.visible ? words.y + words.implicitHeight : tiles.visible ? tiles.y + tiles.height : who.height

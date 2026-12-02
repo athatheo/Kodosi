@@ -42,8 +42,7 @@ KDialog {
         }
     }
     Timer { id: receivedTimer; interval: 6000; onTriggered: root.received = false }
-    // Wrap DialogButtonBox in an Item so accepting does not auto-close the dialog while the
-    // report request is in flight.
+    // Wrapped in an Item so accepting does not close the dialog while the report request is in flight.
     footer: Item {
         implicitWidth: reportButtons.implicitWidth
         implicitHeight: reportButtons.implicitHeight

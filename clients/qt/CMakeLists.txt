@@ -27,7 +27,6 @@ set(KODOSI_GHOSTTY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../terminal/ghostty")
 include(cmake/${CMAKE_SYSTEM_NAME}.cmake)
 include(cmake/Evidence.cmake)
 
-# The app ships with the Qt that it builds with, so its use of Qt's private headers holds.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(
     Qt6 ${KODOSI_QT_VERSION}
@@ -56,9 +55,6 @@ file(MAKE_DIRECTORY "${KODOSI_RUNTIME_BUNDLE_ROOT}")
 set(KODOSI_GHOSTTY_VT_ROOT "${KODOSI_GHOSTTY_ROOT}/Vendor/GhosttyVt/${KODOSI_GHOSTTY_LAYOUT}")
 set(KODOSI_CARGO_ENVIRONMENT "KODOSI_GHOSTTY_DIR=${KODOSI_GHOSTTY_ROOT}")
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    # GCC and Clang read SOURCE_DATE_EPOCH, so Cargo compiles the C code of the Rust crates
-    # again when it changes. Only a release gets it; a development build keeps that code
-    # from one commit to the next.
     execute_process(
         COMMAND
             "${Python3_EXECUTABLE}"
@@ -72,8 +68,6 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
         message(FATAL_ERROR "SOURCE_DATE_EPOCH could not be derived from source HEAD")
     endif()
     list(APPEND KODOSI_CARGO_ENVIRONMENT "SOURCE_DATE_EPOCH=${KODOSI_SOURCE_DATE_EPOCH}")
-    # A release names ~ in place of the home folder of the person who builds it. On Windows,
-    # cl.exe compiles the C code of the Rust crates and trims the home folder from __FILE__.
     if(WIN32)
         set(KODOSI_BUILD_HOME "$ENV{USERPROFILE}")
         list(APPEND KODOSI_CARGO_ENVIRONMENT
@@ -159,8 +153,6 @@ add_custom_target(kodosi-agent-browser-build ALL
     VERBATIM
 )
 
-# The host looks for Kodosi Screen next to the kodosi program. It encodes video in software where
-# the graphics cannot, so even a development build makes it optimized.
 set(KODOSI_SCREEN_HELPER_DIR "${PROJECT_BINARY_DIR}/generated/screen-helper")
 set(KODOSI_SCREEN_HELPER_NAME "kodosi-screen${CMAKE_EXECUTABLE_SUFFIX}")
 set(KODOSI_SCREEN_HELPER "${KODOSI_SCREEN_HELPER_DIR}/bin/${KODOSI_SCREEN_HELPER_NAME}")

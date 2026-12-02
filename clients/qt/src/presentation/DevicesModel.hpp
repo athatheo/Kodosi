@@ -28,7 +28,6 @@ class DevicesModel final : public QObject {
     Q_PROPERTY(QVariantList computers READ computers NOTIFY changed FINAL)
     Q_PROPERTY(QString keepAwake READ keepAwake NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap power READ power NOTIFY changed FINAL)
-    // The icon of each computer whose system Kodosi knows, by device; the empty id is this computer.
     Q_PROPERTY(QVariantMap computerIcons READ computerIcons NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList asleep READ asleep NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList machines READ machines NOTIFY changed FINAL)

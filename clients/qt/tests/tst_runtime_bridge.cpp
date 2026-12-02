@@ -15,7 +15,6 @@ bool started(kodosi::RuntimeBridge& bridge)
     bridge.startAsync([&](auto result) { running = result.has_value(); });
     return QTest::qWaitFor([&] { return running; });
 }
-// A decoder that tells what reached it, and refuses frames once told to.
 class Decoder final : public kodosi::VideoSink {
 public:
     bool take(const Frame& frame) noexcept override

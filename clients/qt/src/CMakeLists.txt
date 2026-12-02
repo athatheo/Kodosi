@@ -299,7 +299,6 @@ qt_add_executable(kodosi-qt
 
 qt_add_library(kodosi-ui STATIC)
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
-    # Compiling the QML to C++ is most of the app's build time, and only the shipped app needs its speed.
     set_target_properties(kodosi-ui PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
 endif()
 qt_add_qml_module(kodosi-ui
@@ -594,7 +593,6 @@ qt_add_resources(kodosi-qt kodosi-translations
     BASE "${CMAKE_CURRENT_BINARY_DIR}"
     FILES ${KODOSI_QM_FILES}
 )
-# Qt words its own texts in only some of these languages.
 set(KODOSI_QT_LANGUAGES "")
 foreach(language IN LISTS KODOSI_LANGUAGES)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_${language}.qm")

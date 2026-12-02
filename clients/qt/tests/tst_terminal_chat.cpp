@@ -123,7 +123,6 @@ QUrl shotFile(const QTemporaryDir& folder, const QString& name, const char* form
     return QUrl::fromLocalFile(path);
 }
 
-// A chat whose pipe is open, with the frames that the host sends it and the requests that it sends.
 struct OpenChat {
     Commands commands;
     kodosi::SessionCatalogModel sessions;

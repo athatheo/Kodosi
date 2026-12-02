@@ -21,8 +21,6 @@ public:
     [[nodiscard]] static QString duration(qint64 ms);
     [[nodiscard]] static QString cost(double dollars);
     [[nodiscard]] static QString credits(double count);
-    // Formats a full model ID (e.g. "claude-sonnet-4-5-20250929") using the launcher's shorter
-    // model catalog entries (e.g. "sonnet" -> "Sonnet 4.5").
     [[nodiscard]] static QString modelName(const QString& model, const QVariantMap& models);
 };
 

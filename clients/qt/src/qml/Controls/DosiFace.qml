@@ -16,7 +16,6 @@ Item {
     property int reacts: 0
 
     readonly property bool moving: !still && !KodosiTheme.reduceMotion && KodosiTheme.shown && visible
-    // The shapes of clients/icons/svg/dosi.svg on the 24-point grid of the icons.
     readonly property var grid: ({ headWidth: 14.8, headHeight: 17.8, corner: 7.04, bend: 2.307, eyeWidth: 3.1, eyeHeight: 4.9, eyeAside: 2.3, eyeLine: 7.4 })
     readonly property real unit: size / grid.headHeight
     readonly property real headWidth: grid.headWidth * unit

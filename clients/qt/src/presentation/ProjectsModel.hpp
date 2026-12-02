@@ -99,7 +99,6 @@ private:
     void completeAction(const QString& projectId, const QString& action, const QVariantMap& submitted);
     void applyContent(const QJsonObject& content);
     bool watching(const QString& projectId) const;
-    // A project chat marked unread while it shows stays unread until the person looks at it again.
     void see(const QString& projectId, bool startedReading);
     void seeSection();
     bool m_catalogTruncated = false;

@@ -1,7 +1,6 @@
 import Kodosi 1.0
 import QtQuick
 
-// The row that a list has in hand: a raised pill with the copper bar.
 Raised {
     radius: KodosiTheme.radiusSm
     fill: look.lifted
